@@ -191,7 +191,7 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         controller.ApplySettings(StyleMemory.Remember(controller.Settings, new RememberedStyle("cascade", "musicReactive"), song, StyleScope.Artist));
         var looks = _renderer.Looks!.Value;
         Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Floating[Main].Style!.ColourMode);
-        Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Desktop[@"\\.\DISPLAY2"].Style!.ColourMode);
+        Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Desktop[@"\.\DISPLAY2"].Style!.ColourMode);
     }
 
     // After the Mac's b11a1ab3 (FloatingLyricsTests.swift): the song title card floats beside each display's lyrics.
@@ -211,6 +211,35 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         controller.ApplySettings(controller.Settings with { FloatingTitleCard = false });
         Assert.Empty(_renderer.TitleCardWindows!);
         Assert.Equal(2, _renderer.FloatingWindows!.Count);
+    }
+
+    // The owner, 17 Nov 2026: "copying to all monitors doesnt work". Copy to All Monitors must reach the other monitor's
+    // surfaces: its desktop draws the copied style and wallpaper, its floating window the copied Floating style.
+    [Fact]
+    public async Task CopyToAllMonitorsReachesTheOtherMonitor()
+    {
+        // The side monitor has a look of its own on both surfaces.
+        var own = MonitorLooks.Top(new AppSettings { LyricComposition = "constellation", BackgroundMode = "pattern" }, MonitorLookKeys.All);
+        var start = MonitorLooks.Store(Showing(DisplayLyrics.Both, DisplayLyrics.Both) with { LookMonitor = Main }, own,
+            new LookSlot(Side, LyricsSurface.Desktop));
+        start = MonitorLooks.Store(start, own, new LookSlot(Side, LyricsSurface.Floating));
+        var controller = await PlayingWithLyrics(start);
+        string[] keys = [Main, Side];
+        const string side = @"\\.\DISPLAY2";
+        Assert.Equal("constellation", _renderer.Looks!.Value.Desktop[side].LyricId);
+        // The main display's Desktop style and wallpaper changed, then its Floating style too.
+        controller.ApplySettings(controller.Settings with { LyricComposition = "spoken", BackgroundMode = "visualizer", LyricScale = 1.4 });
+        var floating = controller.Settings.WithLyricsSurface(LyricsSurface.Floating);
+        controller.ApplySettings(floating with { LyricComposition = "spoken", LyricScale = 0.8 });
+        Assert.Equal("constellation", _renderer.Looks!.Value.Floating[Side].LyricId);
+        controller.ApplySettings(MonitorLooks.CopyEdited(controller.Settings, keys, Main));
+        var looks = _renderer.Looks!.Value;
+        var size = Lunalyr.Render.Scene.LyricStyle.Default.SizeFraction;
+        Assert.Equal("spoken", looks.Floating[Side].LyricId); // the Floating style
+        Assert.Equal(size * 0.8, looks.Floating[Side].Style!.SizeFraction, 3);
+        Assert.Equal("spoken", looks.Desktop[side].LyricId); // the Desktop style
+        Assert.Equal(size * 1.4, looks.Desktop[side].Style!.SizeFraction, 3);
+        Assert.StartsWith("visualizer", looks.Desktop[side].BackgroundId ?? ""); // the wallpaper
     }
 
     [Fact]
