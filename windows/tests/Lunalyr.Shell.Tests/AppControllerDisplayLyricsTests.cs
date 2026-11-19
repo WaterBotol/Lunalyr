@@ -242,6 +242,25 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         Assert.StartsWith("visualizer", looks.Desktop[side].BackgroundId ?? ""); // the wallpaper
     }
 
+    // The owner, 17 Nov 2026: the Settings picture must edit the floating lyrics of the monitor picked in the monitor bar,
+    // not always the first floating display's (the Mac's rule).
+    [Fact]
+    public async Task TheSettingsPictureEditsThePickedMonitorsFloatingLyrics()
+    {
+        var controller = await PlayingWithLyrics(Showing(DisplayLyrics.Floating, DisplayLyrics.Floating) with { LookMonitor = Main });
+        Assert.Equal(Main, controller.EditedFloating.Display);
+        Assert.False(controller.EditedFloating.TitleCard);
+        controller.ApplySettings(controller.Settings.WithEditedMonitor(Side, Main));
+        Assert.Equal(Side, controller.EditedFloating.Display);
+        Assert.True(controller.EditedFloating.Enabled);
+        Assert.Same(controller.EditedFloating, controller.EditedFloating); // the stored options: no change, no new copy
+        Assert.Equal(Main, controller.Floating.Display); // the first window is still the first
+        // A picked monitor whose lyrics stay on its desktop: the picture is its desktop, with no window to move.
+        controller.ApplySettings(controller.Settings.WithDisplayShows(Side, DisplayLyrics.Desktop, Main));
+        Assert.False(controller.EditedFloating.Enabled);
+        Assert.True(controller.Floating.Enabled);
+    }
+
     // The owner's setup on 17 Nov 2026 (the log at 23:45): the main monitor showed only floating lyrics, its Floating
     // style edited, and the side monitor only desktop lyrics. Copy to All Monitors gives the side's desktop lyrics the
     // style the owner sees on the main monitor, at the size of the main monitor's desktop lyrics.

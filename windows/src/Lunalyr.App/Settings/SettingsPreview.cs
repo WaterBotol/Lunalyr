@@ -150,7 +150,7 @@ internal sealed class SettingsPreview : IDisposable
                         renderer.Use(controller.CustomWallpaper);
                         renderer.Use(controller.MotionCover);
                         // Floating: the picture stands for the floating scene, with the song title card in its window's box.
-                        var floating = controller.Floating is { Enabled: true } options ? options : null;
+                        var floating = controller.EditedFloating is { Enabled: true } options ? options : null;
                         var card = floating is not null && settings.FloatingTitleCard ? CardFor(floating, settings) : null;
                         renderer.Render(scene, controller.BackgroundLayer, composition, seconds, playing, clock.Elapsed.TotalSeconds, pixels,
                                         floating is not null, card);

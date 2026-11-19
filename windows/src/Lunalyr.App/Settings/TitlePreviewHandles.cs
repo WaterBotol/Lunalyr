@@ -18,7 +18,8 @@ namespace Lunalyr.App.Settings;
 /// <c>FloatingTitleHandles</c>, 3276613 and dece022). On the desktop: drag the box to move the title card, drag its
 /// top-right corner to scale it (60–160%) from its lower-left corner; kept on screen. With the lyrics floating, the song
 /// title card's own window (the Mac's b11a1ab3): drag it to move it, drag its lower-right corner to resize it, no smaller
-/// than its least and kept on the display; its frame is kept for the first floating display. Saved as it moves; the
+/// than its least and kept on the display; its frame is kept for the monitor Settings edits
+/// (AppController.EditedFloating). Saved as it moves; the
 /// picture stands for a desktop laid out as the preview draws it (or, floating, the display the window is on).
 /// </summary>
 internal sealed class TitlePreviewHandles
@@ -92,7 +93,7 @@ internal sealed class TitlePreviewHandles
     {
         if (_drag is not null) return;
         var settings = _host.Settings.Current;
-        var options = _host.Controller?.Floating;
+        var options = _host.Controller?.EditedFloating;
         // Floating, the title card's window is placed, while it shows.
         if (!settings.OpeningTitle || (options is { Enabled: true } && !settings.FloatingTitleCard))
         {
@@ -147,7 +148,7 @@ internal sealed class TitlePreviewHandles
         double width = _canvas.ActualWidth, height = _canvas.ActualHeight;
         if (width <= 0 || height <= 0) return;
         var pointer = e.GetCurrentPoint(_canvas).Position;
-        var options = _host.Controller?.Floating;
+        var options = _host.Controller?.EditedFloating;
         if (options is { Enabled: true })
         {
             if (CardWindow(options, settings) is not { } where) return;
@@ -228,7 +229,7 @@ internal sealed class TitlePreviewHandles
 
     private static double BaseSize((double Width, double Height) desktop) => ViewportMetrics.For(desktop.Width, desktop.Height, 1).BaseSize;
 
-    /// <summary>The title card's window beside the first floating lyrics (Settings edits that display's): its display and frame.</summary>
+    /// <summary>The title card's window beside the edited monitor's floating lyrics: its display and frame.</summary>
     private (string Display, FloatingDisplay Geometry, FloatingRect Frame)? CardWindow(FloatingLyricsOptions options, Shell.Settings.AppSettings settings)
     {
         if (!ReferenceEquals(options, _windowFor) || !ReferenceEquals(settings.FloatingTitleFrames, _framesFor)

@@ -16,7 +16,8 @@ namespace Lunalyr.App.Settings;
 /// The floating lyrics' outline on the Settings preview, with handles (the Mac's preview, relayed 15 Nov 2026): drag
 /// inside to move the floating window, drag a handle to resize it. The real window follows as it moves; a resize is kept
 /// for the layout showing and scales its text, while the place stays shared by every layout (AppHost.PlaceFloating). The
-/// preview stands for the whole display the window is on.
+/// preview stands for the whole display the window is on: the floating window of the monitor Settings edits
+/// (AppController.EditedFloating).
 /// </summary>
 internal sealed class FloatingPreviewHandles
 {
@@ -78,7 +79,7 @@ internal sealed class FloatingPreviewHandles
     public void Refresh()
     {
         if (_drag is not null) return;
-        var options = _host.Controller?.Floating;
+        var options = _host.Controller?.EditedFloating;
         if (options is not { Enabled: true })
         {
             _canvas.Visibility = Visibility.Collapsed;
@@ -126,7 +127,7 @@ internal sealed class FloatingPreviewHandles
 
     private void Begin(PointerRoutedEventArgs e, FloatingEdges? edges)
     {
-        var options = _host.Controller?.Floating;
+        var options = _host.Controller?.EditedFloating;
         if (options is not { Enabled: true } || FloatingWindowHost.Where(options) is not { } where) return;
         _drag = new Drag(where.Display.Key, where.Geometry, where.Frame, e.GetCurrentPoint(_canvas).Position, edges, options.TextSize)
         {

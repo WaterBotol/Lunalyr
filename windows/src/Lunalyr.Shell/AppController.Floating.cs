@@ -44,6 +44,29 @@ public sealed partial class AppController
         get { lock (_floatGate) return _floatSent ?? FloatingLyricsOptions.Off; }
     }
 
+    /// <summary>
+    /// The floating lyrics window of the monitor Settings edits (the Settings picture and its handles): its options as last
+    /// handed to the renderer while that monitor floats, else Off, so the picture stands for its desktop. Before displays
+    /// are known, the one window. Windows' choice (the owner, 17 Nov 2026): the Mac's picture edits the first floating
+    /// display's.
+    /// </summary>
+    public FloatingLyricsOptions EditedFloating
+    {
+        get
+        {
+            string? edited;
+            lock (_gate) edited = _displays.Count == 0 ? null : _settings.EditingSlot(_displays[0].Key).Display;
+            lock (_floatGate)
+            {
+                if (edited is null || _windowsSent is null) return _floatSent ?? FloatingLyricsOptions.Off;
+                // The stored instance, so a reader comparing by reference sees no change until there is one.
+                foreach (var window in _windowsSent)
+                    if (!window.TitleCard && window.Display == edited) return window;
+                return FloatingLyricsOptions.Off;
+            }
+        }
+    }
+
     /// <summary>Edit position is on: the windows show (even with nothing playing) and take the pointer, never the keyboard.</summary>
     public bool FloatingEditing
     {
