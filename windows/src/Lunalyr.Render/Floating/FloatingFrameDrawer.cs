@@ -8,7 +8,6 @@ using System.Numerics;
 using Lunalyr.Core.Floating;
 using Lunalyr.Render.Scene;
 using Vortice;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.DXGI;
@@ -221,7 +220,7 @@ public sealed class FloatingFrameDrawer : IDisposable
         using (var hint = dwrite.CreateTextLayout(FloatingEditChrome.Hint, _hintFormat!, _box.X, 100))
         {
             var box = FloatingEditChrome.HintBox(hint.Metrics.WidthIncludingTrailingWhitespace, s);
-            var done = FloatingEditChrome.Done(_box.X, _box.Y, s);
+            var done = FloatingEditChrome.Done(_box.X, s);
             // A narrow window keeps the hint clear of Done.
             if (box.X + box.Width <= done.X - 6 * s)
             {
@@ -235,7 +234,7 @@ public sealed class FloatingFrameDrawer : IDisposable
 
         // Done, top right.
         {
-            var done = FloatingEditChrome.Done(_box.X, _box.Y, s);
+            var done = FloatingEditChrome.Done(_box.X, s);
             var r = (float)(6 * s);
             brush.Color = accentColour;
             dc.FillRoundedRectangle(new RoundedRectangle(Rect(done), r, r), brush);

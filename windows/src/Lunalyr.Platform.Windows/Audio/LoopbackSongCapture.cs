@@ -6,7 +6,6 @@
 // NOT VERIFIED LIVE: the development rules forbid recording the PC's real sound, so this has never been run. Its path
 // after the capture (buffer → WAV → mix → AAC) is checked with synthetic sound (LoopbackSongCaptureTests' fake source).
 
-using System.Runtime.InteropServices;
 using Lunalyr.Core.Cards;
 using Lunalyr.Core.Visualisers.Capture;
 

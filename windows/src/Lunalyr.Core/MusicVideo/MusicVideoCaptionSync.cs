@@ -603,7 +603,7 @@ public static partial class MusicVideoCaptionSync
 
     /// <summary>
     /// What a captured reply is, if it is to be believed: YouTube's timed-text endpoint on its own host (https), for
-    /// <paramref name="videoId"/>, not a machine translation (<c>tlang</c>). <paramref name="Automatic"/>: speech recognition.
+    /// the video asked for, not a machine translation (<c>tlang</c>). <paramref name="Automatic"/>: speech recognition.
     /// </summary>
     public readonly record struct Capture(bool Automatic, string? Language);
 

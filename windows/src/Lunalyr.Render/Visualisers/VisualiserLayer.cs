@@ -13,7 +13,6 @@ using SharpGen.Runtime;
 using Vortice.Direct2D1;
 using Vortice.Direct3D11;
 using Vortice.DirectWrite;
-using Vortice.DXGI;
 using Palette = Lunalyr.Render.Scene.Palette;
 
 namespace Lunalyr.Render.Visualisers;
@@ -57,7 +56,6 @@ public sealed class VisualiserLayer : IRenderLayer
     private bool _hasCover;
     private Vector3[] _coverStops = [];
     private double _backdrop = LyricLegibility.VisualizerLuminance(AlbumWallpaperPalette.Fallback);
-    private double _lastNow;
 
     internal VisualiserLayer(VisualiserHost host, BackgroundOptions options, Logger log)
     {
@@ -150,7 +148,6 @@ public sealed class VisualiserLayer : IRenderLayer
         var settings = OwnFor(_host.Settings(), adjustments);
         var sound = _host.Sound;
         var clock = sound?.Now ?? AudioAnalyzer.Now();
-        _lastNow = frame.WallSeconds;
         Observe(frame.Scene.Palette);
 
         if (_scene is null || _scene.Style != settings.Style)

@@ -1,5 +1,4 @@
 using Lunalyr.Core.Colour;
-using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Tests.Motion;

@@ -1,6 +1,6 @@
 // Ported from the Mac's MusicVideoFraming.swift (MusicVideoFraming, MusicVideoBackdrop; Lunalyr's own code, Test Build 88):
 // how a music video sits on the screen, set separately for YouTube videos and for video files (Settings › Wallpaper ›
-// Music video). The Mac's AVLayerVideoGravity becomes MusicVideoGravity; CGSize/CGRect become VideoSize/VideoRect; the
+// Music video). CGSize/CGRect become VideoSize/VideoRect; the
 // backdrop's Core Image blur becomes a small CPU blur here (MusicVideoBackdrop.Blurred), so it is testable without a GPU.
 
 using Lunalyr.Core.Colour;
@@ -31,16 +31,6 @@ public enum MusicVideoFraming
     /// second (<see cref="MusicVideoAmbience"/>), like YouTube's ambient mode (the Mac's 7ef2908).
     /// </summary>
     Ambient,
-}
-
-/// <summary>How a library video (a video file, on Windows) is drawn: AVFoundation's resizeAspect or resizeAspectFill.</summary>
-public enum MusicVideoGravity
-{
-    /// <summary>The whole picture inside the container (resizeAspect).</summary>
-    Fit,
-
-    /// <summary>The container covered, the picture's edges cropped (resizeAspectFill).</summary>
-    Fill,
 }
 
 /// <summary>A size in any unit.</summary>
@@ -110,13 +100,6 @@ public static class MusicVideoFramings
 
     /// <summary>The YouTube page's zoom of its player.</summary>
     public static double YouTubeOverscan(this MusicVideoFraming framing) => framing == MusicVideoFraming.Fill ? FillOverscan : 1;
-
-    /// <summary>
-    /// How a video file of <paramref name="contentAspect"/> (null until known) is drawn in <paramref name="container"/>:
-    /// whole always fits the whole picture inside it (the Mac's cbd7216), filled covers it.
-    /// </summary>
-    public static MusicVideoGravity VideoGravity(this MusicVideoFraming framing, double? contentAspect, VideoSize container) =>
-        framing.IsWhole() ? MusicVideoGravity.Fit : MusicVideoGravity.Fill;
 
     /// <summary>The extra scale of a fitted picture (none when filled).</summary>
     public static double BleedScale(this MusicVideoFraming framing) => framing.IsWhole() ? WholeBleed : 1;

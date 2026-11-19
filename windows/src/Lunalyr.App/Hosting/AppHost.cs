@@ -8,7 +8,6 @@ using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Sources;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.Playback;
-using Lunalyr.Core.Player;
 using Lunalyr.Platform;
 using Lunalyr.Platform.Desktop;
 using Lunalyr.Platform.Logging;
@@ -24,8 +23,6 @@ using Lunalyr.Shell.Lyrics;
 using Lunalyr.Shell.Rendering;
 using Lunalyr.Shell.Settings;
 using Lunalyr.Render;
-using Lunalyr.Render.Backgrounds;
-using Lunalyr.Render.Compositions;
 using Lunalyr.Render.Pacing;
 
 namespace Lunalyr.App.Hosting;

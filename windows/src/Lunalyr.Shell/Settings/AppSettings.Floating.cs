@@ -3,7 +3,6 @@
 // camelCase, as the other Windows keys are (custom.floating.textSize → floatingTextSize).
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Lunalyr.Core.Floating;
 

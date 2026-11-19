@@ -1,7 +1,6 @@
 using Lunalyr.App.Hosting;
 using Lunalyr.App.Settings;
 using Lunalyr.Core.NowPlaying;
-using Lunalyr.Shell.Settings;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;

@@ -2,7 +2,6 @@
 // Its colours come from the lyric ink: the old dot colour and two neighbours, toned for dark lyrics.
 
 using Lunalyr.Core.Colour;
-using Lunalyr.Core.Lyrics.Timing;
 
 namespace Lunalyr.Core.Motion;
 

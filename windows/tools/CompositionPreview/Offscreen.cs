@@ -29,8 +29,8 @@ public sealed class Offscreen : IDisposable
         Width = width;
         Height = height;
         Vortice.Direct3D.FeatureLevel[] levels = [Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0, Vortice.Direct3D.FeatureLevel.Level_10_1];
-        ID3D11Device? d3d = null;
-        ID3D11DeviceContext? context = null;
+        ID3D11Device? d3d;
+        ID3D11DeviceContext? context;
         if (warp || D3D11.D3D11CreateDevice((IDXGIAdapter?)null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, levels, out d3d, out context).Failure)
         {
             D3D11.D3D11CreateDevice((IDXGIAdapter?)null, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out d3d, out context).CheckError();

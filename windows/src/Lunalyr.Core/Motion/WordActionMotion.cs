@@ -1,8 +1,6 @@
 // Word presence (Mac queue item 5) and a word symbol's fade. The action words' motion itself is LivelyAction (the Mac's
 // 16 Nov 2026 redo); the 15 Nov motion it replaced is gone, as on the Mac.
 
-using Lunalyr.Core.Compositions;
-
 namespace Lunalyr.Core.Motion;
 
 /// <summary>

@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using Lunalyr.Install;
 
 namespace Lunalyr.Install.Tests;
 

@@ -37,7 +37,6 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
     private readonly Action<Action> _post;
     private readonly IReadOnlyList<string> _debug;
     private readonly CategoryLogger _log;
-    private readonly Logger _logger;
     private readonly CardSurface _surface;
     private readonly CardPainter _painter = new();
     private readonly CardModel _model = new();
@@ -104,7 +103,6 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
         _updateSettings = updateSettings;
         _post = post;
         _debug = debug;
-        _logger = logger;
         _log = logger.Player;
         _surface = new CardSurface($"Lunalyr.Player.{Environment.ProcessId}", logger.App);
         _scrub = new ScrubController(0, Seek, () => Elapsed(Now()), Now, _interaction, _preview);

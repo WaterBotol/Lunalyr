@@ -4,6 +4,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The code rules in .editorconfig run in every build. The documentation file is what lets the unused-using rule
+         (IDE0005) run, and it checks every doc comment's names, links and XML; documenting each member and parameter
+         is not the house style, so those two are not asked for. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <InvariantGlobalization>false</InvariantGlobalization>
     <Platforms>x64;ARM64</Platforms>
     <Company>Lunalyr</Company>

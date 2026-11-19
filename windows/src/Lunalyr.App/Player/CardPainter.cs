@@ -2,7 +2,6 @@ using System.Numerics;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.Player;
 using Vortice;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.Mathematics;
@@ -462,7 +461,6 @@ internal sealed partial class CardPainter : IDisposable
 
     private void DrawCapsules(ID2D1DeviceContext dc, CardModel m)
     {
-        var t = m.Theme;
         var alpha = m.Capsules;
         var rise = m.Look.ReduceMotion ? 0 : (1 - alpha) * 4;
         var bottom = CardLayout.SeekRowTop - 2 + rise;

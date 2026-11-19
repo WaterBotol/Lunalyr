@@ -1,7 +1,3 @@
-using Lunalyr.Core.Logging;
-using Lunalyr.Core.Lyrics.Readings;
-using Lunalyr.Render.Backgrounds;
-using Lunalyr.Render.Compositions;
 using Lunalyr.Render.Diagnostics;
 using Lunalyr.Render.Scene;
 

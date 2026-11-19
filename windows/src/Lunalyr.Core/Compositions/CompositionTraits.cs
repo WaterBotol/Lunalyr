@@ -2,8 +2,6 @@
 // description in docs/compositions/shared.md and scattered.md (LyricComposition in LyricComposition.swift traces back
 // to the squashed Verso import). The flow layouts' gaps and rows are FlowPlan's (EditorialSetting.cs).
 
-using Lunalyr.Core.Motion;
-
 namespace Lunalyr.Core.Compositions;
 
 public static class CompositionTraits

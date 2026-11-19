@@ -2,8 +2,6 @@
 // maths, the backing amount and its stage-shaped profile, and the backdrop estimates for generated wallpapers. Picture
 // measurement (thumbnails, video frames, desktop pictures) and LyricStagePresence belong to other workstreams.
 
-using System.Numerics;
-
 namespace Lunalyr.Core.Colour;
 
 /// <summary>

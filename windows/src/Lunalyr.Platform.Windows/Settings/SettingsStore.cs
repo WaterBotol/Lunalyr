@@ -68,7 +68,7 @@ public sealed class SettingsStore<T> : IAsyncDisposable
         LoadReport = null!;
     }
 
-    /// <summary>Raised after every effective change, on the thread that made it. Read <see cref="NewValue"/> rather than re-reading <see cref="Current"/>.</summary>
+    /// <summary>Raised after every effective change, on the thread that made it. Read <see cref="SettingsChangedEventArgs{T}.NewValue"/> rather than re-reading <see cref="Current"/>.</summary>
     public event EventHandler<SettingsChangedEventArgs<T>>? Changed;
 
     /// <summary>Raised when a save fails (disk full, access denied). The change stays pending and is retried on the next change or flush.</summary>

@@ -30,7 +30,7 @@ public static class LyricPauseTiming
     /// <param name="lines">The synced lines (credits already flagged).</param>
     /// <param name="source">The provenance source name, e.g. "QQ Music", "LRCLIB".</param>
     /// <param name="treatLongPausesAsInstrumental">The setting.</param>
-    /// <param name="distribute">The word distributor (defaults to <see cref="EstimatedWords.Distribute"/>).</param>
+    /// <param name="distribute">The word distributor (defaults to <see cref="EstimatedWords.Distribute(string, double, double)"/>).</param>
     public static PreparedTiming Prepare(IReadOnlyList<LyricLine> lines, string source, bool treatLongPausesAsInstrumental,
                                          WordDistributor? distribute = null)
     {

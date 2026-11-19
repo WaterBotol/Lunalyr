@@ -1,0 +1,18 @@
+# Lunalyr for Windows: the build's code rules (the owner, 20 Nov 2026: "create a more stable ruleset").
+# Directory.Build.props runs these in every build (EnforceCodeStyleInBuild), and TreatWarningsAsErrors makes each a
+# failure, so code nothing uses can't build up again. A sweep on 20 Nov 2026 cleared the solution of all of them.
+root = true
+
+[*.cs]
+# Code nothing uses.
+dotnet_diagnostic.IDE0051.severity = error   # a private member no one calls
+dotnet_diagnostic.IDE0052.severity = error   # a private member written but never read
+dotnet_diagnostic.CA1823.severity = error    # a field no one uses
+dotnet_diagnostic.IDE0059.severity = error   # a value assigned and never read
+dotnet_diagnostic.IDE0060.severity = error   # a parameter the method always ignores
+dotnet_diagnostic.IDE0035.severity = error   # code that can never run
+dotnet_diagnostic.IDE0005.severity = error   # a using nothing needs (needs GenerateDocumentationFile, set in the props)
+
+[tests/**.cs]
+# Fakes implement interfaces and callbacks whose every parameter they don't need.
+dotnet_diagnostic.IDE0060.severity = none

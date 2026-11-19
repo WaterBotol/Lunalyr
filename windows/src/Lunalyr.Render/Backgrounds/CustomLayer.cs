@@ -10,7 +10,6 @@ using Lunalyr.Core.Logging;
 using Lunalyr.Platform.Wallpaper;
 using Lunalyr.Render.Scene;
 using SharpGen.Runtime;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.DXGI;

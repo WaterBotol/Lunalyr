@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Lunalyr.App.Hosting;
 using Lunalyr.Render.Scene;
-using Lunalyr.Shell;
 using Lunalyr.Shell.Rendering;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;

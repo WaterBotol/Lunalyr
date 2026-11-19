@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Text;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Sources;

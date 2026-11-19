@@ -9,7 +9,6 @@ using System.Numerics;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Motion;
 using Vortice.Direct2D1;
-using Vortice.DirectWrite;
 
 namespace Lunalyr.Render.Compositions;
 

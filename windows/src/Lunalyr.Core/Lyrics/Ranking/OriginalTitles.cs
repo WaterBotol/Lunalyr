@@ -332,7 +332,7 @@ public sealed partial class OriginalTitles
     /// <summary>
     /// A source's answer, searched again under the song's original title (<see cref="OriginalAsync"/>) when the listed
     /// title found nothing usable: no match, a language version ("English Version") the title does not name, or, for
-    /// an East Asian artist (<see cref="IsEastAsianAsync"/>), lyrics in Latin script only. A match found that way is
+    /// an East Asian artist (<see cref="IsEastAsian"/>), lyrics in Latin script only. A match found that way is
     /// recorded under the listed title (it is the same song) and marked <see cref="LyricCandidate.ViaOriginalTitle"/>.
     /// A title that names a language version, or is already in native script, is not searched again.
     /// </summary>
@@ -344,7 +344,7 @@ public sealed partial class OriginalTitles
         var first = await search(query, cancellationToken).ConfigureAwait(false);
         if (titles is null || !enabled || !Sources.Contains(source) || !query.HasArtist || query.Duration <= 0
             || LyricLanguage.HasNative(query.Title) || VersionTags.Tags(query.Title).Overlaps(VersionTags.Languages)
-            || await UsableAsync(first, query, aliases, cancellationToken).ConfigureAwait(false))
+            || Usable(first, query, aliases))
         {
             return first;
         }
@@ -368,8 +368,7 @@ public sealed partial class OriginalTitles
     /// Whether a source's answer under the listed title can stand: it names no language version the song does not,
     /// and, for an East Asian artist, its lyrics are not in Latin script only.
     /// </summary>
-    private static async ValueTask<bool> UsableAsync(LyricCandidate? candidate, LyricQuery query, ArtistAliases? aliases,
-        CancellationToken cancellationToken)
+    private static bool Usable(LyricCandidate? candidate, LyricQuery query, ArtistAliases? aliases)
     {
         if (candidate is null)
         {
@@ -380,7 +379,7 @@ public sealed partial class OriginalTitles
             return false;
         }
         return LyricLanguage.ScriptOf(candidate) != SungScript.Latin
-            || !await IsEastAsianAsync(query, aliases, cancellationToken).ConfigureAwait(false);
+            || !IsEastAsian(query, aliases);
     }
 
     /// <summary>
@@ -389,7 +388,7 @@ public sealed partial class OriginalTitles
     /// (asked last, and only when <paramref name="aliases"/> is given; kept 30 days with the artist's other names).
     /// The Mac's rule (next/integration 1cdde21), ported from the Mac session's description.
     /// </summary>
-    public static async ValueTask<bool> IsEastAsianAsync(LyricQuery query, ArtistAliases? aliases, CancellationToken cancellationToken = default)
+    public static bool IsEastAsian(LyricQuery query, ArtistAliases? aliases)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (LyricLanguage.IsEastAsianGenre(query.Genre) || LyricLanguage.HasNative(query.Artist) || LyricLanguage.HasNative(query.Album))
@@ -402,7 +401,6 @@ public sealed partial class OriginalTitles
         // in the background, so the next song by this artist knows it.
         if (aliases.KnownCountry(query.Artist) is { } known) return EastAsianCountries.Contains(known);
         aliases.LearnCountryInBackground(query.Artist);
-        await Task.CompletedTask.ConfigureAwait(false);
         return false;
     }
 

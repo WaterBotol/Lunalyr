@@ -142,7 +142,6 @@ public sealed record AppStatus
 /// </remarks>
 public sealed partial class AppController : IAsyncDisposable
 {
-    private readonly IMediaSessionSource _source;
     // The sessions the player choice lets Lunalyr follow (Settings › Music players › Player): the monitor's source.
     private readonly FollowedSessionSource _followed;
     private readonly ILyricLookup _lyrics;
@@ -185,11 +184,6 @@ public sealed partial class AppController : IAsyncDisposable
     private List<RomanizationDisplay> _readingsOthers = [];
 
     /// <summary>
-    /// How the surfaces other than the edited style show readings, where it differs from <paramref name="edited"/> and is
-    /// not off: each floating window's and each desktop's own look (a gap from the 19 Nov 2026 hand-off: readings were
-    /// worked out once, for the edited style). Must hold _gate.
-    /// </summary>
-    /// <summary>
     /// Whether what the other surfaces draw with may have changed: their kept looks, what each display shows, or which
     /// slot Settings edits. Cheap, so a slider drag on the edited style never works the other looks out again.
     /// </summary>
@@ -198,6 +192,11 @@ public sealed partial class AppController : IAsyncDisposable
         || old.LookMonitor != settings.LookMonitor || old.LookSameEverywhere != settings.LookSameEverywhere
         || old.LyricsSurface != settings.LyricsSurface;
 
+    /// <summary>
+    /// How the surfaces other than the edited style show readings, where it differs from <paramref name="edited"/> and is
+    /// not off: each floating window's and each desktop's own look (a gap from the 19 Nov 2026 hand-off: readings were
+    /// worked out once, for the edited style). Must hold _gate.
+    /// </summary>
     private List<RomanizationDisplay> OtherReadingDisplays(AppSettings settings, RomanizationDisplay edited)
     {
         List<RomanizationDisplay> found = [];
@@ -236,7 +235,6 @@ public sealed partial class AppController : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(readings);
         ArgumentNullException.ThrowIfNull(guard);
         ArgumentNullException.ThrowIfNull(logger);
-        _source = source;
         _lyrics = lyrics;
         _renderer = renderer;
         _offsets = songOffsets;

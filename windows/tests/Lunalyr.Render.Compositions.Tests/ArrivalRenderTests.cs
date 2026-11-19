@@ -1,5 +1,4 @@
 using System.Numerics;
-using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Platform.Readings;
@@ -159,20 +158,6 @@ public sealed class ArrivalRenderTests : IDisposable
         // 13% of the 768-pixel stage to the left.
         Assert.InRange(CentreX(Frame(cascade, scene, 11.3), Width), middle - 100 - 40, middle - 100 + 40);
         Assert.InRange(CentreX(Frame(cutout, scene, 11.3), Width), middle - 100 - 40, middle - 100 + 40);
-    }
-
-    /// <summary>The average colour of the brightest pixels (R, G, B in 0…1).</summary>
-    private static (double R, double G, double B) Tint(byte[] pixels)
-    {
-        double r = 0, g = 0, b = 0;
-        var count = 0;
-        for (var i = 0; i < pixels.Length; i += 4)
-        {
-            if (pixels[i] + pixels[i + 1] + pixels[i + 2] <= 3 * 110) continue;
-            b += pixels[i]; g += pixels[i + 1]; r += pixels[i + 2];
-            count++;
-        }
-        return count == 0 ? (0, 0, 0) : (r / count / 255, g / count / 255, b / count / 255);
     }
 
     private static Palette Cover(byte r, byte g, byte b) =>

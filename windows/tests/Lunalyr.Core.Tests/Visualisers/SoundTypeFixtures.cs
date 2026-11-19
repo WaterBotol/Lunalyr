@@ -298,7 +298,7 @@ internal sealed class SoundSynth
         return v;
     }
 
-    /// <summary>The first <paramref name="m"/> of <paramref name="n"/> noise values; the generator moves on by all n.</summary>
+    /// <summary>The first <paramref name="keeping"/> of <paramref name="n"/> noise values; the generator moves on by all n.</summary>
     private Vec Noise(int n, int keeping)
     {
         var all = Noise(n);

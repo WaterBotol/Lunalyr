@@ -228,7 +228,6 @@ public static class FloatingFrame
         return Preset(placement == FloatingPlacement.Custom ? FloatingPlacement.Bottom : placement, size, area);
     }
 
-    /// <summary>A frame relative to a display's frame, to keep across rearrangements.</summary>
     // ---- The box and the window round it (the Mac's 7e2b22b9) ----
 
     /// <summary>

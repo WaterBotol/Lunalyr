@@ -1,4 +1,3 @@
-using Lunalyr.Core.Colour;
 using Lunalyr.Core.MusicVideo;
 using Lunalyr.Render.Backgrounds;
 using Lunalyr.Render.Diagnostics;

@@ -1,6 +1,4 @@
 using System.Numerics;
-using Lunalyr.Core.Compositions;
-using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Platform.Readings;
 using Lunalyr.Render.Compositions.Stage;
@@ -46,14 +44,6 @@ public sealed class WordAccentRenderTests : IDisposable
         for (var t = Math.Max(0, time - 1.5); t < time; t += 0.25) _stage.Render(layer, scene, t, 100 + t, 1, Background);
         _stage.Render(layer, scene, time, 100 + time, 1, Background);
         return _stage.Pixels();
-    }
-
-    private static int Lit(byte[] pixels)
-    {
-        var count = 0;
-        for (var i = 0; i < pixels.Length; i += 4)
-            if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 3 * 90) count++;
-        return count;
     }
 
     private static int Differing(byte[] a, byte[] b)

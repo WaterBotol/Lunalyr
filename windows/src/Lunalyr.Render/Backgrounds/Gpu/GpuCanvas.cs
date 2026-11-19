@@ -2,7 +2,6 @@
 // on the same device the surface's Direct2D context uses, then the layer draws that texture with Direct2D like any
 // bitmap. Windows' own.
 
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;

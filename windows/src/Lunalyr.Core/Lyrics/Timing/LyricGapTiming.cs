@@ -5,7 +5,7 @@ using Lunalyr.Core.Lyrics.Ranking;
 
 namespace Lunalyr.Core.Lyrics.Timing;
 
-/// <summary>The longest run of lines stamped faster than anyone could sing them (see <see cref="LyricGapTiming.BunchedRun"/>).</summary>
+/// <summary>The longest run of lines stamped faster than anyone could sing them (see <c>LyricGapTiming.BunchedRun</c>).</summary>
 public readonly record struct BunchedRun(int Count, double Start, double End);
 
 /// <summary>

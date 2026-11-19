@@ -12,7 +12,6 @@ public sealed unsafe class CardVideoWriter : IDisposable
 {
     private readonly SinkWriter _writer;
     private readonly uint _stream;
-    private readonly byte[] _row;
     private long _time;
     private bool _finished;
 
@@ -25,7 +24,6 @@ public sealed unsafe class CardVideoWriter : IDisposable
         Height = height;
         Path = path;
         if (File.Exists(path)) File.Delete(path);
-        _row = new byte[width * 4];
         _writer = SinkWriter.Create(path);
         nint output = 0, input = 0;
         try

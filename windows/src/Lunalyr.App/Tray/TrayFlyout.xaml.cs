@@ -132,10 +132,6 @@ public sealed partial class TrayFlyout : Window
         _host.Log.App.Info("Tray panel opened.");
     }
 
-    /// <summary>
-    /// <c>--flyout-capture</c> (checks): the flyout as it opens, but off screen, not topmost and never activated (no
-    /// focus goes in); after <paramref name="after"/> it is written as a PNG with PrintWindow, then <paramref name="then"/>.
-    /// </summary>
     /// <summary>The panel's content, drawn by XAML (RenderTargetBitmap), over the theme's base colour, as a PNG.</summary>
     private async Task WriteContentPng(string path)
     {

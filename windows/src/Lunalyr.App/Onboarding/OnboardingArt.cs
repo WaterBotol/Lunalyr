@@ -13,7 +13,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -155,7 +154,7 @@ internal static class OnboardingArt
     public static (Border View, Microsoft.UI.Xaml.Media.Imaging.BitmapImage? Recording) DiscordStatus(double width, double height, bool animates)
     {
         var image = new Image { Width = 190.5, Height = 33, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        Microsoft.UI.Xaml.Media.Imaging.BitmapImage? recording = null;
+        Microsoft.UI.Xaml.Media.Imaging.BitmapImage? recording;
         try
         {
             recording = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { AutoPlay = animates };

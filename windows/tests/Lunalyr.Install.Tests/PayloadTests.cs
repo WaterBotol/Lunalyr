@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using Lunalyr.Install;
 
 namespace Lunalyr.Install.Tests;
 

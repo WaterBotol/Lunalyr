@@ -18,7 +18,7 @@ namespace Lunalyr.Shell.Onboarding;
 /// effects off, in a quiet window and in captures, only the poster shows and no player is made.
 /// <para>
 /// The Mac's <c>OnboardingHero.mp4</c> shows a real album's cover and another app, so Windows ships no hero recording:
-/// its poster is Lunalyr's own Broadside drawing of the invented demo song, held still (<see cref="HasVideo"/>). A
+/// its poster is Lunalyr's own Broadside drawing of the invented demo song, held still (<see cref="OnboardingClips.HasVideo"/>). A
 /// re-recorded clip can take its place later.
 /// </para>
 /// </summary>
@@ -168,9 +168,9 @@ public static class SettingsLoader
 
     /// <summary>
     /// The Mac's rule: every time Settings opens (the owner's choice, 16 Nov 2026; the Mac's 5525d62), with motion
-    /// allowed, outside tests, and with the video there. <paramref name="alreadyShown"/> is no longer a reason to skip.
+    /// allowed, outside tests, and with the video there. Having shown already is no reason to skip, so it isn't asked.
     /// </summary>
-    public static bool ShouldShow(bool reduceMotion, bool alreadyShown, bool isUnitTesting, bool hasVideo) =>
+    public static bool ShouldShow(bool reduceMotion, bool isUnitTesting, bool hasVideo) =>
         !reduceMotion && !isUnitTesting && hasVideo;
 
     /// <summary>
@@ -178,7 +178,7 @@ public static class SettingsLoader
     /// for it; a capture also plays it with animation effects off, since it is what is being checked.
     /// </summary>
     public static bool ShouldShow(bool reduceMotion, bool alreadyShown, bool hasVideo, bool quiet, bool capture) =>
-        capture ? !alreadyShown && hasVideo : !quiet && ShouldShow(reduceMotion, alreadyShown, isUnitTesting: false, hasVideo);
+        capture ? !alreadyShown && hasVideo : !quiet && ShouldShow(reduceMotion, isUnitTesting: false, hasVideo);
 
     /// <summary>How long to keep the logo up once Settings is ready, <paramref name="elapsed"/> seconds after the window opened.</summary>
     public static double Remaining(double elapsed) => Math.Max(0, MinimumShown - Math.Max(0, elapsed));

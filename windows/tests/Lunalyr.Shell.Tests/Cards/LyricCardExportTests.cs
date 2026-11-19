@@ -4,7 +4,6 @@ using Lunalyr.Core.Lyrics;
 using Lunalyr.Platform.Media;
 using Lunalyr.Platform.Wallpaper;
 using Lunalyr.Render.Scene;
-using Lunalyr.Tests.Shared;
 
 namespace Lunalyr.Shell.Tests.Cards;
 

@@ -91,17 +91,8 @@ public sealed class MusicVideoFramingTests
         Assert.Equal(MusicVideoFraming.Whole.Rect(4.0 / 3.0, Laptop), MusicVideoFraming.Ambient.Rect(4.0 / 3.0, Laptop));
     }
 
-    // Ported from MusicVideoFramingTests.swift: testLibraryGravityFitsTheWholePicture (cbd7216)
-    [Fact]
-    public void LibraryGravityFitsTheWholePicture()
-    {
-        var whole = MusicVideoFraming.Whole;
-        Assert.Equal(MusicVideoGravity.Fit, whole.VideoGravity(Hd, Laptop)); // wider: bands above and below
-        Assert.Equal(MusicVideoGravity.Fit, whole.VideoGravity(4.0 / 3.0, Laptop)); // narrower: bands at the sides
-        Assert.Equal(MusicVideoGravity.Fit, whole.VideoGravity(null, Laptop)); // unknown yet
-        Assert.Equal(MusicVideoGravity.Fill, MusicVideoFraming.Fill.VideoGravity(Hd, Laptop));
-        Assert.Equal(MusicVideoGravity.Fill, MusicVideoFraming.Fill.VideoGravity(null, Laptop));
-    }
+    // Not ported any more: MusicVideoFramingTests.swift's testLibraryGravityFitsTheWholePicture (cbd7216). Windows has no
+    // AVLayerVideoGravity; a video file is placed by Rect (WholeNeverCropsANarrowerVideo above).
 
     // Ported from MusicVideoFramingTests.swift: testFillCoversTheScreenAndYouTubeCropsMore
     [Fact]
@@ -157,7 +148,6 @@ public sealed class MusicVideoFramingTests
         Assert.Equal(whole.Rect(Hd, Laptop), ambient.Rect(Hd, Laptop));
         Assert.Equal(MusicVideoOverlayMask.Covers(whole, wasShowing: false), MusicVideoOverlayMask.Covers(ambient, wasShowing: false));
         Assert.Equal(1, ambient.YouTubeOverscan());
-        Assert.Equal(whole.VideoGravity(Hd, Laptop), ambient.VideoGravity(Hd, Laptop));
     }
 
     // Ported from MusicVideoFramingTests.swift: testAmbientGlowIsSmallAndBlurred (7ef2908)

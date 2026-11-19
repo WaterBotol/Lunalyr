@@ -12,7 +12,6 @@ using Lunalyr.Core.Motion;
 using Lunalyr.Render.Compositions;
 using Lunalyr.Render.Diagnostics;
 using Lunalyr.Render.Scene;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.DXGI;
@@ -223,7 +222,7 @@ public sealed class LyricCardPainter : IDisposable
                 dc.BeginDraw();
                 dc.Transform = Matrix3x2.Identity;
                 dc.Clear(new Color4(0, 0, 0, 1));
-                DrawBackdrop(dc, content, look, background);
+                DrawBackdrop(dc, look, background);
                 DrawChrome(dc, content, look);
                 dc.EndDraw().CheckError();
                 _backdropKey = key;
@@ -245,7 +244,7 @@ public sealed class LyricCardPainter : IDisposable
             else if (lyrics is CardLyrics.Timed timed)
             {
                 opacity = timed.Opacity;
-                DrawComposition(dc, content, timed);
+                DrawComposition(dc, timed);
             }
 
             dc.Target = main;
@@ -288,7 +287,7 @@ public sealed class LyricCardPainter : IDisposable
 
     // ---- The backdrop ----
 
-    private void DrawBackdrop(ID2D1DeviceContext dc, LyricCardContent content, CardLook look, CoverArt? background)
+    private void DrawBackdrop(ID2D1DeviceContext dc, CardLook look, CoverArt? background)
     {
         var whole = new Vortice.RawRectF(0, 0, Width, Height);
         if (background is not null)
@@ -716,7 +715,7 @@ public sealed class LyricCardPainter : IDisposable
     }
 
     /// <summary>A timed page drawn by its composition into the stage bitmap (the Mac's <c>LyricCardFrame</c>).</summary>
-    private void DrawComposition(ID2D1DeviceContext dc, LyricCardContent content, CardLyrics.Timed timed)
+    private void DrawComposition(ID2D1DeviceContext dc, CardLyrics.Timed timed)
     {
         var id = _factories.ContainsKey(timed.Scene.CompositionId) ? timed.Scene.CompositionId : "editorial";
         var size = new Vector2(_stage.PixelSize.Width, _stage.PixelSize.Height);

@@ -3,7 +3,6 @@
 // loopback stream only reads the mix the device is already playing. Follows the default device as it changes and
 // reconnects when the device goes away (the Mac's AudioCaptureRecovery behaviour, through the controller).
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Lunalyr.Core.Logging;

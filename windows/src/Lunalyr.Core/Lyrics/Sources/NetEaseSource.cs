@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 
-using Lunalyr.Core.Lyrics.Ranking;
-
 namespace Lunalyr.Core.Lyrics.Sources;
 
 /// <summary>Settings for the NetEase Cloud Music sources (<see cref="NetEaseSource"/>, and the search <see cref="AmllSource"/> uses).</summary>

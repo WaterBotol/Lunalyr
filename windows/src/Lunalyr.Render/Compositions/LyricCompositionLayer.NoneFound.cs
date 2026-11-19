@@ -5,7 +5,6 @@
 // it, centred and still, or nothing at all.
 
 using System.Numerics;
-using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Motion;
 using Lunalyr.Render.Scene;
 using Vortice.Direct2D1;

@@ -222,12 +222,11 @@ public sealed class OnboardingReworkTests
     [Fact]
     public void ShowsOncePerLaunchWithMotionAllowedOutsideTests()
     {
-        Assert.True(SettingsLoader.ShouldShow(reduceMotion: false, alreadyShown: false, isUnitTesting: false, hasVideo: true));
-        Assert.False(SettingsLoader.ShouldShow(reduceMotion: true, alreadyShown: false, isUnitTesting: false, hasVideo: true));
-        // Every opening, not only the first of a launch (the Mac's 5525d62).
-        Assert.True(SettingsLoader.ShouldShow(reduceMotion: false, alreadyShown: true, isUnitTesting: false, hasVideo: true));
-        Assert.False(SettingsLoader.ShouldShow(reduceMotion: false, alreadyShown: false, isUnitTesting: true, hasVideo: true));
-        Assert.False(SettingsLoader.ShouldShow(reduceMotion: false, alreadyShown: false, isUnitTesting: false, hasVideo: false));
+        // Every opening, not only the first of a launch (the Mac's 5525d62): having shown already isn't asked at all.
+        Assert.True(SettingsLoader.ShouldShow(reduceMotion: false, isUnitTesting: false, hasVideo: true));
+        Assert.False(SettingsLoader.ShouldShow(reduceMotion: true, isUnitTesting: false, hasVideo: true));
+        Assert.False(SettingsLoader.ShouldShow(reduceMotion: false, isUnitTesting: true, hasVideo: true));
+        Assert.False(SettingsLoader.ShouldShow(reduceMotion: false, isUnitTesting: false, hasVideo: false));
     }
 
     // Ported from SettingsLoaderTests.swift: testNeverAWaitOfItsOwnMaking

@@ -95,7 +95,7 @@ public sealed class MeasuredStackTests : IDisposable
         return wide > 0 ? fit / wide : 0;
     }
 
-    /// <summary>Spoken's stage for <paramref name="lyric"/> at <paramref name="time"/>, as SpokenLayer places it.</summary>
+    /// <summary>Spoken's stage for <paramref name="prepared"/> at <paramref name="time"/>, as SpokenLayer places it.</summary>
     private List<Placed> Stage(RollingWord[] prepared, SizeD[] sizes, double time, double baseSize, SizeD stage,
                                WordArrival arrival, bool reduce)
     {

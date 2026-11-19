@@ -48,7 +48,7 @@ public static class FloatingEditChrome
     public const string DoneTitle = "Done";
 
     /// <summary>Done, at the top right.</summary>
-    public static Box Done(double width, double height, double scale) =>
+    public static Box Done(double width, double scale) =>
         new(width - (Inset + DoneWidth) * scale, Inset * scale, DoneWidth * scale, DoneHeight * scale);
 
     /// <summary>The resize grip, a circle in the bottom right corner.</summary>
@@ -61,7 +61,7 @@ public static class FloatingEditChrome
     /// <summary>What a press at (<paramref name="x"/>, <paramref name="y"/>) does: Done, a resize (the grip or an edge), or a move.</summary>
     public static FloatingHit HitTest(double x, double y, double width, double height, double scale)
     {
-        if (Inside(Done(width, height, scale), x, y, 0)) return FloatingHit.Done;
+        if (Inside(Done(width, scale), x, y, 0)) return FloatingHit.Done;
         return EdgesAt(x, y, width, height, scale) == FloatingEdges.None ? FloatingHit.Move : FloatingHit.Resize;
     }
 
@@ -72,7 +72,7 @@ public static class FloatingEditChrome
     /// </summary>
     public static FloatingEdges EdgesAt(double x, double y, double width, double height, double scale)
     {
-        if (Inside(Done(width, height, scale), x, y, 0)) return FloatingEdges.None;
+        if (Inside(Done(width, scale), x, y, 0)) return FloatingEdges.None;
         var grip = Grip(width, height, scale);
         if (x >= grip.X - GripReach * scale && y >= grip.Y - GripReach * scale && x < width && y < height)
             return FloatingEdges.Right | FloatingEdges.Bottom;

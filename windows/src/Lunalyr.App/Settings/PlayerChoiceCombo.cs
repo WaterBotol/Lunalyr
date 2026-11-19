@@ -1,5 +1,4 @@
 using Lunalyr.Core.NowPlaying;
-using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Lunalyr.App.Settings;

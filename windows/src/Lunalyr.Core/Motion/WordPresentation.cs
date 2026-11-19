@@ -1,6 +1,5 @@
 using System.Text;
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.Lyrics.Parsing;
 
 namespace Lunalyr.Core.Motion;

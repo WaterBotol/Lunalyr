@@ -1,5 +1,3 @@
-using Lunalyr.Core.Lyrics.Ranking;
-
 namespace Lunalyr.Core.Lyrics.Sources;
 
 /// <summary>Settings for <see cref="LyricsOvhSource"/>.</summary>

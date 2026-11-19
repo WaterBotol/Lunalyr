@@ -325,23 +325,23 @@ public sealed class OriginalTitleTests : IDisposable
     {
         var yoasobi = new CountingAliasSearch("musicbrainz/artist-yoasobi.json");
         var aliases = new ArtistAliases(_folder.Path, yoasobi);
-        Assert.True(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Song", "Someone", null, 200) { Genre = "J-Pop" }, null, Ct));
-        Assert.True(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Song", "米津玄師", null, 200), null, Ct));
-        Assert.True(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Song", "Someone", "夜に駆ける - Single", 200), null, Ct));
+        Assert.True(OriginalTitles.IsEastAsian(new LyricQuery("Song", "Someone", null, 200) { Genre = "J-Pop" }, null));
+        Assert.True(OriginalTitles.IsEastAsian(new LyricQuery("Song", "米津玄師", null, 200), null));
+        Assert.True(OriginalTitles.IsEastAsian(new LyricQuery("Song", "Someone", "夜に駆ける - Single", 200), null));
         Assert.Equal(0, yoasobi.Count); // genre and script are read first
         // An artist not asked about yet isn't waited for: no for now, and its country is learned in the background.
-        Assert.False(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Song", "YOASOBI", null, 200), aliases, Ct));
+        Assert.False(OriginalTitles.IsEastAsian(new LyricQuery("Song", "YOASOBI", null, 200), aliases));
         await aliases.CountryAsync("YOASOBI", Ct); // joins the background request already in flight
-        Assert.True(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Song", "YOASOBI", null, 200), aliases, Ct));
-        Assert.True(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Other", "yoasobi", null, 200), aliases, Ct));
+        Assert.True(OriginalTitles.IsEastAsian(new LyricQuery("Song", "YOASOBI", null, 200), aliases));
+        Assert.True(OriginalTitles.IsEastAsian(new LyricQuery("Other", "yoasobi", null, 200), aliases));
         Assert.Equal(1, yoasobi.Count); // kept with the artist's other names
         Assert.Contains("\"country\":\"JP\"", File.ReadAllText(Path.Combine(_folder.Path, "ArtistAliases.json")), StringComparison.Ordinal);
 
         var american = new CountingAliasSearch(null, """{"artists":[{"name":"Wallows","score":100,"country":"US","aliases":[]}]}""");
         var wallows = new ArtistAliases(_folder.Path, american);
         await wallows.CountryAsync("Wallows", Ct);
-        Assert.False(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Pleaser", "Wallows", null, 188), wallows, Ct));
-        Assert.False(await OriginalTitles.IsEastAsianAsync(new LyricQuery("Pleaser", "Wallows", null, 188), null, Ct));
+        Assert.False(OriginalTitles.IsEastAsian(new LyricQuery("Pleaser", "Wallows", null, 188), wallows));
+        Assert.False(OriginalTitles.IsEastAsian(new LyricQuery("Pleaser", "Wallows", null, 188), null));
     }
 
     /// <summary>An alias entry stored before countries were kept still gives names, and is asked again for the country.</summary>

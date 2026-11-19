@@ -7,7 +7,6 @@
 using System.Numerics;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.MusicVideo;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DXGI;
 using Vortice.Mathematics;

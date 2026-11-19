@@ -12,8 +12,6 @@
 // the music video, Discord, the lyric sources and anything per song. Windows has no Wavefield projection, Light 3D
 // colours, Heavy scenes on the main display or machine translation, and already draws at 60 fps.
 
-using System.Text.Json;
-
 namespace Lunalyr.Shell.Settings;
 
 public static class ShippedDefaults

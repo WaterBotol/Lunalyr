@@ -2,7 +2,6 @@
 // Shaders/Shaders.targets), the constant buffers, and one scene's render targets and photosensitivity limiter
 // (the Mac's VisualizerGPU.swift and ExposureProbe; Lunalyr's own lines, written for Direct3D 11).
 
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;

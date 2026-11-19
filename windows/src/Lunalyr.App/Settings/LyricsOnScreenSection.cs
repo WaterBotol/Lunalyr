@@ -1,7 +1,6 @@
 using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using static Lunalyr.App.Settings.SettingsKit;
 

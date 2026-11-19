@@ -1,4 +1,3 @@
-using Lunalyr.Render.Pacing;
 using Fade = Lunalyr.Render.Pacing.LayerCrossfade<string>;
 using Hold = Lunalyr.Render.Pacing.BackgroundChoiceHold<string, int>;
 

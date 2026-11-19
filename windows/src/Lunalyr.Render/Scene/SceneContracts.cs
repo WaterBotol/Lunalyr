@@ -423,6 +423,8 @@ public readonly struct FrameContext
     /// the music video's YouTube layer is see-through there alone. False offscreen.
     /// </summary>
     public bool IsMainDisplay { get; init; }
+
+    /// <summary>
     /// The lyrics are not drawn on this surface: they float over the apps instead (the Mac's <c>drawsLyrics</c> false).
     /// A background's text backing then stays away, as there is nothing to back.
     /// </summary>

@@ -3,7 +3,6 @@ using Lunalyr.App.Hosting;
 using Lunalyr.Core.Cards;
 using Lunalyr.Platform.Media;
 using Lunalyr.Shell.Cards;
-using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;

@@ -5,7 +5,6 @@
 using System.Numerics;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Render.Scene;
 using Vortice;
@@ -154,7 +153,7 @@ internal abstract partial class LyricCompositionLayer
 
     /// <summary>
     /// The song's credits, over the lyric: each cue spelled out word by word in the backing vocals' typography
-    /// (<see cref="BackingKind"/>: Editorial's, or the Scattered family's own) at most of the lead's size and its full brightness, in a thin band along the top or foot of the stage, clear of the middle
+    /// (<see cref="BackingKind(CompositionKind, string?)"/>: Editorial's, or the Scattered family's own) at most of the lead's size and its full brightness, in a thin band along the top or foot of the stage, clear of the middle
     /// where the lyric sits; each lifts away toward its edge.
     /// </summary>
     private void DrawCredits(ID2D1DeviceContext dc, double time)

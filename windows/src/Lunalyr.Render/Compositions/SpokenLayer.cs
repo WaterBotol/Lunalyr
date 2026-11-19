@@ -10,7 +10,6 @@ using Lunalyr.Core.Colour;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Motion;
 using Lunalyr.Render.Scene;
@@ -417,7 +416,6 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                               double time = double.NaN, double? nextOnset = null, LivelyPose? action = null)
     {
         var boundaries = reveal.IsEmpty ? default : AsSpan(token.Boundaries);
-        var rightToLeft = token.RightToLeft;
         var labelWorld = Matrix3x2.CreateTranslation(unit.LabelOffset) * world;
         var readingWorld = Matrix3x2.CreateTranslation(unit.ReadingOffset) * world;
         var reading = state.Presentation.Preview ? null : unit.Reading;
@@ -464,7 +462,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         // An action word's letters move on the label while its action runs (the Mac's RollingUnit with LivelyGlyphHook):
         // the tile follows the pose (in the world already), the letters move on it, each colour on its own side of the
         // tile's edge, the particles drawn once.
-        var lively = action is { } livelyPose && unit.Action is { } livelyAction && double.IsFinite(time)
+        var lively = action is not null && unit.Action is not null && double.IsFinite(time)
                      && !state.Presentation.Preview && Revealed(reveal);
         var livelyAccent = lively ? new RunAccent(null, unit.Action, unit.Gentle) : default;
         var livelyCue = lively && action!.Value.Tints ? LivelyWord.Tinted(action.Value, unit.RestColour with { W = 1 }, 1) : default;

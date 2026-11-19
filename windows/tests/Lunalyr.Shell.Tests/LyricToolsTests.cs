@@ -1,7 +1,6 @@
 using System.Text;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Pipeline;
 using Lunalyr.Core.Lyrics.Ranking;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;

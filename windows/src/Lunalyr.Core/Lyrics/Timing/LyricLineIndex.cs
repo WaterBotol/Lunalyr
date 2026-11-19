@@ -126,7 +126,7 @@ public sealed class LyricLineIndex
     /// <param name="lines">The lines, in order.</param>
     /// <param name="normalize">The ranking code's lyric normaliser.</param>
     /// <param name="similarity">The ranking code's similarity, 0…1.</param>
-    /// <param name="distribute">Spreads estimated words over a window (defaults to <see cref="EstimatedWords.Distribute"/>).</param>
+    /// <param name="distribute">Spreads estimated words over a window (defaults to <see cref="EstimatedWords.Distribute(string, double, double)"/>).</param>
     public static IReadOnlyList<LyricLine> RemovingMixedTimingCopies(IReadOnlyList<LyricLine> lines,
                                                                      LyricNormalizer normalize, LyricSimilarity similarity,
                                                                      WordDistributor? distribute = null)

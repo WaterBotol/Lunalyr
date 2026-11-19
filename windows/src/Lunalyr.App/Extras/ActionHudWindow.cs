@@ -8,7 +8,6 @@ using Lunalyr.Core.Player;
 using Lunalyr.Platform.Desktop;
 using Lunalyr.Shell.Extras;
 using Vortice;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.Mathematics;

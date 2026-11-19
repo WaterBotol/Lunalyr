@@ -18,7 +18,6 @@ using System.Numerics;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.Logging;
 using Lunalyr.Render.Scene;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
 using Vortice.DXGI;

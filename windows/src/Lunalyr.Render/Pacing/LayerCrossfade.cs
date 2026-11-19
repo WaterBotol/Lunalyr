@@ -32,7 +32,7 @@ public sealed class LayerCrossfade<TLayer> where TLayer : notnull
     public LayerCrossfade(TLayer layer, bool ready = true) =>
         _entries = [new Entry(layer, double.NegativeInfinity, ready, false)];
 
-    /// <summary>A surface's first layer, fading in from the window beneath (black) from <paramref name="at"/>, or from when it is first ready.</summary>
+    /// <summary>A surface's first layer, fading in from the window beneath (black) from <paramref name="fadingInAt"/>, or from when it is first ready.</summary>
     public LayerCrossfade(TLayer layer, bool ready, double fadingInAt) =>
         _entries = [new Entry(layer, fadingInAt, ready, true)];
 

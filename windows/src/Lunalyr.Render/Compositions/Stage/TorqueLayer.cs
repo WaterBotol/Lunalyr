@@ -122,7 +122,6 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
         var carry = LineCarry;
         var rho = TorqueGeometry.Rotation(plan, time, shown, reduce, carry);
         var swing = TorqueGeometry.Swing(plan, time, exitStart, reduce, carry);
-        var leaving = TorqueGeometry.Leaving(time, exitStart);
         // Its turn stays ease-in cubic; its opacity eases out over 0.27 s instead, so the last frame isn't a sharp drop
         // (the Mac's 436adda).
         var whole = (carry?.Outgoing is null ? 1 - TorqueGeometry.Fading(time, exitStart) : 1) * alpha;

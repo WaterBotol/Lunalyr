@@ -86,7 +86,7 @@ internal sealed unsafe partial class DesktopPlayer
                 return 1;
 
             case PlayerNative.WM_MOUSEMOVE:
-                MouseMove(lParam, wParam);
+                MouseMove(lParam);
                 return 0;
 
             case PlayerNative.WM_MOUSELEAVE:
@@ -102,11 +102,11 @@ internal sealed unsafe partial class DesktopPlayer
 
             case PlayerNative.WM_LBUTTONDOWN:
             case PlayerNative.WM_LBUTTONDBLCLK:
-                MouseDown(lParam, wParam);
+                MouseDown(lParam);
                 return 0;
 
             case PlayerNative.WM_LBUTTONUP:
-                MouseUp(lParam, wParam);
+                MouseUp(lParam);
                 return 0;
 
             case PlayerNative.WM_CAPTURECHANGED:
@@ -194,7 +194,7 @@ internal sealed unsafe partial class DesktopPlayer
 
     private static bool Alt => PlayerNative.KeyDown(PlayerNative.VK_MENU);
 
-    private void MouseMove(nint lParam, nuint wParam)
+    private void MouseMove(nint lParam)
     {
         if (!_tracking)
         {
@@ -229,7 +229,7 @@ internal sealed unsafe partial class DesktopPlayer
         if (_scrub.Version != _drawnVersion) StartFrames(16);
     }
 
-    private void MouseDown(nint lParam, nuint wParam)
+    private void MouseDown(nint lParam)
     {
         var (x, y) = Dips(lParam);
         var part = PartAt(x, y);
@@ -262,7 +262,7 @@ internal sealed unsafe partial class DesktopPlayer
         StartFrames(16);
     }
 
-    private void MouseUp(nint lParam, nuint wParam)
+    private void MouseUp(nint lParam)
     {
         var (x, y) = Dips(lParam);
         if (AlignRelease(x, y))

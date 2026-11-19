@@ -1,6 +1,5 @@
 using System.Numerics;
 using Lunalyr.Render.Scene;
-using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.Direct3D;
 using Vortice.Direct3D11;

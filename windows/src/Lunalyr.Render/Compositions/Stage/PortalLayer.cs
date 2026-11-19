@@ -337,7 +337,7 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
                               radius * 1.15, size * 0.035, boil, id * 3, Math.Max(1.2 * Pt, size * 0.026), tile, 0.6 * eased * live * opacity);
             // Only the word being sung sits in a pill: the trail is plain pale type. A little less saturated than the
             // ink's tile colour, so the large live pill is calmer on a dark stage.
-            if (outlined) StrokePill(dc, body, w, h, radius, shape, flip, size, Math.Max(2 * Pt, size * 0.07), tile, live * opacity);
+            if (outlined) StrokePill(dc, body, w, h, radius, shape, flip, Math.Max(2 * Pt, size * 0.07), tile, live * opacity);
             else FillPill(dc, body, w, h, radius, shape, flip, size, calm, live * opacity);
         }
         // The content: the icon before or after the word, giving its room back as the word hands over.
@@ -408,7 +408,7 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
 
     /// <summary>A pill's outline, inside its edge: the speech shape's rounded corners as arcs and its sharp corner square.</summary>
     private void StrokePill(ID2D1DeviceContext dc, in Matrix3x2 body, double w, double h, double radius, PortalShape shape, bool flip,
-                            double size, double stroke, Vector4 colour, double opacity)
+                            double stroke, Vector4 colour, double opacity)
     {
         if (shape != PortalShape.Speech)
         {

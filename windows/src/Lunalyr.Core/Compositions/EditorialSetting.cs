@@ -296,7 +296,7 @@ public static class EditorialSetting
         if (composition == CompositionKind.Editorial && !isFocal && kicker) size = tiers.Minor;
         size = Math.Min(size, tiers.Focal) * baseSize;
 
-        var alternate = false;
+        bool alternate;
         var uppercased = hero && setting.CapitalHeroes;
         double rotation = 0, offset = 0;
         var breakBefore = false;
@@ -480,7 +480,7 @@ public static class EditorialFlow
         var rows = 0;
         for (var start = 0; start < slots.Length;)
         {
-            var end = RowEnd(slots, breaks, start, measure, spacing, out var rowWidth, out var rowHeight);
+            var end = RowEnd(slots, breaks, start, measure, spacing, out _, out var rowHeight);
             height += rowHeight + (rows > 0 ? lineSpacing : 0);
             rows++;
             start = end;

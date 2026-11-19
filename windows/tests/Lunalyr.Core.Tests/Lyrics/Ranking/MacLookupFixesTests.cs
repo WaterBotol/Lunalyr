@@ -1,5 +1,4 @@
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Lyrics.Pipeline;
 using Lunalyr.Core.Lyrics.Ranking;
 using Lunalyr.Core.Lyrics.Sources;

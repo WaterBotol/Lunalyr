@@ -1,5 +1,3 @@
-using Lunalyr.Install;
-
 namespace Lunalyr.Install.Tests;
 
 public sealed class LaunchAtLoginTests

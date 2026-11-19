@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Parsing;

@@ -1,4 +1,3 @@
-using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Readings.Japanese;
 using Lunalyr.Platform.Readings;
 

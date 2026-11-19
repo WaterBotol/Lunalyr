@@ -3,7 +3,6 @@ using Lunalyr.Core.Lyrics.Readings;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
 using Vortice.DirectWrite;
-using Vortice.DXGI;
 using Vortice.Mathematics;
 
 namespace Lunalyr.Render.Compositions;

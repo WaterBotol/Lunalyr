@@ -1,4 +1,3 @@
-using System.Text;
 using Lunalyr.Core.MusicVideo;
 using Sync = Lunalyr.Core.MusicVideo.MusicVideoCaptionSync;
 

@@ -3,7 +3,6 @@
 // (the Mac's LyricCardBackground). GIF metadata (frame delays, the endless loop) is read through
 // IWICMetadataQueryReader's vtable with PROPVARIANTs made here, so it stays Native AOT safe.
 
-using System.Runtime.InteropServices;
 using Lunalyr.Core.Colour;
 using Vortice.WIC;
 

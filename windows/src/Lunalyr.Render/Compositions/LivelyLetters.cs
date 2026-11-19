@@ -120,20 +120,18 @@ internal sealed class LivelyLetters : IDisposable
                 SliceRight = i == count - 1 ? float.PositiveInfinity : (right + letters.Left[i + 1]) / 2,
             };
         }
-        var letterCount = count;
         if (slotted)
         {
             // The word, estimated from this letter's width: that many letters, this one at its index.
             minX -= width * slotIndex;
             width *= Math.Max(1, slotCount);
-            letterCount = slotCount;
             particles = particles && slotIndex == slotCount / 2;
         }
         _particles = particles;
         var word = new Rect(minX, letters.Top, width, letters.Bottom - letters.Top);
         if (glow.Visible) ink.DrawGlow(dc, world, worldScale, opacity, glow);
         if (particles) Behind(dc, word);
-        for (var i = 0; i < count; i++) DrawGlyph(dc, ref _glyphs[i], letterCount, word);
+        for (var i = 0; i < count; i++) DrawGlyph(dc, ref _glyphs[i], word);
         if (particles) Front(dc, count, word);
         return true;
     }
@@ -245,7 +243,7 @@ internal sealed class LivelyLetters : IDisposable
         if (tint.W > 0.004f) _ink.DrawRegion(_dc!, m, l, top, r, bottom, 0, 0, tint with { W = tint.W * a });
     }
 
-    private void DrawGlyph(ID2D1DeviceContext dc, ref Glyph g, int count, Rect word)
+    private void DrawGlyph(ID2D1DeviceContext dc, ref Glyph g, Rect word)
     {
         var s = _s;
         double t = s.T, d = s.Duration, a = s.Intensity, size = s.Size;
@@ -306,7 +304,7 @@ internal sealed class LivelyLetters : IDisposable
                 break;
             }
             case WordAction.Dissolve:
-                Dust(dc, g);
+                Dust(g);
                 break;
             case WordAction.Flicker:
                 Burn(g);
@@ -418,7 +416,7 @@ internal sealed class LivelyLetters : IDisposable
         LivelyAction.Ss((LivelyAction.FrostFront(_s.T) - g.Along) / 0.22) * (1 - LivelyAction.FrostThaw(_s.T, _s.Duration));
 
     /// <summary>Dissolve: the letter breaks into drifting dust (cells of its own ink) and re-forms; a ghost stays.</summary>
-    private void Dust(ID2D1DeviceContext dc, in Glyph g)
+    private void Dust(in Glyph g)
     {
         var s = _s;
         double t = s.T, d = s.Duration, a = s.Intensity, size = s.Size;

@@ -1,4 +1,3 @@
-using System.Numerics;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.Visualisers;
 using Lunalyr.Render.Visualisers;
