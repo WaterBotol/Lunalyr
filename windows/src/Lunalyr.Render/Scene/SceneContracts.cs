@@ -67,6 +67,13 @@ public sealed record SceneSnapshot
     /// </summary>
     public IReadOnlyDictionary<int, IReadOnlyList<LyricWord>> WordReadings { get; init; } = new Dictionary<int, IReadOnlyList<LyricWord>>();
 
+    /// <summary>
+    /// The readings worked out for a placement other than the edited style's, for a surface whose own style shows them so
+    /// (Desktop and Floating, or two monitors, showing readings differently); the renderer gives that surface these in
+    /// place of <see cref="Readings"/> and <see cref="WordReadings"/>. Empty when every surface shows them alike.
+    /// </summary>
+    public IReadOnlyDictionary<ReadingPlacement, SceneReadings> OtherReadings { get; init; } = SceneReadings.None;
+
     public Palette Palette { get; init; } = Palette.Default;
 
     /// <summary>The composition's own settings (font, size, reveal style…), opaque to the engine.</summary>
@@ -365,6 +372,12 @@ public sealed record LyricStyle
 }
 
 public enum ReadingPlacement { Off, Below, Instead }
+
+/// <summary>One placement's readings: per line, and word by word (as <see cref="SceneSnapshot.Readings"/> and <see cref="SceneSnapshot.WordReadings"/>).</summary>
+public sealed record SceneReadings(IReadOnlyDictionary<int, string> Lines, IReadOnlyDictionary<int, IReadOnlyList<LyricWord>> Words)
+{
+    public static IReadOnlyDictionary<ReadingPlacement, SceneReadings> None { get; } = new Dictionary<ReadingPlacement, SceneReadings>();
+}
 
 /// <summary>Per-frame inputs for a layer. Valid only during <see cref="IRenderLayer.Render"/>.</summary>
 public readonly struct FrameContext

@@ -5,6 +5,7 @@
 
 using Lunalyr.Core.Floating;
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Platform.Desktop;
 using Lunalyr.Render;
 using Lunalyr.Shell.Settings;
@@ -101,8 +102,21 @@ public sealed partial class AppController
             else _renderer.Stop();
         }
         UpdateFloating();
-        // Another monitor's own look may want the album's animated cover.
+        // Another monitor's own look may want the album's animated cover, or show readings another way.
         if (started) UpdateMotionArtwork();
+        LyricResult? reread = null;
+        long generation = 0;
+        RomanizationOptions? readings = null;
+        lock (_gate)
+        {
+            if (_shown is not null && !OtherReadingDisplays(_settings, _settings.Readings().Display).SequenceEqual(_readingsOthers))
+            {
+                reread = _shown;
+                generation = _generation;
+                readings = _settings.Readings();
+            }
+        }
+        if (reread is not null) StartReadings(generation, reread, readings!);
     }
 
     /// <summary>Lyrics float on some display: on one of the connected displays once they are known, else while the surface is Floating.</summary>

@@ -281,6 +281,37 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         Assert.Equal(size * 1.4, looks.Desktop[side].Style!.SizeFraction, 3);
     }
 
+    // A gap from the 19 Nov 2026 hand-off: readings were worked out once, for the edited style. Here the edited Desktop
+    // style shows none, the main display's floating lyrics show them below and the side monitor's desktop instead of
+    // the words: each gets readings in its own shape.
+    [Fact]
+    public async Task EachSurfaceGetsReadingsInItsOwnStylesShape()
+    {
+        _lyrics.Answer("Human Nature", TestLyrics.Found(TestLyrics.Synced("LRCLIB", "안녕하세요 친구", "Hello")));
+        var session = new FakeMediaSession("Spotify.exe", _time);
+        _sessions.Add(session);
+        session.SetTrack("Human Nature", "Yot Club", "Rare Hymns").SetPlayback(PlaybackStatus.Playing).SetTimeline(1, 200);
+        _source.Add(session);
+        var start = Showing(DisplayLyrics.Both, DisplayLyrics.Desktop) with { LookMonitor = Main, RomanizationDisplay = "off" };
+        start = MonitorLooks.Store(start, MonitorLooks.Top(new AppSettings { RomanizationDisplay = "below" }, MonitorLookKeys.Style),
+            new LookSlot(Main, LyricsSurface.Floating));
+        start = MonitorLooks.Store(start, MonitorLooks.Top(new AppSettings { RomanizationDisplay = "replace" }, MonitorLookKeys.All),
+            new LookSlot(Side, LyricsSurface.Desktop));
+        var controller = Controller(start);
+        controller.SetDisplays(Two);
+        controller.Start();
+        await controller.WhenIdleAsync();
+        for (var i = 0; i < 200 && controller.Scene.OtherReadings.Count < 2; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            await controller.WhenIdleAsync();
+        }
+        var scene = controller.Scene;
+        Assert.Empty(scene.Readings); // the edited style shows none
+        Assert.Contains("annyeong", scene.OtherReadings[Render.Scene.ReadingPlacement.Below].Lines[0], StringComparison.OrdinalIgnoreCase);
+        Assert.True(scene.OtherReadings[Render.Scene.ReadingPlacement.Instead].Words.ContainsKey(0));
+    }
+
     // A gap from the 19 Nov 2026 hand-off: a monitor not being edited drew the edited monitor's visualiser scene. Its own
     // look's scene and album-colour choice now reach its wallpaper.
     [Fact]

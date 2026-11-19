@@ -1,4 +1,5 @@
 using Lunalyr.Core.Logging;
+using Lunalyr.Core.Floating;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Ranking;
 using Lunalyr.Core.Lyrics.Readings;
@@ -179,6 +180,33 @@ public sealed partial class AppController : IAsyncDisposable
     private long _swapTicket;
 
     private static readonly IReadOnlyDictionary<int, string> NoReadings = new Dictionary<int, string>();
+
+    /// <summary>The other surfaces' reading placements the scene's readings were last worked out for.</summary>
+    private List<RomanizationDisplay> _readingsOthers = [];
+
+    /// <summary>
+    /// How the surfaces other than the edited style show readings, where it differs from <paramref name="edited"/> and is
+    /// not off: each floating window's and each desktop's own look (a gap from the 19 Nov 2026 hand-off: readings were
+    /// worked out once, for the edited style). Must hold _gate.
+    /// </summary>
+    private List<RomanizationDisplay> OtherReadingDisplays(AppSettings settings, RomanizationDisplay edited)
+    {
+        List<RomanizationDisplay> found = [];
+        if (_displays.Count == 0) return found;
+        var main = _displays[0].Key;
+        void Add(RomanizationDisplay display)
+        {
+            if (display != RomanizationDisplay.Off && display != edited && !found.Contains(display)) found.Add(display);
+        }
+        foreach (var d in _displays)
+        {
+            var choice = settings.DisplayChoice(d.Key);
+            if (choice.Floats()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Floating, main).Readings().Display);
+            if (choice.OnDesktop()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Desktop, main).Readings().Display);
+        }
+        found.Sort();
+        return found;
+    }
     private static readonly IReadOnlyDictionary<int, IReadOnlyList<LyricWord>> NoWordReadings = new Dictionary<int, IReadOnlyList<LyricWord>>();
     private long _readingsRequest;
 
@@ -344,12 +372,13 @@ public sealed partial class AppController : IAsyncDisposable
             {
                 relook = _lookupTrack;
             }
-            else if (old.Readings() != settings.Readings() && _shown is not null)
+            else if ((old.Readings() != settings.Readings()
+                      || !OtherReadingDisplays(settings, settings.Readings().Display).SequenceEqual(_readingsOthers)) && _shown is not null)
             {
                 rereadings = _shown;
                 // The readings shown were made for the old settings ("Replace lyrics" gives them another shape): they
                 // go with the new style, and the new ones follow when worked out.
-                if (_scene.Readings.Count > 0 || _scene.WordReadings.Count > 0)
+                if (old.Readings() != settings.Readings() && (_scene.Readings.Count > 0 || _scene.WordReadings.Count > 0))
                 {
                     _scene = _scene with { Readings = NoReadings, WordReadings = NoWordReadings };
                     scene = _scene;
@@ -945,7 +974,7 @@ public sealed partial class AppController : IAsyncDisposable
             _shown = presented;
             _original = result;
             _offsets.ActiveSource = result.Provenance.Source;
-            _scene = _scene with { Lyrics = presented, Readings = NoReadings, WordReadings = NoWordReadings, Status = null, NoneFound = false };
+            _scene = _scene with { Lyrics = presented, Readings = NoReadings, WordReadings = NoWordReadings, OtherReadings = SceneReadings.None, Status = null, NoneFound = false };
             _status = _status with { LyricSource = presented.Provenance.Label, Status = complete ? StatusText.Showing : StatusText.LookingUp };
             readings = _settings.Readings();
         }
@@ -974,15 +1003,23 @@ public sealed partial class AppController : IAsyncDisposable
         // Only the latest request's readings are shown: readings worked out for other settings (a different display
         // gives them a different shape) are dropped when they arrive.
         long request;
-        lock (_gate) request = ++_readingsRequest;
-        if (shown is not LyricResult.Synced || options.Display == RomanizationDisplay.Off)
+        List<RomanizationDisplay> others;
+        lock (_gate)
+        {
+            request = ++_readingsRequest;
+            // Surfaces whose own style shows readings another way get theirs too (Render: SceneSnapshot.OtherReadings).
+            others = OtherReadingDisplays(_settings, options.Display);
+            _readingsOthers = others;
+        }
+        if (shown is not LyricResult.Synced || (options.Display == RomanizationDisplay.Off && others.Count == 0))
         {
             var cleared = false;
             lock (_gate)
             {
-                if (generation == _generation && ReferenceEquals(_shown, shown) && (_scene.Readings.Count > 0 || _scene.WordReadings.Count > 0))
+                if (generation == _generation && ReferenceEquals(_shown, shown)
+                    && (_scene.Readings.Count > 0 || _scene.WordReadings.Count > 0 || _scene.OtherReadings.Count > 0))
                 {
-                    _scene = _scene with { Readings = NoReadings, WordReadings = NoWordReadings };
+                    _scene = _scene with { Readings = NoReadings, WordReadings = NoWordReadings, OtherReadings = SceneReadings.None };
                     cleared = true;
                 }
             }
@@ -995,11 +1032,24 @@ public sealed partial class AppController : IAsyncDisposable
         {
             try
             {
-                var (readings, words) = LyricPresentation.SceneReadings(shown, _romanizer, options);
+                var (readings, words) = options.Display == RomanizationDisplay.Off
+                    ? (NoReadings, NoWordReadings)
+                    : LyricPresentation.SceneReadings(shown, _romanizer, options);
+                var other = SceneReadings.None;
+                if (others.Count > 0)
+                {
+                    var made = new Dictionary<ReadingPlacement, SceneReadings>();
+                    foreach (var display in others)
+                    {
+                        var (lines, byWord) = LyricPresentation.SceneReadings(shown, _romanizer, options with { Display = display });
+                        made[display == RomanizationDisplay.Replace ? ReadingPlacement.Instead : ReadingPlacement.Below] = new SceneReadings(lines, byWord);
+                    }
+                    other = made;
+                }
                 lock (_gate)
                 {
                     if (generation != _generation || !ReferenceEquals(_shown, shown) || request != _readingsRequest) return;
-                    _scene = _scene with { Readings = readings, WordReadings = words };
+                    _scene = _scene with { Readings = readings, WordReadings = words, OtherReadings = other };
                 }
 
                 PublishScene();
@@ -1017,7 +1067,7 @@ public sealed partial class AppController : IAsyncDisposable
         lock (_gate)
         {
             if (generation != _generation) return;
-            _scene = _scene with { Lyrics = null, Readings = NoReadings, WordReadings = NoWordReadings, Status = status, NoneFound = StatusText.IsNoneFound(status) };
+            _scene = _scene with { Lyrics = null, Readings = NoReadings, WordReadings = NoWordReadings, OtherReadings = SceneReadings.None, Status = status, NoneFound = StatusText.IsNoneFound(status) };
             _status = _status with { Status = status, LyricSource = null };
         }
 

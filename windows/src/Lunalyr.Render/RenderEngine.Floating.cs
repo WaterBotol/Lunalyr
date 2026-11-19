@@ -292,6 +292,9 @@ public sealed partial class RenderEngine
             s.LookSource = scene;
             s.LookUsed = look;
             s.LookScene = scene with { Style = style ?? scene.Style, Adjustments = adjustments ?? scene.Adjustments };
+            // Its style shows readings differently from the edited one's: the readings worked out for its placement.
+            if (style is not null && style.Readings != scene.Style.Readings && scene.OtherReadings.TryGetValue(style.Readings, out var readings))
+                s.LookScene = s.LookScene with { Readings = readings.Lines, WordReadings = readings.Words };
         }
         return s.LookScene;
     }
