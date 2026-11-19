@@ -43,6 +43,7 @@ return arguments.Command switch
     "one" => Preview.One(arguments),
     "bench" => Bench.Run(arguments),
     "stage" => Preview.Stage(arguments),
+    "luma" => Preview.Luma(arguments),
     _ => 2,
 };
 
