@@ -189,6 +189,15 @@ public sealed partial class AppController : IAsyncDisposable
     /// not off: each floating window's and each desktop's own look (a gap from the 19 Nov 2026 hand-off: readings were
     /// worked out once, for the edited style). Must hold _gate.
     /// </summary>
+    /// <summary>
+    /// Whether what the other surfaces draw with may have changed: their kept looks, what each display shows, or which
+    /// slot Settings edits. Cheap, so a slider drag on the edited style never works the other looks out again.
+    /// </summary>
+    private static bool OtherLooksChanged(AppSettings old, AppSettings settings) =>
+        !ReferenceEquals(old.Looks, settings.Looks) || !ReferenceEquals(old.DisplayLyrics, settings.DisplayLyrics)
+        || old.LookMonitor != settings.LookMonitor || old.LookSameEverywhere != settings.LookSameEverywhere
+        || old.LyricsSurface != settings.LyricsSurface;
+
     private List<RomanizationDisplay> OtherReadingDisplays(AppSettings settings, RomanizationDisplay edited)
     {
         List<RomanizationDisplay> found = [];
@@ -373,7 +382,8 @@ public sealed partial class AppController : IAsyncDisposable
                 relook = _lookupTrack;
             }
             else if ((old.Readings() != settings.Readings()
-                      || !OtherReadingDisplays(settings, settings.Readings().Display).SequenceEqual(_readingsOthers)) && _shown is not null)
+                      || (OtherLooksChanged(old, settings)
+                          && !OtherReadingDisplays(settings, settings.Readings().Display).SequenceEqual(_readingsOthers))) && _shown is not null)
             {
                 rereadings = _shown;
                 // The readings shown were made for the old settings ("Replace lyrics" gives them another shape): they
