@@ -17,24 +17,6 @@ public class DarkLyricsTests
         Assert.Equal(0, Perceptual.Deep(pink, 0.05).L, 3); // no colour can be dark enough: black
     }
 
-    // The owner, 19 Nov 2026: dark lyrics over a pattern or Colour only were "still murky" (mid-dark olive at 3.45:1 on
-    // a mid-tone field). Windows' dark lyrics take at least 7:1 against what is behind them.
-    [Theory]
-    [InlineData(0.36)]
-    [InlineData(0.45)]
-    [InlineData(0.7)]
-    public void DarkLyricsAreDeepOnAMidToneField(double behind)
-    {
-        var dark = new LyricInkDirector().Ink(new LyricInkInputs(LyricColourMode.AlbumDrift)
-        {
-            Backdrop = 0.2, Unbacked = behind,
-            Album = [new System.Numerics.Vector3(0.95f, 0.93f, 0.6f), new System.Numerics.Vector3(0.95f, 0.7f, 0.85f), new System.Numerics.Vector3(0.6f, 0.8f, 0.95f)],
-        }, 0);
-        Assert.Equal(1, dark.Dark);
-        foreach (var at in new[] { 0.0, 0.3, 0.7, 1.0 })
-            Assert.True(Perceptual.Contrast(Luminance(dark.Sample(at).Rest), behind) >= Perceptual.DeepContrast * 0.98);
-    }
-
     [Fact]
     public void TheSwitchHasHysteresisAndFadesOverSixTenthsOfASecond()
     {

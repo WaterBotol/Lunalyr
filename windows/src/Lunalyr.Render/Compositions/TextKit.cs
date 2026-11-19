@@ -596,10 +596,8 @@ internal readonly record struct ShadowSpec(float Alpha, float Sigma, float Offse
     public static ShadowSpec None => default;
 
     /// <summary>
-    /// The shadow under dark lyrics (the Mac's next/tester-fixes 8a52096): grey at lightness <paramref name="dark"/> and its
-    /// drop ×(1 − dark), so dark words sit in a soft light halo instead of a dark shadow. Its opacity ×(1 − 0.65·dark) on
-    /// Windows (the Mac's ×(1 + 0.6·dark)): a strong pale glow round deep words over a mid-tone field read as murky (the
-    /// owner, 19 Nov 2026); the deep colour carries the contrast.
+    /// The shadow under dark lyrics (the Mac's next/tester-fixes 8a52096): grey at lightness <paramref name="dark"/>, its
+    /// opacity ×(1 + 0.6·dark) and its drop ×(1 − dark), so dark words sit in a soft light halo instead of a dark shadow.
     /// </summary>
     public ShadowSpec Darkened(float dark)
     {
@@ -607,6 +605,6 @@ internal readonly record struct ShadowSpec(float Alpha, float Sigma, float Offse
         var d = MathF.Min(1, dark);
         var grey = Lunalyr.Core.Colour.Perceptual.ToColour(new Lunalyr.Core.Colour.OkLab(d, 0, 0));
         var mixed = Vector3.Lerp(Colour, new Vector3((float)grey.R, (float)grey.G, (float)grey.B), d);
-        return this with { Colour = mixed, Alpha = Alpha * (1 - 0.65f * d), OffsetY = OffsetY * (1 - d) };
+        return this with { Colour = mixed, Alpha = MathF.Min(1, Alpha * (1 + 0.6f * d)), OffsetY = OffsetY * (1 - d) };
     }
 }
