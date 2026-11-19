@@ -115,12 +115,39 @@ public sealed class VisualiserLayer : IRenderLayer
         }
     }
 
+    private VisualiserSettings? _ownFrom, _own;
+    private WallpaperAdjustments? _ownFor;
+
+    /// <summary><see cref="Own"/>, worked out again only when the app's settings or the monitor's adjustments change.</summary>
+    private VisualiserSettings OwnFor(VisualiserSettings app, WallpaperAdjustments adjustments)
+    {
+        if (ReferenceEquals(app, _ownFrom) && ReferenceEquals(adjustments, _ownFor) && _own is not null) return _own;
+        _ownFrom = app;
+        _ownFor = adjustments;
+        _own = Own(app, adjustments);
+        return _own;
+    }
+
+    /// <summary>
+    /// The visualiser settings this monitor draws with: the app's, with the scene and album-colour choices of the monitor's
+    /// own look (until 19 Nov 2026 every monitor drew the edited monitor's).
+    /// </summary>
+    internal static VisualiserSettings Own(VisualiserSettings app, WallpaperAdjustments adjustments) =>
+        adjustments.VisualiserStyle is null && adjustments.WavefieldAlbumColours is null && adjustments.FosforaAlbumColours is null
+            ? app
+            : app with
+            {
+                Style = adjustments.VisualiserStyle ?? app.Style,
+                WavefieldAlbumColours = adjustments.WavefieldAlbumColours ?? app.WavefieldAlbumColours,
+                FosforaAlbumColours = adjustments.FosforaAlbumColours ?? app.FosforaAlbumColours,
+            };
+
     private void Draw(in FrameContext frame)
     {
         var dc = frame.Dc;
         var gpu = Gpu(dc);
-        var settings = _host.Settings();
         var adjustments = frame.Scene.Adjustments;
+        var settings = OwnFor(_host.Settings(), adjustments);
         var sound = _host.Sound;
         var clock = sound?.Now ?? AudioAnalyzer.Now();
         _lastNow = frame.WallSeconds;

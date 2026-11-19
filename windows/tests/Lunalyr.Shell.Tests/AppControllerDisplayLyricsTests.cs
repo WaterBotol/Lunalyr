@@ -281,6 +281,23 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         Assert.Equal(size * 1.4, looks.Desktop[side].Style!.SizeFraction, 3);
     }
 
+    // A gap from the 19 Nov 2026 hand-off: a monitor not being edited drew the edited monitor's visualiser scene. Its own
+    // look's scene and album-colour choice now reach its wallpaper.
+    [Fact]
+    public async Task EachMonitorsVisualiserShowsItsOwnScene()
+    {
+        var own = MonitorLooks.Top(new AppSettings { BackgroundMode = "visualizer", VisualizerStyle = "wavefield", WavefieldColours = "original" },
+            MonitorLookKeys.All);
+        var start = MonitorLooks.Store(Showing(DisplayLyrics.Desktop, DisplayLyrics.Desktop) with
+        {
+            LookMonitor = Main, BackgroundMode = "visualizer", VisualizerStyle = "silk",
+        }, own, new LookSlot(Side, LyricsSurface.Desktop));
+        await PlayingWithLyrics(start);
+        var adjustments = _renderer.Looks!.Value.Desktop[@"\\.\DISPLAY2"].Adjustments!;
+        Assert.Equal(Core.Visualisers.VisualizerStyle.Wavefield, adjustments.VisualiserStyle);
+        Assert.False(adjustments.WavefieldAlbumColours);
+    }
+
     [Fact]
     public async Task EditPositionWorksWhileAnyDisplayFloats()
     {

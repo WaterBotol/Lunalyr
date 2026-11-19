@@ -95,6 +95,10 @@ public sealed partial record AppSettings
         ManualBacking = TextBackingAutomatic ? null : TextBacking,
         PatternOpacity = PatternOpacity,
         Softening = MotionBlur,
+        // Kept per monitor with its look, so each monitor's visualiser shows its own scene and colours.
+        VisualiserStyle = Visualizer(),
+        WavefieldAlbumColours = WavefieldColours != "original",
+        FosforaAlbumColours = WavecoreColours != "original",
     };
 
     /// <summary>

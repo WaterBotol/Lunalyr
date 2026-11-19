@@ -26,4 +26,15 @@ public sealed record WallpaperAdjustments
 
     /// <summary>Covers › "Softening", 0...25 points (the Mac's <c>motionBlur</c>): the blur over an animated cover.</summary>
     public double Softening { get; init; } = 5;
+
+    // ---- The monitor's own visualiser (each monitor's look keeps them); null: the app's (VisualiserHost.Settings) ----
+
+    /// <summary>The visualiser scene this monitor's look shows (the Mac's <c>custom.visualizerStyle</c>).</summary>
+    public Core.Visualisers.VisualizerStyle? VisualiserStyle { get; init; }
+
+    /// <summary>Wavefield and Wavefield Sphere in the album's colours (the Mac's <c>custom.wavefieldColours</c>).</summary>
+    public bool? WavefieldAlbumColours { get; init; }
+
+    /// <summary>Fosfora Aurora in the album's colours (the Mac's <c>custom.wavecoreColours</c>).</summary>
+    public bool? FosforaAlbumColours { get; init; }
 }
