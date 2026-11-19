@@ -104,7 +104,8 @@ internal static class FloatingLyricsSection
             {
                 filling = false;
             }
-            section.Visibility = shown.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // With one display the monitor bar's Shows is the same menu (seen live, 19 Nov 2026): the list is for two or more.
+            section.Visibility = shown.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         });
         page.Children.Add(section);
     }

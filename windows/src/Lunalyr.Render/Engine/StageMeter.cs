@@ -43,6 +43,9 @@ internal sealed class StageMeter : IDisposable
 
     private double? _smoothed;
 
+    /// <summary>How many readings have been taken.</summary>
+    public int Readings { get; private set; }
+
     /// <summary>Why the first measurement that failed did (for the log, once); null while none has.</summary>
     public string? Failure { get; private set; }
     private int _apart;
@@ -112,6 +115,7 @@ internal sealed class StageMeter : IDisposable
     /// <summary>Takes one reading: half of each new one goes into the smoothed value, which <see cref="Value"/> follows.</summary>
     internal void Note(double reading)
     {
+        Readings++;
         if (_quick > 0)
         {
             _quick--;

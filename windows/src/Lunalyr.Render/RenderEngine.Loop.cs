@@ -323,7 +323,8 @@ public sealed partial class RenderEngine
     /// <summary>Tells the log, once each, how bright the wallpaper first measured, why measuring failed, and when it is dimmed.</summary>
     private void NoteStage(RenderSurface s)
     {
-        if (!s.StageReadingLogged && s.Stage.Value is { } first)
+        // Once the meter has followed the wallpaper for a moment: its very first reading can be the first, still black, frame.
+        if (!s.StageReadingLogged && s.Stage.Readings > StageMeter.QuickAfterChange && s.Stage.Value is { } first)
         {
             s.StageReadingLogged = true;
             _log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
