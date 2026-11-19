@@ -225,6 +225,52 @@ public sealed class MonitorLooksTests
         }
     }
 
+    // The owner, 17 Nov 2026: "copying to all monitors doesnt work". The monitor edited showed only floating lyrics and
+    // the other only desktop lyrics, so the other's desktop lyrics took a Desktop style shown nowhere. A monitor showing
+    // one kind of lyrics gives that style to whatever lyrics the others show; each keeps the size of its own kind.
+    [Fact]
+    public void CopyFromAMonitorShowingOnlyFloatingLyricsReachesTheOthersDesktopLyrics()
+    {
+        var s = Known(new AppSettings(), A, B).WithDisplayChoice(A, DisplayLyrics.Floating).WithDisplayChoice(B, DisplayLyrics.Desktop);
+        s = s with { LyricComposition = "mosaic", FontFamily = "Arial", LyricScale = 1.3, BackgroundMode = "colourOnly" };
+        s = s.WithLyricsSurface(LyricsSurface.Floating) with { LyricComposition = "hinge", FontFamily = "Georgia", LyricScale = 0.8 };
+        s = MonitorLooks.CopyEdited(s, AB, A, asShown: true);
+        var desktop = s.LookFor(B, LyricsSurface.Desktop, A);
+        Assert.Equal("hinge", desktop.LyricComposition);
+        Assert.Equal("Georgia", desktop.FontFamily);
+        Assert.Equal(1.3, desktop.LyricScale); // the size of A's desktop lyrics
+        Assert.Equal("colourOnly", s.WallpaperLookFor(B, A).BackgroundMode);
+        Assert.Equal("hinge", s.LookFor(B, LyricsSurface.Floating, A).LyricComposition);
+        Assert.Equal(0.8, s.LookFor(B, LyricsSurface.Floating, A).LyricScale);
+        // The edited monitor's own Desktop style is untouched.
+        Assert.Equal("mosaic", s.LookFor(A, LyricsSurface.Desktop, A).LyricComposition);
+    }
+
+    [Fact]
+    public void CopyFromAMonitorShowingOnlyDesktopLyricsReachesTheOthersFloatingLyrics()
+    {
+        var s = Known(new AppSettings(), A, B).WithDisplayChoice(B, DisplayLyrics.Floating);
+        s = MonitorLooks.KeepFloatingStyle(s, [B], A);
+        s = s with { LyricComposition = "portal", FontFamily = "Georgia", LyricScale = 1.3 };
+        s = MonitorLooks.CopyEdited(s, AB, A, asShown: true);
+        var floating = s.LookFor(B, LyricsSurface.Floating, A);
+        Assert.Equal("portal", floating.LyricComposition);
+        Assert.Equal("Georgia", floating.FontFamily);
+        Assert.Equal(1.0, floating.LyricScale); // a floating style's own size, not the desktop's
+        Assert.Equal("portal", s.LookFor(B, LyricsSurface.Desktop, A).LyricComposition);
+    }
+
+    [Fact]
+    public void CopyFromAMonitorShowingBothKeepsEachStyleToItsOwnKind()
+    {
+        var s = Known(new AppSettings(), A, B).WithDisplayChoice(A, DisplayLyrics.Both).WithDisplayChoice(B, DisplayLyrics.Desktop);
+        s = s with { LyricComposition = "mosaic" };
+        s = s.WithLyricsSurface(LyricsSurface.Floating) with { LyricComposition = "hinge" };
+        s = MonitorLooks.CopyEdited(s, AB, A, asShown: true);
+        Assert.Equal("mosaic", s.LookFor(B, LyricsSurface.Desktop, A).LyricComposition);
+        Assert.Equal("hinge", s.LookFor(B, LyricsSurface.Floating, A).LyricComposition);
+    }
+
     // Ported from MonitorLooksTests.swift: testSameOnEveryMonitorDrawsTheEditedLookEverywhere
     [Fact]
     public void SameOnEveryMonitorDrawsTheEditedLookEverywhere()

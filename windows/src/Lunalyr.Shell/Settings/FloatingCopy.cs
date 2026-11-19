@@ -28,7 +28,7 @@ public static class FloatingCopy
     public const string BothStylesHelp = "Which of this monitor’s lyric styles these settings change: its desktop lyrics’ or its floating lyrics’";
     public const string CopyToAll = "Copy to All Monitors…";
     public const string CopyToAllAction = "Copy to All Monitors";
-    public const string CopyToAllMessage = "Every monitor takes this monitor’s wallpaper and its Desktop and Floating styles.";
+    public const string CopyToAllMessage = "Every monitor takes this monitor’s wallpaper and its Desktop and Floating styles. If this monitor shows one kind of lyrics, every monitor’s lyrics take that style.";
     public const string SameEverywhere = "Same on every monitor";
     public const string MoreHelp = "Give every monitor this look";
 

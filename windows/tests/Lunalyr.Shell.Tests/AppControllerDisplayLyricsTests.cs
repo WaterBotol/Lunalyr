@@ -242,6 +242,26 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         Assert.StartsWith("visualizer", looks.Desktop[side].BackgroundId ?? ""); // the wallpaper
     }
 
+    // The owner's setup on 17 Nov 2026 (the log at 23:45): the main monitor showed only floating lyrics, its Floating
+    // style edited, and the side monitor only desktop lyrics. Copy to All Monitors gives the side's desktop lyrics the
+    // style the owner sees on the main monitor, at the size of the main monitor's desktop lyrics.
+    [Fact]
+    public async Task CopyToAllMonitorsFromFloatingLyricsReachesTheOthersDesktopLyrics()
+    {
+        var start = Showing(DisplayLyrics.Floating, DisplayLyrics.Desktop) with { LookMonitor = Main, LyricComposition = "constellation", LyricScale = 1.4 };
+        var controller = await PlayingWithLyrics(start);
+        const string side = @"\\.\DISPLAY2";
+        var floating = controller.Settings.WithLyricsSurface(LyricsSurface.Floating);
+        controller.ApplySettings(floating with { LyricComposition = "spoken", LyricScale = 0.8 });
+        Assert.Equal(new LookSlot(Main, LyricsSurface.Floating), controller.Settings.EditingSlot(Main));
+        Assert.Equal("constellation", _renderer.Looks!.Value.Desktop[side].LyricId);
+        controller.ApplySettings(MonitorLooks.CopyEdited(controller.Settings, [Main, Side], Main, asShown: true));
+        var looks = _renderer.Looks!.Value;
+        var size = Lunalyr.Render.Scene.LyricStyle.Default.SizeFraction;
+        Assert.Equal("spoken", looks.Desktop[side].LyricId);
+        Assert.Equal(size * 1.4, looks.Desktop[side].Style!.SizeFraction, 3);
+    }
+
     [Fact]
     public async Task EditPositionWorksWhileAnyDisplayFloats()
     {

@@ -130,7 +130,7 @@ internal static class MonitorBar
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             List<string> keys = [.. shown.Select(d => d.Key)];
-            ctx.Update(s => MonitorLooks.CopyEdited(s, keys, Main()));
+            ctx.Update(s => MonitorLooks.CopyEdited(s, keys, Main(), asShown: true));
         };
     }
 }

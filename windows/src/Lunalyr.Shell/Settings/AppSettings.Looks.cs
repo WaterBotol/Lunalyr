@@ -364,19 +364,37 @@ public static class MonitorLooks
     /// Gives every display in <paramref name="displays"/> the edited monitor's look: its Desktop slot and wallpaper, and
     /// its Floating style once that is its own (kept or being edited).
     /// </summary>
-    public static AppSettings CopyEdited(AppSettings settings, IEnumerable<string> displays, string? main)
+    /// <remarks>
+    /// <paramref name="asShown"/> (Copy to All Monitors; Windows' addition after the owner's 17 Nov 2026 report "copying to
+    /// all monitors doesnt work"): a monitor showing only one kind of lyrics shows only that style, so the other monitors'
+    /// lyrics take it whichever kind they show, each keeping the size of its own kind (the
+    /// <see cref="LyricStyleProfiles.FloatingSeed"/> keys). A monitor showing both, or none, gives each style to its own
+    /// kind, as the Mac does. Without it (Same on every monitor turned off, the edited monitor unplugged) each monitor
+    /// keeps exactly what it was drawing.
+    /// </remarks>
+    public static AppSettings CopyEdited(AppSettings settings, IEnumerable<string> displays, string? main, bool asShown = false)
     {
         var edited = settings.EditingSlot(main);
         var desktop = Values(settings, edited with { Surface = LyricsSurface.Desktop }, edited, main);
         var floatingSlot = edited with { Surface = LyricsSurface.Floating };
         var floating = floatingSlot == edited || Saved(settings, floatingSlot) is not null ? Style(settings, floatingSlot, edited, main) : null;
+        var shown = asShown ? settings.DisplayChoice(edited.Display).ImpliedStyle() : null;
         foreach (var display in displays.Where(d => d != edited.Display))
         {
-            settings = Store(settings, desktop, new LookSlot(display, LyricsSurface.Desktop));
-            if (floating is not null) settings = Store(settings, floating, new LookSlot(display, LyricsSurface.Floating));
+            var choice = settings.DisplayChoice(display);
+            var desktopCopy = shown == LyricsSurface.Floating && floating is not null && choice.OnDesktop() ? Restyled(desktop, floating) : desktop;
+            var floatingCopy = shown == LyricsSurface.Desktop && choice.Floats()
+                ? Restyled(floating ?? Style(settings, floatingSlot, edited, main), desktop)
+                : floating;
+            settings = Store(settings, desktopCopy, new LookSlot(display, LyricsSurface.Desktop));
+            if (floatingCopy is not null) settings = Store(settings, floatingCopy, new LookSlot(display, LyricsSurface.Floating));
         }
         return settings;
     }
+
+    /// <summary><paramref name="target"/> with <paramref name="style"/>'s lyric style, less its size: the size stays the target's.</summary>
+    private static Dictionary<string, JsonElement> Restyled(IReadOnlyDictionary<string, JsonElement> target, IReadOnlyDictionary<string, JsonElement> style) =>
+        Merged(target, Only(MonitorLookKeys.Style.Where(k => !LyricStyleProfiles.FloatingSeed.ContainsKey(k)), style));
 
     /// <summary>Settings edits <paramref name="display"/>'s look from now on, the same style as before.</summary>
     public static AppSettings Edit(AppSettings settings, string display, string? main)
