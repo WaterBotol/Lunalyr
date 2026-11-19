@@ -58,11 +58,13 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             var size = u * BigSizes[kind];
             if (kind == 0)
             {
-                // Huge, running off the edge, with a star beside it.
+                // Huge, running off the edge, with a star beside it; a word that isn't of the alphabets stays in the frame.
+                var room = Stage.Width * MosaicGeometry.HugeWidth(run.Text, StageShared.Chance(line.Seed, run.Id, 21));
                 var spec = WithReading(new WordSpec(size, [Colour(sample.Sung)])
                 {
-                    MaxWidth = Stage.Width * 1.1, MinimumScale = 0.5, Shadow = Shadow(0.28, 8, 3), Raster = 1.1f, Accent = Accent(source, i),
-                }, reading, size, [Colour(sample.Reading)], maxWidth: Stage.Width * 1.1);
+                    MaxWidth = room, MinimumScale = MosaicGeometry.HugeMinimumScale(run.Text), Shadow = Shadow(0.28, 8, 3), Raster = 1.1f,
+                    Accent = Accent(source, i),
+                }, reading, size, [Colour(sample.Reading)], maxWidth: room);
                 words[i] = Bake(run, run.Text, spec);
             }
             else if (kind == 1)

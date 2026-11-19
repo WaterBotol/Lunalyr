@@ -149,8 +149,10 @@ public class ReadingSyllableRevealTests
         Assert.True(Opacity(onset + 0.03) > 0);
         Assert.True(Opacity(onset + 0.03) < 1);
         Assert.Equal(1, Opacity(onset + 0.5), 3);
-        var stage = new StageRun.Part("い", onset);
-        var first = new StageRun.Part("思", line.Words[1].Start);
+        // A spelled syllable: a kana or Han part now waits faint from its word's first syllable, which a reading never
+        // does (the Mac's Test Build 149 changed this test the same way).
+        var stage = new StageRun.Part("i", onset);
+        var first = new StageRun.Part("omo", line.Words[1].Start);
         Assert.Equal(StageRun.PartOpacity(1, [first, stage], onset + 0.05), Opacity(onset + 0.05), 4);
     }
 

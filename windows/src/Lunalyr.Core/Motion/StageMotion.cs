@@ -14,14 +14,18 @@ public sealed record StageRun(int Id, string Text, double Start, double End, IRe
     /// <summary>One sung piece of a run, with the lyric word it was cut from (for its reading).</summary>
     public readonly record struct Part(string Text, double Start, TimedWordKey? Source = null);
 
-    /// <summary>The longest unspaced word kept as one run; a longer one is cut (the Mac's 7c2493a3; it was 3 characters).</summary>
-    public const int UnspacedWordLimit = 6;
+    /// <summary>
+    /// The longest run kept whole. With a breaker an unspaced line has already been parted at its words, so this only
+    /// catches a stretch the system could not part. A limit of six characters cut real words in half:
+    /// ストロベリー|ショートケーキ became ストロベリ|ーショートケ|ーキ, and a Korean word such as 사랑했었는데 lost its
+    /// ending (the Mac's Test Build 149; it was 6, and 3 before the Mac's 7c2493a3).
+    /// </summary>
+    public const int UnspacedWordLimit = 12;
 
     /// <summary>
-    /// Glued syllables join into one run, but never into a run too long to read as a word: an unspaced Chinese,
-    /// Japanese or Korean line, or a romanised one, is cut into short runs that arrive one by one. With a
-    /// <paramref name="breaker"/>, an unspaced run is parted at its real words first (the Mac's 7c2493a3), so a run is a
-    /// word as a reader takes it in (思い描いた 未来の 自分には), not three characters at a time (思い描 いた未 来の自).
+    /// Glued syllables join into one run: a word, as a reader takes it in. With a <paramref name="breaker"/>, an unspaced
+    /// Chinese, Japanese or Thai line is parted at its words first (思い描いた 未来の 自分には), and a Korean line is
+    /// spaced at its own, so a run is cut further only when the system could not part it at all.
     /// </summary>
     public static List<StageRun> Make(IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue, IWordBreaker? breaker = null)
     {
@@ -56,7 +60,7 @@ public sealed record StageRun(int Id, string Text, double Start, double End, IRe
     private static bool Joins(string text, int index, IReadOnlyList<bool> glue, string? previous)
     {
         if (index <= 0 || index >= glue.Count || !glue[index] || previous is null) return false;
-        return TextElements.Count(previous) + TextElements.Count(text) <= (LyricScript.KeepsSyllables(text) ? UnspacedWordLimit : 12);
+        return TextElements.Count(previous) + TextElements.Count(text) <= UnspacedWordLimit;
     }
 
     /// <summary><paramref name="glue"/> with each unspaced run parted at its real words (none without a breaker).</summary>
@@ -112,14 +116,35 @@ public sealed record StageRun(int Id, string Text, double Start, double End, IRe
 
     /// <summary>
     /// How visible one part is: the first arrives with its word; each later syllable fades in over a short settle as it
-    /// is sung, never cut in.
+    /// is sung, never cut in. A word of Chinese, Japanese, Korean or Thai arrives whole instead, as karaoke in those
+    /// languages shows it: its parts still to be sung are there but faint (<see cref="WaitingPart"/>), and each lights as
+    /// it is sung. Revealed one character at a time, 사랑해 was a lone 사 for a beat and ストロベリー spelled itself out,
+    /// which no reader of those scripts takes as a word. <paramref name="waits"/> false (a reading under the word) keeps
+    /// every part clear until it is sung, so the reading still fills in with the voice, as in every other layout (the
+    /// Mac's Test Build 149).
     /// </summary>
-    public static double PartOpacity(int index, IReadOnlyList<Part> parts, double time)
+    public static double PartOpacity(int index, IReadOnlyList<Part> parts, double time, bool waits = true)
     {
         if (index < 0 || index >= parts.Count) return 0;
         var age = time - (parts[index].Start - 0.03);
         if (index == 0) return age >= 0 ? 1 : 0;
-        return LyricMotion.Settle(age, StageMotion.SyllableFade);
+        var sung = LyricMotion.Settle(age, StageMotion.SyllableFade);
+        if (!waits || !ShowsWhole(parts) || time < parts[0].Start - 0.03) return sung;
+        return WaitingPart + (1 - WaitingPart) * sung;
+    }
+
+    /// <summary>How strongly a part of a word shown whole is drawn before it is sung.</summary>
+    public const double WaitingPart = 0.32;
+
+    /// <summary>Whether a run of <paramref name="parts"/> arrives whole (see <see cref="PartOpacity"/>): it is written in
+    /// a script that times each syllable or character.</summary>
+    public static bool ShowsWhole(IReadOnlyList<Part> parts)
+    {
+        if (parts.Count <= 1) return false;
+        // Asked every frame for every part: by index, so nothing is allocated.
+        for (var i = 0; i < parts.Count; i++)
+            if (LyricScript.KeepsSyllables(parts[i].Text)) return true;
+        return false;
     }
 }
 

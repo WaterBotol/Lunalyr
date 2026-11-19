@@ -113,6 +113,13 @@ public static class LyricRuns
     public static List<bool> RollingGlue(LyricLine line, IReadOnlyList<LyricWord> words, IWordBreaker breaker) =>
         SplittingWords(words, Glue(line, words), breaker, Parting.Words);
 
+    /// <summary>
+    /// The most characters of a script written without spaces that Scattered and Echo set as one run. A longer one --
+    /// most of a Japanese or Chinese line -- is parted into its words, which flow onto rows as an English line's words
+    /// do; whole, it was one block that shrank to fit the stage (the Mac's Test Build 149).
+    /// </summary>
+    public const int LongRun = 8;
+
     /// <summary>How finely <see cref="SplittingWords"/> parts an unspaced run.</summary>
     public enum Parting
     {
@@ -121,20 +128,25 @@ public static class LyricRuns
         Phrases,
         /// <summary>Words as a reader takes them in, for a rolling stage: in Japanese only a word that cannot begin
         /// one (<see cref="JapaneseReading.ContinuesPhrase"/>) stays with the word before it (窓辺に 座って 海を
-        /// 見ていた), and elsewhere a single character does (我们 一起 走过 春天的 小路).</summary>
+        /// 見ていた). In Chinese a particle stays with the word before it (春天的, 走过), and single characters stay
+        /// with each other (我爱你, 紅蓮華) but never join a longer word before them: 小路 我想, not 小路我 想.
+        /// Elsewhere (Thai, Lao, Myanmar, Khmer) a single character stays with the word before it.</summary>
         Words,
     }
 
     /// <summary><paramref name="glue"/> with each run of a script written without spaces parted into phrases or
-    /// words, each one's characters still together, and only where a timed token begins.</summary>
+    /// words, each one's characters still together, and only where a timed token begins. Given
+    /// <paramref name="longerThan"/>, only a run of more characters than that is parted: a short one stays as it is.</summary>
     public static List<bool> SplittingWords(IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue, IWordBreaker breaker,
-        Parting parting = Parting.Phrases)
+        Parting parting = Parting.Phrases, int longerThan = 0)
     {
         var result = glue.ToList();
         foreach (var (start, end) in Ranges(glue, words.Count))
         {
             if (end - start <= 1) continue;
             if (!Enumerable.Range(start, end - start).Any(index => WrittenWithoutSpaces(words[index].Text))) continue;
+            if (longerThan > 0 && Enumerable.Range(start, end - start).Sum(index => TextElements.Count(words[index].Text)) <= longerThan)
+                continue;
             var offsets = new List<int>();
             var text = new StringBuilder();
             for (var index = start; index < end; index++)
@@ -168,6 +180,7 @@ public static class LyricRuns
             if (KnownStarts.TryGetValue(key, out var found)) return found;
         }
         var japanese = text.EnumerateRunes().Any(rune => rune.Value is >= 0x3041 and <= 0x30FF);
+        var han = !japanese && text.EnumerateRunes().Any(IsHan);
         var starts = new HashSet<int>();
         string? previous = null;
         foreach (var (start, length) in breaker.Words(text))
@@ -177,6 +190,8 @@ public static class LyricRuns
             {
                 Parting.Phrases => IsLight(word),
                 _ when japanese => previous is not null && JapaneseReading.ContinuesPhrase(word, previous),
+                _ when han && TextElements.Count(word) == 1 && word.EnumerateRunes().All(IsHan) =>
+                    IsChineseParticle(word) || (previous is not null && TextElements.Count(previous) == 1 && !IsChineseParticle(previous)),
                 _ => TextElements.Count(word) <= 1,
             };
             if (!stays) starts.Add(start);
@@ -189,6 +204,21 @@ public static class LyricRuns
         }
         return starts;
     }
+
+    /// <summary>
+    /// Chinese particles and suffixes that end the word before them rather than begin one: structural 的 地 得, aspect
+    /// 了 着 过, plural 们, and the sentence-final particles.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ChineseParticles = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "的", "地", "得", "了", "着", "著", "过", "過", "们", "們", "吗", "嗎", "呢", "吧", "啊", "呀", "啦", "嘛", "么", "麼", "哦", "喔", "哪",
+    };
+
+    private static bool IsChineseParticle(string word) => ChineseParticles.Contains(word);
+
+    /// <summary>A Han character (CJK unified ideographs and their extensions).</summary>
+    public static bool IsHan(Rune rune) =>
+        rune.Value is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x323AF;
 
     /// <summary>The line as one string, runs apart and the tokens of each run together: what Echo repeats and a
     /// lyric card sets.</summary>

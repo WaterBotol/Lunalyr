@@ -146,7 +146,13 @@ internal class StageLine : IDisposable
     public PointD[] Places { get; }
     public double[] Parts { get; private set; }
 
-    /// <summary>A run's glued syllables' opacities at <paramref name="time"/>, or empty for a run of one part.</summary>
+    // The readings' own scratch: a reading never waits faint, and a word's part span may still be in use beside it.
+    private double[] _readingParts = [];
+
+    /// <summary>
+    /// A run's glued syllables' opacities at <paramref name="time"/>, or empty for a run of one part. A Chinese,
+    /// Japanese, Korean or Thai word's unsung parts wait faint (<see cref="StageRun.WaitingPart"/>).
+    /// </summary>
     public ReadOnlySpan<double> PartOpacities(StageRun run, double time)
     {
         if (run.Parts.Count <= 1) return default;
@@ -157,10 +163,16 @@ internal class StageLine : IDisposable
 
     /// <summary>
     /// How far each part's share of <paramref name="word"/>'s reading shows at <paramref name="time"/>: with its part,
-    /// as the word's own syllables do (the Mac's <c>revealedReading</c>). Empty while the reading shows whole.
+    /// as the word's own syllables do (the Mac's <c>revealedReading</c>), from clear, never waiting faint. Empty while the
+    /// reading shows whole.
     /// </summary>
-    public ReadOnlySpan<double> ReadingOpacities(StageWord word, StageRun run, double time) =>
-        word.ReadingSlices is { } slices ? slices.FromParts(PartOpacities(run, time)) : default;
+    public ReadOnlySpan<double> ReadingOpacities(StageWord word, StageRun run, double time)
+    {
+        if (word.ReadingSlices is not { } slices || run.Parts.Count <= 1) return default;
+        if (_readingParts.Length < run.Parts.Count) _readingParts = new double[run.Parts.Count * 2];
+        for (var i = 0; i < run.Parts.Count; i++) _readingParts[i] = StageRun.PartOpacity(i, run.Parts, time, waits: false);
+        return slices.FromParts(_readingParts.AsSpan(0, run.Parts.Count));
+    }
 
     public virtual void Dispose()
     {

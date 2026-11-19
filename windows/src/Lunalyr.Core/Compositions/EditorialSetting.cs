@@ -8,6 +8,7 @@
 using System.Globalization;
 using System.Text;
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.Motion;
@@ -199,7 +200,9 @@ public static class EditorialSetting
     {
         if (!(average > 0.01)) return 0;
         var cleaned = TrimPunctuationAndSpaces(word.Text.ToLowerInvariant());
-        if (TextElements.Count(cleaned) <= 2 || FunctionWords.Contains(cleaned)) return 0;
+        // A single kanji, hanzi or Hangul block (愛, 夢) is a word of its own (the Mac's Test Build 149).
+        var length = LyricScript.ReadingLength(cleaned);
+        if (!(length > 2 || (length == 2 && TextElements.Count(cleaned) == 1)) || IsLight(cleaned)) return 0;
         return Easing.Smoothstep(((word.End - word.Start) / average - 1.15) / 0.85);
     }
 
@@ -228,16 +231,20 @@ public static class EditorialSetting
         {
             var cleaned = TrimPunctuationAndSpaces(sources[index].Text.ToLowerInvariant());
             if (cleaned.Length == 0) continue;
-            var score = Held(sources[index], average) * 6 + Math.Min(TextElements.Count(cleaned), 10);
-            if (FunctionWords.Contains(cleaned)) score -= 20;
+            var score = Held(sources[index], average) * 6 + Math.Min(LyricScript.ReadingLength(cleaned), 10);
+            if (IsLight(cleaned)) score -= 20;
             if (score >= bestScore) { bestScore = score; best = index; }
         }
         return best;
     }
 
-    /// <summary>A function word ("the", "and"), lower-cased and trimmed of punctuation: the small tier.</summary>
-    public static bool IsFunctionWord(string text) =>
-        FunctionWords.Contains(TrimPunctuationAndSpaces((text ?? "").ToLowerInvariant()));
+    /// <summary>
+    /// A function word ("the", "and") or a light word of Chinese, Japanese or Korean (我, の, 나; <see cref="LyricScript.LightWords"/>),
+    /// lower-cased and trimmed of punctuation: the small tier.
+    /// </summary>
+    public static bool IsFunctionWord(string text) => IsLight(TrimPunctuationAndSpaces((text ?? "").ToLowerInvariant()));
+
+    private static bool IsLight(string cleaned) => FunctionWords.Contains(cleaned) || LyricScript.LightWords.Contains(cleaned);
 
     /// <summary>
     /// Deliberate heights for the constellations' stars, in ems: up, down, small, large, so the links between

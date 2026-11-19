@@ -68,6 +68,14 @@ public static class CompositionTraits
     public static bool HasConnections(this CompositionKind kind) =>
         kind is CompositionKind.Constellation or CompositionKind.ConstellationEditorial;
 
+    /// <summary>
+    /// Scattered and Echo part a long unspaced run into words (<see cref="Lyrics.Readings.LyricRuns.LongRun"/>); the
+    /// constellations part every unspaced run into phrases, and the others don't part (a stage layout parts its own).
+    /// The Mac's GlueParting.longRuns, Test Build 149.
+    /// </summary>
+    public static bool PartsLongRuns(this CompositionKind kind) =>
+        kind is CompositionKind.Scattered or CompositionKind.Echo;
+
     /// <summary>A second, contrasting typeface and a wider range of sizes.</summary>
     public static bool HasEditorialTypography(this CompositionKind kind) =>
         kind is CompositionKind.Editorial or CompositionKind.ConstellationEditorial;

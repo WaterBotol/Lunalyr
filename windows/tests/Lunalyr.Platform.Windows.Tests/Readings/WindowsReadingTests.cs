@@ -482,7 +482,8 @@ public class StageReadingRevealTests
     }
 
     /// <summary>The part of run <paramref name="runIndex"/>'s reading that shows at <paramref name="time"/>: each part's
-    /// share as that part is (the Mac's StageLyricView.revealedReading, a share clear while its part's opacity is 0).</summary>
+    /// share as that part is (the Mac's StageLyricView.revealedReading, a share clear while its part's opacity is 0). A
+    /// reading never waits faint, so it reads the parts with waits: false, as revealedReading does since Test Build 149.</summary>
     private string VisibleReading(int index, int runIndex, double time)
     {
         var line = Lines[index];
@@ -491,8 +492,8 @@ public class StageReadingRevealTests
         var pairs = LyricReadingPairs.Parts(readings, line.Words, StageRun.Glue(line.Words, glue, _t.Services.WordBreaker));
         var run = StageRun.Make(line.Words, glue, _t.Services.WordBreaker)[runIndex];
         if (ReadingShares.Of(run, pairs) is not { } shares) return "";
-        if (!shares.Reveals) return StageRun.PartOpacity(0, run.Parts, time) > 0 ? shares.Text : "";
-        return string.Concat(shares.Shares.Where((_, i) => StageRun.PartOpacity(i, run.Parts, time) > 0).Select(share => share.Text));
+        if (!shares.Reveals) return StageRun.PartOpacity(0, run.Parts, time, waits: false) > 0 ? shares.Text : "";
+        return string.Concat(shares.Shares.Where((_, i) => StageRun.PartOpacity(i, run.Parts, time, waits: false) > 0).Select(share => share.Text));
     }
 
     // Ported from StageReadingRevealTests.swift: testReadingFillsInSyllableBySyllable

@@ -2,6 +2,8 @@
 // code, no line from the Verso import, ported as it is). The owner preferred it to the Build 88/90 rework (14 Nov 2026),
 // so this is Windows' Mosaic from before that rework, unchanged.
 
+using System.Globalization;
+using System.Text;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions;
@@ -17,15 +19,52 @@ public static class MosaicGeometry
     public const int Letters = 2;
 
     /// <summary>
-    /// How run <paramref name="run"/> of a line seeded <paramref name="seed"/> is set: the Mac's chance. A word whose
-    /// glyphs can't be drawn one at a time (Arabic and other right-to-left or joined scripts, combining marks) is never
-    /// set letter by letter, since splitting it would reverse its letters and break their joins: it is set huge instead.
+    /// How run <paramref name="run"/> of a line seeded <paramref name="seed"/> is set: the Mac's chance. Letter by letter
+    /// is the third kind, for the standing alphabets only (<see cref="SetsLetters"/>); a word of any other script is set
+    /// huge or on a bar (the Mac's Test Build 149). A word whose glyphs still can't be drawn one at a time (combining
+    /// marks) is set huge.
     /// </summary>
     public static int Kind(long seed, int run, string text)
     {
-        var kind = (int)(StageShared.Chance(seed, run, 20) * 3) % 3;
+        var count = SetsLetters(text) ? 3 : 2;
+        var kind = (int)(StageShared.Chance(seed, run, 20) * count) % count;
         return kind == Letters && (ScriptDirection.IsRightToLeft(text) || !ScriptDirection.AllowsGlyphMotion(text)) ? Huge : kind;
     }
+
+    /// <summary>
+    /// Whether Mosaic may set a word letter by letter on jumping baselines. Only an alphabet whose letters stand on their
+    /// own, left to right (Latin, Greek, Cyrillic): a kanji, kana or Hangul block is not a letter of a word, and tilting
+    /// each one apart on its own beat, with no regard for when it is sung, reads as noise to a native reader. Thai, Lao,
+    /// Myanmar, Khmer and the Indic scripts stack vowels and marks on their consonants, Arabic and Hebrew join and run
+    /// right to left: set one character to a view, each would be broken (the Mac's mosaicSetsLetters). Swift's
+    /// isAlphabetic is read here as a letter, a letter number or a combining mark.
+    /// </summary>
+    public static bool SetsLetters(string text)
+    {
+        foreach (var rune in (text ?? "").EnumerateRunes())
+        {
+            var alphabetic = Rune.IsLetter(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.LetterNumber
+                or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+            if (alphabetic && !IsStandingLetter(rune.Value)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Latin, Greek and Cyrillic, with their extensions (Vietnamese's stacked vowels are precomposed in Latin
+    /// Extended Additional).</summary>
+    private static bool IsStandingLetter(int v) =>
+        v is <= 0x052F or >= 0x1D00 and <= 0x1FFF or >= 0x2C60 and <= 0x2C7F or >= 0xA720 and <= 0xA7FF or >= 0xAB30 and <= 0xAB6F;
+
+    /// <summary>
+    /// How wide, in stage widths, the huge setting may run. A word of the alphabets may run off the edge: its letters
+    /// still read. A whole word of the other scripts would lose a character that way, so it stays inside the frame
+    /// wherever its sway (the place's <c>Chance(seed, run, 21)</c>) set it down (the Mac's mosaicHugeWidth).
+    /// </summary>
+    public static double HugeWidth(string text, double sway) =>
+        SetsLetters(text) ? 1.1 : 0.94 - 2 * Math.Abs(sway - 0.5) * 0.24;
+
+    /// <summary>The huge setting's smallest scale: a whole word of the other scripts may shrink further to fit.</summary>
+    public static double HugeMinimumScale(string text) => SetsLetters(text) ? 0.5 : 0.25;
 
     /// <summary>The size the small stack sets its words at.</summary>
     public static double SmallSize(double unit) => unit * 0.6;

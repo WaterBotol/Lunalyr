@@ -20,7 +20,7 @@
 using System.Globalization;
 using System.Text;
 using Lunalyr.Core.Lyrics;
-using Lunalyr.Core.Lyrics.Timing;
+using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions;
@@ -135,7 +135,7 @@ public static class StagePhrases
         plain = TrimScalars(plain, rune => Rune.GetUnicodeCategory(rune) is >= UnicodeCategory.ConnectorPunctuation
                                                 and <= UnicodeCategory.OtherPunctuation && rune.Value != '\'');
         plain = TrimScalars(plain, Rune.IsWhiteSpace);
-        return FunctionWords.Contains(plain);
+        return FunctionWords.Contains(plain) || LyricScript.LightWords.Contains(plain);
     }
 
     /// <summary>Punctuation that ends a phrase when a run ends with it.</summary>
@@ -409,7 +409,8 @@ public static class StagePhrases
             var longer = untimed ? 0 : durations[id] - durations[best];
             if (longer > 0.05) { best = id; continue; }
             if (longer < -0.05) continue;
-            var letters = TextElements.Count(runs[id].Text) - TextElements.Count(runs[best].Text);
+            // By reading length: a Han, kana or Hangul character counts as two letters.
+            var letters = LyricScript.ReadingLength(runs[id].Text) - LyricScript.ReadingLength(runs[best].Text);
             if (letters >= 0) best = id;
         }
         return best;

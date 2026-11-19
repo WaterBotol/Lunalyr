@@ -127,9 +127,10 @@ public class StageLayoutTests
         {
             if (MosaicGeometry.Kind(seed, run, "morning") == MosaicGeometry.Letters) lettered++;
             foreach (var text in whole) Assert.NotEqual(MosaicGeometry.Letters, MosaicGeometry.Kind(seed, run, text));
-            // Latin and CJK keep the Mac's chance: every kind, the same one for the same seed and run.
+            // Latin keeps the Mac's three-way chance; Japanese, as every script but the standing alphabets, is set huge or
+            // on a bar, never letter by letter (the Mac's Test Build 149).
             Assert.Equal((int)(StageShared.Chance(seed, run, 20) * 3) % 3, MosaicGeometry.Kind(seed, run, "morning"));
-            Assert.Equal(MosaicGeometry.Kind(seed, run, "morning"), MosaicGeometry.Kind(seed, run, "夕焼け"));
+            Assert.Equal((int)(StageShared.Chance(seed, run, 20) * 2) % 2, MosaicGeometry.Kind(seed, run, "夕焼け"));
         }
         Assert.True(lettered > 0, "some Latin words are still set letter by letter");
     }

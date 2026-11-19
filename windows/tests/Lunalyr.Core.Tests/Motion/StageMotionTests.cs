@@ -199,11 +199,12 @@ public class StageMotionTests
     [Fact]
     public void UnspacedRunsStayShortEnoughToReadAsWords()
     {
-        // At most StageRun.UnspacedWordLimit (6) characters to a run (the Mac's 7c2493a3; it was 3).
-        LyricWord[] words = [.. "今日も晴れて嬉しい".Select((c, i) => new LyricWord(c.ToString(), 1 + i * 0.2, 1.2 + i * 0.2))];
+        // At most StageRun.UnspacedWordLimit (12) characters to a run where nothing parted it (the Mac's Test Build 149;
+        // it was 6, and 3 before the Mac's 7c2493a3).
+        LyricWord[] words = [.. "今日も晴れて嬉しい空を見上げて".Select((c, i) => new LyricWord(c.ToString(), 1 + i * 0.2, 1.2 + i * 0.2))];
         bool[] glue = [false, .. Enumerable.Repeat(true, words.Length - 1)];
         var runs = StageRun.Make(words, glue);
-        Assert.Equal(["今日も晴れて", "嬉しい"], runs.Select(r => r.Text));
-        Assert.Equal([false, true, true, true, true, true, false, true, true], StageRun.Glue(words, glue));
+        Assert.Equal(["今日も晴れて嬉しい空を見", "上げて"], runs.Select(r => r.Text));
+        Assert.Equal([false, .. Enumerable.Repeat(true, 11), false, true, true], StageRun.Glue(words, glue));
     }
 }

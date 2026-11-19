@@ -913,15 +913,25 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         var line = Sheet!.Lines[row];
         IReadOnlyList<bool> lineGlue = Sheet.Glue[row];
         var connections = Kind.HasConnections() && line.WordTimed;
+        // Scattered and Echo part only a long unspaced run, into words (LyricRuns.LongRun): whole, most of a Japanese or
+        // Chinese line was one block that shrank to fit the stage (the Mac's GlueParting.longRuns, Test Build 149).
+        var longRuns = Kind.PartsLongRuns();
+        var written = lineGlue;
         // A constellation is a web of fragments: an unspaced line is parted into its phrases, or it is one fragment
         // with nothing to link. It is parted before its readings are paired with its runs, so each fragment reads its
         // own words.
         if (connections) lineGlue = LyricRuns.SplittingWords(line.Words, lineGlue, Breaker);
+        else if (longRuns) lineGlue = LyricRuns.SplittingWords(line.Words, lineGlue, Breaker, LyricRuns.Parting.Words, LyricRuns.LongRun);
         // With word-by-word readings "Instead", the readings are set in the words' place.
         var set = WordReadingsOf(row, lineGlue);
         var glue = set?.Glue ?? lineGlue;
+        if (set is { Replaced: true }) written = glue;
         if (connections && set is { Replaced: true }) glue = LyricRuns.SplittingWords(set.Words, glue, Breaker);
+        else if (longRuns && set is { Replaced: true })
+            glue = LyricRuns.SplittingWords(set.Words, glue, Breaker, LyricRuns.Parting.Words, LyricRuns.LongRun);
         IReadOnlyList<LyricWord> words = set?.Words ?? line.Words;
+        // Echo's repeats are the line as written, its phrases spaced only where the line spaces them (the Mac's phraseGlue).
+        _echoPhraseGlue = Kind == CompositionKind.Echo && longRuns && written.Count == glue.Count ? written : null;
         IReadOnlyList<bool> mainGlue = glue;
         var groups = Array.Empty<BackingGroup>() as IReadOnlyList<BackingGroup>;
         // "Backing vocals in the background" off: bracketed backing words stay in the line.
@@ -933,6 +943,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 words = split.Main;
                 mainGlue = split.MainGlue;
                 groups = split.Backing;
+                // After a backing split the repeats take the main words' glue, as the Mac's do.
+                _echoPhraseGlue = null;
             }
         }
         var (runReadings, lineReading) = set is not null ? (set.RunReadings(words, mainGlue), set.LineReading) : Readings(row, words, mainGlue);
@@ -952,11 +964,16 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         finally
         {
             _accentLine = false;
+            _echoPhraseGlue = null;
         }
     }
 
     /// <summary>True while a lead lyric line is set (credits, backing groups and romanised lines never take accents).</summary>
     private bool _accentLine;
+
+    /// <summary>While an Echo line is set: its glue as written, for the repeats behind it, when its runs were parted
+    /// further (a long unspaced run). Null otherwise.</summary>
+    private IReadOnlyList<bool>? _echoPhraseGlue;
 
     /// <summary>A line's reading, split over its runs when it has one part per run, otherwise for the whole line.</summary>
     private (string?[]? Runs, string? Line) Readings(int row, IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue)
@@ -1032,7 +1049,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             WordLists: StyleShown.WordLists,
             GentleActions: _accentLine && StyleShown.ActionWords && GentleRow(lineIndex));
         var plan = LinePlans.Build(Kit!, words, glue, spec, runReadings, lineReading, runShares, translation);
-        Decorate(plan, planKind, words, glue, lineEnd, lineIndex, baseSize, Stage, ink);
+        var phraseGlue = _echoPhraseGlue is { } written && written.Count == glue.Count ? written : null;
+        _echoPhraseGlue = null;
+        Decorate(plan, planKind, words, glue, lineEnd, lineIndex, baseSize, Stage, ink, phraseGlue);
         // Echo: every line of a phrase run drifts its repeats on the run's path (the Mac's ddb1a3c5).
         if (plan.Echo is { } echoPlan) echoPlan.DriftSeed = RunSeed(lineIndex);
         if (groups is { Count: > 0 })
@@ -1071,8 +1090,10 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     /// What a plan needs beyond its words, worked out once: each run's entrance (a mix picks per run), the highlight
     /// tiles' words, the constellation's links and Echo's phrase.
     /// </summary>
+    /// <param name="phraseGlue">Echo: the glue its repeats are set by, when the runs were parted further than the line
+    /// itself parts them; null repeats the line by <paramref name="glue"/>.</param>
     private void Decorate(LinePlan plan, CompositionKind kind, IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue,
-                          double lineEnd, int seed, double baseSize, SizeD stage, LyricInk ink)
+                          double lineEnd, int seed, double baseSize, SizeD stage, LyricInk ink, IReadOnlyList<bool>? phraseGlue = null)
     {
         var typography = plan.Typography;
         var runs = typography.Runs;
@@ -1128,7 +1149,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         }
         if (kind == CompositionKind.Echo)
         {
-            var text = LyricRuns.Text(words, glue);
+            var text = LyricRuns.Text(words, phraseGlue ?? glue);
             if (string.IsNullOrWhiteSpace(text)) return;
             var rightToLeft = ScriptDirection.LineIsRightToLeft(visible.Select(word => word.Text));
             var largest = 0.0;

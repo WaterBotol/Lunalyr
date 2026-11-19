@@ -4,8 +4,8 @@
 
 using System.Text;
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Parsing;
 using Lunalyr.Core.Lyrics.Readings;
-using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions;
@@ -69,7 +69,8 @@ public static class RollingWords
             if (lower.Utf16SequenceLength + length > buffer.Length) return false;
             length += lower.EncodeToUtf16(buffer[length..]);
         }
-        return length > 0 && Fillers.GetAlternateLookup<ReadOnlySpan<char>>().Contains(buffer[..length]);
+        return length > 0 && (Fillers.GetAlternateLookup<ReadOnlySpan<char>>().Contains(buffer[..length])
+                              || LyricScript.LightWords.GetAlternateLookup<ReadOnlySpan<char>>().Contains(buffer[..length]));
     }
 
     /// <summary>64-bit FNV-1a over the text's UTF-8 bytes.</summary>
@@ -85,9 +86,12 @@ public static class RollingWords
         return hash;
     }
 
-    /// <summary>A hero carries the line: not a filler, and five characters or more, or held longer than 0.65 s.</summary>
+    /// <summary>
+    /// A hero carries the line: not a filler, and five letters or more by reading length (three kanji or Hangul blocks
+    /// are as long a word as a five-letter English one), or held longer than 0.65 s.
+    /// </summary>
     public static bool IsHero(LyricWord word) =>
-        !IsFiller(word.Text) && (TextElements.Count(word.Text) >= 5 || word.End - word.Start > 0.65);
+        !IsFiller(word.Text) && (LyricScript.ReadingLength(word.Text) >= 5 || word.End - word.Start > 0.65);
 
     /// <summary>
     /// A rolling stage's words, timed at the pace of the next onset (<paramref name="following"/> for the window's last

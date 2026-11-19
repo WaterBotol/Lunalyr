@@ -45,6 +45,47 @@ public static class LyricScript
             or >= 0x20000 and <= 0x323AF // Han
             or >= 0x0E00 and <= 0x0EFF or >= 0x1000 and <= 0x109F or >= 0x1780 and <= 0x17FF; // Thai, Lao, Myanmar, Khmer
 
+    /// <summary>
+    /// How long a word reads, counted in Latin letters: a Han character, a kana or a Hangul block carries about as much
+    /// as two (未来 reads like "future", 사랑 like "love"). The emphasis rules were written in letters, and by a plain
+    /// count a Chinese, Japanese or Korean word of two characters was as slight as "an" (the Mac's readingLength, Test
+    /// Build 149). Counted by user-perceived character, as Swift counts.
+    /// </summary>
+    public static int ReadingLength(string text)
+    {
+        var total = 0;
+        var elements = System.Globalization.StringInfo.GetTextElementEnumerator(text ?? "");
+        while (elements.MoveNext())
+        {
+            var element = (string)elements.Current;
+            if (Rune.DecodeFromUtf16(element, out var first, out _) != System.Buffers.OperationStatus.Done) continue;
+            if (!Rune.IsLetter(first) && !Rune.IsNumber(first)) continue;
+            total += IsWide(first.Value) ? 2 : 1;
+        }
+        return total;
+    }
+
+    /// <summary>Han, kana or Hangul: the characters <see cref="ReadingLength"/> counts double.</summary>
+    private static bool IsWide(int v) =>
+        v is >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7FF
+            or >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0xFF66 and <= 0xFF9F
+            or 0x3005 or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x323AF;
+
+    /// <summary>
+    /// Words as light in Chinese, Japanese and Korean as "the", "of" and "I" are in English: pronouns, particles and the
+    /// commonest endings, never the word a line leans on. Mostly they ride with the word before them; these are the ones
+    /// that stand alone (the Mac's lightWords).
+    /// </summary>
+    public static readonly HashSet<string> LightWords = new(StringComparer.Ordinal)
+    {
+        // Chinese
+        "我", "你", "他", "她", "它", "的", "了", "着", "过", "吗", "呢", "吧", "啊", "呀", "是", "在", "和", "也", "就", "都",
+        // Japanese
+        "は", "が", "を", "に", "の", "へ", "と", "も", "で", "や", "か", "ね", "よ", "な", "て", "た",
+        // Korean
+        "나", "너", "내", "네", "날", "널", "난", "넌", "그", "이", "저", "은", "는", "을", "를", "의", "에",
+    };
+
     /// <summary>Letters or digits, i.e. anything sung rather than punctuation.</summary>
     public static bool HasLetters(string text) => TextRules.HasLetterOrNumber(text);
 

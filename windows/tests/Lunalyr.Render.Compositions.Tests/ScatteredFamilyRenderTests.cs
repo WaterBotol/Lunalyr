@@ -320,12 +320,14 @@ public sealed class ScatteredFamilyRenderTests : IDisposable
     }
 
     /// <summary>
-    /// The constellations part an unspaced line into fragments before its word-by-word readings are paired with its
-    /// runs: each fragment reads its own words, as the Mac joins the readings of each run's own words.
+    /// The constellations part an unspaced line into fragments, and Echo a long one into words (the Mac's Test Build
+    /// 149), before its word-by-word readings are paired with its runs: each fragment reads its own words, as the Mac
+    /// joins the readings of each run's own words. Editorial keeps the line's one run.
     /// </summary>
     [Theory]
     [InlineData(CompositionKind.Constellation)]
     [InlineData(CompositionKind.Echo)]
+    [InlineData(CompositionKind.Editorial)]
     public void EachFragmentReadsItsOwnWords(CompositionKind kind)
     {
         // A Japanese line written without spaces: the sheet glues it into one run.
@@ -351,8 +353,8 @@ public sealed class ScatteredFamilyRenderTests : IDisposable
         // Each run (each fragment of a constellation) carries a reading, and together they read the line once, in order.
         Assert.All(read, reading => Assert.False(string.IsNullOrWhiteSpace(reading), labels));
         Assert.Equal(string.Concat(readings.Select(word => word.Text)), string.Concat(read).Replace(" ", "", StringComparison.Ordinal));
-        if (kind == CompositionKind.Constellation) Assert.True(runs.Count >= 2, labels);
-        else Assert.Single(runs);
+        if (kind == CompositionKind.Editorial) Assert.Single(runs);
+        else Assert.True(runs.Count >= 2, labels);
     }
 
     [Fact]
