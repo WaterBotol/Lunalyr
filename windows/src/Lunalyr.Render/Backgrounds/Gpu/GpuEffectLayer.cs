@@ -89,6 +89,7 @@ public sealed class GpuEffectLayer : IRenderLayer
     private bool _failed;
     private EffectClock _clock;
     private ShaderTimeBase _timeBase;
+    private ShaderEpoch _epoch;
 
     private readonly double? _pixelBudget;
 
@@ -172,6 +173,8 @@ public sealed class GpuEffectLayer : IRenderLayer
             Observe(frame.Scene.Palette, now);
             _fade.Current(now, _current);
             var (time, flow) = _clock.At(now, SceneAdjust.Speed(_options, frame.Scene), _options.ReduceMotion || frame.Scene.ReduceMotion);
+            // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays fine.
+            if (_epoch.Renews(frame.WallSeconds, frame.Scene.TrackKey)) _timeBase = default;
             var (shaderTime, shaderFlow) = _timeBase.Uniforms(time, flow);
             var constants = Constants(_current, shaderTime, shaderFlow, SceneAdjust.Vividness(_options, frame.Scene));
             _canvas.Draw(_shader, constants);

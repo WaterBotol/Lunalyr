@@ -48,6 +48,9 @@ internal sealed class RenderSurface(int index, SurfaceWindow window)
     public readonly StageMeter Stage = new();
     /// <summary>Dims the wallpaper behind the lyrics when it is too bright for light lyrics.</summary>
     public readonly StageLimitShade Limit = new();
+
+    /// <summary>The lyric stage's cross-fades between scenes (song, source, seek).</summary>
+    public readonly LyricSceneFader SceneFader = new();
     /// <summary>The dimming was still easing when the last frame was drawn.</summary>
     public bool LimitMoving;
     /// <summary>The background in front when the stage was last measured: a new one restarts the meter.</summary>

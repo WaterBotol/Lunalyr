@@ -129,4 +129,27 @@ public sealed class ShaderTimingTests
         Assert.Equal("pattern.moire", LinePatternCatalog.LayerId(10));
         Assert.Null(LinePatternCatalog.Find(18));
     }
+
+    // Windows' layer lives as long as its wallpaper: it renews its clock only at the Mac's natural breaks.
+    [Fact]
+    public void ALongLivedLayerRenewsItsClockOnlyAtNaturalBreaks()
+    {
+        var epoch = new ShaderEpoch();
+        Assert.False(epoch.Renews(100, "a"));
+        // A song change soon after: too young to renew (30 minutes).
+        Assert.False(epoch.Renews(200, "b"));
+        // Frames every second for an hour on the same song: no renewal mid-song.
+        for (var t = 201.0; t < 3800; t += 1) Assert.False(epoch.Renews(t, "b"));
+        // The next song, past 30 minutes: renewed.
+        Assert.True(epoch.Renews(3800, "c"));
+        Assert.Equal(0, epoch.Age(3800));
+        // Back after 15 minutes out of sight: a wake renews past 10 minutes.
+        Assert.False(epoch.Renews(3801, "c"));
+        Assert.True(epoch.Renews(3801 + 15 * 60, "c"));
+        // One very long song: the backstop.
+        var start = 3801 + 15 * 60.0;
+        var renewed = false;
+        for (var t = start + 1; t <= start + ShaderEpochPolicy.MaximumAge + 10; t += 10) renewed |= epoch.Renews(t, "c");
+        Assert.True(renewed);
+    }
 }

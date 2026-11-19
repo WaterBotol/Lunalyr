@@ -351,7 +351,7 @@ public sealed partial class RenderEngine
         if (s.Backgrounds is not null)
             foreach (var e in s.Backgrounds.Entries)
                 backgroundAnimates |= !e.Layer.Broken && e.Layer.Layer.IsAnimating;
-        bool lyricsAdvance = s.Lyric is { Broken: false } lyric && lyric.Layer.IsAnimating;
+        bool lyricsAdvance = s.Lyric is { Broken: false } lyric && (lyric.Layer.IsAnimating || s.SceneFader.Fading);
         var quiet = FrameClockPolicy.QuietAfter(backgroundAnimates, lyricsAdvance, s.Backgrounds?.FadesEnd(_options.BackgroundFadeSeconds));
         return FrameClockPolicy.IsIdle(quiet, now);
     }
@@ -414,7 +414,17 @@ public sealed partial class RenderEngine
             s.LimitMoving = dimming;
             NoteStage(s);
             if (lyricsShown && s.Lyric is { } lyric)
-                DrawLayer(s, lyric, measured is null ? frame : frame with { StageUnbacked = measured }, lyricOpacity >= 0.999 ? 1 : lyricOpacity);
+            {
+                var lyricFrame = measured is null ? frame : frame with { StageUnbacked = measured };
+                // A new song, a better source on another line, or a seek: the old stage fades as the new one comes in.
+                var incoming = s.SceneFader.Draw(dc, frame.Scene, song, now, frame.Size.X, frame.Size.Y, lyricOpacity,
+                    (old, time, unbacked) => LyricSceneFader.Capture(dc, s.Width, s.Height, () =>
+                        DrawLayer(s, lyric, frame with { Scene = old, SongSeconds = time, StageUnbacked = unbacked, DeltaSeconds = 0 }, 1)));
+                var shown = lyricOpacity * incoming;
+                if (shown > 0.001) DrawLayer(s, lyric, lyricFrame, shown >= 0.999 ? 1 : shown);
+                s.SceneFader.Drew(frame.Scene, song, now, playing, measured);
+            }
+            else s.SceneFader.Skipped();
         }
         var result = dc.EndDraw();
         if (result.Failure)
@@ -743,6 +753,7 @@ public sealed partial class RenderEngine
     private void ReleaseGpu(RenderSurface s)
     {
         s.Stage.Release();
+        s.SceneFader.Release();
         s.Limit.Release();
         foreach (var slot in s.AllLayers()) ReleaseSlotResources(slot);
         s.FloatingDrawer?.ReleaseResources();

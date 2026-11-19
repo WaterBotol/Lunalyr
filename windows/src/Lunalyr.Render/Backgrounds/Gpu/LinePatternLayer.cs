@@ -120,6 +120,7 @@ internal sealed class LinePatternOverlay : IFieldOverlay
     private bool _failed;
     private EffectClock _clock;
     private ShaderTimeBase _timeBase;
+    private ShaderEpoch _epoch;
 
     public LinePatternOverlay(LinePattern pattern, BackgroundOptions options, Logger log)
     {
@@ -217,6 +218,8 @@ internal sealed class LinePatternOverlay : IFieldOverlay
             }
             else if (_shader is not null && _canvas.Bitmap is not null)
             {
+                // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays fine.
+                if (_epoch.Renews(frame.WallSeconds, frame.Scene.TrackKey)) _timeBase = default;
                 var (shaderTime, shaderPhase) = _timeBase.Uniforms(time, phase);
                 var constants = new GpuFrameConstants
                 {

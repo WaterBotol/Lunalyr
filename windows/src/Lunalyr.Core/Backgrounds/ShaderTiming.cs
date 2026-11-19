@@ -87,6 +87,43 @@ public static class ShaderEpochPolicy
 }
 
 /// <summary>
+/// One effect layer's epochs (the Mac's NowPlayingView.renewShaderClock, which made a new shader view): a Windows layer
+/// lives as long as its wallpaper, so it asks this each frame whether its <see cref="ShaderTimeBase"/> may start afresh.
+/// A song change and a wake (no frame for <see cref="WakeGap"/> seconds: covered, asleep, locked) are the natural
+/// breaks; <see cref="ShaderEpochPolicy.MaximumAge"/> is the backstop.
+/// </summary>
+public struct ShaderEpoch
+{
+    /// <summary>No frame for this long means the wallpaper was out of sight: a wake.</summary>
+    public const double WakeGap = 60;
+
+    private bool _started;
+    private double _startedAt, _lastWall;
+    private string? _track;
+
+    /// <summary>The age of the current epoch at <paramref name="wallSeconds"/>.</summary>
+    public readonly double Age(double wallSeconds) => _started ? wallSeconds - _startedAt : 0;
+
+    /// <summary>Whether to renew the time base at this frame; a renewal starts the next epoch.</summary>
+    public bool Renews(double wallSeconds, string? track)
+    {
+        if (!_started)
+        {
+            (_started, _startedAt, _lastWall, _track) = (true, wallSeconds, wallSeconds, track);
+            return false;
+        }
+        var trigger = ShaderEpochPolicy.Trigger.Elapsed;
+        if (!string.Equals(track, _track, StringComparison.Ordinal)) trigger = ShaderEpochPolicy.Trigger.TrackChange;
+        else if (wallSeconds - _lastWall >= WakeGap) trigger = ShaderEpochPolicy.Trigger.Wake;
+        _track = track;
+        _lastWall = wallSeconds;
+        if (!ShaderEpochPolicy.ShouldRenew(wallSeconds - _startedAt, trigger)) return false;
+        _startedAt = wallSeconds;
+        return true;
+    }
+}
+
+/// <summary>
 /// The two clocks a GPU effect or line pattern runs on, from wall time: <c>Time</c> (the steady breathing) advances at
 /// Motion speed, <c>Flow</c> (what the shapes move along) at 0.70 × Motion speed, and both at 15% under Reduce Motion,
 /// as on the Mac. Turning Reduce Motion on or off changes how fast they run from then on, never where they are.
