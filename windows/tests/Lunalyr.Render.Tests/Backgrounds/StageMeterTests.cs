@@ -1,0 +1,138 @@
+using Lunalyr.Core.Colour;
+using Lunalyr.Render.Backgrounds;
+using Lunalyr.Render.Backgrounds.Gpu;
+using Lunalyr.Render.Diagnostics;
+using Lunalyr.Render.Scene;
+using Vortice.Direct2D1;
+using Vortice.DirectWrite;
+using System.Numerics;
+
+namespace Lunalyr.Render.Tests.Backgrounds;
+
+/// <summary>
+/// The owner, 19 Nov 2026: lyrics murky over every wallpaper. With a pale cover the album-colour estimate called Windows'
+/// dark GPU effects bright, so the lyrics turned dark over them. The lyrics now take the wallpaper as drawn behind the
+/// stage (StageMeter), on WARP here as the Settings picture draws it.
+/// </summary>
+public sealed class StageMeterTests : IDisposable
+{
+    private const int Width = 320, Height = 180;
+    private readonly OffscreenSurface _surface = new(Width, Height);
+
+    public void Dispose() => _surface.Dispose();
+
+    // A pale cover (GpuEffectsPreview's "bright"): the album-colour estimate calls it light enough for dark lyrics.
+    private static Palette Pale { get; } = PaletteMapper.FromAlbum(new AlbumWallpaperPalette(
+    [
+        new(0.14, 0.32, 0.98), new(0.93, 0.28, 0.97), new(0.55, 0.3, 0.97), new(0.12, 0.25, 0.99), new(0.85, 0.2, 0.98),
+        new(0.5, 0.25, 0.96), new(0.16, 0.3, 0.97), new(0.95, 0.25, 0.96), new(0.58, 0.28, 0.98),
+    ]));
+
+    /// <summary>Stands in for the lyrics: remembers what the frame said is behind the stage.</summary>
+    private sealed class Lyrics : IRenderLayer
+    {
+        public double? Behind { get; private set; }
+        public bool IsAnimating => true;
+        public void CreateResources(ID2D1DeviceContext dc, IDWriteFactory dwrite, Vector2 size, float scale) { }
+        public void Resize(Vector2 size, float scale) { }
+        public void Render(in FrameContext frame) => Behind = frame.StageUnbacked;
+        public void ReleaseResources() { }
+        public void Dispose() { }
+    }
+
+    private (double? Behind, double Drawn) Measure(string id)
+    {
+        var factory = GpuBackgrounds.Factories(new BackgroundOptions()).Single(f => f.Id == id);
+        using var background = factory.Create();
+        var lyrics = new Lyrics();
+        _surface.Prepare(background);
+        var scene = new SceneSnapshot { Palette = Pale };
+        // Colours settle first; the meter reads its sample back one measurement later.
+        for (var t = 0.0; t < 6; t += 0.25) _surface.Draw([background, lyrics], scene, double.NaN, false, t, 0.25, measureStage: true);
+        var pixels = _surface.ReadPixels();
+        double total = 0;
+        var count = 0;
+        for (var y = Height * 25 / 100; y < Height * 75 / 100; y++)
+            for (var x = Width * 15 / 100; x < Width * 85 / 100; x++, count++)
+            {
+                var i = (y * Width + x) * 4;
+                total += 0.2126 * Linear(pixels[i + 2]) + 0.7152 * Linear(pixels[i + 1]) + 0.0722 * Linear(pixels[i]);
+            }
+        return (lyrics.Behind, total / count);
+    }
+
+    private static double Linear(byte channel)
+    {
+        var c = channel / 255.0;
+        return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    [Theory]
+    [InlineData("shader.aurora")]
+    [InlineData("shader.plasma")]
+    [InlineData("shader.liquid")]
+    [InlineData("shader.lightTrails")]
+    public void LyricsStayLightOverADarkEffectWhateverTheCover(string id)
+    {
+        Assert.True(Pale.TextUnbacked > Core.Colour.LyricInkDirector.DarkAbove); // the estimate alone said dark lyrics
+        var (behind, drawn) = Measure(id);
+        Assert.NotNull(behind);
+        Assert.InRange(behind!.Value, 0, LyricInkDirector.LightBelow);
+        Assert.InRange(behind.Value, drawn - 0.05, drawn + 0.05);
+    }
+
+    [Theory]
+    [InlineData("pattern.flowField")]
+    [InlineData("pattern.spiralArms")]
+    [InlineData("pattern.moire")]
+    public void APatternIsTakenAsBrightAsItIsDrawn(string id)
+    {
+        var (behind, drawn) = Measure(id);
+        Assert.NotNull(behind);
+        Assert.InRange(behind!.Value, drawn - 0.05, drawn + 0.05);
+        Assert.True(behind.Value < Pale.TextUnbacked!.Value - 0.15); // well under the estimate
+    }
+
+    // The wallpaper's own case: a swap chain's back buffer (a draw target that can't be drawn from, alpha ignored),
+    // measured in the middle of its frame, read back one measurement later.
+    [Theory]
+    [InlineData(0.2f, 0.4f, 0.8f)]
+    [InlineData(0.9f, 0.9f, 0.85f)]
+    [InlineData(0.05f, 0.05f, 0.08f)]
+    public void ABackBufferIsMeasuredMidFrame(float r, float g, float b)
+    {
+        var dc = _surface.Context;
+        using var target = dc.CreateBitmap(new Vortice.Mathematics.SizeI(Width, Height), IntPtr.Zero, 0,
+            new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Ignore), 96, 96,
+                BitmapOptions.Target | BitmapOptions.CannotDraw));
+        using var meter = new Engine.StageMeter();
+        var saved = dc.Target;
+        dc.Target = target;
+        try
+        {
+            for (var t = 0.0; t <= 1.0; t += 0.5)
+            {
+                dc.BeginDraw();
+                dc.Clear(new Vortice.Mathematics.Color4(r, g, b, 1));
+                meter.Tick(dc, target, Width, Height, t);
+                dc.EndDraw().CheckError();
+            }
+        }
+        finally
+        {
+            dc.Target = saved;
+        }
+        static double L(float c) => c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        var expected = 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b);
+        Assert.NotNull(meter.Value);
+        Assert.Equal(expected, meter.Value!.Value, 2);
+    }
+
+    [Fact]
+    public void TheMeasuredBackdropAlsoSetsTheBacking()
+    {
+        // As the cover's estimate set it: the automatic backing for pastel text over what is behind.
+        Assert.Equal(LyricBackdrop.Luminance(WallpaperBackgroundMode.Pattern, false, Pale.ArtworkStops, 1, pastelText: true),
+                     LyricBackdrop.Backed(LyricBackdrop.BeforeBacking(WallpaperBackgroundMode.Pattern, false, Pale.ArtworkStops, 1), pastelText: true), 6);
+    }
+}

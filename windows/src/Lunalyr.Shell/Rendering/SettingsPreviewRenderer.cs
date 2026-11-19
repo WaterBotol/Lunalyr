@@ -76,7 +76,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
         _drawn[0] = Layer(EngineWallpaperRenderer.BackgroundLayerFor(background), "gradient");
         _drawn[1] = Layer(composition, "editorial");
         var shown = floating && scene.Style.OpeningTitle ? scene with { Style = scene.Style with { OpeningTitle = false } } : scene;
-        _surface.Draw(_drawn, shown, songSeconds, playing, wallSeconds, delta);
+        _surface.Draw(_drawn, shown, songSeconds, playing, wallSeconds, delta, measureStage: true);
         if (floating && card is { Width: >= 4, Height: >= 4 }) DrawCard(scene, composition, card, songSeconds, playing, wallSeconds, delta);
         _surface.ReadPixels(pixels);
     }

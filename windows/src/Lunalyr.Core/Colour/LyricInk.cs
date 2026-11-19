@@ -358,6 +358,15 @@ public static class LyricBackdrop
                                    double videoDim = 0)
     {
         var behind = BeforeBacking(mode, motion, palette, scrim, measured, tinted, videoDim);
+        return Backed(behind, backing, target, pastelText, increaseContrast);
+    }
+
+    /// <summary>
+    /// The backdrop at the ends of the stage once the text backing lies over <paramref name="behind"/> (the wallpaper and
+    /// its scrim, as <see cref="BeforeBacking"/> estimates it or as measured).
+    /// </summary>
+    public static double Backed(double behind, double? backing = null, double target = 4.5, bool pastelText = false, bool increaseContrast = false)
+    {
         if (backing is null && pastelText)
         {
             var pastelTarget = LyricLegibility.PastelBackingTarget(increaseContrast);

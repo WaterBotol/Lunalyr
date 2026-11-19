@@ -87,8 +87,12 @@ public sealed class OffscreenSurface : IDisposable
     /// Draws one frame of <paramref name="layers"/>, bottom first, at song time <paramref name="songSeconds"/> (NaN when
     /// nothing plays), as the wallpaper would: the settings window's live preview.
     /// </summary>
+    /// <param name="measureStage">
+    /// The last layer is the lyrics: before it is drawn, the backdrop behind the stage is measured as the wallpaper measures
+    /// it (a background saying itself, else <see cref="Engine.StageMeter"/>), so the picture's light or dark lyrics match.
+    /// </param>
     public void Draw(IReadOnlyList<IRenderLayer> layers, SceneSnapshot scene, double songSeconds, bool playing, double wallSeconds,
-                     double deltaSeconds, double songJoined = 0)
+                     double deltaSeconds, double songJoined = 0, bool measureStage = false)
     {
         ArgumentNullException.ThrowIfNull(layers);
         Context.BeginDraw();
@@ -99,13 +103,25 @@ public sealed class OffscreenSurface : IDisposable
             Dc = Context, DWrite = DWrite, D2DFactory = Factory, Size = Size, Scale = Scale, WallSeconds = wallSeconds,
             SongSeconds = songSeconds, IsPlaying = playing, Scene = scene, DeltaSeconds = deltaSeconds, SongJoined = songJoined,
         };
-        foreach (var layer in layers)
+        for (var i = 0; i < layers.Count; i++)
         {
             Context.Transform = Matrix3x2.Identity;
-            layer.Render(frame);
+            if (measureStage && i == layers.Count - 1 && i > 0)
+            {
+                var measured = layers[0] is IMeasuredStage stage ? stage.StageUnbacked : null;
+                if (measured is null)
+                {
+                    _stage.Tick(Context, _target, Width, Height, wallSeconds);
+                    measured = _stage.Value;
+                }
+                if (measured is not null) frame = frame with { StageUnbacked = measured };
+            }
+            layers[i].Render(frame);
         }
         Context.EndDraw().CheckError();
     }
+
+    private readonly Engine.StageMeter _stage = new();
 
     private ID2D1Bitmap1? _inset;
 
@@ -199,6 +215,7 @@ public sealed class OffscreenSurface : IDisposable
     public void Dispose()
     {
         Context.Target = null;
+        _stage.Dispose();
         _inset?.Dispose();
         _readback.Dispose();
         _target.Dispose();

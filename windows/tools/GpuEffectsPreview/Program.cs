@@ -357,8 +357,8 @@ internal static partial class Preview
         var name = a.Layer.Replace('.', '-') + (a.Adapter is null ? "" : "-" + a.Adapter.ToLowerInvariant());
         void Shot(SceneSnapshot s, double from, double to, string label)
         {
-            for (var t = from; t < to; t += 1.0 / 30) surface.Draw([background, lyrics], s, t, true, 10 + t, 1.0 / 30);
-            surface.Draw([background, lyrics], s, to, true, 10 + to, 1.0 / 30);
+            for (var t = from; t < to; t += 1.0 / 30) surface.Draw([background, lyrics], s, t, true, 10 + t, 1.0 / 30, measureStage: true);
+            surface.Draw([background, lyrics], s, to, true, 10 + to, 1.0 / 30, measureStage: true);
             var file = Path.Combine(a.Out, $"stage-{name}-{label}.png");
             surface.SavePng(file);
             Console.WriteLine(file);

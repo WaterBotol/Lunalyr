@@ -408,14 +408,17 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     /// <summary>
     /// The scene with the background's measured brightness behind the stage in place of the cover's estimate, in steps
     /// of 0.05 (so a picture's small changes don't set every line again): dark lyrics then switch on a bright imported
-    /// picture or "Your wallpaper" too. The same scene while nothing is measured.
+    /// picture or "Your wallpaper" too, and stay light over a dark effect whatever the cover (StageMeter). The same scene
+    /// while nothing is measured.
     /// </summary>
     private SceneSnapshot Measured(SceneSnapshot scene, double? unbacked)
     {
         if (unbacked is not { } value || !double.IsFinite(value)) return scene;
         var step = Math.Round(Math.Clamp(value, 0, 1) * 20) / 20;
         if (_measured is { } m && ReferenceEquals(m.Scene, scene) && m.Step == step) return m.Measured;
-        var measured = scene with { Palette = scene.Palette with { TextUnbacked = step } };
+        // The backing and the ink's contrast follow the measured backdrop too, as the cover's estimate set them
+        // (PaletteMapper: the automatic backing for pastel text).
+        var measured = scene with { Palette = scene.Palette with { TextUnbacked = step, TextBackdrop = Core.Colour.LyricBackdrop.Backed(step, pastelText: true) } };
         _measured = (scene.Palette, step, scene, measured);
         return measured;
     }

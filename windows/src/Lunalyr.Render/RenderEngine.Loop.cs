@@ -367,6 +367,13 @@ public sealed partial class RenderEngine
             // Dark lyrics: the background in front (the one fading in, or the only one) says how bright it measured.
             double? measured = null;
             if (s.Backgrounds is { } backgrounds && backgrounds.Current.Layer is IMeasuredStage stage) measured = stage.StageUnbacked;
+            // Anything else (a GPU effect, a pattern, colour only, a visualiser), or a picture not yet measured: as drawn
+            // (StageMeter), unless the desktop shows through, which the desktop layer measures.
+            if (measured is null && !seeThrough && s.Target is not null && s.Lyric is not null && lyricOpacity > 0.001)
+            {
+                s.Stage.Tick(dc, s.Target, (int)s.Target.PixelSize.Width, (int)s.Target.PixelSize.Height, now);
+                measured = s.Stage.Value;
+            }
             if (s.Lyric is not null && lyricOpacity > 0.001)
                 DrawLayer(s, s.Lyric, measured is null ? frame : frame with { StageUnbacked = measured }, lyricOpacity >= 0.999 ? 1 : lyricOpacity);
         }
@@ -696,6 +703,7 @@ public sealed partial class RenderEngine
 
     private void ReleaseGpu(RenderSurface s)
     {
+        s.Stage.Release();
         foreach (var slot in s.AllLayers()) ReleaseSlotResources(slot);
         s.FloatingDrawer?.ReleaseResources();
         if (s.Gpu is { } gpu) gpu.Dc.Target = null;

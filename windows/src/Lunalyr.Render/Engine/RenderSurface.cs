@@ -44,6 +44,8 @@ internal sealed class RenderSurface(int index, SurfaceWindow window)
     public ID2D1Bitmap1? Target;
     public bool Hdr;
     public bool AdapterDrivesMonitor;
+    /// <summary>How bright the wallpaper drawn here is behind the lyric stage, for backgrounds that don't say themselves.</summary>
+    public readonly StageMeter Stage = new();
 
     // Layers.
     public LayerCrossfade<LayerSlot>? Backgrounds;
