@@ -6,6 +6,7 @@
 //   GpuEffectsPreview one -layer shader.plasma -out <file.png> [-size 1280x720] [-time 8] [-palette dark] [-hardware]
 //       One frame of one layer.
 //   GpuEffectsPreview stage -layer shader.aurora -out <folder> [-size 1920x1080] [-palette bright] [-adapter <name part>]
+//                     [-picture <file> with -layer custom: an imported picture]
 //       The layer under Editorial lyrics (the composition previews' invented English song) at a few moments, then a
 //       palette change to "two" part-way through its fade.
 //   GpuEffectsPreview bench -adapter <name part> [-size 2560x1440] [-frames 240] [-kind all] [-only id,id] [-out file.md]
@@ -49,7 +50,7 @@ return arguments.Command switch
 };
 
 internal sealed record Args(string Command, string? Out, string Kind, string[]? Only, double[] Times, int Width, int Height,
-                            string[] Palettes, bool Hardware, string? Layer, string? Adapter, int Frames, double? Budget)
+                            string[] Palettes, bool Hardware, string? Layer, string? Adapter, int Frames, double? Budget, string? Picture = null)
 {
     public static Args? Parse(string[] args)
     {
@@ -62,6 +63,7 @@ internal sealed record Args(string Command, string? Out, string Kind, string[]? 
         string[] palettes = ["dark", "bright", "two"];
         var hardware = false;
         double? budget = null;
+        string? picture = null;
         for (var i = 1; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -85,12 +87,13 @@ internal sealed record Args(string Command, string? Out, string Kind, string[]? 
                 case "-adapter": adapter = Next(); break;
                 case "-frames": frames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "-budget": budget = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "-picture": picture = Next(); break;
                 default: return null;
             }
         }
         var command = args[0].ToLowerInvariant();
         if (width == 0) (width, height) = command switch { "sheet" => (400, 225), "bench" => (2560, 1440), _ => (1280, 720) };
-        return new Args(command, output, kind, only, times, width, height, palettes, hardware, layer, adapter, frames, budget);
+        return new Args(command, output, kind, only, times, width, height, palettes, hardware, layer, adapter, frames, budget, picture);
     }
 
     public IReadOnlyList<IRenderLayerFactory> Factories()
@@ -344,8 +347,10 @@ internal static partial class Preview
     public static int Stage(Args a)
     {
         if (a.Out is null || a.Layer is null) return 2;
-        // Any of the app's backgrounds (colour only and the visualisers too).
-        var factory = Lunalyr.Shell.Rendering.WallpaperLayers.Backgrounds(new BackgroundOptions()).FirstOrDefault(f => f.Id == a.Layer);
+        // Any of the app's backgrounds (colour only and the visualisers too), or an imported picture (-layer custom -picture <file>).
+        var factory = a.Layer == "custom" && a.Picture is { } file
+            ? new CustomLayerFactory(file, Lunalyr.Core.Colour.WallpaperPlacements.Parse("fill"))
+            : Lunalyr.Shell.Rendering.WallpaperLayers.Backgrounds(new BackgroundOptions()).FirstOrDefault(f => f.Id == a.Layer);
         if (factory is null) return 2;
         Directory.CreateDirectory(a.Out);
         var breaker = (Lunalyr.Core.Lyrics.Readings.IWordBreaker)Lunalyr.Core.Lyrics.Readings.SimpleWordBreaker.Instance;
