@@ -88,7 +88,8 @@ public class LyricCardWindowModelTests
         var model = MakeModel(song);
         model.PrepareToShow();
         model.Copy();
-        await Settle(30);
+        // Until the export's first report arrives (a fixed pause was too short on a busy machine: a known load flake).
+        for (var waited = 0; waited < 5000 && model.Progress is not > 0; waited += 10) await Settle(10);
         Assert.Equal(0.2, model.Progress ?? -1, 3);
         model.Cancel();
         await model.WaitForExportAsync();
