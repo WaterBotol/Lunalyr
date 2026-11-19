@@ -187,11 +187,19 @@ public static class Perceptual
     /// <summary>
     /// A deep version of <paramref name="lab"/> for light wallpapers ("dark lyrics", the Mac's Perceptual.deep,
     /// next/tester-fixes 8a52096): its hue and chroma at a lightness low enough to reach <paramref name="ratio"/> under
-    /// <paramref name="background"/> with a 15% margin. The lightest such colour from L ≤ 0.5 down; black where none is.
+    /// <paramref name="background"/> with a 15% margin, and never under <see cref="DeepContrast"/> (Windows'). The
+    /// lightest such colour from L ≤ 0.5 down; black where none is.
     /// </summary>
+    /// <summary>
+    /// The least contrast dark lyrics take against what is behind them (Windows' own; the owner, 19 Nov 2026: dark lyrics
+    /// over a pattern or Colour only "still murky"). The Mac's 3:1 with its margin (3.45:1) left them mid-dark olive and
+    /// maroon over a mid-tone colour field; at 7:1 (WCAG's enhanced level) they are deep.
+    /// </summary>
+    public const double DeepContrast = 7.0;
+
     public static OkLab Deep(OkLab lab, double background, double ratio = LyricInk.MinimumContrast)
     {
-        var target = (Math.Clamp(background, 0, 1) + 0.05) / (ratio * 1.15) - 0.05;
+        var target = (Math.Clamp(background, 0, 1) + 0.05) / Math.Max(ratio * 1.15, DeepContrast) - 0.05;
         if (target <= 0) return new OkLab(0, 0, 0);
         double chroma = lab.Chroma, hue = lab.Hue;
         var start = Clipped(OkLab.FromLch(Math.Min(lab.L, 0.5), chroma, hue));
