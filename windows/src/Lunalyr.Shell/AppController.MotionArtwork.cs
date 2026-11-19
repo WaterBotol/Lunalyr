@@ -155,7 +155,8 @@ public sealed partial class AppController
     {
         if (old.UseMotionArtwork != settings.UseMotionArtwork || old.BackgroundMode != settings.BackgroundMode
             || !ReferenceEquals(old.MotionExclusions, settings.MotionExclusions) || old.MotionPlacement != settings.MotionPlacement
-            || CardWantsMotion(old) != CardWantsMotion(settings))
+            || CardWantsMotion(old) != CardWantsMotion(settings) || !ReferenceEquals(old.Looks, settings.Looks)
+            || old.LookSameEverywhere != settings.LookSameEverywhere || old.LookMonitor != settings.LookMonitor)
             UpdateMotionArtwork();
     }
 
@@ -179,7 +180,7 @@ public sealed partial class AppController
             // Looked up for the wallpaper, or for the opening title's cover whatever Use animated covers says (the Mac's
             // 134455a): an album left out of animated covers stays still in both.
             var allowed = _motionSource is not null && current is { IsEmpty: false } && IsAppleMusic(app)
-                && _streamTrack != current.TrackKey && (WallpaperWantsMotion(settings) || CardWantsMotion(settings))
+                && _streamTrack != current.TrackKey && (WallpaperWantsMotionAnywhere(settings) || CardWantsMotion(settings))
                 && !settings.ExcludesMotion(current.Artist, NullIfEmpty(current.AlbumTitle));
             if (!allowed)
             {
@@ -287,6 +288,20 @@ public sealed partial class AppController
 
     /// <summary>The wallpaper shows animated covers: Use animated covers in Custom Mix.</summary>
     private static bool WallpaperWantsMotion(AppSettings settings) => settings.UseMotionArtwork && settings.BackgroundMode == "auto";
+
+    /// <summary>
+    /// Some monitor's wallpaper shows animated covers: the edited monitor's, or another's own look (each monitor's look keeps
+    /// its type and Use animated covers; until 19 Nov 2026 only the edited monitor's decided the lookup). Must hold _gate.
+    /// </summary>
+    private bool WallpaperWantsMotionAnywhere(AppSettings settings)
+    {
+        if (WallpaperWantsMotion(settings)) return true;
+        if (_displays.Count == 0) return false;
+        var main = _displays[0].Key;
+        foreach (var display in _displays)
+            if (WallpaperWantsMotion(settings.WallpaperLookFor(display.Key, main))) return true;
+        return false;
+    }
 
     /// <summary>The opening title would play the album's animated cover: the title and its cover are on.</summary>
     private static bool CardWantsMotion(AppSettings settings) => settings.OpeningTitle && settings.OpeningTitleCover;

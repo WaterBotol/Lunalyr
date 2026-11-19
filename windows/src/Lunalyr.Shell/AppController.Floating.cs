@@ -101,6 +101,8 @@ public sealed partial class AppController
             else _renderer.Stop();
         }
         UpdateFloating();
+        // Another monitor's own look may want the album's animated cover.
+        if (started) UpdateMotionArtwork();
     }
 
     /// <summary>Lyrics float on some display: on one of the connected displays once they are known, else while the surface is Floating.</summary>

@@ -90,6 +90,24 @@ public sealed class MotionCoverTests : IAsyncDisposable
 
     private static readonly MotionCoverFiles Dawn = new(@"C:\covers\dawn.mp4", null);
 
+    // A gap from the 19 Nov 2026 hand-off: only the edited monitor's type decided whether the album's animated cover was
+    // looked up. The edited monitor here shows a visualiser; the other's own look is Custom Mix with animated covers.
+    [Fact]
+    public async Task AnotherMonitorsOwnLookGetsTheAnimatedCover()
+    {
+        _covers.Albums["Dawn"] = Dawn;
+        _source.Add(Playing("First Light", "Dawn"));
+        const string main = "main-display", side = "side-display";
+        var own = MonitorLooks.Top(new AppSettings { BackgroundMode = "auto", UseMotionArtwork = true }, MonitorLookKeys.All);
+        var settings = MonitorLooks.Store(new AppSettings { BackgroundMode = "visualizer", UseMotionArtwork = true, OpeningTitle = false, LookMonitor = main },
+            own, new LookSlot(side, Core.Floating.LyricsSurface.Desktop));
+        var controller = Start(settings);
+        controller.SetDisplays([new(main, @"\\.\DISPLAY1"), new(side, @"\\.\DISPLAY2")]);
+        await WaitUntil(() => _renderer.Looks is { } looks && looks.Desktop.TryGetValue(@"\\.\DISPLAY2", out var look) && look.BackgroundId == "motion");
+        Assert.Contains("Dawn", _covers.Lookups);
+        Assert.NotEqual("motion", _renderer.Layers.Background); // the edited monitor keeps its visualiser
+    }
+
     // Ported from NowPlayingMonitorTests.swift: testAnimatedCoversLookUpOnlyWhereShownAndHoldAcrossAnAlbum
     [Fact]
     public async Task AnimatedCoversLookUpOnlyWhereShownAndHoldAcrossAnAlbum()
