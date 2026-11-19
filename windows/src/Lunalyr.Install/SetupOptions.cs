@@ -79,4 +79,18 @@ public sealed record SetupOptions
         if (options.Update && options.Mode == SetupMode.Uninstall) problems.Add("--update and --uninstall don't go together.");
         return options with { Problems = problems };
     }
+
+    /// <summary>
+    /// These options with their folders made absolute against <paramref name="startedIn"/>, the folder Setup was
+    /// started in, so that Setup can then leave that folder (see <see cref="Installer.WorkingFolder"/>).
+    /// </summary>
+    public SetupOptions WithFullPaths(string startedIn) => this with
+    {
+        Root = Full(Root, startedIn),
+        StartMenu = Full(StartMenu, startedIn),
+        LogPath = Full(LogPath, startedIn),
+    };
+
+    private static string? Full(string? path, string basePath) =>
+        string.IsNullOrWhiteSpace(path) ? path : Path.GetFullPath(path, basePath);
 }

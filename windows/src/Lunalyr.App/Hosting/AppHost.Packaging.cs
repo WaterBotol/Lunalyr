@@ -110,7 +110,8 @@ internal sealed partial class AppHost
         var installed = InstallLayout.Detect(Environment.ProcessPath) is not null;
         try
         {
-            var start = new ProcessStartInfo(installer) { UseShellExecute = true };
+            // Never this app's own folder (its working folder): the installer can't swap a folder it is working in.
+            var start = new ProcessStartInfo(installer) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(installer) };
             if (installed) start.Arguments = "--update";
             Process.Start(start)?.Dispose();
             _log.Info($"Started the installer for Lunalyr {_updates.State.NewVersion}{(installed ? " (--update)" : "")}.");

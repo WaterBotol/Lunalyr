@@ -41,6 +41,7 @@ internal sealed class InstallFixture : IDisposable
             Log = Log.Add,
             QuitTimeout = TimeSpan.Zero,
             MoveRetryDelay = TimeSpan.Zero,
+            MoveRetryFor = TimeSpan.Zero,
         };
     }
 
@@ -50,7 +51,20 @@ internal sealed class InstallFixture : IDisposable
     public InstallTarget Target { get; }
     public MemoryRegistryHive Registry { get; } = new();
     public FakeCopies Copies { get; } = new();
-    public InstallServices Services { get; }
+    public InstallServices Services { get; private set; }
+
+    /// <summary>A blocked folder move is retried for <paramref name="retryFor"/>, every <paramref name="delay"/>.</summary>
+    public void RetryMoves(TimeSpan retryFor, TimeSpan delay) => Services = new InstallServices
+    {
+        Registry = Services.Registry,
+        Copies = Services.Copies,
+        Shortcuts = Services.Shortcuts,
+        Today = Services.Today,
+        Log = Services.Log,
+        QuitTimeout = Services.QuitTimeout,
+        MoveRetryDelay = delay,
+        MoveRetryFor = retryFor,
+    };
     public List<string> Log { get; } = [];
 
     /// <summary>A setup "program": not a real PE, which the payload format doesn't need.</summary>

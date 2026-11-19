@@ -87,6 +87,41 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task AnAppFolderHeldForAMomentIsSwappedOnceLetGo()
+    {
+        Assert.True(_f.Install(_f.Installer("0.8.0", (Product.ExeName, "old"))).Succeeded);
+        _f.RetryMoves(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20));
+        // An open file without delete sharing keeps its folder from being renamed, as a scanner's would.
+        var held = File.Open(_f.Layout.AppExe, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var letGo = Task.Delay(300, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+
+        var result = _f.Install(_f.Installer("0.9.0", (Product.ExeName, "new")));
+        await letGo;
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("new", File.ReadAllText(_f.Layout.AppExe));
+        Assert.Contains(_f.Log, line => line.Contains("trying again", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnAppFolderHeldThroughoutLeavesTheOldVersionAndSaysWhatToClose()
+    {
+        Assert.True(_f.Install(_f.Installer("0.8.0", (Product.ExeName, "old"))).Succeeded);
+
+        InstallResult result;
+        using (File.Open(_f.Layout.AppExe, FileMode.Open, FileAccess.Read, FileShare.Read))
+            result = _f.Install(_f.Installer("0.9.0", (Product.ExeName, "new")));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("previous version is still installed", result.Error);
+        Assert.Contains(_f.Layout.Root, result.Error);
+        Assert.Equal("old", File.ReadAllText(_f.Layout.AppExe));
+        Assert.Equal("0.8.0", _f.Registry.GetString(Product.UninstallKey, "DisplayVersion"));
+        Assert.False(Directory.Exists(_f.Layout.StagingDir));
+        Assert.False(File.Exists(_f.Layout.SetupExe + ".new"));
+    }
+
+    [Fact]
     public void ADamagedInstallerChangesNothing()
     {
         var installer = _f.Installer("0.8.0");

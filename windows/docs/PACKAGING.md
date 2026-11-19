@@ -48,7 +48,12 @@ Plus `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Lunalyr.lnk`.
    `Lunalyr.Host.…` window: settings flushed, the desktop's wallpaper restored). It never kills. If it doesn't quit in
    20 s, Setup stops and nothing has changed.
 4. Swaps folders: `app` → `app.old`, `app.new` → `app` (put back if the second move fails), then removes `app.old`.
-   An `app` folder that doesn't hold `Lunalyr.exe` is never replaced.
+   An `app` folder that doesn't hold `Lunalyr.exe` is never replaced. A move that is blocked (a scanner, a closing
+   copy's helpers) is tried again for 5 s. Setup first leaves the folder it was started in for the system folder:
+   Windows won't rename a folder that is any process's working folder, and Lunalyr works in `app\`. Before 20 Nov 2026
+   the app started its update's installer there, so that installer blocked its own swap ("being used by another
+   process", a tester's 2.1.0 → 2.2.0 update); it now starts it in the download folder. A File Explorer or Terminal
+   window open in `app\` blocks the swap the same way, and the error says to close it.
 5. Writes the registry entries and the shortcut, and points an existing launch-at-login entry for this install at the
    new app.
 6. Opens Lunalyr (interactive install: on "Open Lunalyr"; update: with `--updated <version>`, which shows "Updated to

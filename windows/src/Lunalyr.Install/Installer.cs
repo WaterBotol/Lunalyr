@@ -28,6 +28,12 @@ public sealed class InstallServices
 
     /// <summary>A pause between attempts at a move a virus scanner may briefly block.</summary>
     public TimeSpan MoveRetryDelay { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// How long a blocked move keeps being retried (at least five attempts in all), for a scanner or a closing copy's
+    /// helpers to let go.
+    /// </summary>
+    public TimeSpan MoveRetryFor { get; init; } = TimeSpan.FromSeconds(5);
 }
 
 /// <summary>How far an install has got, for the progress bar.</summary>
@@ -112,7 +118,8 @@ public static class Installer
         {
             TryDeleteFolder(layout.StagingDir, log);
             TryDeleteFile(layout.SetupExe + ".new", log);
-            return Fail($"Couldn’t replace the installed Lunalyr ({ex.Message}). The previous version is still installed.");
+            return Fail($"Couldn’t replace the installed Lunalyr ({ex.Message}). The previous version is still installed. "
+                        + $"If a File Explorer or Terminal window is open in {layout.Root}, close it, then run the installer again.");
         }
 
         // The installer's own copy (also the uninstaller). If it is the file running now, the old one stays: same code.
@@ -193,20 +200,21 @@ public static class Installer
     {
         DeleteFolder(layout.PreviousDir);
         var hadPrevious = Directory.Exists(layout.AppDir);
-        if (hadPrevious) Move(layout.AppDir, layout.PreviousDir, services.MoveRetryDelay);
+        if (hadPrevious) Move(layout.AppDir, layout.PreviousDir, services);
         try
         {
-            Move(layout.StagingDir, layout.AppDir, services.MoveRetryDelay);
+            Move(layout.StagingDir, layout.AppDir, services);
         }
         catch when (hadPrevious)
         {
-            Move(layout.PreviousDir, layout.AppDir, services.MoveRetryDelay);
+            Move(layout.PreviousDir, layout.AppDir, services);
             throw;
         }
     }
 
-    private static void Move(string from, string to, TimeSpan retryDelay)
+    private static void Move(string from, string to, InstallServices services)
     {
+        var started = Environment.TickCount64;
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -214,13 +222,24 @@ public static class Installer
                 Directory.Move(from, to);
                 return;
             }
-            catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                       && (attempt < 5 || Environment.TickCount64 - started < services.MoveRetryFor.TotalMilliseconds))
             {
-                // Usually a scanner looking at the freshly unpacked files for a moment.
-                Thread.Sleep(retryDelay);
+                // Usually a scanner looking at the freshly unpacked files for a moment, or a quitting copy's helpers.
+                if (attempt == 1) services.Log($"Moving {from} to {to} is blocked ({ex.Message}); trying again.");
+                Thread.Sleep(services.MoveRetryDelay);
             }
         }
     }
+
+    /// <summary>
+    /// The folder Setup works in: never one of an install's. Windows won't rename or remove a folder that is any
+    /// process's working folder, and Setup inherits the working folder of whatever started it. Lunalyr runs from
+    /// <c>app\</c> (its shortcut and Setup start it there), and versions released before 20 Nov 2026 start their update's
+    /// installer without choosing a folder, so that installer held <c>app\</c> itself and couldn't swap it ("being used
+    /// by another process", a tester's 2.1.0 to 2.2.0 update).
+    /// </summary>
+    public static string WorkingFolder() => Environment.SystemDirectory;
 
     /// <summary>Missing, empty, or holding Lunalyr.exe: a folder the installer may replace.</summary>
     internal static bool HoldsLunalyrOrNothing(string folder) =>

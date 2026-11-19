@@ -46,6 +46,28 @@ public sealed class SetupBasicsTests
         Assert.Equal(42, SetupOptions.Parse(["--uninstall", "--wait-pid", "42"]).WaitPid);
     }
 
+    [Fact]
+    public void SetupOptionsFoldersAreMadeAbsoluteBeforeSetupLeavesTheFolderItStartedIn()
+    {
+        var startedIn = Path.Combine(Path.GetTempPath(), "started-here");
+        var o = SetupOptions.Parse(["--root", "Programs", "--start-menu", @"C:\tmp\menu", "--log", @"logs\setup.log",
+            "--registry-base", @"Software\Lunalyr\SetupCheck"]).WithFullPaths(startedIn);
+
+        Assert.Equal(Path.Combine(startedIn, "Programs"), o.Root);
+        Assert.Equal(@"C:\tmp\menu", o.StartMenu);
+        Assert.Equal(Path.Combine(startedIn, "logs", "setup.log"), o.LogPath);
+        Assert.Equal(@"Software\Lunalyr\SetupCheck", o.RegistryBase); // A registry key, not a folder.
+        Assert.Null(SetupOptions.Parse([]).WithFullPaths(startedIn).Root);
+    }
+
+    [Fact]
+    public void SetupWorksOutsideAnyInstall()
+    {
+        var folder = Installer.WorkingFolder();
+        Assert.True(Directory.Exists(folder));
+        Assert.False(InstallLayout.Default().Contains(folder));
+    }
+
     [Theory]
     [InlineData("--registry-base", @"Software\Microsoft\Windows")]
     [InlineData("--root")]

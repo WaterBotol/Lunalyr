@@ -19,9 +19,12 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        _options = SetupOptions.Parse(args);
+        // Out of the folder Setup was started in, which may be the app folder it is about to swap.
+        var startedIn = Environment.CurrentDirectory;
+        _options = SetupOptions.Parse(args).WithFullPaths(startedIn);
+        Environment.CurrentDirectory = Installer.WorkingFolder();
         OpenLog();
-        Log($"Lunalyr Setup {string.Join(' ', args)}");
+        Log($"Lunalyr Setup {string.Join(' ', args)} (started in {startedIn})");
         try
         {
             if (_options.Problems.Count > 0)
