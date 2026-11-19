@@ -288,7 +288,6 @@ public sealed class LyricCardWindowModel
     /// <summary>Waits for the export in progress, if any (tests).</summary>
     public Task WaitForExportAsync() => _exportTask;
 
-
     private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 
     private void Post(Action action) => _source.Post(() =>

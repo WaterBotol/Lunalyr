@@ -1632,7 +1632,6 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         _ribbonStops = null;
     }
 
-
     /// <summary>The line's reading and its translation under it, arriving and leaving with the line.</summary>
     private static void DrawLineReading(ID2D1DeviceContext dc, LinePlan plan, in Matrix3x2 content, double scale, double opacity)
     {
