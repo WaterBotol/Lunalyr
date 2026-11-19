@@ -34,11 +34,23 @@ public sealed class DesktopLayer : IRenderLayer, ISeeThroughLayer, IMeasuredStag
     private double _nextCheck = double.NegativeInfinity;
     private (string Path, DateTime Written)? _measuredFile;
     private Task<Core.Colour.CoverArt?>? _decoding;
+    private Task<((string Path, DateTime Written)? File, bool Live)>? _checking;
+    private bool _live;
     private double? _measured;
     private Vector2 _size;
 
-    /// <summary>The measured brightness behind the stage (nothing is laid over it but the backing), or null unknown.</summary>
-    public double? StageUnbacked => _measured;
+    /// <summary>
+    /// The brightness behind the stage (nothing is laid over it but the backing): the picture's as measured, else
+    /// <see cref="AssumedLuminance"/>, so the light-lyrics limit dims a desktop it can't see (a wallpaper app drawing live,
+    /// a picture not measured yet) as the backing already assumes.
+    /// </summary>
+    public double? StageUnbacked => _measured ?? (_live ? LiveWallpaperLuminance : AssumedLuminance);
+
+    /// <summary>
+    /// What a desktop a wallpaper app draws live is taken as for the light-lyrics limit: bright, as such scenes often are
+    /// (Wallpaper Engine's bright anime scene, live check 20 Nov 2026, was still murky under the middling 0.35's 23% dim).
+    /// </summary>
+    public const double LiveWallpaperLuminance = 0.5;
 
     /// <summary>Looks at the wallpaper file now and then; a new picture is decoded small, off the render thread, and measured.</summary>
     private void Measure(double now)
@@ -52,17 +64,28 @@ public sealed class DesktopLayer : IRenderLayer, ISeeThroughLayer, IMeasuredStag
                                                                Core.Colour.WallpaperPlacement.Fill);
             if (_measured is { } value) _log.Render.Info($"Your wallpaper: {value:0.00} luminance behind the lyrics.");
         }
-        if (now < _nextCheck || _decoding is not null) return;
-        _nextCheck = now + CheckEvery;
-        var file = Platform.Wallpaper.DesktopWallpaperFile.Current();
-        if (file == _measuredFile) return;
-        _measuredFile = file;
-        if (file is not { } current)
+        if (_checking is { IsCompleted: true } check)
         {
-            _measured = null;
-            return;
+            _checking = null;
+            var (file, live) = check.IsCompletedSuccessfully ? check.Result : (null, false);
+            // A wallpaper app drawing live shows something else than the picture file: unknown.
+            if (live) file = null;
+            if (live != _live)
+            {
+                _live = live;
+                if (live) _log.Render.Info("Your wallpaper: a wallpaper app is drawing the desktop live, so it can't be measured; taken as bright.");
+            }
+            if (file != _measuredFile || (file is null && _measured is not null))
+            {
+                _measuredFile = file;
+                if (file is { } current) _decoding = Platform.Wallpaper.WallpaperPicture.DecodeAsync(current.Path, maxSide: 256);
+                else _measured = null;
+            }
         }
-        _decoding = Platform.Wallpaper.WallpaperPicture.DecodeAsync(current.Path, maxSide: 256);
+        if (now < _nextCheck || _decoding is not null || _checking is not null) return;
+        _nextCheck = now + CheckEvery;
+        // Off the render thread: looking for a wallpaper app lists the processes.
+        _checking = Task.Run(() => (Platform.Wallpaper.DesktopWallpaperFile.Current(), Platform.Wallpaper.DesktopWallpaperFile.LiveWallpaperRunning()));
     }
 
     /// <summary>

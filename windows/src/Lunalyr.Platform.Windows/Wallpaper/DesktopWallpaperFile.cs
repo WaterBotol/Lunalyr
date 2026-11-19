@@ -28,6 +28,26 @@ public static unsafe partial class DesktopWallpaperFile
         }
     }
 
+    /// <summary>
+    /// Wallpaper apps that draw the desktop live over Windows' own picture (process names): Wallpaper Engine and Lively.
+    /// While one runs, the picture file is not what shows (seen live, 20 Nov 2026: a dark stock picture measured 0.09
+    /// under Wallpaper Engine's bright scene).
+    /// </summary>
+    public static readonly IReadOnlyList<string> LiveWallpaperApps = ["wallpaper32", "wallpaper64", "Lively", "Lively.PlayerWebView2"];
+
+    /// <summary>Whether a wallpaper app is drawing the desktop live (one of <see cref="LiveWallpaperApps"/> runs). Not free: off the render thread.</summary>
+    public static bool LiveWallpaperRunning()
+    {
+        foreach (var name in LiveWallpaperApps)
+        {
+            var found = System.Diagnostics.Process.GetProcessesByName(name);
+            var any = found.Length > 0;
+            foreach (var process in found) process.Dispose();
+            if (any) return true;
+        }
+        return false;
+    }
+
     [LibraryImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SystemParametersInfo(uint action, uint param, char* value, uint winIni);
