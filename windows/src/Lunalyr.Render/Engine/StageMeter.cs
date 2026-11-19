@@ -42,6 +42,9 @@ internal sealed class StageMeter : IDisposable
     private const double Close = 0.03;
 
     private double? _smoothed;
+
+    /// <summary>Why the first measurement that failed did (for the log, once); null while none has.</summary>
+    public string? Failure { get; private set; }
     private int _apart;
 
     /// <summary>
@@ -83,8 +86,9 @@ internal sealed class StageMeter : IDisposable
             _read!.CopyFromBitmap(_small!);
             _pending = true;
         }
-        catch (SharpGen.Runtime.SharpGenException)
+        catch (SharpGen.Runtime.SharpGenException ex)
         {
+            Failure ??= ex.Message;
             // A lost device or a resize: tried again a little later (not every frame), the last value kept meanwhile.
             Release();
             _next = now + 5;

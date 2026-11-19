@@ -320,6 +320,30 @@ public sealed partial class RenderEngine
         }
     }
 
+    /// <summary>Tells the log, once each, how bright the wallpaper first measured, why measuring failed, and when it is dimmed.</summary>
+    private void NoteStage(RenderSurface s)
+    {
+        if (!s.StageReadingLogged && s.Stage.Value is { } first)
+        {
+            s.StageReadingLogged = true;
+            _log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"Surface {s.Index}: the wallpaper measures {first:0.00} behind the lyrics (light lyrics up to {Core.Colour.LyricBackdrop.LightLyricsCeiling:0.00})"));
+        }
+        if (!s.StageFailureLogged && s.Stage.Failure is { } failure)
+        {
+            s.StageFailureLogged = true;
+            _log.Warn($"Surface {s.Index}: measuring the wallpaper behind the lyrics failed ({failure}); tried again later");
+        }
+        var on = s.Limit.Shown > 0.001;
+        if (on != s.LimitLoggedOn && !s.LimitMoving)
+        {
+            s.LimitLoggedOn = on;
+            _log.Info(on
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Surface {s.Index}: the wallpaper is too bright for light lyrics; dimmed {s.Limit.Shown:P0} behind them")
+                : $"Surface {s.Index}: the wallpaper is dark enough for light lyrics; no dimming");
+        }
+    }
+
     private bool IsIdle(RenderSurface s, double now)
     {
         bool backgroundAnimates = false;
@@ -380,6 +404,7 @@ public sealed partial class RenderEngine
             var lyricsShown = s.Lyric is not null && lyricOpacity > 0.001;
             measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown, frame.DeltaSeconds, double.IsNaN(s.LastFrameWall), out var dimming);
             s.LimitMoving = dimming;
+            NoteStage(s);
             if (lyricsShown && s.Lyric is { } lyric)
                 DrawLayer(s, lyric, measured is null ? frame : frame with { StageUnbacked = measured }, lyricOpacity >= 0.999 ? 1 : lyricOpacity);
         }

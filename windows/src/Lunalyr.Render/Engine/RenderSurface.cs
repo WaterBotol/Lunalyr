@@ -50,6 +50,8 @@ internal sealed class RenderSurface(int index, SurfaceWindow window)
     public readonly StageLimitShade Limit = new();
     /// <summary>The dimming was still easing when the last frame was drawn.</summary>
     public bool LimitMoving;
+    /// <summary>What the log has been told about the stage: the first reading, the first failure, whether it is dimmed.</summary>
+    public bool StageReadingLogged, StageFailureLogged, LimitLoggedOn;
 
     // Layers.
     public LayerCrossfade<LayerSlot>? Backgrounds;
