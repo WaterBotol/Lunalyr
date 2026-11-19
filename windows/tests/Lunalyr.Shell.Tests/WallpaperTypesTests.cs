@@ -87,7 +87,10 @@ public sealed class WallpaperTypesTests : IAsyncDisposable
         Assert.Equal((1.0, 1.0, 1.0, 0.85, 5.0), (defaults.EffectSpeed, defaults.Vividness, defaults.ScrimStrength, defaults.PatternOpacity, defaults.MotionBlur));
         Assert.True(defaults.TextBackingAutomatic);
         Assert.Equal(0.35, defaults.TextBacking);
-        Assert.True(defaults.AdjustmentsAreDefault);
+        // Reset goes to a new install's values (ShippedDefaults: Darkening 77%), so the older defaults a file from before
+        // them keeps are not "default" for Reset (ResetDefaultsTests).
+        Assert.False(defaults.AdjustmentsAreDefault);
+        Assert.True(ShippedDefaults.NewInstall().AdjustmentsAreDefault);
         var wild = new AppSettings
         {
             EffectSpeed = 9, Vividness = 0, ScrimStrength = -1, PatternOpacity = 2, MotionBlur = double.NaN, TextBacking = 3,

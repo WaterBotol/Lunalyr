@@ -74,14 +74,17 @@ public sealed partial record AppSettings
     public const double SpeedMin = 0.2, SpeedMax = 2, VividnessMin = 0.4, VividnessMax = 1.8, ScrimMin = 0, ScrimMax = 2,
         MotionBlurMax = 25;
 
-    /// <summary>The adjustments at the values Lunalyr comes with (Reset Adjustments).</summary>
+    /// <summary>
+    /// The adjustments at the values Lunalyr comes with (Reset Adjustments): a new install's (ShippedDefaults, the Mac's
+    /// defaults), not the older values a settings file from before them keeps for its missing keys.
+    /// </summary>
     [JsonIgnore]
     public bool AdjustmentsAreDefault =>
-        EffectSpeed == 1 && Vividness == 1 && ScrimStrength == 1 && PatternOpacity == 0.85 && MotionBlur == 5;
+        EffectSpeed == 1 && Vividness == 1 && ScrimStrength == ShippedDefaults.ScrimStrength && PatternOpacity == 0.85 && MotionBlur == 5;
 
     /// <summary>These settings with every adjustment back as Lunalyr comes (the Mac's <c>resetAdvanced</c>, Softening included).</summary>
     public AppSettings WithDefaultAdjustments() =>
-        this with { EffectSpeed = 1, Vividness = 1, ScrimStrength = 1, PatternOpacity = 0.85, MotionBlur = 5 };
+        this with { EffectSpeed = 1, Vividness = 1, ScrimStrength = ShippedDefaults.ScrimStrength, PatternOpacity = 0.85, MotionBlur = 5 };
 
     /// <summary>The adjustments as the backgrounds read them (<see cref="SceneSnapshot.Adjustments"/>).</summary>
     public WallpaperAdjustments Adjustments() => new()

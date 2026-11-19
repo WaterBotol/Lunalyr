@@ -103,6 +103,13 @@ public sealed partial record AppSettings
         Core.Compositions.OpeningTitleRow.From(FloatingTitleCentre, FloatingTitleEdge, FloatingTitleScale);
 
     /// <summary>With the title card's place set (the standard place clears it, as the Mac removes its keys).</summary>
+    /// <summary>The desktop's title card is where Lunalyr puts it (<see cref="ShippedDefaults.TitlePlacement"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TitleAtShippedPlace => TitlePlacement() == WithTitlePlacement(ShippedDefaults.TitlePlacement).TitlePlacement();
+
+    /// <summary>The desktop's title card back where Lunalyr puts it (Reset Title Position).</summary>
+    public AppSettings WithTitlePlacementReset() => WithTitlePlacement(ShippedDefaults.TitlePlacement);
+
     public AppSettings WithTitlePlacement(Core.Compositions.OpeningTitlePlacement placement) => this with
     {
         OpeningTitleLeft = placement.Corner?.Left,

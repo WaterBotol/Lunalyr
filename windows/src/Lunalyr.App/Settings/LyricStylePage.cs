@@ -78,14 +78,14 @@ internal static class LyricStylePage
         // The Mac's 3276613 and dece022: the title is dragged on the picture above; this puts it back, on the surface shown.
         var resetTitle = Button("Reset Title Position", () => ctx.Update(s => s.IsFloating
             ? s.WithTitleFramesReset()
-            : s.WithTitlePlacement(Core.Compositions.OpeningTitlePlacement.Standard)));
+            : s.WithTitlePlacementReset()));
         var resetTitleCard = Indented(Card("Song title position", null, null, resetTitle));
         ctx.OnRefresh(s =>
         {
             var help = s.IsFloating ? LyricStyleCopy.ResetTitleFloating : LyricStyleCopy.ResetTitleDesktop;
             resetTitleCard.Description = help;
             AutomationProperties.SetHelpText(resetTitle, help);
-            resetTitle.IsEnabled = s.OpeningTitle && (s.IsFloating ? s.TitleIsPlacedByHand : !s.TitlePlacement().IsStandard);
+            resetTitle.IsEnabled = s.OpeningTitle && (s.IsFloating ? s.TitleIsPlacedByHand : !s.TitleAtShippedPlace);
         });
         page.Children.Add(resetTitleCard);
 

@@ -51,6 +51,10 @@ public static class ShippedDefaults
     public const double OpeningTitleLift = 0.045021890096618396;
     public const double OpeningTitleScale = 0.8931764417736521;
 
+    /// <summary>Where the desktop's title card sits as Lunalyr comes (Reset Title Position puts it back here).</summary>
+    public static Core.Compositions.OpeningTitlePlacement TitlePlacement =>
+        Core.Compositions.OpeningTitlePlacement.From(OpeningTitleLeft, OpeningTitleLift, OpeningTitleScale);
+
     // Lyric cards
     public const string LyricCardAspect = "landscape";
     public static IReadOnlyList<string> LyricCardFormats { get; } = ["gif"];
