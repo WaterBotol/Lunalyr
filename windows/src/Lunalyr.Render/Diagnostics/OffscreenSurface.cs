@@ -109,13 +109,18 @@ public sealed class OffscreenSurface : IDisposable
             if (measureStage && i == layers.Count - 1 && i > 0)
             {
                 var measured = layers[0] is IMeasuredStage stage ? stage.StageUnbacked : null;
+                if (!ReferenceEquals(layers[0], _stageFor))
+                {
+                    _stageFor = layers[0];
+                    _stage.Restart();
+                }
                 if (measured is null)
                 {
                     _stage.Tick(Context, _target, Width, Height, wallSeconds);
                     measured = _stage.Value;
                 }
                 // Lyrics are always light: a wallpaper too bright for them is dimmed behind them, as on the desktop.
-                measured = _limit.Apply(Context, Size, measured, true, deltaSeconds, false, out _);
+                measured = _limit.Apply(Context, Size, measured, Engine.StageLimitShade.Wanted(frame), deltaSeconds, false, out _);
                 if (measured is not null) frame = frame with { StageUnbacked = measured };
             }
             layers[i].Render(frame);
@@ -124,6 +129,7 @@ public sealed class OffscreenSurface : IDisposable
     }
 
     private readonly Engine.StageMeter _stage = new();
+    private object? _stageFor;
     private readonly Engine.StageLimitShade _limit = new();
 
     private ID2D1Bitmap1? _inset;

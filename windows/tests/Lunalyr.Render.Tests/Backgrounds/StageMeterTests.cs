@@ -40,14 +40,15 @@ public sealed class StageMeterTests : IDisposable
         public void Dispose() { }
     }
 
-    private (double? Behind, double Drawn) Measure(string id)
+    private (double? Behind, double Drawn) Measure(string id, bool playing = true)
     {
         IRenderLayerFactory[] all = [new GradientLayerFactory(new BackgroundOptions()), new ColourLayerFactory(new BackgroundOptions()), .. GpuBackgrounds.Factories(new BackgroundOptions())];
         var factory = all.Single(f => f.Id == id);
         using var background = factory.Create();
         var lyrics = new Lyrics();
         _surface.Prepare(background);
-        var scene = new SceneSnapshot { Palette = Pale };
+        // A song's title on the stage: the light-lyrics limit applies only while something shows there.
+        var scene = new SceneSnapshot { Palette = Pale, Title = playing ? "Song" : null };
         // Colours settle first; the meter reads its sample back one measurement later.
         for (var t = 0.0; t < 6; t += 0.25) _surface.Draw([background, lyrics], scene, double.NaN, false, t, 0.25, measureStage: true);
         var pixels = _surface.ReadPixels();
@@ -106,6 +107,36 @@ public sealed class StageMeterTests : IDisposable
         Assert.NotNull(behind);
         Assert.InRange(drawn, 0, LyricBackdrop.LightLyricsCeiling + 0.03);
         Assert.InRange(behind!.Value, LyricBackdrop.LightLyricsCeiling - 0.03, LyricBackdrop.LightLyricsCeiling + 0.01);
+    }
+
+    // With nothing playing there are no lyrics to keep light: the wallpaper is left as it is (the backing's rule too).
+    [Fact]
+    public void WithNothingPlayingABrightWallpaperIsLeftAlone()
+    {
+        var (_, drawn) = Measure("colour", playing: false);
+        Assert.True(drawn > LyricBackdrop.LightLyricsCeiling + 0.1, $"drawn {drawn:0.000}");
+    }
+
+    [Fact]
+    public void TheLimitIsWantedOnlyWhereLyricsShowOnThisDesktop()
+    {
+        var song = new SceneSnapshot { Title = "Song" };
+        Assert.True(Engine.StageLimitShade.Wanted(false, song));
+        Assert.False(Engine.StageLimitShade.Wanted(false, new SceneSnapshot())); // nothing playing
+        Assert.False(Engine.StageLimitShade.Wanted(true, song)); // floating only, or hidden
+    }
+
+    // Custom Mix changes the wallpaper every song: after a change the meter follows its readings as they come, so the
+    // limit is not left a step short for seconds.
+    [Fact]
+    public void ANewWallpaperIsFollowedAtOnce()
+    {
+        using var meter = new Engine.StageMeter();
+        meter.Note(0.08); // a dark effect
+        meter.Restart(); // a pale pattern comes to the front
+        meter.Note(0.2); // mid fade
+        meter.Note(0.34);
+        Assert.Equal(0.34, meter.Value);
     }
 
     // The wallpaper's own case: a swap chain's back buffer (a draw target that can't be drawn from, alpha ignored),

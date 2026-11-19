@@ -346,7 +346,7 @@ counterpart of the Mac's `ownerDefaults2026` migration).
 | `wallpaperPlacement` | `"fill"` | `fill`, `fillTop`, `fillBottom`, `fit` | `custom.wallpaperPlacement` |
 | `effectSpeed` | `1` | 0.2–2, "Motion speed" | `effectSpeed` |
 | `vividness` | `1` | 0.4–1.8, "Colour richness" | `vividness` |
-| `scrimStrength` | `1` | 0–2, "Darkening" | `scrimStrength` |
+| `scrimStrength` | `1` (new installs `0.77`) | 0–2, "Darkening". Lyrics are always light on Windows (the owner, 19 Nov 2026; the Mac turns them dark on a light wallpaper): while a song's lyrics or title show on a desktop, a wallpaper measured brighter than 0.2 behind them (`StageMeter`) is dimmed to it (`StageLimitShade`), however low this is set | `scrimStrength` |
 | `patternOpacity` | `0.85` | 0–1, "Pattern visibility" | `patternOpacity` |
 | `textBackingAutomatic` | `true` | "Automatic text backing" | `custom.textBackingAutomatic` |
 | `textBacking` | `0.35` | 0–1, "Text backing" when not automatic | `custom.textBacking` |
@@ -430,7 +430,7 @@ counterpart of the Mac's `ownerDefaults2026` migration).
 | `displayLyrics` | none until displays are known | display key → `desktop`, `floating`, `both` or `none` ("Displays" on the Lyrics page, the tray's Floating toggle); migrated once from `lyricsSurface` and `floatingDisplay` | `custom.displayLyrics` |
 | `looks` | none | `<display>.desktop` / `<display>.floating` → that slot's lyric style (and, for `.desktop`, its monitor's wallpaper) while Settings is not editing it | `custom.look.<display>.<surface>` |
 | `lookMonitor` | none | the display whose look Settings edits (the monitor bar's Monitor menu) | `custom.lookMonitor` |
-| `lookSameEverywhere` | `false` | Same on every monitor: every monitor draws the edited look | `custom.lookSameEverywhere` |
+| `lookSameEverywhere` | `false` | Same on every monitor: every monitor draws the edited look. As on Windows' Copy to All Monitors: when the edited monitor shows one kind of lyrics, the others' lyrics take that style whichever kind they show, at their own size | `custom.lookSameEverywhere` |
 | `floatingFrames`, `floatingSizes` | `{}` | display key → `[x, y, width, height]` in points, relative to the display, y up (the Mac's convention): the frame dragged into place, and the size the presets keep | `custom.floating.frames`, `custom.floating.sizes` |
 | `trayLyric` | `false` | the line being sung in a strip beside the taskbar's clock (see "Tray lyric and Discord status") | `custom.menuBarLyric` (the menu-bar line; Windows has no menu bar) |
 | `trayLyricLength` | `36` | 16–64 characters, "Longest line" | `custom.menuBarLyricLength` |

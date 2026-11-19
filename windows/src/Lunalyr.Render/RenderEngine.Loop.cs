@@ -395,6 +395,11 @@ public sealed partial class RenderEngine
             if (s.Backgrounds is { } backgrounds && backgrounds.Current.Layer is IMeasuredStage stage) measured = stage.StageUnbacked;
             // Anything else (a GPU effect, a pattern, colour only, a visualiser), or a picture not yet measured: as drawn
             // (StageMeter), unless the desktop shows through, which the desktop layer measures.
+            if (s.Backgrounds is { } front && !ReferenceEquals(front.Current, s.StageFor))
+            {
+                s.StageFor = front.Current;
+                s.Stage.Restart();
+            }
             if (measured is null && !seeThrough && s.Target is not null && s.Lyric is not null && lyricOpacity > 0.001)
             {
                 s.Stage.Tick(dc, s.Target, (int)s.Target.PixelSize.Width, (int)s.Target.PixelSize.Height, now);
@@ -402,7 +407,8 @@ public sealed partial class RenderEngine
             }
             // Lyrics are always light: a wallpaper too bright for them is dimmed behind them (StageLimitShade).
             var lyricsShown = s.Lyric is not null && lyricOpacity > 0.001;
-            measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown, frame.DeltaSeconds, double.IsNaN(s.LastFrameWall), out var dimming);
+            measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown && StageLimitShade.Wanted(frame), frame.DeltaSeconds,
+                double.IsNaN(s.LastFrameWall), out var dimming);
             s.LimitMoving = dimming;
             NoteStage(s);
             if (lyricsShown && s.Lyric is { } lyric)

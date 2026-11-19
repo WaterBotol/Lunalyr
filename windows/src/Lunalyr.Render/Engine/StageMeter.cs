@@ -46,6 +46,20 @@ internal sealed class StageMeter : IDisposable
     /// <summary>Why the first measurement that failed did (for the log, once); null while none has.</summary>
     public string? Failure { get; private set; }
     private int _apart;
+    private int _quick;
+
+    /// <summary>Readings after a new wallpaper that are taken as they come (2 s), before the smoothing and its band.</summary>
+    public const int QuickAfterChange = 4;
+
+    /// <summary>
+    /// A new wallpaper is in front (Custom Mix changes it every song): the next readings are taken as they come, so the
+    /// lyrics and the light-lyrics limit follow it within a couple of seconds rather than settling in steps.
+    /// </summary>
+    public void Restart()
+    {
+        _quick = QuickAfterChange;
+        _next = double.NegativeInfinity;
+    }
 
     /// <summary>
     /// How bright the wallpaper is behind the stage (WCAG relative luminance, 0-1): the readings smoothed, moved past
@@ -98,6 +112,14 @@ internal sealed class StageMeter : IDisposable
     /// <summary>Takes one reading: half of each new one goes into the smoothed value, which <see cref="Value"/> follows.</summary>
     internal void Note(double reading)
     {
+        if (_quick > 0)
+        {
+            _quick--;
+            _smoothed = reading;
+            Value = reading;
+            _apart = 0;
+            return;
+        }
         _smoothed = _smoothed is { } s ? s + 0.5 * (reading - s) : reading;
         var difference = Value is { } shown ? Math.Abs(_smoothed.Value - shown) : double.PositiveInfinity;
         _apart = difference >= Close ? _apart + 1 : 0;

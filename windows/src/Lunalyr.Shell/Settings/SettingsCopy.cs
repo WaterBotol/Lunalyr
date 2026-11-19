@@ -256,7 +256,7 @@ public static class SettingsCopy
     /// The Darkening card's caption: Windows' lyrics are always light, so a wallpaper too bright for them is dimmed behind
     /// them whatever Darkening says (StageLimitShade; the owner, 19 Nov 2026).
     /// </summary>
-    public const string DarkeningCaption = "Lyrics are always light, so a bright wallpaper is dimmed behind them however low this is set.";
+    public const string DarkeningCaption = "Lyrics are always light, so while they show, a bright wallpaper is dimmed however low this is set.";
 
     /// <summary>The Legibility section's caption (the Mac's <c>LyricBackingSection.caption</c>).</summary>
     public static string BackingCaption(bool desktop, bool automatic) => desktop

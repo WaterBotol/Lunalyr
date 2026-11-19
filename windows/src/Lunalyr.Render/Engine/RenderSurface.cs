@@ -50,6 +50,8 @@ internal sealed class RenderSurface(int index, SurfaceWindow window)
     public readonly StageLimitShade Limit = new();
     /// <summary>The dimming was still easing when the last frame was drawn.</summary>
     public bool LimitMoving;
+    /// <summary>The background in front when the stage was last measured: a new one restarts the meter.</summary>
+    public object? StageFor;
     /// <summary>What the log has been told about the stage: the first reading, the first failure, whether it is dimmed.</summary>
     public bool StageReadingLogged, StageFailureLogged, LimitLoggedOn;
 

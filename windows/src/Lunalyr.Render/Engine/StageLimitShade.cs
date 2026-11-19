@@ -28,6 +28,16 @@ internal sealed class StageLimitShade : IDisposable
     public double Shown { get; private set; }
 
     /// <summary>
+    /// Whether this frame has light lyrics to keep readable: lyrics on this desktop (not only floating, not hidden) and
+    /// a song's lyrics or title on the stage. With nothing playing the wallpaper is left as it is.
+    /// </summary>
+    public static bool Wanted(in Scene.FrameContext frame) => Wanted(frame.LyricsElsewhere, frame.Scene);
+
+    /// <summary><see cref="Wanted(in Scene.FrameContext)"/> from what it reads.</summary>
+    public static bool Wanted(bool lyricsElsewhere, Scene.SceneSnapshot scene) =>
+        !lyricsElsewhere && (scene.Lyrics is not null || scene.Title is not null);
+
+    /// <summary>
     /// Draws the dimming for <paramref name="measured"/> (the wallpaper behind the stage; null when not known, which keeps
     /// what is shown) and returns what the lyrics sit on: <paramref name="measured"/> under the dimming drawn.
     /// <paramref name="lyricsShown"/> false lets the dimming go: there is nothing to keep light.
