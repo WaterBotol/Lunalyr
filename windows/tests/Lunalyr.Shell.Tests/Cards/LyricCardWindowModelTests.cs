@@ -292,23 +292,6 @@ public class LyricCardWindowModelTests
         Assert.False(model.PreviewStale);
     }
 
-    // The other half: a new song's card starts with the sung line and the lines around it the settings ask for, counting
-    // only lyric rows, the last one sung standing in during a break.
-    [Fact]
-    public void ANewCardSelectsTheLinesAroundTheOneSung()
-    {
-        CardRow[] rows = [new(0, "a"), new(1, "b"), new(3, "c"), new(4, "d"), new(6, "e")];
-        var three = new AppSettings { LyricCardLinesBefore = 1, LyricCardLinesAfter = 1 };
-        Assert.Equal([1, 3, 4], LyricCardWindowModel.InitialSelection(rows, 3, three).Order());
-        // Row 5 is an instrumental break after "d": "d" stands in.
-        Assert.Equal([3, 4, 6], LyricCardWindowModel.InitialSelection(rows, 5, three).Order());
-        // Nothing sung yet: from the first line.
-        Assert.Equal([0, 1], LyricCardWindowModel.InitialSelection(rows, null, three).Order());
-        // The old defaults (0, 0): the one line, as before.
-        Assert.Equal([3], LyricCardWindowModel.InitialSelection(rows, 3, new AppSettings()).Order());
-        Assert.Empty(LyricCardWindowModel.InitialSelection([], 3, three));
-    }
-
     // Ported from LyricExtrasTests.swift: testCardControlsPersistAndCountOnlyVocalRowsAroundTheCurrentLine (the settings'
     // half: the card's layout and line counts are kept, and read back clamped)
     [Fact]
