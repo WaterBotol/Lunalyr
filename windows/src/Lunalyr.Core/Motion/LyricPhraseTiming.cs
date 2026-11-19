@@ -28,7 +28,9 @@ public readonly record struct LyricPhraseTiming
     /// <param name="time">Lyric time.</param>
     /// <param name="heldUntil">A carrying stage line held until its hand-over to the next line (StageCarryMotion.HeldUntil):
     /// it leaves no earlier than that.</param>
-    public LyricPhraseTiming(LyricLine line, double nextStart, double time, double? heldUntil = null)
+    /// <param name="leavesBy">The latest the line may start to leave (the Mac's <c>leavesBy:</c>,
+    /// <see cref="Compositions.LineFlow.StageClearance"/>): a stage layout's held line clears the stage for the next.</param>
+    public LyricPhraseTiming(LyricLine line, double nextStart, double time, double? heldUntil = null, double? leavesBy = null)
     {
         ArgumentNullException.ThrowIfNull(line);
         var duration = Math.Max(0, Math.Min(line.End, nextStart) - line.Start);
@@ -37,7 +39,7 @@ public readonly record struct LyricPhraseTiming
         var seed = TimeSeed(line.Start) ^ 0x51ED_C0DEUL;
         Arrival = LyricMotion.SpringStep(time - line.Start,
             new Spring(3.36 / Math.Max(0.14, attack * 1.6), 0.82 + 0.06 * LyricMotion.Jitter(seed, 1)));
-        ExitStart = ExitStartOf(line, nextStart, heldUntil);
+        ExitStart = Math.Min(ExitStartOf(line, nextStart, heldUntil), leavesBy ?? double.PositiveInfinity);
         Exit = LyricMotion.Settle(time - ExitStart, ExitDuration);
     }
 

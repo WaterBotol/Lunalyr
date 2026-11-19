@@ -796,7 +796,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         // Inside a run a carrying stage carries on from the line before and into the line after; a preview is drawn on its own.
         var carry = drawn.Previewing || !Rules.FillsStage || !Kind.CarriesStage() ? null : CarryOf(row);
         var held = carry is null ? null : StageCarryMotion.HeldUntil(carry, Kind);
-        var pose = new LyricPhraseTiming(line, LineFlow.HandOver(row, lines, Rules), time, held);
+        // A stage layout's held line clears the stage for the next (the Mac's leavesBy:, never for a preview).
+        var leavesBy = drawn.Previewing ? null : LineFlow.StageClearance(row, lines, Rules.FillsStage, held);
+        var pose = new LyricPhraseTiming(line, LineFlow.HandOver(row, lines, Rules), time, held, leavesBy);
         var rolls = Rolls(row);
         var handsOffPreview = line.WordTimed && !drawn.Outgoing && Options.RevealsWords && Options.PreviewsNextWord;
         // A carrying layout's own hand-over is the line's entrance: the line does not also fade in.

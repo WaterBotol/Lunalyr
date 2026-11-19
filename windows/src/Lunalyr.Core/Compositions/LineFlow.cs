@@ -83,15 +83,32 @@ public static class LineFlow
 
     /// <summary>
     /// The exit the renderer draws: word-timed lines that do not roll (and line-timed lines in stage layouts) leave a
-    /// moment after their last word; everything else at the phrase's own exit.
+    /// moment after their last word; everything else at the phrase's own exit. A stage layout's line leaves by its
+    /// <see cref="StageClearance"/>.
     /// </summary>
     public static double RenderedExitStart(int row, IReadOnlyList<LyricLine> lines, double handOver, bool rolls, bool fillsStage,
                                            double? heldUntil = null)
     {
         var line = lines[row];
         var phrase = LyricPhraseTiming.ExitStartOf(line, handOver, heldUntil);
-        if (rolls || !(line.WordTimed || fillsStage)) return phrase;
-        return heldUntil is null ? Math.Min(phrase, LyricPhraseTiming.StageHeldUntil(line)) : phrase;
+        var clearance = StageClearance(row, lines, fillsStage, heldUntil) ?? double.PositiveInfinity;
+        if (rolls || !(line.WordTimed || fillsStage)) return Math.Min(phrase, clearance);
+        return Math.Min(heldUntil is null ? Math.Min(phrase, LyricPhraseTiming.StageHeldUntil(line)) : phrase, clearance);
+    }
+
+    /// <summary>
+    /// The latest a stage layout's line may start to leave (the Mac's <c>LyricLayer.stageClearance</c>, Test Build 142,
+    /// fix/mosaic-doubling): a quarter second before the next line starts, but not before it has had half a second on
+    /// stage. A line whose last note or ad-lib rang into the next line was held up to <see cref="LyricPhraseTiming.LongestHold"/>,
+    /// and the stage-filling layouts never move a held line aside (<see cref="HeldShift"/> is not for them), so the next
+    /// line was built on top of it. Null (no limit) for other layouts, a carrying line held until its hand-over
+    /// (<paramref name="heldUntil"/>: that hand-over is its exit), the last line, or before an instrumental line.
+    /// </summary>
+    public static double? StageClearance(int row, IReadOnlyList<LyricLine> lines, bool fillsStage, double? heldUntil)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        if (!fillsStage || heldUntil is not null || row < 0 || row + 1 >= lines.Count || lines[row + 1].IsInstrumental) return null;
+        return Math.Max(lines[row + 1].Start - 0.25, lines[row].Start + 0.5);
     }
 
     /// <summary>0…1: how far the line after <paramref name="row"/> has arrived (its spring); 0 before it starts or when <paramref name="row"/> is held.</summary>
