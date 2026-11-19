@@ -191,7 +191,7 @@ public sealed class AppControllerDisplayLyricsTests : IAsyncDisposable
         controller.ApplySettings(StyleMemory.Remember(controller.Settings, new RememberedStyle("cascade", "musicReactive"), song, StyleScope.Artist));
         var looks = _renderer.Looks!.Value;
         Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Floating[Main].Style!.ColourMode);
-        Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Desktop[@"\.\DISPLAY2"].Style!.ColourMode);
+        Assert.Equal(Core.Colour.LyricColourMode.MusicReactive, looks.Desktop[@"\\.\DISPLAY2"].Style!.ColourMode);
     }
 
     // After the Mac's b11a1ab3 (FloatingLyricsTests.swift): the song title card floats beside each display's lyrics.
