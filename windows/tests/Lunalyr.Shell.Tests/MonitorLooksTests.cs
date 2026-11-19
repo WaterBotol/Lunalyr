@@ -271,6 +271,27 @@ public sealed class MonitorLooksTests
         Assert.Equal("hinge", s.LookFor(B, LyricsSurface.Floating, A).LyricComposition);
     }
 
+    // Same on every monitor in the owner's 17 Nov setup: the edited monitor shows only floating lyrics, the other only
+    // desktop lyrics. The other's desktop lyrics draw the Floating style the owner sees, at the desktop lyrics' size, and
+    // keep it when Same is turned off.
+    [Fact]
+    public void SameOnEveryMonitorDrawsTheShownStyleOnTheOthersLyrics()
+    {
+        var s = Known(new AppSettings(), A, B).WithDisplayChoice(A, DisplayLyrics.Floating).WithDisplayChoice(B, DisplayLyrics.Desktop);
+        s = s with { LyricComposition = "mosaic", LyricScale = 1.3, BackgroundMode = "colourOnly" };
+        s = s.WithLyricsSurface(LyricsSurface.Floating) with { LyricComposition = "hinge", FontFamily = "Georgia", LyricScale = 0.8 };
+        s = MonitorLooks.WithSameEverywhere(s, true, AB);
+        var desktop = s.LookFor(B, LyricsSurface.Desktop, A);
+        Assert.Equal("hinge", desktop.LyricComposition);
+        Assert.Equal("Georgia", desktop.FontFamily);
+        Assert.Equal(1.3, desktop.LyricScale);
+        Assert.Equal("colourOnly", desktop.BackgroundMode);
+        Assert.Equal("mosaic", s.LookFor(A, LyricsSurface.Desktop, A).LyricComposition); // the edited monitor's own
+        s = MonitorLooks.WithSameEverywhere(s, false, AB);
+        Assert.Equal("hinge", s.LookFor(B, LyricsSurface.Desktop, A).LyricComposition); // turned off, as it was drawn
+        Assert.Equal(1.3, s.LookFor(B, LyricsSurface.Desktop, A).LyricScale);
+    }
+
     // Ported from MonitorLooksTests.swift: testSameOnEveryMonitorDrawsTheEditedLookEverywhere
     [Fact]
     public void SameOnEveryMonitorDrawsTheEditedLookEverywhere()

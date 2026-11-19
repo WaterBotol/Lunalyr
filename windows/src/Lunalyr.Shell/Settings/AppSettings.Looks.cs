@@ -152,10 +152,23 @@ public sealed partial record AppSettings
     /// edited; null display: the monitor being edited): these settings for the edited slot, else a read-only copy with
     /// the slot's look (its style and its display's wallpaper) laid over them. Every setting no look keeps is these.
     /// </summary>
+    /// <remarks>
+    /// With Same on every monitor, another monitor draws as Copy to All Monitors copies (Windows' addition, after the
+    /// owner's 17 Nov 2026 report): when the edited monitor shows one kind of lyrics, the other monitors' lyrics take that
+    /// style whichever kind they show, at the size of their own kind.
+    /// </remarks>
     public AppSettings LookFor(string? display, LyricsSurface? surface, string? main)
     {
         var editing = EditingSlot(main);
-        var slot = new LookSlot(LookSameEverywhere ? editing.Display : display ?? editing.Display, surface ?? editing.Surface);
+        var wanted = surface ?? editing.Surface;
+        if (LookSameEverywhere && display is not null && display != editing.Display
+            && DisplayChoice(editing.Display).ImpliedStyle() is { } shown && shown != wanted)
+        {
+            var own = MonitorLooks.Drawn(this, new LookSlot(editing.Display, wanted), editing, main);
+            var style = MonitorLooks.Style(this, new LookSlot(editing.Display, shown), editing, main);
+            return MonitorLooks.Applied(this, MonitorLooks.Restyled(own, style), MonitorLookKeys.All);
+        }
+        var slot = new LookSlot(LookSameEverywhere ? editing.Display : display ?? editing.Display, wanted);
         if (slot == editing) return this;
         return MonitorLooks.Applied(this, MonitorLooks.Drawn(this, slot, editing, main), MonitorLookKeys.All);
     }
@@ -369,8 +382,8 @@ public static class MonitorLooks
     /// all monitors doesnt work"): a monitor showing only one kind of lyrics shows only that style, so the other monitors'
     /// lyrics take it whichever kind they show, each keeping the size of its own kind (the
     /// <see cref="LyricStyleProfiles.FloatingSeed"/> keys). A monitor showing both, or none, gives each style to its own
-    /// kind, as the Mac does. Without it (Same on every monitor turned off, the edited monitor unplugged) each monitor
-    /// keeps exactly what it was drawing.
+    /// kind, as the Mac does. Same on every monitor draws the same way (LookFor), so turning it off, or unplugging the
+    /// edited monitor under it, copies as shown too: each monitor keeps what it was drawing.
     /// </remarks>
     public static AppSettings CopyEdited(AppSettings settings, IEnumerable<string> displays, string? main, bool asShown = false)
     {
@@ -393,7 +406,7 @@ public static class MonitorLooks
     }
 
     /// <summary><paramref name="target"/> with <paramref name="style"/>'s lyric style, less its size: the size stays the target's.</summary>
-    private static Dictionary<string, JsonElement> Restyled(IReadOnlyDictionary<string, JsonElement> target, IReadOnlyDictionary<string, JsonElement> style) =>
+    internal static Dictionary<string, JsonElement> Restyled(IReadOnlyDictionary<string, JsonElement> target, IReadOnlyDictionary<string, JsonElement> style) =>
         Merged(target, Only(MonitorLookKeys.Style.Where(k => !LyricStyleProfiles.FloatingSeed.ContainsKey(k)), style));
 
     /// <summary>Settings edits <paramref name="display"/>'s look from now on, the same style as before.</summary>
@@ -419,7 +432,7 @@ public static class MonitorLooks
         var editing = settings.EditingSlot(main);
         if (!connected.Contains(editing.Display))
         {
-            if (settings.LookSameEverywhere) settings = CopyEdited(settings, connected, main);
+            if (settings.LookSameEverywhere) settings = CopyEdited(settings, connected, main, asShown: true);
             settings = Edit(settings, main, main);
             // Kept again from the slot now edited, so the same displays next time change nothing.
             settings = KeepConnected(settings, connected);
@@ -433,7 +446,7 @@ public static class MonitorLooks
     public static AppSettings WithSameEverywhere(AppSettings settings, bool on, IReadOnlyList<string> connected)
     {
         if (on == settings.LookSameEverywhere) return settings;
-        if (!on) settings = CopyEdited(settings, connected, connected.FirstOrDefault());
+        if (!on) settings = CopyEdited(settings, connected, connected.FirstOrDefault(), asShown: true);
         return settings with { LookSameEverywhere = on };
     }
 
