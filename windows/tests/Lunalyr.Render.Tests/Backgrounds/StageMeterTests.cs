@@ -42,7 +42,8 @@ public sealed class StageMeterTests : IDisposable
 
     private (double? Behind, double Drawn) Measure(string id)
     {
-        var factory = GpuBackgrounds.Factories(new BackgroundOptions()).Single(f => f.Id == id);
+        IRenderLayerFactory[] all = [new GradientLayerFactory(new BackgroundOptions()), new ColourLayerFactory(new BackgroundOptions()), .. GpuBackgrounds.Factories(new BackgroundOptions())];
+        var factory = all.Single(f => f.Id == id);
         using var background = factory.Create();
         var lyrics = new Lyrics();
         _surface.Prepare(background);
@@ -91,6 +92,20 @@ public sealed class StageMeterTests : IDisposable
         Assert.NotNull(behind);
         Assert.InRange(behind!.Value, drawn - 0.05, drawn + 0.05);
         Assert.True(behind.Value < Pale.TextUnbacked!.Value - 0.15); // well under the estimate
+    }
+
+    // The owner, 19 Nov 2026: lyrics are always light, and a wallpaper too bright for them is dimmed behind them, so
+    // the user can't set up one that would need dark lyrics. With a pale cover, Colour only and a pattern draw 0.34-0.45.
+    [Theory]
+    [InlineData("colour")]
+    [InlineData("gradient")]
+    [InlineData("pattern.flowField")]
+    public void ABrightWallpaperEndsUpUnderTheCeilingBehindTheLyrics(string id)
+    {
+        var (behind, drawn) = Measure(id);
+        Assert.NotNull(behind);
+        Assert.InRange(drawn, 0, LyricBackdrop.LightLyricsCeiling + 0.03);
+        Assert.InRange(behind!.Value, LyricBackdrop.LightLyricsCeiling - 0.03, LyricBackdrop.LightLyricsCeiling + 0.01);
     }
 
     // The wallpaper's own case: a swap chain's back buffer (a draw target that can't be drawn from, alpha ignored),

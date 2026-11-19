@@ -17,24 +17,42 @@ public class DarkLyricsTests
         Assert.Equal(0, Perceptual.Deep(pink, 0.05).L, 3); // no colour can be dark enough: black
     }
 
-    [Fact]
-    public void TheSwitchHasHysteresisAndFadesOverSixTenthsOfASecond()
+    // Not ported: the Mac's switch test (TheSwitchHasHysteresisAndFadesOverSixTenthsOfASecond). Windows' lyrics are always
+    // light (the owner, 19 Nov 2026: "get rid of those types of lyrics and make it a limitation so the user wont do it");
+    // a wallpaper too bright for them is dimmed behind them instead.
+    [Theory]
+    [InlineData(LyricColourMode.AlbumDrift)]
+    [InlineData(LyricColourMode.Standard)]
+    [InlineData(LyricColourMode.SungSweep)]
+    public void LyricsStayLightWhateverIsBehindThem(LyricColourMode mode)
     {
         var director = new LyricInkDirector();
-        LyricInk Frame(double unbacked, double t) =>
-            director.Ink(new LyricInkInputs(LyricColourMode.AlbumDrift) { Backdrop = 0.2, Unbacked = unbacked }, t);
-        Assert.Equal(1, Frame(0.6, 0).Dark); // the first frame jumps
-        Assert.Equal(1, Frame(0.3, 0.1).Dark); // between the thresholds: stays dark
-        var fading = Frame(0.2, 0.4); // below 0.26: turning light, 0.3 s of 0.6
-        Assert.InRange(fading.Dark, 0.4, 0.6);
-        Assert.False(fading.Settled);
-        for (var t = 0.5; t <= 1.2; t += 0.1) Frame(0.2, t);
-        Assert.Equal(0, Frame(0.2, 1.3).Dark);
-        // Dark words are dark, and readable on the light wallpaper.
-        var dark = new LyricInkDirector().Ink(new LyricInkInputs(LyricColourMode.AlbumDrift) { Backdrop = 0.2, Unbacked = 0.7 }, 0);
-        Assert.True(Luminance(dark.Sample(0.3).Rest) < 0.2);
-        Assert.True(Perceptual.Contrast(Luminance(dark.Sample(0.3).Rest), 0.7) >= 2.99);
+        for (var t = 0.0; t < 2; t += 0.1)
+        {
+            var ink = director.Ink(new LyricInkInputs(mode) { Backdrop = 0.2, Unbacked = 0.9 }, t);
+            Assert.Equal(0, ink.Dark);
+            Assert.True(Luminance(ink.Sample(0.3).Rest) > 0.4);
+        }
     }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(0.34)]
+    [InlineData(0.45)]
+    [InlineData(0.8)]
+    [InlineData(1.0)]
+    public void ABrightWallpaperIsDimmedToTheCeilingBehindTheLyrics(double behind)
+    {
+        var dim = LyricBackdrop.LimitDim(behind);
+        Assert.InRange(dim, 0.001, 1);
+        Assert.Equal(LyricBackdrop.LightLyricsCeiling, LyricLegibility.Darkened(behind, dim), 6);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.1)]
+    [InlineData(0.2)]
+    public void AWallpaperDarkEnoughIsLeftAlone(double behind) => Assert.Equal(0, LyricBackdrop.LimitDim(behind));
 
     [Fact]
     public void FloatingLyricsStayLight()

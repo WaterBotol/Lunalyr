@@ -85,7 +85,7 @@ internal static partial class WallpaperPage
         // ---- Readability: darkening up front; text backing and the adjustments every drawn type shares in Advanced ----
         Section(page, "Readability");
         // Not for Your wallpaper: nothing of Lunalyr's is drawn to adjust.
-        page.Children.Add(Card("Darkening", null, "\uE793",
+        page.Children.Add(Card("Darkening", SettingsCopy.DarkeningCaption, "\uE793",
             Slider(ctx, AppSettings.ScrimMin, AppSettings.ScrimMax, 0.01, SettingsCopy.Percent, s => s.ScrimStrength, (s, v) => s with { ScrimStrength = v }))
             .ShowWhen(ctx, s => s.BackgroundMode != "desktop"));
         var backing = Card("Automatic text backing", null, "\uE7B3",

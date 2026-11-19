@@ -46,6 +46,10 @@ internal sealed class RenderSurface(int index, SurfaceWindow window)
     public bool AdapterDrivesMonitor;
     /// <summary>How bright the wallpaper drawn here is behind the lyric stage, for backgrounds that don't say themselves.</summary>
     public readonly StageMeter Stage = new();
+    /// <summary>Dims the wallpaper behind the lyrics when it is too bright for light lyrics.</summary>
+    public readonly StageLimitShade Limit = new();
+    /// <summary>The dimming was still easing when the last frame was drawn.</summary>
+    public bool LimitMoving;
 
     // Layers.
     public LayerCrossfade<LayerSlot>? Backgrounds;

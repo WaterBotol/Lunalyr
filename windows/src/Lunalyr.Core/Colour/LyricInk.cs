@@ -378,6 +378,23 @@ public static class LyricBackdrop
         return LyricLegibility.Darkened(behind, Math.Min(1, Math.Max(0, amount)) * EdgeBacking);
     }
 
+    /// <summary>
+    /// The brightest a wallpaper may be behind the lyrics (WCAG relative luminance, before the text backing): Windows'
+    /// lyrics are always light, so a brighter wallpaper is dimmed there to this (<see cref="LimitDim"/>). The same as an
+    /// unmeasured music video's ceiling; white reads at 3.5:1 on it before the automatic backing adds more.
+    /// </summary>
+    public const double LightLyricsCeiling = UnmeasuredVideoCeiling;
+
+    /// <summary>
+    /// How much black (0-1, drawn over the wallpaper in its encoded colour, as <see cref="LyricLegibility.Darkened"/>
+    /// models it) brings <paramref name="behind"/> down to <see cref="LightLyricsCeiling"/>; 0 when it is already there.
+    /// </summary>
+    public static double LimitDim(double behind)
+    {
+        if (!(behind > LightLyricsCeiling)) return 0;
+        return Math.Clamp(1 - LyricLegibility.Encoded(LightLyricsCeiling) / LyricLegibility.Encoded(Math.Min(1, behind)), 0, 1);
+    }
+
     /// <summary>Whether no colour can reach <paramref name="ratio"/> against <paramref name="backdrop"/>, so every mode is drawn white.</summary>
     public static bool ForcesWhite(double backdrop, double ratio = LyricInk.MinimumContrast) =>
         ratio * (Math.Min(1, Math.Max(0, backdrop)) + 0.05) - 0.05 >= 1;

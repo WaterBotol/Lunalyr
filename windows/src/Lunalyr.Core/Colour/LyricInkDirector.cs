@@ -268,20 +268,15 @@ public sealed class LyricInkDirector
     private Follower _deepBackdrop;
 
     /// <summary>
-    /// Light or dark lyrics this frame, from <see cref="LyricInkInputs.Unbacked"/> (null: the floating lyrics, on their
-    /// own shade, stay light): the amount, the backdrop the deep colours are measured against, and whether it is moving.
+    /// Light or dark lyrics this frame: the amount, the backdrop the deep colours are measured against, and whether it is
+    /// moving. Windows' lyrics are always light (the owner, 19 Nov 2026, of dark lyrics over a light field: "get rid of
+    /// those types of lyrics and make it a limitation so the user wont do it"): a wallpaper too bright for them is dimmed
+    /// behind the lyrics instead (<see cref="LyricBackdrop.LightLyricsCeiling"/>). The Mac's switch (dark above
+    /// <see cref="DarkAbove"/>) is not used.
     /// </summary>
     private (double Dark, double DeepBackdrop, bool Moving) DarkState(LyricInkInputs inputs, double dt, bool firstFrame)
     {
-        if (inputs.Unbacked is not { } unbacked || !double.IsFinite(unbacked))
-        {
-            _darkTarget = 0;
-        }
-        else
-        {
-            if (unbacked > DarkAbove) _darkTarget = 1;
-            else if (unbacked < LightBelow) _darkTarget = 0;
-        }
+        _darkTarget = 0;
         var behind = Math.Clamp(inputs.Unbacked ?? 0, 0, 1);
         var deep = Quantised(_deepBackdrop.Follow(behind, dt, 0.5, 0.6));
         if (firstFrame) _dark = _darkTarget;

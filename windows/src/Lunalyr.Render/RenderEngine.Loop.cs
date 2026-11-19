@@ -308,7 +308,8 @@ public sealed partial class RenderEngine
             case SurfaceState.Frozen:
                 return s.NeedsFrame; // one still frame for whatever changed, then nothing
             default:
-                if (s.NeedsFrame) return true;
+                // The dimming behind the lyrics is easing: frames until it settles.
+                if (s.NeedsFrame || s.LimitMoving) return true;
                 if (IsIdle(s, now))
                 {
                     s.Idle = true;
@@ -364,7 +365,8 @@ public sealed partial class RenderEngine
                 if (d.Opacity > 0) DrawLayer(s, d.Layer, frame, d.Opacity);
                 else if (d.Layer.Layer is IFirstFrameLayer { HasFirstFrame: false }) DrawLayer(s, d.Layer, frame, 0.001);
             var lyricOpacity = LyricFocusOpacity * LyricsShownPresence(now);
-            // Dark lyrics: the background in front (the one fading in, or the only one) says how bright it measured.
+            // How bright the wallpaper is behind the lyrics: the background in front (the one fading in, or the only one)
+            // says how bright it measured.
             double? measured = null;
             if (s.Backgrounds is { } backgrounds && backgrounds.Current.Layer is IMeasuredStage stage) measured = stage.StageUnbacked;
             // Anything else (a GPU effect, a pattern, colour only, a visualiser), or a picture not yet measured: as drawn
@@ -374,8 +376,12 @@ public sealed partial class RenderEngine
                 s.Stage.Tick(dc, s.Target, (int)s.Target.PixelSize.Width, (int)s.Target.PixelSize.Height, now);
                 measured = s.Stage.Value;
             }
-            if (s.Lyric is not null && lyricOpacity > 0.001)
-                DrawLayer(s, s.Lyric, measured is null ? frame : frame with { StageUnbacked = measured }, lyricOpacity >= 0.999 ? 1 : lyricOpacity);
+            // Lyrics are always light: a wallpaper too bright for them is dimmed behind them (StageLimitShade).
+            var lyricsShown = s.Lyric is not null && lyricOpacity > 0.001;
+            measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown, frame.DeltaSeconds, double.IsNaN(s.LastFrameWall), out var dimming);
+            s.LimitMoving = dimming;
+            if (lyricsShown && s.Lyric is { } lyric)
+                DrawLayer(s, lyric, measured is null ? frame : frame with { StageUnbacked = measured }, lyricOpacity >= 0.999 ? 1 : lyricOpacity);
         }
         var result = dc.EndDraw();
         if (result.Failure)
@@ -704,6 +710,7 @@ public sealed partial class RenderEngine
     private void ReleaseGpu(RenderSurface s)
     {
         s.Stage.Release();
+        s.Limit.Release();
         foreach (var slot in s.AllLayers()) ReleaseSlotResources(slot);
         s.FloatingDrawer?.ReleaseResources();
         if (s.Gpu is { } gpu) gpu.Dc.Target = null;
