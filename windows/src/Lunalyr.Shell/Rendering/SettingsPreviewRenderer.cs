@@ -14,6 +14,7 @@ public sealed class SettingsPreviewRenderer : IDisposable
     private readonly Dictionary<string, IRenderLayerFactory> _factories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IRenderLayer> _layers = new(StringComparer.Ordinal);
     private readonly IRenderLayer[] _drawn = new IRenderLayer[2];
+    private readonly IRenderLayer[] _backgroundOnly = new IRenderLayer[1];
     private double _lastWall = double.NaN;
     private IRenderLayer? _card;
     private string? _cardId;
@@ -63,14 +64,25 @@ public sealed class SettingsPreviewRenderer : IDisposable
     /// The lyrics float: the desktop's title card is not drawn (the picture stands for the floating scene), and
     /// <paramref name="card"/>, when given, is drawn settled in its window's box.
     /// </param>
+    /// <param name="lyricsShown">
+    /// False while the user's own Hide lyrics is on: the picture shows the wallpaper alone, as the desktop does (the Mac's
+    /// lyricsVisibleInPreview). Mirroring doesn't count: the picture is where the lyrics are styled.
+    /// </param>
     public void Render(SceneSnapshot scene, string background, string composition, double songSeconds, bool playing,
-                       double wallSeconds, byte[] pixels, bool floating = false, PictureCard? card = null)
+                       double wallSeconds, byte[] pixels, bool floating = false, PictureCard? card = null, bool lyricsShown = true)
     {
         ArgumentNullException.ThrowIfNull(scene);
         var delta = double.IsFinite(_lastWall) ? Math.Clamp(wallSeconds - _lastWall, 0, 0.25) : 1.0 / 15;
         _lastWall = wallSeconds;
         _drawn[0] = Layer(EngineWallpaperRenderer.BackgroundLayerFor(background), "gradient");
         _drawn[1] = Layer(composition, "editorial");
+        if (!lyricsShown)
+        {
+            _backgroundOnly[0] = _drawn[0];
+            _surface.Draw(_backgroundOnly, scene, songSeconds, playing, wallSeconds, delta);
+            _surface.ReadPixels(pixels);
+            return;
+        }
         var shown = floating && scene.Style.OpeningTitle ? scene with { Style = scene.Style with { OpeningTitle = false } } : scene;
         _surface.Draw(_drawn, shown, songSeconds, playing, wallSeconds, delta, measureStage: true);
         if (floating && card is { Width: >= 4, Height: >= 4 }) DrawCard(scene, composition, card, songSeconds, playing, wallSeconds, delta);

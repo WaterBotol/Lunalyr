@@ -471,12 +471,31 @@ public sealed class SettingsPreviewRendererTests
         return count;
     }
 
-    private static byte[] Draw(SceneSnapshot scene, string background, string composition, double time, bool playing = true)
+    // The Mac's lyricsVisibleInPreview: the user's own Hide lyrics reaches the picture, which shows the wallpaper alone.
+    [Fact]
+    public void HideLyricsLeavesThePictureToTheWallpaper()
+    {
+        var song = Lunalyr.Shell.Demo.DemoSongs.Songs[0];
+        var scene = new SceneSnapshot
+        {
+            Title = song.Title, Artist = song.Artist, Lyrics = song.Lyrics, Style = new AppSettings().Style(), TrackKey = "demo",
+        };
+        var shown = Draw(scene, "gradient", "editorial", 15.5);
+        var hidden = Draw(scene, "gradient", "editorial", 15.5, lyricsShown: false);
+        // Nothing of the lyrics is left: the same picture as a song without any. (Not the shown picture less its lyrics: a
+        // bright wallpaper is dimmed behind lyrics only while they show, as on the desktop.)
+        var bare = Draw(scene with { Lyrics = null }, "gradient", "editorial", 15.5, lyricsShown: false);
+        Assert.True(Differing(shown, hidden) > 200, $"{Differing(shown, hidden)}: hiding should take the lyrics away");
+        Assert.Equal(bare, hidden);
+    }
+
+    private static byte[] Draw(SceneSnapshot scene, string background, string composition, double time, bool playing = true,
+                               bool lyricsShown = true)
     {
         using var renderer = new Lunalyr.Shell.Rendering.SettingsPreviewRenderer(320, 180,
             Lunalyr.Shell.Rendering.WallpaperLayers.Factories(Lunalyr.Core.Lyrics.Readings.ReadingServices.Basic.WordBreaker), hardware: false);
         var pixels = new byte[320 * 180 * 4];
-        renderer.Render(scene, background, composition, time, playing, wallSeconds: 1, pixels);
+        renderer.Render(scene, background, composition, time, playing, wallSeconds: 1, pixels, lyricsShown: lyricsShown);
         return pixels;
     }
 

@@ -33,6 +33,15 @@ internal sealed partial class AppHost
         }
     }
 
+    /// <summary>The player's hover poll rests while no desktop can be seen (asleep, locked, every one covered).</summary>
+    private void WatchPlayerCoverage()
+    {
+        if (_wallpaper?.Engine is not { } engine) return;
+        engine.StatusChanged += (_, e) => _tray.Post(() => _player?.CoverageChanged(e.Surfaces));
+        var surfaces = engine.Surfaces;
+        _tray.Post(() => _player?.CoverageChanged(surfaces));
+    }
+
     private void StopPlayer()
     {
         _player?.Dispose();

@@ -7,6 +7,7 @@ using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Player;
 using Lunalyr.Render;
+using Lunalyr.Render.Pacing;
 using Lunalyr.Shell;
 using Lunalyr.Shell.Player;
 using Lunalyr.Shell.Settings;
@@ -56,6 +57,8 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
 
     // Hover poll.
     private uint _pollMs;
+    private (bool SystemHidden, IReadOnlySet<long> Hidden, IReadOnlySet<long> Displays) _coverage =
+        (false, new HashSet<long>(), new HashSet<long>());
     private PlayerNative.POINT _lastPoint = new() { X = int.MinValue };
     private bool _lastHeld;
     private double _lastMotion;
@@ -129,7 +132,7 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
         _automation = new PlayerAutomation(this, _surface.Hwnd);
         _model.ShowsRemaining = _settings().DesktopPlayerTimeMode != "total";
         RefreshLook();
-        SchedulePoll(_debugShow ? 100 : (uint)(HoverPolicy.Interval * 1000));
+        UpdatePolling();
         if (_debug.Count > 0) _log.Info($"Desktop player: debug {string.Join(", ", _debug)}.");
         _log.Info("Desktop player ready: it comes up where the pointer rests near the card's place on the desktop.");
     }
@@ -147,6 +150,43 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
         }
 
         if (!settings.ShowControlsOnHover && _shownOn is not null && !_debugShow) Apply(null, Now());
+        UpdatePolling(settings);
+    }
+
+    /// <summary>
+    /// The wallpaper surfaces started or stopped drawing: while every desktop is asleep, locked or covered, nothing
+    /// can be hovered, so the poll stops (<see cref="SurfaceActivity.DesktopCoverage"/>).
+    /// </summary>
+    public void CoverageChanged(IReadOnlyList<SurfaceStatus> surfaces)
+    {
+        _coverage = SurfaceActivity.DesktopCoverage(surfaces);
+        UpdatePolling();
+    }
+
+    /// <summary>
+    /// Runs the hover poll only while it has a reason to (the Mac's HoverState.updateSchedule and
+    /// <see cref="HoverPolicy.ShouldPoll"/>): hover on, and some desktop that can be seen. Lunalyr runs all day, much
+    /// of it behind full-screen windows or with the screens off.
+    /// </summary>
+    private void UpdatePolling(AppSettings? settings = null)
+    {
+        if (_surface.Hwnd == 0) return;
+        var enabled = (settings ?? _settings()).ShowControlsOnHover;
+        var poll = _debugShow || HoverPolicy.ShouldPoll(enabled, _coverage.SystemHidden, _coverage.Hidden, _coverage.Displays);
+        if (poll)
+        {
+            if (_pollMs != 0) return;
+            SchedulePoll(_debugShow ? 100 : (uint)(HoverPolicy.Interval * 1000));
+            _log.Debug("Desktop player: watching the pointer.");
+            return;
+        }
+
+        if (_pollMs == 0) return;
+        PlayerNative.KillTimer(_surface.Hwnd, PollTimer);
+        _pollMs = 0;
+        if (_scrub.IsDragging) _scrub.Cancel();
+        if (_shownOn is not null) Apply(null, Now());
+        _log.Debug(enabled ? "Desktop player: no desktop can be seen; the pointer isn't watched." : "Desktop player: hover is off; the pointer isn't watched.");
     }
 
     public void Dispose()
@@ -176,6 +216,8 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
 
     private void Poll()
     {
+        // A tick already queued when the poll stopped.
+        if (_pollMs == 0) return;
         var now = Now();
         PlayerNative.GetCursorPos(out var point);
         var held = PlayerNative.ButtonsHeld();

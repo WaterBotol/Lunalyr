@@ -287,6 +287,7 @@ internal sealed partial class AppHost
             controller.Start();
             controller.ApplySettings(_settings.Current); // anything changed while starting
             StartVisualisers(controller);
+            WatchPlayerCoverage();
             StartMusicVideo(controller);
             StartMotionCovers(controller);
             StartDiscordAndTicker(controller);

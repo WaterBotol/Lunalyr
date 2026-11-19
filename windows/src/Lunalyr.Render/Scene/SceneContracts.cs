@@ -425,6 +425,12 @@ public readonly struct FrameContext
     public bool IsMainDisplay { get; init; }
 
     /// <summary>
+    /// A power constraint is in force (Low power visuals, Energy saver or a battery choice): frame-to-frame extras such
+    /// as the music video's glow sample less often.
+    /// </summary>
+    public bool PowerSaving { get; init; }
+
+    /// <summary>
     /// The lyrics are not drawn on this surface: they float over the apps instead (the Mac's <c>drawsLyrics</c> false).
     /// A background's text backing then stays away, as there is nothing to back.
     /// </summary>

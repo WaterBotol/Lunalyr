@@ -370,6 +370,7 @@ public sealed partial class RenderEngine
             AheadWork = _aheadWork,
             SongJoined = _songJoined,
             IsMainDisplay = s.Window.Monitor.IsPrimary && !s.IsFloating,
+            PowerSaving = _power is not null,
             // Lyrics only floating (or not on this display at all), or hidden (Hide lyrics), leave nothing to back.
             LyricsElsewhere = s.Panel is null && (!_desktopLyrics.Draws(s.Window.Monitor.DeviceName) || LyricsHiddenNow),
         };

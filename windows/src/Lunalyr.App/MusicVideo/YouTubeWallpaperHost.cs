@@ -701,7 +701,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
             if (_glowTimer is null)
             {
                 _glowTimer = _ui.CreateTimer();
-                _glowTimer.Interval = TimeSpan.FromSeconds(MusicVideoAmbience.Interval);
+                _glowTimer.Interval = TimeSpan.FromSeconds(MusicVideoAmbience.IntervalFor(_engine.PowerSaving));
                 _glowTimer.IsRepeating = true;
                 _glowTimer.Tick += (_, _) => SampleGlow();
             }
@@ -720,6 +720,9 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
     /// </summary>
     private async void SampleGlow()
     {
+        // Power saving samples half as often (MusicVideoAmbience.IntervalFor); it can come and go while the video plays.
+        var interval = TimeSpan.FromSeconds(MusicVideoAmbience.IntervalFor(_engine.PowerSaving));
+        if (_glowTimer is { } timer && timer.Interval != interval) timer.Interval = interval;
         if (_glowBusy || _core is not { } core || !_feed.PlayerVisible || !_settings().YouTubeFraming.FollowsVideo()
             || !_app.ReadSongPosition().Playing) return;
         // Not while YouTube's controls are drawn (covered only on screen): they would tint the glow.

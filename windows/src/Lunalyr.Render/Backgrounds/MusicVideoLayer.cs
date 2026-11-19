@@ -332,7 +332,7 @@ public sealed class MusicVideoLayer : PlacedLayer
             if (done.IsCompletedSuccessfully && done.Result is { } glow) _glow.Present(glow);
         }
         var active = inputs.Playing && !frame.Scene.ReduceMotion && frame.AheadWork is not null && _bitmap is not null;
-        if (!active || _glowing is not null || frame.WallSeconds - _glowAt < MusicVideoAmbience.Interval) return;
+        if (!active || _glowing is not null || frame.WallSeconds - _glowAt < MusicVideoAmbience.IntervalFor(frame.PowerSaving)) return;
         _glowAt = frame.WallSeconds;
         if (Sample(dc) is { } sample)
             _glowing = Task.Run(() => MusicVideoAmbience.LooksBlank(sample) ? null : MusicVideoAmbience.Glow(sample));

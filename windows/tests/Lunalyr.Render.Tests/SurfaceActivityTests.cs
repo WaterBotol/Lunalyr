@@ -73,4 +73,29 @@ public sealed class SurfaceActivityTests
         Assert.Equal((SurfaceState.Hidden, PauseReason.Locked),
             SurfaceActivity.ForWindow(new SystemVisibility(false, true, false, false), windowVisible: true));
     }
+
+    private static SurfaceStatus Surface(int index, PauseReason reason, AttachMode mode = AttachMode.Progman24H2) =>
+        new(index, $"DISPLAY{index}", 1920, 1080, 1, 60, mode, "GPU", true, false,
+            reason == PauseReason.None ? SurfaceState.Drawing : SurfaceState.Hidden, reason, FrameRateCap.Display, 1, 0, false);
+
+    // The desktop player's hover poll rests while no desktop can be seen (the Mac's HoverState over DesktopCoverageMonitor).
+    [Fact]
+    public void TheHoverPollRestsWhileNoDesktopCanBeSeen()
+    {
+        static bool Polls(params SurfaceStatus[] surfaces)
+        {
+            var (asleep, hidden, displays) = SurfaceActivity.DesktopCoverage(surfaces);
+            return Lunalyr.Core.Player.HoverPolicy.ShouldPoll(true, asleep, hidden, displays);
+        }
+
+        Assert.True(Polls(), "no wallpaper surfaces: poll as before");
+        Assert.True(Polls(Surface(0, PauseReason.None), Surface(1, PauseReason.Covered)));
+        Assert.False(Polls(Surface(0, PauseReason.Covered), Surface(1, PauseReason.FullScreenApp)));
+        Assert.False(Polls(Surface(0, PauseReason.Locked), Surface(1, PauseReason.DisplayOff)));
+        Assert.True(SurfaceActivity.DesktopCoverage([Surface(0, PauseReason.ScreenSaver)]).SystemHidden);
+        Assert.False(SurfaceActivity.DesktopCoverage([Surface(0, PauseReason.ScreenSaver), Surface(1, PauseReason.None)]).SystemHidden);
+        // A paused wallpaper still shows the desktop; floating windows and previews aren't desktops.
+        Assert.True(Polls(Surface(0, PauseReason.PausedByUser)));
+        Assert.False(Polls(Surface(0, PauseReason.Covered), Surface(1, PauseReason.None, AttachMode.Floating)));
+    }
 }

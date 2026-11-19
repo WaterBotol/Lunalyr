@@ -67,6 +67,32 @@ public static class SurfaceActivity
         return (SurfaceState.Drawing, PauseReason.None);
     }
 
+    /// <summary>
+    /// Whether the desktop player's hover poll has any desktop to watch (the Mac's HoverState.updateSchedule over
+    /// DesktopCoverageMonitor): not while every wallpaper surface is asleep, locked, behind the screen saver or another
+    /// session (systemHidden), nor while every one is covered by windows or a full-screen app (hiddenDisplays). With no
+    /// wallpaper surfaces at all it polls, as before. Floating and preview surfaces don't count.
+    /// </summary>
+    public static (bool SystemHidden, IReadOnlySet<long> Hidden, IReadOnlySet<long> Displays) DesktopCoverage(
+        IReadOnlyList<SurfaceStatus> surfaces)
+    {
+        var displays = new HashSet<long>();
+        var hidden = new HashSet<long>();
+        var asleep = 0;
+        foreach (var surface in surfaces)
+        {
+            if (surface.Mode is AttachMode.Floating or AttachMode.Windowed) continue;
+            displays.Add(surface.Index);
+            if (surface.Reason is PauseReason.DisplayOff or PauseReason.Locked or PauseReason.ScreenSaver or PauseReason.SessionInactive)
+            {
+                asleep++;
+                hidden.Add(surface.Index);
+            }
+            else if (surface.Reason is PauseReason.Covered or PauseReason.FullScreenApp) hidden.Add(surface.Index);
+        }
+        return (displays.Count > 0 && asleep == displays.Count, hidden, displays);
+    }
+
     /// <summary>A preview window (the harness's <c>--windowed</c>, later the Settings preview): hidden while minimised.</summary>
     public static (SurfaceState State, PauseReason Reason) ForWindow(SystemVisibility system, bool windowVisible)
     {

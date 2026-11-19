@@ -506,4 +506,12 @@ public sealed class MusicVideoFramingTests
         }
         return row;
     }
+
+    // The Mac's MusicVideoAmbience: Low Power Mode samples the glow half as often; on Windows, any power saving.
+    [Fact]
+    public void PowerSavingSamplesTheGlowHalfAsOften()
+    {
+        Assert.Equal(1, MusicVideoAmbience.IntervalFor(powerSaving: false));
+        Assert.Equal(2, MusicVideoAmbience.IntervalFor(powerSaving: true));
+    }
 }

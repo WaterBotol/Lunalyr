@@ -152,8 +152,8 @@ internal sealed class SettingsPreview : IDisposable
                         var floating = controller.EditedFloating is { Enabled: true } options ? options : null;
                         var card = floating is not null && settings.FloatingTitleCard ? CardFor(floating, settings) : null;
                         renderer.Render(scene, controller.BackgroundLayer, composition, seconds, playing, clock.Elapsed.TotalSeconds, pixels,
-                                        floating is not null, card);
-                        Show(pixels, NoteFor(scene, settings.WallpaperPaused));
+                                        floating is not null, card, lyricsShown: !settings.LyricsHidden);
+                        Show(pixels, NoteFor(scene, settings.WallpaperPaused, settings.LyricsHidden));
                         buffer = 1 - buffer;
                     }
                 }
@@ -197,9 +197,10 @@ internal sealed class SettingsPreview : IDisposable
         return _card;
     }
 
-    private static string NoteFor(SceneSnapshot scene, bool paused)
+    private static string NoteFor(SceneSnapshot scene, bool paused, bool lyricsHidden)
     {
         var what = scene.Title is { } title ? $"Live preview · {title}" : "Live preview · nothing playing";
+        if (lyricsHidden) what += " · lyrics hidden";
         return paused ? what + " · the wallpaper itself is paused" : what;
     }
 

@@ -88,6 +88,9 @@ public sealed partial class RenderEngine : IDisposable
     /// </summary>
     public event EventHandler<RenderStatusChangedEventArgs>? StatusChanged;
 
+    /// <summary>A power constraint is in force now (see <see cref="StatusChanged"/>).</summary>
+    public bool PowerSaving => _power is not null;
+
     /// <summary>The surfaces as of the last state change.</summary>
     public IReadOnlyList<SurfaceStatus> Surfaces => _status;
 

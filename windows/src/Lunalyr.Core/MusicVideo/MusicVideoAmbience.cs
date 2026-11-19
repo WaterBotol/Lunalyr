@@ -36,6 +36,9 @@ public static class MusicVideoAmbience
     /// <summary>A little more colour, so the glow does not look grey once blurred.</summary>
     public const double Saturation = 1.25;
 
+    /// <summary>How often to sample: half as often while power saving is in force (the Mac's Low Power Mode check).</summary>
+    public static double IntervalFor(bool powerSaving) => powerSaving ? LowPowerInterval : Interval;
+
     /// <summary>How long a cross-fade takes.</summary>
     public static double FadeFor(bool reduceMotion) => reduceMotion ? ReducedFade : Fade;
 
