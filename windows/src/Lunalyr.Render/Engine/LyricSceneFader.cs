@@ -26,10 +26,9 @@ internal sealed class LyricSceneFader : IDisposable
     private readonly Dictionary<int, ID2D1Bitmap1> _shots = [];
     private readonly HashSet<int> _live = [];
     private Vortice.Direct2D1.Effects.GaussianBlur? _blur;
-    private SceneSnapshot? _lastScene;
+    private FrameContext? _last;
     private double _lastSong = double.NaN, _lastWall = double.NaN;
     private bool _lastPlaying;
-    private double? _lastUnbacked;
     private LyricClock.Jump? _jump;
     private object? _contentFor;
     private LyricSceneContent _content = new();
@@ -56,13 +55,18 @@ internal sealed class LyricSceneFader : IDisposable
     }
 
     /// <summary>
-    /// Takes in this frame's scene and draws what is leaving. <paramref name="capture"/> draws the previous frame's scene
-    /// at a song time onto a new picture (the lyric layer, still holding it, draws it once more). Returns the incoming
+    /// Takes in this frame (the lyric layer's) and draws what is leaving. <paramref name="capture"/> draws the previous
+    /// frame, at a song time, onto a new picture (the lyric layer, still holding its scene, draws it once more): that
+    /// frame's own scene, backdrop and song-joined time, so the old song's title card is as it was. Returns the incoming
     /// scene's presence, 0…1, to multiply the lyrics' opacity by.
     /// </summary>
-    public double Draw(ID2D1DeviceContext dc, SceneSnapshot scene, double song, double wall, float width, float height,
-                       double opacity, Func<SceneSnapshot, double, double?, ID2D1Bitmap1?> capture)
+    public double Draw(in FrameContext frame, double opacity, Func<FrameContext, double, ID2D1Bitmap1?> capture)
     {
+        var dc = frame.Dc;
+        var scene = frame.Scene;
+        var song = frame.SongSeconds;
+        var wall = frame.WallSeconds;
+        var (width, height) = (frame.Size.X, frame.Size.Y);
         if (!double.IsFinite(_lastWall) || wall < _lastWall)
         {
             // The first frame, or after the lyrics were not drawn: start afresh, with nothing to fade from. (A long gap
@@ -93,8 +97,8 @@ internal sealed class LyricSceneFader : IDisposable
         {
             var id = leaving.Scene.Id;
             _live.Add(id);
-            if (_shots.ContainsKey(id) || _lastScene is null) continue;
-            if (capture(_lastScene, leaving.Scene.Time, _lastUnbacked) is { } shot) _shots[id] = shot;
+            if (_shots.ContainsKey(id) || _last is not { } last) continue;
+            if (capture(last, leaving.Scene.Time) is { } shot) _shots[id] = shot;
         }
         foreach (var id in _shots.Keys.Where(id => !_live.Contains(id)).ToList())
         {
@@ -134,13 +138,12 @@ internal sealed class LyricSceneFader : IDisposable
     }
 
     /// <summary>After the lyrics are drawn: this frame's scene is the one a change would fade from.</summary>
-    public void Drew(SceneSnapshot scene, double song, double wall, bool playing, double? unbacked)
+    public void Drew(in FrameContext frame)
     {
-        _lastScene = scene;
-        _lastSong = song;
-        _lastWall = wall;
-        _lastPlaying = playing;
-        _lastUnbacked = unbacked;
+        _last = frame;
+        _lastSong = frame.SongSeconds;
+        _lastWall = frame.WallSeconds;
+        _lastPlaying = frame.IsPlaying;
     }
 
     /// <summary>The lyrics weren't drawn this frame (hidden, floating elsewhere): no fade carries over.</summary>
@@ -187,7 +190,7 @@ internal sealed class LyricSceneFader : IDisposable
         _memory = new LyricSceneMemory();
         _jump = null;
         _arriving = false;
-        _lastScene = null;
+        _last = null;
     }
 
     /// <summary>The device is going: let the pictures and the blur go.</summary>

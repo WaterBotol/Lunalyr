@@ -46,6 +46,32 @@ public sealed class GpuEffectLayerTests : IDisposable
         return sum / a.Length;
     }
 
+    // ShaderEpochPolicy on a long-lived Windows layer: the clock renews at a song change after 30 minutes, and the fresh
+    // clock fades in over the old one, as the Mac's new background layer does, rather than jumping.
+    [Fact]
+    public void ARenewedClockFadesInRatherThanJumping()
+    {
+        using var layer = new GpuEffectLayerFactory("plasma", Plain).Create();
+        _surface.Prepare(layer);
+        byte[] At(double wall, string track)
+        {
+            _surface.Draw(layer, new SceneSnapshot { Palette = TwoColour, TrackKey = track }, wall, 1 / 30.0);
+            return _surface.ReadPixels();
+        }
+        // Past one ShaderTimeBase period on one song, in steps short of a wake, so a renewed clock starts elsewhere.
+        const double T = ShaderTimeBase.Period / EffectClock.FlowRate + 100; // the flow clock too
+        for (double wall = 0; wall < T; wall += 30) At(wall, "a");
+        var before = At(T, "a");
+        var step = Difference(before, At(T + 1 / 30.0, "a"));
+        // The next song: renewed, but the frames after it are still nearly all the old clock.
+        var renewed = At(T + 2 / 30.0, "b");
+        var jump = Difference(renewed, At(T + 3 / 30.0, "b"));
+        Assert.True(jump < step * 3 + 1, $"a renewal should not jump: {jump:0.###} against a frame step of {step:0.###}");
+        // And it does arrive: a second and a half later the fresh clock is all that is drawn.
+        for (var wall = T + 4 / 30.0; wall < T + 2; wall += 1 / 30.0) At(wall, "b");
+        Assert.InRange(Mean(At(T + 2, "b")), 2, 250);
+    }
+
     [Fact]
     public void EveryEffectHasALayerFactoryWithItsMacId()
     {

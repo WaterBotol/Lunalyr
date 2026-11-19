@@ -97,6 +97,15 @@ public struct ShaderEpoch
     /// <summary>No frame for this long means the wallpaper was out of sight: a wake.</summary>
     public const double WakeGap = 60;
 
+    /// <summary>
+    /// A renewed clock cross-fades in over the old one for this long: the Mac's renewal is a new background layer, which
+    /// its background cross-fade brings in, never a jump.
+    /// </summary>
+    public const double RenewFade = 1.2;
+
+    /// <summary>How far the renewed clock has faded in, <paramref name="age"/> seconds after the renewal.</summary>
+    public static double Arrival(double age) => Motion.Easing.Smoothstep(age / RenewFade);
+
     private bool _started;
     private double _startedAt, _lastWall;
     private string? _track;

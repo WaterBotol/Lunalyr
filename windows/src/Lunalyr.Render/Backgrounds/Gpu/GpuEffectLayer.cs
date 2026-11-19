@@ -90,6 +90,8 @@ public sealed class GpuEffectLayer : IRenderLayer
     private EffectClock _clock;
     private ShaderTimeBase _timeBase;
     private ShaderEpoch _epoch;
+    private ShaderTimeBase? _renewedFrom;
+    private double _renewedAt;
 
     private readonly double? _pixelBudget;
 
@@ -173,12 +175,30 @@ public sealed class GpuEffectLayer : IRenderLayer
             Observe(frame.Scene.Palette, now);
             _fade.Current(now, _current);
             var (time, flow) = _clock.At(now, SceneAdjust.Speed(_options, frame.Scene), _options.ReduceMotion || frame.Scene.ReduceMotion);
-            // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays fine.
-            if (_epoch.Renews(frame.WallSeconds, frame.Scene.TrackKey)) _timeBase = default;
+            // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays
+            // fine; the fresh clock cross-fades in over the old one rather than jumping.
+            if (_epoch.Renews(now, frame.Scene.TrackKey))
+            {
+                _renewedFrom = _timeBase;
+                _renewedAt = now;
+                _timeBase = default;
+            }
+            var vividness = SceneAdjust.Vividness(_options, frame.Scene);
+            var rect = new Vortice.RawRectF(0, 0, _size.X, _size.Y);
+            var arrival = 1.0;
+            if (_renewedFrom is { } from && (arrival = ShaderEpoch.Arrival(now - _renewedAt)) < 1)
+            {
+                var (oldTime, oldFlow) = from.Uniforms(time, flow);
+                _canvas.Draw(_shader, Constants(_current, oldTime, oldFlow, vividness));
+                frame.Dc.DrawBitmap(_canvas.Bitmap, rect, 1, InterpolationMode.Linear, null, null);
+                // The canvas is drawn again below: Direct2D must read this picture first.
+                frame.Dc.Flush(out _, out _);
+            }
+            else _renewedFrom = null;
             var (shaderTime, shaderFlow) = _timeBase.Uniforms(time, flow);
-            var constants = Constants(_current, shaderTime, shaderFlow, SceneAdjust.Vividness(_options, frame.Scene));
+            var constants = Constants(_current, shaderTime, shaderFlow, vividness);
             _canvas.Draw(_shader, constants);
-            frame.Dc.DrawBitmap(_canvas.Bitmap, new Vortice.RawRectF(0, 0, _size.X, _size.Y), 1, InterpolationMode.Linear, null, null);
+            frame.Dc.DrawBitmap(_canvas.Bitmap, rect, (float)arrival, InterpolationMode.Linear, null, null);
             _shade.Draw(frame, Luminance(_current));
         }
         catch (SharpGenException ex)

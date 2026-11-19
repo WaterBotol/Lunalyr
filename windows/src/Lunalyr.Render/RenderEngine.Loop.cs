@@ -417,12 +417,12 @@ public sealed partial class RenderEngine
             {
                 var lyricFrame = measured is null ? frame : frame with { StageUnbacked = measured };
                 // A new song, a better source on another line, or a seek: the old stage fades as the new one comes in.
-                var incoming = s.SceneFader.Draw(dc, frame.Scene, song, now, frame.Size.X, frame.Size.Y, lyricOpacity,
-                    (old, time, unbacked) => LyricSceneFader.Capture(dc, s.Width, s.Height, () =>
-                        DrawLayer(s, lyric, frame with { Scene = old, SongSeconds = time, StageUnbacked = unbacked, DeltaSeconds = 0 }, 1)));
+                var incoming = s.SceneFader.Draw(lyricFrame, lyricOpacity,
+                    (previous, time) => LyricSceneFader.Capture(dc, s.Width, s.Height, () =>
+                        DrawLayer(s, lyric, previous with { SongSeconds = time, WallSeconds = now, DeltaSeconds = 0 }, 1)));
                 var shown = lyricOpacity * incoming;
                 if (shown > 0.001) DrawLayer(s, lyric, lyricFrame, shown >= 0.999 ? 1 : shown);
-                s.SceneFader.Drew(frame.Scene, song, now, playing, measured);
+                s.SceneFader.Drew(lyricFrame);
             }
             else s.SceneFader.Skipped();
         }

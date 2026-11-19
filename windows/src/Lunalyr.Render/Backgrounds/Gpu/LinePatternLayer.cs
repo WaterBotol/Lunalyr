@@ -121,6 +121,8 @@ internal sealed class LinePatternOverlay : IFieldOverlay
     private EffectClock _clock;
     private ShaderTimeBase _timeBase;
     private ShaderEpoch _epoch;
+    private ShaderTimeBase? _renewedFrom;
+    private double _renewedAt;
 
     public LinePatternOverlay(LinePattern pattern, BackgroundOptions options, Logger log)
     {
@@ -218,22 +220,29 @@ internal sealed class LinePatternOverlay : IFieldOverlay
             }
             else if (_shader is not null && _canvas.Bitmap is not null)
             {
-                // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays fine.
-                if (_epoch.Renews(frame.WallSeconds, frame.Scene.TrackKey)) _timeBase = default;
-                var (shaderTime, shaderPhase) = _timeBase.Uniforms(time, phase);
-                var constants = new GpuFrameConstants
+                // A long-lived layer starts its clock afresh at a song change or a wake (ShaderEpochPolicy), so float time stays
+                // fine; the lines are added, so the old clock fading out and the fresh one fading in sum to one.
+                if (_epoch.Renews(frame.WallSeconds, frame.Scene.TrackKey))
                 {
-                    Size = new Vector2(_size.X / _scale, _size.Y / _scale),
-                    PixelScale = new Vector2(_scale * _resolution, _scale * _resolution),
-                    Time = shaderTime,
-                    Flow = shaderPhase,
-                    Vividness = 1,
-                    Strength = Strength,
-                    Extra = new Vector4(SeedFraction(_seed, 0), SeedFraction(_seed, 1), _scale * _resolution, 0),
-                };
-                _canvas.Draw(_shader, constants);
-                dc.DrawBitmap(_canvas.Bitmap, new Vortice.RawRectF(0, 0, _canvas.Width / _resolution, _canvas.Height / _resolution), 1,
-                    _resolution < 1 ? InterpolationMode.Linear : InterpolationMode.NearestNeighbor, null, null);
+                    _renewedFrom = _timeBase;
+                    _renewedAt = frame.WallSeconds;
+                    _timeBase = default;
+                }
+                var rect = new Vortice.RawRectF(0, 0, _canvas.Width / _resolution, _canvas.Height / _resolution);
+                var sampling = _resolution < 1 ? InterpolationMode.Linear : InterpolationMode.NearestNeighbor;
+                var arrival = 1.0;
+                if (_renewedFrom is { } from && (arrival = ShaderEpoch.Arrival(frame.WallSeconds - _renewedAt)) < 1)
+                {
+                    var (oldTime, oldPhase) = from.Uniforms(time, phase);
+                    _canvas.Draw(_shader, PatternConstants(oldTime, oldPhase));
+                    dc.DrawBitmap(_canvas.Bitmap, rect, (float)(1 - arrival), sampling, null, null);
+                    // The canvas is drawn again below: Direct2D must read this picture first.
+                    dc.Flush(out _, out _);
+                }
+                else _renewedFrom = null;
+                var (shaderTime, shaderPhase) = _timeBase.Uniforms(time, phase);
+                _canvas.Draw(_shader, PatternConstants(shaderTime, shaderPhase));
+                dc.DrawBitmap(_canvas.Bitmap, rect, (float)arrival, sampling, null, null);
             }
             dc.Transform = transform;
             dc.PrimitiveBlend = blend;
@@ -244,6 +253,17 @@ internal sealed class LinePatternOverlay : IFieldOverlay
             _log.Render.Warn($"Line pattern \"{_pattern.Id}\": drawing failed; waiting for new resources.", ex);
         }
     }
+
+    private GpuFrameConstants PatternConstants(float time, float phase) => new()
+    {
+        Size = new Vector2(_size.X / _scale, _size.Y / _scale),
+        PixelScale = new Vector2(_scale * _resolution, _scale * _resolution),
+        Time = time,
+        Flow = phase,
+        Vividness = 1,
+        Strength = Strength,
+        Extra = new Vector4(SeedFraction(_seed, 0), SeedFraction(_seed, 1), _scale * _resolution, 0),
+    };
 
     /// <summary>Takes up the song's seed when the title or artist changes (never per frame otherwise).</summary>
     private void Reseed(SceneSnapshot scene)

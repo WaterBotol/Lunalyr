@@ -33,9 +33,14 @@ public sealed class LyricSceneFaderTests
         {
             var dc = surface.Context;
             dc.BeginDraw();
-            var incoming = Fader.Draw(dc, scene, song, wall, Size, Size, 1, (old, time, _) =>
+            var frame = new FrameContext
             {
-                Captured.Add((old, time));
+                Dc = dc, DWrite = surface.DWrite, D2DFactory = surface.Factory, Size = new System.Numerics.Vector2(Size, Size),
+                Scale = 1, WallSeconds = wall, SongSeconds = song, IsPlaying = playing, Scene = scene, DeltaSeconds = 0,
+            };
+            var incoming = Fader.Draw(frame, 1, (previous, time) =>
+            {
+                Captured.Add((previous.Scene, time));
                 return LyricSceneFader.Capture(dc, Size, Size, () =>
                 {
                     using var brush = dc.CreateSolidColorBrush(new Color4(1, 1, 1, 1));
@@ -43,7 +48,7 @@ public sealed class LyricSceneFaderTests
                 });
             });
             dc.EndDraw().CheckError();
-            Fader.Drew(scene, song, wall, playing, null);
+            Fader.Drew(frame);
             return incoming;
         }
     }
