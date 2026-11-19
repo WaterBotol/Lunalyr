@@ -478,9 +478,6 @@ internal sealed unsafe partial class DesktopPlayer
     /// <summary>The card's place on screen, in pixels.</summary>
     internal PlayerNative.RECT ScreenRect() => new() { Left = _cardX, Top = _cardY, Right = _cardX + _cardW, Bottom = _cardY + _cardH };
 
-    internal CardPart PartAtScreen(double x, double y) =>
-        _shownOn is null ? CardPart.None : PartAt((float)((x - _cardX) / _scale), (float)((y - _cardY) / _scale));
-
     /// <summary>
     /// What Tab and Shift+Tab walk, in order (Windows' own convention; the Mac has no Tab here), and what Narrator lists:
     /// the cover and the transport, then the song's row and the film button.

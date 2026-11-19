@@ -298,10 +298,6 @@ internal static class SettingsKit
         }
     }
 
-    /// <summary>A disabled slider at <paramref name="value"/>.</summary>
-    public static Slider FixedSlider(double min, double max, double value) =>
-        new() { Minimum = min, Maximum = max, Value = value, Width = 220, IsEnabled = false, IsThumbToolTipEnabled = false };
-
     public static Button Button(string text, Action click, string? name = null)
     {
         var button = new Button { Content = text };

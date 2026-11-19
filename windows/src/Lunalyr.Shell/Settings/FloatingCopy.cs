@@ -25,7 +25,6 @@ public static class FloatingCopy
     public const string MonitorHelp = "The monitor these settings change; each monitor keeps its own look";
     public const string MonitorSameHelp = "Same on every monitor is on: every monitor shows this look";
     public const string Shows = "Shows";
-    public const string BothStylesHelp = "Which of this monitor’s lyric styles these settings change: its desktop lyrics’ or its floating lyrics’";
     public const string CopyToAll = "Copy to All Monitors…";
     public const string CopyToAllAction = "Copy to All Monitors";
     public const string CopyToAllMessage = "Every monitor takes this monitor’s wallpaper and its Desktop and Floating styles. If this monitor shows one kind of lyrics, every monitor’s lyrics take that style.";
@@ -81,7 +80,6 @@ public static class FloatingCopy
     public const string DoneHelp = "Locks the floating lyrics in place; clicks pass through them again.";
     public const string ResetSize = "Reset size";
     public const string ResetHelp = "Forgets sizes and places set by hand; the window follows the text size again.";
-    public const string MainDisplay = "Main display";
     public const string PauseNote = "Pause wallpaper freezes the desktop only; floating lyrics keep going.";
 
     /// <summary>The size presets' name for a text size, or "Custom".</summary>

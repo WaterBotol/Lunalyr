@@ -81,9 +81,6 @@ internal sealed unsafe class VisualiserScene : IDisposable
     public int Width { get; private set; }
     public int Height { get; private set; }
 
-    /// <summary>The ladder's current scale (for diagnostics and tests).</summary>
-    public double LadderScale => _state.Ladder.Scale;
-
     /// <summary>The limiter's gain applied to the last calm frame, read back a few frames late (diagnostics).</summary>
     public float LastShown { get; private set; }
 

@@ -57,9 +57,6 @@ public static class PlayerTokens
         /// <summary>Selected or pressed: the lit row, an open pane's button.</summary>
         public const double Selected = 0.16;
 
-        /// <summary>A recessed well (black on the dark card): the search field, the player switch's track.</summary>
-        public const double Well = 0.24;
-
         /// <summary>The card's veil (black on the dark card), so its ink always reads.</summary>
         public const double Veil = 0.24;
 
@@ -86,7 +83,6 @@ public static class PlayerTokens
         public const double Focus = 0.7;
 
         public const double Width = 1;
-        public const double FocusWidth = 1.5;
     }
 
     /// <summary>Type: three weights only, sentence case everywhere, default tracking.</summary>
@@ -141,8 +137,6 @@ public static class PlayerTokens
         /// <summary>A lit row in search or the queue.</summary>
         public const double Row = 8;
 
-        /// <summary>Small covers in rows.</summary>
-        public const double Thumb = 5;
     }
 
     /// <summary>Glyphs.</summary>
@@ -158,7 +152,6 @@ public static class PlayerTokens
     /// <summary>Depth: the one soft shadow under the card, and the cover's on it.</summary>
     public static class Shadow
     {
-        public const double CardOpacity = 0.32, CardBlur = 28, CardY = 12;
         public const double CoverOpacity = 0.35, CoverBlur = 12, CoverY = 6;
 
         /// <summary>A capsule lifted over the card.</summary>
@@ -209,14 +202,9 @@ public static class PlayerTokens
         /// <summary>How far a button sinks when pressed.</summary>
         public const double PressScale = 0.94;
 
-        /// <summary>How far the cover sinks when pressed.</summary>
-        public const double CoverPressScale = 0.97;
-
         /// <summary>The card appearing (with the rise) and leaving (a plain fade); a short fade both ways under Reduce Motion.</summary>
         public static double Reveal(bool shown, bool reduceMotion) => reduceMotion ? Reduced : shown ? Standard : Exit;
 
-        /// <summary>Song ↔ search ↔ queue.</summary>
-        public static double Pane(bool reduceMotion) => reduceMotion ? Reduced : Standard;
     }
 }
 

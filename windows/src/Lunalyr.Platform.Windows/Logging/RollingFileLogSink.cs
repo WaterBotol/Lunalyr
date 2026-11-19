@@ -53,7 +53,6 @@ public sealed partial class RollingFileLogSink : ILogSink, IAsyncDisposable
     private long _droppedSinceNotice;
     private long _droppedTotal;
     private long _writeFailures;
-    private volatile string? _currentPath;
 
     public RollingFileLogSink(RollingFileLogOptions options)
     {
@@ -74,9 +73,6 @@ public sealed partial class RollingFileLogSink : ILogSink, IAsyncDisposable
     }
 
     public string Folder => _options.Folder;
-
-    /// <summary>The file currently being written, or null before the first entry.</summary>
-    public string? CurrentFilePath => _currentPath;
 
     /// <summary>Entries dropped because the queue was full or the sink was shut down.</summary>
     public long DroppedCount => Interlocked.Read(ref _droppedTotal);
@@ -229,7 +225,6 @@ public sealed partial class RollingFileLogSink : ILogSink, IAsyncDisposable
         _size = _stream.Length;
         _day = day;
         _index = index;
-        _currentPath = path;
     }
 
     private void FlushStream(bool toDisk)

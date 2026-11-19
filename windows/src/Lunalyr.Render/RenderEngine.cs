@@ -91,9 +91,6 @@ public sealed partial class RenderEngine : IDisposable
     /// <summary>The surfaces as of the last state change.</summary>
     public IReadOnlyList<SurfaceStatus> Surfaces => _status;
 
-    /// <summary>One line of live stats (fps, frame time, states), refreshed twice a second.</summary>
-    public string StatusLine => _statusLine;
-
     /// <summary>How the wallpapers are attached (null before <see cref="Start"/> or while Explorer is missing).</summary>
     public AttachMode? AttachMode => _host?.Mode;
 

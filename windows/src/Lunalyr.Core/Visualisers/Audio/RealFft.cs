@@ -50,12 +50,9 @@ public sealed class RealFft
         _im = new double[half];
     }
 
-    /// <summary>The largest transform length this instance supports.</summary>
-    public int MaximumSize => _maximumSize;
-
     /// <summary>
     /// The vDSP-scaled power spectrum of <paramref name="input"/> (length n, a power of two no larger than
-    /// <see cref="MaximumSize"/>) into the first n / 2 values of <paramref name="power"/>.
+    /// the size this instance was made for) into the first n / 2 values of <paramref name="power"/>.
     /// </summary>
     public void PowerSpectrum(ReadOnlySpan<float> input, Span<float> power)
     {

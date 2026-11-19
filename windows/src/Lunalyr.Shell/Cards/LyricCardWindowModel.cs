@@ -97,7 +97,6 @@ public sealed class LyricCardWindowModel
     private CancellationTokenSource? _exportCancel;
     private CancellationTokenSource? _songCancel;
     private Task _exportTask = Task.CompletedTask;
-    private Task _songTask = Task.CompletedTask;
     private Guid? _exportId;
 
     public LyricCardWindowModel(LyricCardSource source)
@@ -289,8 +288,6 @@ public sealed class LyricCardWindowModel
     /// <summary>Waits for the export in progress, if any (tests).</summary>
     public Task WaitForExportAsync() => _exportTask;
 
-    /// <summary>Waits for the song's recording in progress, if any (tests).</summary>
-    public Task WaitForSongAsync() => _songTask;
 
     private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 
@@ -722,7 +719,7 @@ public sealed class LyricCardWindowModel
         SongStatus = $"Play the song from just before {Clock(range.From)}; Lunalyr records these lines as they play.";
         var cancel = _songCancel = new CancellationTokenSource();
         Raise();
-        _songTask = Task.Run(async () =>
+        _ = Task.Run(async () =>
         {
             string status;
             SongAudioClip? clip = null;

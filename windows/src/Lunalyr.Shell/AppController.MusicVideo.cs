@@ -35,9 +35,6 @@ public sealed partial class AppController
     /// <summary>The music video controller, or null when this run has none.</summary>
     public MusicVideoController? MusicVideo => _musicVideo;
 
-    /// <summary>A YouTube player can be shown on the desktop this run (its host was made).</summary>
-    public bool YouTubePlayerAvailable => _youTubePlayer;
-
     /// <summary>The track the music video follows, once its length is known.</summary>
     public MusicVideoTrack? MusicVideoTrack
     {

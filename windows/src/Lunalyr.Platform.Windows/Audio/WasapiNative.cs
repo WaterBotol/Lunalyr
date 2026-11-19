@@ -97,10 +97,8 @@ internal static partial class WasapiNative
     public const uint StreamFlagsEventCallback = 0x00040000;
     public const uint BufferFlagsDataDiscontinuity = 0x1;
     public const uint BufferFlagsSilent = 0x2;
-    public const int AudclntSPacketEmpty = 0x08890001;
     public const int AudclntEDeviceInvalidated = unchecked((int)0x88890004);
     public const int AudclntEServiceNotRunning = unchecked((int)0x88890010);
-    public const int RpcEChangedMode = unchecked((int)0x80010106);
     public const ushort WaveFormatPcm = 1, WaveFormatIeeeFloat = 3, WaveFormatExtensible = 0xFFFE;
 
     public static StrategyBasedComWrappers Wrappers { get; } = new();

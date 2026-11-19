@@ -79,9 +79,6 @@ public static class WallpaperMotion
 {
     // Surfaces
     public const double SurfaceFade = 0.8;
-    public const double MediaReveal = 0.6;
-    public const double MediaHide = 0.3;
-
     // Lyric scenes (Settle, critically damped)
     /// <summary>Song change: the old scene leaving.</summary>
     public const double SceneOut = 0.45;
@@ -93,29 +90,16 @@ public static class WallpaperMotion
     public const double SeekOutDelay = 0.10;
     /// <summary>Every line or stage exit, including a stage's leave.</summary>
     public const double LineExit = 0.46;
-    /// <summary>A word leaving, and the stagger between words.</summary>
-    public const double WordExit = 0.40;
-    public const double WordExitStagger = 0.14;
-    public const double LineAttack = 0.22;
     public const double PreviewRamp = 0.16;
     public const double ExitSpan = 0.70;
     public const double HoldAfterSung = 1.2;
-    public const double StyleSwitch = 0.35;
-
     // Notices and toasts
     public const double NoticeHold = 4.0;
     public const double NoticeFade = 1.0;
     public const double IdleNoticeHold = 5.0;
-    public const double ToastIn = 0.32;
-    public const double ToastOutAt = 1.9;
-    public const double ToastOut = 0.55;
-    public const double ToastLife = 2.6;
     public const double InterludeIn = 0.5;
     public const double InterludeInDelay = 0.42;
     public const double InterludeOut = 0.4;
-    public const double LoadingDelay = 0.8;
-    public const double LoadingIn = 0.4;
-
     /// <summary>Reduce Motion: movement, scale and blur become an opacity dissolve this long.</summary>
     public const double ReducedDissolve = 0.18;
 }

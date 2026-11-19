@@ -23,8 +23,6 @@ public sealed class LyricTapSyncController
 {
     public const string MenuTitle = "Tap to sync lyrics…";
     public const string StopTitle = "Stop tap to sync";
-    public const string UndoTitle = "Undo Lyric Tap Sync";
-
     private readonly SongOffsets _offsets;
     private readonly LyricTapContext _context;
     private readonly Func<double> _now;

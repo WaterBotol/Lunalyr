@@ -153,12 +153,6 @@ public sealed class MusicVideoController
             return _status is MusicVideoStatus.Showing showing && _song is { } song && track.Song.Key == song.Key ? showing.Source : null;
     }
 
-    /// <summary>The video on screen for the playing song, or null.</summary>
-    public MusicVideoSource? ShowingSource
-    {
-        get { lock (_gate) return (_status as MusicVideoStatus.Showing)?.Source; }
-    }
-
     public void Update(MusicVideoTrack? track, bool enabled, bool online)
     {
         var next = track is null || track.IsStream || track.IsAdvert ? null : track.Song;
@@ -811,11 +805,6 @@ public sealed class MusicVideoController
         get { lock (_gate) return _alignDrag; }
     }
 
-    public bool AlignTouched
-    {
-        get { lock (_gate) return _alignTouched; }
-    }
-
     /// <summary>Align mode is on, for the song and the video on screen now.</summary>
     public bool IsAligning
     {
@@ -851,12 +840,6 @@ public sealed class MusicVideoController
     private MusicVideoAlignAvailability AlignAvailabilityLocked =>
         MusicVideoAlignAvailability.Of(_enabled && _song is not null && ShowingVideoKeyLocked is not null, ReduceMotion(),
             _songClock().Playing, VideoRespondingLocked);
-
-    /// <summary>The video's length on screen, or null before its player said.</summary>
-    public double? ShowingVideoLength
-    {
-        get { lock (_gate) return ShowingVideoKeyLocked is { } key && _videoLengths.TryGetValue(key, out var length) ? length : null; }
-    }
 
     /// <summary>What the video's bar draws now, null outside align mode.</summary>
     public MusicVideoAlignDisplay? AlignDisplay(double? songTime = null)
@@ -1036,13 +1019,6 @@ public sealed class MusicVideoController
     {
         if (IsAligning) AlignDone();
         else BeginAlign();
-    }
-
-    /// <summary>Ends align mode where it is (a song change, a new video).</summary>
-    public void EndAlign()
-    {
-        lock (_gate) EndAlignLocked();
-        Raise();
     }
 
     private void EndAlignLocked()

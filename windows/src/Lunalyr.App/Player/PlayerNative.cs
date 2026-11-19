@@ -7,8 +7,6 @@ internal static unsafe partial class PlayerNative
 {
     public const uint WS_POPUP = 0x80000000, WS_CLIPCHILDREN = 0x02000000;
     public const uint WS_EX_TOOLWINDOW = 0x80, WS_EX_NOREDIRECTIONBITMAP = 0x00200000, WS_EX_NOACTIVATE = 0x08000000;
-    public const uint CS_DROPSHADOW = 0x00020000;
-
     public const uint WM_DESTROY = 0x0002, WM_MOVE = 0x0003, WM_ACTIVATE = 0x0006, WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008,
         WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_SETTINGCHANGE = 0x001A, WM_SETCURSOR = 0x0020, WM_MOUSEACTIVATE = 0x0021,
         WM_GETOBJECT = 0x003D, WM_NCHITTEST = 0x0084, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102,
@@ -81,10 +79,6 @@ internal static unsafe partial class PlayerNative
     [LibraryImport("user32", EntryPoint = "DefWindowProcW")]
     public static partial nint DefWindowProc(nint hwnd, uint msg, nuint wParam, nint lParam);
 
-    [LibraryImport("user32", EntryPoint = "SetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool SetWindowText(nint hwnd, string text);
-
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ShowWindow(nint hwnd, int cmd);
@@ -107,10 +101,6 @@ internal static unsafe partial class PlayerNative
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetCursorPos(out POINT point);
-
-    [LibraryImport("user32")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool SetCursorPos(int x, int y);
 
     [LibraryImport("user32")]
     public static partial nint WindowFromPoint(POINT point);
@@ -201,9 +191,6 @@ internal static unsafe partial class PlayerNative
 
     [LibraryImport("dcomp")]
     public static partial int DCompositionCreateDevice(nint dxgiDevice, in Guid iid, out nint device);
-
-    [LibraryImport("kernel32")]
-    public static partial uint GetCurrentProcessId();
 
     public static string ClassOf(nint hwnd)
     {

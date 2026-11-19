@@ -4,5 +4,4 @@ namespace Lunalyr.Platform;
 public static class AssemblyMarker
 {
     // Touch Core so the reference is kept (and the smoke test can see it).
-    internal static readonly Type CoreAnchor = typeof(Lunalyr.Core.AssemblyMarker);
 }

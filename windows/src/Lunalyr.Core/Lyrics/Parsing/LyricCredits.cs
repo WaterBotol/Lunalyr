@@ -190,8 +190,6 @@ public static partial class LyricCredits
             return line.Length > 0 && (line == _title || line == _artist || line == _primaryArtist);
         }
 
-        public bool IsEither(string text) => IsHeading(text) || IsLoneName(text);
-
         /// <summary>
         /// A first line that is only the artist, or only the title when none of <paramref name="later"/> lines sings the
         /// title again (a song that opens with its title, "Hello", sings it).

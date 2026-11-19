@@ -430,11 +430,6 @@ public sealed class MusicVideoOffsets
         }
     }
 
-    public bool HasCaptioned(string songKey, string video)
-    {
-        lock (_gate) return _captioned.ContainsKey(EstimateKey(songKey, video));
-    }
-
     /// <summary>The offset from captions for the song and video, if any.</summary>
     public double? CaptionedOffset(string songKey, string video)
     {

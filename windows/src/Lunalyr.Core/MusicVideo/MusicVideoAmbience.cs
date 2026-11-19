@@ -39,9 +39,6 @@ public static class MusicVideoAmbience
     /// <summary>How long a cross-fade takes.</summary>
     public static double FadeFor(bool reduceMotion) => reduceMotion ? ReducedFade : Fade;
 
-    /// <summary>How often the picture is sampled.</summary>
-    public static double IntervalFor(bool lowPower) => lowPower ? LowPowerInterval : Interval;
-
     /// <summary>
     /// The glow drawn from <paramref name="image"/> (premultiplied BGRA): reduced to at most <see cref="SampleWidth"/> wide,
     /// a little richer in colour, blurred with its edges kept. Null for an empty picture.

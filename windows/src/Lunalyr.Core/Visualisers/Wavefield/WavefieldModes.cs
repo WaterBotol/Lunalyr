@@ -143,9 +143,6 @@ public sealed class WavefieldModes
     private float _rms;
     private double? _lastTime;
 
-    /// <summary>The number of resonances in the atlas.</summary>
-    public static int AtlasCount => Atlas.Length;
-
     private static Resonance[] BuildAtlas()
     {
         var list = new List<Resonance>(120);

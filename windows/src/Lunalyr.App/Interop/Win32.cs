@@ -17,8 +17,6 @@ internal static unsafe partial class Win32
     public const uint TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100, TPM_NONOTIFY = 0x80, TPM_BOTTOMALIGN = 0x20;
     public const uint SMTO_ABORTIFHUNG = 0x2, SMTO_BLOCK = 0x1;
     public const int SM_CXSMICON = 49;
-    public const uint ASFW_ANY = unchecked((uint)-1);
-
     /// <summary>Under every other window, without activating it (--quiet-windows).</summary>
     public static void SendToBottom(nint hwnd) => SetWindowPos(hwnd, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
 

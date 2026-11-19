@@ -345,9 +345,6 @@ public sealed class ScrubController
         if (ScrubMath.PercentJump(digit, Current.Duration) is { } target) SeekNow(target);
     }
 
-    /// <summary>After an optimistic skip: the bar shows 0:00 until the new song is in.</summary>
-    public void ShowStart(double seconds = 1.5) => Hold(0, seconds);
-
     /// <summary>The player refused the seek: the bar goes back to its clock at once.</summary>
     public void Release()
     {

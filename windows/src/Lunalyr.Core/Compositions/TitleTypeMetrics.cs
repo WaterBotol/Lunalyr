@@ -29,9 +29,6 @@ public readonly record struct TitleTypeMetrics(double Scale, double InkTop, doub
     /// <summary>The face the card was tuned in.</summary>
     public static TitleTypeMetrics Reference => new(1, 0.7, 0.95, 0.3, 0, 0);
 
-    /// <summary>Where the line's ink starts, as a share of the first baseline's depth (padding included).</summary>
-    public double CapShare => Math.Clamp(InkTop / (Ascent + PadTop), 0, 1);
-
     /// <summary>Space to add between a title's lines: the same room as above the first and below the last.</summary>
     public double LineSpacing(double size) => (PadTop + PadBottom) * size;
 

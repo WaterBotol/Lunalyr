@@ -42,24 +42,9 @@ public enum LyricSceneKind
 /// cross-fades instead of cutting.</summary>
 /// <param name="Kind">The kind of scene.</param>
 /// <param name="Track">A hash of title and artist.</param>
-/// <param name="Fingerprint">A hash of the lyrics (<see cref="FingerprintOf"/>).</param>
+/// <param name="Fingerprint">A hash of the lyrics.</param>
 public readonly record struct LyricSceneKey(LyricSceneKind Kind, int Track, int Fingerprint)
 {
-    public static int FingerprintOf(IReadOnlyList<LyricLine> lines, IReadOnlyList<string> plain)
-    {
-        var hash = new HashCode();
-        hash.Add(lines.Count);
-        hash.Add(plain.Count);
-        if (lines.Count > 0)
-        {
-            hash.Add(lines[0].Start);
-            hash.Add(lines[0].Text);
-            hash.Add(lines[^1].End);
-            hash.Add(lines[^1].Text);
-        }
-        hash.Add(plain.Count > 0 ? plain[0] : null);
-        return hash.ToHashCode();
-    }
 }
 
 /// <summary>The data one lyric scene is drawn from, captured so an outgoing scene can finish fading after the model has
@@ -67,7 +52,6 @@ public readonly record struct LyricSceneKey(LyricSceneKind Kind, int Track, int 
 public sealed record LyricSceneContent
 {
     public IReadOnlyList<LyricLine> Lines { get; init; } = [];
-    public IReadOnlyList<string> PlainLines { get; init; } = [];
     public string Title { get; init; } = "";
     public string Artist { get; init; } = "";
     /// <summary>Wall time the "no lyrics" notice went up, if it did.</summary>
@@ -79,8 +63,6 @@ public sealed record LyricSceneContent
     public int Seed { get; init; }
     /// <summary>Where the voice rests, for the interlude dots: an outgoing scene keeps its own.</summary>
     public IReadOnlyList<VocalWindow> VocalWindows { get; init; } = [];
-    /// <summary>Wall time the lyrics started loading, for the loading notice.</summary>
-    public double? LoadingSince { get; init; }
     /// <summary>No lyrics were found while offline.</summary>
     public bool Offline { get; init; }
 }
@@ -177,9 +159,6 @@ public sealed class LyricSceneMemory
         /// <summary>0…1 presence at <paramref name="wall"/>.</summary>
         public double Presence(double wall) => StartPresence * Math.Min(1, Math.Max(0, Outgoing(FadeKind, wall - Wall)));
 
-        /// <summary>A song change dissolves softly; a seek or a source upgrade, which redraw much the same lines in place,
-        /// must not blur them.</summary>
-        public bool Blurs => FadeKind == Fade.Song;
     }
 
     /// <summary>A scene leaving, with its presence on this frame.</summary>

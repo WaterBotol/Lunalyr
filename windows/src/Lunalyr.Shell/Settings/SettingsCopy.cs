@@ -24,11 +24,6 @@ public static class SettingsCopy
 {
     // ---- Milestones (from the port's plan) ----
 
-    public const string Milestone6 = "Arrives in milestone 6.";
-    public const string Milestone7 = "Arrives in milestone 7.";
-    public const string Milestone8 = "Arrives in milestone 8.";
-    public const string LaterBuild = "Arrives in a later build.";
-
     // ---- Lyric style ----
 
     /// <summary>What Custom Mix does with the layout (the Mac's <c>WorkspaceCopy.automaticLayoutDetail</c>).</summary>
@@ -304,8 +299,6 @@ public static class SettingsCopy
             _ => "No animated cover found for this album.",
         };
     }
-
-    public const string CoversWithMatchTitle = "Covers play with Custom Mix";
 
     /// <summary>The banner while another wallpaper type is chosen.</summary>
     public static string CoversWithMatch(string? backgroundMode) =>

@@ -77,7 +77,6 @@ internal sealed partial class LyricCardWindow : Window
     private bool _refreshing;
     private int _previewShown = -1;
     private WriteableBitmap? _bitmap;
-    private bool _closedForGood;
 
     internal LyricCardWindow(AppHost host, LyricCardWindowModel model)
     {
@@ -90,7 +89,7 @@ internal sealed partial class LyricCardWindow : Window
         AppWindow.Closing += (_, e) =>
         {
             // Closed, it is kept (with its lines, recording and any card being made) until Lunalyr quits.
-            if (_host.IsQuitting || _closedForGood) return;
+            if (_host.IsQuitting) return;
             e.Cancel = true;
             AppWindow.Hide();
         };
@@ -382,13 +381,6 @@ internal sealed partial class LyricCardWindow : Window
     internal void SongChanged()
     {
         if (AppWindow.IsVisible) _model.SongChanged();
-    }
-
-    internal void CloseForGood()
-    {
-        _closedForGood = true;
-        _model.Close();
-        Close();
     }
 
     private void Refresh()

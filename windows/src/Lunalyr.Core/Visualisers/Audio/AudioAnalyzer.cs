@@ -333,7 +333,7 @@ public sealed class AudioAnalyzer
     /// <summary>
     /// <paramref name="count"/> samples (at most <see cref="HistoryCapacity"/> / 2) ending with the newest sample
     /// captured by <paramref name="time"/>, or null if capture has stopped or not begun. Allocates the returned array
-    /// (as the Mac does); <see cref="ReadPcm"/> fills a caller's buffer instead.
+    /// (as the Mac does).
     /// </summary>
     public WavefieldPCMWindow? Pcm(double time, int count)
     {
@@ -343,25 +343,6 @@ public sealed class AudioAnalyzer
             var samples = new float[Min(HistoryCapacity / 2, Max(1, count))];
             var info = ReadPcmLocked(time, samples);
             return new WavefieldPCMWindow(samples, info.SampleRate, info.Level, info.End);
-        }
-    }
-
-    /// <summary>
-    /// The allocation-free <see cref="Pcm"/>: fills <paramref name="destination"/> (at most
-    /// <see cref="HistoryCapacity"/> / 2 samples of it) with the samples ending with the newest one captured by
-    /// <paramref name="time"/>. False, with nothing written, if capture has stopped or not begun.
-    /// </summary>
-    public bool ReadPcm(double time, Span<float> destination, out WavefieldPCMInfo info)
-    {
-        lock (_lock)
-        {
-            if (destination.IsEmpty || !PcmAvailable(time))
-            {
-                info = default;
-                return false;
-            }
-            info = ReadPcmLocked(time, destination[..Min(HistoryCapacity / 2, destination.Length)]);
-            return true;
         }
     }
 

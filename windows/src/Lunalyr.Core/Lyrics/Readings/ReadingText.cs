@@ -37,9 +37,6 @@ public static class ReadingText
         return result;
     }
 
-    /// <summary>The Unicode scalars of <paramref name="text"/>.</summary>
-    public static IEnumerable<Rune> Scalars(string text) => text.EnumerateRunes();
-
     /// <summary>The first scalar, or null for an empty string.</summary>
     public static Rune? FirstScalar(string text) => text.Length == 0 ? null : Rune.GetRuneAt(text, 0);
 

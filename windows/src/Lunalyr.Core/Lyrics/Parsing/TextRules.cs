@@ -12,9 +12,6 @@ internal static class TextRules
     /// <summary>Swift's <c>CharacterSet.whitespaces</c>: space separators (Zs) and the tab, not line breaks.</summary>
     public static bool IsSpace(char c) => c == '\t' || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator;
 
-    /// <summary>Swift's <c>whitespacesAndNewlines</c> / <c>Character.isWhitespace</c>.</summary>
-    public static bool IsSpaceOrNewline(char c) => char.IsWhiteSpace(c);
-
     /// <summary>Trims Swift's <c>.whitespaces</c> (spaces and tabs, not line breaks).</summary>
     public static string TrimSpaces(string text)
     {
@@ -24,17 +21,11 @@ internal static class TextRules
         return start == 0 && end == text.Length ? text : text[start..end];
     }
 
-    /// <summary>Trims Swift's <c>.whitespacesAndNewlines</c>.</summary>
-    public static string TrimAll(string text) => text.Trim();
-
     public static bool AllWhitespace(ReadOnlySpan<char> text)
     {
         foreach (var c in text) if (!char.IsWhiteSpace(c)) return false;
         return true;
     }
-
-    public static bool StartsWithWhitespace(string text) => text.Length > 0 && char.IsWhiteSpace(text[0]);
-    public static bool EndsWithWhitespace(string text) => text.Length > 0 && char.IsWhiteSpace(text[^1]);
 
     /// <summary>The text without any whitespace, for "do these cover the same characters" checks.</summary>
     public static string WithoutWhitespace(string text)

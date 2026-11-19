@@ -73,9 +73,6 @@ public sealed class LayerCrossfade<TLayer> where TLayer : notnull
         _entries[^1] = _entries[^1] with { IsReady = true, StartedAt = at };
     }
 
-    /// <summary>How far <see cref="Current"/> has faded in, 0 to 1.</summary>
-    public double FadeOfCurrent(double at, double duration) => Fade(_entries[^1], at, duration);
-
     /// <summary>When the last fade still running ends; null when nothing fades.</summary>
     public double? FadesEnd(double duration)
     {

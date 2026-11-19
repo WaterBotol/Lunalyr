@@ -193,12 +193,6 @@ public sealed class CaptureFeed
         }
     }
 
-    /// <summary>Notes frames the capture had to skip.</summary>
-    public void NoteDropped(long frames)
-    {
-        lock (_lock) _dropped += Math.Max(0, frames);
-    }
-
     /// <summary>
     /// The latest report, refreshed at most every <see cref="PublishInterval"/> (a format problem is reported at once).
     /// Null while there is nothing new to say.

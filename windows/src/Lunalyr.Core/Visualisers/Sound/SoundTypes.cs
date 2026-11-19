@@ -433,9 +433,6 @@ public sealed class SoundTypeIdleGate
     private double _hiddenUntil = double.PositiveInfinity;
     private Hidden _kick = new(), _snare = new(), _hat = new();
 
-    /// <summary>How much of the sustained classes shows, 0...1.</summary>
-    public float SustainedPresence => _presence;
-
     /// <summary>
     /// The sound types <paramref name="sound"/> as this surface shows them at wall-clock time <paramref name="clock"/>
     /// (seconds, any monotonic clock), <paramref name="live"/> being whether the scene shows the live audio rather than

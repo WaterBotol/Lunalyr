@@ -21,8 +21,6 @@ public readonly record struct HoverRect(double Left, double Top, double Right, d
 
     public bool Contains(double x, double y) => x >= Left && x < Right && y >= Top && y < Bottom;
 
-    public HoverRect Inflated(double dx, double dy) => new(Left - dx, Top - dy, Right + dx, Bottom + dy);
-
     /// <summary>A <paramref name="width"/> × <paramref name="height"/> rectangle centred on this one.</summary>
     public HoverRect Centred(double width, double height) =>
         new(CentreX - width / 2, CentreY - height / 2, CentreX + width / 2, CentreY + height / 2);

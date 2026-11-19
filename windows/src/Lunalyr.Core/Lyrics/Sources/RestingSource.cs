@@ -19,8 +19,6 @@ public sealed class RestingSource(ILyricSource inner, TimeProvider? time = null)
     private TimeSpan _rest = FirstRest;
     private DateTimeOffset _restingUntil = DateTimeOffset.MinValue;
 
-    public ILyricSource Inner => inner;
-
     public LyricSourceId Id => inner.Id;
 
     public LyricSourceAvailability Availability => inner.Availability;

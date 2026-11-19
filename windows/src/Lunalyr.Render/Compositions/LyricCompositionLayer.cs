@@ -601,8 +601,6 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     protected Vector2 BoxSize => new(Math.Max(1, SurfaceSize.X - 2 * BoxInset), Math.Max(1, SurfaceSize.Y - 2 * BoxInset));
     protected Vector2 StageOrigin => new((float)((SurfaceSize.X - Stage.Width) / 2), (float)((SurfaceSize.Y - Stage.Height) / 2 + Metrics.CentreShift));
     protected float Points(double points) => (float)(points * Scale);
-    protected bool ReadingsShown => SceneShown?.Style.Readings == ReadingPlacement.Below || SceneShown?.Style.Readings == ReadingPlacement.Instead;
-
     /// <summary>The line's reading, when readings are shown.</summary>
     protected string? ReadingOf(int row)
     {

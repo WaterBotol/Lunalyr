@@ -119,7 +119,7 @@ public struct AudioSnapshot
 /// <param name="End">Samples received up to and including the last one in <paramref name="Samples"/>.</param>
 public sealed record WavefieldPCMWindow(float[] Samples, double SampleRate, float Level, long End);
 
-/// <summary>What <see cref="AudioAnalyzer.ReadPcm"/> wrote into the caller's buffer.</summary>
+/// <summary>What a PCM read wrote into the caller's buffer.</summary>
 /// <param name="SampleRate">The capture sample rate, in Hz.</param>
 /// <param name="Level">The window's loudness, 0...1 (the pass's RMS × 2.4).</param>
 /// <param name="End">Samples received up to and including the last one written.</param>

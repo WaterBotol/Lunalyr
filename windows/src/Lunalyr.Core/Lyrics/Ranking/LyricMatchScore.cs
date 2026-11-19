@@ -35,9 +35,6 @@ public static class LyricMatchScore
     /// <summary>What a local file adds: it was exported for this library.</summary>
     public const double LocalFileBonus = 32;
 
-    /// <summary>What LRCLIB takes off an upload whose timing has a fault.</summary>
-    public const double UnsoundTimingPenalty = 6;
-
     /// <summary>What LRCLIB takes off an upload with only plain text.</summary>
     public const double PlainTextPenalty = 12;
 

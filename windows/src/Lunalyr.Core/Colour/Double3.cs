@@ -31,8 +31,6 @@ public readonly record struct Double3(double X, double Y, double Z)
     /// <summary>Widened from a float stop.</summary>
     public static Double3 From(Vector3 v) => new(v.X, v.Y, v.Z);
 
-    /// <summary>Narrowed to a float stop.</summary>
-    public Vector3 ToVector3() => new((float)X, (float)Y, (float)Z);
 }
 
 /// <summary>Swift's rounding conventions, where the Mac's maths depends on them.</summary>

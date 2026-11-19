@@ -18,9 +18,6 @@ public static class PlayerCard
     public const double ArtWidth = 216;
     public const double Padding = 20;
 
-    /// <summary>The Mac's corner radius. Windows draws the card in a window DWM rounds at its own 8 px (see APP-SHELL.md).</summary>
-    public const double MacRadius = PlayerTokens.Radius.Card;
-
     /// <summary>The card at rest.</summary>
     public const double RestHeight = Cover + 2 * Padding;
 

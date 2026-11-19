@@ -124,10 +124,6 @@ internal static unsafe partial class DesktopNative
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool PostMessage(nint hwnd, uint msg, nuint w, nint l);
 
-    [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool PostThreadMessage(uint threadId, uint msg, nuint w, nint l);
-
     [LibraryImport("user32.dll")]
     public static partial void PostQuitMessage(int code);
 
@@ -183,10 +179,6 @@ internal static unsafe partial class DesktopNative
     public static partial bool GetLayeredWindowAttributes(nint hwnd, out uint key, out byte alpha, out uint flags);
 
     [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool SetLayeredWindowAttributes(nint hwnd, uint key, byte alpha, uint flags);
-
-    [LibraryImport("user32.dll")]
     public static partial nuint SetTimer(nint hwnd, nuint id, uint ms, nint fn);
 
     [LibraryImport("user32.dll")]
@@ -234,9 +226,6 @@ internal static unsafe partial class DesktopNative
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW")]
     public static partial nint GetModuleHandle(char* name);
-
-    [LibraryImport("kernel32.dll")]
-    public static partial uint GetCurrentThreadId();
 
     [LibraryImport("user32.dll")]
     public static partial uint MsgWaitForMultipleObjectsEx(uint count, nint* handles, uint ms, uint wake, uint flags);

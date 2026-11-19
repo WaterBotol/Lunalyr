@@ -17,11 +17,7 @@ public static class LyricToolsText
 {
     // ---- This song ----
 
-    public const string ThisSong = "This song";
-
     public const string PlayASong = "Play a song to adjust its timing or find lyrics.";
-
-    public const string LyricsFrom = "Lyrics from";
 
     public const string Timing = "Timing";
 
@@ -129,8 +125,6 @@ public static class LyricToolsText
     public const string SavedReadings = "Saved pronunciation readings";
 
     public static string NotUsed(string reason) => $"Not used: {reason}";
-
-    public const string AsksEverySource = "Search asks every source.";
 
     public const string AsksEverySourceMore =
         "Sources that couldn’t beat the match showing weren’t asked further. Search asks every source.";

@@ -60,12 +60,6 @@ public static class LivelyAction
     public static double Envelope(double t, double attack, double release, double duration) =>
         Ss(t / attack) * (1 - Ss((t - (duration - release)) / release));
 
-    public static double EaseOutBack(double x, double s)
-    {
-        var u = x - 1;
-        return 1 + (s + 1) * u * u * u + s * u * u;
-    }
-
     public static double EaseOutCubic(double x)
     {
         var u = 1 - Clamp01(x);

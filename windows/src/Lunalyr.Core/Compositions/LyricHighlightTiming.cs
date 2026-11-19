@@ -16,9 +16,6 @@ namespace Lunalyr.Core.Compositions;
 /// </summary>
 public static class LyricHighlightTiming
 {
-    /// <summary>The <c>LyricStyle.Reveal</c> id of the entrance that presses a tile behind each sung word.</summary>
-    public const string RevealId = "cutoutHighlight";
-
     /// <summary>The press, seconds.</summary>
     public const double Press = 0.12;
 

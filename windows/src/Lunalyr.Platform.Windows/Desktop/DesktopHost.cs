@@ -106,13 +106,6 @@ public sealed unsafe class DesktopHost : IDisposable
         if (w != 0) PostMessage(w, MsgRebuild, 0, 0);
     }
 
-    /// <summary>Re-check what can be seen soon (any thread).</summary>
-    public void RequestVisibilityCheck()
-    {
-        nint w = _messageWindow;
-        if (w != 0) PostMessage(w, MsgCheckVisibility, 0, 0);
-    }
-
     private void Run()
     {
         t_host = this;

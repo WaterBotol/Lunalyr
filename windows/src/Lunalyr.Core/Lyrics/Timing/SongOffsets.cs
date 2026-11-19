@@ -17,9 +17,6 @@ namespace Lunalyr.Core.Lyrics.Timing;
 /// </remarks>
 public sealed class SongOffsets
 {
-    /// <summary>The settings key the Mac stores these under.</summary>
-    public const string SettingsKey = "custom.songOffsets";
-
     /// <summary>Offsets are kept within ±30 s.</summary>
     public const double Limit = 30;
 

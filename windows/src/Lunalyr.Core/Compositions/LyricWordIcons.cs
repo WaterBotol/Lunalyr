@@ -19,12 +19,6 @@ public static class LyricWordIcons
     /// <summary>The SF Symbol name for <paramref name="word"/> (as the Mac has it), or null when it has no clear one.</summary>
     public static string? Symbol(string word) => Entry(word)?.Symbol;
 
-    /// <summary>
-    /// Whether <paramref name="word"/>'s icon is a strong one: a thing you can picture (a heart, a house) rather than a
-    /// person or a verb (she, run).
-    /// </summary>
-    public static bool IsStrong(string word) => Entry(word)?.Strong ?? false;
-
     public static (string Symbol, bool Strong)? Entry(string word)
     {
         foreach (var key in Candidates(word))
