@@ -10,9 +10,6 @@ namespace Lunalyr.Shell.Settings;
 
 public sealed partial record AppSettings
 {
-    /// <summary>Small, Medium and Large, as text sizes in points (the Mac's <c>SizePreset</c>).</summary>
-    public static IReadOnlyList<(string Title, double Points)> FloatingSizePresets { get; } = [("Small", 30), ("Medium", 44), ("Large", 64)];
-
     public const double FloatingTextSizeMin = 22, FloatingTextSizeMax = 110, DefaultFloatingTextSize = 44, DefaultFloatingBackdrop = 0.6;
 
     /// <summary>
@@ -124,10 +121,6 @@ public sealed partial record AppSettings
     /// <summary>A frame placed by hand on <paramref name="display"/>, relative to it.</summary>
     public FloatingRect? CustomFrame(string display) =>
         (FloatingFrames ?? new Dictionary<string, IReadOnlyList<double>>()).TryGetValue(display, out var values) ? FloatingFrame.Decode(values) : null;
-
-    /// <summary>The size last given on <paramref name="display"/>, for the presets.</summary>
-    public Core.Compositions.SizeD? SavedSize(string display) =>
-        (FloatingSizes ?? new Dictionary<string, IReadOnlyList<double>>()).TryGetValue(display, out var values) ? FloatingFrame.Decode(values)?.Size : null;
 
     /// <summary>Where the window goes on <paramref name="display"/>: its own place if it has one, else the shared one.</summary>
     public FloatingPlacement PlacementFor(string display) =>

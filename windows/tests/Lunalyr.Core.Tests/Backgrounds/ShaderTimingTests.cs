@@ -128,6 +128,5 @@ public sealed class ShaderTimingTests
         Assert.Equal("bubbles", LinePatternCatalog.Find("3")!.Id);
         Assert.Equal("pattern.moire", LinePatternCatalog.LayerId(10));
         Assert.Null(LinePatternCatalog.Find(18));
-        Assert.DoesNotContain(GpuEffectCatalog.Affordable(sparing: true), e => e.Cost == GpuEffectCost.Heavy);
     }
 }

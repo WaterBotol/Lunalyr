@@ -214,7 +214,6 @@ public sealed class MotionCoverTests : IAsyncDisposable
         controller.ApplySettings(controller.Settings with { BackgroundMode = "pattern" });
         Assert.NotEqual("motion", _renderer.Layers.Background);
         Assert.Equal(MotionCoverState.NotMatchTheMusic, controller.MotionStatus.State);
-        Assert.Equal("The wallpaper is Line patterns now, so animated covers don’t show.", SettingsCopy.CoversWithMatch("pattern"));
         controller.ApplySettings(controller.Settings with { BackgroundMode = "auto" });
         await WaitUntil(() => _renderer.Layers.Background == "motion");
     }

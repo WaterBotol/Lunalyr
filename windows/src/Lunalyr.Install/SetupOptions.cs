@@ -36,9 +36,6 @@ public sealed record SetupOptions
     public int? WaitPid { get; init; }
     public IReadOnlyList<string> Problems { get; init; } = [];
 
-    /// <summary>Whether this run changes this user's real install (not a checking run).</summary>
-    public bool IsReal => Root is null && RegistryBase is null && StartMenu is null;
-
     public static SetupOptions Parse(IReadOnlyList<string> args)
     {
         var options = new SetupOptions();

@@ -14,7 +14,6 @@ public sealed class VisualiserSettingsTests
     [Fact]
     public void TheVisualisersTypeHasItsLayer()
     {
-        Assert.True(WallpaperCatalog.HasVisualisers);
         var settings = new AppSettings { BackgroundMode = "visualizer" };
         Assert.Equal("visualizer", WallpaperCatalog.VisualiserLayerFor(settings));
         Assert.Contains(WallpaperLayers.Backgrounds(BackgroundOptions.Default, Logger.Null), f => f.Id == "visualizer");

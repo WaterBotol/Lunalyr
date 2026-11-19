@@ -33,17 +33,6 @@ public static partial class WallpaperCatalog
     /// <summary>Every line pattern, in menu order (the "Pattern" menu and the <c>pattern</c> type).</summary>
     public static IReadOnlyList<WallpaperStyle> Patterns => LazyPatterns.Value;
 
-    /// <summary>Whether a visualiser is built in (set by the visualiser's own file; until then the type shows a placeholder).</summary>
-    public static bool HasVisualisers
-    {
-        get
-        {
-            var has = false;
-            ProvidesVisualisers(ref has);
-            return has;
-        }
-    }
-
     /// <summary>The effect with <paramref name="id"/>, or null.</summary>
     public static WallpaperStyle? Effect(string? id) => Find(Effects, id);
 
@@ -68,9 +57,6 @@ public static partial class WallpaperCatalog
 
     /// <summary>Line patterns: add one entry per pattern (implement in <c>WallpaperCatalog.Patterns.cs</c>).</summary>
     static partial void AddPatterns(List<WallpaperStyle> into);
-
-    /// <summary>Visualisers: set <paramref name="has"/> to true (implement in <c>WallpaperCatalog.Visualisers.cs</c>).</summary>
-    static partial void ProvidesVisualisers(ref bool has);
 
     /// <summary>The background layer the Visualisers type draws for <paramref name="settings"/>: "visualizer" unless the visualiser's hook names another (a scene's own id).</summary>
     public static string VisualiserLayerFor(Settings.AppSettings settings)

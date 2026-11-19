@@ -136,9 +136,6 @@ public class LyricCardLengthTests
     {
         var loop = new LoopTiming(2, 0.3);
         Assert.Equal(1.7, loop.Period, 9);
-        Assert.Equal(2, loop.Seams(5).Count);
-        Assert.Equal(1.7, loop.Seams(5)[0], 9);
-        Assert.Equal(3.4, loop.Seams(5)[1], 9);
         var first = loop.Sample(1.0);
         Assert.Equal(1.0, first.Position, 9);
         Assert.Null(first.Previous);
@@ -154,7 +151,6 @@ public class LyricCardLengthTests
         var plain = new LoopTiming(2, 0);
         Assert.Equal(0.5, plain.Sample(4.5).Position, 9);
         Assert.Null(plain.Sample(4.5).Previous);
-        Assert.Empty(plain.Seams(10));
     }
 
     private static (List<CardFrame> Frames, double End) Frames(LyricCardContent content, ClipPlan? plan)

@@ -58,8 +58,6 @@ public class LoggerTests
 
         Assert.Single(sink.Entries);
         Assert.False(log.Render.IsEnabled(LogLevel.Info));
-        log.MinimumLevel = LogLevel.Debug;
-        Assert.True(log.Render.IsEnabled(LogLevel.Debug));
     }
 
     [Fact]

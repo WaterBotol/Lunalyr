@@ -118,9 +118,6 @@ public abstract record LunalyrLink
     public static bool IsValidRoom(string? room) =>
         room is { Length: 10 } && room.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9');
 
-    /// <summary>The link for a room, as the web listen-along page offers it.</summary>
-    public static string? JoinUrl(string room) => IsValidRoom(room) ? $"{Scheme}://join/{room}" : null;
-
     /// <summary>
     /// <paramref name="text"/> made safe for the log: cut short, with anything outside printable ASCII escaped, as the
     /// text can come from any page.

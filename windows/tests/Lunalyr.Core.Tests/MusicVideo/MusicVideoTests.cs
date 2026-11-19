@@ -231,8 +231,8 @@ public sealed class MusicVideoTests
             ("EEEEEEEEEEE", "The Weeknd - Blinding Lights", "TheWeekndVEVO"),
             ("4NRXx6U8ABQ", "The Weeknd - Blinding Lights (Official Video)", "TheWeekndVEVO"))));
         Assert.Equal(4, results.Count);
-        Assert.Equal("4NRXx6U8ABQ", YouTubeSearch.OfficialVideo(results, "Blinding Lights", "The Weeknd")?.VideoId);
-        Assert.Null(YouTubeSearch.OfficialVideo(results, "Save Your Tears", "The Weeknd"));
+        Assert.Equal("4NRXx6U8ABQ", YouTubeSearch.OfficialVideos(results, "Blinding Lights", "The Weeknd").FirstOrDefault()?.VideoId);
+        Assert.Empty(YouTubeSearch.OfficialVideos(results, "Save Your Tears", "The Weeknd"));
         Assert.Empty(YouTubeSearchPage.Results("<html>consent</html>"));
     }
 
@@ -764,7 +764,7 @@ public sealed class MusicVideoTests
             "Blinding Lights (Visualizer)", "Blinding Lights (Official Visualiser)", "Blinding Lights (Lyric Video)",
             "Blinding Lights LYRICS", "Blinding Lights (Art Track)"];
         foreach (var title in rejected)
-            Assert.Null(YouTubeSearch.OfficialVideo([new YouTubeVideoResult("AAAAAAAAAAA", title, "The Weeknd")], "Blinding Lights", "The Weeknd"));
+            Assert.Empty(YouTubeSearch.OfficialVideos([new YouTubeVideoResult("AAAAAAAAAAA", title, "The Weeknd")], "Blinding Lights", "The Weeknd"));
         YouTubeVideoResult[] results =
         [
             new("AAAAAAAAAAA", "Blinding Lights (Official Video)", "The Weeknd"),

@@ -35,9 +35,6 @@ public sealed class CatalogueMatches
     /// <summary>Raised (on any thread) when a lookup finishes, so whoever asked can look again.</summary>
     public event Action? Changed;
 
-    /// <summary>Whether lookups can happen at all this run.</summary>
-    public bool Searches => _search is not null;
-
     public static string Key(string title, string artist, string? album) => $"{title}|{artist}|{album ?? ""}";
 
     /// <summary>The cached match, starting a lookup the first time a song is seen unless <paramref name="lookUpIfMissing"/> is false.</summary>

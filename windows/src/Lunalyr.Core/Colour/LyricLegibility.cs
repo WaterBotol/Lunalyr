@@ -222,18 +222,6 @@ public static class LyricLegibility
         return Luminance(colour.Clamped(0, 1));
     }
 
-    /// <summary>GPU effects take their light from the album's first and third stops and can glow slightly past them.</summary>
-    public static double ShaderLuminance(AlbumWallpaperPalette palette)
-    {
-        var best = double.NegativeInfinity;
-        foreach (var index in (ReadOnlySpan<int>)[0, 2])
-        {
-            if (index >= palette.Stops.Count) continue;
-            best = Math.Max(best, Luminance(Double3.From(palette.Stops[index])));
-        }
-        return double.IsNegativeInfinity(best) ? UnknownBackdropLuminance : Math.Min(1, best * 1.1);
-    }
-
     /// <summary>Visualisers are mostly dark between their lit ribbons.</summary>
     public static double VisualizerLuminance(AlbumWallpaperPalette palette)
     {

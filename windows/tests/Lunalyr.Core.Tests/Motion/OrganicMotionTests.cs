@@ -249,27 +249,6 @@ public class OrganicMotionTests
         Assert.Equal(1, last, 0.0001);
     }
 
-    // Ported from OrganicMotionTests.swift: testInterludeDotsWanderIndependentlyAndSmoothly
-    [Fact]
-    public void InterludeDotsWanderIndependentlyAndSmoothly()
-    {
-        var gap = new VocalGap(30, 46, 4);
-        var previous = gap.InterludeCue(32, 0.5)!.Value;
-        var differs = false;
-        for (var step = 1; step <= 4000; step++)
-        {
-            var cue = gap.InterludeCue(32 + step / 1000.0, 0.5)!.Value;
-            for (var dot = 0; dot < 3; dot++)
-            {
-                Assert.True(Math.Abs(cue.Bob(dot) - previous.Bob(dot)) < 0.02);
-                Assert.True(Math.Abs(cue.Bob(dot)) <= 1);
-            }
-            if (Math.Abs(cue.Bob(0) - cue.Bob(1)) > 0.2) differs = true;
-            previous = cue;
-        }
-        Assert.True(differs, "the dots should not move in lockstep");
-    }
-
     // Ported from OrganicMotionTests.swift: testRightToLeftAndJoinedScriptsAreRecognised
     [Fact]
     public void RightToLeftAndJoinedScriptsAreRecognised()

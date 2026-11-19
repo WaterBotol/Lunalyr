@@ -39,9 +39,6 @@ public readonly struct StarTrailsSky : IEquatable<StarTrailsSky>
     private static readonly Vector4[] PackedOriginalArray =
         Array.ConvertAll(OriginalColourArray, colour => new Vector4((float)colour.X, (float)colour.Y, (float)colour.Z, 0));
 
-    /// <summary>The reference sky colours, display space: deep sky, the cloud ramp, wisps, dust stars.</summary>
-    public static IReadOnlyList<Double3> OriginalColours => OriginalColourArray;
-
     /// <summary>The reference colours as the shader reads them (W 0).</summary>
     public static ReadOnlySpan<Vector4> PackedOriginal => PackedOriginalArray;
 

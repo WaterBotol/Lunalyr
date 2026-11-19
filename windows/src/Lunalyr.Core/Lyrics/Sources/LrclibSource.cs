@@ -219,7 +219,7 @@ public sealed class LrclibSource(LyricHttpClient http, LrclibOptions? options = 
             else if (!string.IsNullOrEmpty(row.PlainLyrics))
             {
                 (format, payload) = (LyricFormat.Plain, row.PlainLyrics);
-                score -= 12;
+                score -= LyricMatchScore.PlainTextPenalty;
             }
             else
             {

@@ -42,7 +42,7 @@ public sealed class MusicVideoPageTests
     public void TheOfficialVideoIsPickedFromRecordedPages()
     {
         string? Official(string fixture, string title, string artist, double duration) =>
-            YouTubeSearch.OfficialVideo(YouTubeSearchPage.Results(PageFixtures.RecordedText(fixture)), title, artist, duration)?.VideoId;
+            YouTubeSearch.OfficialVideos(YouTubeSearchPage.Results(PageFixtures.RecordedText(fixture)), title, artist, duration).FirstOrDefault()?.VideoId;
         Assert.Equal("4NRXx6U8ABQ", Official("results-the-weeknd-blinding-lights-official-music-video.html", "Blinding Lights", "The Weeknd", 200));
         Assert.Equal("JGwWNGJdvx8", Official("results-ed-sheeran-shape-of-you.html", "Shape of You", "Ed Sheeran", 234));
         Assert.Equal("ZRtdQ81jPUQ", Official("results-yoasobi-idol.html", "アイドル", "YOASOBI", 213));
@@ -86,7 +86,7 @@ public sealed class MusicVideoPageTests
         string? expected)
     {
         var results = YouTubeSearchPage.Results(PageFixtures.RecordedText(fixture));
-        Assert.Equal(expected, YouTubeSearch.OfficialVideo(results, title, artist, duration)?.VideoId);
+        Assert.Equal(expected, YouTubeSearch.OfficialVideos(results, title, artist, duration).FirstOrDefault()?.VideoId);
     }
 
     /// <summary>

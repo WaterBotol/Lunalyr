@@ -8,7 +8,7 @@ namespace Lunalyr.Core.Tests.MusicVideo;
 public sealed class MusicVideoMatchTests
 {
     private static string? Pick(IReadOnlyList<YouTubeVideoResult> results, string title, string artist) =>
-        YouTubeSearch.OfficialVideo(results, title, artist)?.VideoId;
+        YouTubeSearch.OfficialVideos(results, title, artist).FirstOrDefault()?.VideoId;
 
     // Ported from MusicVideoMatchTests.swift: testAFansLiveRecordingOfAnotherSongIsNeverPicked
     [Fact]
@@ -306,6 +306,6 @@ public sealed class MusicVideoMatchTests
             new("AAAAAAAAAAA", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO", Duration: 230),
             new("BBBBBBBBBBB", "Feel So Close (Radio Edit) - Calvin Harris | Lyrics", "Some Lyrics Channel"),
         ];
-        Assert.Equal("AAAAAAAAAAA", YouTubeSearch.OfficialVideo(results, "Feel So Close - Radio Edit", "Calvin Harris", 206)?.VideoId);
+        Assert.Equal("AAAAAAAAAAA", YouTubeSearch.OfficialVideos(results, "Feel So Close - Radio Edit", "Calvin Harris", 206).FirstOrDefault()?.VideoId);
     }
 }

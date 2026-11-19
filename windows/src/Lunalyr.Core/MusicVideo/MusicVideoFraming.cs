@@ -50,12 +50,6 @@ public readonly record struct VideoRect(double X, double Y, double Width, double
 /// <summary>The rules of <see cref="MusicVideoFraming"/> (the Mac's MusicVideoFraming members).</summary>
 public static class MusicVideoFramings
 {
-    /// <summary>The setting for YouTube videos (the Mac's <c>custom.musicVideoFraming</c>).</summary>
-    public const string YouTubeKey = "musicVideoFraming";
-
-    /// <summary>The setting for video files (the Mac's library videos, <c>custom.libraryVideoFraming</c>).</summary>
-    public const string LibraryKey = "libraryVideoFraming";
-
     /// <summary>Every choice, in the menu's order.</summary>
     public static IReadOnlyList<MusicVideoFraming> All { get; } = [MusicVideoFraming.Fill, MusicVideoFraming.Whole, MusicVideoFraming.Ambient];
 

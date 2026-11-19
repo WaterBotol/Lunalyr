@@ -82,14 +82,6 @@ public static class FloatingCopy
     public const string ResetHelp = "Forgets sizes and places set by hand; the window follows the text size again.";
     public const string PauseNote = "Pause wallpaper freezes the desktop only; floating lyrics keep going.";
 
-    /// <summary>The size presets' name for a text size, or "Custom".</summary>
-    public static string SizeName(double points)
-    {
-        foreach (var (title, size) in AppSettings.FloatingSizePresets)
-            if (Math.Abs(size - points) < 0.01) return title;
-        return "Custom";
-    }
-
     /// <summary>A text size as the slider shows it ("44 pt").</summary>
     public static string Points(double points) => $"{Math.Round(points):0} pt";
 }

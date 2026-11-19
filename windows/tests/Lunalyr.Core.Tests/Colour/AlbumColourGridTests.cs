@@ -88,16 +88,4 @@ public class AlbumColourGridTests
         Assert.Equal(grid[6], AlbumColourGrid.Accent(grid));
         Assert.Equal(AlbumColourGrid.FallbackHsb[2], AlbumColourGrid.Accent([]));
     }
-
-    [Fact]
-    public void PaletteInterpolatesBetweenCovers()
-    {
-        var from = AlbumWallpaperPalette.Fallback;
-        var to = new AlbumWallpaperPalette(Enumerable.Repeat(new Double3(0, 1, 1), 9).ToArray());
-        Assert.Equal(from, from.Interpolated(to, 0));
-        Assert.Equal(to, from.Interpolated(to, 1));
-        Assert.Equal(to, from.Interpolated(to, 7));
-        var middle = from.Interpolated(to, 0.5);
-        Assert.Equal((from.Stops[0] + to.Stops[0]) / 2, middle.Stops[0]);
-    }
 }

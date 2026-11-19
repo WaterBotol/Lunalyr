@@ -54,12 +54,6 @@ public sealed class PlayerCapabilities
 
     public bool CanSeek => _support[(int)PlayerControl.Seek].IsSupported;
 
-    public bool CanChangePlaybackRate => _support[(int)PlayerControl.PlaybackRate].IsSupported;
-
-    public bool CanShuffle => _support[(int)PlayerControl.Shuffle].IsSupported;
-
-    public bool CanRepeat => _support[(int)PlayerControl.Repeat].IsSupported;
-
     public ControlSupport this[PlayerControl control] => _support[(int)control];
 
     /// <param name="controls">The player's enabled controls.</param>

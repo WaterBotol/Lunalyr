@@ -195,24 +195,6 @@ public static class OpeningTitle
         return PlacementFor(kept, width, height, placement.Scale);
     }
 
-    /// <summary>
-    /// The floating title row's placement after a drag on the Settings picture that has reached
-    /// <paramref name="locationY"/> having moved <paramref name="translationX"/> across, from <paramref name="start"/>,
-    /// in the window's box on the picture: along the window, and at its foot when dropped in its lower half (the Mac's
-    /// <c>FloatingTitleHandles.moved</c>, dece022).
-    /// </summary>
-    public static OpeningTitleRow RowMoved(OpeningTitleRow start, double translationX, double locationY,
-                                           (double X, double Y, double Width, double Height) window) =>
-        start with
-        {
-            Centre = Math.Clamp(start.Centre + translationX / Math.Max(1, window.Width), 0, 1),
-            Bottom = locationY > window.Y + window.Height / 2,
-        };
-
-    /// <summary>The row's placement after the corner of a row <paramref name="width"/> wide moved by <paramref name="dx"/>.</summary>
-    public static OpeningTitleRow RowResized(OpeningTitleRow start, double width, double dx) =>
-        start with { Scale = RowScale(start.Scale * Math.Max(0.1, (width + dx) / Math.Max(1, width))) };
-
     // Timing (seconds of song time).
 
     /// <summary>The beat after the song starts before the card does.</summary>

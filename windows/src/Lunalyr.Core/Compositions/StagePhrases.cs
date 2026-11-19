@@ -84,17 +84,6 @@ public sealed class StagePhrasing : IEquatable<StagePhrasing>
 
     public static StagePhrasing Empty { get; } = new([], [], false, false);
 
-    /// <summary>The phrase run <paramref name="run"/> belongs to.</summary>
-    public StagePhrase? PhraseOf(int run) => run >= 0 && run < Words.Count ? Phrases[Words[run].Phrase] : null;
-
-    /// <summary>The phrase being sung at <paramref name="time"/>: the last whose start (less <paramref name="lead"/>) has passed.</summary>
-    public int? PhraseIndex(double time, double lead = StageMotion.Lead)
-    {
-        for (var i = Phrases.Count - 1; i >= 0; i--)
-            if (time >= Phrases[i].Start - lead) return i;
-        return null;
-    }
-
     public bool Equals(StagePhrasing? other) =>
         other is not null && LineTimed == other.LineTimed && RightToLeft == other.RightToLeft
         && Phrases.SequenceEqual(other.Phrases) && Words.SequenceEqual(other.Words);

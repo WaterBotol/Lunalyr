@@ -64,11 +64,9 @@ public class FloatingSettingsTests
         Assert.Equal(FloatingPlacement.Bottom, options.PlacementFor("B")); // another display keeps its place
         Assert.Equal(FloatingPlacement.Bottom, options.Placement);
         Assert.Equal(new FloatingRect(40, 60, 500, 160), options.CustomFrame("A"));
-        Assert.Equal(new Core.Compositions.SizeD(500, 160), options.SavedSize("A"));
         Assert.Null(options.CustomFrame("B")); // another display keeps its own
         options = options.WithFloatingFramesReset();
         Assert.Null(options.CustomFrame("A"));
-        Assert.Null(options.SavedSize("A"));
         Assert.Equal(FloatingPlacement.Bottom, options.Placement);
         Assert.Equal(FloatingPlacement.Bottom, options.PlacementFor("A"));
     }
@@ -84,16 +82,6 @@ public class FloatingSettingsTests
     }
 
     // ---- Desktop or floating, never both ----
-
-    // Ported from FloatingLyricsTests.swift: testOnlyOneSurfaceDrawsTheLyrics (the wallpaper's half; the window's is in
-    // Lunalyr.Core.Tests)
-    [Fact]
-    public void OnlyOneSurfaceDrawsTheLyrics()
-    {
-        Assert.True(LyricsPlacement.DrawsLyrics(settingsPreview: false, LyricsSurface.Desktop));
-        Assert.False(LyricsPlacement.DrawsLyrics(settingsPreview: false, LyricsSurface.Floating)); // the wallpaper draws no lyrics while they float
-        Assert.True(LyricsPlacement.DrawsLyrics(settingsPreview: true, LyricsSurface.Floating)); // the settings preview shows the style being edited
-    }
 
     // Ported from FloatingLyricsTests.swift: testSwitchingSurfaceIsStoredAndToggles
     [Fact]
@@ -262,8 +250,6 @@ public class FloatingSettingsTests
         Assert.StartsWith("Editing the Floating style.", FloatingCopy.SurfaceCaption(LyricsSurface.Floating));
         Assert.Null(FloatingCopy.EditingNote(LyricsSurface.Desktop));
         Assert.NotNull(FloatingCopy.EditingNote(LyricsSurface.Floating));
-        Assert.Equal("Medium", FloatingCopy.SizeName(44));
-        Assert.Equal("Custom", FloatingCopy.SizeName(50));
         Assert.Equal("44 pt", FloatingCopy.Points(44.2));
     }
 

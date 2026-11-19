@@ -63,7 +63,6 @@ public sealed class AppControllerTests : IAsyncDisposable
         var controller = Controller(new AppSettings { Player = "spotify" });
         controller.Start();
         await controller.WhenIdleAsync();
-        Assert.Equal("spotify", controller.FollowedPlayer);
         Assert.Same(spotify, controller.Monitor.Session);
         Assert.Equal("Line from A", Assert.IsType<LyricResult.Synced>(_renderer.Last!.Lyrics).Lines[0].Text);
         Assert.Equal(0, other.Reads);

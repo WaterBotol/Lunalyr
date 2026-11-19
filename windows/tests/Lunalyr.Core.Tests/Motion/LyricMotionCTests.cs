@@ -10,18 +10,12 @@ public class LyricMotionCTests
 {
     private static readonly RollingStyle[] Styles = [RollingStyle.Fan, RollingStyle.Column, RollingStyle.Collage];
 
-    // Ported from motion_test.c: original_curves (hand-off and ease)
+    // Ported from motion_test.c: original_curves (ease)
     [Fact]
-    public void OriginalCurvesHandOffAndEase()
+    public void OriginalCurvesEase()
     {
-        Assert.Equal(0, RollingMotion.MotionHandoff(-1, .4));
-        Assert.Equal(1, RollingMotion.MotionHandoff(2, .4));
-        double previous = 0;
         for (var i = 0; i <= 1000; i++)
         {
-            var value = RollingMotion.MotionHandoff(i * .001, .4);
-            Assert.True(value >= previous && value <= 1);
-            previous = value;
             var ease = RollingMotion.MotionEase(i * .001);
             Assert.True(ease >= 0 && ease <= 1.12);
         }
@@ -67,15 +61,10 @@ public class LyricMotionCTests
         }
     }
 
-    // Ported from motion_test.c: original_curves (vocal gesture, invalid input)
+    // Ported from motion_test.c: original_curves (invalid input)
     [Fact]
-    public void OriginalCurvesVocalGestureAndInvalidInput()
+    public void OriginalCurvesInvalidInput()
     {
-        var settled = RollingMotion.VocalGesture(30, .4, 101, .7, false);
-        Assert.True(settled.X == 0 && settled.Y == 0 && settled.Scale == 1);
-        var first = RollingMotion.VocalGesture(.7, 2, 101, .3, false);
-        var held = RollingMotion.VocalGesture(1.2, 2, 101, .3, false);
-        Assert.NotEqual(first.Y, held.Y);
         var invalid = RollingMotion.Pose(RollingStyle.Fan, double.NaN, double.PositiveInfinity, double.NaN, 0, double.NaN, false);
         Assert.True(double.IsFinite(invalid.X) && double.IsFinite(invalid.Y) && double.IsFinite(invalid.Opacity));
     }
@@ -94,24 +83,19 @@ public class LyricMotionCTests
             {
                 double t = i * .0005, x = LyricMotion.SpringStep(t, s);
                 Assert.True(double.IsFinite(x) && Math.Abs(x - previous) < .02); // no jumps at 2 kHz
-                var numeric = (LyricMotion.SpringStep(t + 1e-6, s) - LyricMotion.SpringStep(t - 1e-6, s)) / 2e-6;
-                Assert.True(Math.Abs(numeric - LyricMotion.SpringVelocity(t, s)) < 1e-3 * Math.Max(1, Math.Abs(numeric)) + 1e-3);
                 previous = x;
                 if (x > peak) peak = x;
             }
             if (s.Zeta >= 1) Assert.True(peak <= 1 + 1e-9);
             else Assert.True(peak > 1 && peak < 1.2);
         }
-        // Interrupting a move: the second step starts at zero velocity, so the sum keeps position and velocity
-        // continuous where the target changes.
+        // Interrupting a move: the second step starts at zero velocity, so the sum keeps its position continuous where
+        // the target changes.
         var spring = new Spring(12, .7);
         const double cut = .08;
         var left = LyricMotion.SpringStep(cut - 1e-7, spring) - LyricMotion.SpringStep(cut - 1e-7 - cut, spring);
         var right = LyricMotion.SpringStep(cut + 1e-7, spring) - LyricMotion.SpringStep(cut + 1e-7 - cut, spring);
         Assert.True(Math.Abs(left - right) < 1e-5);
-        var vl = LyricMotion.SpringVelocity(cut - 1e-7, spring) - LyricMotion.SpringVelocity(-1e-7, spring);
-        var vr = LyricMotion.SpringVelocity(cut + 1e-7, spring) - LyricMotion.SpringVelocity(1e-7, spring);
-        Assert.True(Math.Abs(vl - vr) < 1e-3);
         // Monotone settle that finishes exactly on time.
         double last = 0;
         for (var i = 0; i <= 1000; i++)

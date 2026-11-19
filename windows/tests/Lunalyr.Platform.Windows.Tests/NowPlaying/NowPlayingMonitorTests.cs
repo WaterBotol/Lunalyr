@@ -72,7 +72,7 @@ public sealed class NowPlayingMonitorTests : IDisposable
         Assert.Equal("Lemon", _monitor.Track?.Title);
         Assert.Equal(MediaSourceKind.Spotify, _monitor.Session!.SourceApp.Kind);
         Assert.True(_monitor.Capabilities.CanSeek);
-        Assert.False(_monitor.Capabilities.CanShuffle);
+        Assert.False(_monitor.Capabilities[PlayerControl.Shuffle].IsSupported);
         Assert.Equal(30, Sec, Tol);
         _time.AdvanceSeconds(2);
         Assert.Equal(32, Sec, Tol);

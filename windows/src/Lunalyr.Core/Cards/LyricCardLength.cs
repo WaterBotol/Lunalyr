@@ -38,21 +38,6 @@ public readonly record struct LoopTiming(double Duration, double Crossfade)
         if (pass >= 1 && Crossfade > 0 && position < Crossfade) return (position, Period + position, position / Crossfade);
         return (Math.Min(position, Duration), null, 1);
     }
-
-    /// <summary>When the seams start (each crossfade runs from here for <see cref="Crossfade"/> seconds).</summary>
-    public IReadOnlyList<double> Seams(double end)
-    {
-        if (!(Crossfade > 0)) return [];
-        var seams = new List<double>();
-        // Swift's stride(from:to:by:) multiplies the step rather than adding it up.
-        for (var i = 1; ; i++)
-        {
-            var at = Period * i;
-            if (at >= end) break;
-            seams.Add(at);
-        }
-        return seams;
-    }
 }
 
 /// <summary>One page as the card plays it.</summary>

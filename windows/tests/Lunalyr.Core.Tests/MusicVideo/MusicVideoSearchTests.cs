@@ -313,10 +313,7 @@ public sealed class MusicVideoSearchTests
         var model = new MusicVideoSearchModel(source) { OnClose = () => closed++ };
         model.Prepare();
         await model.SettleAsync();
-        model.MoveSelection(1);
-        Assert.Equal("BBBBBBBBBBB", model.Selection);
-        model.MoveSelection(1);
-        Assert.Equal("BBBBBBBBBBB", model.Selection);
+        model.Selection = "BBBBBBBBBBB"; // as the window's list sets it
         model.PickSelection();
         Assert.Equal(["BBBBBBBBBBB"], source.Picks.Select(p => p.Id));
         Assert.Equal([Song.Key], source.Picks.Select(p => p.Song));

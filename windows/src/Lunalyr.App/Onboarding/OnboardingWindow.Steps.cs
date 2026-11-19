@@ -8,7 +8,6 @@ using Lunalyr.App.Settings;
 using Lunalyr.Core.NowPlaying;
 using Lunalyr.Platform.NowPlaying;
 using Lunalyr.Platform.Wallpaper;
-using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Flyout;
 using Lunalyr.Shell.Onboarding;
 using Lunalyr.Shell.Settings;

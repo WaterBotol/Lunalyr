@@ -99,9 +99,6 @@ public static class GpuEffectCatalog
     /// <summary>The effect a layer id names, or null when it names none.</summary>
     public static GpuEffect? FromLayerId(string? layerId) =>
         layerId is not null && layerId.StartsWith(LayerPrefix, StringComparison.Ordinal) ? Find(layerId[LayerPrefix.Length..]) : null;
-
-    /// <summary>The effects cheap enough to leave running while power is being saved.</summary>
-    public static IEnumerable<GpuEffect> Affordable(bool sparing) => sparing ? All.Where(e => !e.Heavy) : All;
 }
 
 /// <summary>The line patterns, in the Mac's order (their raw values are 0...17).</summary>

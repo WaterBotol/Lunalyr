@@ -137,10 +137,6 @@ public static class WordArrivals
     /// <summary>Entrances that unveil each word as it is sung, so words must be revealed one by one.</summary>
     public static bool RequiresReveal(this WordArrival arrival) => arrival.IsCutout() || arrival.IsSwipe();
 
-    /// <summary>The largest turn the entrance makes, degrees.</summary>
-    public static double TravelRotation(this WordArrival arrival) =>
-        arrival is WordArrival.Orbit or WordArrival.CutoutSlide ? 12 : 0;
-
     /// <summary>
     /// "Match the style" resolved for a composition: Editorial fades in, Spoken glides, Scattered pops, Constellation
     /// orbits, Constellation + Editorial, Echo and Cascade float up, Cutout folds in (Cutout · Fold) and the stage
@@ -165,18 +161,6 @@ public static class WordArrivals
     /// <summary>The entrance's blur at <paramref name="progress"/>, in points: 3.5 for Soft focus, 2.5 otherwise.</summary>
     public static double Blur(this WordArrival arrival, double progress, bool reduceMotion = false) =>
         reduceMotion ? 0 : Math.Max(0, 1 - progress) * (arrival == WordArrival.Fade ? 3.5 : 2.5);
-
-    /// <summary>
-    /// The largest travel an entrance makes, for room that must be kept around a word: width and height in the same
-    /// units as <paramref name="pointSize"/>.
-    /// </summary>
-    public static SizeD TravelBounds(this WordArrival arrival, double pointSize, bool active = true)
-    {
-        if (!active) return SizeD.Zero;
-        var horizontal = arrival == WordArrival.Orbit ? 0.32 : arrival is WordArrival.Glide or WordArrival.CutoutSlide ? 0.72 : 0;
-        var vertical = arrival == WordArrival.Lift ? 0.48 : arrival is WordArrival.Glide or WordArrival.Orbit ? 0.20 : 0;
-        return new SizeD(horizontal * pointSize * 2, vertical * pointSize * 2);
-    }
 
     /// <summary>
     /// How much of a cutout's width shows while it arrives, from its leading edge: <c>0.88 + 0.12 × eased</c>; 1 for

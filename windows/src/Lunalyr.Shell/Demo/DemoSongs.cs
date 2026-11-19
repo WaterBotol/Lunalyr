@@ -31,12 +31,6 @@ public static class DemoSongs
         public const double OpeningTitle = 4, Backing = 14.2, Duet = 19.2, HeldNote = 24.5, Break = 29, Wrapping = 37.2, Last = 41.4;
     }
 
-    /// <summary>Song times worth a look in the Japanese song (for screenshots).</summary>
-    public static class JapaneseMoments
-    {
-        public const double OpeningTitle = 3.5, First = 9.2, Second = 13.0, Third = 17.5, HeldNote = 25.8;
-    }
-
     /// <summary>The lines moved later by <paramref name="intro"/> seconds.</summary>
     private static Sung[][] After(double intro, params Sung[][] lines) =>
         [.. lines.Select(line => line.Select(word => word with { Start = word.Start + intro, End = word.End + intro }).ToArray())];

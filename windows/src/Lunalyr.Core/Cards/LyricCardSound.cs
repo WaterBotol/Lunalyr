@@ -42,9 +42,6 @@ public sealed record SongAudioClip(string Path, double SongStart, double SongEnd
     public bool Covers(double from, double to) => SongStart <= from + 0.35 && SongEnd >= to - 0.35;
 }
 
-/// <summary>What the mix came to.</summary>
-public enum MixOutcome { Written, Silent, Failed }
-
 public static class LyricCardSound
 {
     /// <summary>

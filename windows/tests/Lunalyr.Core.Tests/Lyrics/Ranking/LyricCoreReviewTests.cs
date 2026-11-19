@@ -62,18 +62,11 @@ public sealed class LyricCoreReviewTests : IDisposable
         }
     }
 
-    // Windows-only: a service's own choice among its hits prefers the one that is the playing recording.
+    // Windows-only: a hit four seconds too long isn't the playing recording; an edition that fits is.
     [Fact]
-    public void BestOfferPrefersTheHitThatIsThePlayingRecording()
+    public void TheRecordingCheckTellsAHitTooLongFromOneThatFits()
     {
-        // The exact title, four seconds too long, outscores an edition that fits; it fails the recording check.
-        var tooLong = new LyricCandidate(Lrclib, L.Plain(["Sing"], "", ""), "Our Song", "Our Artist", 184, 99);
-        var fits = new LyricCandidate(Lrclib, L.Plain(["Sing"], "", ""), "Our Song - Remastered", "Our Artist & Friend", 180, 80);
-        Assert.Same(fits, LyricRanking.BestOffer([tooLong, fits], _song));
         Assert.False(LyricRanking.NamesRecording(Lrclib, "Our Song", "Our Artist", 184, _song));
         Assert.True(LyricRanking.NamesRecording(Lrclib, "Our Song", "Our Artist", 180, _song));
-        // Among equals the first stays.
-        var twin = tooLong with { };
-        Assert.Same(tooLong, LyricRanking.BestOffer([tooLong, twin], new LyricQuery("Our Song", "Our Artist", null, 184)));
     }
 }

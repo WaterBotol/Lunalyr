@@ -32,7 +32,6 @@ public class StarTrailsTests
             ("kAst", L.Asteroids, 10), ("SKY", L.Sky, 184), ("SKYTINT", L.SkyTints, 195), ("LYR", L.Word, 204),
         ];
         foreach (var (name, value, shader) in expected) Assert.True(value == shader, name);
-        Assert.Equal(6, L.BufferIndex);
     }
 
     /// <summary>
@@ -442,8 +441,8 @@ public class StarTrailsTests
             new(0.180, 0.078, 0.259), new(0.235, 0.110, 0.310), new(0.298, 0.141, 0.353), new(0.360, 0.165, 0.392),
             new(0.647, 0.282, 0.565), new(0.831, 0.369, 0.706), new(1.0, 0.97, 1.0),
         ];
-        Assert.Equal(reference, StarTrailsSky.OriginalColours);
         var expected = reference.Select(c => new Vector4((float)c.X, (float)c.Y, (float)c.Z, 0)).ToArray();
+        Assert.Equal(expected, StarTrailsSky.PackedOriginal.ToArray());
         var simulation = new StarTrailsSimulation();
         Assert.Equal(expected, Slice(simulation.Pack(Aspect), L.Sky, L.SkyTints));
         simulation.SkyTarget = Sky(RenderPalette.Vivid);

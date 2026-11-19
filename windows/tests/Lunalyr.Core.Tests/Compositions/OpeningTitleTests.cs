@@ -615,19 +615,11 @@ public class OpeningTitleTests
         Assert.True(large.CentreShift < 0 && standard.CentreShift > 0); // the lyrics move away from the row's side
     }
 
-    // Ported from OpeningTitleTests.swift: testDraggingTheRowOnThePicture
+    // Ported from OpeningTitleTests.swift: testDraggingTheRowOnThePicture (the stored half; the drag on the picture went
+    // with the in-window row, replaced by the floating title window)
     [Fact]
-    public void Dragging_the_row_on_the_picture()
+    public void The_row_as_stored()
     {
-        var window = (100.0, 200.0, 400.0, 100.0);
-        var moved = T.RowMoved(OpeningTitleRow.Standard, 100, 280, window);
-        Assert.Equal(0.75, moved.Centre, 9);
-        Assert.True(moved.Bottom); // dropped in the window's lower half: its foot
-        var back = T.RowMoved(moved, -900, 210, window);
-        Assert.Equal(0, back.Centre);
-        Assert.False(back.Bottom);
-        Assert.Equal(1.3, T.RowResized(OpeningTitleRow.Standard, 100, 30).Scale, 9);
-        Assert.Equal(0.6, T.RowResized(OpeningTitleRow.Standard, 100, -90).Scale);
         // As stored: clamped, and only "bottom" is the foot.
         Assert.Equal(new OpeningTitleRow(1, true, 1.6), OpeningTitleRow.From(4, "bottom", 9));
         Assert.True(OpeningTitleRow.From(0.5, "top", 1).IsStandard);

@@ -89,7 +89,6 @@ public sealed class MusicVideoController
     }
 
     public MusicVideoOffsets Offsets { get; }
-    public MusicVideoResolver Resolver => _resolver;
 
     /// <summary>Each caption-sync log line as it is decided (<see cref="MusicVideoCaptionLog"/>; counts and offsets only).</summary>
     public event Action<string>? CaptionLogged;

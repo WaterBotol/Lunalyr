@@ -30,9 +30,6 @@ public struct VisualizerTimeline
 
     public double Time { get; private set; }
 
-    /// <summary>The value shaders receive.</summary>
-    public readonly float ShaderTime => (float)Time;
-
     /// <summary>
     /// Advances by the source clock's step times <paramref name="rate"/>. <paramref name="wallClock"/> is a monotonic
     /// time used only to recognise pauses; <paramref name="atBreak"/> marks a moment where a jump would not be

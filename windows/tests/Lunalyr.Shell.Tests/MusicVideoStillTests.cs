@@ -116,7 +116,6 @@ public sealed class MusicVideoStillTests : IAsyncDisposable
         await WaitUntil(() => _feed.Read().Still is not null);
         var still = _feed.Read().Still!;
         Assert.Equal((48, 36), (still.Width, still.Height));
-        Assert.Same(still, app.MusicVideoStill);
         // The 1280 px still first (this video has none), then the usual one; only YouTube's image host.
         Assert.Equal(["maxresdefault.jpg", "hqdefault.jpg"], host.Asked.Select(u => u.Segments[^1]));
         Assert.All(host.Asked, u => Assert.Equal("i.ytimg.com", u.Host));
@@ -154,7 +153,6 @@ public sealed class MusicVideoStillTests : IAsyncDisposable
         await host.Asked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await app.DisposeAsync();
         await host.GivenUp.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        Assert.Null(app.MusicVideoStill);
     }
 
     [Fact]

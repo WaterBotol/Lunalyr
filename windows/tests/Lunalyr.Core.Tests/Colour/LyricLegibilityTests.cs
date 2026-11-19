@@ -89,7 +89,6 @@ public class LyricLegibilityTests
     public void ShaderAndCoverEstimatesFollowTheirSources()
     {
         var pale = Sleeve(new Double3(0.95, 0.95, 0.9));
-        Assert.True(LyricLegibility.ShaderLuminance(pale) > 0.7);
         Assert.True(LyricLegibility.VisualizerLuminance(pale) > 0.6);
         var grid = Enumerable.Repeat(new Double3(0.15, 0.1, 0.95), 9).ToArray();
         Assert.True(LyricLegibility.CoverLuminance(grid) > 0.7);

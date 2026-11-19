@@ -216,10 +216,8 @@ public class LyricTapSyncTests
         var query = fake.Query!;
         offsets.Set(0.2, query);
         var controller = fake.Controller(offsets);
-        Assert.Equal(LyricTapSyncController.MenuTitle, controller.ActionTitle);
         controller.Toggle();
         Assert.True(controller.IsListening);
-        Assert.Equal(LyricTapSyncController.StopTitle, controller.ActionTitle);
         // Taps heard 0.5 s after each line: tap lyric time = playback - 0.15 + 0.25.
         foreach (var start in Starts[3..7])
         {

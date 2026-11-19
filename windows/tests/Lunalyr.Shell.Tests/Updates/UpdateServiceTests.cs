@@ -207,7 +207,6 @@ public sealed class UpdateServiceTests : IDisposable
         await service.CheckAsync(download: true, TestContext.Current.CancellationToken);
         Assert.Equal(UpdatePhase.Failed, service.State.Phase);
         Assert.Equal("Couldn’t update: the update server answered 503. Try again later.", service.State.Status);
-        Assert.True(service.CanCheck);
     }
 
     [Fact]

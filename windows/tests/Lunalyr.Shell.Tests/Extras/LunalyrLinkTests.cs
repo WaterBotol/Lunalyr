@@ -97,16 +97,6 @@ public sealed class LunalyrLinkParsingTests
         Assert.Null(Link(null));
     }
 
-    // Ported from LunalyrLinkTests.swift: testJoinURLRoundTrips.
-    [Fact]
-    public void TestJoinURLRoundTrips()
-    {
-        var url = LunalyrLink.JoinUrl("abc123defg");
-        Assert.Equal("lunalyr://join/abc123defg", url);
-        Assert.Equal(new LunalyrLink.Join("abc123defg"), Link(url!));
-        Assert.Null(LunalyrLink.JoinUrl("nope"));
-    }
-
     // Ported from FloatingLyricsTests.swift: testFloatingLinkSwitchesSurface.
     [Fact]
     public void TestFloatingLinkSwitchesSurface()

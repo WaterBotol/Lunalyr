@@ -149,9 +149,6 @@ public static class StarTrailsLayout
 
     /// <summary>3,280 bytes.</summary>
     public const int ByteCount = Float4Count * 16;
-
-    /// <summary>The fragment buffer index the state is bound at on the Mac.</summary>
-    public const int BufferIndex = 6;
 }
 
 /// <summary>Star Trails' CPU simulation: the craft, their trails, onsets, scenery and sky. See the file header.</summary>

@@ -17,12 +17,12 @@ public class VisualizerClockAndDeviceTests
         // A scene built that late restarts its own clock instead of copying it.
         var timeline = new VisualizerTimeline();
         Assert.Equal(0, timeline.Advance(wallpaperClock, 1, 0));
-        var previous = timeline.ShaderTime;
+        var previous = (float)timeline.Time;
         for (var frame = 1; frame <= 600; frame++)
         {
             timeline.Advance(wallpaperClock + frame * step, 1, frame * step);
-            Assert.True(Math.Abs((double)(timeline.ShaderTime - previous) - step) <= 0.00005);
-            previous = timeline.ShaderTime;
+            Assert.True(Math.Abs((double)((float)timeline.Time - previous) - step) <= 0.00005);
+            previous = (float)timeline.Time;
         }
 
         // A scene that has run for over an hour keeps running through continuous playback, then restarts at the next

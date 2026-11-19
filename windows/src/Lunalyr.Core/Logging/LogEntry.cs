@@ -37,22 +37,6 @@ public static class LogLineFormat
         return sb.ToString();
     }
 
-    /// <summary>Parses the first line of an entry (continuation lines are not included).</summary>
-    public static bool TryParseHeader(string line, out LogEntry entry)
-    {
-        entry = default;
-        var parts = line.Split('\t', 4);
-        if (parts.Length < 4
-            || !DateTimeOffset.TryParseExact(parts[0], TimestampFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var ts)
-            || !LogNames.TryParseLevel(parts[1], out var level)
-            || !LogNames.TryParseCategory(parts[2], out var category))
-        {
-            return false;
-        }
-        entry = new LogEntry(ts, level, category, parts[3]);
-        return true;
-    }
-
     private static void AppendLines(StringBuilder sb, string text, bool first)
     {
         var lineStart = 0;

@@ -38,12 +38,6 @@ public sealed class AlbumWallpaperPalette : IEquatable<AlbumWallpaperPalette>
         _artworkStops = rgb;
     }
 
-    private AlbumWallpaperPalette(Vector3[] stops, Vector3[] artworkStops)
-    {
-        _stops = stops;
-        _artworkStops = artworkStops;
-    }
-
     /// <summary>The fallback palette, used before artwork arrives or without any.</summary>
     public static AlbumWallpaperPalette Fallback { get; } = new(AlbumColourGrid.FallbackHsb);
 
@@ -62,19 +56,6 @@ public sealed class AlbumWallpaperPalette : IEquatable<AlbumWallpaperPalette>
             for (var i = 0; i < Diagonal.Length; i++) result[i] = _artworkStops[Diagonal[i]];
             return result;
         }
-    }
-
-    public AlbumWallpaperPalette Interpolated(AlbumWallpaperPalette destination, double fraction)
-    {
-        var amount = (float)Math.Min(1, Math.Max(0, fraction));
-        static Vector3[] Blend(Vector3[] from, Vector3[] to, float amount)
-        {
-            var result = new Vector3[Math.Min(from.Length, to.Length)];
-            for (var i = 0; i < result.Length; i++) result[i] = from[i] + (to[i] - from[i]) * amount;
-            return result;
-        }
-        return new AlbumWallpaperPalette(Blend(_stops, destination._stops, amount),
-                                         Blend(_artworkStops, destination._artworkStops, amount));
     }
 
     public Vector3 Average

@@ -17,8 +17,7 @@ public class PlayerCapabilitiesTests
             Assert.Null(caps[control].Reason);
         }
 
-        Assert.True(caps.CanPlayPause && caps.CanSkipNext && caps.CanSkipPrevious && caps.CanSeek
-            && caps.CanChangePlaybackRate && caps.CanShuffle && caps.CanRepeat);
+        Assert.True(caps.CanPlayPause && caps.CanSkipNext && caps.CanSkipPrevious && caps.CanSeek);
         Assert.Same(Spotify, caps.App);
     }
 

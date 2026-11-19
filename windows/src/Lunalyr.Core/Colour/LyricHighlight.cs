@@ -37,13 +37,6 @@ public static class ColourHex
         var rgb = new Double3((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF) / 255;
         return Perceptual.ToOkLab(rgb);
     }
-
-    /// <summary>An sRGB colour as <c>#RRGGBB</c>.</summary>
-    public static string ToHex(SrgbColour colour)
-    {
-        static int Byte(double value) => (int)SwiftMath.Round(Math.Min(1, Math.Max(0, value)) * 255);
-        return string.Create(CultureInfo.InvariantCulture, $"#{Byte(colour.R):X2}{Byte(colour.G):X2}{Byte(colour.B):X2}");
-    }
 }
 
 /// <summary>

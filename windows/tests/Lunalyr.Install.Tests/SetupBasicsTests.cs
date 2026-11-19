@@ -37,10 +37,9 @@ public sealed class SetupBasicsTests
         Assert.Equal((SetupMode.Install, true, true, true), (o.Mode, o.Update, o.Silent, o.NoLaunch));
         Assert.Equal((@"C:\tmp\x", @"Software\Lunalyr\SetupCheck", @"C:\tmp\menu", @"C:\tmp\setup.log"),
             (o.Root, o.RegistryBase, o.StartMenu, o.LogPath));
-        Assert.False(o.IsReal);
 
         var plain = SetupOptions.Parse([]);
-        Assert.True(plain.IsReal);
+        Assert.Equal((null, null, null), (plain.Root, plain.RegistryBase, plain.StartMenu));
         Assert.Equal(SetupMode.Install, plain.Mode);
         Assert.Equal(SetupMode.Uninstall, SetupOptions.Parse(["--uninstall", "--wait-pid", "42"]).Mode);
         Assert.Equal(42, SetupOptions.Parse(["--uninstall", "--wait-pid", "42"]).WaitPid);

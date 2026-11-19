@@ -455,7 +455,6 @@ public sealed class MusicVideoFramingTests
         var (reveal, shown, timers) = MakeReveal(MusicVideoFraming.Whole);
         reveal.Set(true);
         Assert.Equal([true], shown);
-        Assert.False(reveal.RevealPending);
         Assert.Equal(0, timers.Count);
         // A seek buffers: covered at once (YouTube's controls come back), then shown again as it plays.
         reveal.Set(false, buffering: true);

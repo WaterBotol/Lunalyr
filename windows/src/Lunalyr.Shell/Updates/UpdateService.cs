@@ -93,8 +93,6 @@ public sealed class UpdateService : IDisposable
     /// <summary>Raised on any thread whenever <see cref="State"/> changes.</summary>
     public event Action<UpdateState>? Changed;
 
-    public bool CanCheck => State.Phase is UpdatePhase.Idle or UpdatePhase.UpToDate or UpdatePhase.Available or UpdatePhase.Failed;
-
     /// <summary>When the last check finished (from <c>last-check.txt</c>), or null.</summary>
     public DateTimeOffset? LastCheck
     {

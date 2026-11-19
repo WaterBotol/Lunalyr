@@ -85,16 +85,9 @@ public class StagePhrasesTests
         Assert.Equal(0.6, p.Words[8].GapBefore, 1e-9);
         Assert.Equal([3], p.Words.Where(word => word.IsHeld).Select(word => word.Run));
         Assert.Equal(StageWordRole.Function, p.Words[5].Role);
-        // Phrase spans and lookup by time.
+        // Phrase spans.
         Assert.Equal(5.1, p.Phrases[2].Start, 1e-9);
         Assert.Equal(6.8, p.Phrases[2].End, 1e-9);
-        Assert.Null(p.PhraseIndex(0.5));
-        Assert.Equal(0, p.PhraseIndex(2.0));
-        Assert.Equal(1, p.PhraseIndex(3.0));
-        Assert.Equal(1, p.PhraseIndex(4.8)); // Still the second phrase during the pause
-        Assert.Equal(2, p.PhraseIndex(5.2));
-        Assert.Equal(2, p.PhraseOf(9)?.Index);
-        Assert.Null(p.PhraseOf(12));
     }
 
     // Ported from StagePhrasesTests.swift: testAQuickLineIsOneRunPerPhraseAndNeverSplitsARunWhenItCanHelpIt
@@ -201,7 +194,6 @@ public class StagePhrasesTests
         Assert.DoesNotContain(p.Words, word => word.IsHeld || word.RunGroup is not null);
         Assert.True(p.Phrases.All(phrase => phrase.Start == 10 && phrase.End == 14)); // All at once
         Assert.Equal("running", runs[p.Phrases[0].Focal].Text); // The longest word leads
-        Assert.Equal(2, p.PhraseIndex(10)); // Every phrase is there from the start
         // Asked for explicitly, a timed line is treated the same way.
         var (forced, _) = Phrasing(Mixed, lineTimed: true);
         Assert.True(forced.LineTimed);

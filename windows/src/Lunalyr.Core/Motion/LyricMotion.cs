@@ -103,23 +103,6 @@ public static class LyricMotion
         return 1 + (r2 * Math.Exp(r1 * age) - r1 * Math.Exp(r2 * age)) / (r1 - r2);
     }
 
-    /// <summary>Derivative of <see cref="SpringStep"/> with respect to age.</summary>
-    public static double SpringVelocity(double age, Spring spring)
-    {
-        if (!double.IsFinite(age) || age <= 0) return 0;
-        var s = Sane(spring);
-        if (age >= SpringCutoff(s)) return 0;
-        double z = s.Zeta, w = s.Omega;
-        if (z < .999)
-        {
-            var root = Math.Sqrt(1 - z * z);
-            return w / root * Math.Exp(-z * w * age) * Math.Sin(w * root * age);
-        }
-        if (z <= 1.001) return w * w * age * Math.Exp(-w * age);
-        double q = Math.Sqrt(z * z - 1), r1 = -w * (z - q), r2 = -w * (z + q);
-        return r1 * r2 * (Math.Exp(r1 * age) - Math.Exp(r2 * age)) / (r1 - r2);
-    }
-
     /// <summary>Monotone critically damped arrival that is 0 until age 0 and lands on exactly 1 at duration.</summary>
     public static double Settle(double age, double duration)
     {

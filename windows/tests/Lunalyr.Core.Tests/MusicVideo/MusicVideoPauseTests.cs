@@ -85,8 +85,6 @@ public sealed class MusicVideoPauseTests
         Assert.Equal(MusicVideoHold.WallpaperPaused, MusicVideoHolds.Of(true, true, 12));
         Assert.Equal(MusicVideoHold.Other, MusicVideoHolds.Of(false, false, null));
         Assert.Equal(MusicVideoHold.Other, MusicVideoHolds.Of(true, true, null));
-        Assert.Equal([MusicVideoHold.UserPaused, MusicVideoHold.WallpaperPaused, MusicVideoHold.Outgoing],
-            Enum.GetValues<MusicVideoHold>().Where(h => h.KeepsFrame()));
     }
 
     private sealed class HoldSurface : IMusicVideoPlaybackSurface

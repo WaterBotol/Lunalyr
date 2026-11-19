@@ -565,9 +565,6 @@ public readonly record struct SymbolEntrancePose
     /// <summary>Seconds after which it is at rest.</summary>
     public const double Duration = 1.5;
 
-    /// <summary>The onset-relative time the entrance needs while it is still coming in; null before or once settled.</summary>
-    public static double? Entering(double elapsed) => elapsed > -0.1 && elapsed < Duration ? elapsed : null;
-
     /// <summary>The entrance time to draw, or null for a plain fade (Reduce Motion, a settled symbol or a preview).</summary>
     public static double? Entrance(double? elapsed, bool reduceMotion) =>
         reduceMotion || elapsed is not { } e || !(e < Duration) ? null : e;

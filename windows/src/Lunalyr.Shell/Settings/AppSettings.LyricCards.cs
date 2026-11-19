@@ -59,12 +59,6 @@ public sealed partial record AppSettings
         ? Math.Clamp(LyricCardTextScale, LyricCardTextScaleMin, LyricCardTextScaleMax)
         : DefaultLyricCardTextScale;
 
-    [JsonIgnore]
-    public int CardLinesBefore => LyricCardLayout.ClampedLineCount(LyricCardLinesBefore);
-
-    [JsonIgnore]
-    public int CardLinesAfter => LyricCardLayout.ClampedLineCount(LyricCardLinesAfter);
-
     /// <summary>The formats as stored: the Mac's raw values, sorted.</summary>
     public static IReadOnlyList<string> StoredCardFormats(IEnumerable<CardFormat> formats) =>
         [.. formats.Select(f => f.Raw()).Distinct().Order(StringComparer.Ordinal)];

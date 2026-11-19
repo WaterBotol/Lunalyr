@@ -1,9 +1,8 @@
 using Fade = Lunalyr.Render.Pacing.LayerCrossfade<string>;
-using Hold = Lunalyr.Render.Pacing.BackgroundChoiceHold<string, int>;
 
 namespace Lunalyr.Render.Tests;
 
-/// <summary>The wallpaper's background transitions: the crossfade stack, the song-change hold and the first-frame gate.</summary>
+/// <summary>The wallpaper's background transitions: the crossfade stack and the first-frame gate.</summary>
 public sealed class WallpaperSurfaceMotionTests
 {
     private const double Start = 10_000;
@@ -148,53 +147,5 @@ public sealed class WallpaperSurfaceMotionTests
         held.Change("B", ready: false, Start, Duration);
         held.BecameReady(double.NegativeInfinity);
         Assert.Equal([new Fade.Drawn("B", 1)], held.Layers(Start, Duration));
-    }
-
-    // Ported from WallpaperSurfaceMotionTests.swift: testASongChangeWaitsForItsInputsThenChangesOnce
-    [Fact]
-    public void ASongChangeWaitsForItsInputsThenChangesOnce()
-    {
-        var hold = new Hold(1);
-        Assert.True(hold.Update("first", 1, settled: true, Start));
-        int changes = 0;
-        // The track arrives; the palette and the lyrics follow.
-        if (hold.Update("second", 2, settled: false, At(1))) changes++;
-        Assert.Equal(1, hold.Choice); // the last song's background holds meanwhile
-        if (hold.Update("second", 3, settled: false, At(1.4))) changes++;
-        if (hold.Update("second", 4, settled: true, At(1.9))) changes++;
-        Assert.Equal(1, changes);
-        Assert.Equal(4, hold.Choice);
-        // A lyric upgrade later in the song does not move it.
-        Assert.False(hold.Update("second", 5, settled: true, At(60)));
-        Assert.Equal(4, hold.Choice);
-    }
-
-    // Ported from WallpaperSurfaceMotionTests.swift: testASongWhoseInputsNeverSettleIsTakenAtTheLimit
-    [Fact]
-    public void ASongWhoseInputsNeverSettleIsTakenAtTheLimit()
-    {
-        var hold = new Hold(1);
-        hold.Update("first", 1, settled: true, Start);
-        Assert.False(hold.Update("second", 2, settled: false, At(1)));
-        Assert.Equal(At(1 + Hold.SettleLimit), hold.Deadline);
-        Assert.False(hold.Update("second", 2, settled: false, At(3.4)));
-        Assert.True(hold.Update("second", 2, settled: false, At(3.5)));
-        Assert.Equal(2, hold.Choice);
-        Assert.Null(hold.Deadline);
-    }
-
-    // Ported from WallpaperSurfaceMotionTests.swift: testNothingPlayingKeepsTheLastChoice
-    [Fact]
-    public void NothingPlayingKeepsTheLastChoice()
-    {
-        var hold = new Hold(1);
-        hold.Update("first", 7, settled: true, Start);
-        Assert.False(hold.Update(null, 0, settled: false, At(1)));
-        Assert.Equal(7, hold.Choice);
-        Assert.False(hold.Update("first", 9, settled: true, At(2)));
-        Assert.Equal(7, hold.Choice);
-        hold.Update("second", 2, settled: false, At(3));
-        hold.Update("third", 3, settled: false, At(5));
-        Assert.Equal(At(5 + Hold.SettleLimit), hold.Deadline); // each new song waits from its own start
     }
 }

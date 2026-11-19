@@ -29,17 +29,4 @@ public class LogLineFormatTests
         Assert.Equal("\t   at Foo()", lines[4]);
         Assert.DoesNotContain('\r', line);
     }
-
-    [Fact]
-    public void HeaderParsesBack()
-    {
-        var formatted = LogLineFormat.Format(new LogEntry(Stamp, LogLevel.Warn, LogCategory.Queue, "tab\tinside"));
-
-        Assert.True(LogLineFormat.TryParseHeader(formatted.TrimEnd('\n'), out var entry));
-        Assert.Equal(Stamp, entry.Timestamp);
-        Assert.Equal(LogLevel.Warn, entry.Level);
-        Assert.Equal(LogCategory.Queue, entry.Category);
-        Assert.Equal("tab\tinside", entry.Message);
-        Assert.False(LogLineFormat.TryParseHeader("\tcontinuation", out _));
-    }
 }

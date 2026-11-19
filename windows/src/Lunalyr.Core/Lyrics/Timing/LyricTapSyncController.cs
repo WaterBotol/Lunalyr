@@ -54,9 +54,6 @@ public sealed class LyricTapSyncController
 
     public bool IsListening => Session.IsListening;
 
-    /// <summary>The menu item's title.</summary>
-    public string ActionTitle => IsListening ? StopTitle : MenuTitle;
-
     /// <summary>Starts, or stops a session already listening (the shortcut and the menu item do both).</summary>
     public void Toggle()
     {

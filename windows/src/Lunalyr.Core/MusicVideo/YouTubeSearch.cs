@@ -23,10 +23,6 @@ public static class YouTubeSearch
     /// <summary>What the automatic lookup searches for: "&lt;artist&gt; &lt;title&gt; official music video".</summary>
     public static string Query(string title, string artist) => $"{artist} {title} official music video";
 
-    /// <summary>The official video among <paramref name="results"/>: the first of <see cref="OfficialVideos"/>.</summary>
-    public static YouTubeVideoResult? OfficialVideo(IReadOnlyList<YouTubeVideoResult> results, string title, string artist,
-        double? songDuration = null) => OfficialVideos(results, title, artist, songDuration).FirstOrDefault();
-
     /// <summary>An upload this close to the song's length plays it from its first second: no intro to guess.</summary>
     public const double LengthMatch = 2.0;
 

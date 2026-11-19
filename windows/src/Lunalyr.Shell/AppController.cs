@@ -257,9 +257,6 @@ public sealed partial class AppController : IAsyncDisposable
         Monitor = new NowPlayingMonitor(_followed, _options.TimeProvider, _options.Clock, message => _player.Debug(message));
     }
 
-    /// <summary>The player followed (<see cref="PlayerChoice"/>), as the monitor applies it.</summary>
-    public string FollowedPlayer => _followed.Choice;
-
     /// <summary>The now-playing monitor the controller follows (read-only).</summary>
     public NowPlayingMonitor Monitor { get; }
 

@@ -375,9 +375,6 @@ public static class ScrubMath
         return at > 0 ? targets[at - 1] : targets[0];
     }
 
-    /// <summary>A seek by a fixed step, inside the song.</summary>
-    public static double Stepped(double time, double step, double duration) => CommitTarget(time + step, duration);
-
     /// <summary>The 0–9 keys: 0 % to 90 % of the song.</summary>
     public static double? PercentJump(int digit, double duration)
     {

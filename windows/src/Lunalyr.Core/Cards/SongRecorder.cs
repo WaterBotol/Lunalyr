@@ -26,14 +26,6 @@ public interface ISongCaptureSource
     ISongCapture Start();
 }
 
-/// <summary>A capture source that never captures: <c>--demo</c>, and any run that must stay away from the PC's sound.</summary>
-public sealed class RefusingSongCaptureSource(string reason) : ISongCaptureSource
-{
-    public string Reason { get; } = reason;
-
-    public ISongCapture Start() => throw new SongRecordingException(Reason);
-}
-
 /// <summary>A recording that couldn't be made, in words for the card window.</summary>
 public sealed class SongRecordingException(string message) : Exception(message);
 

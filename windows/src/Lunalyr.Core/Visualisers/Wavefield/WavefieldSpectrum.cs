@@ -49,14 +49,6 @@ public partial struct WavefieldSpectrum
         return frequency < 2_000 ? 1 : 2;
     }
 
-    /// <summary>Peak <paramref name="index"/>, which must be below <see cref="PeakCount"/>.</summary>
-    public readonly Peak GetPeak(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, PeakCount);
-        return Peaks[index];
-    }
-
     /// <summary>
     /// Reads Lunalyr's FFT before log-band reduction, so the atlas sees the actual pitch, including bass bins with
     /// unequal log-band spacing. <paramref name="power"/> is the plain window's vDSP-scaled power (bin k at

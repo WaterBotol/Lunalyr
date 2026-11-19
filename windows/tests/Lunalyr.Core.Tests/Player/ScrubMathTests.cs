@@ -180,8 +180,8 @@ public sealed class ScrubMathTests
     [Fact]
     public void KeyboardStepsAndJumps()
     {
-        Assert.Equal(0, ScrubMath.Stepped(3, -5, 200));
-        Assert.Equal(199.5, ScrubMath.Stepped(198, 5, 200));
+        Assert.Equal(0, ScrubMath.CommitTarget(3 - 5, 200));
+        Assert.Equal(199.5, ScrubMath.CommitTarget(198 + 5, 200));
         Assert.Equal(100, ScrubMath.PercentJump(5, 200));
         Assert.Equal(0, ScrubMath.PercentJump(0, 200));
         Assert.Null(ScrubMath.PercentJump(10, 200));

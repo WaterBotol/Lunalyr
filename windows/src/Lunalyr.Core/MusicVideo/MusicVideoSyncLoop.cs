@@ -52,10 +52,6 @@ public enum MusicVideoHold
 
 public static class MusicVideoHolds
 {
-    /// <summary>The holds that keep the video's last frame on screen.</summary>
-    public static bool KeepsFrame(this MusicVideoHold hold) =>
-        hold is MusicVideoHold.UserPaused or MusicVideoHold.WallpaperPaused or MusicVideoHold.Outgoing;
-
     /// <param name="target">Where the video should be, null before its start or past its end.</param>
     public static MusicVideoHold Of(bool surfacePaused, bool songPlaying, double? target)
     {

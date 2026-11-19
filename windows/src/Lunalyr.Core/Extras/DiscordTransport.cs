@@ -50,7 +50,6 @@ public sealed class DiscordTransport : IAsyncDisposable
     private bool _retryScheduled;
     private bool _listening;
     private int _generation;
-    private int _connections;
     private bool _disposed;
 
     public DiscordTransport(DiscordDialer dial, string clientId, TimeSpan? retryInterval = null, TimeProvider? timeProvider = null,
@@ -69,9 +68,6 @@ public sealed class DiscordTransport : IAsyncDisposable
 
     /// <summary>Called on the transport's queue for each event Discord sends, and when the connection goes.</summary>
     public Action<DiscordEvent>? OnEvent { get; set; }
-
-    /// <summary>Connections made since this transport started (handshake answered).</summary>
-    public int Connections => Volatile.Read(ref _connections);
 
     /// <summary>Keeps Discord looked for while nothing new is sent, so a Discord that starts later shows the presence.</summary>
     public void StartListening() => Enqueue(() =>
@@ -265,7 +261,6 @@ public sealed class DiscordTransport : IAsyncDisposable
             && DiscordPresence.EventFromFrame(reply.Body) is DiscordEvent.Ready ready)
         {
             _connection = connection;
-            Interlocked.Increment(ref _connections);
             _log.Info("Discord answered the handshake.");
             Raise(ready);
             _ = Task.Run(() => ReadLoopAsync(connection));

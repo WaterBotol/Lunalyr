@@ -1,5 +1,4 @@
 using Lunalyr.Render.Pacing;
-using Lunalyr.Shell.Wallpaper;
 
 namespace Lunalyr.Shell;
 
@@ -14,7 +13,4 @@ public sealed partial class AppController
     {
         get { lock (_gate) return _power; }
     }
-
-    /// <summary>The wallpaper type drawn now: the chosen one, or what power saving shows instead.</summary>
-    public string EffectiveBackgroundMode => WallpaperPower.EffectiveMode(Settings.BackgroundMode, Power);
 }

@@ -298,19 +298,15 @@ public class LyricCardWindowModelTests
     public void CardControlsPersist()
     {
         var settings = new AppSettings();
-        Assert.Equal(0, settings.CardLinesBefore);
-        Assert.Equal(0, settings.CardLinesAfter);
         Assert.Null(settings.CardComposition);
         settings = settings with { LyricCardLinesBefore = 1, LyricCardLinesAfter = 2, LyricCardComposition = "cutout" };
         var json = System.Text.Json.JsonSerializer.Serialize(settings, AppSettingsJsonContext.Default.AppSettings);
         var reloaded = System.Text.Json.JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)!;
-        Assert.Equal(1, reloaded.CardLinesBefore);
-        Assert.Equal(2, reloaded.CardLinesAfter);
+        Assert.Equal((1, 2), (reloaded.LyricCardLinesBefore, reloaded.LyricCardLinesAfter));
         Assert.Equal("cutout", reloaded.CardComposition);
         Assert.Contains("\"lyricCardComposition\": \"cutout\"", json, StringComparison.Ordinal);
         // Out of range or unknown reads as the default.
         var odd = reloaded with { LyricCardLinesAfter = 40, LyricCardComposition = "nonsense", LyricCardAspect = "round", LyricCardFormats = ["tiff"], LyricCardTextScale = 9 };
-        Assert.Equal(5, odd.CardLinesAfter);
         Assert.Null(odd.CardComposition);
         Assert.Equal(CardAspect.Portrait, odd.CardAspect);
         Assert.Equal([CardFormat.Mp4, CardFormat.Png], odd.CardFormats.Order());

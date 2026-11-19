@@ -37,8 +37,8 @@ internal enum DialogIcon
 /// </summary>
 internal static unsafe partial class TaskDialog
 {
-    public const int IdOk = 1, IdCancel = 2, IdRetry = 4, IdYes = 6, IdNo = 7, IdClose = 8;
-    public const int ButtonOk = 0x1, ButtonCancel = 0x8, ButtonClose = 0x20;
+    public const int IdCancel = 2, IdClose = 8;
+    public const int ButtonCancel = 0x8, ButtonClose = 0x20;
 
     private const int TdfAllowCancellation = 0x8, TdfShowProgressBar = 0x200, TdfCallbackTimer = 0x800, TdfSizeToContent = 0x01000000;
     private const uint WmUser = 0x400;

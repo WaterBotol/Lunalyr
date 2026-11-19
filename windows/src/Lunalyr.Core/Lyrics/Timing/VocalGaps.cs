@@ -51,25 +51,7 @@ public readonly record struct VocalGap(double Start, double End, int NextVocal)
 /// <param name="Span">From the break's start to where the cue hands over (its end less the preview), null when unknown.</param>
 /// <param name="FadeOut">1 until the cue starts leaving, falling to 0 as it goes (the orb shrinks as it leaves).</param>
 public readonly record struct InstrumentalCue(double Elapsed, double Opacity, double? Progress, ulong Seed = 0x1D07_5EED,
-                                             double Energy = 0, double FadeOut = 1, double? Span = null)
-{
-    /// <summary>
-    /// Vertical wander of one dot, -1…1. Each dot follows its own seeded noise over a shared slow swell, so the three
-    /// drift like things floating rather than tracing a sine wave in lockstep.
-    /// </summary>
-    public double Bob(int index)
-    {
-        var pace = 0.38 + 0.22 * Math.Min(1, Math.Max(0, Energy));
-        var own = LyricMotion.Noise2(unchecked(Seed + (ulong)index * 0x9E37_79B9UL), Elapsed * pace);
-        var shared = LyricMotion.Noise(Seed ^ 0xA5A5UL, Elapsed * 0.21);
-        return Math.Min(1, Math.Max(-1, own * 0.8 + shared * 0.45));
-    }
-
-    /// <summary>A gentle swell in size, -1…1, out of phase with the bob.</summary>
-    public double Breath(int index) => LyricMotion.Noise(Seed ^ unchecked(0xB0UL + (ulong)index), Elapsed * 0.27);
-
-    public double Highlight(int index) => Progress is { } p ? Easing.Smoothstep(p * 3 - index) : 0;
-}
+                                             double Energy = 0, double FadeOut = 1, double? Span = null);
 
 /// <summary>Finds the instrumental break, if any, at a moment of the song.</summary>
 /// <remarks>

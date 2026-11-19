@@ -188,8 +188,6 @@ public readonly record struct MusicVideoAction(MusicVideoActionKind Kind, double
     public static MusicVideoAction Seek(double to, bool thenPlay) => new(MusicVideoActionKind.Seek, to, thenPlay);
     public static MusicVideoAction Rate(double rate) => new(MusicVideoActionKind.Rate, rate);
 
-    public bool IsSeek => Kind == MusicVideoActionKind.Seek;
-
     public override string ToString() => Kind switch
     {
         MusicVideoActionKind.Seek => $"Seek({Value:0.###}, {ThenPlay})",

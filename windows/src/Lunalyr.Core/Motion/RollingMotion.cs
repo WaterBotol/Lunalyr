@@ -56,18 +56,6 @@ public static class RollingMotion
     private static readonly Spring EaseSpring = new(Math.Sqrt(149), 7 / Math.Sqrt(149));
     private static readonly double EaseEnd = LyricMotion.SpringStep(1, EaseSpring);
 
-    /// <summary>
-    /// How far the rolling cluster has followed an onset, 0…1: a smootherstep (6t⁵ − 15t⁴ + 10t³) lasting 82% of the
-    /// cadence, held between 0.2 and 0.58 s. 0 before the onset.
-    /// </summary>
-    public static double MotionHandoff(double age, double cadence)
-    {
-        if (!double.IsFinite(age) || age <= 0) return 0;
-        var span = Clamp(cadence * .82, .20, .58);
-        var t = Clamp(age / span, 0, 1);
-        return t * t * t * (t * (t * 6 - 15) + 10);
-    }
-
     /// <summary>Opacity by rank: 1 up to rank 2.4, 0 from 4.1.</summary>
     public static double RankOpacity(double rank) => 1 - Smooth((Clamp(rank, 0, 9) - 2.4) / 1.7);
 
@@ -145,31 +133,5 @@ public static class RollingMotion
             blur = Smooth((history - 2.4) / 1.7) * 1.6;
         }
         return new WordPose(x, y, scale, angle, opacity, blur);
-    }
-
-    /// <summary>
-    /// The older sung-word gesture: while a word is sung (and for 0.65 s after, fading) it lifts on a sine arc over
-    /// its length, swells and sways by how long it is held, arriving over 0.18 s; louder music lifts and swells it a
-    /// little more. Exact rest before the onset, after the fade, and under Reduce Motion.
-    /// </summary>
-    public static WordPose VocalGesture(double age, double duration, ulong seed, double energy, bool reduceMotion)
-    {
-        if (reduceMotion || !double.IsFinite(age) || age < 0) return WordPose.Rest;
-        duration = Clamp(duration, .06, 30);
-        energy = Clamp(energy, 0, 1);
-        var heat = 1 - Smooth((age - duration) / .65);
-        if (heat <= 0) return WordPose.Rest;
-        var phase = (double)(seed % 997) / 997 * TwoPi;
-        var held = Smooth((duration - .25) / 1.1);
-        var strength = heat * Smooth(age / .18);
-        var arc = Math.Sin(Clamp(age / duration, 0, 1) * Pi);
-        var sway = Math.Sin(age * (2.2 + energy) + phase) * held;
-        return new WordPose(
-            X: Math.Sin(age * 1.65 + phase) * .025 * held * strength,
-            Y: (-.13 * held * arc + sway * .055 - energy * .035) * strength,
-            Scale: 1 + (held * arc * .12 + energy * .045) * strength,
-            Angle: sway * 1.2 * strength,
-            Opacity: 1,
-            Blur: 0);
     }
 }

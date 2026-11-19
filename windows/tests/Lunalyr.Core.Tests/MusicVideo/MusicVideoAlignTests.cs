@@ -153,7 +153,7 @@ public sealed class MusicVideoAlignTests
         Assert.Equal(MusicVideoAction.Seek(77.3, true), youTube.Decide(17, 77, sample, true, 10, 0.3));
         Assert.Equal(MusicVideoAction.None, youTube.Decide(18, 78, sample, true, 10.2, 0.3));
         var later = youTube.Decide(18, 78.2, sample, true, 10.4, 0.3);
-        Assert.True(later.IsSeek);
+        Assert.Equal(MusicVideoActionKind.Seek, later.Kind);
         Assert.Equal(78.5, later.Value, 9);
         Assert.Equal(MusicVideoAction.None, youTube.Decide(18.01, 78.3, sample, true, 11, 0.3));
         Assert.Equal(MusicVideoAction.None, youTube.Decide(18, 78.4, new MusicVideoDrift.Sample(60, true), true, 20, 0.3));
@@ -561,7 +561,7 @@ public sealed class MusicVideoAlignTests
         Assert.Equal(MusicVideoAction.None, corrector.Decide(100, Playing(-0.35), true, 11, 0));
         Assert.Equal(0.6, corrector.Latency.Lead, 4);
         var again = corrector.Decide(100, Playing(-0.35), true, 12, 0);
-        Assert.True(again.IsSeek);
+        Assert.Equal(MusicVideoActionKind.Seek, again.Kind);
         Assert.Equal(100.6, again.Value, 9);
         Assert.Equal(MusicVideoAction.None, corrector.Decide(100, Playing(0.1), true, 14, 0));
         Assert.Equal(MusicVideoAction.None, corrector.Decide(100, Playing(0.5), true, 15, 0));

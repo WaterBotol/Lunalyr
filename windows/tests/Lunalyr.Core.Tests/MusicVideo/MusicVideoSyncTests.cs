@@ -336,8 +336,8 @@ public sealed class MusicVideoSyncTests
         for (var i = 0; i < MusicVideoSeekHysteresis.LingerChecks - 1; i++)
             if (Check(0.6) != MusicVideoAction.None) seeks++;
         Assert.Equal(0, seeks);
-        Assert.True(Check(0.6).IsSeek);
-        var more = Enumerable.Range(0, 60).Select(_ => Check(0.6)).Count(a => a.IsSeek);
+        Assert.Equal(MusicVideoActionKind.Seek, Check(0.6).Kind);
+        var more = Enumerable.Range(0, 60).Select(_ => Check(0.6)).Count(a => a.Kind == MusicVideoActionKind.Seek);
         Assert.InRange(more, 2, 6);
     }
 

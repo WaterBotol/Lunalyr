@@ -200,17 +200,6 @@ public class LineFlowTests
         Assert.Equal(drawn, LineFlow.RenderedExitStart(0, lineTimed, handOver, rolls: false, fillsStage: true));
     }
 
-    // Ported from LyricMotionPolishTests.swift: testAHingeLineIsDrawnUntilItsFoldEnds
-    [Fact]
-    public void AHingeLineIsDrawnUntilItsFoldEnds()
-    {
-        var first = Line(Words(["fold", "away"], 10), end: 11);
-        LyricLine[] lines = [first, Line(Words(["next"], 11.5))];
-        var late = LyricPhraseTiming.ExitStartOf(first, 11.5) + 0.85;
-        Assert.False(LineFlow.IsLeaving(0, 1, lines, late, Still));
-        Assert.True(LineFlow.IsLeaving(0, 1, lines, late, Still, LyricPhraseTiming.HingeExitSpan));
-    }
-
     // Ported from LyricMotionPolishTests.swift: testAPreviewedFirstWordAndTheRestOfTheLineMakeTheWholeLine (the held
     // first word's opacity; the Mac's pixel count of the split line is covered by CompositionRenderTests)
     [Fact]

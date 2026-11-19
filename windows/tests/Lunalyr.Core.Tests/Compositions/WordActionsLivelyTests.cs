@@ -479,8 +479,6 @@ public class WordActionsLivelyTests
                 last = p;
             }
         }
-        Assert.Null(SymbolEntrancePose.Entering(SymbolEntrancePose.Duration));
-        Assert.Null(SymbolEntrancePose.Entering(-1));
     }
 
     // Ported from WordAccentsTests.swift: testLivelyLetterCurvesAreContinuous

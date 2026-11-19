@@ -18,9 +18,6 @@ public sealed partial class AppController
     private CancellationTokenSource? _stillCts;
     private volatile CoverArt? _musicVideoStill;
 
-    /// <summary>The YouTube video's still, decoded, once it has loaded; null otherwise.</summary>
-    public CoverArt? MusicVideoStill => _musicVideoStill;
-
     /// <summary>
     /// Where YouTube videos' stills come from (YouTube's image host), and their shapes when shown whole (YouTube's oEmbed,
     /// AppController.MusicVideoShape.cs); null to fetch neither this run.

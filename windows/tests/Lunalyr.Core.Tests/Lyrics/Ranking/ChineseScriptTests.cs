@@ -43,8 +43,6 @@ public sealed class ChineseScriptTests
     public void FoldingIsStableAndLeavesOtherScriptsAlone()
     {
         Assert.Equal("周杰伦 后来 爱情转移 米津玄师", ChineseScripts.ToSimplified("周杰倫 後來 愛情轉移 米津玄師"));
-        Assert.True(ChineseScripts.HasTraditional("周杰倫"));
-        Assert.False(ChineseScripts.HasTraditional("周杰伦"));
         // Kana, hangul, Latin and characters both scripts share come back unchanged (the same string).
         foreach (var text in new[] { "夜に駆ける", "아이유", "Kenshi Yonezu", "晴天", "" })
         {

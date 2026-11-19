@@ -310,7 +310,6 @@ public class LyricHighlightTests
     {
         Assert.Equal(LyricHighlightMode.Complement, default(LyricHighlightMode));
         Assert.Equal("#FF92A3", LyricHighlight.DefaultCustomHex);
-        Assert.Equal("#0080FF", ColourHex.ToHex(new SrgbColour(0, 0.5, 1)));
         Assert.Equal(ColourHex.ToOkLab("#0080FF"), ColourHex.ToOkLab(" 0080ff "));
         Assert.Null(ColourHex.ToOkLab("#12"));
         Assert.Null(ColourHex.ToOkLab("sepia"));

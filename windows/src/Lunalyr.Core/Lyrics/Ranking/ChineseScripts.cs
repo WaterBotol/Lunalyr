@@ -42,9 +42,6 @@ public static class ChineseScripts
         return builder.ToString();
     }
 
-    /// <summary>Whether <paramref name="text"/> has a character written differently in simplified Chinese.</summary>
-    public static bool HasTraditional(string text) => IndexOfTraditional(text) >= 0;
-
     /// <summary>Whether <paramref name="text"/> has kana, so it is Japanese, which the Chinese catalogues list as written.</summary>
     public static bool HasKana(string text)
     {

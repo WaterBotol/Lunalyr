@@ -26,8 +26,8 @@ public sealed class MusicVideoFramingSettingsTests
             Assert.True(await store.FlushAsync());
         }
         var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(temp.Path, "settings.json"), TestContext.Current.CancellationToken)).RootElement;
-        Assert.Equal("fill", json.GetProperty(MusicVideoFramings.YouTubeKey).GetString());
-        Assert.Equal("fill", json.GetProperty(MusicVideoFramings.LibraryKey).GetString());
+        Assert.Equal("fill", json.GetProperty("musicVideoFraming").GetString());
+        Assert.Equal("fill", json.GetProperty("libraryVideoFraming").GetString());
         Assert.False(json.TryGetProperty("youTubeFraming", out _)); // the computed framings are not written
         Assert.False(json.TryGetProperty("fileFraming", out _));
     }

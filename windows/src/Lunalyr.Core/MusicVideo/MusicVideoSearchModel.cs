@@ -304,16 +304,6 @@ public sealed class MusicVideoSearchModel(IMusicVideoSearching source)
         if (Selection is { } selected) Pick(selected);
     }
 
-    /// <summary>Up and down through the rows (keyboard), staying at either end.</summary>
-    public void MoveSelection(int delta)
-    {
-        if (Rows.Count == 0) return;
-        var current = Selection is { } id ? Rows.ToList().FindIndex(r => r.Id == id) : -1;
-        var next = current >= 0 ? Math.Clamp(current + delta, 0, Rows.Count - 1) : delta < 0 ? Rows.Count - 1 : 0;
-        Selection = Rows[next].Id;
-        Changed?.Invoke();
-    }
-
     /// <summary>Stops using the pick for the song and lets Lunalyr choose again.</summary>
     public void BackToAutomatic()
     {

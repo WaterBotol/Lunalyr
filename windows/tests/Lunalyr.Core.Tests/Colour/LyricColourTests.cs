@@ -228,7 +228,6 @@ public class LyricColourTests
         Assert.Equal(0, LyricColourOptions.ClampedStrength(-1));
         Assert.Equal(1, LyricColourOptions.ClampedStrength(double.NaN));
         Assert.Equal(1.6, LyricColourOptions.ClampedStrength(1.6));
-        Assert.Equal("#FF0000", ColourHex.ToHex(new SrgbColour(1, 0, 0)));
     }
 
     // Ported from LyricColourTests.swift: testStrengthChangesEveryPastelModeInThePreview

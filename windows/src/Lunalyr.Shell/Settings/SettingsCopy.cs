@@ -300,10 +300,6 @@ public static class SettingsCopy
         };
     }
 
-    /// <summary>The banner while another wallpaper type is chosen.</summary>
-    public static string CoversWithMatch(string? backgroundMode) =>
-        $"The wallpaper is {WallpaperTypeOf(backgroundMode).Title} now, so animated covers don’t show.";
-
     public const string ReduceMotionCovers = "Animation effects are off in Windows, so animated covers hold their first frame.";
 
     public const string SofteningHelp = "A soft blur over the cover, so fine detail doesn’t fight the lyrics.";

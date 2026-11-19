@@ -32,8 +32,8 @@ public class LyricCardSoundTests
         {
             var copy = media.File($"v-{songLevel}-{videoLevel}.mp4");
             File.Copy(video, copy);
-            var song = LyricCardSound.SongLayer(exporter.Decoder, new SongAudioClip(loud, 0, 3), [(0, 2.5)], (float)songLevel);
-            var other = LyricCardSound.FromFile(exporter.Decoder, quiet, (float)videoLevel, SoundRole.Background);
+            var song = LyricCardSound.SongLayer(AudioFileDecoder.Instance, new SongAudioClip(loud, 0, 3), [(0, 2.5)], (float)songLevel);
+            var other = LyricCardSound.FromFile(AudioFileDecoder.Instance, quiet, (float)videoLevel, SoundRole.Background);
             var length = MediaProbe.Read(copy)!.Duration;
             Assert.True(await exporter.MuxAsync(copy, length, [song!, other!], cancellationToken: Token));
             var pcm = CardMedia.DecodeMono(copy);
@@ -77,7 +77,7 @@ public class LyricCardSoundTests
         Assert.True(exporter.Video(CardMedia.Job(CardProbe.Content()), video, cancellationToken: Token));
         var layers = new List<SoundLayer>();
         foreach (var frequency in new[] { 200.0, 330, 470, 610 })
-            layers.Add(LyricCardSound.FromFile(exporter.Decoder, media.Tone($"t{(int)frequency}.wav", frequency, 0.9, 2), 1.5f)!);
+            layers.Add(LyricCardSound.FromFile(AudioFileDecoder.Instance, media.Tone($"t{(int)frequency}.wav", frequency, 0.9, 2), 1.5f)!);
         Assert.True(await exporter.MuxAsync(video, MediaProbe.Read(video)!.Duration, layers, cancellationToken: Token));
         var pcm = CardMedia.DecodeMono(video);
         // -1 dBFS before encoding; AAC may overshoot a little.
@@ -189,8 +189,8 @@ public class LyricCardSoundTests
         var exporter = CardMedia.Exporter();
         var video = media.File("mixed.mp4");
         Assert.True(exporter.Video(CardMedia.Job(CardProbe.SpacedContent()), video, cancellationToken: Token));
-        var first = LyricCardSound.FromFile(exporter.Decoder, media.Tone("a.wav", 440, 0.3, 0.5), 1.0f);
-        var second = LyricCardSound.FromFile(exporter.Decoder, media.Tone("b.wav", 440, 0.3, 0.5), 0.3f);
+        var first = LyricCardSound.FromFile(AudioFileDecoder.Instance, media.Tone("a.wav", 440, 0.3, 0.5), 1.0f);
+        var second = LyricCardSound.FromFile(AudioFileDecoder.Instance, media.Tone("b.wav", 440, 0.3, 0.5), 0.3f);
         Assert.True(await exporter.MuxAsync(video, MediaProbe.Read(video)!.Duration, [first!, second!], cancellationToken: Token));
         Assert.True(MediaProbe.Read(video)!.IsAac);
     }
@@ -237,7 +237,7 @@ public class LyricCardSoundTests
         var exporter = CardMedia.Exporter();
         var video = media.File("song.mp4");
         Assert.True(exporter.Video(CardMedia.Job(card), video, cancellationToken: Token));
-        var layer = LyricCardSound.SongLayer(exporter.Decoder, clip, windows);
+        var layer = LyricCardSound.SongLayer(AudioFileDecoder.Instance, clip, windows);
         Assert.True(await exporter.MuxAsync(video, MediaProbe.Read(video)!.Duration, [layer!], cancellationToken: Token));
         var info = MediaProbe.Read(video)!;
         Assert.True(info.IsAac);
@@ -290,19 +290,6 @@ public class LyricCardSoundTests
         Assert.True(CardProbe.Amplitude(523, pcm, 4800, 48000) > 0.05);
         SongRecordings.Discard(clip, media.Folder);
         Assert.False(File.Exists(clip.Path));
-    }
-
-    // Windows' own: under --demo (or any run that must keep away from the PC's sound) nothing is ever captured.
-    [Fact]
-    public async Task ARefusingCaptureNeverRecords()
-    {
-        using var media = new CardMedia();
-        var clock = new FakeSongClock(9.5);
-        var recorder = new SongRecorder(new RefusingSongCaptureSource("Recording the song is off for this run (--demo)."));
-        var error = await Assert.ThrowsAsync<SongRecordingException>(() =>
-            recorder.RecordAsync(10, 11, clock.Read, _ => { }, media.Folder, Token));
-        Assert.Contains("--demo", error.Message, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFiles(media.Folder));
     }
 
     /// <summary>A song position that moves on in real time while "playing".</summary>

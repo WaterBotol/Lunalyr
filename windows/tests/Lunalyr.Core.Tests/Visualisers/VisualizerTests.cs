@@ -116,8 +116,8 @@ public class VisualizerTests
         var high = Tone(1100, new AudioAnalyzer());
         Assert.True(low.Wavefield.PeakCount > 0);
         Assert.True(high.Wavefield.PeakCount > 0);
-        Assert.True(Math.Abs(low.Wavefield.GetPeak(0).Frequency - 220) <= 6, $"{low.Wavefield.GetPeak(0).Frequency}");
-        Assert.True(Math.Abs(high.Wavefield.GetPeak(0).Frequency - 1100) <= 6, $"{high.Wavefield.GetPeak(0).Frequency}");
+        Assert.True(Math.Abs(low.Wavefield.Peaks[0].Frequency - 220) <= 6, $"{low.Wavefield.Peaks[0].Frequency}");
+        Assert.True(Math.Abs(high.Wavefield.Peaks[0].Frequency - 1100) <= 6, $"{high.Wavefield.Peaks[0].Frequency}");
 
         var bank = new WavefieldModes();
         var lowFrame = bank.Frame(low, 0, 0, 1, false);

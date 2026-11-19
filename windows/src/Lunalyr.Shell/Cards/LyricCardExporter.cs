@@ -26,8 +26,6 @@ public sealed class LyricCardExporter(IEnumerable<IRenderLayerFactory> factories
     /// <summary>The card window's preview scale.</summary>
     public const double PreviewScale = 0.4;
 
-    public IAudioDecoder Decoder => _decoder;
-
     private LyricCardPainter Painter(LyricCardJob job, double scale) =>
         new(job.Content.Aspect, scale, _factories, job.Content.HasTrackDetails, hardware);
 

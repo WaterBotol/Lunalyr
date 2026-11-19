@@ -33,12 +33,6 @@ public sealed class Logger
     /// <summary>A logger that drops everything.</summary>
     public static Logger Null { get; } = new(LogLevel.Error);
 
-    public LogLevel MinimumLevel
-    {
-        get => _minimumLevel;
-        set => _minimumLevel = value;
-    }
-
     public CategoryLogger App => new(this, LogCategory.App);
     public CategoryLogger Queue => new(this, LogCategory.Queue);
     public CategoryLogger Sync => new(this, LogCategory.Sync);

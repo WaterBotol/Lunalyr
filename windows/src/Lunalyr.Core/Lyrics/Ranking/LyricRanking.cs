@@ -251,23 +251,6 @@ public static class LyricRanking
         return Rejection(probe, query) is null;
     }
 
-    /// <summary>The highest-scoring of one service's candidates, preferring those that pass the recording check; the first on a tie.</summary>
-    public static LyricCandidate? BestOffer(IEnumerable<LyricCandidate> candidates, LyricQuery query)
-    {
-        LyricCandidate? best = null;
-        var bestPasses = false;
-        foreach (var candidate in candidates)
-        {
-            var passes = Rejection(candidate, query) is null;
-            if (best is null || (passes ? 1 : 0, candidate.Score).CompareTo((bestPasses ? 1 : 0, best.Score)) > 0)
-            {
-                best = candidate;
-                bestPasses = passes;
-            }
-        }
-        return best;
-    }
-
     /// <summary>
     /// Whether no pending source could change what <see cref="Choose"/> picks. <paramref name="among"/>: the matches in
     /// hand, whose line timing a pending source's word timing could still upgrade past <paramref name="best"/>

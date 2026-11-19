@@ -414,7 +414,6 @@ public class SoundTypeDetectorTests
         audio.SetOutputLatency(VisualizerAudio.MaximumDelay + VisualizerAudio.PipelineLatency);
         Assert.True(audio.PresentationTime < shown.PresentationTime, "The display time stepped back");
         Assert.Equal(shown, audio.Latest().Sound); // Held at the newest time shown
-        Assert.Equal(shown, audio.LatestSound()); // The web engines' read holds too
         // Once the display is past it again, the sound types move on.
         clock += 0.001;
         audio.SetOutputLatency(0);

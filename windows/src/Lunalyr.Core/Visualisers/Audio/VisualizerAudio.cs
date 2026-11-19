@@ -186,22 +186,6 @@ public sealed class VisualizerAudio
         return snapshot;
     }
 
-    /// <summary>
-    /// <c>Latest().Sound</c> alone, for surfaces that analyse their own samples (the web engines): the same display time
-    /// and the same guarantee that nothing goes back in time, without the spectrum.
-    /// </summary>
-    public SoundTypeFeatures LatestSound()
-    {
-        var time = PresentationTime;
-        double soundTime;
-        lock (_lock)
-        {
-            if (_hasCache && Math.Abs(time - _cachedTime) < FrameShare) return _cachedSnapshot.Sound;
-            soundTime = ShownSoundTime(time);
-        }
-        return _soundTypes.Read(soundTime);
-    }
-
     /// <summary>Call with the lock held.</summary>
     private double ShownSoundTime(double time)
     {

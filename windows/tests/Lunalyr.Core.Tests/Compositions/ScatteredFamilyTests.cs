@@ -222,9 +222,6 @@ public class ScatteredFamilyTests
         Assert.True(WordArrival.SplitInk.RequiresReveal());
         Assert.True(WordArrival.CutoutSlide.RequiresReveal());
         Assert.False(WordArrival.Pop.RequiresReveal());
-        Assert.Equal(12, WordArrival.CutoutSlide.TravelRotation());
-        Assert.Equal(12, WordArrival.Orbit.TravelRotation());
-        Assert.Equal(0, WordArrival.CutoutFold.TravelRotation());
     }
 
     [Fact]
@@ -269,7 +266,6 @@ public class ScatteredFamilyTests
         // Unfold keeps its own −48° and follows the spring.
         Assert.Equal(-48 * 0.1, EntranceTransform.Make(0.5, 0.9, WordArrival.Unfold, 40, 1, false).Fold, 9);
         Assert.Equal(EntranceTransform.Rest, EntranceTransform.Make(0.1, 0.1, WordArrival.CutoutSlide, 40, 1, true));
-        Assert.Equal(new SizeD(0.72 * 40 * 2, 0), WordArrival.CutoutSlide.TravelBounds(40));
         // Unmasked from the leading edge: 88% shows at the start, all of it once arrived.
         Assert.Equal(0.88, WordArrival.CutoutFold.PaperShown(0), 9);
         Assert.Equal(0.94, WordArrival.CutoutSlide.PaperShown(0.5), 9);

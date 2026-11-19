@@ -534,8 +534,6 @@ public sealed class LyricInkPreview
     private double _clock;
     private double? _lastNow;
 
-    public LyricInkDirector Director => _director;
-
     public LyricInk Ink(LyricInkInputs inputs, double now)
     {
         var step = _lastNow is { } last ? Math.Min(0.25, Math.Max(0, now - last)) : 0;

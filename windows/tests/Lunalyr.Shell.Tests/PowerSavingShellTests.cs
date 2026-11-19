@@ -133,7 +133,6 @@ public sealed class PowerSavingShellTests : IAsyncDisposable
         Assert.Equal("shader.aurora", _renderer.Layers.Background);
         controller.SetPowerConstraint(PowerConstraint.LowPowerVisuals);
         Assert.StartsWith("pattern.", _renderer.Layers.Background, StringComparison.Ordinal);
-        Assert.Equal("pattern", controller.EffectiveBackgroundMode);
         Assert.Equal("shader", controller.Settings.BackgroundMode); // the choice is kept
 
         controller.ApplySettings(controller.Settings with { BackgroundMode = "visualizer" });

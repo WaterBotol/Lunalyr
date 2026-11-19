@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Settings;
 
 namespace Lunalyr.Shell.Tests.Extras;
@@ -27,7 +26,4 @@ public sealed class LyricsOnScreenSettingsTests
         var written = JsonSerializer.Serialize(read, AppSettingsJsonContext.Default.AppSettings);
         Assert.DoesNotContain("globalShortcut", written, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void TestTheCardShortcutSaysItOpensTheCard() => Assert.Equal("Open lyric card", HotkeyAction.CopyCard.Title());
 }

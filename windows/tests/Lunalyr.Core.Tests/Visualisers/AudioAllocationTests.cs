@@ -38,7 +38,7 @@ public class AudioAllocationTests
                 var smoothed = smoother.Frame(frame, clock);
                 var sound = gate.Frame(smoothed.Sound, live: true, clock);
                 var uniforms = new SoundTypeUniforms(sound, sound.PresentationTime, new VisualizerResponse(reduceMotion: true));
-                sink += uniforms.Kick + audio.Latest(clock - 0.05).Level + audio.LatestSound().Bass + AmbientSpectrum.At(clock).Level;
+                sink += uniforms.Kick + audio.Latest(clock - 0.05).Level + AmbientSpectrum.At(clock).Level;
                 sink += audio.VisualDelay + audio.PresentationTime;
             }
         }

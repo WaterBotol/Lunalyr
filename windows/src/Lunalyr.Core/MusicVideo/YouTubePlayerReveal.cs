@@ -14,7 +14,6 @@ public sealed class YouTubePlayerReveal
 {
     private readonly Func<double, Action, Action> _schedule;
     private Action? _pendingHide;
-    private Action? _pendingReveal;
 
     /// <param name="schedule">Runs the work after a delay in seconds (on the caller's thread); returns a cancel.</param>
     public YouTubePlayerReveal(Func<double, Action, Action> schedule)
@@ -32,9 +31,6 @@ public sealed class YouTubePlayerReveal
     /// <summary>The player is uncovered (or uncovering), as last asked.</summary>
     public bool Showing { get; private set; }
 
-    /// <summary>A reveal waits for YouTube's title overlay to fade.</summary>
-    public bool RevealPending => _pendingReveal is not null;
-
     /// <summary>A buffering player's hide waits out the grace.</summary>
     public bool HidePending => _pendingHide is not null;
 
@@ -50,10 +46,9 @@ public sealed class YouTubePlayerReveal
         if (visible)
         {
             CancelHide();
-            Reveal();
+            Fade(true);
             return;
         }
-        CancelReveal();
         var delay = YouTubeEmbed.HideDelay(buffering, Hold, hasFrame: false, Framing);
         if (delay > 0 && Showing)
         {
@@ -78,14 +73,7 @@ public sealed class YouTubePlayerReveal
     public void Reset()
     {
         CancelHide();
-        CancelReveal();
         Showing = false;
-    }
-
-    private void Reveal()
-    {
-        CancelReveal();
-        Fade(true);
     }
 
     private void Fade(bool visible)
@@ -98,13 +86,6 @@ public sealed class YouTubePlayerReveal
     {
         var cancel = _pendingHide;
         _pendingHide = null;
-        cancel?.Invoke();
-    }
-
-    private void CancelReveal()
-    {
-        var cancel = _pendingReveal;
-        _pendingReveal = null;
         cancel?.Invoke();
     }
 }
