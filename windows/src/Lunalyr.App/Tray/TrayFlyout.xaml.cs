@@ -4,8 +4,10 @@ using Lunalyr.App.Interop;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.NowPlaying;
 using Lunalyr.Shell;
+using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Flyout;
 using Lunalyr.Shell.LyricTools;
+using Lunalyr.Shell.Settings;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
@@ -407,7 +409,7 @@ public sealed partial class TrayFlyout : Window
             CreditsToggle.IsChecked = state.CreditsOn;
             var settings = _host.Settings.Current;
             DiscordToggle.IsChecked = settings.DiscordPresence;
-            HideLyricsToggle.IsChecked = settings.LyricsHidden;
+            ShowLyricsControl(settings);
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;
             EditPositionToggle.IsChecked = floats && _host.FloatingEditing;
@@ -731,13 +733,54 @@ public sealed partial class TrayFlyout : Window
         _host.Settings.Update(s => s with { Player = value });
     }
 
+    /// <summary>
+    /// Hide lyrics follows what is on screen, mirroring included (the Mac's QuickToggle on extras.lyricsVisible): lit while
+    /// the lyrics are off, and pressing it while mirroring hides them shows them anyway. The banner above says why.
+    /// </summary>
+    private void ShowLyricsControl(AppSettings settings)
+    {
+        var extras = _host.Mirroring.Extras();
+        var visible = extras?.LyricsVisible ?? !settings.LyricsHidden;
+        HideLyricsToggle.IsChecked = !visible;
+        var title = extras?.LyricsActionTitle ?? (visible ? LunalyrExtras.HideLyricsTitle : LunalyrExtras.ShowLyricsTitle);
+        AutomationProperties.SetName(HideLyricsToggle, title);
+        AutomationProperties.SetHelpText(HideLyricsToggle, extras?.LyricsActionHint ?? "");
+        AutomationProperties.SetItemStatus(HideLyricsToggle, extras?.LyricsHiddenState ?? (visible ? "" : "Lyrics hidden"));
+        ToolTipService.SetToolTip(HideLyricsToggle, title);
+
+        if (extras?.Banner is { } banner)
+        {
+            MirroringBanner.Title = banner.Title;
+            MirroringBanner.Message = banner.Message;
+            KeepHidingButton.Visibility = StopHidingButton.Visibility = banner.Asks ? Visibility.Visible : Visibility.Collapsed;
+            ShowAnywayButton.Visibility = banner.Asks ? Visibility.Collapsed : Visibility.Visible;
+            MirroringBanner.IsOpen = true;
+        }
+        else MirroringBanner.IsOpen = false;
+    }
+
     private void HideLyricsToggle_Click(object sender, RoutedEventArgs e)
     {
         if (_updating) return;
-        var hide = HideLyricsToggle.IsChecked == true;
-        _host.Settings.Update(s => s with { LyricsHidden = hide });
-        Refresh();
+        if (_host.Mirroring.Extras() is null)
+        {
+            var hide = HideLyricsToggle.IsChecked == true;
+            _host.Settings.Update(s => s with { LyricsHidden = hide });
+            Refresh();
+            return;
+        }
+        // The extras decide: hide if showing, else show, overriding mirroring until it ends. They refresh this panel.
+        _host.Mirroring.OnExtrasThread(extras => extras.Performing(NoteOrigin.Window, extras.ToggleLyrics));
     }
+
+    private void KeepHidingButton_Click(object sender, RoutedEventArgs e) =>
+        _host.Mirroring.OnExtrasThread(extras => extras.KeepHidingWhileMirroring());
+
+    private void StopHidingButton_Click(object sender, RoutedEventArgs e) =>
+        _host.Mirroring.OnExtrasThread(extras => extras.Performing(NoteOrigin.Window, extras.StopHidingWhileMirroring));
+
+    private void ShowAnywayButton_Click(object sender, RoutedEventArgs e) =>
+        _host.Mirroring.OnExtrasThread(extras => extras.Performing(NoteOrigin.Window, extras.ShowLyrics));
 
     private void FloatingToggle_Click(object sender, RoutedEventArgs e)
     {

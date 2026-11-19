@@ -28,6 +28,10 @@ public enum NoteOrigin
 /// <param name="InHud">The action HUD showed it.</param>
 public sealed record ExtrasNote(string Text, string Symbol, DateTimeOffset At, bool InHud);
 
+/// <summary>The tray's banner while a mirrored display hides the lyrics.</summary>
+/// <param name="Asks">The first time: Keep hiding / Stop hiding. Otherwise: Show anyway.</param>
+public sealed record MirroringBanner(string Title, string Message, bool Asks);
+
 /// <summary>
 /// What the extras need from the rest of the app, each optional so tests give only what they use. The app wires the
 /// controller, the windows and the HUD.
@@ -150,6 +154,26 @@ public sealed class LunalyrExtras
     public string LyricsActionTitle => LyricsVisible ? HideLyricsTitle : HiddenByMirroring ? ShowLyricsAnywayTitle : ShowLyricsTitle;
 
     public string LyricsActionSymbol => LyricsVisible ? "eye.slash" : "eye";
+
+    /// <summary>What the lyrics control says it is showing: hidden, hidden by mirroring, or nothing while they show.</summary>
+    public string LyricsHiddenState => LyricsVisible ? "" : HiddenByMirroring ? MirroringBannerTitle : "Lyrics hidden";
+
+    /// <summary>What pressing the lyrics control will do (the Mac's accessibility hint on its Hide lyrics toggle).</summary>
+    public string LyricsActionHint => LyricsVisible ? "Hides the lyrics on every wallpaper"
+        : HiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
+        : "Shows the lyrics again";
+
+    /// <summary>
+    /// The tray's banner while mirroring hides the lyrics (the Mac's MenuBarMirroringBanner): the first time it asks
+    /// whether to keep doing that (Keep hiding / Stop hiding); after that it says so, with Show anyway. Null otherwise.
+    /// </summary>
+    public MirroringBanner? Banner => !HiddenByMirroring ? null
+        : AsksAboutMirroring ? new MirroringBanner(MirroringBannerTitle, MirroringQuestion, Asks: true)
+        : new MirroringBanner(MirroringBannerTitle, MirroringBannerNote, Asks: false);
+
+    public const string MirroringBannerTitle = "Lyrics hidden while mirroring";
+    public const string MirroringQuestion = "Lunalyr hides them while a display is mirrored, for presenting. Keep doing that?";
+    public const string MirroringBannerNote = "They come back when mirroring ends.";
 
     public const string HideLyricsTitle = "Hide lyrics";
     public const string ShowLyricsTitle = "Show lyrics";

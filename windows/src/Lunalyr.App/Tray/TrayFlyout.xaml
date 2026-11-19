@@ -192,6 +192,21 @@
                             <HyperlinkButton x:Name="OptionsButton" HorizontalAlignment="Right" Padding="6,2,6,2"
                                              Margin="0,0,-6,0" Content="Options…" Click="OptionsButton_Click" />
                         </Grid>
+                        <!-- Lyrics hidden while a display is mirrored (the Mac's MenuBarMirroringBanner): the first time it
+                             asks Keep hiding / Stop hiding, after that it offers Show anyway (LunalyrExtras.Banner). -->
+                        <InfoBar x:Name="MirroringBanner" IsOpen="False" IsClosable="False" Severity="Informational">
+                            <InfoBar.Content>
+                                <StackPanel x:Name="MirroringButtons" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                                    <Button x:Name="KeepHidingButton" Content="Keep hiding" Click="KeepHidingButton_Click"
+                                            ToolTipService.ToolTip="Hide the lyrics whenever a display is mirrored" />
+                                    <Button x:Name="StopHidingButton" Content="Stop hiding" Click="StopHidingButton_Click"
+                                            ToolTipService.ToolTip="Keep the lyrics on screen while a display is mirrored" />
+                                    <Button x:Name="ShowAnywayButton" Content="Show anyway" Click="ShowAnywayButton_Click"
+                                            AutomationProperties.Name="Show lyrics anyway"
+                                            ToolTipService.ToolTip="Show the lyrics on every display until mirroring ends" />
+                                </StackPanel>
+                            </InfoBar.Content>
+                        </InfoBar>
                         <!-- The wallpaper type tiles left the panel (the owner, 15 Nov 2026: no wallpaper-type picker here;
                              Options… opens Settings › Wallpaper). Kept collapsed, so the code that fills them is unchanged. -->
                         <Grid x:Name="ModeTiles" ColumnSpacing="6" AutomationProperties.Name="Wallpaper type" Visibility="Collapsed">

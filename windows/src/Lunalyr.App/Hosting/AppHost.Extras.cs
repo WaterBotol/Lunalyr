@@ -50,6 +50,11 @@ internal sealed partial class AppHost
             HiddenByMirroringChanged = hidden => _controller?.SetHiddenByMirroring(hidden),
         });
         extras.PresentHud = ShowHud;
+        // The tray's Hide lyrics and its mirroring banner follow what is on screen.
+        extras.MirroringChanged += (_, _) =>
+        {
+            if (!_quitting) UpdateStatus();
+        };
         _extras = extras;
         // The Mac's screen observer, re-implemented: each display change reads whether a display is duplicated now, and
         // again a moment later, as Windows reports a new topology in steps.

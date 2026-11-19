@@ -160,6 +160,37 @@ public sealed class MirroringTests
         Assert.False(settled.AsksAboutMirroring);
     }
 
+    // The tray's banner (the Mac's MenuBarMirroringBanner): asks the first time, then offers Show anyway, and goes
+    // once the lyrics show or mirroring ends.
+    [Fact]
+    public void TheTrayBannerAsksFirstThenOffersShowAnyway()
+    {
+        var extras = Extras();
+        Assert.Null(extras.Banner);
+        Assert.Equal("", extras.LyricsHiddenState);
+
+        extras.UpdateMirroring(true);
+        Assert.True(extras.Banner!.Asks);
+        Assert.Equal(LunalyrExtras.MirroringQuestion, extras.Banner.Message);
+        Assert.Equal(LunalyrExtras.MirroringBannerTitle, extras.LyricsHiddenState);
+        Assert.Equal(LunalyrExtras.ShowLyricsAnywayTitle, extras.LyricsActionTitle);
+
+        extras.KeepHidingWhileMirroring();
+        Assert.False(extras.Banner!.Asks);
+        Assert.Equal(LunalyrExtras.MirroringBannerNote, extras.Banner.Message);
+
+        // The tray's toggle, pressed while mirroring hides them: shown anyway, banner gone.
+        extras.ToggleLyrics();
+        Assert.True(extras.LyricsVisible);
+        Assert.Null(extras.Banner);
+        Assert.Equal(LunalyrExtras.HideLyricsTitle, extras.LyricsActionTitle);
+
+        // The user's own Hide is not mirroring's: no banner.
+        extras.ToggleLyrics();
+        Assert.Null(extras.Banner);
+        Assert.Equal("Lyrics hidden", extras.LyricsHiddenState);
+    }
+
     // Ported from LyricExtrasTests.swift: testABriefLapseInMirroringKeepsShowAnywayAndSaysNothingAgain.
     [Fact]
     public void ABriefLapseInMirroringKeepsShowAnywayAndSaysNothingAgain()
