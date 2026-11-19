@@ -308,6 +308,19 @@ public sealed class LyricCardWindowModel
         Reload(LoadedTrackKey != _source.TrackKey());
     }
 
+    /// <summary>
+    /// What a new song's card starts with: the line being sung (or the last one sung, in a break; else the first) and
+    /// "Lines before" / "Lines after" of it (the Mac's LyricCard.selectedRows over custom.lyricCardLinesBefore/After).
+    /// </summary>
+    public static IReadOnlySet<int> InitialSelection(IReadOnlyList<CardRow> rows, int? active, AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(settings);
+        var ids = rows.Select(r => r.Id).ToList();
+        var pivot = active is { } row && ids.Count > 0 && row >= ids[0] ? row : (int?)null;
+        return LyricCardLayout.SelectedRows(ids, pivot, settings.LyricCardLinesBefore, settings.LyricCardLinesAfter).ToHashSet();
+    }
+
     /// <summary>The song or its lyrics changed while the window is open (never mid-export).</summary>
     public void SongChanged()
     {
@@ -359,9 +372,7 @@ public sealed class LyricCardWindowModel
             }
         }
         Rows = fresh;
-        if (_source.ActiveRow() is { } active && Rows.Any(r => r.Id == active)) Selection = new HashSet<int> { active };
-        else if (Rows.Count > 0) Selection = new HashSet<int> { Rows[0].Id };
-        else Selection = new HashSet<int>();
+        Selection = InitialSelection(Rows, _source.ActiveRow(), _source.Settings());
         Raise();
     }
 
