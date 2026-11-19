@@ -89,7 +89,7 @@ public static class FloatingShots
             dc.Target = stage.Target;
             dc.BeginDraw();
             dc.Transform = Matrix3x2.Identity;
-            FakeDesktop(dc, stage, screen, shot.Dark);
+            FakeDesktop(dc, screen, shot.Dark);
             var frame = new FrameContext
             {
                 Dc = dc, DWrite = stage.DWrite, D2DFactory = stage.Factory, Size = size, Scale = screen.Scale, WallSeconds = 10 + time,
@@ -111,7 +111,7 @@ public static class FloatingShots
     }
 
     /// <summary>A stand-in desktop: a wallpaper, a document app's window and Windows' taskbar.</summary>
-    private static void FakeDesktop(ID2D1DeviceContext dc, Offscreen stage, Screen screen, bool dark)
+    private static void FakeDesktop(ID2D1DeviceContext dc, Screen screen, bool dark)
     {
         float w = screen.Width, h = screen.Height, s = screen.Scale;
         var taskbar = (float)Math.Round(48 * s);
