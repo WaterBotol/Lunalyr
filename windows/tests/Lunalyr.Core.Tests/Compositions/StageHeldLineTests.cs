@@ -7,75 +7,75 @@ namespace Lunalyr.Core.Tests.Compositions;
 /// <summary>
 /// The stage-filling layouts (Hinge, Portal, Mosaic, Torque, Fable, Broadside) no longer keep a held line on stage under
 /// the next one: the Mac's LyricLayer.stageClearance (Test Build 142, fix/mosaic-doubling, confirmed by the owner on
-/// 19 Nov 2026). The Mac's StageHeldLineTests.swift was not available here: these cover the cases the Mac session
-/// described for it, with the same rule.
+/// 19 Nov 2026). Ported from StageHeldLineTests.swift with its fixtures and numbers, as the Mac session sent them (the
+/// Swift file itself is on an unpushed branch).
 /// </summary>
 public sealed class StageHeldLineTests
 {
-    private static LyricLine Line(double start, double end, params LyricWord[] words) =>
-        new() { Start = start, End = end, Text = string.Join(' ', words.Select(w => w.Text)), WordTimed = true, Words = words };
-
-    // "hold on", its last note ringing 2.5 s into the next line; then "tonight".
-    private static readonly LyricLine[] Held =
-    [
-        Line(10, 15.5, new LyricWord("hold", 10, 10.5), new LyricWord("on", 10.6, 15.5)),
-        Line(13, 14, new LyricWord("tonight", 13, 13.9)),
-    ];
-
-    [Fact]
-    public void AHeldNoteRingingIntoTheNextLineClearsAQuarterSecondBeforeIt()
+    /// <summary>Words <paramref name="step"/> apart from <paramref name="start"/>, each sung for 90% of the step; the line ends with its last word.</summary>
+    private static LyricLine Line(string[] texts, double start, double step = 0.4, double? lastEnd = null)
     {
-        Assert.True(LyricPhraseTiming.IsHeld(0, Held)); // it was held, up to 4 s
-        var handOver = LyricPhraseTiming.HandOver(0, Held);
-        var leavesBy = LineFlow.StageClearance(0, Held, fillsStage: true, heldUntil: null);
-        Assert.Equal(12.75, leavesBy);
-        var pose = new LyricPhraseTiming(Held[0], handOver, 13, leavesBy: leavesBy);
-        Assert.Equal(12.75, pose.ExitStart);
-        Assert.Equal(12.75, LineFlow.StageExitStart(Held[0], pose));
-        Assert.Equal(12.75, LineFlow.RenderedExitStart(0, Held, handOver, rolls: false, fillsStage: true));
-        // Without the clearance it stayed until its note ended.
-        Assert.True(LyricPhraseTiming.ExitStartOf(Held[0], handOver) > 15);
+        var words = texts.Select((text, i) => new LyricWord(text, start + i * step, start + i * step + 0.9 * step)).ToList();
+        if (lastEnd is { } end) words[^1] = words[^1] with { End = end };
+        return new LyricLine { Start = start, End = words.Max(w => w.End), Text = string.Join(' ', texts), WordTimed = true, Words = words };
     }
 
+    // A held line: "so far away" from 10, its last word ringing to 13.5; "and now I know" from 11.
+    private static readonly LyricLine[] Held = [Line(["so", "far", "away"], 10, lastEnd: 13.5), Line(["and", "now", "I", "know"], 11)];
+
+    private static double HandOver(IReadOnlyList<LyricLine> lines) => LineFlow.HandOver(0, lines, new StageRules(RollsWordTimed: false));
+
+    // Ported from StageHeldLineTests.swift: a held note ringing into the next line clears a quarter second before it.
+    [Fact]
+    public void AHeldLineClearsTheStageAQuarterSecondBeforeTheNextLine()
+    {
+        Assert.True(LyricPhraseTiming.IsHeld(0, Held));
+        var handOver = HandOver(Held);
+        Assert.Equal(10.75, LineFlow.RenderedExitStart(0, Held, handOver, rolls: false, fillsStage: true));
+        var leavesBy = LineFlow.StageClearance(0, Held, fillsStage: true, heldUntil: null);
+        var pose = new LyricPhraseTiming(Held[0], handOver, 11.5, leavesBy: leavesBy);
+        Assert.Equal(10.75, LineFlow.StageExitStart(Held[0], pose));
+        Assert.True(pose.Exit > 0.9, $"exit {pose.Exit}");
+    }
+
+    // Ported from StageHeldLineTests.swift: other layouts still hold the line.
     [Fact]
     public void OtherLayoutsStillHoldTheLine()
     {
         Assert.Null(LineFlow.StageClearance(0, Held, fillsStage: false, heldUntil: null));
-        var handOver = LyricPhraseTiming.HandOver(0, Held);
-        Assert.True(LineFlow.RenderedExitStart(0, Held, handOver, rolls: false, fillsStage: false) > 15);
+        Assert.True(LineFlow.RenderedExitStart(0, Held, HandOver(Held), rolls: false, fillsStage: false) > 13.5);
     }
 
+    // Ported from StageHeldLineTests.swift: a carrying hand-over keeps its time.
     [Fact]
     public void ACarryingHandOverKeepsItsTime()
     {
-        // Torque, Hinge and Portal carry a line until they hand it over: that hand-over is its exit.
-        Assert.Null(LineFlow.StageClearance(0, Held, fillsStage: true, heldUntil: 14.2));
-        var pose = new LyricPhraseTiming(Held[0], LyricPhraseTiming.HandOver(0, Held), 13, heldUntil: 14.2);
-        Assert.True(pose.ExitStart >= 14.2);
+        Assert.Null(LineFlow.StageClearance(0, Held, fillsStage: true, heldUntil: 11.4));
+        Assert.True(LineFlow.RenderedExitStart(0, Held, HandOver(Held), rolls: false, fillsStage: true, heldUntil: 11.4) > 13.5);
     }
 
+    // Ported from StageHeldLineTests.swift: an ordinary line change is unchanged.
     [Fact]
     public void AnOrdinaryLineChangeIsUnchanged()
     {
-        LyricLine[] lines = [Line(10, 12, new LyricWord("hello", 10, 10.8), new LyricWord("there", 11, 11.8)), Line(13, 14, new LyricWord("again", 13, 13.9))];
-        var handOver = LyricPhraseTiming.HandOver(0, lines);
-        var before = Math.Min(LyricPhraseTiming.ExitStartOf(lines[0], handOver), LyricPhraseTiming.StageHeldUntil(lines[0]));
-        Assert.Equal(before, LineFlow.RenderedExitStart(0, lines, handOver, rolls: false, fillsStage: true));
-        var leavesBy = LineFlow.StageClearance(0, lines, fillsStage: true, heldUntil: null);
-        Assert.Equal(LyricPhraseTiming.ExitStartOf(lines[0], handOver), new LyricPhraseTiming(lines[0], handOver, 11, leavesBy: leavesBy).ExitStart);
+        LyricLine[] lines = [Line(["one", "two"], 10), Line(["three"], 12)];
+        var expected = Math.Min(LyricPhraseTiming.ExitStartOf(lines[0], 12), LyricPhraseTiming.StageHeldUntil(lines[0]));
+        Assert.Equal(expected, LineFlow.RenderedExitStart(0, lines, HandOver(lines), rolls: false, fillsStage: true));
     }
 
+    // Ported from StageHeldLineTests.swift: a line has half a second on stage at least.
     [Fact]
     public void ALineHasHalfASecondOnStageAtLeast()
     {
-        LyricLine[] lines = [Line(10, 12, new LyricWord("oh", 10, 12)), Line(10.2, 11, new LyricWord("yeah", 10.2, 10.9))];
+        LyricLine[] lines = [Line(["oh"], 10), Line(["yeah", "yeah"], 10.1)];
         Assert.Equal(10.5, LineFlow.StageClearance(0, lines, fillsStage: true, heldUntil: null));
     }
 
+    // Windows' own (the Mac is mirroring it): no clearance before an instrumental break or after the last line.
     [Fact]
     public void NoClearanceBeforeAnInstrumentalBreakOrAfterTheLastLine()
     {
-        LyricLine[] lines = [Held[0], new() { Start = 13, End = 20, Text = "", IsInstrumental = true }];
+        LyricLine[] lines = [Held[0], new() { Start = 11, End = 20, Text = "", IsInstrumental = true }];
         Assert.Null(LineFlow.StageClearance(0, lines, fillsStage: true, heldUntil: null));
         Assert.Null(LineFlow.StageClearance(1, Held, fillsStage: true, heldUntil: null));
     }
