@@ -287,4 +287,25 @@ public sealed class MusicVideoMatchTests
         Assert.Equal(YouTubeEmbedSession.Effect.None, session.NotePlayback(true, false, 300));
         session.Stop();
     }
+    // A live check on 20 Nov 2026: Spotify's "Feel So Close - Radio Edit" found no video, as "Radio Edit" stayed part of
+    // the song's name. Release versions are qualifiers now; a song named with such a word keeps it.
+    [Theory]
+    [InlineData("Calvin Harris - Feel So Close (Official Video)", "Feel So Close - Radio Edit", "Calvin Harris")]
+    [InlineData("The Beatles - Help! (Official Video)", "Help! - Mono Version", "The Beatles")]
+    [InlineData("Avicii - Levels (Official Video)", "Levels - Original Mix", "Avicii")]
+    [InlineData("Lana Del Rey - Radio (Official Music Video)", "Radio", "Lana Del Rey")]
+    [InlineData("Taylor Swift - Clean (Official Music Video)", "Clean", "Taylor Swift")]
+    public void ReleaseVersionWordsAreQualifiersButASongNamedWithThemKeepsIt(string video, string song, string artist) =>
+        Assert.True(MusicVideoTitleMatch.Matches(video, song, artist), video);
+
+    [Fact]
+    public void ARadioEditFindsTheArtistsOfficialVideo()
+    {
+        YouTubeVideoResult[] results =
+        [
+            new("AAAAAAAAAAA", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO", Duration: 230),
+            new("BBBBBBBBBBB", "Feel So Close (Radio Edit) - Calvin Harris | Lyrics", "Some Lyrics Channel"),
+        ];
+        Assert.Equal("AAAAAAAAAAA", YouTubeSearch.OfficialVideo(results, "Feel So Close - Radio Edit", "Calvin Harris", 206)?.VideoId);
+    }
 }

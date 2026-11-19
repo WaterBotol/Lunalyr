@@ -26,6 +26,10 @@ public static partial class MusicVideoTitleMatch
         "official", "music", "video", "videos", "mv", "hd", "hq", "4k", "1080p", "720p", "uhd", "remastered", "remaster",
         "version", "explicit", "clean", "uncensored", "edit", "visual", "visualizer", "visualiser", "audio", "lyric",
         "lyrics", "new", "single", "premiere",
+        // Release versions a player's title carries ("Feel So Close - Radio Edit", "- Mono Version", "- Original Mix",
+        // "- Extended", "- Album Version"): Windows' addition after a live check, 20 Nov 2026, where "Radio Edit" kept
+        // Calvin Harris's video from matching.
+        "radio", "mono", "stereo", "extended", "album", "original", "mix",
     };
 
     /// <summary>The song title as compared: brackets, "feat." credits and qualifier segments removed, then <see cref="Normal"/>.</summary>
@@ -43,7 +47,7 @@ public static partial class MusicVideoTitleMatch
         var song = SongKey(songTitle);
         if (song.Length == 0) return false;
         var artists = ArtistParts(artist);
-        return Core(videoTitle, artists) == song || Core(videoTitle, artists, loose: true) == song;
+        return Core(videoTitle, artists, keep: song) == song || Core(videoTitle, artists, loose: true, keep: song) == song;
     }
 
     /// <summary>A live, concert or fan recording, unless the song's own title says so.</summary>
@@ -92,7 +96,9 @@ public static partial class MusicVideoTitleMatch
 
     // ---- Pieces ----
 
-    private static string Core(string title, IReadOnlyList<string> artists, bool loose = false)
+    /// <param name="keep">The song's own key: a segment that is the song itself is kept even when its words are qualifier
+    /// words (Lana Del Rey's "Radio", Taylor Swift's "Clean").</param>
+    private static string Core(string title, IReadOnlyList<string> artists, bool loose = false, string? keep = null)
     {
         var kept = new StringBuilder();
         // "M/V", as K-pop titles write it, is the qualifier "MV".
@@ -101,6 +107,11 @@ public static partial class MusicVideoTitleMatch
         {
             var cleaned = StripCredits(segment);
             var normal = Normal(cleaned);
+            if (normal.Length > 0 && normal == keep)
+            {
+                kept.Append(normal);
+                continue;
+            }
             if (normal.Length == 0 || artists.Contains(normal) || IsQualifier(cleaned)) continue;
             if (loose && IsLooseArtistSegment(cleaned, artists)) continue;
             kept.Append(normal);
