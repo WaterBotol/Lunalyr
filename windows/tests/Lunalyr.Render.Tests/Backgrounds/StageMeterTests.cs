@@ -128,6 +128,26 @@ public sealed class StageMeterTests : IDisposable
         Assert.Equal(expected, meter.Value!.Value, 2);
     }
 
+    // An effect's shots move the reading a step or two every few seconds; each change of the lyrics' backdrop sets their
+    // colours again, so the value holds until the brightness really changes.
+    [Fact]
+    public void ShotsOfOneEffectLeaveTheValueAloneARealChangeMovesIt()
+    {
+        using var meter = new Engine.StageMeter();
+        meter.Note(0.10);
+        Assert.Equal(0.10, meter.Value);
+        foreach (var reading in new[] { 0.15, 0.05, 0.14, 0.06, 0.15, 0.10 }) meter.Note(reading);
+        Assert.Equal(0.10, meter.Value);
+        // A new wallpaper, much brighter: followed within a few readings.
+        for (var i = 0; i < 4; i++) meter.Note(0.45);
+        Assert.InRange(meter.Value!.Value, 0.36, 0.45);
+        // Within the band but lasting (a pattern after an effect, on the dark lyrics' line): settled on within 4 s.
+        meter.Note(0.40);
+        var start = meter.Value!.Value;
+        for (var i = 0; i < Engine.StageMeter.Lasting + 2; i++) meter.Note(start - 0.06);
+        Assert.InRange(meter.Value!.Value, start - 0.07, start - 0.05);
+    }
+
     [Fact]
     public void TheMeasuredBackdropAlsoSetsTheBacking()
     {

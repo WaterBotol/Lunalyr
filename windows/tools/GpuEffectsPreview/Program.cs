@@ -44,6 +44,7 @@ return arguments.Command switch
     "bench" => Bench.Run(arguments),
     "stage" => Preview.Stage(arguments),
     "luma" => Preview.Luma(arguments),
+    "meter" => Preview.Meter(arguments),
     _ => 2,
 };
 
@@ -343,7 +344,8 @@ internal static partial class Preview
     public static int Stage(Args a)
     {
         if (a.Out is null || a.Layer is null) return 2;
-        var factory = GpuBackgrounds.Factories(new BackgroundOptions()).FirstOrDefault(f => f.Id == a.Layer);
+        // Any of the app's backgrounds (colour only and the visualisers too).
+        var factory = Lunalyr.Shell.Rendering.WallpaperLayers.Backgrounds(new BackgroundOptions()).FirstOrDefault(f => f.Id == a.Layer);
         if (factory is null) return 2;
         Directory.CreateDirectory(a.Out);
         var breaker = (Lunalyr.Core.Lyrics.Readings.IWordBreaker)Lunalyr.Core.Lyrics.Readings.SimpleWordBreaker.Instance;

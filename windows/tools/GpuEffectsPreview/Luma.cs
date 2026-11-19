@@ -59,3 +59,59 @@ internal static partial class Preview
         return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
     }
 }
+
+// GpuEffectsPreview meter [-only id,id] [-tile 480x270] [-palettes bright] [-frames 60]: how steady the lyrics' measured
+// backdrop is. Every app background matching -only runs for -frames seconds at 4 frames a second under a stand-in lyric
+// layer, as the Settings picture measures it; prints the value the lyrics were given each half second, in the lyrics'
+// 0.05 steps, and how often the step changed.
+internal static partial class Preview
+{
+    private sealed class Recorder : Lunalyr.Render.Scene.IRenderLayer
+    {
+        public double? Behind { get; private set; }
+        public bool IsAnimating => true;
+        public void CreateResources(Vortice.Direct2D1.ID2D1DeviceContext dc, Vortice.DirectWrite.IDWriteFactory dwrite, System.Numerics.Vector2 size, float scale) { }
+        public void Resize(System.Numerics.Vector2 size, float scale) { }
+        public void Render(in Lunalyr.Render.Scene.FrameContext frame) => Behind = frame.StageUnbacked;
+        public void ReleaseResources() { }
+        public void Dispose() { }
+    }
+
+    public static int Meter(Args a)
+    {
+        var all = Lunalyr.Shell.Rendering.WallpaperLayers.Backgrounds(new Lunalyr.Render.Backgrounds.BackgroundOptions());
+        var factories = all.Where(f => a.Only is null || a.Only.Any(o => f.Id == o)).ToList();
+        using var surface = Surfaces.Make(a, 1);
+        var inv = CultureInfo.InvariantCulture;
+        var seconds = a.Frames == 240 ? 60 : a.Frames;
+        foreach (var name in a.Palettes)
+        {
+            var scene = new SceneSnapshot { Palette = Palettes.Named(name) };
+            foreach (var factory in factories)
+            {
+                using var layer = factory.Create();
+                var lyrics = new Recorder();
+                surface.Prepare(layer);
+                List<double> steps = [];
+                for (var t = 0.0; t <= seconds; t += 0.25)
+                {
+                    surface.Draw([layer, lyrics], scene, double.NaN, false, t, 0.25, measureStage: true);
+                    if (Math.Abs(t * 2 - Math.Round(t * 2)) < 1e-9 && t >= 2 && lyrics.Behind is { } v) steps.Add(Math.Round(v * 20) / 20);
+                }
+                var changes = 0;
+                for (var i = 1; i < steps.Count; i++) if (steps[i] != steps[i - 1]) changes++;
+                var sides = 0;
+                bool? dark = null;
+                foreach (var s in steps)
+                {
+                    bool? now = s > LyricInkDirector.DarkAbove ? true : s < LyricInkDirector.LightBelow ? false : dark;
+                    if (dark is not null && now != dark) sides++;
+                    dark = now;
+                }
+                Console.WriteLine(string.Create(inv,
+                    $"{factory.Id}\t{name}\tmin {steps.DefaultIfEmpty(double.NaN).Min():0.00}\tmax {steps.DefaultIfEmpty(double.NaN).Max():0.00}\tstep changes {changes}/{Math.Max(0, steps.Count - 1)}\tlight/dark flips {sides}\t{string.Join(' ', steps.Select(s => s.ToString("0.00", inv)))}"));
+            }
+        }
+        return 0;
+    }
+}

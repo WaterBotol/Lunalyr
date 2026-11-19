@@ -29,7 +29,25 @@ internal sealed class StageMeter : IDisposable
     private double _next = double.NegativeInfinity;
     private bool _pending;
 
-    /// <summary>The last measurement (WCAG relative luminance, 0-1), or null before the first.</summary>
+    /// <summary>
+    /// How far the smoothed reading must move from <see cref="Value"/> before it changes at once: an effect's shots move
+    /// the reading by a step or two every few seconds (0.05-0.15 for Kaleido), and each change of the lyrics' backdrop
+    /// sets their colours again, so only a real change of brightness gets through.
+    /// </summary>
+    public const double Steady = 0.08;
+
+    /// <summary>A smaller difference that lasts this many readings in a row (4 s) is real too: the value settles on it.</summary>
+    public const int Lasting = 8;
+
+    private const double Close = 0.03;
+
+    private double? _smoothed;
+    private int _apart;
+
+    /// <summary>
+    /// How bright the wallpaper is behind the stage (WCAG relative luminance, 0-1): the readings smoothed, moved past
+    /// <see cref="Steady"/> or after a difference has lasted <see cref="Lasting"/> readings; null before the first.
+    /// </summary>
     public double? Value { get; private set; }
 
     /// <summary>
@@ -38,6 +56,8 @@ internal sealed class StageMeter : IDisposable
     /// </summary>
     public void Tick(ID2D1DeviceContext dc, ID2D1Bitmap1 target, int width, int height, double now)
     {
+        // A clock that went back (a new picture's clock) measures at once rather than waiting out the old one.
+        if (_next - now > 5) _next = now;
         if (now < _next || width < 8 || height < 8) return;
         _next = now + Interval;
         try
@@ -45,7 +65,7 @@ internal sealed class StageMeter : IDisposable
             if (_pending)
             {
                 _pending = false;
-                Value = ReadBack();
+                Note(ReadBack());
             }
             var region = new SizeI(width * 70 / 100, height * 50 / 100);
             Ensure(dc, region, target.PixelFormat);
@@ -68,6 +88,19 @@ internal sealed class StageMeter : IDisposable
             // A lost device or a resize: tried again a little later (not every frame), the last value kept meanwhile.
             Release();
             _next = now + 5;
+        }
+    }
+
+    /// <summary>Takes one reading: half of each new one goes into the smoothed value, which <see cref="Value"/> follows.</summary>
+    internal void Note(double reading)
+    {
+        _smoothed = _smoothed is { } s ? s + 0.5 * (reading - s) : reading;
+        var difference = Value is { } shown ? Math.Abs(_smoothed.Value - shown) : double.PositiveInfinity;
+        _apart = difference >= Close ? _apart + 1 : 0;
+        if (difference >= Steady || _apart >= Lasting)
+        {
+            Value = _smoothed;
+            _apart = 0;
         }
     }
 
