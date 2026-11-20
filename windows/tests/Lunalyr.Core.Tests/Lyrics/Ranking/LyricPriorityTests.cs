@@ -463,28 +463,35 @@ public sealed class LyricPriorityTests : IDisposable
         }
     }
 
-    // Ported from LyricPriorityTests.swift: testMusicsWordOrMixedTimingNeedsNoService
+    // Ported from LyricPriorityTests.swift: testMusicsWordOrMixedTimingNeedsNoService. Since the Mac's 9b7ca213 (the owner,
+    // 20 Nov 2026) only Apple Music's own word-by-word lyrics end an automatic lookup early; with its mixed timing the
+    // services are asked as a search asks them, and Apple Music still shows.
     [Fact]
-    public async Task MusicsWordOrMixedTimingNeedsNoService()
+    public async Task MusicsWordTimingNeedsNoServiceAndItsMixedTimingAsksThemAll()
     {
         foreach (var options in Modes(UserOrder))
         {
-            foreach (var timing in new[] { Timing.Word, Timing.Mixed })
-            {
-                var log = new LookupLog();
-                var stub = Make(new() { [AppleMusicCache] = Candidate(AppleMusicCache, timing), [Lrclib] = Candidate(Lrclib, Timing.Word) }, log);
-                var report = await stub.Lookup.LookupAsync(_query, options, cancellationToken: Ct);
-                Assert.Equal(Music, L.SourceOf(report.Result));
-                Assert.Equal(1, report.Revision);
-                Assert.Equal(LyricLookup.AppleMusicShowing, report.States[Lrclib]);
-                Assert.Equal([AppleMusicCache], log.Calls);
-            }
+            var log = new LookupLog();
+            var stub = Make(new() { [AppleMusicCache] = Candidate(AppleMusicCache, Timing.Word), [Lrclib] = Candidate(Lrclib, Timing.Word) }, log);
+            var report = await stub.Lookup.LookupAsync(_query, options, cancellationToken: Ct);
+            Assert.Equal(Music, L.SourceOf(report.Result));
+            Assert.Equal(1, report.Revision);
+            Assert.Equal(LyricLookup.AppleMusicShowing, report.States[Lrclib]);
+            Assert.Equal([AppleMusicCache], log.Calls);
+
+            var mixedLog = new LookupLog();
+            var mixed = Make(new() { [AppleMusicCache] = Candidate(AppleMusicCache, Timing.Mixed), [Lrclib] = Candidate(Lrclib, Timing.Word) }, mixedLog);
+            var asked = await mixed.Lookup.LookupAsync(_query, options, cancellationToken: Ct);
+            Assert.Equal(Music, L.SourceOf(asked.Result));
+            Assert.False(asked.States[Lrclib].StartsWith(LyricRanking.NotNeeded, StringComparison.Ordinal));
+            Assert.Contains(Lrclib, mixedLog.Calls);
         }
     }
 
-    // Ported from LyricPriorityTests.swift: testLRCLIBsWordTimingStopsTheOtherServicesOnceMusicHasNone
+    // Ported from LyricPriorityTests.swift: testLRCLIBsWordTimingStillAsksTheOtherServicesOnceMusicHasNone (the Mac's
+    // 9b7ca213; it was testLRCLIBsWordTimingStopsTheOtherServicesOnceMusicHasNone)
     [Fact]
-    public async Task LrclibsWordTimingStopsTheOtherServicesOnceMusicHasNone()
+    public async Task LrclibsWordTimingStillAsksTheOtherServicesOnceMusicHasNone()
     {
         LyricSourceId[] others = [LyricsPlus, NetEase, QQMusic, Kugou, Kuwo, LyricsOvh];
         foreach (var options in Modes(UserOrder))
@@ -499,25 +506,22 @@ public sealed class LyricPriorityTests : IDisposable
                 var report = await stub.Lookup.LookupAsync(_query, options, cancellationToken: Ct);
                 Assert.Equal(LrclibTitle, L.SourceOf(report.Result));
                 Assert.Equal(1, report.Revision);
-                // Changed for the ranking decisions of 12 Nov 2026. Only the plain-text service is stopped (Kuwo has
-                // lrcx word timing since the Mac's 7ddb08a). Lyrics+ might relay Apple Music's lyrics, which rank above
-                // LRCLIB's, and the services that can give word timing could still agree against LRCLIB's timing
-                // (couldDemote): they keep answering and, here, are given up at their limit.
-                Assert.Equal(LyricLookup.CouldNotBeat, report.States[LyricsOvh]);
-                foreach (var id in new[] { LyricsPlus, NetEase, QQMusic, Kugou, Kuwo })
+                // Every service keeps answering, as a search asks them (the owner, 20 Nov 2026); here none does, so
+                // each is given up at its limit, the plain-text one too.
+                foreach (var id in others)
                 {
+                    Assert.False(report.States[id].StartsWith(LyricRanking.NotNeeded, StringComparison.Ordinal), id.ToString());
                     Assert.Equal(LyricLookup.TimedOut, report.States[id]);
                 }
-                Assert.Equal(others.ToHashSet(), log.Cancelled.ToHashSet());
                 // Nothing stopped could have beaten it, so replays use it straight away.
                 Assert.Equal(Lrclib, stub.Saved(_query, options));
             }
         }
     }
 
-    // Ported from LyricPriorityTests.swift: testMusicsSecondLookStillRunsAfterLRCLIBStopsTheOthers
+    // Ported from LyricPriorityTests.swift: testMusicsSecondLookStillRunsWhileTheOtherServicesAnswer (the Mac's 9b7ca213)
     [Fact]
-    public async Task MusicsSecondLookStillRunsAfterLrclibStopsTheOthers()
+    public async Task MusicsSecondLookStillRunsWhileTheOtherServicesAnswer()
     {
         LyricSourceId[] others = [LyricsPlus, NetEase, QQMusic, Kugou, Kuwo, LyricsOvh];
         foreach (var options in Modes(UserOrder))
@@ -529,10 +533,9 @@ public sealed class LyricPriorityTests : IDisposable
             var report = await stub.Lookup.LookupAsync(_query, options, onUpdate: log.Update, cancellationToken: Ct);
             var first = log.Shown(1);
             Assert.Equal(LrclibTitle, L.SourceOf(first?.Result));
-            // Changed for the ranking decisions of 12 Nov 2026: NetEase, which can give word timing, keeps answering in
-            // case it agrees against LRCLIB (couldDemote); the plain-text lyrics.ovh is what LRCLIB stops.
+            // Every service keeps answering while LRCLIB shows (the owner, 20 Nov 2026).
             Assert.Equal(LyricLookup.Searching, first?.States[NetEase]);
-            Assert.Equal(LyricLookup.CouldNotBeat, first?.States[LyricsOvh]);
+            Assert.Equal(LyricLookup.Searching, first?.States[LyricsOvh]);
             Assert.Equal(2, report.Revision);
             Assert.Equal(Music, L.SourceOf(report.Result));
             Assert.Equal("Match found · showing", report.States[AppleMusicCache]);

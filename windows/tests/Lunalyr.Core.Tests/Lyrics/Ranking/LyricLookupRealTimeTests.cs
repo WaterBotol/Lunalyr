@@ -62,7 +62,7 @@ public sealed class LyricLookupRealTimeTests : IDisposable
     }
 
     [Fact]
-    public async Task ASourceTimesOutWhileAnotherIsStopped()
+    public async Task EverySourceThatNeverAnswersTimesOut()
     {
         var cancelled = new LookupLog();
         var lookup = Create(async (id, _, _, ct) =>
@@ -86,8 +86,9 @@ public sealed class LyricLookupRealTimeTests : IDisposable
         var options = L.Options(LyricMatchMode.AccuracyFirst, LyricsPlus, NetEase, Lrclib);
         var report = await lookup.LookupAsync(_query, options, cancellationToken: Ct);
         Assert.Equal(LyricsPlus.Title(), L.SourceOf(report.Result));
-        // NetEase could only tie, so it is stopped; LRCLIB's word timing could still lead, so it runs to its limit.
-        Assert.Equal(LyricLookup.CouldNotBeat, report.States[NetEase]);
+        // NetEase could only tie, but is asked to its limit as LRCLIB is (the owner, 20 Nov 2026: an automatic lookup asks
+        // every source, as a search does).
+        Assert.Equal(LyricLookup.TimedOut, report.States[NetEase]);
         Assert.Equal(LyricLookup.TimedOut, report.States[Lrclib]);
         for (var i = 0; i < 100 && cancelled.Cancelled.Count < 2; i++)
         {

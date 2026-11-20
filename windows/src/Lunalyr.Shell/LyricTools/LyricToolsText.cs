@@ -127,7 +127,7 @@ public static class LyricToolsText
     public static string NotUsed(string reason) => $"Not used: {reason}";
 
     public const string AsksEverySourceMore =
-        "Sources that couldn’t beat the match showing weren’t asked further. Search asks every source.";
+        "Apple Music’s own word-by-word lyrics were showing, so the other sources weren’t asked further. Search asks every source.";
 
     /// <summary>Artist and, when the service reported it, the matched recording's length (the Mac's CandidateCard.details).</summary>
     public static string Details(LyricCandidate candidate)

@@ -88,9 +88,10 @@ public sealed record LyricSourceSnapshot(
     /// timed by the line takes another match's word timing, QQ Music and Kuwo give word timing, and seven sources were
     /// added; choices cached under the earlier ranking are looked up again. v22 (the Mac's v18, 17 Nov 2026): Mixed timing
     /// with under 80% of its sung lines word-timed ranks below word-by-word timing
-    /// (<see cref="LyricTimingRules.FullWordTimingShare"/>).
+    /// (<see cref="LyricTimingRules.FullWordTimingShare"/>). v23 (the Mac's v20, 20 Nov 2026): an automatic lookup asks
+    /// every source, as a search does, unless Apple Music's own word-by-word lyrics are showing.
     /// </summary>
-    public const string CachePolicy = "v22";
+    public const string CachePolicy = "v23";
 
     /// <summary>The order a fresh install uses.</summary>
     public static IReadOnlyList<LyricSourceId> RecommendedOrder { get; } =

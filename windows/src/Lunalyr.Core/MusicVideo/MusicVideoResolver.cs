@@ -214,7 +214,8 @@ public sealed class MusicVideoResolver
     /// YouTube's results for "&lt;artist&gt; &lt;title&gt; official music video", then, when nothing official is among them,
     /// for the song's plain title (<see cref="MusicVideoTitleMatch.TitleVersions"/>: "Feel So Close" for "Feel So Close -
     /// Radio Edit"), then for its original title when the player lists it under another ("咲き誇れ" for YOASOBI's "The
-    /// Bloom"; the Mac, 20 Nov 2026). A page with no results at all is taken as YouTube having changed its format (or
+    /// Bloom"; the Mac, 20 Nov 2026), then for "&lt;artist&gt; &lt;title&gt;" alone, as Search YouTube… sends it. A page
+    /// with no results at all is taken as YouTube having changed its format (or
     /// asking for consent), not as "no video": it is not cached. The best official candidate not refused this session is
     /// the answer.
     /// </summary>
@@ -237,6 +238,16 @@ public sealed class MusicVideoResolver
             var (results, failure) = await SearchAsync(YouTubeSearch.Query(original, song.Artist), automatic: true, ct).ConfigureAwait(false);
             if (Failed(failure) is { } miss) return miss;
             found = YouTubeSearch.OfficialVideos(results!, original, song.Artist, song.Duration);
+        }
+        // Last, what Search YouTube… sends: "<artist> <title>" alone. The owner found that search picked videos the
+        // automatic one missed (20 Nov 2026): "official music video" can push a label's or an anime's upload of the song
+        // out of the results read. The same checks pick from its results, so a lyric video or cover is still never
+        // played (the Mac's 9b7ca213 and 65f554b6).
+        if (found.Count == 0)
+        {
+            var (results, failure) = await SearchAsync(MusicVideoSearchModel.Prefill(song), automatic: true, ct).ConfigureAwait(false);
+            if (Failed(failure) is { } miss) return miss;
+            found = YouTubeSearch.OfficialVideos(results!, song.Title, song.Artist, song.Duration);
         }
         HashSet<string> skipped;
         lock (_gate) skipped = _refused.TryGetValue(song.Key, out var set) ? [.. set] : [];

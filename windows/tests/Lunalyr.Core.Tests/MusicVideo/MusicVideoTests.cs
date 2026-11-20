@@ -201,13 +201,41 @@ public sealed class MusicVideoTests
             .ResolveAsync(bloom, online: true, TestContext.Current.CancellationToken);
         Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), result);
         Assert.Equal([YouTubeSearch.Query("The Bloom", "YOASOBI"), YouTubeSearch.Query("咲き誇れ", "YOASOBI")], MusicVideoWorld.Searches(http));
-        // Without an original title, nothing more is searched.
+        // Without an original title, only Search YouTube…'s own wording is searched next (the Mac's 9b7ca213).
         var world = new MusicVideoWorld();
         var none = new FakeHttp();
         MusicVideoWorld.ServeSearchFor(none, "The Bloom", "YOASOBI", ("BBBBBBBBBBB", "The Bloom Full Lyrics (ROM/ENG/KANJ) By YOASOBI", "Mio_sama08"));
+        MusicVideoWorld.ServeTyped(none, "YOASOBI The Bloom", ("BBBBBBBBBBB", "The Bloom Full Lyrics (ROM/ENG/KANJ) By YOASOBI", "Mio_sama08"));
         var missing = await world.Resolver(http: none).ResolveAsync(bloom, online: true, TestContext.Current.CancellationToken);
         Assert.Equal(Missing(MusicVideoMiss.NotFound), missing);
-        Assert.Single(MusicVideoWorld.Searches(none));
+        Assert.Equal([YouTubeSearch.Query("The Bloom", "YOASOBI"), "YOASOBI The Bloom"], MusicVideoWorld.Searches(none));
+    }
+
+    // Ported from MusicVideoTests.swift: testSearchYouTubesOwnWordingIsTriedLast (the owner, 20 Nov 2026: Search
+    // YouTube… found videos the automatic lookup missed)
+    [Fact]
+    public async Task SearchYouTubesOwnWordingIsTriedLast()
+    {
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(http, Song.Title, Song.Artist, ("BBBBBBBBBBB", "The Weeknd - Blinding Lights (Lyrics)", "Lyrics Hub"));
+        MusicVideoWorld.ServeTyped(http, "The Weeknd Blinding Lights",
+            ("CCCCCCCCCCC", "Blinding Lights (cover)", "Someone"), ("4NRXx6U8ABQ", "The Weeknd - Blinding Lights (Official Video)", "The Weeknd"));
+        var result = await _world.Resolver(http: http).ResolveAsync(Song, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), result);
+        Assert.Equal([YouTubeSearch.Query(Song.Title, Song.Artist), "The Weeknd Blinding Lights"], MusicVideoWorld.Searches(http));
+    }
+
+    // The Mac's 65f554b6: the "<artist> <title>" page with no results is a failed lookup, not cached.
+    [Fact]
+    public async Task AnEmptyPageForSearchYouTubesWordingIsNotCachedAsNothingOfficial()
+    {
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(http, Song.Title, Song.Artist, ("BBBBBBBBBBB", "The Weeknd - Blinding Lights (Lyrics)", "Lyrics Hub"));
+        MusicVideoWorld.ServeTyped(http, "The Weeknd Blinding Lights");
+        var resolver = _world.Resolver(http: http);
+        var result = await resolver.ResolveAsync(Song, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Missing(MusicVideoMiss.LookupFailed), result);
+        Assert.Null(resolver.Cache.Lookup(Song.Key, MusicVideoWorld.Start));
     }
 
     // The Mac's Test Build 151: the original title's page with no results is a failed lookup, not cached, as the first
@@ -804,6 +832,9 @@ public sealed class MusicVideoTests
         current = new CancellationTokenSource();
         await waiting.ResolveAsync(Song with { Title = "Save Your Tears" }, true, current.Token);
         Assert.Single(waiting.RateLimit.Sent);
+        // The first lookup's next search waited its turn (moving the clock) and was skipped; the next lookup waits too
+        // (the Mac's 9b7ca213).
+        time = 0;
         var sent = http.Urls.Count;
         current = new CancellationTokenSource();
         Assert.Equal(Missing(MusicVideoMiss.LookupFailed), await waiting.ResolveAsync(Song, true, current.Token));

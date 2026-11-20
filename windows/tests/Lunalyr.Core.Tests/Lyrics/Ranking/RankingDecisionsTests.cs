@@ -194,8 +194,9 @@ public sealed class RankingDecisionsTests : IDisposable
         Assert.Equal(Lrclib.Title(), L.SourceOf(log.Shown(1)?.Result));
         Assert.Equal(2, report.Revision);
         Assert.Equal(AppleRelay, L.SourceOf(report.Result));
-        // Once the relay shows, only Apple Music's own lyrics could beat it: NetEase is stopped.
-        Assert.Equal(LyricLookup.CouldNotBeat, report.States[NetEase]);
+        // Once the relay shows, only Apple Music's own lyrics could beat it, but NetEase is still asked, to its limit (the
+        // owner, 20 Nov 2026).
+        Assert.Equal(LyricLookup.TimedOut, report.States[NetEase]);
         Assert.Equal(LyricsPlus, new Lunalyr.Core.Lyrics.Storage.SavedLyrics(_folder.Path, _clock)
             .ReadCandidate(LyricLookup.CacheKey(_query, options))?.Source);
     }
@@ -273,11 +274,11 @@ public sealed class RankingDecisionsTests : IDisposable
     }
 
     [Fact]
-    public async Task SourcesThatCouldDemoteLrclibKeepAnsweringUpToTheirLimit()
+    public async Task EveryServiceKeepsAnsweringUpToItsLimitWhileLrclibShows()
     {
         // Only LRCLIB answers. NetEase can give word timing, so it could still agree against LRCLIB: it keeps answering
-        // up to its own limit, as does Kuwo (word timing from lrcx since the Mac's 7ddb08a). lyrics.ovh (no timing)
-        // stops as soon as LRCLIB shows.
+        // up to its own limit, as does Kuwo (word timing from lrcx since the Mac's 7ddb08a). lyrics.ovh (no timing) did
+        // stop as soon as LRCLIB showed; since the owner's 20 Nov 2026 rule it is asked to its limit too.
         var options = new LyricSourceSnapshot([LyricsPlus, NetEase, Kuwo, Lrclib, LyricsOvh], LyricMatchMode.AccuracyFirst);
         var start = _clock.GetUtcNow();
         var stoppedAt = new Dictionary<LyricSourceId, TimeSpan>();
@@ -304,8 +305,8 @@ public sealed class RankingDecisionsTests : IDisposable
         // Kuwo's lrcx word timing could agree against LRCLIB too (the Mac's 7ddb08a).
         Assert.Equal(fast.SourceLimit, stoppedAt[Kuwo]);
         Assert.Equal(LyricLookup.TimedOut, report.States[Kuwo]);
-        Assert.Equal(fast.Grace, stoppedAt[LyricsOvh]);
-        Assert.Equal(LyricLookup.CouldNotBeat, report.States[LyricsOvh]);
+        Assert.Equal(fast.SourceLimit, stoppedAt[LyricsOvh]);
+        Assert.Equal(LyricLookup.TimedOut, report.States[LyricsOvh]);
         // Lyrics+ might relay Apple Music's lyrics: it runs to its own limit too.
         Assert.Equal(LyricLookup.TimedOut, report.States[LyricsPlus]);
         Assert.Equal(1, report.Revision);
@@ -369,9 +370,10 @@ public sealed class RankingDecisionsTests : IDisposable
     }
 
     [Fact]
-    public async Task NothingIsKeptForADemotionOnceAnotherSourceAgreesWithLrclib()
+    public async Task EveryServiceKeepsAnsweringOnceAnotherSourceAgreesWithLrclib()
     {
-        // Kugou already agrees with LRCLIB's timing, so LRCLIB can never be the odd one out: NetEase stops at once.
+        // Kugou already agrees with LRCLIB's timing, so LRCLIB can never be the odd one out. NetEase stopped at once until
+        // the owner's 20 Nov 2026 rule (the Mac's 9b7ca213): every service is asked, as a search asks them, to its limit.
         var options = new LyricSourceSnapshot([LyricsPlus, NetEase, Lrclib, Kugou], LyricMatchMode.AccuracyFirst);
         var start = _clock.GetUtcNow();
         TimeSpan? netEaseStopped = null;
@@ -394,8 +396,8 @@ public sealed class RankingDecisionsTests : IDisposable
         }, _clock);
         var report = await lookup.LookupAsync(_query, options, cancellationToken: Ct);
         Assert.Equal(Lrclib.Title(), L.SourceOf(report.Result));
-        Assert.Equal(Lookups.Fast.Grace, netEaseStopped);
-        Assert.Equal(LyricLookup.CouldNotBeat, report.States[NetEase]);
+        Assert.Equal(Lookups.Fast.SourceLimit, netEaseStopped);
+        Assert.Equal(LyricLookup.TimedOut, report.States[NetEase]);
         // couldDemote, source by source.
         var lrclib = Song(Lrclib);
         Assert.False(LyricRanking.CouldDemote(lrclib, NetEase, [lrclib, Song(Kugou, words: false)], _query));

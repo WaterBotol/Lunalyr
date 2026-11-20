@@ -40,15 +40,15 @@ public sealed record LyricLookupTiming
 /// <remarks>
 /// A match is shown as soon as nothing pending could beat it, or when the grace period ends; after that only a match
 /// that ranks higher replaces it, never a lower one. Saved explicit choices always win. An automatic lookup reads
-/// Apple Music's lyrics first and stops asking sources whose answer could no longer change anything; a search
-/// (<c>force</c>) asks every source so all the alternatives are listed. While LRCLIB's word timing leads, the sources
+/// Apple Music's lyrics first, then asks every source as a search (<c>force</c>) does, stopping the others only once
+/// Apple Music's own word-by-word lyrics are showing (the owner, 20 Nov 2026). While LRCLIB's word timing leads, the sources
 /// that could still agree against it keep answering up to their own limits (<see cref="LyricRanking.CouldDemote"/>).
 /// Only the online choice is cached, and only
 /// when nothing stopped early could have beaten it; misses are remembered briefly unless the network was down.
 /// </remarks>
 public sealed class LyricLookup
 {
-    /// <summary>State of a source stopped because Apple Music's own word or mixed timing is showing.</summary>
+    /// <summary>State of a source stopped because Apple Music's own word-by-word lyrics are showing.</summary>
     public const string AppleMusicShowing = LyricRanking.NotNeeded + "Apple Music’s own lyrics are showing";
 
     /// <summary>State of a source stopped because its best possible answer could not beat the match showing.</summary>
@@ -563,20 +563,15 @@ public sealed class LyricLookup
                             Schedule(new SettleEvent(settleToken), _owner._timing.UpgradeSettle);
                             break;
                     }
-                    // Stop early once a source's answer could no longer change what shows or what replays use:
-                    // everything stops only once the best possible match is in hand. A search asks every source, so
-                    // all the alternatives are listed.
-                    if (_automatic && _publication.Shown is not null && best is not null)
+                    // An automatic lookup asks every source, as a search does, so it chooses among the same matches (the
+                    // owner, 20 Nov 2026: the search found better lyrics than the automatic lookup, which stopped sources
+                    // it judged could not beat the match showing; the Mac's 9b7ca213). Only Apple Music's own
+                    // word-by-word lyrics end it early: nothing ranks above them, and a replay reads Apple Music again.
+                    if (_automatic && _publication.Shown is not null && best is not null && _pending.Count > 0
+                        && best.Source == LyricSourceId.AppleMusicCache && LyricTimingRules.TimingTier(best.Result) == 3
+                        && !LyricSpreadTiming.HasEvenlySpreadWordTiming(best.Result))
                     {
-                        var onlineBest = LyricRanking.Choose(screened.Accepted.Where(c => !c.Source.IsLocal()), _query, _options);
-                        var idle = _pending.Where(id => !LyricRanking.Matters(id, best, onlineBest, _query, _options, screened.Accepted)).ToList();
-                        // While LRCLIB's word timing leads, the sources that could still agree against it keep answering
-                        // up to their own limits (ranking decisions of 12 Nov 2026).
-                        idle.RemoveAll(id => LyricRanking.CouldDemote(best, id, screened.Accepted, _query));
-                        if (idle.Count > 0)
-                        {
-                            Stop(idle, best.Source == LyricSourceId.AppleMusicCache ? AppleMusicShowing : CouldNotBeat);
-                        }
+                        Stop([.. _pending], AppleMusicShowing);
                     }
                     if (!onlineStarted && (musicAnswered || onlineDue))
                     {

@@ -265,6 +265,10 @@ internal sealed class MusicVideoWorld
     public static void ServeSearchFor(FakeHttp http, string title, string artist, params (string Id, string Title, string Channel)[] videos) =>
         http.BySearchQuery[YouTubeSearch.Query(title, artist)] = new FakeHttp.Reply(200, PageFixtures.SearchPage(videos));
 
+    /// <summary>A results page with these videos for exactly what Search YouTube… sends (<paramref name="query"/>).</summary>
+    public static void ServeTyped(FakeHttp http, string query, params (string Id, string Title, string Channel)[] videos) =>
+        http.BySearchQuery[query] = new FakeHttp.Reply(200, PageFixtures.SearchPage(videos));
+
     /// <summary>The results-page searches sent, as their queries.</summary>
     public static IReadOnlyList<string?> Searches(FakeHttp http) =>
         [.. http.Urls.Where(u => u.AbsolutePath == PageFixtures.Path).Select(FakeHttp.SearchQueryOf)];

@@ -316,16 +316,17 @@ public sealed class LyricLookupProgressTests : IDisposable
         Assert.Equal(options.Enabled.ToHashSet(), calls.Calls.ToHashSet());
     }
 
-    // Ported from LyricLookupProgressTests.swift: testASettledMatchStopsTheSourcesThatCouldNotBeatIt
+    // Ported from LyricLookupProgressTests.swift: testAnAutomaticLookupAsksEverySourceLikeASearch (the Mac's 9b7ca213; it
+    // was testASettledMatchStopsTheSourcesThatCouldNotBeatIt)
     [Fact]
-    public async Task ASettledMatchStopsTheSourcesThatCouldNotBeatIt()
+    public async Task AnAutomaticLookupAsksEverySourceLikeASearch()
     {
         var options = Options(LyricsPlus, NetEase, Lrclib);
         var words = Candidate(LyricsPlus, 3);
         var netEase = new Gate();
         var stopped = false;
-        // Lyrics+ has word timing and LRCLIB nothing better; NetEase, lower in the order, could only tie, so it is
-        // stopped rather than waited for.
+        // Lyrics+ has word timing and LRCLIB nothing better; NetEase, lower in the order, could only tie, but it is waited
+        // for, not stopped, as a search would (the owner, 20 Nov 2026).
         var lookup = Lookups.Create(_folder.Path, async (id, _, _, ct) =>
         {
             switch (id)
@@ -340,12 +341,19 @@ public sealed class LyricLookupProgressTests : IDisposable
                     return null;
             }
         }, _clock);
-        var report = await lookup.LookupAsync(_query, options, cancellationToken: Ct);
+        var report = await lookup.LookupAsync(_query, options, onUpdate: update =>
+        {
+            if (update.Revision == 1)
+            {
+                netEase.Release();
+            }
+            return ValueTask.CompletedTask;
+        }, cancellationToken: Ct);
         Assert.True(report.IsComplete);
         Assert.Equal(LyricsPlus.Title(), L.SourceOf(report.Result));
-        Assert.Equal("Not needed: it couldn’t beat the match showing", report.States[NetEase]);
-        Assert.True(stopped);
-        // Nothing stopped could have beaten it, so replays use it straight away.
+        Assert.Equal(LyricLookup.NoUsableMatch, report.States[NetEase]);
+        Assert.False(stopped); // NetEase is waited for, not stopped
+        // Every source answered, so replays use it straight away.
         Assert.Equal(LyricsPlus, Saved.ReadCandidate(Key(options))?.Source);
 
         // A search asks every source, so all the alternatives are listed.

@@ -189,12 +189,12 @@ public sealed class MusicVideoMatchTests
     {
         var storage = new MemoryMusicVideoStorage();
         var now = MusicVideoWorld.Start;
-        Assert.Equal(5, MusicVideoCache.MissVersion);
+        Assert.Equal(6, MusicVideoCache.MissVersion);
         storage.Set(MusicVideoCache.Key, "{\"old\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\"},"
-            + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":4}}");
+            + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":5}}");
         var cache = new MusicVideoCache(storage);
         Assert.Null(cache.Lookup("old", now));
-        Assert.Null(cache.Lookup("four", now));
+        Assert.Null(cache.Lookup("four", now)); // before "<artist> <title>" alone was searched
         cache.Store(MusicVideoResolution.Of(MusicVideoMiss.NotFound), "new", now);
         Assert.Equal(MusicVideoResolution.Of(MusicVideoMiss.NotFound), new MusicVideoCache(storage).Lookup("new", now));
     }
