@@ -64,6 +64,12 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
     /// <summary>The page whose captions were asked for (caption sync), and whether a reply for it came.</summary>
     private string? _captionsAsked;
     private bool _captionsCaptured;
+
+    /// <summary>The lyrics' language when known, whether the player was asked for it again, and a track in another
+    /// language held in case none in it comes (<see cref="MusicVideoCaptionSync.Choose"/>; the Mac, 20 Nov 2026).</summary>
+    private string? _wantedCaptionLanguage;
+    private bool _askedCaptionLanguage;
+    private (string Video, byte[] Body)? _otherLanguageTrack;
     private DispatcherQueueTimer? _captionsWait;
     private int _pageNumber;
     private double _pageStart;
@@ -309,10 +315,14 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
     private string? AskCaptions(string video)
     {
         if (!_video.WantsCaptions(new MusicVideoSource.YouTube(video))) return null;
-        var language = YouTubeEmbed.CaptionLanguage(_video.CaptionLanguage());
+        var lyricLanguage = _video.CaptionLanguage();
+        var language = YouTubeEmbed.CaptionLanguage(lyricLanguage);
         _video.LogCaption(MusicVideoCaptionLog.AskedLine(language ?? "the video's own"));
         _captionsAsked = video;
         _captionsCaptured = false;
+        _wantedCaptionLanguage = MusicVideoCaptionSync.BaseLanguage(lyricLanguage);
+        _askedCaptionLanguage = false;
+        _otherLanguageTrack = null;
         _captionsWait?.Stop();
         var wait = YouTubeEmbed.CaptionWait + 12;
         var timer = _ui.CreateTimer();
@@ -321,7 +331,17 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (!_disposed && _captionsAsked == video && !_captionsCaptured) _video.LogCaption(MusicVideoCaptionLog.NoneLine(wait));
+            if (_disposed || _captionsAsked != video || _captionsCaptured) return;
+            // Only another language's track came: matched all the same, in case the lyrics' language was read wrongly.
+            if (_otherLanguageTrack is { } held && held.Video == video)
+            {
+                _otherLanguageTrack = null;
+                _captionsCaptured = true;
+                _video.LogCaption(MusicVideoCaptionLog.FallbackLine);
+                _video.NoteCaptions(held.Body, new MusicVideoSource.YouTube(video));
+                return;
+            }
+            _video.LogCaption(MusicVideoCaptionLog.NoneLine(wait));
         };
         timer.Start();
         _captionsWait = timer;
@@ -370,6 +390,16 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
                 _video.LogCaption(MusicVideoCaptionLog.EmptyLine(status, body.Length));
                 return;
             }
+            if (MusicVideoCaptionSync.Choose(capture, _wantedCaptionLanguage, _askedCaptionLanguage) is { } asking
+                && YouTubeEmbed.WantCaptionsScript(asking) is { } ask)
+            {
+                _askedCaptionLanguage = true;
+                _otherLanguageTrack = (video, body);
+                _video.LogCaption(MusicVideoCaptionLog.OtherLanguageLine(capture.Language, asking));
+                Run(ask);
+                return;
+            }
+            _otherLanguageTrack = null;
             _captionsCaptured = true;
             _video.LogCaption(MusicVideoCaptionLog.FetchedLine(capture.Automatic, capture.Language, cues.Count, cues.Any(c => c.Words is not null)));
             _video.NoteCaptions(body, new MusicVideoSource.YouTube(video));

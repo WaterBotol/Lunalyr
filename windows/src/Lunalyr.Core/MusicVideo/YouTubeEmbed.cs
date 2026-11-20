@@ -146,6 +146,15 @@ public static class YouTubeEmbed
     public const string CaptionsDoneScript = "window.lunalyrCaptionsDone && window.lunalyrCaptionsDone()";
 
     /// <summary>
+    /// The script that asks the player for the track in <paramref name="language"/> when it sent another first
+    /// (<c>lunalyrWantCaptions</c>), or null for anything but two or three letters (<see cref="MusicVideoCaptionSync.BaseLanguage"/>).
+    /// </summary>
+    public static string? WantCaptionsScript(string language) =>
+        MusicVideoCaptionSync.BaseLanguage(language) is { } code && code == language
+            ? $"window.lunalyrWantCaptions && window.lunalyrWantCaptions('{code}')"
+            : null;
+
+    /// <summary>
     /// The embed's address: youtube-nocookie's privacy-enhanced player with only documented parameters. With
     /// <paramref name="captions"/> (a language, or "" for the video's own track) the player loads the video's captions,
     /// unseen (<see cref="MusicVideoCaptionSync.HideScript"/>), for caption sync; otherwise they stay unloaded.
@@ -249,6 +258,12 @@ public static class YouTubeEmbed
               captionsWanted = false;
               if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }
               hideCaptions();
+            };
+            // The track in the lyrics' language, when the player sent another first.
+            window.lunalyrWantCaptions = function (lang) {
+              if (!ready || !player || !captionsWanted) return;
+              try { player.loadModule('captions'); } catch (e) {}
+              try { player.setOption('captions', 'track', {languageCode: lang}); } catch (e) {}
             };
             // Another video in this same player (the Mac's YouTubePlayerReuse, e7e50f7): cued at start, not played (the sync
             // loop plays it), numbered pageNo so its messages are told apart from the last video's; its captions are

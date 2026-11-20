@@ -96,6 +96,31 @@ public sealed class MusicVideoCaptionSyncTests
         Assert.True(Sync.SameWord("regret", "regrett"));
         Assert.False(Sync.SameWord("get", "got")); // short words must match exactly
         Assert.Equal(["夜", "に", "駆", "け", "る"], Sync.Tokens("夜に駆ける"));
+        // Thai is written without spaces between words too: matched by character (the Mac, 20 Nov 2026). The Mac keeps the
+        // vowel mark (["รั", "ก", "เ", "ธ", "อ"]); Windows' folding drops every non-spacing mark (LyricTextFolding), the
+        // same on both sides of the match.
+        Assert.Equal(["ร", "ก", "เ", "ธ", "อ"], Sync.Tokens("รักเธอ"));
+    }
+
+    // Ported from MusicVideoCaptionSyncTests.swift: testAnotherLanguagesTrackAsksOnceForTheLyricsLanguage (the uploader's
+    // English translation of a Japanese song, 19 Nov 2026, is not used at once: the player is asked for the lyrics'
+    // language, once).
+    [Fact]
+    public void AnotherLanguagesTrackAsksOnceForTheLyricsLanguage()
+    {
+        var english = new Sync.Capture(false, "en");
+        Assert.Equal("ja", Sync.Choose(english, "ja", alreadyAsked: false));
+        Assert.Null(Sync.Choose(english, "ja", alreadyAsked: true)); // asked once only
+        Assert.Null(Sync.Choose(new Sync.Capture(false, "ja"), "ja", alreadyAsked: false));
+        Assert.Null(Sync.Choose(new Sync.Capture(true, "en-US"), "en", alreadyAsked: false));
+        Assert.Null(Sync.Choose(english, null, alreadyAsked: false)); // the lyrics' language unknown
+        Assert.Null(Sync.Choose(new Sync.Capture(false, null), "ja", alreadyAsked: false));
+        Assert.Equal("zh", Sync.BaseLanguage("zh-Hans"));
+        Assert.Null(Sync.BaseLanguage("x'); alert(1"));
+        // The ask goes into the page only as two or three letters.
+        Assert.Equal("window.lunalyrWantCaptions && window.lunalyrWantCaptions('ja')", YouTubeEmbed.WantCaptionsScript("ja"));
+        Assert.Null(YouTubeEmbed.WantCaptionsScript("ja'); alert(1"));
+        Assert.Contains("window.lunalyrWantCaptions = function (lang)", YouTubeEmbed.Html("4NRXx6U8ABQ", 0, captions: "ja"));
     }
 
     // Ported from MusicVideoCaptionSyncTests.swift: testMusicAndOtherNoiseCuesAreNotWords

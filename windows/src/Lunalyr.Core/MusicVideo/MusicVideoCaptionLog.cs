@@ -19,6 +19,11 @@ public static class MusicVideoCaptionLog
 
     public static string IgnoredLine(string why) => $"captions: reply ignored ({why})";
 
+    public static string OtherLanguageLine(string? got, string asking) =>
+        $"captions: the player sent a {got ?? "?"} track, not the lyrics' {asking}: asked for {asking}, keeping this one if none comes";
+
+    public const string FallbackLine = "captions: no track in the lyrics' language came; using the other one";
+
     /// <summary><paramref name="type"/>: how the player read the reply; one that can't be read arrives empty.</summary>
     public static string EmptyLine(int status, int bytes, string type = "text")
     {

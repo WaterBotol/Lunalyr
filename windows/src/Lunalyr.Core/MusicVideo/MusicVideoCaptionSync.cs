@@ -227,7 +227,10 @@ public static partial class MusicVideoCaptionSync
         return normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private static bool IsUnspaced(string text) => text.EnumerateRunes().Any(r => r.Value is >= 0x3040 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF);
+    /// <summary>Japanese, Chinese, and the scripts of Southeast Asia written without spaces between words: Thai, Lao,
+    /// Burmese and Khmer (the Mac, 20 Nov 2026).</summary>
+    private static bool IsUnspaced(string text) => text.EnumerateRunes().Any(r => r.Value is >= 0x3040 and <= 0x9FFF
+        or >= 0xF900 and <= 0xFAFF or >= 0x0E00 and <= 0x0EFF or >= 0x1000 and <= 0x109F or >= 0x1780 and <= 0x17FF);
 
     private static List<string> Characters(string text)
     {
@@ -606,6 +609,28 @@ public static partial class MusicVideoCaptionSync
     /// the video asked for, not a machine translation (<c>tlang</c>). <paramref name="Automatic"/>: speech recognition.
     /// </summary>
     public readonly record struct Capture(bool Automatic, string? Language);
+
+    /// <summary>
+    /// What to do with a captured track: null to use it, or the language to ask the player for, once, when it sent another
+    /// than the lyrics' (the uploader's English translation of a Japanese song, 19 Nov 2026), keeping this track in case
+    /// none in that language comes (the Mac's choose, 20 Nov 2026).
+    /// </summary>
+    /// <param name="wanted">The lyrics' language (two or three letters), when known.</param>
+    public static string? Choose(Capture capture, string? wanted, bool alreadyAsked)
+    {
+        if (wanted is null || alreadyAsked || BaseLanguage(capture.Language) is not { } got || got == wanted) return null;
+        return wanted;
+    }
+
+    /// <summary>"en" for "en-US", "zh" for "zh-Hans"; null for anything else (only two or three ASCII letters, so the
+    /// language can go into a script as it is).</summary>
+    public static string? BaseLanguage(string? code)
+    {
+        if (string.IsNullOrEmpty(code)) return null;
+        var dash = code.IndexOf('-', StringComparison.Ordinal);
+        var lower = (dash < 0 ? code : code[..dash]).ToLowerInvariant();
+        return lower.Length is >= 2 and <= 3 && lower.All(char.IsAsciiLetterLower) ? lower : null;
+    }
 
     public static Capture? CaptureOf(string url, string videoId)
     {
