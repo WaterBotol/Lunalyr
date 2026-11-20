@@ -231,8 +231,10 @@ public sealed class MusicVideoResolver
         if (found.Count == 0 && await _originalTitle(song, ct).ConfigureAwait(false) is { Length: > 0 } original
             && MusicVideoTitleMatch.SongKey(original) != MusicVideoTitleMatch.SongKey(song.Title))
         {
-            // A page with no videos here is just nothing under the original title either.
-            var (results, failure) = await SearchAsync(YouTubeSearch.Query(original, song.Artist), automatic: false, ct).ConfigureAwait(false);
+            // A page with no videos at all is a failed lookup here too, never cached as "nothing official": a consent page
+            // or a changed format on this one fetch would otherwise hide the song's video for a week (the Mac's Test
+            // Build 151, after Windows' live miss for "The Bloom", 20 Nov 2026).
+            var (results, failure) = await SearchAsync(YouTubeSearch.Query(original, song.Artist), automatic: true, ct).ConfigureAwait(false);
             if (Failed(failure) is { } miss) return miss;
             found = YouTubeSearch.OfficialVideos(results!, original, song.Artist, song.Duration);
         }

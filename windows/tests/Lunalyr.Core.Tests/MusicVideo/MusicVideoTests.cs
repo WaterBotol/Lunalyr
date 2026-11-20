@@ -210,6 +210,22 @@ public sealed class MusicVideoTests
         Assert.Single(MusicVideoWorld.Searches(none));
     }
 
+    // The Mac's Test Build 151: the original title's page with no results is a failed lookup, not cached, as the first
+    // search's already was (Windows' live miss for "The Bloom" was cached as "nothing official", 20 Nov 2026).
+    [Fact]
+    public async Task AnEmptyPageForTheOriginalTitleIsNotCachedAsNothingOfficial()
+    {
+        var bloom = new MusicVideoSong("The Bloom", "YOASOBI", null, 247);
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(http, "The Bloom", "YOASOBI", ("BBBBBBBBBBB", "The Bloom Full Lyrics (ROM/ENG/KANJ) By YOASOBI", "Mio_sama08"));
+        MusicVideoWorld.ServeSearchFor(http, "咲き誇れ", "YOASOBI");
+        var resolver = _world.Resolver(http: http, originalTitle: (_, _) => Task.FromResult<string?>("咲き誇れ"));
+        var result = await resolver.ResolveAsync(bloom, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Missing(MusicVideoMiss.LookupFailed), result);
+        Assert.Null(resolver.Cache.Lookup(bloom.Key, MusicVideoWorld.Start));
+        Assert.Equal(2, MusicVideoWorld.Searches(http).Count);
+    }
+
     // Ported from MusicVideoTests.swift: testOfflineIsNotCachedAndReportsLookupFailed
     [Fact]
     public async Task OfflineIsNotCachedAndReportsLookupFailed()
