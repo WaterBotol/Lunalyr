@@ -48,6 +48,40 @@ public sealed class MusicVideoPageTests
         Assert.Equal("ZRtdQ81jPUQ", Official("results-yoasobi-idol.html", "アイドル", "YOASOBI", 213));
     }
 
+    // ---- YouTube's newer layout (20 Nov 2026) ----
+
+    private const string BloomLockups = "results-yoasobi-the-bloom-official-music-video-lockups.html";
+
+    // About one search in a few came back with its videos as lockupViewModels, which were read as no videos: a failed
+    // lookup for "The Bloom" whose video was first on the page.
+    [Fact]
+    public void APageOfLockupsIsReadLikeAPageOfVideoRenderers()
+    {
+        var page = YouTubeSearchPage.Results(PageFixtures.RecordedText(BloomLockups));
+        Assert.Equal(18, page.Count); // 19 lockups; YOASOBI's channel is not a video
+        Assert.Equal(new YouTubeVideoResult("qwYhKlY4Tx0", "YOASOBI「咲き誇れ」Official Music Video / NHK連続テレビ小説『ブラッサム』主題歌",
+            "YOASOBI and Echoes", true, 267, "6.3M", "1mo ago"), page[0]);
+        Assert.Equal(18, page.Select(r => r.VideoId).Distinct().Count());
+        // A channel shown with its avatar has its name there; a plain tick is not the artist's badge.
+        var reaction = page.Single(r => r.VideoId == "jmb-r1nPq4I");
+        Assert.Equal(("JohnReavesLive", false, (double?)539), (reaction.Channel, reaction.VerifiedArtist, reaction.Duration));
+        Assert.Equal("Blu Blu", page.Single(r => r.VideoId == "t5oDcHxh2KU").Channel);
+        // Two channels: the second is the artist's.
+        var lilas = page.Single(r => r.VideoId == "rYZJf06VR6Y");
+        Assert.Equal(("TOHO animation チャンネル and 幾田りら / Lilas Official", true), (lilas.Channel, lilas.VerifiedArtist));
+        Assert.Equal("qwYhKlY4Tx0", YouTubeSearch.OfficialVideos(page, "咲き誇れ", "YOASOBI", 247).FirstOrDefault()?.VideoId);
+    }
+
+    [Fact]
+    public async Task ASongIsFoundOnAPageOfLockups()
+    {
+        var http = new FakeHttp();
+        Serve(http, BloomLockups);
+        var resolver = _world.Resolver(http: http);
+        var result = await resolver.ResolveAsync(new MusicVideoSong("咲き誇れ", "YOASOBI", null, 247), online: true, Ct);
+        Assert.Equal(Found(YouTube("qwYhKlY4Tx0")), result);
+    }
+
     // ---- The owner's listening, 13 Nov 2026 (Apple Music for Windows) ----
 
     private const string LostInYesterday = "results-tame-impala-lost-in-yesterday-official-music-video.html";

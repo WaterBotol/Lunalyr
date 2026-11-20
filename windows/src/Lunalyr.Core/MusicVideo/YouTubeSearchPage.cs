@@ -91,7 +91,12 @@ public static class YouTubeSearchPage
         return Task.Run(() => parse(Encoding.UTF8.GetString(data)));
     }
 
-    /// <summary>Video results in the page's ytInitialData, in page order; none when it has none (or can't be read).</summary>
+    /// <summary>
+    /// Video results in the page's ytInitialData, in page order; none when it has none (or can't be read). YouTube lists a
+    /// video as a <c>videoRenderer</c>, or, on some of the pages it serves, as a <c>lockupViewModel</c> (Windows' own:
+    /// 20 Nov 2026, about one search in a few for "YOASOBI The Bloom official music video" came back that way, and was
+    /// read as a page with no videos, a failed lookup). Both are read; channel and playlist lockups are not videos.
+    /// </summary>
     public static IReadOnlyList<YouTubeVideoResult> Results(string html)
     {
         if (InitialData(html) is not { } json) return [];
@@ -181,9 +186,10 @@ public static class YouTubeSearchPage
                         Views: Shown(Text(renderer, "shortViewCountText") ?? Text(renderer, "viewCountText")),
                         Uploaded: Shown(Text(renderer, "publishedTimeText"))));
                 }
+                if (node.TryGetProperty("lockupViewModel", out var lockup) && Lockup(lockup) is { } video) found.Add(video);
                 foreach (var property in node.EnumerateObject())
                 {
-                    if (property.Name != "videoRenderer") Collect(property.Value, found);
+                    if (property.Name is not ("videoRenderer" or "lockupViewModel")) Collect(property.Value, found);
                 }
                 break;
             case JsonValueKind.Array:
@@ -191,6 +197,81 @@ public static class YouTubeSearchPage
                 break;
         }
     }
+
+    /// <summary>
+    /// A video in YouTube's newer layout: <c>contentId</c> with <c>contentType</c> LOCKUP_CONTENT_TYPE_VIDEO, the title in
+    /// <c>lockupMetadataViewModel.title.content</c>, and a byline row whose parts are the channel ("YOASOBI", "and
+    /// Echoes"; a channel with an avatar has its name in the avatar stack), then the views ("6.3M") and the age ("1mo
+    /// ago"), the two with an accessibility label. The channel's AUDIO_BADGE ("Official Artist Channel") is the verified
+    /// artist's badge; a plain tick (CHECK_CIRCLE_FILLED) is not. The length is the thumbnail's badge ("4:27").
+    /// </summary>
+    private static YouTubeVideoResult? Lockup(JsonElement lockup)
+    {
+        if (lockup.ValueKind != JsonValueKind.Object || Str(lockup, "contentType") != "LOCKUP_CONTENT_TYPE_VIDEO"
+            || Str(lockup, "contentId") is not { } id || !YouTubeVideoId.IsValid(id)
+            || Obj(Obj(lockup, "metadata"), "lockupMetadataViewModel") is not { } metadata)
+            return null;
+        var title = Str(Obj(metadata, "title"), "content") ?? "";
+        var channel = new List<string>();
+        var verified = false;
+        var labelled = new List<string>();
+        if (Obj(Obj(metadata, "metadata"), "contentMetadataViewModel") is { } content
+            && content.TryGetProperty("metadataRows", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            var byline = rows.EnumerateArray().FirstOrDefault(r => Str(Obj(r, "lockupContentMetadataRowExtension"), "contentType")
+                == "METADATA_ROW_CONTENT_TYPE_BYLINE");
+            if (byline.ValueKind != JsonValueKind.Object)
+                byline = rows.EnumerateArray().FirstOrDefault(r => r.ValueKind == JsonValueKind.Object && r.TryGetProperty("metadataParts", out _));
+            if (byline.ValueKind == JsonValueKind.Object && byline.TryGetProperty("metadataParts", out var parts)
+                && parts.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.ValueKind != JsonValueKind.Object) continue;
+                    var text = Str(Obj(part, "text"), "content") ?? Str(Obj(Obj(Obj(part, "avatarStack"), "avatarStackViewModel"), "text"), "content");
+                    if (part.TryGetProperty("accessibilityLabel", out _) || labelled.Count > 0)
+                    {
+                        if (Shown(text) is { } shown) labelled.Add(shown);
+                        continue;
+                    }
+                    if (Shown(text) is { } name) channel.Add(name);
+                    verified |= Str(Obj(part, "icon"), "name") == "AUDIO_BADGE";
+                }
+            }
+        }
+        return new YouTubeVideoResult(id, title, string.Join(" ", channel), VerifiedArtist: verified,
+            Duration: BadgeTexts(Obj(lockup, "contentImage")).Select(YouTubeSearch.LengthSeconds).FirstOrDefault(s => s is not null),
+            Views: labelled.ElementAtOrDefault(0), Uploaded: labelled.ElementAtOrDefault(1));
+    }
+
+    /// <summary>The texts of the thumbnail's badges (<c>thumbnailBadgeViewModel.text</c>), in page order.</summary>
+    private static IEnumerable<string> BadgeTexts(JsonElement? node)
+    {
+        if (node is not { } element) yield break;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (Str(Obj(element, "thumbnailBadgeViewModel"), "text") is { } text) yield return text;
+            foreach (var property in element.EnumerateObject())
+            {
+                foreach (var inner in BadgeTexts(property.Value)) yield return inner;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                foreach (var inner in BadgeTexts(item)) yield return inner;
+            }
+        }
+    }
+
+    private static JsonElement? Obj(JsonElement? parent, string name) =>
+        parent is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty(name, out var child) && child.ValueKind == JsonValueKind.Object
+            ? child : null;
+
+    private static string? Str(JsonElement? parent, string name) =>
+        parent is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty(name, out var child) && child.ValueKind == JsonValueKind.String
+            ? child.GetString() : null;
 
     /// <summary><c>ownerBadges: [{metadataBadgeRenderer: {style: "BADGE_STYLE_TYPE_VERIFIED_ARTIST"}}]</c>.</summary>
     public static bool HasVerifiedArtistBadge(JsonElement badges)

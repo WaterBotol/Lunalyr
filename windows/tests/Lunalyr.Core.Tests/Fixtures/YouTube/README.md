@@ -28,6 +28,17 @@ Each is trimmed to what the parser reads: the JSON path to every `videoRenderer`
 the `style` of `ownerBadges`. Everything else (scripts, links, thumbnails, tracking and session values) is dropped. The
 trimmed page was checked to parse to exactly the same results as the page as served.
 
+One more was recorded on 20 Nov 2026 the same way, by the app's own resolver (one request): the automatic query for "The
+Bloom" by YOASOBI, served in YouTube's newer layout, every video a `lockupViewModel` and none a `videoRenderer`, which
+the parser then read as no videos (a failed lookup). About one search in a few came back like this that day.
+
+- `results-yoasobi-the-bloom-official-music-video-lockups.html`: 19 lockups, 18 videos and YOASOBI's channel
+
+It is trimmed the same way: the JSON path to every `lockupViewModel`, and in each only `contentId`, `contentType`, the
+title's `content`, the byline row's parts (their text, the avatar stack's text, the icon's `name` and the
+`accessibilityLabel`) and the thumbnail badges' `text`. The trimmed page parses to exactly the same results as the page
+as served.
+
 The wall pages are hand-made for the guardrail tests, not copies of any real page: `consent.html` ("Before you continue
 to YouTube"), `bot-check.html` ("Sign in to confirm you’re not a bot") and `captcha.html` (unusual traffic and a
 captcha).
