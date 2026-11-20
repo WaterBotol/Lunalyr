@@ -15,8 +15,17 @@ namespace Lunalyr.Core.MusicVideo;
 /// <param name="Duration">The video's length in seconds, when known.</param>
 /// <param name="Views">YouTube-style view count ("12M views"), when known.</param>
 /// <param name="Uploaded">How long ago it was uploaded ("3 years ago"), when known.</param>
+/// <param name="ArtTrack">
+/// An upload YouTube made from the recording, a still picture over the audio: its description starts "Provided to
+/// YouTube by" (Windows' own, 20 Nov 2026: "Through the Night (밤편지)" on IU's own channel is one).
+/// </param>
 public sealed record YouTubeVideoResult(string VideoId, string Title, string Channel, bool VerifiedArtist = false,
-    double? Duration = null, string? Views = null, string? Uploaded = null);
+    double? Duration = null, string? Views = null, string? Uploaded = null, bool ArtTrack = false)
+{
+    /// <summary>Whether a description is an art track's ("Provided to YouTube by …").</summary>
+    public static bool IsArtTrackDescription(string? description) =>
+        description is not null && description.TrimStart().StartsWith("Provided to YouTube by", StringComparison.OrdinalIgnoreCase);
+}
 
 public static class YouTubeSearch
 {
@@ -34,7 +43,18 @@ public static class YouTubeSearch
     [
         "lyric", "lyrics", "audio", "official audio", "audio only", "art track", "visualizer", "visualiser", "live", "cover",
         "karaoke", "instrumental", "reaction", "remix", "sped up", "slowed", "8d", "nightcore", "tutorial",
+        // Windows' own (20 Nov 2026): a label's or the artist's teaser, making-of or dance practice titles the song like
+        // its video ("[Teaser] IU(아이유) _ Through the Night(밤편지)", "【告白氣球 Love Confession】MV花絮 Making of").
+        "teaser", "trailer", "making of", "behind the scenes", "practice", "choreography",
     ];
+
+    /// <summary>
+    /// Channels of labels and distributors that put out their artists' official videos, which the artist's own
+    /// channel may not carry (Windows' own, 20 Nov 2026: IU's "Through the Night (밤편지)" video is on 1theK; her channel
+    /// has the art track). Compared as <see cref="MusicVideoTitleMatch.Folded"/>, at the start of the channel's name.
+    /// </summary>
+    public static readonly IReadOnlyList<string> LabelChannels =
+        ["1thek", "stonemusicentertainment", "hybelabels", "smtown", "jypentertainment"];
 
     /// <summary>
     /// Candidate official videos among <paramref name="results"/>, best first. Each must be this song
@@ -58,10 +78,11 @@ public static class YouTubeSearch
             var channelKey = MusicVideoTitleMatch.Folded(result.Channel);
             // The song title, or its plain title ("Feel So Close" for "Feel So Close - Radio Edit"), which ranks after.
             if (MusicVideoTitleMatch.MatchedVersion(result.Title, title, artist) is not { } version) continue;
-            if (channel.EndsWith(" topic", StringComparison.Ordinal)) continue;
+            if (channel.EndsWith(" topic", StringComparison.Ordinal) || result.ArtTrack) continue;
             var ownChannel = singers.Any(s => Channel(channelKey, s));
             var vevo = channelKey.EndsWith("vevo", StringComparison.Ordinal);
-            if (!ownChannel && !vevo && !result.VerifiedArtist) continue;
+            var label = LabelChannels.Any(l => channelKey.StartsWith(l, StringComparison.Ordinal));
+            if (!ownChannel && !vevo && !label && !result.VerifiedArtist) continue;
             if (MusicVideoTitleMatch.IsLiveOrFanUpload(result.Title, title)) continue;
             if (ExcludedWords.Any(w => ContainsWords(name, w) && !ContainsWords(song, w))) continue;
             var score = 1;

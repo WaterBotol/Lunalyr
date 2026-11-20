@@ -96,6 +96,29 @@ public sealed class MusicVideoPageTests
         Assert.Equal(Found(YouTube("qwYhKlY4Tx0")), result);
     }
 
+    // ---- 밤편지 (20 Nov 2026) ----
+
+    private const string Bampyeonji = "results-iu-bampyeonji.html";
+
+    // IU's video is on her label's channel, 1theK, as "[MV] IU(아이유) _ Through the Night(밤편지)"; her own channel has
+    // the art track, "Through the Night (밤편지)", and 1theK has a 39-second teaser titled like the video.
+    [Fact]
+    public void TheVideoOnTheLabelsChannelIsPickedNotTheArtTrack()
+    {
+        var page = YouTubeSearchPage.Results(PageFixtures.RecordedText(Bampyeonji));
+        Assert.Equal(19, page.Count);
+        var art = page.Single(r => r.VideoId == "6744glqD6lk");
+        Assert.Equal(("Through the Night (밤편지)", "이지금 [IU Official]", true, true), (art.Title, art.Channel, art.VerifiedArtist, art.ArtTrack));
+        Assert.Single(page, r => r.ArtTrack);
+        Assert.Equal(["BzYnNdJhZQw"], YouTubeSearch.OfficialVideos(page, "밤편지", "아이유", 253).Select(r => r.VideoId));
+        // In either script, the song and the artist each.
+        Assert.Equal(["BzYnNdJhZQw"], YouTubeSearch.OfficialVideos(page, "Through the Night", "IU", 253).Select(r => r.VideoId));
+        Assert.Equal(["BzYnNdJhZQw"], YouTubeSearch.OfficialVideos(page, "Through the Night", "아이유", 253).Select(r => r.VideoId));
+        Assert.Equal(["BzYnNdJhZQw"], YouTubeSearch.OfficialVideos(page, "밤편지", "IU", 253).Select(r => r.VideoId));
+        // Without the label's video, nothing: the art track, the teaser, the live clip and the TV and fan uploads aren't it.
+        Assert.Empty(YouTubeSearch.OfficialVideos([.. page.Where(r => r.VideoId != "BzYnNdJhZQw")], "밤편지", "아이유", 253));
+    }
+
     // ---- The owner's listening, 13 Nov 2026 (Apple Music for Windows) ----
 
     private const string LostInYesterday = "results-tame-impala-lost-in-yesterday-official-music-video.html";

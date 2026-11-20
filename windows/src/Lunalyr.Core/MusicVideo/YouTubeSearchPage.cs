@@ -196,7 +196,8 @@ public static class YouTubeSearchPage
                         VerifiedArtist: renderer.TryGetProperty("ownerBadges", out var badges) && HasVerifiedArtistBadge(badges),
                         Duration: Text(renderer, "lengthText") is { } length ? YouTubeSearch.LengthSeconds(length) : null,
                         Views: Shown(Text(renderer, "shortViewCountText") ?? Text(renderer, "viewCountText")),
-                        Uploaded: Shown(Text(renderer, "publishedTimeText"))));
+                        Uploaded: Shown(Text(renderer, "publishedTimeText")),
+                        ArtTrack: YouTubeVideoResult.IsArtTrackDescription(Snippet(renderer))));
                 }
                 if (node.TryGetProperty("lockupViewModel", out var lockup) && Lockup(lockup) is { } video) found.Add(video);
                 foreach (var property in node.EnumerateObject())
@@ -224,12 +225,18 @@ public static class YouTubeSearchPage
             || Obj(Obj(lockup, "metadata"), "lockupMetadataViewModel") is not { } metadata)
             return null;
         var title = Str(Obj(metadata, "title"), "content") ?? "";
+        string? description = null;
         var channel = new List<string>();
         var verified = false;
         var labelled = new List<string>();
         if (Obj(Obj(metadata, "metadata"), "contentMetadataViewModel") is { } content
             && content.TryGetProperty("metadataRows", out var rows) && rows.ValueKind == JsonValueKind.Array)
         {
+            var about = rows.EnumerateArray().FirstOrDefault(r => Str(Obj(r, "lockupContentMetadataRowExtension"), "contentType")
+                == "METADATA_ROW_CONTENT_TYPE_DESCRIPTION");
+            if (about.ValueKind == JsonValueKind.Object && about.TryGetProperty("metadataParts", out var aboutParts)
+                && aboutParts.ValueKind == JsonValueKind.Array)
+                description = string.Concat(aboutParts.EnumerateArray().Select(p => Str(Obj(p, "text"), "content")));
             var byline = rows.EnumerateArray().FirstOrDefault(r => Str(Obj(r, "lockupContentMetadataRowExtension"), "contentType")
                 == "METADATA_ROW_CONTENT_TYPE_BYLINE");
             if (byline.ValueKind != JsonValueKind.Object)
@@ -253,7 +260,22 @@ public static class YouTubeSearchPage
         }
         return new YouTubeVideoResult(id, title, string.Join(" ", channel), VerifiedArtist: verified,
             Duration: BadgeTexts(Obj(lockup, "contentImage")).Select(YouTubeSearch.LengthSeconds).FirstOrDefault(s => s is not null),
-            Views: labelled.ElementAtOrDefault(0), Uploaded: labelled.ElementAtOrDefault(1));
+            Views: labelled.ElementAtOrDefault(0), Uploaded: labelled.ElementAtOrDefault(1),
+            ArtTrack: YouTubeVideoResult.IsArtTrackDescription(description));
+    }
+
+    /// <summary>The description shown under a <c>videoRenderer</c>: its first <c>detailedMetadataSnippets</c> text, or its
+    /// <c>descriptionSnippet</c>.</summary>
+    private static string? Snippet(JsonElement renderer)
+    {
+        if (renderer.TryGetProperty("detailedMetadataSnippets", out var snippets) && snippets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var snippet in snippets.EnumerateArray())
+            {
+                if (snippet.ValueKind == JsonValueKind.Object && Text(snippet, "snippetText") is { } text) return text;
+            }
+        }
+        return Text(renderer, "descriptionSnippet");
     }
 
     /// <summary>The texts of the thumbnail's badges (<c>thumbnailBadgeViewModel.text</c>), in page order.</summary>

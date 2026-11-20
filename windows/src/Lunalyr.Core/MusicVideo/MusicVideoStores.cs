@@ -178,9 +178,10 @@ public sealed class MusicVideoCache
     /// for "Feel So Close - Radio Edit", <see cref="MusicVideoTitleMatch.TitleVersions"/>), 5 the song's original title
     /// ("咲き誇れ" for "The Bloom") and a quoted title, 6 "&lt;artist&gt; &lt;title&gt;" alone, as Search YouTube… sends it
     /// (the Mac's missVersion), 7 a title in Chinese title marks and either Chinese script ("周杰倫 Jay Chou【告白氣球 Love
-    /// Confession】Official MV" for "告白气球", Windows' own).
+    /// Confession】Official MV" for "告白气球", Windows' own), 8 a name with its other script in brackets, label channels and
+    /// art tracks ("[MV] IU(아이유) _ Through the Night(밤편지)" on 1theK for "밤편지", Windows' own).
     /// </summary>
-    public const int MissVersion = 7;
+    public const int MissVersion = 8;
 
     private readonly IMusicVideoStorage _storage;
     private readonly Dictionary<string, MusicVideoCacheEntry> _entries;

@@ -204,6 +204,7 @@ public sealed class MusicVideoMatchTests
         // Listed in either script, or by its English name.
         Assert.Equal("bu7nU9Mhpyo", Pick(page, "告白氣球", "周杰倫"));
         Assert.Equal("bu7nU9Mhpyo", Pick(page, "Love Confession", "周杰伦"));
+        Assert.Equal("bu7nU9Mhpyo", Pick(page, "告白气球", "Jay Chou"));
         Assert.Equal("wIgduzASI6A", Pick(page, "I Do", "周杰伦"));
         Assert.Equal("mLFhTFiX0uM", Pick(page, "说好的幸福呢", "周杰伦"));
         // The making-of and another singer's version name the song in 【】 too, then say what they are.
@@ -220,6 +221,43 @@ public sealed class MusicVideoMatchTests
         Assert.False(MusicVideoTitleMatch.Matches("【MV】YOASOBI「アイドル」", "MV", "YOASOBI"));
     }
 
+    // Windows' own, after its live miss for "밤편지" (20 Nov 2026): a name with its other script in brackets.
+    [Fact]
+    public void ANameWithItsOtherScriptInBracketsIsEither()
+    {
+        const string mv = "[MV] IU(아이유) _ Through the Night(밤편지)";
+        Assert.True(MusicVideoTitleMatch.Matches(mv, "밤편지", "아이유"));
+        Assert.True(MusicVideoTitleMatch.Matches(mv, "Through the Night", "IU"));
+        Assert.True(MusicVideoTitleMatch.Matches(mv, "Through the Night", "아이유"));
+        Assert.True(MusicVideoTitleMatch.Matches(mv, "밤편지", "IU"));
+        Assert.True(MusicVideoTitleMatch.Matches("아이유(IU) - 밤편지(Through the Night) [Official MV]", "Through the Night", "IU"));
+        Assert.False(MusicVideoTitleMatch.Matches(mv, "편지", "아이유"));
+        // Not a pair: one script only, or both inside the brackets.
+        Assert.False(MusicVideoTitleMatch.Matches("Wallows - Love (Live)", "Live", "Wallows"));
+        Assert.False(MusicVideoTitleMatch.Matches("IU - Through the Night (밤편지 Live)", "밤편지", "IU"));
+        // The rest of the title still counts: a live clip naming the song this way is not its video.
+        Assert.False(MusicVideoTitleMatch.Matches("[IU] Through the Night(밤편지) Concert Live Clip (@ 2017 Tour ‘Palette’)", "밤편지", "아이유"));
+    }
+
+    // Windows' own (20 Nov 2026): an art track, a teaser or another channel's upload is never the video.
+    [Fact]
+    public void ArtTracksTeasersAndOtherChannelsAreNotTheVideo()
+    {
+        var love = new YouTubeVideoResult("AAAAAAAAAAA", "Love", "Wallows", VerifiedArtist: true, ArtTrack: true);
+        Assert.Null(Pick([love], "Love", "Wallows"));
+        Assert.Equal("AAAAAAAAAAA", Pick([love with { ArtTrack = false }], "Love", "Wallows"));
+        Assert.True(YouTubeVideoResult.IsArtTrackDescription("Provided to YouTube by Kakao Entertainment Through the Night (밤편지) · IU"));
+        Assert.False(YouTubeVideoResult.IsArtTrackDescription("[MV] IU(아이유) _ Through the Night(밤편지) *English subtitles"));
+        Assert.False(YouTubeVideoResult.IsArtTrackDescription(null));
+        var teaser = new YouTubeVideoResult("BBBBBBBBBBB", "[Teaser] IU(아이유) _ Through the Night(밤편지)", "1theK (원더케이)");
+        Assert.Null(Pick([teaser], "밤편지", "아이유"));
+        var fan = new YouTubeVideoResult("CCCCCCCCCCC", "[MV] IU(아이유) _ Through the Night(밤편지)", "LoveKpopSubs");
+        Assert.Null(Pick([fan], "밤편지", "아이유"));
+        Assert.Equal("CCCCCCCCCCC", Pick([fan with { Channel = "1theK (원더케이)" }], "밤편지", "아이유"));
+        // A song named for one of the words keeps its video.
+        Assert.Equal("DDDDDDDDDDD", Pick([new("DDDDDDDDDDD", "Wallows - Trailer (Official Video)", "Wallows")], "Trailer", "Wallows"));
+    }
+
     // Ported from MusicVideoMatchTests.swift: testMissesFromBeforeThePlainTitleSearchAreLookedUpAgain (and the original
     // title's 5).
     [Fact]
@@ -227,14 +265,16 @@ public sealed class MusicVideoMatchTests
     {
         var storage = new MemoryMusicVideoStorage();
         var now = MusicVideoWorld.Start;
-        Assert.Equal(7, MusicVideoCache.MissVersion);
+        Assert.Equal(8, MusicVideoCache.MissVersion);
         storage.Set(MusicVideoCache.Key, "{\"old\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\"},"
             + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":5},"
-            + "\"six\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":6}}");
+            + "\"six\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":6},"
+            + "\"seven\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":7}}");
         var cache = new MusicVideoCache(storage);
         Assert.Null(cache.Lookup("old", now));
         Assert.Null(cache.Lookup("four", now)); // before "<artist> <title>" alone was searched
         Assert.Null(cache.Lookup("six", now)); // before titles in Chinese title marks matched
+        Assert.Null(cache.Lookup("seven", now)); // before names with their other script in brackets, and label channels
         cache.Store(MusicVideoResolution.Of(MusicVideoMiss.NotFound), "new", now);
         Assert.Equal(MusicVideoResolution.Of(MusicVideoMiss.NotFound), new MusicVideoCache(storage).Lookup("new", now));
     }

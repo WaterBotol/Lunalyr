@@ -95,6 +95,16 @@ public static partial class MusicVideoTitleMatch
         var song = SongKey(songTitle);
         if (song.Length == 0) return false;
         var artists = ArtistParts(artist);
+        if (MatchesAsWritten(videoTitle, song, songTitle, artists)) return true;
+        foreach (var title in BilingualTitles(videoTitle, artists))
+        {
+            if (MatchesAsWritten(title, song, songTitle, artists)) return true;
+        }
+        return false;
+    }
+
+    private static bool MatchesAsWritten(string videoTitle, string song, string songTitle, IReadOnlyList<string> artists)
+    {
         if (Core(videoTitle, artists) == song || Core(videoTitle, artists, loose: true) == song) return true;
         foreach (Match quote in QuotedParts().Matches(videoTitle))
         {
@@ -111,6 +121,71 @@ public static partial class MusicVideoTitleMatch
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// The title read with each name that has its other script beside it in brackets taken one way, then the other
+    /// (Windows' own, after its live miss for "밤편지", 20 Nov 2026): "[MV] IU(아이유) _ Through the Night(밤편지)" is read as
+    /// "IU _ Through the Night" (brackets dropped, as always) and as "아이유 _ 밤편지". A pair naming the artist is read as
+    /// the artist's name either way, so a song and its artist listed in different scripts still match. A pair is a name
+    /// in Latin letters with a name in another script in brackets right after it, or the reverse; brackets holding both,
+    /// or neither ("(Live)" after "Love"), are left alone. None when the title has no such pair.
+    /// </summary>
+    private static IEnumerable<string> BilingualTitles(string title, IReadOnlyList<string> artists)
+    {
+        var pairs = BilingualPairs(title);
+        if (pairs.Count == 0) yield break;
+        foreach (var inner in new[] { false, true })
+        {
+            var text = new StringBuilder();
+            var at = 0;
+            foreach (var pair in pairs)
+            {
+                text.Append(title, at, pair.Start - at);
+                var name = artists.Contains(Folded(pair.Inner)) ? pair.Inner
+                    : artists.Contains(Folded(pair.Outer)) ? pair.Outer
+                    : inner ? pair.Inner : pair.Outer;
+                text.Append(' ').Append(name).Append(' ');
+                at = pair.End;
+            }
+            text.Append(title, at, title.Length - at);
+            yield return text.ToString();
+        }
+    }
+
+    private readonly record struct BilingualPair(int Start, int End, string Outer, string Inner);
+
+    private static List<BilingualPair> BilingualPairs(string title)
+    {
+        var pairs = new List<BilingualPair>();
+        for (var open = title.IndexOf('('); open >= 0; open = title.IndexOf('(', open + 1))
+        {
+            var close = title.IndexOf(')', open + 1);
+            if (close < 0) break;
+            var inner = title[(open + 1)..close].Trim();
+            if (inner.Contains('(')) continue;
+            var innerLatin = inner.Any(char.IsAsciiLetter);
+            var innerOther = inner.Any(c => c > '\u007F' && char.IsLetter(c));
+            if (innerLatin == innerOther) continue;
+            var start = open;
+            while (start > 0 && NameContinues(title[start - 1], latin: !innerLatin)) start--;
+            var outer = title[start..open].Trim();
+            if (innerLatin ? !outer.Any(c => c > '\u007F' && char.IsLetter(c)) : !outer.Any(char.IsAsciiLetter)) continue;
+            if (pairs.Count > 0 && start < pairs[^1].End) continue;
+            pairs.Add(new BilingualPair(open - title[start..open].TrimStart().Length, close + 1, outer, inner));
+        }
+        return pairs;
+    }
+
+    /// <summary>
+    /// A name in Latin letters goes on through letters, digits, spaces and ' ’ &amp; . , ! ?; a name in another script
+    /// through anything outside ASCII but brackets and quotes, and digits and spaces. Either stops at a separator.
+    /// </summary>
+    private static bool NameContinues(char c, bool latin)
+    {
+        if (c == ' ' || char.IsAsciiDigit(c)) return true;
+        if (latin) return char.IsAsciiLetter(c) || c is '\'' or '’' or '&' or '.' or ',' or '!' or '?';
+        return c > '\u007F' && "「」『』【】《》“”‘’（）［］｜・".IndexOf(c) < 0;
     }
 
     /// <summary>
@@ -235,7 +310,7 @@ public static partial class MusicVideoTitleMatch
     }
 
     /// <summary>
-    /// Cut at separators: dashes, bars and colons with spaces, double quotes, Japanese corner brackets 「」『』, and single
+    /// Cut at separators: dashes, bars, colons and underscores with spaces ("IU(아이유) _ Through the Night"), double quotes, Japanese corner brackets 「」『』, and single
     /// quotes that open or close a quotation ("BLACKPINK - 'Shut Down' MV"), not apostrophes.
     /// </summary>
     private static List<string> Segments(string text) =>
@@ -273,7 +348,7 @@ public static partial class MusicVideoTitleMatch
     [GeneratedRegex(@"(?<![A-Za-z0-9])[Mm]/[Vv](?![A-Za-z0-9])")]
     private static partial Regex SlashMv();
 
-    [GeneratedRegex(@"\s+[-–—|:]\s+|\s*[|“”""«»「」『』]\s*|\s+[-–—]|[-–—]\s+|:\s+|(?:^|\s)['‘](?=\S)|(?<=\S)['’](?:\s|$)")]
+    [GeneratedRegex(@"\s+[-–—|:_]\s+|\s*[|“”""«»「」『』]\s*|\s+[-–—]|[-–—]\s+|:\s+|(?:^|\s)['‘](?=\S)|(?<=\S)['’](?:\s|$)")]
     private static partial Regex SegmentSeparators();
 
     [GeneratedRegex(@"\([^()]*\)")]

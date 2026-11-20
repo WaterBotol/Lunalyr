@@ -38,7 +38,11 @@ the parser then read as no videos (a failed lookup). About one search in a few c
   page parses, and no `var ytInitialData = `. 19 lockups: 17 videos, a playlist and a channel; its two Shorts shelves
   are dropped. The page's own one-line loader script is kept, without its nonce.
 
-It is trimmed the same way: the JSON path to every `lockupViewModel`, and in each only `contentId`, `contentType`, the
+- `results-iu-bampyeonji.html`: "아이유 밤편지", the "<artist> <title>" search, in the older layout (19 videos). It
+  keeps each video's first `detailedMetadataSnippets` text as well, which marks IU's art track ("Provided to YouTube
+  by …").
+
+The lockup pages are trimmed the same way: the JSON path to every `lockupViewModel`, and in each only `contentId`, `contentType`, the
 title's `content`, the byline row's parts (their text, the avatar stack's text, the icon's `name` and the
 `accessibilityLabel`) and the thumbnail badges' `text`. The trimmed page parses to exactly the same results as the page
 as served.

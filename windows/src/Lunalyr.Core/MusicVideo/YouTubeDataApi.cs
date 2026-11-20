@@ -187,7 +187,9 @@ public sealed class YouTubeDataApi(IMusicVideoHttp http, Func<string?> apiKey, F
                 var title = snippet.ValueKind == JsonValueKind.Object ? Decode(String(snippet, "title")) : "";
                 var channel = snippet.ValueKind == JsonValueKind.Object ? Decode(String(snippet, "channelTitle")) : "";
                 found.Add(new YouTubeVideoResult(videoId, title, channel,
-                    Uploaded: snippet.ValueKind == JsonValueKind.Object ? String(snippet, "publishedAt") : null));
+                    Uploaded: snippet.ValueKind == JsonValueKind.Object ? String(snippet, "publishedAt") : null,
+                    ArtTrack: snippet.ValueKind == JsonValueKind.Object
+                        && YouTubeVideoResult.IsArtTrackDescription(Decode(String(snippet, "description")))));
             }
             return found;
         }
