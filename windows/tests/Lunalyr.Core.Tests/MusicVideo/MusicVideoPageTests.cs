@@ -72,6 +72,20 @@ public sealed class MusicVideoPageTests
         Assert.Equal("qwYhKlY4Tx0", YouTubeSearch.OfficialVideos(page, "咲き誇れ", "YOASOBI", 247).FirstOrDefault()?.VideoId);
     }
 
+    // Another page served that day keeps its ytInitialData in a JSON script element the page parses, with no
+    // "var ytInitialData = ": also read as no videos until then. Its playlist and channel lockups are not videos.
+    [Fact]
+    public void APageWhoseDataIsAJsonElementIsRead()
+    {
+        var html = PageFixtures.RecordedText("results-yoasobi-the-bloom-official-music-video-json-element.html");
+        Assert.DoesNotContain("var ytInitialData", html, StringComparison.Ordinal);
+        var page = YouTubeSearchPage.Results(html);
+        Assert.Equal(17, page.Count);
+        Assert.Equal(("qwYhKlY4Tx0", "YOASOBI and Echoes", true, (double?)267), (page[0].VideoId, page[0].Channel, page[0].VerifiedArtist, page[0].Duration));
+        Assert.Equal(("jM_Zz1li5i8", "NHK"), (page[2].VideoId, page[2].Channel));
+        Assert.Equal("qwYhKlY4Tx0", YouTubeSearch.OfficialVideos(page, "咲き誇れ", "YOASOBI", 247).FirstOrDefault()?.VideoId);
+    }
+
     [Fact]
     public async Task ASongIsFoundOnAPageOfLockups()
     {

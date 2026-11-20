@@ -33,6 +33,10 @@ Bloom" by YOASOBI, served in YouTube's newer layout, every video a `lockupViewMo
 the parser then read as no videos (a failed lookup). About one search in a few came back like this that day.
 
 - `results-yoasobi-the-bloom-official-music-video-lockups.html`: 19 lockups, 18 videos and YOASOBI's channel
+- `results-yoasobi-the-bloom-official-music-video-json-element.html`: the same query a few minutes later, lockups again,
+  but with ytInitialData in a JSON script element (`<script id="yt-initial-data" type="application/json">`) that the
+  page parses, and no `var ytInitialData = `. 19 lockups: 17 videos, a playlist and a channel; its two Shorts shelves
+  are dropped. The page's own one-line loader script is kept, without its nonce.
 
 It is trimmed the same way: the JSON path to every `lockupViewModel`, and in each only `contentId`, `contentType`, the
 title's `content`, the byline row's parts (their text, the avatar stack's text, the icon's `name` and the

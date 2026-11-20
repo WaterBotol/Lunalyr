@@ -155,8 +155,20 @@ public static class YouTubeSearchPage
         return null;
     }
 
+    /// <summary>
+    /// The page's ytInitialData: set in a script ("var ytInitialData = {…};"), or, on some of the pages YouTube serves,
+    /// a JSON script element the page reads it from (<c>&lt;script id="yt-initial-data" type="application/json"&gt;</c>,
+    /// Windows' own, 20 Nov 2026: read as a page with no videos until then).
+    /// </summary>
     private static string? InitialData(string html)
     {
+        var element = html.IndexOf("id=\"yt-initial-data\"", StringComparison.Ordinal);
+        if (element >= 0)
+        {
+            var open = html.IndexOf('>', element);
+            var close = open < 0 ? -1 : html.IndexOf("</script>", open, StringComparison.Ordinal);
+            if (close > open) return html[(open + 1)..close];
+        }
         foreach (var marker in (ReadOnlySpan<string>)["var ytInitialData = ", "window[\"ytInitialData\"] = ", "ytInitialData = "])
         {
             var start = html.IndexOf(marker, StringComparison.Ordinal);
