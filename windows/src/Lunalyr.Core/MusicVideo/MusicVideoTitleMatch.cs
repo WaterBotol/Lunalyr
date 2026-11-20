@@ -26,11 +26,49 @@ public static partial class MusicVideoTitleMatch
         "official", "music", "video", "videos", "mv", "hd", "hq", "4k", "1080p", "720p", "uhd", "remastered", "remaster",
         "version", "explicit", "clean", "uncensored", "edit", "visual", "visualizer", "visualiser", "audio", "lyric",
         "lyrics", "new", "single", "premiere",
-        // Release versions a player's title carries ("Feel So Close - Radio Edit", "- Mono Version", "- Original Mix",
-        // "- Extended", "- Album Version"): Windows' addition after a live check, 20 Nov 2026, where "Radio Edit" kept
-        // Calvin Harris's video from matching.
-        "radio", "mono", "stereo", "extended", "album", "original", "mix",
     };
+
+    /// <summary>
+    /// The song's titles to look for, best first: as the player names it, then its plain title without the version part
+    /// ("Feel So Close - Radio Edit" → "Feel So Close"), whose official video is usually the one an edit or an extended
+    /// cut shares. Not for a version with a recording of its own (live, acoustic, remix, sped up, a language version:
+    /// <see cref="VersionTags"/>): its video, if any, names it (the Mac's titleVersions, 20 Nov 2026).
+    /// </summary>
+    public static IReadOnlyList<string> TitleVersions(string title)
+    {
+        var plain = PlainTitle(title);
+        if (plain.Length == 0 || SongKey(plain) == SongKey(title) || !VersionTags.Tags(title).IsSubsetOf(SharedVideoTags))
+            return [title];
+        return [title, plain];
+    }
+
+    /// <summary>Version tags whose song shares the plain title's video.</summary>
+    public static readonly IReadOnlySet<string> SharedVideoTags = new HashSet<string>(["edit", "extended"], StringComparer.Ordinal);
+
+    /// <summary>The title without brackets or anything after its first " - ".</summary>
+    public static string PlainTitle(string title)
+    {
+        var plain = StripBrackets(title);
+        var dash = PlainDash().Match(plain);
+        if (dash.Success) plain = plain[..dash.Index];
+        return plain.Trim();
+    }
+
+    /// <summary>Which of the song's titles (<see cref="TitleVersions"/>) a video names: 0 for the title as given, 1 for its
+    /// plain title, null for neither.</summary>
+    public static int? MatchedVersion(string videoTitle, string songTitle, string artist)
+    {
+        var versions = TitleVersions(songTitle);
+        for (var i = 0; i < versions.Count; i++)
+        {
+            if (Matches(videoTitle, versions[i], artist)) return i;
+        }
+        return null;
+    }
+
+    /// <summary>The parts of a title in quotation marks: 「」『』“” and "".</summary>
+    public static IReadOnlyList<string> Quoted(string title) =>
+        [.. QuotedParts().Matches(title).Select(m => m.Groups.Values.Skip(1).First(g => g.Success).Value)];
 
     /// <summary>The song title as compared: brackets, "feat." credits and qualifier segments removed, then <see cref="Normal"/>.</summary>
     public static string SongKey(string title) => Core(title, []);
@@ -40,14 +78,22 @@ public static partial class MusicVideoTitleMatch
 
     /// <summary>
     /// The song and the video name the same song. Also tried with segments that are the artist beside qualifiers or the
-    /// artist's name in its own script dropped ("米津玄師 MV「Lemon」", "IVE 아이브 'I AM' MV").
+    /// artist's name in its own script dropped ("米津玄師 MV「Lemon」", "IVE 아이브 'I AM' MV"). Or the song is the title's
+    /// first quoted part: "YOASOBI「咲き誇れ」Official Music Video / NHK連続テレビ小説『ブラッサム』主題歌" quotes its song, then
+    /// goes on about the tie-in, whose own quoted name is not it (the Mac, 20 Nov 2026), when only the artist comes before
+    /// the quote (Windows' own: "Dayglow - How I Made "Hot Rod"" is about the song, not its video).
     /// </summary>
     public static bool Matches(string videoTitle, string songTitle, string artist)
     {
         var song = SongKey(songTitle);
         if (song.Length == 0) return false;
         var artists = ArtistParts(artist);
-        return Core(videoTitle, artists, keep: song) == song || Core(videoTitle, artists, loose: true, keep: song) == song;
+        if (Core(videoTitle, artists) == song || Core(videoTitle, artists, loose: true) == song) return true;
+        // Windows: only a quote that nothing but the artist (and qualifiers) comes before. "Dayglow - How I Made "Hot
+        // Rod"" quotes the song too, but is about it.
+        var quote = QuotedParts().Match(videoTitle);
+        return quote.Success && Core(videoTitle[..quote.Index], artists, loose: true).Length == 0
+            && Core(quote.Groups.Values.Skip(1).First(g => g.Success).Value, artists) == song;
     }
 
     /// <summary>A live, concert or fan recording, unless the song's own title says so.</summary>
@@ -96,9 +142,7 @@ public static partial class MusicVideoTitleMatch
 
     // ---- Pieces ----
 
-    /// <param name="keep">The song's own key: a segment that is the song itself is kept even when its words are qualifier
-    /// words (Lana Del Rey's "Radio", Taylor Swift's "Clean").</param>
-    private static string Core(string title, IReadOnlyList<string> artists, bool loose = false, string? keep = null)
+    private static string Core(string title, IReadOnlyList<string> artists, bool loose = false)
     {
         var kept = new StringBuilder();
         // "M/V", as K-pop titles write it, is the qualifier "MV".
@@ -107,11 +151,6 @@ public static partial class MusicVideoTitleMatch
         {
             var cleaned = StripCredits(segment);
             var normal = Normal(cleaned);
-            if (normal.Length > 0 && normal == keep)
-            {
-                kept.Append(normal);
-                continue;
-            }
             if (normal.Length == 0 || artists.Contains(normal) || IsQualifier(cleaned)) continue;
             if (loose && IsLooseArtistSegment(cleaned, artists)) continue;
             kept.Append(normal);
@@ -202,4 +241,10 @@ public static partial class MusicVideoTitleMatch
 
     [GeneratedRegex(@"\s+(?:feat\.?|ft\.?|featuring|prod\.?(?:\s+by)?)\s+.*$", RegexOptions.IgnoreCase)]
     private static partial Regex Credits();
+
+    [GeneratedRegex(@"\s[-–—]\s")]
+    private static partial Regex PlainDash();
+
+    [GeneratedRegex(@"「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|""([^""]+)""")]
+    private static partial Regex QuotedParts();
 }

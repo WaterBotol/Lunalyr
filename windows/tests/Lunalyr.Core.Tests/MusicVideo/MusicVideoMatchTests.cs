@@ -126,6 +126,79 @@ public sealed class MusicVideoMatchTests
         Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", title, "IU Official")], "Love Wins All", "IU"));
     }
 
+    // Ported from MusicVideoMatchTests.swift: testARadioEditFindsTheSongsOwnVideo (the owner, 20 Nov 2026: "Feel So Close -
+    // Radio Edit" plays the song's video). It replaces Windows' own qualifier-word fix of the same day. The library part
+    // isn't ported (Windows' library is the file the user chose).
+    [Fact]
+    public void ARadioEditFindsTheSongsOwnVideo()
+    {
+        Assert.Equal(["Feel So Close - Radio Edit", "Feel So Close"], MusicVideoTitleMatch.TitleVersions("Feel So Close - Radio Edit"));
+        Assert.Equal("Summer", MusicVideoTitleMatch.TitleVersions("Summer - Extended Mix")[^1]);
+        // The same key already: nothing more to search.
+        Assert.Equal(["Let It Be - Remastered 2009"], MusicVideoTitleMatch.TitleVersions("Let It Be - Remastered 2009"));
+        var video = new YouTubeVideoResult("AAAAAAAAAAA", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO");
+        Assert.Equal("AAAAAAAAAAA", Pick([video], "Feel So Close - Radio Edit", "Calvin Harris"));
+        // A video naming the version itself comes first.
+        var edit = new YouTubeVideoResult("BBBBBBBBBBB", "Calvin Harris - Feel So Close - Radio Edit (Official Video)", "CalvinHarrisVEVO");
+        Assert.Equal("BBBBBBBBBBB", Pick([video, edit], "Feel So Close - Radio Edit", "Calvin Harris"));
+    }
+
+    // Ported from MusicVideoMatchTests.swift: testLiveAcousticRemixAndLanguageVersionsKeepTheirOwnTitle
+    [Theory]
+    [InlineData("Feel So Close - Live")]
+    [InlineData("Feel So Close - Acoustic")]
+    [InlineData("Feel So Close - Tiësto Remix")]
+    [InlineData("Feel So Close - Sped Up")]
+    [InlineData("Feel So Close - English Version")]
+    public void LiveAcousticRemixAndLanguageVersionsKeepTheirOwnTitle(string title)
+    {
+        Assert.Equal([title], MusicVideoTitleMatch.TitleVersions(title));
+        var video = new YouTubeVideoResult("AAAAAAAAAAA", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO");
+        Assert.Null(Pick([video], title, "Calvin Harris"));
+    }
+
+    // Ported from the same Mac test: a title that is only its own words is searched once.
+    [Theory]
+    [InlineData("Radio")]
+    [InlineData("Clean")]
+    public void ATitleThatIsOnlyItsOwnWordsIsSearchedOnce(string title) =>
+        Assert.Equal([title], MusicVideoTitleMatch.TitleVersions(title));
+
+    // Ported from MusicVideoMatchTests.swift: testAQuotedTitleBesideATieInIsTheSong
+    [Fact]
+    public void AQuotedTitleBesideATieInIsTheSong()
+    {
+        const string title = "YOASOBI「咲き誇れ」Official Music Video / NHK連続テレビ小説『ブラッサム』主題歌";
+        Assert.True(MusicVideoTitleMatch.Matches(title, "咲き誇れ", "YOASOBI"));
+        // The drama's name is quoted too, but it is the drama's.
+        Assert.False(MusicVideoTitleMatch.Matches(title, "ブラッサム", "YOASOBI"));
+        Assert.False(MusicVideoTitleMatch.Matches(title, "祝福", "YOASOBI"));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", title, "YOASOBI")], "咲き誇れ", "YOASOBI"));
+        Assert.Equal(["Love"], MusicVideoTitleMatch.Quoted("Wallows - \"Love\" (Official Video)"));
+        Assert.True(MusicVideoTitleMatch.Matches("Wallows - \"Love\" (Official Video)", "Love", "Wallows"));
+        // Windows' own: a quote with more than the artist before it is about the song ("Dayglow - How I Made "Hot Rod"",
+        // on the recorded results page for Hot Rod), not its video.
+        Assert.False(MusicVideoTitleMatch.Matches("Dayglow - How I Made \"Hot Rod\"", "Hot Rod", "Dayglow"));
+        Assert.False(MusicVideoTitleMatch.Matches("Dayglow - How I Made \"Hot Rod\"", "Hot Rod", "Dayglow — Fuzzybrain"));
+    }
+
+    // Ported from MusicVideoMatchTests.swift: testMissesFromBeforeThePlainTitleSearchAreLookedUpAgain (and the original
+    // title's 5).
+    [Fact]
+    public void MissesFromBeforeTheVersionSearchesAreLookedUpAgain()
+    {
+        var storage = new MemoryMusicVideoStorage();
+        var now = MusicVideoWorld.Start;
+        Assert.Equal(5, MusicVideoCache.MissVersion);
+        storage.Set(MusicVideoCache.Key, "{\"old\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\"},"
+            + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":4}}");
+        var cache = new MusicVideoCache(storage);
+        Assert.Null(cache.Lookup("old", now));
+        Assert.Null(cache.Lookup("four", now));
+        cache.Store(MusicVideoResolution.Of(MusicVideoMiss.NotFound), "new", now);
+        Assert.Equal(MusicVideoResolution.Of(MusicVideoMiss.NotFound), new MusicVideoCache(storage).Lookup("new", now));
+    }
+
     // Ported from MusicVideoMatchTests.swift: testEveryOlderCachedPickIsThrownAway
     [Fact]
     public void EveryOlderCachedPickIsThrownAway()
@@ -286,26 +359,5 @@ public sealed class MusicVideoMatchTests
         session.Receive(new(YouTubeEmbedSession.MessageKind.Ready, 0, "4NRXx6U8ABQ", next), true);
         Assert.Equal(YouTubeEmbedSession.Effect.None, session.NotePlayback(true, false, 300));
         session.Stop();
-    }
-    // A live check on 20 Nov 2026: Spotify's "Feel So Close - Radio Edit" found no video, as "Radio Edit" stayed part of
-    // the song's name. Release versions are qualifiers now; a song named with such a word keeps it.
-    [Theory]
-    [InlineData("Calvin Harris - Feel So Close (Official Video)", "Feel So Close - Radio Edit", "Calvin Harris")]
-    [InlineData("The Beatles - Help! (Official Video)", "Help! - Mono Version", "The Beatles")]
-    [InlineData("Avicii - Levels (Official Video)", "Levels - Original Mix", "Avicii")]
-    [InlineData("Lana Del Rey - Radio (Official Music Video)", "Radio", "Lana Del Rey")]
-    [InlineData("Taylor Swift - Clean (Official Music Video)", "Clean", "Taylor Swift")]
-    public void ReleaseVersionWordsAreQualifiersButASongNamedWithThemKeepsIt(string video, string song, string artist) =>
-        Assert.True(MusicVideoTitleMatch.Matches(video, song, artist), video);
-
-    [Fact]
-    public void ARadioEditFindsTheArtistsOfficialVideo()
-    {
-        YouTubeVideoResult[] results =
-        [
-            new("AAAAAAAAAAA", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO", Duration: 230),
-            new("BBBBBBBBBBB", "Feel So Close (Radio Edit) - Calvin Harris | Lyrics", "Some Lyrics Channel"),
-        ];
-        Assert.Equal("AAAAAAAAAAA", YouTubeSearch.OfficialVideos(results, "Feel So Close - Radio Edit", "Calvin Harris", 206).FirstOrDefault()?.VideoId);
     }
 }

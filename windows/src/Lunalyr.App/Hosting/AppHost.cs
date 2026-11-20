@@ -239,6 +239,7 @@ internal sealed partial class AppHost
                     UseOriginalTitles = _settings.Current.ArtistAliases,
                 });
                 var lyricSources = service.Sources;
+                _lyricSources = lyricSources;
                 _settings.Changed += (_, e) =>
                 {
                     lyricSources.UsesArtistAliases = e.NewValue.ArtistAliases;

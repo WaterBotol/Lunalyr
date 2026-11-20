@@ -18,6 +18,9 @@ internal sealed class FakeHttp : IMusicVideoHttp
     private readonly List<IReadOnlyDictionary<string, string>> _headers = [];
 
     public Dictionary<string, Reply> ByPath { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Replies to the results page by its <c>search_query</c> (the Mac's byURL), before <see cref="ByPath"/>.</summary>
+    public Dictionary<string, Reply> BySearchQuery { get; } = new(StringComparer.Ordinal);
     public bool Failing { get; set; }
 
     public IReadOnlyList<Uri> Urls
@@ -40,7 +43,8 @@ internal sealed class FakeHttp : IMusicVideoHttp
             _headers.Add(headers);
         }
         if (Failing) throw new HttpRequestException("offline");
-        var reply = ByPath.GetValueOrDefault(url.AbsolutePath) ?? new Reply(404, []);
+        var reply = (SearchQueryOf(url) is { } query ? BySearchQuery.GetValueOrDefault(query) : null)
+            ?? ByPath.GetValueOrDefault(url.AbsolutePath) ?? new Reply(404, []);
         return Task.FromResult(new MusicVideoHttpReply(reply.Status, reply.Body, reply.Headers));
     }
 
@@ -225,7 +229,8 @@ internal sealed class MusicVideoWorld
     /// </summary>
     public MusicVideoResolver Resolver(FakeLibrary? library = null, FakePlayability? playability = null, FakeHttp? http = null,
         Func<double>? clock = null, string? key = null, Func<double, CancellationToken, Task>? sleep = null,
-        MusicVideoSearchMode mode = MusicVideoSearchMode.Site, bool page = true)
+        MusicVideoSearchMode mode = MusicVideoSearchMode.Site, bool page = true,
+        Func<MusicVideoSong, CancellationToken, Task<string?>>? originalTitle = null)
     {
         var client = http ?? new FakeHttp();
         return new(library ?? new FakeLibrary(), playability ?? new FakePlayability(),
@@ -235,7 +240,7 @@ internal sealed class MusicVideoWorld
             {
                 Time += seconds;
                 return Task.CompletedTask;
-            }), page: page ? client : null, searchMode: () => mode, parse: Parse);
+            }), page: page ? client : null, searchMode: () => mode, parse: Parse, originalTitle: originalTitle);
     }
 
     /// <summary>A resolver that searches the Data API only ("Use my API key"), with the test key.</summary>
@@ -255,6 +260,14 @@ internal sealed class MusicVideoWorld
 
     /// <summary>The Mac's officialPage(), on YouTube's results page.</summary>
     public static void ServeOfficialPage(FakeHttp http) => ServeSearch(http, OfficialVideos);
+
+    /// <summary>A results page with these videos for one search only (the Mac's byURL).</summary>
+    public static void ServeSearchFor(FakeHttp http, string title, string artist, params (string Id, string Title, string Channel)[] videos) =>
+        http.BySearchQuery[YouTubeSearch.Query(title, artist)] = new FakeHttp.Reply(200, PageFixtures.SearchPage(videos));
+
+    /// <summary>The results-page searches sent, as their queries.</summary>
+    public static IReadOnlyList<string?> Searches(FakeHttp http) =>
+        [.. http.Urls.Where(u => u.AbsolutePath == PageFixtures.Path).Select(FakeHttp.SearchQueryOf)];
 
     /// <summary>A results page with these videos (the Mac's replies["www.youtube.com"]).</summary>
     public static void ServeSearch(FakeHttp http, params (string Id, string Title, string Channel)[] videos) =>

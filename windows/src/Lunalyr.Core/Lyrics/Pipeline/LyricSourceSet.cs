@@ -52,6 +52,9 @@ public sealed class LyricSourceSet
     /// </summary>
     public bool UsesOriginalTitles { get; set; } = true;
 
+    /// <summary>Songs' original titles (the music video lookup asks them too), or null when none are looked up.</summary>
+    public OriginalTitles? Titles => _titles;
+
     /// <summary>Why <paramref name="id"/> cannot be asked on this PC, or null when it can (or has no provider).</summary>
     public string? UnavailableReason(LyricSourceId id) =>
         _sources.TryGetValue(id, out var source) && source.Availability is { IsAvailable: false } availability

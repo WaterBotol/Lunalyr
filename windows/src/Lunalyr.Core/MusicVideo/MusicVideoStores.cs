@@ -173,6 +173,13 @@ public sealed class MusicVideoCache
     /// </summary>
     public const int Version = 3;
 
+    /// <summary>
+    /// "Nothing official" stored before 5 is looked up again: 4 also searches a version's plain title ("Feel So Close"
+    /// for "Feel So Close - Radio Edit", <see cref="MusicVideoTitleMatch.TitleVersions"/>), 5 the song's original title
+    /// ("咲き誇れ" for "The Bloom") and a quoted title (the Mac's missVersion).
+    /// </summary>
+    public const int MissVersion = 5;
+
     private readonly IMusicVideoStorage _storage;
     private readonly Dictionary<string, MusicVideoCacheEntry> _entries;
     private readonly Lock _gate = new();
@@ -201,7 +208,7 @@ public sealed class MusicVideoCache
                 var checkedPick = (entry.Version ?? 1) >= Version;
                 return checkedPick && age < FoundLifetime ? MusicVideoResolution.Of(new MusicVideoSource.YouTube(id)) : null;
             }
-            if (age >= MissingLifetime) return null;
+            if (age >= MissingLifetime || (entry.Version ?? 1) < MissVersion) return null;
             return MusicVideoResolution.Of(entry.Miss == "embed" ? MusicVideoMiss.NotEmbeddable : MusicVideoMiss.NotFound);
         }
     }
@@ -220,9 +227,11 @@ public sealed class MusicVideoCache
                     break;
                 case MusicVideoResolution.Missing { Miss: MusicVideoMiss.NotEmbeddable }:
                     entry.Miss = "embed";
+                    entry.Version = MissVersion;
                     break;
                 default:
                     entry.Miss = "none";
+                    entry.Version = MissVersion;
                     break;
             }
             _entries[songKey] = entry;

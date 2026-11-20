@@ -28,6 +28,22 @@ internal sealed partial class AppHost
     /// <summary>The music video controller (Settings, the flyout, the player card), or null before start-up.</summary>
     public MusicVideoController? MusicVideo => _musicVideo;
 
+    /// <summary>The lyric lookup's sources (their songs' original titles), or null under --demo.</summary>
+    private Lunalyr.Core.Lyrics.Pipeline.LyricSourceSet? _lyricSources;
+
+    /// <summary>
+    /// The song's title in its own language when the player lists it under another ("咲き誇れ" for YOASOBI's "The Bloom"):
+    /// the lyric lookup's original titles, usually already known from finding its lyrics. Only with "Search under other
+    /// names" on (the Mac's MusicVideoResolver.originalTitle).
+    /// </summary>
+    private async Task<string?> OriginalTitleAsync(MusicVideoSong song, CancellationToken ct)
+    {
+        if (_lyricSources is not { UsesOriginalTitles: true, Titles: { } titles }) return null;
+        var found = await titles.OriginalAsync(new Lunalyr.Core.Lyrics.LyricQuery(song.Title, song.Artist, song.Album, song.Duration), ct)
+            .ConfigureAwait(false);
+        return found?.Title;
+    }
+
     private void StartMusicVideo(AppController controller)
     {
         var storage = new FileMusicVideoStorage(Path.Combine(DataRoot, "music-video.json"));
@@ -44,7 +60,8 @@ internal sealed partial class AppHost
         // YouTube's results page first, the Mac's way (no key); the owner's key as the fallback, or alone under "Use my API key".
         var resolver = new MusicVideoResolver(files, new MediaFoundationPlayability(), api, new MusicVideoCache(storage), new MusicVideoLinks(storage),
             page: _musicVideoHttp,
-            searchMode: () => _settings.Current.MusicVideoSearch == "apiKey" ? MusicVideoSearchMode.ApiKey : MusicVideoSearchMode.Site);
+            searchMode: () => _settings.Current.MusicVideoSearch == "apiKey" ? MusicVideoSearchMode.ApiKey : MusicVideoSearchMode.Site,
+            originalTitle: OriginalTitleAsync);
         var video = new MusicVideoController(resolver, new MusicVideoOffsets(storage), controller.ReadSongPosition, controller.MusicVideoLyrics,
             files: files)
         {

@@ -49,14 +49,15 @@ public static class YouTubeSearch
         var song = LyricQuery.Normalize(title);
         var singers = MusicVideoTitleMatch.ArtistParts(artist);
         if (song.Length == 0 || singers.Count == 0) return [];
-        var ranked = new List<(YouTubeVideoResult Result, int Score, bool SameLength, int Index)>();
+        var ranked = new List<(YouTubeVideoResult Result, int Score, bool SameLength, int Version, int Index)>();
         for (var index = 0; index < Math.Min(12, results.Count); index++)
         {
             var result = results[index];
             var name = LyricQuery.Normalize(result.Title);
             var channel = LyricQuery.Normalize(result.Channel);
             var channelKey = MusicVideoTitleMatch.Normal(result.Channel);
-            if (!MusicVideoTitleMatch.Matches(result.Title, title, artist)) continue;
+            // The song title, or its plain title ("Feel So Close" for "Feel So Close - Radio Edit"), which ranks after.
+            if (MusicVideoTitleMatch.MatchedVersion(result.Title, title, artist) is not { } version) continue;
             if (channel.EndsWith(" topic", StringComparison.Ordinal)) continue;
             var ownChannel = singers.Any(s => Channel(channelKey, s));
             var vevo = channelKey.EndsWith("vevo", StringComparison.Ordinal);
@@ -71,11 +72,12 @@ public static class YouTubeSearch
             if (vevo || ownChannel) score += 1;
             var sameLength = namedAsVideo && songDuration is > 0 && result.Duration is { } length
                 && Math.Abs(length - songDuration.Value) <= LengthMatch;
-            ranked.Add((result, score, sameLength, index));
+            ranked.Add((result, score, sameLength, version, index));
         }
         ranked.Sort((a, b) =>
         {
             if (a.SameLength != b.SameLength) return a.SameLength ? -1 : 1;
+            if (a.Version != b.Version) return a.Version.CompareTo(b.Version);
             return a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index.CompareTo(b.Index);
         });
         return [.. ranked.Select(r => r.Result)];

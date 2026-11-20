@@ -81,6 +81,7 @@ public sealed class MusicVideoResolver
     private readonly Func<double> _uptime;
     private readonly Func<double, CancellationToken, Task> _sleep;
     private readonly Func<byte[], Task<IReadOnlyList<YouTubeVideoResult>>> _parse;
+    private readonly Func<MusicVideoSong, CancellationToken, Task<string?>> _originalTitle;
     private readonly Lock _gate = new();
 
     /// <summary>Videos YouTube's player refused for each song this session; the song's next search skips them.</summary>
@@ -99,11 +100,14 @@ public sealed class MusicVideoResolver
     /// <param name="page">GETs for YouTube's results page, or null for no page search (--demo, --no-network).</param>
     /// <param name="searchMode">The owner's choice; the page (<see cref="MusicVideoSearchMode.Site"/>) when null.</param>
     /// <param name="parse">Reads a results page off the caller's thread; a seam for tests.</param>
+    /// <param name="originalTitle">The song's title in its own language when the player lists it under another ("咲き誇れ"
+    /// for YOASOBI's "The Bloom"): the lyric lookup's original titles, only with "Search under other names" on. None when
+    /// null.</param>
     public MusicVideoResolver(IMusicVideoLibrary library, IMusicVideoPlayabilityCheck playability, YouTubeDataApi? api,
         MusicVideoCache cache, MusicVideoLinks links, MusicVideoRateLimit? rateLimit = null, Func<DateTimeOffset>? now = null,
         Func<double>? uptime = null, Func<double, CancellationToken, Task>? sleep = null, IMusicVideoHttp? page = null,
         Func<MusicVideoSearchMode>? searchMode = null, Func<byte[], Task<IReadOnlyList<YouTubeVideoResult>>>? parse = null,
-        MusicVideoRateLimit? apiRateLimit = null)
+        MusicVideoRateLimit? apiRateLimit = null, Func<MusicVideoSong, CancellationToken, Task<string?>>? originalTitle = null)
     {
         _library = library;
         _playability = playability;
@@ -119,6 +123,7 @@ public sealed class MusicVideoResolver
         _uptime = uptime ?? (() => started.Elapsed.TotalSeconds);
         _sleep = sleep ?? ((seconds, ct) => Task.Delay(TimeSpan.FromSeconds(seconds), ct));
         _parse = parse ?? (body => YouTubeSearchPage.ResultsOffThreadAsync(body));
+        _originalTitle = originalTitle ?? ((_, _) => Task.FromResult<string?>(null));
     }
 
     public MusicVideoCache Cache { get; }
@@ -206,27 +211,31 @@ public sealed class MusicVideoResolver
     private enum FetchFailure { None, RateLimited, Throttled, Failed, Unavailable, Cancelled, Quota, Key }
 
     /// <summary>
-    /// YouTube's results for "&lt;artist&gt; &lt;title&gt; official music video". A page with no results at all is taken as
-    /// YouTube having changed its format (or asking for consent), not as "no video": it is not cached. The best official
-    /// candidate not refused this session is the answer.
+    /// YouTube's results for "&lt;artist&gt; &lt;title&gt; official music video", then, when nothing official is among them,
+    /// for the song's plain title (<see cref="MusicVideoTitleMatch.TitleVersions"/>: "Feel So Close" for "Feel So Close -
+    /// Radio Edit"), then for its original title when the player lists it under another ("咲き誇れ" for YOASOBI's "The
+    /// Bloom"; the Mac, 20 Nov 2026). A page with no results at all is taken as YouTube having changed its format (or
+    /// asking for consent), not as "no video": it is not cached. The best official candidate not refused this session is
+    /// the answer.
     /// </summary>
     private async Task<MusicVideoResolution> SearchYouTubeAsync(MusicVideoSong song, CancellationToken ct)
     {
-        var (results, failure) = await SearchAsync(YouTubeSearch.Query(song.Title, song.Artist), automatic: true, ct).ConfigureAwait(false);
-        switch (failure)
+        IReadOnlyList<YouTubeVideoResult> found = [];
+        foreach (var title in MusicVideoTitleMatch.TitleVersions(song.Title))
         {
-            case FetchFailure.None:
-                break;
-            case FetchFailure.RateLimited:
-                return MusicVideoResolution.Of(MusicVideoMiss.RateLimited);
-            case FetchFailure.Quota:
-                return MusicVideoResolution.Of(MusicVideoMiss.QuotaExceeded);
-            case FetchFailure.Key:
-                return MusicVideoResolution.Of(MusicVideoMiss.KeyRejected);
-            default:
-                return MusicVideoResolution.Of(MusicVideoMiss.LookupFailed);
+            var (results, failure) = await SearchAsync(YouTubeSearch.Query(title, song.Artist), automatic: true, ct).ConfigureAwait(false);
+            if (Failed(failure) is { } miss) return miss;
+            found = YouTubeSearch.OfficialVideos(results!, song.Title, song.Artist, song.Duration);
+            if (found.Count > 0) break;
         }
-        var found = YouTubeSearch.OfficialVideos(results!, song.Title, song.Artist, song.Duration);
+        if (found.Count == 0 && await _originalTitle(song, ct).ConfigureAwait(false) is { Length: > 0 } original
+            && MusicVideoTitleMatch.SongKey(original) != MusicVideoTitleMatch.SongKey(song.Title))
+        {
+            // A page with no videos here is just nothing under the original title either.
+            var (results, failure) = await SearchAsync(YouTubeSearch.Query(original, song.Artist), automatic: false, ct).ConfigureAwait(false);
+            if (Failed(failure) is { } miss) return miss;
+            found = YouTubeSearch.OfficialVideos(results!, original, song.Artist, song.Duration);
+        }
         HashSet<string> skipped;
         lock (_gate) skipped = _refused.TryGetValue(song.Key, out var set) ? [.. set] : [];
         var candidates = found.Where(v => !skipped.Contains(v.VideoId)).ToList();
@@ -236,6 +245,15 @@ public sealed class MusicVideoResolver
             ? MusicVideoResolution.Of(new MusicVideoSource.YouTube(candidates[0].VideoId))
             : MusicVideoResolution.Of(MusicVideoMiss.NotFound);
     }
+
+    private static MusicVideoResolution? Failed(FetchFailure failure) => failure switch
+    {
+        FetchFailure.None => null,
+        FetchFailure.RateLimited => MusicVideoResolution.Of(MusicVideoMiss.RateLimited),
+        FetchFailure.Quota => MusicVideoResolution.Of(MusicVideoMiss.QuotaExceeded),
+        FetchFailure.Key => MusicVideoResolution.Of(MusicVideoMiss.KeyRejected),
+        _ => MusicVideoResolution.Of(MusicVideoMiss.LookupFailed),
+    };
 
     /// <summary>
     /// Search YouTube…: the results for what the user typed, in YouTube's order, with the same rate limit as the automatic

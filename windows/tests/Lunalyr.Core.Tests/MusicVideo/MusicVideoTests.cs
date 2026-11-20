@@ -160,6 +160,56 @@ public sealed class MusicVideoTests
 
     // ---- Failures and rate limits ----
 
+    // Ported from MusicVideoTests.swift: testAVersionWithNoVideoOfItsOwnSearchesItsPlainTitle (the owner, 20 Nov 2026)
+    [Fact]
+    public async Task AVersionWithNoVideoOfItsOwnSearchesItsPlainTitle()
+    {
+        var edit = new MusicVideoSong("Feel So Close - Radio Edit", "Calvin Harris", null, 205);
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(http, edit.Title, edit.Artist, ("BBBBBBBBBBB", "Calvin Harris - Feel So Close (Lyrics)", "Lyrics Hub"));
+        MusicVideoWorld.ServeSearchFor(http, "Feel So Close", edit.Artist,
+            ("4NRXx6U8ABQ", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO"));
+        var result = await _world.Resolver(http: http).ResolveAsync(edit, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), result);
+        Assert.Equal([YouTubeSearch.Query(edit.Title, edit.Artist), YouTubeSearch.Query("Feel So Close", edit.Artist)],
+            MusicVideoWorld.Searches(http));
+    }
+
+    // Ported from MusicVideoTests.swift: testAVideoForTheTitleAsGivenNeedsNoSecondSearch
+    [Fact]
+    public async Task AVideoForTheTitleAsGivenNeedsNoSecondSearch()
+    {
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearch(http, ("4NRXx6U8ABQ", "Calvin Harris - Feel So Close (Official Video)", "CalvinHarrisVEVO"));
+        var edit = new MusicVideoSong("Feel So Close - Radio Edit", "Calvin Harris", null, 205);
+        var result = await _world.Resolver(http: http).ResolveAsync(edit, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), result);
+        Assert.Single(MusicVideoWorld.Searches(http));
+    }
+
+    // Ported from MusicVideoTests.swift: testASongListedInEnglishSearchesItsOriginalTitle ("The Bloom" is YOASOBI's
+    // "咲き誇れ"; the owner, 20 Nov 2026)
+    [Fact]
+    public async Task ASongListedInEnglishSearchesItsOriginalTitle()
+    {
+        var bloom = new MusicVideoSong("The Bloom", "YOASOBI", null, 247);
+        var http = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(http, "The Bloom", "YOASOBI", ("BBBBBBBBBBB", "The Bloom Full Lyrics (ROM/ENG/KANJ) By YOASOBI", "Mio_sama08"));
+        MusicVideoWorld.ServeSearchFor(http, "咲き誇れ", "YOASOBI",
+            ("4NRXx6U8ABQ", "YOASOBI「咲き誇れ」Official Music Video / NHK連続テレビ小説『ブラッサム』主題歌", "YOASOBI"));
+        var result = await _world.Resolver(http: http, originalTitle: (_, _) => Task.FromResult<string?>("咲き誇れ"))
+            .ResolveAsync(bloom, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), result);
+        Assert.Equal([YouTubeSearch.Query("The Bloom", "YOASOBI"), YouTubeSearch.Query("咲き誇れ", "YOASOBI")], MusicVideoWorld.Searches(http));
+        // Without an original title, nothing more is searched.
+        var world = new MusicVideoWorld();
+        var none = new FakeHttp();
+        MusicVideoWorld.ServeSearchFor(none, "The Bloom", "YOASOBI", ("BBBBBBBBBBB", "The Bloom Full Lyrics (ROM/ENG/KANJ) By YOASOBI", "Mio_sama08"));
+        var missing = await world.Resolver(http: none).ResolveAsync(bloom, online: true, TestContext.Current.CancellationToken);
+        Assert.Equal(Missing(MusicVideoMiss.NotFound), missing);
+        Assert.Single(MusicVideoWorld.Searches(none));
+    }
+
     // Ported from MusicVideoTests.swift: testOfflineIsNotCachedAndReportsLookupFailed
     [Fact]
     public async Task OfflineIsNotCachedAndReportsLookupFailed()
