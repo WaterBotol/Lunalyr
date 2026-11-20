@@ -229,6 +229,59 @@ public static partial class MusicVideoTitleMatch
     }
 
     /// <summary>
+    /// Whether the video title names the artist, or one of the credit's names (Windows' own, 21 Nov 2026: a label's
+    /// channel carries many artists' videos, so its upload counts only when its title says whose it is). A name in Latin
+    /// letters must be whole words ("IU" in "[MV] IU(아이유) _ …", not in "Liquid"); a name with none may sit anywhere,
+    /// as names in Chinese, Japanese and Korean are often written up against the title ("周杰倫【告白氣球】"). A name
+    /// written only in another script than the artist's ("아이유" for "IU") is not known to be theirs.
+    /// </summary>
+    public static bool NamesArtist(string videoTitle, string artist)
+    {
+        var artists = ArtistParts(artist);
+        if (artists.Count == 0) return false;
+        var whole = Folded(videoTitle);
+        var words = Words(videoTitle);
+        foreach (var name in artists)
+        {
+            if (!name.Any(char.IsAscii))
+            {
+                if (whole.Contains(name, StringComparison.Ordinal)) return true;
+                continue;
+            }
+            for (var start = 0; start < words.Count; start++)
+            {
+                var run = new StringBuilder();
+                for (var end = start; end < words.Count && run.Length < name.Length; end++) run.Append(words[end]);
+                if (run.ToString() == name) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>The title's words, <see cref="Folded"/>: cut at anything but letters, marks and numbers, and where Latin
+    /// letters meet another script ("IU(아이유)", "IU아이유").</summary>
+    private static List<string> Words(string text)
+    {
+        var words = new List<string>();
+        var word = new StringBuilder();
+        bool? ascii = null;
+        foreach (var rune in LyricTextFolding.Fold(text ?? "").EnumerateRunes())
+        {
+            if (!LyricTextFolding.IsAlphanumeric(rune) || (ascii is { } was && was != rune.IsAscii))
+            {
+                if (word.Length > 0) words.Add(ChineseScripts.ToSimplified(word.ToString()));
+                word.Clear();
+                ascii = null;
+                if (!LyricTextFolding.IsAlphanumeric(rune)) continue;
+            }
+            word.Append(rune.ToString());
+            ascii = rune.IsAscii;
+        }
+        if (word.Length > 0) words.Add(ChineseScripts.ToSimplified(word.ToString()));
+        return words;
+    }
+
+    /// <summary>
     /// The artist credit split into its names: "A &amp; B", "A, B", "A x B", "A feat. B". Each is a channel or a title
     /// segment that may stand for the artist.
     /// </summary>

@@ -239,6 +239,23 @@ public sealed class MusicVideoMatchTests
         Assert.False(MusicVideoTitleMatch.Matches("[IU] Through the Night(밤편지) Concert Live Clip (@ 2017 Tour ‘Palette’)", "밤편지", "아이유"));
     }
 
+    // Windows' own (21 Nov 2026): whether a title says whose video it is.
+    [Fact]
+    public void ATitleNamesItsArtistInWholeWordsOrInItsOwnScript()
+    {
+        const string mv = "[MV] IU(아이유) _ Through the Night(밤편지)";
+        Assert.True(MusicVideoTitleMatch.NamesArtist(mv, "IU"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist(mv, "아이유"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("[MV] IU아이유 _ 밤편지", "IU"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("周杰倫Jay Chou【告白氣球】Official MV", "周杰伦"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("周杰倫Jay Chou【告白氣球】Official MV", "Jay Chou"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("[MV] BIBI, IU _ Song", "IU & BIBI"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("[MV] Simon & Garfunkel _ Song", "Simon & Garfunkel"));
+        Assert.False(MusicVideoTitleMatch.NamesArtist("[MV] Liquid _ Through the Night", "IU"));
+        Assert.False(MusicVideoTitleMatch.NamesArtist("[MV] SUNMI(선미) _ Through the Night", "IU"));
+        Assert.False(MusicVideoTitleMatch.NamesArtist("[MV] 아이유 _ 밤편지", "IU")); // not known to be hers
+    }
+
     // Windows' own (20 Nov 2026): an art track, a teaser or another channel's upload is never the video.
     [Fact]
     public void ArtTracksTeasersAndOtherChannelsAreNotTheVideo()
@@ -254,6 +271,13 @@ public sealed class MusicVideoMatchTests
         var fan = new YouTubeVideoResult("CCCCCCCCCCC", "[MV] IU(아이유) _ Through the Night(밤편지)", "LoveKpopSubs");
         Assert.Null(Pick([fan], "밤편지", "아이유"));
         Assert.Equal("CCCCCCCCCCC", Pick([fan with { Channel = "1theK (원더케이)" }], "밤편지", "아이유"));
+        // A label's upload is the artist's only when its title names them: 1theK carries many artists' videos.
+        Assert.Null(Pick([new("EEEEEEEEEEE", "[MV] SUNMI(선미) _ Through the Night", "1theK (원더케이)")], "Through the Night", "IU"));
+        Assert.Null(Pick([new("FFFFFFFFFFF", "Through the Night (Official MV)", "1theK (원더케이)")], "Through the Night", "IU"));
+        Assert.Null(Pick([new("GGGGGGGGGGG", "[MV] Liquid _ Through the Night", "1theK (원더케이)")], "Through the Night", "IU"));
+        // The artist's own channel or a verified artist's needs no name in the title.
+        Assert.Equal("HHHHHHHHHHH", Pick([new("HHHHHHHHHHH", "Through the Night (Official MV)", "이지금 [IU Official]", VerifiedArtist: true)],
+            "Through the Night", "IU"));
         // A song named for one of the words keeps its video.
         Assert.Equal("DDDDDDDDDDD", Pick([new("DDDDDDDDDDD", "Wallows - Trailer (Official Video)", "Wallows")], "Trailer", "Wallows"));
     }

@@ -51,7 +51,9 @@ public static class YouTubeSearch
     /// <summary>
     /// Channels of labels and distributors that put out their artists' official videos, which the artist's own
     /// channel may not carry (Windows' own, 20 Nov 2026: IU's "Through the Night (밤편지)" video is on 1theK; her channel
-    /// has the art track). Compared as <see cref="MusicVideoTitleMatch.Folded"/>, at the start of the channel's name.
+    /// has the art track). Compared as <see cref="MusicVideoTitleMatch.Folded"/>, at the start of the channel's name. A
+    /// label's upload counts only when its title names the artist (<see cref="MusicVideoTitleMatch.NamesArtist"/>):
+    /// another of its artists may have a song of the same name.
     /// </summary>
     public static readonly IReadOnlyList<string> LabelChannels =
         ["1thek", "stonemusicentertainment", "hybelabels", "smtown", "jypentertainment"];
@@ -83,6 +85,7 @@ public static class YouTubeSearch
             var vevo = channelKey.EndsWith("vevo", StringComparison.Ordinal);
             var label = LabelChannels.Any(l => channelKey.StartsWith(l, StringComparison.Ordinal));
             if (!ownChannel && !vevo && !label && !result.VerifiedArtist) continue;
+            if (label && !ownChannel && !vevo && !result.VerifiedArtist && !MusicVideoTitleMatch.NamesArtist(result.Title, artist)) continue;
             if (MusicVideoTitleMatch.IsLiveOrFanUpload(result.Title, title)) continue;
             if (ExcludedWords.Any(w => ContainsWords(name, w) && !ContainsWords(song, w))) continue;
             var score = 1;
