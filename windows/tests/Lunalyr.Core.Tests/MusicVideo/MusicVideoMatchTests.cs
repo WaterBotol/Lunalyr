@@ -182,6 +182,44 @@ public sealed class MusicVideoMatchTests
         Assert.False(MusicVideoTitleMatch.Matches("Dayglow - How I Made \"Hot Rod\"", "Hot Rod", "Dayglow — Fuzzybrain"));
     }
 
+    // Windows' own, after its live miss for "告白气球" (20 Nov 2026): the results page YouTube gave for "周杰伦 告白气球",
+    // as read that day. The song is in 【】 beside its English name, in traditional Chinese where the player has simplified.
+    [Fact]
+    public void AChineseTitleInTitleMarksIsTheSong()
+    {
+        YouTubeVideoResult[] page =
+        [
+            new("bu7nU9Mhpyo", "周杰倫 Jay Chou (特別演出: 派偉俊)【告白氣球 Love Confession】Official MV", "周杰倫 Jay Chou", VerifiedArtist: true),
+            new("G9UQ63tWIqA", "周杰倫 - 告白氣球 歌詞", "音樂歌詞MusicLyrics"),
+            new("JbAhrqKVAFw", "周杰倫 Jay Chou【告白氣球 Love Confession】MV花絮 Making of", "周杰倫 Jay Chou", VerifiedArtist: true),
+            new("lckZQSHapeI", "[ CLIP ] 周杰伦《告白气球》《浙江卫视年中盛典》/浙江卫视官方HD/", "浙江卫视音乐频道 ZJSTV Music Channel - 欢迎订阅 -"),
+            new("kXU6E7RSotI", "【周杰倫地表最強演唱會LIVE-告白汽球】 Jay Chou's The Invincible Concert LIVE (Love Confession)", "周杰倫 Jay Chou", VerifiedArtist: true),
+            new("wIgduzASI6A", "Jay Chou 周杰倫【I Do】Official Music Video", "周杰倫 Jay Chou", VerifiedArtist: true),
+            new("wxdl5wF-gX4", "周杰倫 Jay Chou《告白氣球》", "S L"),
+            new("mLFhTFiX0uM", "周杰倫 Jay Chou【說好的幸福呢 The Promised Love】-Official Music Video", "周杰倫 Jay Chou", VerifiedArtist: true),
+            new("K1BJ4M14ANQ", "周杰倫 Jay Chou【告白氣球 Love Confession】女生Rap版 - 蔡佩軒 Ariel Tsai", "蔡佩軒 Ariel Tsai", VerifiedArtist: true),
+            new("enFGhIcD1d8", "告白氣球-周杰倫（周二珂 cover）", "老司機（laosiji）"),
+        ];
+        Assert.Equal(["bu7nU9Mhpyo"], YouTubeSearch.OfficialVideos(page, "告白气球", "周杰伦").Select(v => v.VideoId));
+        // Listed in either script, or by its English name.
+        Assert.Equal("bu7nU9Mhpyo", Pick(page, "告白氣球", "周杰倫"));
+        Assert.Equal("bu7nU9Mhpyo", Pick(page, "Love Confession", "周杰伦"));
+        Assert.Equal("wIgduzASI6A", Pick(page, "I Do", "周杰伦"));
+        Assert.Equal("mLFhTFiX0uM", Pick(page, "说好的幸福呢", "周杰伦"));
+        // The making-of and another singer's version name the song in 【】 too, then say what they are.
+        Assert.False(MusicVideoTitleMatch.Matches(page[2].Title, "告白气球", "周杰伦"));
+        Assert.False(MusicVideoTitleMatch.Matches(page[8].Title, "告白气球", "周杰伦"));
+        Assert.True(MusicVideoTitleMatch.Matches(page[6].Title, "告白气球", "周杰伦")); // the song, from a channel not his
+        // Its name in another script, not more of the song's or a version of it.
+        Assert.False(MusicVideoTitleMatch.Matches("周杰倫【告白氣球 Piano Version】Official MV", "告白气球", "周杰伦"));
+        Assert.False(MusicVideoTitleMatch.Matches("周杰倫【告白氣球二】Official MV", "告白气球", "周杰伦"));
+        Assert.False(MusicVideoTitleMatch.Matches("周杰倫【告白】Official MV", "告白气球", "周杰伦"));
+        Assert.False(MusicVideoTitleMatch.Matches("周杰倫【Love Confession 2】Official MV", "Love", "周杰伦"));
+        // A tag before the quoted title is not the song: "【MV】YOASOBI「アイドル」" still names アイドル.
+        Assert.True(MusicVideoTitleMatch.Matches("【MV】YOASOBI「アイドル」", "アイドル", "YOASOBI"));
+        Assert.False(MusicVideoTitleMatch.Matches("【MV】YOASOBI「アイドル」", "MV", "YOASOBI"));
+    }
+
     // Ported from MusicVideoMatchTests.swift: testMissesFromBeforeThePlainTitleSearchAreLookedUpAgain (and the original
     // title's 5).
     [Fact]
@@ -189,12 +227,14 @@ public sealed class MusicVideoMatchTests
     {
         var storage = new MemoryMusicVideoStorage();
         var now = MusicVideoWorld.Start;
-        Assert.Equal(6, MusicVideoCache.MissVersion);
+        Assert.Equal(7, MusicVideoCache.MissVersion);
         storage.Set(MusicVideoCache.Key, "{\"old\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\"},"
-            + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":5}}");
+            + "\"four\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":5},"
+            + "\"six\":{\"at\":" + now.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":6}}");
         var cache = new MusicVideoCache(storage);
         Assert.Null(cache.Lookup("old", now));
         Assert.Null(cache.Lookup("four", now)); // before "<artist> <title>" alone was searched
+        Assert.Null(cache.Lookup("six", now)); // before titles in Chinese title marks matched
         cache.Store(MusicVideoResolution.Of(MusicVideoMiss.NotFound), "new", now);
         Assert.Equal(MusicVideoResolution.Of(MusicVideoMiss.NotFound), new MusicVideoCache(storage).Lookup("new", now));
     }

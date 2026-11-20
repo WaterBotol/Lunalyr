@@ -55,7 +55,7 @@ public static class YouTubeSearch
             var result = results[index];
             var name = LyricQuery.Normalize(result.Title);
             var channel = LyricQuery.Normalize(result.Channel);
-            var channelKey = MusicVideoTitleMatch.Normal(result.Channel);
+            var channelKey = MusicVideoTitleMatch.Folded(result.Channel);
             // The song title, or its plain title ("Feel So Close" for "Feel So Close - Radio Edit"), which ranks after.
             if (MusicVideoTitleMatch.MatchedVersion(result.Title, title, artist) is not { } version) continue;
             if (channel.EndsWith(" topic", StringComparison.Ordinal)) continue;

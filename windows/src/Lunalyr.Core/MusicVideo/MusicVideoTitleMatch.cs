@@ -66,7 +66,7 @@ public static partial class MusicVideoTitleMatch
         return null;
     }
 
-    /// <summary>The parts of a title in quotation marks: 「」『』“” and "".</summary>
+    /// <summary>The parts of a title in quotation marks: 「」『』“” and "", and the Chinese title marks 【】 and 《》.</summary>
     public static IReadOnlyList<string> Quoted(string title) =>
         [.. QuotedParts().Matches(title).Select(m => m.Groups.Values.Skip(1).First(g => g.Success).Value)];
 
@@ -78,23 +78,64 @@ public static partial class MusicVideoTitleMatch
 
     /// <summary>
     /// The song and the video name the same song. Also tried with segments that are the artist beside qualifiers or the
-    /// artist's name in its own script dropped ("米津玄師 MV「Lemon」", "IVE 아이브 'I AM' MV"). Or the song is the title's
-    /// first quoted part: "YOASOBI「咲き誇れ」Official Music Video / NHK連続テレビ小説『ブラッサム』主題歌" quotes its song, then
-    /// goes on about the tie-in, whose own quoted name is not it (the Mac, 20 Nov 2026), when only the artist comes before
-    /// the quote (Windows' own: "Dayglow - How I Made "Hot Rod"" is about the song, not its video).
+    /// artist's name in another script dropped ("米津玄師 MV「Lemon」", "IVE 아이브 'I AM' MV", "周杰倫 Jay Chou"). Or the
+    /// song is a quoted part with only the artist before it: "YOASOBI「咲き誇れ」Official Music Video /
+    /// NHK連続テレビ小説『ブラッサム』主題歌" quotes its song, then goes on about the tie-in, whose own quoted name is not it (the
+    /// Mac, 20 Nov 2026); "Dayglow - How I Made "Hot Rod"" is about the song, not its video (Windows' own). Traditional
+    /// and simplified Chinese compare as one (<see cref="ChineseScripts"/>).
     /// </summary>
+    /// <remarks>
+    /// A Windows addition, after Windows' live miss for "告白气球" (20 Nov 2026): Chinese uploads name the song in 【】 or
+    /// 《》, often beside its name in another script: "周杰倫 Jay Chou (特別演出: 派偉俊)【告白氣球 Love Confession】Official
+    /// MV". Only qualifiers may follow a 【】 title, so "【告白氣球 Love Confession】MV花絮 Making of" and another singer's
+    /// "【告白氣球 Love Confession】女生Rap版 - 蔡佩軒" on the same results page are not the song's video.
+    /// </remarks>
     public static bool Matches(string videoTitle, string songTitle, string artist)
     {
         var song = SongKey(songTitle);
         if (song.Length == 0) return false;
         var artists = ArtistParts(artist);
         if (Core(videoTitle, artists) == song || Core(videoTitle, artists, loose: true) == song) return true;
-        // Windows: only a quote that nothing but the artist (and qualifiers) comes before. "Dayglow - How I Made "Hot
-        // Rod"" quotes the song too, but is about it.
-        var quote = QuotedParts().Match(videoTitle);
-        return quote.Success && Core(videoTitle[..quote.Index], artists, loose: true).Length == 0
-            && Core(quote.Groups.Values.Skip(1).First(g => g.Success).Value, artists) == song;
+        foreach (Match quote in QuotedParts().Matches(videoTitle))
+        {
+            if (Core(videoTitle[..quote.Index], artists, loose: true).Length != 0) continue;
+            var inside = quote.Groups.Values.Skip(1).First(g => g.Success).Value;
+            if (videoTitle[quote.Index] is '【' or '《')
+            {
+                if (videoTitle[quote.Index] == '【' && Core(videoTitle[(quote.Index + quote.Length)..], artists, loose: true).Length != 0) continue;
+                if (NamesSong(inside, song, songTitle, artists)) return true;
+            }
+            else if (Core(inside, artists) == song)
+            {
+                return true;
+            }
+        }
+        return false;
     }
+
+    /// <summary>
+    /// A Chinese title mark's contents name the song: the song alone, or beside its name in another script, Latin
+    /// letters beside a title in Chinese, Japanese or Korean, or the reverse ("告白氣球 Love Confession" for "告白气球" or for
+    /// "Love Confession"). Not with a version tag the song doesn't have ("告白氣球 Piano Version").
+    /// </summary>
+    private static bool NamesSong(string inside, string song, string songTitle, IReadOnlyList<string> artists)
+    {
+        var key = Core(inside, artists);
+        if (key == song) return true;
+        if (key.Length <= song.Length || !VersionTags.Tags($"({inside})").IsSubsetOf(VersionTags.Tags(songTitle))) return false;
+        string other;
+        if (key.StartsWith(song, StringComparison.Ordinal)) other = key[song.Length..];
+        else if (key.EndsWith(song, StringComparison.Ordinal)) other = key[..^song.Length];
+        else return false;
+        return OtherScript(song, other);
+    }
+
+    /// <summary>
+    /// <paramref name="other"/> is written wholly in another script than <paramref name="name"/>: no Latin letters or
+    /// digits beside a Latin name, only Latin beside a name with none.
+    /// </summary>
+    private static bool OtherScript(string name, string other) =>
+        other.Length > 0 && (name.Any(char.IsAscii) ? !other.Any(char.IsAscii) : !name.Any(char.IsAscii) && other.All(char.IsAscii));
 
     /// <summary>A live, concert or fan recording, unless the song's own title says so.</summary>
     public static bool IsLiveOrFanUpload(string title, string songTitle)
@@ -118,9 +159,9 @@ public static partial class MusicVideoTitleMatch
     /// </summary>
     public static IReadOnlyList<string> ArtistParts(string artist)
     {
-        var parts = new List<string> { Normal(artist) };
+        var parts = new List<string> { Folded(artist) };
         var split = ArtistSeparators().Replace(artist, "\u0001");
-        parts.AddRange(split.Split('\u0001', StringSplitOptions.RemoveEmptyEntries).Select(Normal));
+        parts.AddRange(split.Split('\u0001', StringSplitOptions.RemoveEmptyEntries).Select(Folded));
         return [.. parts.Where(p => p.Length >= 2).Distinct(StringComparer.Ordinal)];
     }
 
@@ -140,6 +181,12 @@ public static partial class MusicVideoTitleMatch
         return builder.ToString();
     }
 
+    /// <summary>
+    /// <see cref="Normal"/> with traditional Chinese written in simplified form, as titles and names are compared here:
+    /// "周杰倫【告白氣球】" names "告白气球" by "周杰伦" (<see cref="ChineseScripts"/>).
+    /// </summary>
+    public static string Folded(string text) => ChineseScripts.ToSimplified(Normal(text));
+
     // ---- Pieces ----
 
     private static string Core(string title, IReadOnlyList<string> artists, bool loose = false)
@@ -150,7 +197,7 @@ public static partial class MusicVideoTitleMatch
         foreach (var segment in Segments(StripBrackets(text)))
         {
             var cleaned = StripCredits(segment);
-            var normal = Normal(cleaned);
+            var normal = Folded(cleaned);
             if (normal.Length == 0 || artists.Contains(normal) || IsQualifier(cleaned)) continue;
             if (loose && IsLooseArtistSegment(cleaned, artists)) continue;
             kept.Append(normal);
@@ -164,14 +211,15 @@ public static partial class MusicVideoTitleMatch
             else if (key.EndsWith(artist, StringComparison.Ordinal)) key = key[..^artist.Length];
         }
         // A title that is only brackets ("(Interlude)") keeps them.
-        return key.Length == 0 && artists.Count == 0 ? Normal(text) : key;
+        return key.Length == 0 && artists.Count == 0 ? Folded(text) : key;
     }
 
-    /// <summary>A segment that is the artist plus qualifier words ("米津玄師 MV"), or the artist plus their name in another script ("IVE 아이브").</summary>
+    /// <summary>A segment that is the artist plus qualifier words ("米津玄師 MV"), or the artist plus their name in another
+    /// script ("IVE 아이브", "周杰倫 Jay Chou").</summary>
     private static bool IsLooseArtistSegment(string segment, IReadOnlyList<string> artists)
     {
         var words = LyricQuery.Normalize(segment).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var rest = string.Concat(words.Where(w => !QualifierWords.Contains(w)));
+        var rest = ChineseScripts.ToSimplified(string.Concat(words.Where(w => !QualifierWords.Contains(w))));
         if (rest.Length == 0) return false;
         foreach (var artist in artists)
         {
@@ -180,7 +228,8 @@ public static partial class MusicVideoTitleMatch
             if (rest.StartsWith(artist, StringComparison.Ordinal)) other = rest[artist.Length..];
             else if (rest.EndsWith(artist, StringComparison.Ordinal)) other = rest[..^artist.Length];
             else continue;
-            if (other.Length > 0 && !other.Any(char.IsAscii)) return true;
+            // Their name in another script: anything but Latin beside any name, or Latin beside a name with none.
+            if (other.Length > 0 && (!other.Any(char.IsAscii) || OtherScript(artist, other))) return true;
         }
         return false;
     }
@@ -245,6 +294,6 @@ public static partial class MusicVideoTitleMatch
     [GeneratedRegex(@"\s[-–—]\s")]
     private static partial Regex PlainDash();
 
-    [GeneratedRegex(@"「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|""([^""]+)""")]
+    [GeneratedRegex(@"「([^「」]+)」|『([^『』]+)』|“([^“”]+)”|""([^""]+)""|【([^【】]+)】|《([^《》]+)》")]
     private static partial Regex QuotedParts();
 }
