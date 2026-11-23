@@ -15,10 +15,12 @@ namespace Lunalyr.Core.Lyrics.Parsing;
 /// <see cref="Reader"/> (or several <see cref="Readers"/>: the readings layer supplies its Japanese tokenizer and the
 /// system transliteration) tells supplied readings from translations in bilingual LRC. <see cref="Distribute"/>
 /// spreads estimated words over line-timed lines (the readings layer's word breaker, ICU on Windows); the built-in
-/// word splitting when null.
+/// word splitting when null. <see cref="LanguageGuesser"/> tells whether a bilingual LRC's second rows are in another
+/// language than its lyrics (the readings layer's, ELS on Windows; Apple's <c>NLLanguageRecognizer</c> on the Mac); the
+/// script-only guess when null, which cannot tell two languages of one alphabet apart.
 /// </summary>
 public sealed record LyricParseOptions(double? TrackDuration = null, IReadOnlyList<string>? PreferredLanguages = null, LatinReader? Reader = null,
-    IReadOnlyList<LatinReader>? Readers = null, WordDistributor? Distribute = null)
+    IReadOnlyList<LatinReader>? Readers = null, WordDistributor? Distribute = null, Readings.ILanguageGuesser? LanguageGuesser = null)
 {
     /// <summary>A fresh reading cache over <see cref="Readers"/>, else <see cref="Reader"/>, else the built-in reader.</summary>
     public LyricScript.ReadingCache ReadingCache() => Readers is { Count: > 0 } readers ? new(readers) : new(Reader);

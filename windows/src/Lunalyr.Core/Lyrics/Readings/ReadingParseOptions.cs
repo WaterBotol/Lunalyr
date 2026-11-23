@@ -59,6 +59,7 @@ public static class ReadingParseOptions
     {
         ArgumentNullException.ThrowIfNull(services);
         var distribute = services.WordBreaker is SimpleWordBreaker ? null : EstimatedWords.Distributor(services.WordBreaker);
-        return new LyricParseOptions(PreferredLanguages: preferredLanguages, Readers: services.LatinReaders(), Distribute: distribute);
+        return new LyricParseOptions(PreferredLanguages: preferredLanguages, Readers: services.LatinReaders(), Distribute: distribute,
+                                     LanguageGuesser: services.LanguageGuesser);
     }
 }

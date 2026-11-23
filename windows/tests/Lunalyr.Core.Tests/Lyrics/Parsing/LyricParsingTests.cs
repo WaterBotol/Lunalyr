@@ -100,30 +100,37 @@ public class LyricParsingTests
     }
 
     // Ported from LyricParsingTests.swift: testSharedTimestampsBecomeOneLineWithReadingOrTranslation
-    // (the LyricLineIndex assertions belong to the line-index workstream and are not ported here)
     [Fact]
     public void SharedTimestampsBecomeOneLineWithReadingOrTranslation()
     {
+        // One bilingual file is one language pair: a Chinese song with its readings and an English translation.
         var text = """
-            [00:10.00]君の名は
-            [00:10.00]kimi no na wa
-            [00:14.00]I love you
-            [00:14.00]我爱你
-            [00:18.00]我爱你
-            [00:18.00]wo ai ni
-            [00:22.00]사랑해
-            [00:22.00]I love you
-            [00:26.00]
-            [00:26.00]Last line
-            [00:30.00]Echo
-            [00:30.00]Echo
+            [00:10.00]我爱你
+            [00:10.00]wo ai ni
+            [00:14.00]你是我的唯一
+            [00:14.00]You are my only one
+            [00:18.00]月亮代表我的心
+            [00:18.00]wo de xin
+            [00:18.00]The moon stands for my heart
+            [00:22.00]
+            [00:22.00]再见了
+            [00:26.00]再见了
+            [00:26.00]再见了
             """;
-        var lines = Lrc(text, 40);
-        Assert.Equal(["君の名は", "I love you", "我爱你", "사랑해", "Last line", "Echo"], lines.Select(line => line.Text));
-        Assert.Equal([10.0, 14, 18, 22, 26, 30], lines.Select(line => line.Start));
-        Assert.Equal([14.0, 18, 22, 26, 30, 40], lines.Select(line => line.End));
-        Assert.Equal(["kimi no na wa", null, "wo ai ni", null, null, null], lines.Select(line => line.Romanization));
-        Assert.Equal([null, "我爱你", null, "I love you", null, null], lines.Select(line => line.Translation));
+        var lines = LrcParser.ParseWith(text, 40, new LyricParseOptions(PreferredLanguages: ["en-AU"]));
+        Assert.Equal(["我爱你", "你是我的唯一", "月亮代表我的心", "再见了", "再见了"], lines.Select(line => line.Text));
+        Assert.Equal([10.0, 14, 18, 22, 26], lines.Select(line => line.Start));
+        Assert.Equal([14.0, 18, 22, 26, 40], lines.Select(line => line.End));
+        Assert.Equal(["wo ai ni", null, "wo de xin", null, null], lines.Select(line => line.Romanization));
+        Assert.Equal([null, "You are my only one", "The moon stands for my heart", null, null], lines.Select(line => line.Translation));
+        // The lyric, not its companion, is what plays at that time.
+        var index = new LyricLineIndex(lines);
+        Assert.Equal("我爱你", index.LineAt(10.5) is { } at ? lines[at].Text : null);
+        Assert.Equal("你是我的唯一", index.LineAt(14) is { } then ? lines[then].Text : null);
+        // And the other way round, for a reader of the translation.
+        var english = LrcParser.ParseWith("[00:14.00]I love you\n[00:14.00]我爱你\n[00:18.00]Stay\n[00:18.00]留下", 30,
+                                          new LyricParseOptions(PreferredLanguages: ["zh-Hans-CN"]));
+        Assert.Equal(["我爱你", "留下"], english.Select(line => line.Translation));
     }
 
     // Ported from LyricParsingTests.swift: testSharedTimestampPlaceholdersAndWordTimedCopies

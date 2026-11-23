@@ -13,9 +13,11 @@
 //     offset/1000 taken off, then clamps at 0.
 //   * Rows without a leading stamp (metadata such as "[ar:…]", plain text) are skipped.
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Lunalyr.Core.Lyrics.Ranking;
+using Lunalyr.Core.Lyrics.Readings;
 
 namespace Lunalyr.Core.Lyrics.Parsing;
 
@@ -119,7 +121,10 @@ public static partial class LrcParser
             }
         }
 
-        var merged = MergingSharedTimestamps(rows, (options ?? new LyricParseOptions()).ReadingCache());
+        options ??= new LyricParseOptions();
+        var merged = MergingSharedTimestamps(rows, options.ReadingCache(),
+                                             options.PreferredLanguages ?? [CultureInfo.CurrentUICulture.Name],
+                                             options.LanguageGuesser ?? ScriptLanguageGuesser.Instance);
         var lastEnd = double.IsFinite(trackDuration) ? trackDuration : 0;
         var lines = new List<LyricLine>(merged.Count);
         for (var index = 0; index < merged.Count; index++)
@@ -139,7 +144,7 @@ public static partial class LrcParser
             }
             // A row an [offset:] pushed before the start is overtaken at 0.
             if (!(end > item.Start)) continue;
-            var line = LyricLines.MakeLine(item.Text, item.Start, end, options?.Distribute) with { EndFromNextLine = true };
+            var line = LyricLines.MakeLine(item.Text, item.Start, end, options.Distribute) with { EndFromNextLine = true };
             // Words are built once the end is known: the last syllable stamp runs to it, so a final "tiful day" can
             // still be divided.
             var words = LyricScript.Words(item.Tokens.Select(token => token with { End = Math.Min(token.End, end) }).ToList());
@@ -157,16 +162,23 @@ public static partial class LrcParser
     /// <summary>
     /// Bilingual LRC repeats a timestamp for a reading or a translation, e.g. "[00:10.00]君の名は" then
     /// "[00:10.00]kimi no na wa". Those rows become one line: the first is the lyric, a Latin reading of a non-Latin
-    /// lyric is its romanisation and any other version is its translation. An empty or "♪" row gives way to a lyric
-    /// at the same time, and a word-timed copy of the lyric lends it its word timing.
+    /// lyric is its romanisation, and another version is its translation when the file's second rows, taken together,
+    /// are in another language than its lyrics (<see cref="SharedRows.AreTranslations"/>). Otherwise they are a second
+    /// singer's words at the same moment, joined onto the line. A translation in a script the listener doesn't read
+    /// (<paramref name="languages"/>) is left out, as for TTML. An empty or "♪" row gives way to a lyric at the same
+    /// time, and a word-timed copy of the lyric lends it its word timing.
     /// </summary>
-    private static List<Row> MergingSharedTimestamps(List<Row> rows, LyricScript.ReadingCache readings)
+    private static List<Row> MergingSharedTimestamps(List<Row> rows, LyricScript.ReadingCache readings,
+                                                     IReadOnlyList<string> languages, ILanguageGuesser guesser)
     {
         // Stable: rows at one instant keep their order in the file. Rows that meet at 0 only because an [offset:]
         // moved them earlier stay apart.
         var ordered = rows.Select((row, index) => (row, index)).OrderBy(pair => pair.row.Stamp).ThenBy(pair => pair.index)
             .Select(pair => pair.row);
         var merged = new List<Row>();
+        // A second version of the row at this index in merged: a translation or a second singer, decided once the whole
+        // file is read.
+        var seconds = new SortedDictionary<int, string>();
         foreach (var row in ordered)
         {
             var line = merged.Count > 0 ? merged[^1] : null;
@@ -191,12 +203,65 @@ public static partial class LrcParser
             {
                 line.Romanization = text;
             }
-            else if (line.Translation is null)
+            else
             {
-                line.Translation = text;
+                seconds.TryAdd(merged.Count - 1, text);
+            }
+        }
+        if (seconds.Count == 0) return merged;
+        var lyrics = seconds.Keys.Select(index => merged[index].Text).ToList();
+        var translations = SharedRows.AreTranslations(lyrics, seconds.Values.ToList(), guesser);
+        var readable = translations && TranslationLanguages.Readable(seconds.Values, languages);
+        foreach (var (index, second) in seconds)
+        {
+            if (translations)
+            {
+                if (readable) merged[index].Translation = second;
+            }
+            else
+            {
+                merged[index].Text = TextRules.TrimSpaces(merged[index].Text) + " / " + second;
+                // The word stamps were for the first singer's words alone.
+                merged[index].Tokens = [];
             }
         }
         return merged;
+    }
+
+    /// <summary>The second rows of a bilingual-looking LRC: rows sharing a timestamp with a lyric that aren't its reading.</summary>
+    public static class SharedRows
+    {
+        /// <summary>The most of each side read for its language (the Mac's <c>prefix(2000)</c>).</summary>
+        private const int Sample = 2000;
+
+        /// <summary>
+        /// Whether they translate the lyrics: unless, across the file, they are plainly in the lyrics' own language (the
+        /// same script, and the same language where <paramref name="guesser"/> can tell), which makes them a second
+        /// singer's words. Judged on the whole file, not row by row: a short line's language can't be told, and one file
+        /// is never half translation, half duet. Where it can't be told, a translation, as bilingual files are the common
+        /// case.
+        /// </summary>
+        public static bool AreTranslations(IReadOnlyList<string> lyrics, IReadOnlyList<string> seconds, ILanguageGuesser guesser)
+        {
+            ArgumentNullException.ThrowIfNull(guesser);
+            string lyric = string.Join('\n', lyrics), second = string.Join('\n', seconds);
+            var lyricScript = TranslationLanguages.DominantScript(lyric);
+            var secondScript = TranslationLanguages.DominantScript(second);
+            if (lyricScript != TranslationLanguages.Script.None && secondScript != TranslationLanguages.Script.None
+                && lyricScript != secondScript) return true;
+            if (guesser.DominantLanguage(Prefix(lyric)) is not { } a || guesser.DominantLanguage(Prefix(second)) is not { } b) return true;
+            return a != b;
+        }
+
+        /// <summary>The first <see cref="Sample"/> characters (grapheme clusters, as Swift counts them).</summary>
+        private static string Prefix(string text)
+        {
+            if (text.Length <= Sample) return text;
+            var end = 0;
+            for (var count = 0; count < Sample && end < text.Length; count++)
+                end += StringInfo.GetNextTextElementLength(text.AsSpan(end));
+            return text[..end];
+        }
     }
 
     /// <summary>The syllables between word stamps, with the next stamp's time and whether a space came before.</summary>

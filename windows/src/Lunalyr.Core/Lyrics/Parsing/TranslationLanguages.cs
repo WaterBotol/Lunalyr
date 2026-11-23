@@ -65,23 +65,54 @@ public static class TranslationLanguages
     public static Script ScriptsOf(string text)
     {
         var found = Script.None;
+        foreach (var rune in text.EnumerateRunes()) found |= ScriptOf(rune);
+        return found;
+    }
+
+    /// <summary>
+    /// The script most of a text's letters are in, or <see cref="Script.None"/> when none is in one listed here. Kana and
+    /// Han together are Japanese: whichever leads, they count as one script, kana (the Mac's <c>dominantScript</c>). A tie
+    /// goes to the script listed first.
+    /// </summary>
+    public static Script DominantScript(string text)
+    {
+        Span<int> counts = stackalloc int[ScriptCount];
         foreach (var rune in text.EnumerateRunes())
         {
-            if (!IsAlphabetic(rune)) continue;
-            var v = rune.Value;
-            if (v is >= 0x41 and <= 0x5A or >= 0x61 and <= 0x7A or >= 0xC0 and <= 0x24F or >= 0x1E00 and <= 0x1EFF) found |= Script.Latin;
-            else if (v is 0x3005 or 0x3007 or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF
-                     or >= 0x20000 and <= 0x323AF) found |= Script.Han;
-            else if (v is >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0xFF66 and <= 0xFF9F) found |= Script.Kana;
-            else if (v is >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7AF) found |= Script.Hangul;
-            else if (v is >= 0x400 and <= 0x52F) found |= Script.Cyrillic;
-            else if (v is >= 0x370 and <= 0x3FF) found |= Script.Greek;
-            else if (v is >= 0x600 and <= 0x6FF or >= 0x750 and <= 0x77F or >= 0xFB50 and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF) found |= Script.Arabic;
-            else if (v is >= 0x590 and <= 0x5FF) found |= Script.Hebrew;
-            else if (v is >= 0xE00 and <= 0xE7F) found |= Script.Thai;
-            else if (v is >= 0x900 and <= 0x97F) found |= Script.Devanagari;
+            var script = ScriptOf(rune);
+            if (script != Script.None) counts[System.Numerics.BitOperations.Log2((uint)script)]++;
         }
-        return found;
+        int han = System.Numerics.BitOperations.Log2((uint)Script.Han), kana = System.Numerics.BitOperations.Log2((uint)Script.Kana);
+        if (counts[kana] > 0)
+        {
+            counts[kana] += counts[han];
+            counts[han] = 0;
+        }
+        var best = -1;
+        for (var i = 0; i < counts.Length; i++)
+            if (counts[i] > 0 && (best < 0 || counts[i] > counts[best])) best = i;
+        return best < 0 ? Script.None : (Script)(1 << best);
+    }
+
+    private const int ScriptCount = 10;
+
+    /// <summary>The listed script <paramref name="rune"/> is a letter of, or <see cref="Script.None"/>.</summary>
+    private static Script ScriptOf(Rune rune)
+    {
+        if (!IsAlphabetic(rune)) return Script.None;
+        var v = rune.Value;
+        if (v is >= 0x41 and <= 0x5A or >= 0x61 and <= 0x7A or >= 0xC0 and <= 0x24F or >= 0x1E00 and <= 0x1EFF) return Script.Latin;
+        if (v is 0x3005 or 0x3007 or >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF
+            or >= 0x20000 and <= 0x323AF) return Script.Han;
+        if (v is >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF or >= 0xFF66 and <= 0xFF9F) return Script.Kana;
+        if (v is >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F or >= 0xA960 and <= 0xA97F or >= 0xAC00 and <= 0xD7AF) return Script.Hangul;
+        if (v is >= 0x400 and <= 0x52F) return Script.Cyrillic;
+        if (v is >= 0x370 and <= 0x3FF) return Script.Greek;
+        if (v is >= 0x600 and <= 0x6FF or >= 0x750 and <= 0x77F or >= 0xFB50 and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF) return Script.Arabic;
+        if (v is >= 0x590 and <= 0x5FF) return Script.Hebrew;
+        if (v is >= 0xE00 and <= 0xE7F) return Script.Thai;
+        if (v is >= 0x900 and <= 0x97F) return Script.Devanagari;
+        return Script.None;
     }
 
     /// <summary>
