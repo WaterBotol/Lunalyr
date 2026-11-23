@@ -347,6 +347,9 @@ public static class LyricBackdrop
     /// </summary>
     public const double UnmeasuredVideoCeiling = 0.2;
 
+    /// <summary>The same for a visualiser before the stage meter has read a frame of it (the Mac's 0bed2f1).</summary>
+    public const double UnmeasuredVisualizerCeiling = 0.2;
+
     /// <summary>The backdrop at the brightest place a line reaches: the ends of the stage.</summary>
     /// <param name="measured">The luminance behind the stage measured from the picture shown, when there is one.</param>
     /// <param name="backing">The backing the user set by hand, or null for the automatic amount.</param>
@@ -443,7 +446,11 @@ public static class LyricBackdrop
             case WallpaperBackgroundMode.ColourOnly when measured is not null:
                 return LyricLegibility.Darkened(measured ?? field, WallpaperShade.ScrimAtStage(strength));
             case WallpaperBackgroundMode.Visualizer:
-                return Math.Min(1, field * (1 - Math.Min(0.9, 0.25 * strength)) + 0.06);
+                // Not yet measured (the stage meter's reading takes this guess's place once it has read a frame:
+                // RenderEngine's StageMeter, LyricCompositionLayer.Measured): visualisers are mostly dark between their
+                // lit ribbons, so never guess one as bright as a pale cover, which set the first moments' ink for a
+                // light scene over a dark one. The meter corrects it within moments.
+                return Math.Min(Math.Min(1, field * (1 - Math.Min(0.9, 0.25 * strength)) + 0.06), UnmeasuredVisualizerCeiling);
             default:
                 if (motion) return field * (1 - Math.Min(0.9, 0.4 * strength)) * 0.6;
                 return Math.Min(1, field * (1 - Math.Min(0.9, 0.25 * strength)) + 0.03);
