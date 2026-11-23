@@ -67,6 +67,10 @@ public sealed record ReadingServices(
     public static ReadingServices Basic { get; } =
         new(null, null, SimpleWordBreaker.Instance, ScriptLanguageGuesser.Instance);
 
+    /// <summary>Mandarin words with their readings in context (the Mac's <c>CFStringTokenizer</c>, "zh-Hans"). None on
+    /// Windows, where every Han character takes its own reading; see <see cref="MandarinReading"/>.</summary>
+    public IMandarinTokenizer? MandarinTokenizer { get; init; }
+
     /// <summary>The tokenizer for one pass, or one that reads nothing but kana-free tokens when there is none.</summary>
     internal IJapaneseTokenizer Tokenizer => JapaneseTokenizer ?? SimpleJapaneseTokenizer.Create(WordBreaker);
 

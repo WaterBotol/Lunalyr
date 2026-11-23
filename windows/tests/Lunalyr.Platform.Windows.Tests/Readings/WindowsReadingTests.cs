@@ -228,7 +228,7 @@ public class MandarinAndScriptRomanizationTests
         var song = new[] { "我爱你中国", "我们一起走", "天空很蓝", "你是我的光", "让我们唱歌" }
             .Select((text, index) => _t.LineTimed(text, start: index * 4)).Append(_t.LineTimed("ありがとう", start: 40)).ToList();
         Assert.Equal(RomanizationLanguage.Mandarin, _t.Romanizer.SongLanguage(song));
-        Assert.Equal("wǒ men yī qǐ zǒu", Joined(_t.Texts(song[1], song: song)));
+        Assert.Equal("wǒ men yì qǐ zǒu", Joined(_t.Texts(song[1], song: song))); // 一 changes tone before a third tone
         Assert.Equal("arigatou", Joined(_t.Texts(song[5], song: song)));
     }
 

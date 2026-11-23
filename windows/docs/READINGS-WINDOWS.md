@@ -12,7 +12,9 @@ services in `src/Lunalyr.Platform.Windows/Readings/` (`WindowsReadingServices.Cr
 | --- | --- | --- |
 | `CFStringTokenizer` (ja): Japanese words + Latin transcription | Bundled IPAdic and Lunalyr's own analyser (`DictionaryJapaneseTokenizer`), readings through ICU Any-Latin | Works on every PC, offline, nothing to install (below). |
 | `applyingTransform(.toLatin)` (ICU Any-Latin) | Windows' own ICU, `icu.dll`, `utrans_*` (`IcuTransliterator`) | Works, offline, no install. |
-| `applyingTransform(.mandarinToLatin)` (ICU Han-Latin) | `icu.dll` "Han-Latin" | Works: 我们一起走 → wǒ men yī qǐ zǒu. |
+| `applyingTransform(.mandarinToLatin)` (ICU Han-Latin) | `icu.dll` "Han-Latin" | Works: 我们一起走 → wǒ men yī qǐ zǒu (read as a line, yì qǐ: see Mandarin). |
+| `CFStringTokenizer` (zh-Hans): Mandarin words + their pinyin in context | nothing (see Mandarin) | Not available: each character takes its own reading. |
+| `applyingTransform("Hans-Hant")` | `icu.dll` "Hans-Hant" | Works: 梦 → 夢, 见 → 見 (Japanese readings of simplified hanzi). |
 | `.stripDiacritics` | NFD, drop non-spacing marks, NFC (pure .NET) | Works. Not ICU Latin-ASCII, which also rewrites ł etc. |
 | `enumerateSubstrings(.byWords)` / `NLTokenizer(.word)` | Japanese: the bundled analyser (`JapaneseWordBreaker`); everything else: `icu.dll` `ubrk_*` with the CJ and Thai dictionaries (`IcuWordBreaker`) | Works; Japanese now parts as on the Mac (below). |
 | `NLLanguageRecognizer` | ELS "Microsoft Language Detection" (`elscore.dll`, `ElsLanguageDetector`) | Works, offline, built in. No confidence values. |
@@ -149,6 +151,18 @@ ICU alone splits 窓辺に座って海を見ていた as 窓辺|に|座|って|�
 見 apart from ていた. Japanese lines now go to the bundled analyser (窓辺|に|座っ|て|海|を|見|て|いた), which parts them
 as the Mac does; ICU still parts Chinese and Thai as on the Mac (我们 / 一起 / 走过 / 春天的 / 小路; แมว / นอน / บน /
 โต๊ะ). Apple's own split was never observed (no Mac here): the Mac's expectations are what is matched.
+
+## Mandarin
+
+The Mac reads pinyin in context (`MandarinReading`, its d7ec555): Apple's word tokenizer gives each word's reading, so
+a character takes its reading in its word (地上 dì shàng, 银行 yín háng, 了解 liǎo jiě), and 一 and 不 change tone before
+the next syllable (一起 yì qǐ, 一个 yí gè, 不是 bú shì). Windows has the word breaks (ICU parts 躺在|地上, and takes 我想
+as one word where Apple parts it) but nothing that reads a word whole: ICU's Han-Latin reads 地上 a character at a time
+(de shàng). So `MandarinReading` runs with no `IMandarinTokenizer` on Windows: every character takes ICU's own reading,
+and the tone changes of 一 and 不 are applied as on the Mac. 躺在地上 reads tǎng zài de shàng (Mac: dì shàng), 银行 yín
+xíng (Mac: yín háng), 我了解 wǒ le jiě (Mac: liǎo jiě); the tone changes, 长大了 and punctuation match. The Mac's tests run
+over a stub tokenizer giving its words (`MandarinReadingTests`). Reading words in context would need a word-to-pinyin
+dictionary, which Windows does not ship.
 
 ## Language detection
 

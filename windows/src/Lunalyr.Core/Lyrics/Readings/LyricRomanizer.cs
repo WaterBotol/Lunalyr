@@ -353,9 +353,17 @@ public sealed class LyricRomanizer(ReadingServices services)
                 break;
             }
             case RomanizationLanguage.Mandarin:
-                // Pinyin is read one character at a time, so each word stands alone.
-                placement = new Placement.ByWord(text.Words.Select(Pinyin).ToList(), Enumerable.Range(0, text.Words.Count).ToList(), null);
+            {
+                // Pinyin is read across the whole line, so a character takes its word's reading (地上 dì shàng, where a
+                // word tokenizer reads words in context: the Mac's, none on Windows) and 一 and 不 change tone before the
+                // next character, then laid on each timed word.
+                var syllables = MandarinReading.Syllables(text.String, Services);
+                var readings = text.Words
+                    .Select((word, index) => Punctuation(MandarinReading.Reading(word, text.Ranges[index].Location, syllables, Services)))
+                    .ToList();
+                placement = new Placement.ByWord(readings, Enumerable.Range(0, text.Words.Count).ToList(), null);
                 break;
+            }
             case RomanizationLanguage.Cantonese:
                 // There is no on-device Jyutping, and Mandarin pinyin would be wrong.
                 return null;
@@ -370,7 +378,7 @@ public sealed class LyricRomanizer(ReadingServices services)
     private string Pinyin(string text)
     {
         if (!ContainsNonLatin(text)) return text;
-        return Punctuation(Services.MandarinToLatin(text) ?? text);
+        return Punctuation(MandarinReading.Reading(text, 0, MandarinReading.Syllables(text, Services), Services));
     }
 
     /// <summary>Full-width punctuation as it is written in Latin text.</summary>
