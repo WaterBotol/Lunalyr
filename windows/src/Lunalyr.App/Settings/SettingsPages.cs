@@ -103,9 +103,9 @@ internal static class ReadingsPage
         // Advanced readings
         var advancedStart = page.Children.Count;
         page.Children.Add(Card("Language",
-            "Lunalyr can’t generate Jyutping on this PC: lyrics written in Cantonese show only readings from the lyric source. Cantonese songs in standard written Chinese look like Mandarin, so choose Cantonese for them.",
+            "Lunalyr can’t generate Jyutping on this PC: lyrics written in Cantonese show only readings from the lyric source. Cantonese songs in standard written Chinese look like Mandarin, so choose Cantonese for them. Language applies to every song: set it back to Detect automatically afterwards, or later Mandarin songs get no pinyin.",
             "", Combo(ctx, SettingsCopy.ReadingLanguages, s => s.RomanizationLanguage, (s, v) => s with { RomanizationLanguage = v })));
-        page.Children.Add(Card("Keep tone marks", "Pinyin with its tone marks (nǐ hǎo) rather than without (ni hao).", "",
+        page.Children.Add(Card("Keep tone marks and accents", "Off, readings drop every accent: tone marks (nǚ nu), long vowels (Kyō Kyo) and the rest.", "",
             Toggle(ctx, s => s.RomanizationTones, (s, v) => s with { RomanizationTones = v })));
         page.Children.Add(Card("Prefer saved readings", "Use readings that came with the lyrics before Lunalyr’s own.", "",
             Toggle(ctx, s => s.RomanizationSaved, (s, v) => s with { RomanizationSaved = v })));
