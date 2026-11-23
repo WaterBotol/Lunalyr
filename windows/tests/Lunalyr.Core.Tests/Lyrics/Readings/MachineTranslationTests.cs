@@ -81,10 +81,29 @@ public class MachineTranslationTests
         Assert.Equal(MachineTranslationPolicy.Decision.Skipped(Skip.UnknownLanguage), MachineTranslationPolicy.Decide(lines, true, true, null, "en", ["en"]));
         var withSource = lines.ToList();
         withSource[2] = withSource[2] with { Translation = "Running into the night" };
+        // One stray source translation in three sung lines leaves the rest to the machine.
+        Assert.Equal(MachineTranslationPolicy.Decision.Translate("ja", "en"),
+            MachineTranslationPolicy.Decide(withSource, true, true, "ja", "en", ["en"]));
+        withSource[0] = withSource[0] with { Translation = "The moon is lovely" };
         Assert.Equal(MachineTranslationPolicy.Decision.Skipped(Skip.SourceHasTranslations),
             MachineTranslationPolicy.Decide(withSource, true, true, "ja", "en", ["en"]));
         Assert.Equal(MachineTranslationPolicy.Decision.Skipped(Skip.NoLines),
             MachineTranslationPolicy.Decide([Line("♪", 0, instrumental: true)], true, true, "ja", "en", []));
+    }
+
+    // Ported from MachineTranslationTests.swift: testAStraySourceTranslationKeepsItsLineAndTheMachineTranslatesTheRest
+    [Fact]
+    public void AStraySourceTranslationKeepsItsLineAndTheMachineTranslatesTheRest()
+    {
+        var lines = Japanese();
+        lines[2] = lines[2] with { Translation = "Running into the night" };
+        Assert.False(MachineTranslationPolicy.HasSourceTranslations(lines));
+        var shown = TranslationLineMap.LineTranslations(lines, new Dictionary<string, string>
+        {
+            ["月が綺麗ですね"] = "The moon is beautiful", ["走り出す夜"] = "A night that starts running",
+        });
+        // The source's own translation stays on its line.
+        Assert.Equal(new Dictionary<int, string> { [0] = "The moon is beautiful", [3] = "The moon is beautiful" }, shown);
     }
 
     // Ported from MachineTranslationTests.swift: testLanguageKeysKeepChineseScripts
@@ -210,6 +229,7 @@ public class MachineTranslationTests
         Assert.Equal(new MachineTranslationState.Skipped(Skip.Off), subject.State);
         var sourced = Japanese();
         sourced[0] = sourced[0] with { Translation = "The moon is lovely" };
+        sourced[2] = sourced[2] with { Translation = "Running into the night" };
         subject.Update(sourced, enabled: true, target: "en");
         await Settle(subject);
         Assert.Equal(new MachineTranslationState.Skipped(Skip.SourceHasTranslations), subject.State);

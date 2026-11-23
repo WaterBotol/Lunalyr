@@ -117,10 +117,22 @@ public static class MachineTranslationPolicy
         return left.StartsWith("zh", StringComparison.Ordinal) && right.StartsWith("zh", StringComparison.Ordinal) && (left == "zh" || right == "zh");
     }
 
-    /// <summary>Whether any line carries a translation from the lyric source, which always wins over a machine
-    /// translation.</summary>
-    public static bool HasSourceTranslations(IReadOnlyList<LyricLine> lines) =>
-        lines.Any(line => !string.IsNullOrWhiteSpace(line.Translation));
+    /// <summary>
+    /// Whether the lyric source translates the song: at least half its sung lines carry a translation of their own. A
+    /// source translation always wins on its line; a stray one or two (a bilingual file's odd row) no longer stops the
+    /// other lines being machine-translated (the Mac's dcd6b9a).
+    /// </summary>
+    public static bool HasSourceTranslations(IReadOnlyList<LyricLine> lines)
+    {
+        int sung = 0, translated = 0;
+        foreach (var line in lines)
+        {
+            if (TranslationLineMap.Translatable(line) is null) continue;
+            sung++;
+            if (!string.IsNullOrWhiteSpace(line.Translation)) translated++;
+        }
+        return translated > 0 && translated * 2 >= sung;
+    }
 
     /// <summary>What rules translation out before the language is known.</summary>
     public static Skip? Precheck(IReadOnlyList<LyricLine> lines, bool enabled, bool available)
@@ -186,7 +198,7 @@ public static class TranslationLineMap
         return result;
     }
 
-    private static string? Translatable(LyricLine line)
+    internal static string? Translatable(LyricLine line)
     {
         if (line.IsInstrumental || line.Credit == true) return null;
         var text = line.Text.Trim();
