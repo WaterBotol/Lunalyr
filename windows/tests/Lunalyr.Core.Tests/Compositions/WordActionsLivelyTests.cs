@@ -45,9 +45,41 @@ public class WordActionsLivelyTests
         Assert.Equal(WordAction.Spin, WordAccentLists.Defaults.Actions["spin"]);
         Assert.Equal(WordAction.Frost, WordAccentLists.Defaults.Actions["cold"]);
         Assert.Equal(WordAccents.AllActions.ToHashSet(), WordAccents.DefaultActions.Select(pair => pair.Value).ToHashSet());
-        Assert.Equal(18, WordAccents.AllActions.Count);
+        Assert.Equal(25, WordAccents.AllActions.Count);
         // Listed as it is matched.
         Assert.All(keys, key => Assert.Equal(key, ActionPhrases.Key(key) ?? WordAccents.EnglishKey(key)));
+    }
+
+    // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (the seven actions added on 23 Nov 2026,
+    // from their default words; Windows has no candidate list, empty on the Mac since a247717)
+    [Theory]
+    [InlineData("here comes the sun", WordAction.Sunlight)]
+    [InlineData("under the moonlight", WordAction.Moonlight)]
+    [InlineData("we chase the night", WordAction.Rush)]
+    [InlineData("my heart is racing", WordAction.Rush)]
+    [InlineData("lost in the static", WordAction.Glitch)]
+    [InlineData("watch the diamonds", WordAction.Sparkle)]
+    [InlineData("I want to break free", WordAction.Free)]
+    [InlineData("reach for me", WordAction.Stretch)]
+    [InlineData("so far away", WordAction.Stretch)]
+    public void The_new_actions_are_in_the_default_list(string line, WordAction action) => Assert.Equal(action, ActionIn(line));
+
+    // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (the list values), with the Mac's new aliases.
+    [Fact]
+    public void The_new_actions_read_their_titles_and_aliases()
+    {
+        Assert.Equal(WordAction.Sunlight, WordAccents.ParseAction("Sunlight"));
+        Assert.Equal(WordAction.Moonlight, WordAccents.ParseAction("moon"));
+        Assert.Equal(WordAction.Sunlight, WordAccents.ParseAction("sunshine"));
+        Assert.Equal(WordAction.Rush, WordAccents.ParseAction("run"));
+        Assert.Equal(WordAction.Rush, WordAccents.ParseAction("speed"));
+        Assert.Equal(WordAction.Glitch, WordAccents.ParseAction("static"));
+        Assert.Equal(WordAction.Sparkle, WordAccents.ParseAction("twinkle"));
+        Assert.Equal(WordAction.Free, WordAccents.ParseAction("Fly away"));
+        Assert.Equal(WordAction.Free, WordAccents.ParseAction("freedom"));
+        Assert.Equal(WordAction.Stretch, WordAccents.ParseAction("far"));
+        // "run" is a list value only: as a sung word it was the most frequent trigger of all.
+        Assert.Null(ActionIn("we run all night"));
     }
 
     // ---- Phrases (the Mac's 6679e45 and a247717) ----
@@ -132,9 +164,11 @@ public class WordActionsLivelyTests
     public void Every_action_has_the_Macs_name_and_title()
     {
         string[] names = ["spin", "float", "dip", "shake", "hop", "grow", "shrink", "dissolve", "flicker", "frost", "bleed", "dark",
-                          "shatter", "melt", "echo", "pulse", "wave", "sink"];
+                          "shatter", "melt", "echo", "pulse", "wave", "sink", "sunlight", "moonlight", "rush", "glitch", "sparkle",
+                          "free", "stretch"];
         string[] titles = ["Spin", "Float", "Dip", "Shake", "Hop", "Grow", "Shrink", "Dissolve", "Burn", "Freeze", "Bleed", "Dark",
-                           "Shatter", "Melt", "Echo", "Heartbeat", "Wave", "Sink"];
+                           "Shatter", "Melt", "Echo", "Heartbeat", "Wave", "Sink", "Sunlight", "Moonlight", "Rush", "Glitch",
+                           "Sparkle", "Free", "Stretch"];
         Assert.Equal(names, WordAccents.AllActions.Select(a => a.Name()));
         Assert.Equal(titles, WordAccents.AllActions.Select(a => a.Title()));
     }
@@ -282,6 +316,28 @@ public class WordActionsLivelyTests
     [InlineData("在黑暗中", WordAction.Dark)]
     [InlineData("心碎了", WordAction.Shatter)]
     [InlineData("我們一起飛", WordAction.Float)]
+    // The seven actions added on 23 Nov 2026.
+    [InlineData("bajo el sol", WordAction.Sunlight)]
+    [InlineData("la luna llena", WordAction.Moonlight)]
+    [InlineData("corre sin mirar atrás", WordAction.Rush)]
+    [InlineData("quiero ser libre", WordAction.Free)]
+    [InlineData("estás tan lejos", WordAction.Stretch)]
+    [InlineData("tu brillo en la noche", WordAction.Sparkle)]
+    [InlineData("une erreur de plus", WordAction.Glitch)]
+    [InlineData("mein Herz ist frei, Freiheit", WordAction.Free)]
+    [InlineData("unter dem Mond", WordAction.Moonlight)]
+    [InlineData("太陽の下で", WordAction.Sunlight)]
+    [InlineData("自由になりたい", WordAction.Free)]
+    [InlineData("遠くへ行こう", WordAction.Stretch)]
+    [InlineData("キラキラ光る", WordAction.Sparkle)]
+    [InlineData("햇살 아래", WordAction.Sunlight)]
+    [InlineData("멀리 떠나", WordAction.Stretch)]
+    [InlineData("阳光下的我", WordAction.Sunlight)]
+    [InlineData("飞走了", WordAction.Free)]
+    [InlineData("遥远的你", WordAction.Stretch)]
+    [InlineData("闪闪发光", WordAction.Sparkle)]
+    [InlineData("aku bebas", WordAction.Free)]
+    [InlineData("malaya na ako", WordAction.Free)]
     public void Other_languages_match_their_own_words(string line, WordAction action) => Assert.Equal(action, ActionIn(line));
 
     // Ported from WordAccentsTests.swift: testOtherLanguagesAvoidNearMisses
@@ -303,6 +359,7 @@ public class WordActionsLivelyTests
     [InlineData("我暗恋你")]
     [InlineData("沉默的人")]
     [InlineData("影響される")]
+    [InlineData("我们走吧")] // Chinese 走 (walk): Japanese Rush takes only 走る, 走り, 走っ, 走れ
     [InlineData("we run to the bay")]
     [InlineData("don't be late")]
     [InlineData("mi bebé")]
@@ -311,7 +368,7 @@ public class WordActionsLivelyTests
     [InlineData("me llamas")]
     [InlineData("zu laut")]
     [InlineData("i grandi amori")]
-    [InlineData("a crescent moon")]
+    [InlineData("a crescent shape")] // "moon" is Moonlight since 23 Nov 2026
     [InlineData("sangria at noon")]
     [InlineData("olá amigo")]
     [InlineData("커피가 좋아")]

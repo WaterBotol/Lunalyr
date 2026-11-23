@@ -9,7 +9,25 @@ using Lunalyr.Core.Lyrics.Readings;
 namespace Lunalyr.Core.Compositions;
 
 /// <summary>What an action word does.</summary>
-public enum WordAction { Spin, Float, Dip, Shake, Hop, Grow, Shrink, Dissolve, Flicker, Frost, Bleed, Dark, Shatter, Melt, Echo, Pulse, Wave, Sink }
+public enum WordAction
+{
+    Spin, Float, Dip, Shake, Hop, Grow, Shrink, Dissolve, Flicker, Frost, Bleed, Dark, Shatter, Melt, Echo, Pulse, Wave, Sink,
+    // Added 23 Nov 2026 (the Mac's 6679e45 and a247717).
+    /// <summary>A warm sheen sweeps across the letters and soft rays fan up from behind.</summary>
+    Sunlight,
+    /// <summary>A cool silver sheen sweeps across the letters; no rays.</summary>
+    Moonlight,
+    /// <summary>Darts forward with speed lines, the letters bunching as it brakes, then glides back.</summary>
+    Rush,
+    /// <summary>Slices jump sideways with a red and cyan split, in a few short bursts.</summary>
+    Glitch,
+    /// <summary>Small four-point twinkles light on a few letters in turn.</summary>
+    Sparkle,
+    /// <summary>The last letters lift off and fly up and away, then come home.</summary>
+    Free,
+    /// <summary>The word is pulled long on an elastic spring and snaps back.</summary>
+    Stretch,
+}
 
 /// <summary>
 /// The accents one run takes: a symbol name (SF Symbol, as stored) and an action, either or both. <c>Gentle</c>: a
@@ -130,14 +148,34 @@ public static class WordAccents
         ("echo", WordAction.Echo), ("repeat", WordAction.Echo), ("resonate", WordAction.Echo), ("voices", WordAction.Echo),
         ("calling", WordAction.Echo), ("hollow", WordAction.Echo), ("canyon", WordAction.Echo),
         ("heartbeat", WordAction.Pulse), ("pulse", WordAction.Pulse), ("beat", WordAction.Pulse), ("alive", WordAction.Pulse),
-        ("pounding", WordAction.Pulse), ("racing", WordAction.Pulse), ("drum", WordAction.Pulse), ("drums", WordAction.Pulse),
+        ("pounding", WordAction.Pulse), ("drum", WordAction.Pulse), ("drums", WordAction.Pulse),
         ("rhythm", WordAction.Pulse),
         ("wave", WordAction.Wave), ("ocean", WordAction.Wave), ("sea", WordAction.Wave), ("tide", WordAction.Wave),
         ("river", WordAction.Wave), ("surf", WordAction.Wave), ("shore", WordAction.Wave), ("flood", WordAction.Wave),
         ("sway", WordAction.Wave), ("water", WordAction.Wave),
         ("sink", WordAction.Sink), ("sank", WordAction.Sink), ("sunk", WordAction.Sink), ("drown", WordAction.Sink),
         ("deep", WordAction.Sink), ("deeper", WordAction.Sink), ("underwater", WordAction.Sink), ("abyss", WordAction.Sink),
-        ("anchor", WordAction.Sink), ("quicksand", WordAction.Sink));
+        ("anchor", WordAction.Sink), ("quicksand", WordAction.Sink),
+        // Added 23 Nov 2026 after the owner saw the renders (the Mac's a247717).
+        ("sun", WordAction.Sunlight), ("sunshine", WordAction.Sunlight), ("sunlight", WordAction.Sunlight),
+        ("sunrise", WordAction.Sunlight), ("sunset", WordAction.Sunlight), ("dawn", WordAction.Sunlight),
+        ("daybreak", WordAction.Sunlight), ("daylight", WordAction.Sunlight), ("sunbeam", WordAction.Sunlight),
+        ("golden hour", WordAction.Sunlight), ("light up", WordAction.Sunlight), ("lit up", WordAction.Sunlight),
+        ("into the light", WordAction.Sunlight), ("break of dawn", WordAction.Sunlight),
+        ("moon", WordAction.Moonlight), ("moonlight", WordAction.Moonlight), ("moonlit", WordAction.Moonlight),
+        ("moonbeam", WordAction.Moonlight), ("starlight", WordAction.Moonlight),
+        // Not "run": measured on a library of 180 songs it was the most frequent trigger of all (46 lines).
+        ("rush", WordAction.Rush), ("chase", WordAction.Rush), ("speed", WordAction.Rush), ("escape", WordAction.Rush),
+        ("race", WordAction.Rush), ("fast", WordAction.Rush), ("racing", WordAction.Rush),
+        ("glitch", WordAction.Glitch), ("static", WordAction.Glitch), ("signal", WordAction.Glitch), ("error", WordAction.Glitch),
+        ("malfunction", WordAction.Glitch), ("machine", WordAction.Glitch), ("robot", WordAction.Glitch), ("rewind", WordAction.Glitch),
+        ("shine", WordAction.Sparkle), ("shiny", WordAction.Sparkle), ("sparkle", WordAction.Sparkle), ("glitter", WordAction.Sparkle),
+        ("diamond", WordAction.Sparkle), ("gold", WordAction.Sparkle), ("golden", WordAction.Sparkle), ("bright", WordAction.Sparkle),
+        ("twinkle", WordAction.Sparkle), ("stars", WordAction.Sparkle),
+        ("free", WordAction.Free), ("freedom", WordAction.Free), ("release", WordAction.Free), ("birds", WordAction.Free),
+        ("break free", WordAction.Free), ("fly away", WordAction.Free),
+        ("stretch", WordAction.Stretch), ("reach", WordAction.Stretch), ("distance", WordAction.Stretch),
+        ("endless", WordAction.Stretch), ("far away", WordAction.Stretch), ("miles away", WordAction.Stretch));
 
     /// <summary>The stored name of an action (its raw value: "spin", "float", …).</summary>
     public static string Name(this WordAction action) => action switch
@@ -146,7 +184,10 @@ public static class WordAccents
         WordAction.Hop => "hop", WordAction.Grow => "grow", WordAction.Shrink => "shrink", WordAction.Dissolve => "dissolve",
         WordAction.Flicker => "flicker", WordAction.Frost => "frost", WordAction.Bleed => "bleed", WordAction.Dark => "dark",
         WordAction.Shatter => "shatter", WordAction.Melt => "melt", WordAction.Echo => "echo", WordAction.Pulse => "pulse",
-        WordAction.Wave => "wave", _ => "sink",
+        WordAction.Wave => "wave", WordAction.Sink => "sink", WordAction.Sunlight => "sunlight", WordAction.Moonlight => "moonlight",
+        WordAction.Rush => "rush", WordAction.Glitch => "glitch", WordAction.Sparkle => "sparkle", WordAction.Free => "free",
+        WordAction.Stretch => "stretch",
+        _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
     /// <summary>The action's title in the list editor (the Mac's <c>WordAction.title</c>).</summary>
@@ -156,7 +197,10 @@ public static class WordAccents
         WordAction.Hop => "Hop", WordAction.Grow => "Grow", WordAction.Shrink => "Shrink", WordAction.Dissolve => "Dissolve",
         WordAction.Flicker => "Burn", WordAction.Frost => "Freeze", WordAction.Bleed => "Bleed", WordAction.Dark => "Dark",
         WordAction.Shatter => "Shatter", WordAction.Melt => "Melt", WordAction.Echo => "Echo", WordAction.Pulse => "Heartbeat",
-        WordAction.Wave => "Wave", _ => "Sink",
+        WordAction.Wave => "Wave", WordAction.Sink => "Sink", WordAction.Sunlight => "Sunlight", WordAction.Moonlight => "Moonlight",
+        WordAction.Rush => "Rush", WordAction.Glitch => "Glitch", WordAction.Sparkle => "Sparkle", WordAction.Free => "Free",
+        WordAction.Stretch => "Stretch",
+        _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
     public static readonly IReadOnlyList<WordAction> AllActions = Enum.GetValues<WordAction>();
@@ -188,6 +232,13 @@ public static class WordAccents
             "fly" => WordAction.Float,
             "tremble" => WordAction.Shake,
             "ocean" => WordAction.Wave,
+            "sun" or "sunshine" => WordAction.Sunlight,
+            "moon" => WordAction.Moonlight,
+            "run" or "speed" => WordAction.Rush,
+            "static" => WordAction.Glitch,
+            "shine" or "twinkle" => WordAction.Sparkle,
+            "fly away" or "freedom" => WordAction.Free,
+            "far" => WordAction.Stretch,
             _ => null,
         };
     }

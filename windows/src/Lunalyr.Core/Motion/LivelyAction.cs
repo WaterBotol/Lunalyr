@@ -3,13 +3,14 @@
 // particles share. Every effect is identity before the onset and from its duration on; the duration grows with how
 // long the word is held and may outlast the word by up to about a second. "Action word strength" (Subtle, Middle,
 // Wild) and the hold scale the size of every motion (Intensity). Under Reduce Motion a word only glows
-// (ReduceMotionCue).
+// (ReduceMotionCue). The seven actions added on 23 Nov 2026 (the Mac's WordActions/*.swift, 6679e45 and a247717) have
+// their curves and whole-word poses in LivelyActionsAdded.cs.
 
 using Lunalyr.Core.Compositions;
 
 namespace Lunalyr.Core.Motion;
 
-public static class LivelyAction
+public static partial class LivelyAction
 {
     /// <summary>Wild.</summary>
     public const double DefaultAmount = 1.0;
@@ -47,7 +48,14 @@ public static class LivelyAction
             WordAction.Echo => Math.Max(1.2, h + 0.5),
             WordAction.Pulse => Math.Max(1.0, h + 0.5),
             WordAction.Wave => Math.Max(1.3, h + 0.6),
-            _ => Math.Max(2.2, h + 1.1), // sink
+            WordAction.Sink => Math.Max(2.2, h + 1.1),
+            WordAction.Sunlight or WordAction.Moonlight => Math.Max(2.0, h + 1.0),
+            WordAction.Rush => Math.Max(1.3, h + 0.6),
+            WordAction.Glitch => Math.Max(0.9, Math.Min(h, 1.0) + 0.45),
+            WordAction.Sparkle => Math.Max(1.6, h + 0.8),
+            WordAction.Free => Math.Max(2.1, h + 1.1),
+            WordAction.Stretch => Math.Max(1.8, h + 0.9),
+            _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
     }
 
@@ -59,6 +67,13 @@ public static class LivelyAction
     /// <summary>In over <paramref name="attack"/>, out over the last <paramref name="release"/> of <paramref name="duration"/>.</summary>
     public static double Envelope(double t, double attack, double release, double duration) =>
         Ss(t / attack) * (1 - Ss((t - (duration - release)) / release));
+
+    /// <summary>Overshoots by <paramref name="s"/> and settles at 1 (x = 1).</summary>
+    public static double EaseOutBack(double x, double s)
+    {
+        var u = x - 1;
+        return 1 + (s + 1) * u * u * u + s * u * u;
+    }
 
     public static double EaseOutCubic(double x)
     {
@@ -223,6 +238,9 @@ public static class LivelyAction
             WordAction.Frost => pose with { Cool = 0.5 * cue },
             WordAction.Bleed => pose with { Red = 0.4 * cue },
             WordAction.Dark => pose with { Dim = 0.25 * cue },
+            WordAction.Sunlight => pose with { Warm = 0.45 * cue },
+            WordAction.Moonlight => pose with { Cool = 0.45 * cue },
+            WordAction.Sparkle => pose with { Warm = 0.25 * cue },
             _ => pose,
         };
     }
@@ -327,7 +345,7 @@ public readonly record struct Drip
 /// <summary>
 /// The whole-word part of one frame (the Mac's <c>LivelyPose</c>). Travel in ems (up negative), angles in degrees.
 /// </summary>
-public readonly record struct LivelyPose
+public readonly partial record struct LivelyPose
 {
     public LivelyPose() { }
 
@@ -528,6 +546,18 @@ public readonly record struct LivelyPose
                 var phase = 2 * Math.PI * (0.55 - 1.5 * t);
                 return Identity with { Dy = -0.07 * a * Math.Sin(phase) * e, Tilt = 4 * a * Math.Cos(phase) * e };
             }
+            case WordAction.Sunlight or WordAction.Moonlight:
+                return Sunlight(t, d, a, cool: action == WordAction.Moonlight);
+            case WordAction.Rush:
+                return Rush(t, d, a);
+            case WordAction.Glitch:
+                return Glitch(t, d, a);
+            case WordAction.Sparkle:
+                return Sparkle(t, d, a);
+            case WordAction.Free:
+                return Free(t, d, a);
+            case WordAction.Stretch:
+                return Stretch(t, d, a);
             default: // sink
             {
                 var s = LivelyAction.Sink(t, delay: 0.15, d);
@@ -642,6 +672,14 @@ public readonly record struct SymbolEntrancePose
                 var beat = 0.22 * LivelyAction.Thump(e - 0.35) + 0.14 * LivelyAction.Thump(e - 0.59);
                 var s = 0.3 + 0.7 * pop + beat;
                 p = Rest with { Sx = s, Sy = s };
+                break;
+            }
+            case WordAction.Sunlight or WordAction.Moonlight:
+            {
+                // Rising like the sun (or moon) over the line, turning a little as it comes up.
+                var rise = LivelyAction.Ss5(e / 0.85) + 0.06 * LivelyAction.Bump(e - 0.55, 0.8);
+                var s = 0.6 + 0.4 * LivelyAction.Ss5(e / 0.7);
+                p = Rest with { Dy = 0.75 * (1 - rise), Rotation = -40 * (1 - LivelyAction.Ss5(e / 1.0)), Sx = s, Sy = s };
                 break;
             }
             default:
