@@ -76,3 +76,16 @@ public class EchoUnderTranslationTests
         Assert.Equal(1, EchoBackdrop.Strength(true, null));
     }
 }
+
+/// <summary>One translation size in every layout (the Mac's a475c97, which has no test of its own).</summary>
+public class TranslationSizeTests
+{
+    [Fact]
+    public void ARollingStagesBandKeepsRoomForTwoLinesAtTheOneSize()
+    {
+        Assert.Equal(0.34, LineTranslations.Share);
+        // Two lines of translation at 0.34 of the base size, and a little air.
+        Assert.Equal(100 * 0.34 * 2.7 + 30, LineTranslations.RollingBand(100, 1, true), 9);
+        Assert.Equal(0, LineTranslations.RollingBand(100, 1, false));
+    }
+}

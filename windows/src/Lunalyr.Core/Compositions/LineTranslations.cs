@@ -64,11 +64,9 @@ public static class LineTranslations
     /// <summary>A translation at the stage's edge sits this share of the base size in from it (the Mac's padding of 0.5).</summary>
     public const double EdgeInset = 0.5;
 
-    /// <summary>A translation under its line: this share of the base size, times the size slider.</summary>
-    public const double LineSize = 0.34;
-
-    /// <summary>A translation over a rolling stage's foot: this share of the base size, times the size slider.</summary>
-    public const double RollingSize = 0.30;
+    /// <summary>A translation's type size: this share of the base size, times the size slider, in every layout and place
+    /// (the Mac's <c>translationShare</c>, a475c97; the rolling stages drew it at 0.30, the others at 0.34).</summary>
+    public const double Share = 0.34;
 
     /// <summary>How wide a translation may run, as a share of the stage's width (it wraps beyond).</summary>
     public const double Width = 0.8;
@@ -103,7 +101,7 @@ public static class LineTranslations
     /// and a little air. Zero when translations are off or the song has none.
     /// </summary>
     public static double RollingBand(double baseSize, double userScale, bool shown) =>
-        shown ? baseSize * RollingSize * userScale * 2.7 + baseSize * 0.3 : 0;
+        shown ? baseSize * Share * userScale * 2.7 + baseSize * 0.3 : 0;
 }
 
 /// <summary>

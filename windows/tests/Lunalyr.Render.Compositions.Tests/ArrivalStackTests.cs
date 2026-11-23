@@ -239,7 +239,8 @@ public sealed class ArrivalStackTests : IDisposable
             var (words, readings) = Timed(lyric);
             var baseSize = 88.3 * userScale * 0.75;
             var band = LineTranslations.RollingBand(88.3, userScale, shown: true);
-            Assert.Equal(88.3 * userScale * 0.30 * 2.7 + 88.3 * 0.3, band, 9);
+            // One translation size in every layout (the Mac's a475c97): the band keeps room for two lines at 0.34.
+            Assert.Equal(88.3 * userScale * 0.34 * 2.7 + 88.3 * 0.3, band, 9);
             var free = SpokenLayer.FreeStage(stage, band);
             Assert.Equal(stage.Height - band, free.Height, 9);
             var prepared = RollingWords.Prepare(words, baseSize, readings, composition: composition);

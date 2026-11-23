@@ -1090,7 +1090,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             LineReadingWidth: Stage.Width * 0.8, LineReadingShadow: new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)), Ink: ink,
             Kind: FlowKind(planKind), Spread: StyleShown.ConstellationSpread, EditorialAmount: editorialAmount,
             RandomFonts: StyleShown.RandomFonts,
-            TranslationSize: BaseSize * LineTranslations.LineSize * Metrics.UserScale,
+            TranslationSize: BaseSize * LineTranslations.Share * Metrics.UserScale,
             TranslationAbove: TranslationPlace == TranslationPlacement.Above,
             FillStage: Stage,
             // Word symbols and action words: lead lyric lines only, never a romanisation shown instead of the words.

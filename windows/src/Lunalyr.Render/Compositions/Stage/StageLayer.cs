@@ -315,7 +315,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         if (LineTranslationOf(row) is { } translation)
         {
             // At most two lines (the Mac's 9c6468b).
-            using var layout = LinePlans.TranslationLayout(Kit!, translation, (float)(BaseSize * LineTranslations.LineSize * Metrics.UserScale),
+            using var layout = LinePlans.TranslationLayout(Kit!, translation, (float)(BaseSize * LineTranslations.Share * Metrics.UserScale),
                                                            (float)(Stage.Width * LineTranslations.Width));
             line.Translation = Kit.Bake(layout, LyricInks.Vector(InkAt(source.Start).Base.Reading), 1,
                                         new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));

@@ -135,7 +135,7 @@ internal abstract partial class LyricCompositionLayer
         if (!(opacity > 0.002) || TranslationBand <= 0) return;
         if (!_rollingTranslations.TryGetValue(row, out var ink))
         {
-            ink = TranslationOf(row) is { } text ? BakeRollingTranslation(text, InkAt(Sheet!.Lines[row].Start).Base.Reading, LineTranslations.RollingSize) : null;
+            ink = TranslationOf(row) is { } text ? BakeRollingTranslation(text, InkAt(Sheet!.Lines[row].Start).Base.Reading, LineTranslations.Share) : null;
             _rollingTranslations[row] = ink;
             if (_rollingTranslations.Count > 6) TrimRollingTranslations(row);
         }
@@ -160,7 +160,7 @@ internal abstract partial class LyricCompositionLayer
         if (!_edgeTranslations.TryGetValue(row, out var ink))
         {
             ink = TranslationOf(row) is { } text
-                ? BakeRollingTranslation(text, InkAt(Sheet.Lines[row].Start).Base.Reading, LineTranslations.LineSize)
+                ? BakeRollingTranslation(text, InkAt(Sheet.Lines[row].Start).Base.Reading, LineTranslations.Share)
                 : null;
             _edgeTranslations[row] = ink;
             if (_edgeTranslations.Count > 6) TrimEdgeTranslations(row);
