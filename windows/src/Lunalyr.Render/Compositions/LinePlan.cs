@@ -317,6 +317,8 @@ internal static class LinePlans
             lineLayout?.Dispose();
             var translationInk = translationLayout is null ? null
                 : kit.Bake(translationLayout, spec.ReadingColour, raster, spec.LineReadingShadow);
+            // A translation leans, so it never reads as a whole-line reading (the Mac's 6460b62).
+            if (translationInk is not null && TranslationSlant.Leans(translation!)) translationInk.Lean = (float)TranslationSlant.Lean;
             translationLayout?.Dispose();
             var tokenCount = typography.Tokens.Count;
             return new LinePlan

@@ -1719,7 +1719,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         }
         if (plan.Translation is { } translation)
         {
-            var world = Matrix3x2.CreateTranslation((float)plan.TranslationCentre.X, (float)plan.TranslationCentre.Y) * content;
+            var world = translation.Leaning
+                * Matrix3x2.CreateTranslation((float)plan.TranslationCentre.X, (float)plan.TranslationCentre.Y) * content;
             translation.Draw(dc, world, (float)scale, (float)opacity, 0, GlowSpec.None, 1);
         }
     }

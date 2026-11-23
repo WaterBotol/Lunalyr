@@ -723,10 +723,17 @@ public sealed class LyricCardPainter : IDisposable
             var y = origin.Y + metrics.Top + metrics.Height;
             var quiet = ink.Base.Reading;
             _brush.Color = new Color4((float)quiet.R, (float)quiet.G, (float)quiet.B, (float)quiet.A);
+            var block = dc.Transform;
             foreach (var under in (ReadOnlySpan<IDWriteTextLayout?>)[reading, translation])
             {
                 if (under is null) continue;
                 y += gap;
+                var middle = y + under.Metrics.Height / 2;
+                // The translation leans about its middle, as on the wallpaper (the Mac's 6460b62); the reading stays upright.
+                dc.Transform = ReferenceEquals(under, translation) && Lunalyr.Core.Compositions.TranslationSlant.Leans(page.Translation!)
+                    ? Matrix3x2.CreateTranslation(0, -middle) * new Matrix3x2(1, 0, -(float)Lunalyr.Core.Compositions.TranslationSlant.Lean, 1, 0, 0)
+                      * Matrix3x2.CreateTranslation(0, middle) * block
+                    : block;
                 dc.DrawTextLayout(new Vector2(0, y - under.Metrics.Top), under, _brush, DrawTextOptions.EnableColorFont);
                 y += under.Metrics.Height;
             }

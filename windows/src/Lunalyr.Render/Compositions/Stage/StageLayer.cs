@@ -319,6 +319,8 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
                                                            (float)(Stage.Width * LineTranslations.Width));
             line.Translation = Kit.Bake(layout, LyricInks.Vector(InkAt(source.Start).Base.Reading), 1,
                                         new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
+            // It leans, so it never reads as a whole-line reading (the Mac's 6460b62).
+            if (TranslationSlant.Leans(translation)) line.Translation.Lean = (float)TranslationSlant.Lean;
         }
         if (groups.Count > 0)
         {
@@ -549,7 +551,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         if (line.Translation is { } translation)
         {
             var y = over ? -(gap + translation.Box.Y / 2) : top + gap + translation.Box.Y / 2;
-            var world = Matrix3x2.CreateTranslation(centre.X, (float)y) * toDevice;
+            var world = translation.Leaning * Matrix3x2.CreateTranslation(centre.X, (float)y) * toDevice;
             translation.Draw(dc, world, (float)fit, underOpacity, 0, GlowSpec.None, 1);
         }
     }

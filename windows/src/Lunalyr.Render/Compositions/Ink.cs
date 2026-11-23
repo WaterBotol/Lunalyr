@@ -62,6 +62,16 @@ internal sealed class Ink : IDisposable
     /// </summary>
     public InkLetters? Letters { get; set; }
 
+    /// <summary>
+    /// How far the ink leans, as italics would, when drawn through <see cref="Leaning"/>: a translation's
+    /// <see cref="Lunalyr.Core.Compositions.TranslationSlant.Lean"/> (the Mac's 6460b62), 0 for upright.
+    /// </summary>
+    public float Lean { get; set; }
+
+    /// <summary>The shear that leans the ink by <see cref="Lean"/> about its middle (the origin of its layout pixels),
+    /// so it stays centred where it was; to put before the ink's world transform.</summary>
+    public Matrix3x2 Leaning => Lean == 0 ? Matrix3x2.Identity : new Matrix3x2(1, 0, -Lean, 1, 0, 0);
+
     /// <summary>The kit baking it, until it is baked.</summary>
     internal TextKit? Kit { get; private set; }
 

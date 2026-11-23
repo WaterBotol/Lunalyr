@@ -145,7 +145,7 @@ internal abstract partial class LyricCompositionLayer
         var y = TranslationPlace.OverWords()
             ? origin.Y + BaseSize * LineTranslations.Gap + ink.Box.Y / 2
             : origin.Y + Stage.Height - BaseSize * LineTranslations.Gap - BandFoot - ink.Box.Y / 2;
-        var world = Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
+        var world = ink.Leaning * Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
         ink.Draw(dc, world, 1, (float)opacity, 0, GlowSpec.None, 1);
     }
 
@@ -171,7 +171,7 @@ internal abstract partial class LyricCompositionLayer
         var y = TranslationPlace == TranslationPlacement.Top
             ? origin.Y + inset + ink.Box.Y / 2
             : origin.Y + Stage.Height - Math.Max(inset, TitleFootInset) - ink.Box.Y / 2;
-        var world = Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
+        var world = ink.Leaning * Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
         ink.Draw(dc, world, 1, (float)opacity, 0, GlowSpec.None, 1);
     }
 
@@ -204,7 +204,10 @@ internal abstract partial class LyricCompositionLayer
             var width = (float)(Stage.Width * LineTranslations.Width);
             // Cut after the second line, as the Mac's two-line limit does, and say so with an ellipsis.
             using var layout = LinePlans.TranslationLayout(Kit!, text, size, width);
-            return Kit!.Bake(layout, LyricInks.Vector(colour), 1, new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
+            var ink = Kit!.Bake(layout, LyricInks.Vector(colour), 1, new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
+            // It leans, so it never reads as a whole-line reading (the Mac's 6460b62).
+            if (TranslationSlant.Leans(text)) ink.Lean = (float)TranslationSlant.Lean;
+            return ink;
         }
         finally
         {

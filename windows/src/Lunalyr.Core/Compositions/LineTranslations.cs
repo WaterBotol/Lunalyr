@@ -6,6 +6,7 @@
 // so its words never change size from line to line. Nothing here translates anything.
 
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Parsing;
 
 namespace Lunalyr.Core.Compositions;
 
@@ -197,4 +198,20 @@ public static class EdgeTranslations
         }
         return count;
     }
+}
+
+/// <summary>
+/// A translation leans, as italics would, so it never reads as a whole-line reading set the same way (the Mac's
+/// <c>TranslationSlant</c>, 6460b62). A lean rather than an italic face, which a lyric font without an italic cut would
+/// ignore; and only in scripts written with italics (Latin, Cyrillic, Greek), never Chinese, Japanese or Korean.
+/// </summary>
+public static class TranslationSlant
+{
+    /// <summary>How far it leans: about 11 degrees.</summary>
+    public const double Lean = 0.2;
+
+    /// <summary>Whether <paramref name="text"/> leans: mostly Latin, Cyrillic or Greek letters.</summary>
+    public static bool Leans(string text) =>
+        TranslationLanguages.DominantScript(text ?? "") is TranslationLanguages.Script.Latin
+            or TranslationLanguages.Script.Cyrillic or TranslationLanguages.Script.Greek;
 }

@@ -35,3 +35,28 @@ public class LineAndTranslationsTests
         Assert.Equal(SizeD.Zero, LineAndTranslations.Size([], [], 4));
     }
 }
+
+/// <summary>Translations lean, readings and CJK translations do not. Ported from the Mac's LineAndTranslationsTests.swift
+/// (TranslationSlantTests).</summary>
+public class TranslationSlantTests
+{
+    // Ported from LineAndTranslationsTests.swift: testLatinCyrillicAndGreekTranslationsLean
+    [Fact]
+    public void LatinCyrillicAndGreekTranslationsLean()
+    {
+        Assert.True(TranslationSlant.Leans("The moon is beautiful"));
+        Assert.True(TranslationSlant.Leans("Луна прекрасна"));
+        Assert.True(TranslationSlant.Leans("Το φεγγάρι"));
+    }
+
+    // Ported from LineAndTranslationsTests.swift: testChineseJapaneseAndKoreanStayUpright
+    [Fact]
+    public void ChineseJapaneseAndKoreanStayUpright()
+    {
+        Assert.False(TranslationSlant.Leans("月色真美"));
+        Assert.False(TranslationSlant.Leans("月が綺麗ですね"));
+        Assert.False(TranslationSlant.Leans("달이 예쁘네요"));
+        // A reading passes no text and stays upright.
+        Assert.False(TranslationSlant.Leans(""));
+    }
+}

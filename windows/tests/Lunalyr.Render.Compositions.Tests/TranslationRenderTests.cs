@@ -249,6 +249,51 @@ public sealed class TranslationRenderTests : IDisposable
         Assert.Equal(0, DifferingRows(a, b, 0, Height / 2));
     }
 
+    /// <summary>
+    /// How far a translation at <paramref name="place"/> leans: the mean column of what it draws in its top third, less
+    /// that in its bottom third (in pixels; positive leans right at the top, as italics do).
+    /// </summary>
+    private double LeanOf(string id, string text, TranslationPlacement place)
+    {
+        var (with, without) = Pair(id, TranslatedAs(text, place), 21.4);
+        var from = place == TranslationPlacement.Bottom ? Height * 3 / 4 : Height / 2;
+        int top = int.MaxValue, bottom = -1;
+        for (var y = from; y < Height; y++)
+        for (var x = 0; x < Width; x++)
+            if (Differs(with, without, x, y)) { top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+        Assert.True(bottom > top, $"{id}: no translation was drawn");
+        var third = (bottom - top) / 3;
+        double MeanX(int y0, int y1)
+        {
+            double sum = 0, count = 0;
+            for (var y = y0; y <= y1; y++)
+            for (var x = 0; x < Width; x++)
+                if (Differs(with, without, x, y)) { sum += x; count++; }
+            return count > 0 ? sum / count : double.NaN;
+        }
+        return MeanX(top, top + third) - MeanX(bottom - third, bottom);
+    }
+
+    private static bool Differs(byte[] a, byte[] b, int x, int y)
+    {
+        var i = (y * Width + x) * 4;
+        return Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 24;
+    }
+
+    // The Mac's 6460b62: a translation leans about 11°, so it never reads as a whole-line reading; only in scripts written
+    // with italics, so a Chinese one stands upright. Vertical strokes show it plainly.
+    [Theory]
+    [InlineData("editorial", TranslationPlacement.Bottom)]
+    [InlineData("hinge", TranslationPlacement.Bottom)]
+    [InlineData("scattered", TranslationPlacement.Bottom)]
+    public void ALatinTranslationLeansAndAChineseOneStandsUpright(string id, TranslationPlacement place)
+    {
+        var latin = LeanOf(id, "l l l l l l l l l l l l", place);
+        var chinese = LeanOf(id, "丨丨丨丨丨丨丨丨丨丨丨丨", place);
+        Assert.True(latin > 1, $"{id}: a Latin translation stood upright ({latin:F2} px)");
+        Assert.True(Math.Abs(chinese) < 0.6, $"{id}: a Chinese translation leaned ({chinese:F2} px)");
+    }
+
     [Theory]
     [InlineData("editorial")]
     [InlineData("hinge")]
