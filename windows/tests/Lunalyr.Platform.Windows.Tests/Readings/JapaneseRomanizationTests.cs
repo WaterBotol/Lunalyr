@@ -35,6 +35,10 @@ public class JapaneseRomanizationTests
         Assert.StartsWith("nani o", Romaji("何を見ていたの"), StringComparison.Ordinal);
         Assert.StartsWith("nani", Romaji("何も"), StringComparison.Ordinal);
         Assert.StartsWith("nandemo", Romaji("何でもない"), StringComparison.Ordinal);
+        // Windows: the dictionary has compound particles beginning with を, which are parted after it, so を reads o
+        // there too (the Mac's tokenizer gives を on its own).
+        Assert.Equal("kimi o tooshite", Romaji("君を通して"));
+        Assert.Equal("yume o megutte", Romaji("夢をめぐって"));
     }
 
     // Ported from RomanizationTests.swift: testJapaneseLongVowelsSmallKanaAndPunctuation

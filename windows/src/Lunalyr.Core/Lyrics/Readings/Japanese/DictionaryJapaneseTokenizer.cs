@@ -16,6 +16,8 @@ namespace Lunalyr.Core.Lyrics.Readings.Japanese;
 /// <item>An interjection or adverb ending in っ takes a particle's と (はっ|として is はっと|して).</item>
 /// <item>は or へ beginning a phrase before an adverb, a particle or a pronoun is the particle (は|もう, not はも|う);
 /// see <see cref="LeadingParticle"/>.</item>
+/// <item>A compound particle beginning with を (を通して, をめぐって) is parted after を, which Apple's tokenizer gives on
+/// its own, so it reads o as the particle does (kimi o tooshite, not wotooshite).</item>
 /// <item>The volitional う and よう stay on their verb (行こ|う is one token, ikou; でしょ|う deshou).</item>
 /// <item>1 or 2 people (1人, ２人, 一人, 二人) is one token: hitori, futari. The dictionary reads 2|人 as ni nin; for
 /// digits the token has no reading of its own and <see cref="JapaneseReading"/> reads it, as it does on the Mac.</item>
@@ -130,6 +132,14 @@ public sealed class DictionaryJapaneseTokenizer(MorphologicalAnalyzer analyzer, 
                     Start = word.Start + 1, Length = word.Length - 1,
                     Reading = word.Reading is { Length: > 1 } rest && rest[0] is 'ト' or 'と' ? rest[1..] : word.Reading,
                 };
+            }
+            // A compound particle beginning with を (を通して, をめぐって) is parted after を, the particle on its own.
+            if (word.Length > 1 && text[word.Start] is 'を' or 'ヲ' && word.Reading is { Length: > 1 } compound
+                && compound[0] is 'ヲ' or 'を'
+                && analyzer.Dictionary.PartOfSpeech(word.ContextId).StartsWith("助詞", StringComparison.Ordinal))
+            {
+                result.Add(word with { Length = 1, Reading = compound[..1] });
+                word = word with { Start = word.Start + 1, Length = word.Length - 1, Reading = compound[1..] };
             }
             result.Add(word);
         }
