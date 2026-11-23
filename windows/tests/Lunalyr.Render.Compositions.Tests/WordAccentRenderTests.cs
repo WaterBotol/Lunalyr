@@ -1,5 +1,8 @@
 using System.Numerics;
+using Lunalyr.Core.Compositions;
+using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
+using Lunalyr.Core.Motion;
 using Lunalyr.Platform.Readings;
 using Lunalyr.Render.Compositions.Stage;
 using Lunalyr.Render.Scene;
@@ -75,5 +78,52 @@ public sealed class WordAccentRenderTests : IDisposable
         Assert.True(turning > 100, $"{id}: the spin changed {turning} pixels");
         var done = Differing(Frame(id, false, true, 14.0), Frame(id, false, false, 14.0));
         Assert.True(done < 20, $"{id}: {done} pixels still differ after the spin");
+    }
+
+    // The actions fixture: one line per action, in the order of WordAction, and only its last word moves.
+    [Fact]
+    public void The_actions_fixture_moves_each_action_on_its_own_line()
+    {
+        var lines = ((LyricResult.Synced)Fixtures.Actions().Lyrics!).Lines;
+        Assert.Equal(WordAccents.AllActions.Count, lines.Count);
+        for (var k = 0; k < lines.Count; k++)
+        {
+            var plan = WordAccents.Plan([.. lines[k].Words.Select(word => word.Text)], false, true, WordAccentLists.Defaults);
+            Assert.Equal([null, null, WordAccents.AllActions[k]], plan.Select(accent => accent.Action));
+        }
+    }
+
+    private byte[] ActionFrame(string id, bool actions, double time)
+    {
+        using var layer = Factory(id).Create();
+        layer.CreateResources(_stage.Dc, _stage.DWrite, new Vector2(Width, Height), 1);
+        var scene = Fixtures.Actions(LyricStyle.Default with { WordSymbols = false, ActionWords = actions });
+        for (var t = Math.Max(0, time - 1.5); t < time; t += 0.25) _stage.Render(layer, scene, t, 100 + t, 1, Background);
+        _stage.Render(layer, scene, time, 100 + time, 1, Background);
+        return _stage.Pixels();
+    }
+
+    /// <summary>The seven actions of 23 Nov 2026, each with a moment inside its motion (seconds after the word's onset).</summary>
+    public static readonly TheoryData<string, WordAction, double> Added = new()
+    {
+        { "scattered", WordAction.Sunlight, 0.6 }, { "scattered", WordAction.Moonlight, 0.6 }, { "scattered", WordAction.Rush, 0.25 },
+        { "scattered", WordAction.Glitch, 0.3 }, { "scattered", WordAction.Sparkle, 0.5 }, { "scattered", WordAction.Free, 0.8 },
+        { "scattered", WordAction.Stretch, 0.8 },
+        { "hinge", WordAction.Sunlight, 0.6 }, { "hinge", WordAction.Glitch, 0.3 }, { "hinge", WordAction.Free, 0.8 },
+        { "torque", WordAction.Rush, 0.25 }, { "torque", WordAction.Sparkle, 0.5 }, { "torque", WordAction.Stretch, 0.8 },
+    };
+
+    // Each new action is drawn while it runs (its letters, light and particles), and leaves nothing once it is over.
+    [Theory]
+    [MemberData(nameof(Added))]
+    public void A_new_action_moves_its_word_only_while_it_runs(string id, WordAction action, double moment)
+    {
+        var k = WordAccents.AllActions.ToList().IndexOf(action);
+        var onset = 10.0 + 4 * k + 0.8;
+        var moving = Differing(ActionFrame(id, true, onset + moment), ActionFrame(id, false, onset + moment));
+        Assert.True(moving > 100, $"{id} {action}: {moving} pixels changed at +{moment} s");
+        var after = onset + LivelyAction.Duration(action, 1.2) + 0.2;
+        var done = Differing(ActionFrame(id, true, after), ActionFrame(id, false, after));
+        Assert.True(done < 20, $"{id} {action}: {done} pixels still differ once it is over");
     }
 }

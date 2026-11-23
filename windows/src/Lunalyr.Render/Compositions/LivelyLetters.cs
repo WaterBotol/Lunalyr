@@ -8,6 +8,7 @@
 // - A drip and a run of blood are filled in the word's own colour (the Mac stretches the letter's foot into them).
 // - Dark's ink and the frost sheet are drawn without their soft blur.
 // - Sink's water line is folded into each letter's fade below the line.
+// The seven actions added on 23 Nov 2026 are drawn in LivelyLetters.Added.cs.
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
@@ -41,11 +42,14 @@ internal readonly record struct LivelyState(WordAction Action, double T, double 
     }
 }
 
-internal sealed class LivelyLetters : IDisposable
+internal sealed partial class LivelyLetters : IDisposable
 {
     private ID2D1DeviceContext? _dc;
     private ID2D1SolidColorBrush? _brush;
     private ID2D1StrokeStyle? _round;
+    /// <summary>Sunlight's sheen band and Sparkle's light, as opacity (their points are set for each letter).</summary>
+    private ID2D1LinearGradientBrush? _sheen;
+    private ID2D1RadialGradientBrush? _glint;
     private Glyph[] _glyphs = new Glyph[16];
 
     private struct Glyph
@@ -69,6 +73,8 @@ internal sealed class LivelyLetters : IDisposable
     private InkLetters _letters = null!;
     private bool _particles;
     private LivelyState _s;
+    /// <summary>How many letters the word has (a word set letter by letter: all of them, not just this one).</summary>
+    private int _count;
     private float _clipLeft = float.NegativeInfinity, _clipRight = float.PositiveInfinity;
 
     /// <summary>
@@ -127,6 +133,7 @@ internal sealed class LivelyLetters : IDisposable
             width *= Math.Max(1, slotCount);
             particles = particles && slotIndex == slotCount / 2;
         }
+        _count = slotted ? slotCount : count;
         _particles = particles;
         var word = new Rect(minX, letters.Top, width, letters.Bottom - letters.Top);
         if (glow.Visible) ink.DrawGlow(dc, world, worldScale, opacity, glow);
@@ -218,6 +225,14 @@ internal sealed class LivelyLetters : IDisposable
         {
             StartCap = CapStyle.Round, EndCap = CapStyle.Round, LineJoin = LineJoin.Round,
         });
+        // The Mac's sheen: clear, 0.55, full at its centre, 0.55, clear; and the glint's light: full, 0.8, 0.25, clear.
+        using (var sheen = dc.CreateGradientStopCollection(
+                   [Stop(0, 0), Stop(0.35f, 0.55f), Stop(0.5f, 1), Stop(0.65f, 0.55f), Stop(1, 0)]))
+            _sheen = dc.CreateLinearGradientBrush(new LinearGradientBrushProperties(), sheen);
+        using (var glint = dc.CreateGradientStopCollection([Stop(0, 1), Stop(0.35f, 0.8f), Stop(0.75f, 0.25f), Stop(1, 0)]))
+            _glint = dc.CreateRadialGradientBrush(new RadialGradientBrushProperties(), glint);
+
+        static GradientStop Stop(float at, float alpha) => new() { Position = at, Color = new Color4(1, 1, 1, alpha) };
     }
 
     // ---- Letters ---------------------------------------------------------------------------------------------------
@@ -363,6 +378,24 @@ internal sealed class LivelyLetters : IDisposable
             }
             case WordAction.Sink:
                 SinkGlyph(g);
+                break;
+            case WordAction.Sunlight or WordAction.Moonlight:
+                SunlightGlyph(dc, g, word);
+                break;
+            case WordAction.Rush:
+                RushGlyph(g, word);
+                break;
+            case WordAction.Glitch:
+                GlitchGlyph(g, word);
+                break;
+            case WordAction.Sparkle:
+                SparkleGlyph(dc, g);
+                break;
+            case WordAction.Free:
+                FreeGlyph(g, word);
+                break;
+            case WordAction.Stretch:
+                StretchGlyph(g, word);
                 break;
             default:
                 Slice(g, Matrix3x2.Identity);
@@ -626,6 +659,8 @@ internal sealed class LivelyLetters : IDisposable
     private void Behind(ID2D1DeviceContext dc, Rect word)
     {
         var s = _s;
+        if (s.Action == WordAction.Sunlight) { SunRays(dc, word); return; }
+        if (s.Action == WordAction.Rush) { SpeedLines(dc, word); return; }
         if (s.Action != WordAction.Dark) return;
         // Ink creeping over the word from the leading side, its edge uneven, then drawing back.
         var dark = LivelyAction.Darkness(s.T, s.Duration);
@@ -830,6 +865,12 @@ internal sealed class LivelyLetters : IDisposable
             }
             case WordAction.Frost:
                 Frost(dc, count, word);
+                break;
+            case WordAction.Sunlight:
+                SunMotes(dc, word);
+                break;
+            case WordAction.Sparkle:
+                Twinkles(dc, count, word);
                 break;
             case WordAction.Bleed:
                 Blood(dc, count);
@@ -1149,9 +1190,13 @@ internal sealed class LivelyLetters : IDisposable
     {
         _brush?.Dispose();
         _round?.Dispose();
+        _sheen?.Dispose();
+        _glint?.Dispose();
         _scratch?.Dispose();
         _brush = null;
         _round = null;
+        _sheen = null;
+        _glint = null;
         _scratch = null;
         _scratchWidth = _scratchHeight = 0;
         _dc = null;

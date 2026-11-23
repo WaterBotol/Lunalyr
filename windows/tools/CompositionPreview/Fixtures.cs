@@ -85,8 +85,9 @@ public static class Fixtures
     }
 
     /// <summary>
-    /// One line per action word (the Mac's 16 Nov 2026 eighteen), every 4 s from 10 s: two short words, then the action
-    /// word at +0.8 s, held 1.2 s. Mid-action shots: <c>actions@&lt;10 + 4·k + 0.8 + t&gt;</c> for action k.
+    /// One line per action word (the Mac's 16 Nov 2026 eighteen, then the seven of 23 Nov 2026 with its preview's words),
+    /// every 4 s from 10 s: two short words, then the action word at +0.8 s, held 1.2 s. Mid-action shots:
+    /// <c>actions@&lt;10 + 4·k + 0.8 + t&gt;</c> for action k ("I break free" moves "free" as the phrase "break free").
     /// </summary>
     public static SceneSnapshot Actions(LyricStyle? style = null)
     {
@@ -96,6 +97,8 @@ public static class Fixtures
             ("watch it", "grow"), ("I will", "shrink"), ("it will", "fade"), ("we will", "burn"), ("so very", "cold"),
             ("I will", "bleed"), ("into the", "dark"), ("it will", "break"), ("I will", "melt"), ("hear the", "echo"),
             ("feel my", "heartbeat"), ("ride the", "wave"), ("I will", "sink"),
+            ("into the", "sunshine"), ("at the", "moon"), ("we will", "chase"), ("lost in", "static"), ("watch the", "diamonds"),
+            ("I break", "free"), ("across the", "distance"),
         ];
         var sung = new List<Sung[]>();
         for (var k = 0; k < lines.Length; k++)
@@ -105,7 +108,7 @@ public static class Fixtures
             sung.Add([new(lead[0], start, start + 0.35), new(lead[1], start + 0.4, start + 0.75), new(lines[k].Word, start + 0.8, start + 2.0)]);
         }
         var payload = Ttml("en", [.. sung]);
-        return Scene("Action Words", Parse(LyricFormat.Ttml, payload, 90), style: style);
+        return Scene("Action Words", Parse(LyricFormat.Ttml, payload, 120), style: style);
     }
 
     /// <summary>Two unspaced Japanese lines timed by word, with readings.</summary>
