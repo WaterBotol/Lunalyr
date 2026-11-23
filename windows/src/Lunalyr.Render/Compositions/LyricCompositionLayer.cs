@@ -366,6 +366,14 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     public void Render(in FrameContext frame)
     {
         if (Kit is null) return;
+        // Accented letters the lyric face lacks are written plainly (LyricGlyphSwap).
+        var scene = PlainLetters(frame.Scene);
+        if (ReferenceEquals(scene, frame.Scene)) RenderScene(frame);
+        else RenderScene(frame with { Scene = scene });
+    }
+
+    private void RenderScene(in FrameContext frame)
+    {
         Frame++;
         _aheadWork = frame.AheadWork;
         _aheadOpen = false;

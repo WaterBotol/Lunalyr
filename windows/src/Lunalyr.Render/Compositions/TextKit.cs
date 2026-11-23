@@ -1,4 +1,5 @@
 using System.Numerics;
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics.Readings;
 using Vortice.DCommon;
 using Vortice.Direct2D1;
@@ -94,12 +95,32 @@ internal sealed class TextKit : IDisposable
     {
         if (family == _family) return;
         _family = family;
-        _resolvedFamily = Installed(family) ? family : Installed("Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
+        _resolvedFamily = Resolved(family);
         _contrastFamily = Installed("Georgia") ? "Georgia" : Installed("Cambria") ? "Cambria" : _resolvedFamily;
         for (var i = 0; i < MixFaces; i++)
             _mixFamilies[i] = MixCandidates[i].FirstOrDefault(Installed) ?? _resolvedFamily;
         foreach (var format in _formats.Values) format.Dispose();
         _formats.Clear();
+    }
+
+    /// <summary>The family lyrics set in for <paramref name="family"/>: it, when installed, else Segoe UI.</summary>
+    private string Resolved(string family) =>
+        Installed(family) ? family : Installed("Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI";
+
+    private readonly Dictionary<string, LyricGlyphSwap?> _swaps = [];
+
+    /// <summary>
+    /// Accented letters the lyric face lacks, written plainly (the Mac's <c>LyricGlyphSwap.current</c>, f90d10d): the swap
+    /// for <paramref name="family"/> as lyrics resolve it, judged on its regular and heavy cuts, worked out once per
+    /// family; null for a face with accents.
+    /// </summary>
+    public LyricGlyphSwap? GlyphSwap(string family)
+    {
+        if (_swaps.TryGetValue(family, out var known)) return known;
+        var resolved = Resolved(family);
+        var swap = LyricGlyphSwap.Make([code => Covers(resolved, code, FontWeight.Medium), code => Covers(resolved, code, FontWeight.Bold)]);
+        _swaps[family] = swap;
+        return swap;
     }
 
     private bool Installed(string family)
@@ -110,19 +131,22 @@ internal sealed class TextKit : IDisposable
     /// <summary>Families that set every Latin letter pinyin and Vietnamese use, in order of preference.</summary>
     private static readonly string[] LatinFallbacks = ["Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Arial"];
 
-    private readonly Dictionary<(string Family, int Code), bool> _covers = [];
+    private readonly Dictionary<(string Family, FontWeight Weight, int Code), bool> _covers = [];
 
-    /// <summary>Whether <paramref name="family"/>'s regular face has a glyph for <paramref name="code"/> (cached).</summary>
-    private bool Covers(string family, int code)
+    /// <summary>
+    /// Whether <paramref name="family"/>'s face of <paramref name="weight"/> (its regular one unless said) has a glyph for
+    /// <paramref name="code"/> (cached).
+    /// </summary>
+    private bool Covers(string family, int code, FontWeight weight = FontWeight.Normal)
     {
-        if (_covers.TryGetValue((family, code), out var known)) return known;
+        if (_covers.TryGetValue((family, weight, code), out var known)) return known;
         var covers = false;
         try
         {
             if (_fonts.FindFamilyName(family, out var index))
             {
                 using var fontFamily = _fonts.GetFontFamily(index);
-                using var font = fontFamily.GetFirstMatchingFont(FontWeight.Normal, FontStretch.Normal, Vortice.DirectWrite.FontStyle.Normal);
+                using var font = fontFamily.GetFirstMatchingFont(weight, FontStretch.Normal, Vortice.DirectWrite.FontStyle.Normal);
                 covers = font.HasCharacter((uint)code);
             }
         }
@@ -131,7 +155,7 @@ internal sealed class TextKit : IDisposable
             covers = true; // can't tell: leave it to DirectWrite
         }
         if (_covers.Count > 4096) _covers.Clear();
-        _covers[(family, code)] = covers;
+        _covers[(family, weight, code)] = covers;
         return covers;
     }
 
