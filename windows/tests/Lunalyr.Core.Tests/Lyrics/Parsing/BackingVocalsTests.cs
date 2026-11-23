@@ -81,4 +81,20 @@ public class BackingVocalsTests
         Assert.True(Lunalyr.Core.Compositions.BackingVocalLayout.Level(group, 11.5) > 0);
         Assert.Equal(0, Lunalyr.Core.Compositions.BackingVocalLayout.Level(group, 13));
     }
+
+    // Ported from BackingVocalsTests.swift: testAGroupNearTheLinesEndFadesWithTheLine
+    /// <summary>An ad-lib near a line's end is gone by the time its line is, never cut off at full strength as the line
+    /// leaves the stage.</summary>
+    [Fact]
+    public void AGroupNearTheLinesEndFadesWithTheLine()
+    {
+        var group = new BackingGroup(0, "oh", 10, 10.2, [new LyricWord("oh", 10, 10.2)], [false]);
+        double exit = 10.4, span = Lunalyr.Core.Motion.LyricPhraseTiming.ExitSpan;
+        var timing = Lunalyr.Core.Compositions.BackingVocalLayout.Timing(group, exit, span);
+        Assert.True(timing.Hold + timing.Fade <= exit + span + 1e-9);
+        Assert.True(timing.Hold >= group.End, "never before it is sung out");
+        Assert.Equal(0, Lunalyr.Core.Compositions.BackingVocalLayout.Level(group, exit + span, exit, span), 1e-9);
+        // With the line staying, the old linger stands.
+        Assert.Equal(0.9, Lunalyr.Core.Compositions.BackingVocalLayout.Timing(group).Fade);
+    }
 }

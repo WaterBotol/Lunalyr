@@ -23,25 +23,42 @@ public static class BackingVocalLayout
     /// <summary>The box a group is set in, as a share of the stage.</summary>
     public static SizeD Box(SizeD stage) => new(stage.Width * 0.6, stage.Height * 0.26);
 
-    /// <summary>When the group stops being held.</summary>
+    /// <summary>When the group stops being held, its line staying.</summary>
     public static double Hold(BackingGroup group) => Math.Max(group.End, group.Start + MinimumHold);
 
-    /// <summary>0…1: eases in over the first moments, holds, then fades out slowly.</summary>
-    public static double Level(BackingGroup group, double time)
+    /// <summary>
+    /// When a group stops holding and how long it takes to fade: held at least <see cref="MinimumHold"/> and faded over
+    /// <see cref="FadeOut"/>, both cut short so the group has gone when its line has (<paramref name="lineExit"/>, when
+    /// the lead line starts to leave, plus <paramref name="exitSpan"/>), never before it is sung out (the Mac's 0cf93d5).
+    /// </summary>
+    public static (double Hold, double Fade) Timing(BackingGroup group, double lineExit = double.PositiveInfinity,
+                                                    double exitSpan = LyricPhraseTiming.ExitSpan)
+    {
+        var hold = Hold(group);
+        if (!double.IsFinite(lineExit)) return (hold, FadeOut);
+        var gone = lineExit + exitSpan;
+        hold = Math.Min(hold, Math.Max(group.End, lineExit));
+        return (hold, Math.Max(0.15, Math.Min(FadeOut, gone - hold)));
+    }
+
+    /// <summary>0…1: eases in over the first moments, holds, then fades out slowly (with its line, when that leaves).</summary>
+    public static double Level(BackingGroup group, double time, double lineExit = double.PositiveInfinity,
+                               double exitSpan = LyricPhraseTiming.ExitSpan)
     {
         var start = group.Start - 0.12;
-        var hold = Hold(group);
+        var (hold, fade) = Timing(group, lineExit, exitSpan);
         if (time < start) return 0;
         if (time < start + FadeIn) return Easing.Smoothstep((time - start) / FadeIn);
         if (time <= hold) return 1;
-        return 1 - Easing.Smoothstep((time - hold) / FadeOut);
+        return 1 - Easing.Smoothstep((time - hold) / fade);
     }
 
     /// <summary>0 while the group is up, then 0…1 as it leaves.</summary>
-    public static double ExitProgress(BackingGroup group, double time)
+    public static double ExitProgress(BackingGroup group, double time, double lineExit = double.PositiveInfinity,
+                                      double exitSpan = LyricPhraseTiming.ExitSpan)
     {
-        var hold = Hold(group);
-        return time <= hold ? 0 : Easing.Smoothstep((time - hold) / FadeOut);
+        var (hold, fade) = Timing(group, lineExit, exitSpan);
+        return time <= hold ? 0 : Easing.Smoothstep((time - hold) / fade);
     }
 
     /// <summary>Backing vocals sink as they leave: a small settle downward and shrink, no blur.</summary>

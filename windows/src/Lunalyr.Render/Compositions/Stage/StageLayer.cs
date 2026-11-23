@@ -466,7 +466,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         var gone = carriedOut ? 0 : pose.Exit;
         var progress = carriedIn ? 1 : pose.Progress;
         _lineLeave = StageMotion.Leave(time, exitStart);
-        foreach (var backing in line.Backing) DrawBackingGroup(dc, backing, time, opacity, row);
+        foreach (var backing in line.Backing) DrawBackingGroup(dc, backing, time, opacity, row, exitStart);
         // The line's own entrance: a word-timed line swells and slides in; a line-timed one makes the chosen entrance.
         var centre = new Vector2((float)(Stage.Width / 2), (float)(Stage.Height / 2));
         Matrix3x2 local;

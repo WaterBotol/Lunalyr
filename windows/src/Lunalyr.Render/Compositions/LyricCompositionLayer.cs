@@ -890,7 +890,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             _echoTranslationEdge = TranslationPlace.AtEdge() && ShowsTranslation(row) ? TranslationPlace : null;
             try
             {
-                DrawBacking(dc, plan, time, opacity, row);
+                DrawBacking(dc, plan, time, opacity, row, exitStart);
                 DrawWordTimed(dc, plan, time, exitStart, drawn.PreviewSince, content, plan.Fit * heldScale,
                               stagePresence * opacity, swell, slide, stagePresence * (1 - pose.Exit));
             }
@@ -1747,22 +1747,28 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         }
     }
 
-    private void DrawBacking(ID2D1DeviceContext dc, LinePlan plan, double time, double opacity, int seed)
+    private void DrawBacking(ID2D1DeviceContext dc, LinePlan plan, double time, double opacity, int seed, double lineExit)
     {
-        foreach (var backing in plan.Backing) DrawBackingGroup(dc, backing, time, opacity, seed);
+        foreach (var backing in plan.Backing) DrawBackingGroup(dc, backing, time, opacity, seed, lineExit);
     }
 
-    /// <summary>A backing group: small, dim and behind the lead, in a band near the top or foot of the stage.</summary>
-    protected void DrawBackingGroup(ID2D1DeviceContext dc, BackingPlan backing, double time, double opacity, int seed)
+    /// <summary>
+    /// A backing group: small, dim and behind the lead, in a band near the top or foot of the stage. It fades with its
+    /// line: gone by the time the line is (<paramref name="lineExit"/>, when the line starts to leave, plus its exit span),
+    /// never cut off mid-fade as the line leaves the stage (the Mac's 0cf93d5).
+    /// </summary>
+    protected void DrawBackingGroup(ID2D1DeviceContext dc, BackingPlan backing, double time, double opacity, int seed,
+                                    double lineExit = double.PositiveInfinity)
     {
         var group = backing.Group;
-        var level = BackingVocalLayout.Level(group, time);
+        var span = LeavingSpan;
+        var level = BackingVocalLayout.Level(group, time, lineExit, span);
         if (!(level > 0.004)) return;
         var box = BackingVocalLayout.Box(Stage);
         // Reduce Motion: backing vocals neither drift nor sink as they leave; they only fade (the Mac's layerExit).
-        var (sink, shrink) = ReduceMotion ? (0.0, 1.0) : BackingVocalLayout.Exit(BackingVocalLayout.ExitProgress(group, time), box.Height);
+        var (sink, shrink) = ReduceMotion ? (0.0, 1.0) : BackingVocalLayout.Exit(BackingVocalLayout.ExitProgress(group, time, lineExit, span), box.Height);
         var position = BackingVocalLayout.Position(group, seed, Stage, BaseSize, time, ReduceMotion, CreditBands);
-        var hold = BackingVocalLayout.Hold(group);
+        var hold = BackingVocalLayout.Timing(group, lineExit, span).Hold;
         var plan = backing.Plan;
         var scale = plan.Fit * shrink;
         var content = Matrix3x2.CreateTranslation(-(float)(plan.Content.Width / 2), -(float)(plan.Content.Height / 2))
