@@ -588,6 +588,15 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
     }
 
     /// <summary>
+    /// The size a word of <paramref name="size"/> is drawn at when it is <paramref name="width"/> wide and has
+    /// <paramref name="room"/>: shrunk to fit, to no less than <paramref name="shrink"/> of it (the Mac's
+    /// <c>hingeFitted</c>, bf64d5e). The word is baked at this size, so its letters, its action's travel
+    /// (<see cref="StageWord.FontSize"/>) and its particles all go by the size it is drawn at.
+    /// </summary>
+    internal static double Fitted(double size, double width, double room, double shrink) =>
+        width > room && width > 0 && room > 0 ? size * Math.Max(shrink, room / width) : size;
+
+    /// <summary>
     /// Bakes <paramref name="text"/> (a run, or any text with <paramref name="run"/>'s parts) as <paramref name="spec"/>
     /// sets it: the word shrunk to its maximum width (never below its minimum scale), its reading under it.
     /// </summary>
@@ -607,7 +616,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
             var reserve = spec.Colours.Length > 0 && WordSymbolGlyphs.Glyph(spec.Accent.Symbol) is not null ? size * 0.85 : 0;
             if (width + reserve > spec.MaxWidth && width > 0)
             {
-                size *= Math.Max(spec.MinimumScale, spec.MaxWidth / (width + reserve));
+                size = Fitted(size, width + reserve, spec.MaxWidth, spec.MinimumScale);
                 label.Dispose();
                 label = kit.Layout(text, face, (float)size, locale, rightToLeft, mix: mix);
             }
