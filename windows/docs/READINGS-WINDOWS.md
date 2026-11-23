@@ -205,7 +205,7 @@ keeps a band at its foot whenever the song has any translation, places its words
 there at 0.30, two lines at most (`LineTranslations`, `LyricCompositionLayer.Translations.cs`). The Mac's "Translate on
 this Mac" controls are not shown.
 
-**Import reading LRC** (Settings › Readings): the Mac's `LyricsViewModel.importRomanization` is on Verso-attributed
+**Import readings from LRC** (Settings › Readings): the Mac's `LyricsViewModel.importRomanization` is on Verso-attributed
 lines, so it is re-implemented from its behaviour (`AppController.ImportReadings`): the file's readings attach to the
 lyrics as the lookup gave them (before presentation), by time (`LocalSidecars.AttachingReadings`, Lunalyr's own, ported
 earlier), and the result is saved as the recording's pin. Its messages are worded afresh.

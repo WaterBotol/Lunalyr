@@ -343,7 +343,7 @@ public sealed class LyricToolsTests : IAsyncDisposable
         Assert.Empty(_lyrics.Pins);
     }
 
-    // ---- Importing readings (Settings › Readings › Import reading LRC) ----
+    // ---- Importing readings (Settings › Readings › Import readings from LRC) ----
     // The Mac has no test of LyricsViewModel.importRomanization (and its lines are Verso-attributed: re-implemented from
     // behaviour); these pin the behaviour: readings join the lines showing by time, the source and its offset stay, the
     // result is saved for the recording, and nothing changes when no timestamp falls on a line.

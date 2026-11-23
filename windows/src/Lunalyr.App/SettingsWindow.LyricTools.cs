@@ -30,7 +30,7 @@ public sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>Windows' file picker for a reading LRC (Settings › Readings › Import reading LRC); null when cancelled.</summary>
+    /// <summary>Windows' file picker for a reading LRC (Settings › Readings › Import readings from LRC); null when cancelled.</summary>
     private async Task<string?> ChooseReadingFileAsync()
     {
         try

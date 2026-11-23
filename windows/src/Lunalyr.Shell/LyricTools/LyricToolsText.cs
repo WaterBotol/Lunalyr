@@ -167,7 +167,7 @@ public static class LyricToolsText
     /// <summary>The source name imported lyrics are shown under.</summary>
     public const string ImportedSource = "Imported lyrics";
 
-    // ---- Saved readings (Settings › Readings › Import reading LRC; worded afresh: the Mac's are on Verso lines) ----
+    // ---- Saved readings (Settings › Readings › Import readings from LRC; worded afresh: the Mac's are on Verso lines) ----
 
     /// <summary>Nothing to attach readings to (the Mac's ReadingsPage disabled reason, a Lunalyr line).</summary>
     public const string ReadingsNeedLyrics = "Readings can be imported once a song’s lyrics are showing.";

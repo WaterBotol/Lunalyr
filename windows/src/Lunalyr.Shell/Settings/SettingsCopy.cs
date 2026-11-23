@@ -96,8 +96,9 @@ public static class SettingsCopy
 
     // ---- Readings ----
 
+    /// <summary>Named as translations' places are ("Under the line"; the Mac's fcf5073).</summary>
     public static IReadOnlyList<SettingsChoice> ReadingDisplays { get; } =
-        [new("off", "Off"), new("below", "Under the lyrics"), new("replace", "Instead of the lyrics")];
+        [new("off", "Off"), new("below", "Under the line"), new("replace", "In place of the line")];
 
     public static IReadOnlyList<SettingsChoice> ReadingLanguages { get; } =
     [

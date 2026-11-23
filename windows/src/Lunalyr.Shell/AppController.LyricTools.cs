@@ -218,7 +218,7 @@ public sealed partial class AppController
 
     /// <summary>
     /// Reads a reading LRC of up to 1 MB and adds its readings to the lyrics showing, as <see cref="ImportReadings"/> does
-    /// (Settings › Readings › Import reading LRC). A file that can't be read says why, as a failure.
+    /// (Settings › Readings › Import readings from LRC). A file that can't be read says why, as a failure.
     /// </summary>
     public ReadingImport ImportReadingsFile(string path)
     {

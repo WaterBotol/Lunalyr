@@ -501,7 +501,7 @@ DIPs (docs/sweep/settings.md).
   of search: `DesktopPlayerCopy`). The Mac's settings have no choice for the seek bar's time label
   (`desktopPlayerTimeMode` is set by clicking the time on the card), so neither does Windows.
 - **Readings, Music players and Timing, the last rows** (live since `port/lyrics-players-gaps`):
-  - *Readings › Import reading LRC…*: Windows' file picker (`.lrc`, `.txt`, up to 1 MB, decoded as lyric imports are);
+  - *Readings › Import readings from LRC…*: Windows' file picker (`.lrc`, `.txt`, up to 1 MB, decoded as lyric imports are);
     the file's readings are matched to the lines showing by time (`LocalSidecars.AttachingReadings`), shown at once
     and saved with the recording as a pin, the lyric source and its per-source offset kept
     (`AppController.ImportReadingsFile`). The button waits for timed lyrics and says why; an unreadable file warns; a

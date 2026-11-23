@@ -109,10 +109,10 @@ internal static class ReadingsPage
             Toggle(ctx, s => s.RomanizationTones, (s, v) => s with { RomanizationTones = v })));
         page.Children.Add(Card("Prefer saved readings", "Use readings that came with the lyrics before Lunalyr’s own.", "",
             Toggle(ctx, s => s.RomanizationSaved, (s, v) => s with { RomanizationSaved = v })));
-        // The Mac's Import Reading LRC…: readings matched to the lines showing by time, then saved with the recording.
+        // The Mac's Import Readings from LRC…: readings matched to the lines showing by time, then saved with the recording.
         var import = new Button { Content = "Import…" };
-        AutomationProperties.SetName(import, "Import reading LRC");
-        page.Children.Add(Card("Import reading LRC", "Use readings from an LRC file for the lyrics showing.", "", import));
+        AutomationProperties.SetName(import, "Import readings from LRC");
+        page.Children.Add(Card("Import readings from LRC", "Use readings from an LRC file for the lyrics showing.", "", import));
         var needsLyrics = Caption(LyricToolsText.ReadingsNeedLyrics);
         page.Children.Add(needsLyrics);
         var warning = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, IsOpen = false };

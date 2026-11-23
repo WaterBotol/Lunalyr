@@ -148,7 +148,7 @@ internal static class LyricToolsRows
         }
 
         // Importing a file of your own.
-        // "Import…" beside the row's title, as Readings' Import reading LRC row has (the button repeated the title).
+        // "Import…" beside the row's title, as Readings' Import readings from LRC row has (the button repeated the title).
         var import = new Button { Content = "Import…" };
         AutomationProperties.SetName(import, LyricToolsText.ImportLyrics);
         AutomationProperties.SetHelpText(import, LyricToolsText.ImportHelp);
