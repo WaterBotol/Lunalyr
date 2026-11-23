@@ -314,9 +314,9 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         }
         if (LineTranslationOf(row) is { } translation)
         {
-            using var layout = Kit!.Layout(translation, Face.Quiet, (float)(BaseSize * LineTranslations.LineSize * Metrics.UserScale),
-                                           TextKit.LocaleFor(translation), ScriptDirection.IsRightToLeft(translation),
-                                           (float)(Stage.Width * LineTranslations.Width));
+            // At most two lines (the Mac's 9c6468b).
+            using var layout = LinePlans.TranslationLayout(Kit!, translation, (float)(BaseSize * LineTranslations.LineSize * Metrics.UserScale),
+                                                           (float)(Stage.Width * LineTranslations.Width));
             line.Translation = Kit.Bake(layout, LyricInks.Vector(InkAt(source.Start).Base.Reading), 1,
                                         new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
         }

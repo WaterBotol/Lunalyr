@@ -208,6 +208,47 @@ public sealed class TranslationRenderTests : IDisposable
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
+    /// <summary>The fixture with every sung line's translation <paramref name="text"/>.</summary>
+    private static SceneSnapshot TranslatedAs(string text, TranslationPlacement place = TranslationPlacement.Below)
+    {
+        var placed = Placed(place);
+        var synced = Assert.IsType<LyricResult.Synced>(placed.Lyrics);
+        return placed with
+        {
+            Lyrics = new LyricResult.Synced(synced.Lines.Select(line => line.IsInstrumental ? line : line with { Translation = text })
+                .ToList(), synced.Provenance),
+        };
+    }
+
+    // The Mac's 9c6468b: a translation wider than its line reaches past it instead of making the sung words smaller.
+    // Both translations take two lines, so the stacks are as tall; only the long one is wider than the line.
+    [Theory]
+    [InlineData("editorial")]
+    [InlineData("scattered")]
+    public void ALongTranslationDoesNotShrinkItsLine(string id)
+    {
+        const string narrow = "I remember\nyou";
+        const string wide = "And every single word you ever said to me keeps on ringing in my head tonight, "
+            + "over and over again, it never stops, not even for a moment";
+        var (a, b) = Pair(id, TranslatedAs(narrow), 21.4);
+        var (c, d) = Pair(id, TranslatedAs(wide), 21.4);
+        Assert.True(Differing(a, b) > 60 && Differing(c, d) > 60, $"{id}: no translation was drawn");
+        // The words, over the middle of the stage, are drawn the same either way.
+        Assert.Equal(0, DifferingRows(a, c, 0, Height / 2));
+    }
+
+    // The Mac's 9c6468b: a translation takes at most two lines under its line, as on a rolling stage.
+    [Fact]
+    public void ATranslationUnderItsLineTakesAtMostTwoLines()
+    {
+        const string two = "And every single word you ever said to me keeps on ringing in my head tonight, "
+            + "over and over again, it never stops, not even for a moment";
+        var (a, _) = Pair("editorial", TranslatedAs(two), 21.4);
+        var (b, _) = Pair("editorial", TranslatedAs(two + ", " + two + ", " + two), 21.4);
+        // Cut after its second line, the longer one leaves the stack as tall, so the words sit where they did.
+        Assert.Equal(0, DifferingRows(a, b, 0, Height / 2));
+    }
+
     [Theory]
     [InlineData("editorial")]
     [InlineData("hinge")]

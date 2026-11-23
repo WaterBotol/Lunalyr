@@ -72,8 +72,9 @@ public static class LineTranslations
     /// <summary>How wide a translation may run, as a share of the stage's width (it wraps beyond).</summary>
     public const double Width = 0.8;
 
-    /// <summary>How many lines a translation may take on a rolling stage (the band is kept for two).</summary>
-    public const int RollingLines = 2;
+    /// <summary>How many lines a translation may take, wherever it sits (a rolling stage keeps its band for two; the Mac's
+    /// 9c6468b caps the others too, so a long one cannot crowd its line).</summary>
+    public const int MaxLines = 2;
 
     /// <summary>The gap between a line (or its reading) and its translation, as a share of the base size.</summary>
     public const double Gap = 0.2;
@@ -97,11 +98,39 @@ public static class LineTranslations
 
     /// <summary>
     /// The band a rolling stage keeps clear at its foot for translations, in the units of <paramref name="baseSize"/>
-    /// (the stage's base, before the rolling stages' 0.75): room for <see cref="RollingLines"/> lines of translation
+    /// (the stage's base, before the rolling stages' 0.75): room for <see cref="MaxLines"/> lines of translation
     /// and a little air. Zero when translations are off or the song has none.
     /// </summary>
     public static double RollingBand(double baseSize, double userScale, bool shown) =>
         shown ? baseSize * RollingSize * userScale * 2.7 + baseSize * 0.3 : 0;
+}
+
+/// <summary>
+/// A line with its translation (and a whole-line reading) stacked over or under it, as wide as the line itself (the
+/// Mac's <c>LineAndTranslations</c>, 9c6468b). A translation wrapped wider than its line reaches past it instead of
+/// widening what is fitted to the stage: fitted together, a long translation made the sung words smaller.
+/// </summary>
+public static class LineAndTranslations
+{
+    /// <summary>
+    /// The stack's size: as wide as the widest part that does not spill (a translation or reading spills; all of them,
+    /// when every part does), as tall as all of them stacked <paramref name="spacing"/> apart.
+    /// </summary>
+    public static SizeD Size(ReadOnlySpan<SizeD> sizes, ReadOnlySpan<bool> spills, double spacing)
+    {
+        if (sizes.IsEmpty) return SizeD.Zero;
+        double own = 0, all = 0, height = 0;
+        var anyOwn = false;
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            all = Math.Max(all, sizes[i].Width);
+            height += sizes[i].Height;
+            if (i >= spills.Length || spills[i]) continue;
+            own = Math.Max(own, sizes[i].Width);
+            anyOwn = true;
+        }
+        return new SizeD(anyOwn ? own : all, height + spacing * (sizes.Length - 1));
+    }
 }
 
 /// <summary>A line's translation handed to the slot at the screen's edge: its line, which edge, and its strength.</summary>

@@ -7,7 +7,6 @@
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
-using Lunalyr.Core.Motion;
 using Lunalyr.Render.Scene;
 using Vortice.Direct2D1;
 
@@ -203,20 +202,9 @@ internal abstract partial class LyricCompositionLayer
         {
             var size = (float)(BaseSize * share * Metrics.UserScale);
             var width = (float)(Stage.Width * LineTranslations.Width);
-            var rightToLeft = ScriptDirection.IsRightToLeft(text);
-            var layout = Kit!.Layout(text, Face.Quiet, size, TextKit.LocaleFor(text), rightToLeft, width);
-            if (layout.Metrics.LineCount > LineTranslations.RollingLines)
-            {
-                // Cut after the second line, as the Mac's two-line limit does, and say so with an ellipsis.
-                var lines = layout.LineMetrics;
-                var kept = 0;
-                for (var i = 0; i < LineTranslations.RollingLines; i++) kept += (int)lines[i].Length;
-                layout.Dispose();
-                var shortened = text[..Math.Min(kept, text.Length)].TrimEnd() + "…";
-                layout = Kit.Layout(shortened, Face.Quiet, size, TextKit.LocaleFor(shortened), rightToLeft, width);
-            }
-            using (layout)
-                return Kit.Bake(layout, LyricInks.Vector(colour), 1, new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
+            // Cut after the second line, as the Mac's two-line limit does, and say so with an ellipsis.
+            using var layout = LinePlans.TranslationLayout(Kit!, text, size, width);
+            return Kit!.Bake(layout, LyricInks.Vector(colour), 1, new ShadowSpec(0.3f, Points(6) * 0.5f, Points(2)));
         }
         finally
         {

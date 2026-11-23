@@ -232,33 +232,32 @@ internal static class LinePlans
                                         false, (float)spec.LineReadingWidth);
                 var m = lineLayout.Metrics;
                 var gap = spec.BaseSize * 0.2;
-                content = new SizeD(Math.Max(block.Width, m.Width), block.Height + gap + m.Height);
+                // A whole-line reading reaches past a narrower line rather than widen what is fitted (the Mac's
+                // LineAndTranslations, 9c6468b).
+                content = LineAndTranslations.Size([block, new SizeD(m.Width, m.Height)], [false, true], gap);
                 readingCentre = new PointD(content.Width / 2, block.Height + gap + m.Height / 2);
             }
             IDWriteTextLayout? translationLayout = null;
             var translationCentre = default(PointD);
             if (!string.IsNullOrWhiteSpace(translation) && spec.TranslationSize > 0)
             {
-                var text = translation.Trim();
-                translationLayout = kit.Layout(text, Face.Quiet, (float)spec.TranslationSize, TextKit.LocaleFor(text),
-                                               ScriptDirection.IsRightToLeft(text), (float)spec.LineReadingWidth);
+                // At most two lines, and as wide as it likes: a long translation reaches past its line instead of making
+                // the sung words smaller (the Mac's 9c6468b).
+                translationLayout = TranslationLayout(kit, translation.Trim(), (float)spec.TranslationSize, (float)spec.LineReadingWidth);
                 var m = translationLayout.Metrics;
                 var gap = spec.BaseSize * LineTranslations.Gap;
                 if (spec.TranslationAbove)
                 {
                     // Over the line (Translation sits › Above the line): the line keeps its place and the translation
                     // rests above it.
-                    content = new SizeD(Math.Max(content.Width, m.Width), content.Height);
                     translationCentre = new PointD(content.Width / 2, -(gap + m.Height / 2));
                 }
                 else
                 {
                     var top = content.Height + gap;
-                    content = new SizeD(Math.Max(content.Width, m.Width), top + m.Height);
+                    content = LineAndTranslations.Size([content, new SizeD(m.Width, m.Height)], [false, true], gap);
                     translationCentre = new PointD(content.Width / 2, top + m.Height / 2);
                 }
-                // The line and its reading stay centred over the wider stack.
-                readingCentre = readingCentre with { X = content.Width / 2 };
             }
             var fit = spec.Fit.ScaleFor(content);
             var raster = (float)Math.Clamp(fit * spec.RasterBoost, 0.2, 2.5);
@@ -343,6 +342,32 @@ internal static class LinePlans
             foreach (var layout in labels) layout?.Dispose();
             foreach (var layout in readings) layout?.Dispose();
             if (symbols is not null) foreach (var layout in symbols) layout?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A translation laid out <paramref name="width"/> wide in the quiet face at <paramref name="size"/>, cut after
+    /// <see cref="LineTranslations.MaxLines"/> lines with an ellipsis, as the Mac's <c>lineLimit(2)</c> does.
+    /// </summary>
+    internal static IDWriteTextLayout TranslationLayout(TextKit kit, string text, float size, float width)
+    {
+        var rightToLeft = ScriptDirection.IsRightToLeft(text);
+        var layout = kit.Layout(text, Face.Quiet, size, TextKit.LocaleFor(text), rightToLeft, width);
+        if (layout.Metrics.LineCount <= LineTranslations.MaxLines) return layout;
+        var lines = layout.LineMetrics;
+        var kept = 0;
+        for (var i = 0; i < LineTranslations.MaxLines; i++) kept += (int)lines[i].Length;
+        layout.Dispose();
+        var cut = text[..Math.Min(kept, text.Length)].TrimEnd();
+        while (true)
+        {
+            var shortened = cut + "…";
+            layout = kit.Layout(shortened, Face.Quiet, size, TextKit.LocaleFor(shortened), rightToLeft, width);
+            // The ellipsis can push the last word onto a line of its own: give up words until it fits.
+            if (layout.Metrics.LineCount <= LineTranslations.MaxLines || cut.Length == 0) return layout;
+            layout.Dispose();
+            var space = cut.LastIndexOf(' ');
+            cut = (space > 0 ? cut[..space] : cut[..^1]).TrimEnd();
         }
     }
 
