@@ -60,3 +60,19 @@ public class TranslationSlantTests
         Assert.False(TranslationSlant.Leans(""));
     }
 }
+
+/// <summary>Echo's repeats step back on the side a translation sits at. Ported from the Mac's
+/// LineAndTranslationsTests.swift (EchoUnderTranslationTests).</summary>
+public class EchoUnderTranslationTests
+{
+    // Ported from LineAndTranslationsTests.swift: testRepeatsOnTheTranslationsSideAreQuieted
+    [Fact]
+    public void RepeatsOnTheTranslationsSideAreQuieted()
+    {
+        Assert.Equal(EchoBackdrop.QuietUnderTranslation, EchoBackdrop.Strength(true, TranslationPlacement.Bottom));
+        Assert.Equal(1, EchoBackdrop.Strength(false, TranslationPlacement.Bottom));
+        Assert.Equal(EchoBackdrop.QuietUnderTranslation, EchoBackdrop.Strength(false, TranslationPlacement.Top));
+        Assert.Equal(1, EchoBackdrop.Strength(true, TranslationPlacement.Top));
+        Assert.Equal(1, EchoBackdrop.Strength(true, null));
+    }
+}

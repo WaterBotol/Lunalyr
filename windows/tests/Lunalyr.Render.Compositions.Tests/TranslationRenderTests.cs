@@ -294,6 +294,34 @@ public sealed class TranslationRenderTests : IDisposable
         Assert.True(Math.Abs(chinese) < 0.6, $"{id}: a Chinese translation leaned ({chinese:F2} px)");
     }
 
+    /// <summary>How much brighter than the background rows <paramref name="from"/> to <paramref name="to"/> are.</summary>
+    private static double Lit(byte[] frame, int from, int to)
+    {
+        double lit = 0;
+        var background = (Background.X + Background.Y + Background.Z) * 255 / 3;
+        for (var i = from * Width * 4; i < to * Width * 4; i += 4) lit += Math.Max(0, (frame[i] + frame[i + 1] + frame[i + 2]) / 3.0 - background);
+        return lit;
+    }
+
+    // The Mac's 6370deb: Echo quiets its repeats on the side an edge translation sits at, so the translation reads over
+    // them instead of over reversed ghost text: the mirrored repeats under the line with it at the bottom, the rising ones
+    // over the line with it at the top.
+    [Fact]
+    public void EchoQuietsItsRepeatsOnTheTranslationsSide()
+    {
+        var metrics = ViewportMetrics.For(Width, Height, Scale);
+        // Between the stage's middle (and the line there) and where an edge translation sits.
+        var stageTop = (int)((Height - metrics.Stage.Height) / 2 + metrics.BaseSize * 1.5);
+        var stageFoot = (int)((Height + metrics.Stage.Height) / 2 - metrics.BaseSize * 1.5);
+        var middle = Height / 2;
+        var bottom = Pair("echo", Placed(TranslationPlacement.Bottom), 21.4).With;
+        var top = Pair("echo", Placed(TranslationPlacement.Top), 21.4).With;
+        double above(byte[] f) => Lit(f, stageTop, middle - (int)metrics.BaseSize);
+        double below(byte[] f) => Lit(f, middle + (int)metrics.BaseSize, stageFoot);
+        Assert.True(below(bottom) < below(top) * 0.8, $"below the line: {below(bottom):F0} with the translation there, {below(top):F0} without");
+        Assert.True(above(top) < above(bottom) * 0.8, $"above the line: {above(top):F0} with the translation there, {above(bottom):F0} without");
+    }
+
     [Theory]
     [InlineData("editorial")]
     [InlineData("hinge")]

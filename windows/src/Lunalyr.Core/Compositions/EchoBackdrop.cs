@@ -93,6 +93,22 @@ public static class EchoBackdrop
     /// <summary>A repeat's opacity: its strength times the line's presence and the Repeats setting.</summary>
     public static double Opacity(in EchoRepeat repeat, double presence, double strength = DefaultStrength) =>
         repeat.Strength * presence * strength;
+
+    /// <summary>How strong the repeats are on the side a translation sits at (Top or Bottom of the screen): the
+    /// translation reads over them instead of over reversed ghost text (the Mac's 6370deb).</summary>
+    public const double QuietUnderTranslation = 0.3;
+
+    /// <summary>
+    /// A repeat's share of its strength: quieted on the side the line's translation sits at, when it sits at the screen's
+    /// top or bottom (<paramref name="translationEdge"/>; mirrored repeats lie below the line, the others above it), and
+    /// whole otherwise.
+    /// </summary>
+    public static double Strength(bool mirrored, TranslationPlacement? translationEdge) => translationEdge switch
+    {
+        TranslationPlacement.Bottom => mirrored ? QuietUnderTranslation : 1,
+        TranslationPlacement.Top => mirrored ? 1 : QuietUnderTranslation,
+        _ => 1,
+    };
 }
 
 

@@ -239,6 +239,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     /// <summary>This frame's lyric opacity (an instrumental break fades the lines), for the translations they hand to the
     /// slots at the screen's edges.</summary>
     private double _lyricOpacity = 1;
+    /// <summary>While a word-timed line draws: the screen edge its translation sits at (Top or Bottom of the screen), for
+    /// Echo to quiet its repeats on that side; null otherwise.</summary>
+    private TranslationPlacement? _echoTranslationEdge;
     private readonly double[] _offsets = new double[9];
     private IReadOnlyList<string>? _plainLines;
     private Ink?[] _plain = [];
@@ -875,9 +878,18 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             var makesWay = drawn.Outgoing ? LineFlow.IncomingArrival(row, lines, time, Rules) : 0;
             var slide = still ? 0 : ((1 - pose.Arrival) * 0.20 - pose.Exit * 0.10 - 0.30 * makesWay) * BaseSize;
             var content = ContentToDevice(plan, offset, heldScale);
-            DrawBacking(dc, plan, time, opacity, row);
-            DrawWordTimed(dc, plan, time, exitStart, drawn.PreviewSince, content, plan.Fit * heldScale,
-                          stagePresence * opacity, swell, slide, stagePresence * (1 - pose.Exit));
+            // Echo quiets its repeats on the side the line's translation sits at (the Mac's 6370deb).
+            _echoTranslationEdge = TranslationPlace.AtEdge() && TranslationOf(row) is not null ? TranslationPlace : null;
+            try
+            {
+                DrawBacking(dc, plan, time, opacity, row);
+                DrawWordTimed(dc, plan, time, exitStart, drawn.PreviewSince, content, plan.Fit * heldScale,
+                              stagePresence * opacity, swell, slide, stagePresence * (1 - pose.Exit));
+            }
+            finally
+            {
+                _echoTranslationEdge = null;
+            }
             DrawLineReading(dc, plan, content, plan.Fit * heldScale, pose.Progress * (1 - pose.Exit) * opacity);
             if (!drawn.Previewing) OfferEdgeTranslation(row, pose.Progress * (1 - pose.Exit) * handoff * _lyricOpacity);
         }
@@ -1507,7 +1519,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
 
     /// <summary>
     /// Echo's repeats of the phrase behind the live line: receding in steps above it and mirrored below it, in two
-    /// strengths, each wandering slowly and revealed with the line.
+    /// strengths, each wandering slowly and revealed with the line. Those on the side the line's translation sits at
+    /// (<see cref="_echoTranslationEdge"/>) step back to <see cref="EchoBackdrop.QuietUnderTranslation"/>.
     /// </summary>
     private void DrawEcho(ID2D1DeviceContext dc, LinePlan plan, EchoPlan echo, double time, Vector2 blockCentre,
                           in Matrix3x2 block, double blockScale, double presence)
@@ -1521,7 +1534,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             // The repeats step off the live line's top and bottom edges, so they need its height.
             var pose = EchoBackdrop.Pose(slot, echo.Seed, time, echo.BaseSize, ReduceMotion, plan.Block.Height, echo.DriftSeed);
             var ghost = pose.Repeat;
-            var alpha = EchoBackdrop.Opacity(ghost, presence, StyleShown.EchoStrength);
+            var alpha = EchoBackdrop.Opacity(ghost, presence, StyleShown.EchoStrength)
+                * EchoBackdrop.Strength(ghost.Mirrored, _echoTranslationEdge);
             if (!(alpha > 0.002)) continue;
             var relative = ghost.SizeShare / echo.BakedScale;
             var size = new SizeD(phrase.Box.X * relative, phrase.Box.Y * relative);
