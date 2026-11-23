@@ -81,7 +81,7 @@ public sealed class LyricCardExporter(IEnumerable<IRenderLayerFactory> factories
                 if (!scenes.TryGetValue(frame.Page, out var scene))
                 {
                     var readings = frame.Page < job.Readings.Count ? job.Readings[frame.Page] : null;
-                    scene = CardPageScene.For(animation, content, job.Look, readings?.Words, readings?.Line);
+                    scene = CardPageScene.For(animation, content, job.Look, readings?.Words, readings?.Line, page.Translation);
                     scenes[frame.Page] = scene;
                 }
                 lyrics = new CardLyrics.Timed(scene, frame.SongTime, frame.CardTime, frame.LyricOpacity, frame.Delay);

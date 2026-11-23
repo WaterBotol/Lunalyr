@@ -376,16 +376,104 @@ public class LyricCardExportTests
         Assert.Equal(13.0 / 3, LyricCardLayout.Weight(["沈むように溶けてゆくように"]), 9);
     }
 
-    // The Mac's cards draw a line and its reading, never a translation: Show translations under lyrics (on in the
-    // wallpaper's style the card copies) doesn't reach them.
+    // The Mac's fb1c536: a card carries its line's translation when the page has one (translations shown); the line's own
+    // translation alone doesn't reach it.
     [Fact]
-    public void ACardNeverDrawsATranslation()
+    public void ACardDrawsTheTranslationItsPageCarries()
     {
         var content = Content(CardAspect.Portrait);
         var translated = content.Pages[0].Animation! with { Line = content.Pages[0].Animation!.Line with { Translation = "Pero ignoré tu llamada" } };
         var look = Lunalyr.Render.Cards.CardLook.ForCard(PaletteMapper.Fallback, null, LyricStyle.Default with { Translations = true });
-        var scene = Lunalyr.Render.Cards.CardPageScene.For(translated, content, look);
-        Assert.False(scene.Scene.Style.Translations);
+        Assert.False(Lunalyr.Render.Cards.CardPageScene.For(translated, content, look).Scene.Style.Translations);
+        var scene = Lunalyr.Render.Cards.CardPageScene.For(content.Pages[0].Animation!, content, look, translation: "Pero ignoré tu llamada");
+        Assert.True(scene.Scene.Style.Translations);
+        var synced = Assert.IsType<LyricResult.Synced>(scene.Scene.Lyrics);
+        Assert.Equal("Pero ignoré tu llamada", synced.Lines[0].Translation);
+    }
+
+    // The Mac's fb1c536 and 0a9fa01: a page takes its line's translation while translations are shown, and a whole-line
+    // reading where the readings can't be set word by word.
+    [Fact]
+    public void ThePagesCarryTheShownTranslationAndAWholeLineReading()
+    {
+        var words = new List<LyricWord> { new("月", 0, 0.5), new("が", 0.5, 0.8), new("綺麗", 0.8, 1.5) };
+        var line = new LyricLine { Start = 0, End = 2, Text = "月が綺麗", Words = words, WordTimed = true, Translation = " The moon is beautiful " };
+        var scene = new SceneSnapshot
+        {
+            Title = "A Song", Artist = "An Artist",
+            Lyrics = new LyricResult.Synced([line], new LyricProvenance("Test", "Test")),
+            // A reading that does not pair with the line's three words: drawn once under the line.
+            WordReadings = new Dictionary<int, IReadOnlyList<LyricWord>> { [0] = [new("tsuki ga", 0, 0.8), new("kirei", 0.8, 1.5)] },
+            Palette = PaletteMapper.Fallback,
+        };
+        var shown = LyricStyle.Default with { Translations = true, Readings = ReadingPlacement.Below };
+        var page = Lunalyr.Shell.Cards.LyricCardBuilder.Build(scene, [0], "editorial", CardAspect.Portrait, shown, true).Content.Pages[0];
+        Assert.Equal("The moon is beautiful", page.Translation);
+        Assert.Equal("tsuki ga kirei", page.Reading);
+        var hidden = Lunalyr.Shell.Cards.LyricCardBuilder.Build(scene, [0], "editorial", CardAspect.Portrait,
+            shown with { Translations = false, Readings = ReadingPlacement.Off }, true).Content.Pages[0];
+        Assert.Null(hidden.Translation);
+        Assert.Null(hidden.Reading);
+    }
+
+    // The Mac's fb1c536 and 0a9fa01: an untimed page draws the translation and the whole-line reading under its line (the
+    // still of several lines, as on the Mac, has neither).
+    [Fact]
+    public void AnUntimedPageDrawsTheTranslationAndReadingUnderItsLine()
+    {
+        var exporter = CardMedia.Exporter();
+        byte[] FirstFrame(LyricCardContent content)
+        {
+            byte[]? first = null;
+            exporter.RenderFrames(CardMedia.Job(content, cover: false), 0.5, 0.1, null, null, (pixels, _, _) =>
+            {
+                first = (byte[])pixels.Clone();
+                return false;
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            return Assert.IsType<byte[]>(first);
+        }
+        var plain = new LyricCardContent { Pages = [new CardPage(["Hold", "on", "to", "the", "light"])], Title = "A Song", Artist = "An Artist" };
+        var without = FirstFrame(plain);
+        foreach (var page in new[] { plain.Pages[0] with { Translation = "Aférrate a la luz" }, plain.Pages[0] with { Reading = "hōrudo on" } })
+        {
+            var with = FirstFrame(plain with { Pages = [page] });
+            var differing = 0;
+            for (var i = 0; i < with.Length; i += 4)
+                if (Math.Abs(with[i] - without[i]) + Math.Abs(with[i + 1] - without[i + 1]) + Math.Abs(with[i + 2] - without[i + 2]) > 24) differing++;
+            Assert.True(differing > 200, $"nothing was drawn under the line ({differing} pixels differ)");
+        }
+    }
+
+    // The Mac's fb1c536: a timed page's translation arrives with its line, drawn by the composition as on the wallpaper.
+    [Fact]
+    public void ATimedPageDrawsItsTranslation()
+    {
+        var exporter = CardMedia.Exporter();
+        List<byte[]> Frames(LyricCardContent content)
+        {
+            var frames = new List<byte[]>();
+            exporter.RenderFrames(CardMedia.Job(content, cover: false), 0.25, 0.2, null, null, (pixels, _, frame) =>
+            {
+                if (frame.Kind == CardFrameKind.Timed) frames.Add((byte[])pixels.Clone());
+                return true;
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            return frames;
+        }
+        var plain = Content(CardAspect.Portrait);
+        var shown = plain with { Pages = [plain.Pages[0] with { Translation = "Pero ignoré tu llamada" }] };
+        var (without, with) = (Frames(plain), Frames(shown));
+        Assert.Equal(without.Count, with.Count);
+        // The frames where the line is up: the translation is there too.
+        var most = 0;
+        for (var f = 0; f < with.Count; f++)
+        {
+            var (a, b) = (without[f], with[f]);
+            var differing = 0;
+            for (var i = 0; i < a.Length; i += 4)
+                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 24) differing++;
+            most = Math.Max(most, differing);
+        }
+        Assert.True(most > 100, $"no translation was drawn ({most} pixels differ)");
     }
 
     // Windows' own: after its first frame a GIF holds only what changed, transparent elsewhere; read back, every frame is

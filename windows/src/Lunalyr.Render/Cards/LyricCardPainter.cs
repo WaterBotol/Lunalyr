@@ -90,10 +90,13 @@ public sealed class CardPageScene
     /// <summary>
     /// The scene for <paramref name="animation"/> on a card of <paramref name="content"/>'s shape with
     /// <paramref name="look"/>. <paramref name="wordReadings"/> and <paramref name="reading"/> are the line's readings as
-    /// the wallpaper has them (word by word, and the whole line), when shown.
+    /// the wallpaper has them (word by word, and the whole line), when shown. <paramref name="translation"/> is the line's
+    /// translation when translations are shown (<see cref="CardPage.Translation"/>): drawn by the composition as the
+    /// wallpaper draws it, where the style puts it (the Mac's fb1c536).
     /// </summary>
     public static CardPageScene For(CardAnimation animation, LyricCardContent content, CardLook look,
-                                    IReadOnlyList<LyricWord>? wordReadings = null, string? reading = null)
+                                    IReadOnlyList<LyricWord>? wordReadings = null, string? reading = null,
+                                    string? translation = null)
     {
         ArgumentNullException.ThrowIfNull(animation);
         ArgumentNullException.ThrowIfNull(content);
@@ -106,7 +109,7 @@ public sealed class CardPageScene
         // The card's only line never hands over to another, so it must stay on the stage while the card holds its last
         // moment (the Mac's LyricPhraseTiming with no next line), not leave or be set aside as a held line: the time drawn
         // stops just short of the line's end (its last word's, if later), where every word is sung and the line still on.
-        var line = animation.Line;
+        var line = animation.Line with { Translation = translation };
         var latest = animation.End - 0.02;
         var scene = new SceneSnapshot
         {
@@ -116,8 +119,8 @@ public sealed class CardPageScene
             WordReadings = wordReadings is { Count: > 0 } ? new Dictionary<int, IReadOnlyList<LyricWord>> { [0] = wordReadings } : new Dictionary<int, IReadOnlyList<LyricWord>>(),
             Readings = reading is { Length: > 0 } ? new Dictionary<int, string> { [0] = reading } : new Dictionary<int, string>(),
             Palette = look.Palette,
-            // A card draws the line and its reading, never a translation (the Mac's cards have none).
-            Style = look.Style with { FloatingTextSize = size, Translations = false },
+            // A card draws the line, its reading and the page's translation, if it carries one.
+            Style = look.Style with { FloatingTextSize = size, Translations = translation is not null },
             ReduceMotion = content.ReduceMotion,
             TrackKey = "card",
         };
@@ -675,6 +678,15 @@ public sealed class LyricCardPainter : IDisposable
             layout.SetLineSpacing(LineSpacingMethod.Uniform, first[0].Height + F(point * 0.12), first[0].Baseline + F(point * 0.06));
         var ink = LyricInks.Settled(look.Palette, look.Style);
         var brushes = new List<ID2D1SolidColorBrush>();
+        // A whole-line reading, then the translation, under the line in the reading colour, as on the wallpaper (the
+        // Mac's fb1c536 and 0a9fa01): the reading a little larger than the translation, at most two lines, the
+        // translation at most three.
+        var small = CardPage.TranslationSize(point);
+        var gap = F(point * 0.22);
+        using var reading = page.Reading is { } readingText
+            ? CardText(family, readingText, F(small * 1.1), F(stage.Width), 2, rightToLeft) : null;
+        using var translation = page.Translation is { } translationText
+            ? CardText(family, translationText, F(small), F(stage.Width), 3, rightToLeft) : null;
         try
         {
             foreach (var (start, length, index) in ranges)
@@ -686,7 +698,16 @@ public sealed class LyricCardPainter : IDisposable
                 layout.SetDrawingEffect(brush, new TextRange((uint)start, (uint)length));
             }
             var metrics = layout.Metrics;
-            double width = metrics.Width / Scale, height = metrics.Height / Scale;
+            // The line and what goes under it are fitted as one block, as wide as the widest of them.
+            var blockWidth = metrics.Width;
+            var blockHeight = metrics.Height;
+            foreach (var under in (ReadOnlySpan<IDWriteTextLayout?>)[reading, translation])
+            {
+                if (under is null) continue;
+                blockWidth = Math.Max(blockWidth, under.Metrics.Width);
+                blockHeight += gap + under.Metrics.Height;
+            }
+            double width = blockWidth / Scale, height = blockHeight / Scale;
             // Long lines are fitted with air above and below, so they sit in the middle of the stage instead of crowding
             // the credits underneath.
             var air = Math.Min(stage.Height * 0.16, 96);
@@ -695,15 +716,61 @@ public sealed class LyricCardPainter : IDisposable
             var fit = Lunalyr.Core.Compositions.LyricStageFit.Scale(new(width, height), available, count < 4 ? 2.6 : 1);
             // In the stage bitmap: the block's leading edge on the stage's, centred in height, scaled about that point.
             var anchor = new Vector2(rightToLeft ? F(stage.Width) : 0, F(stage.Height) / 2);
-            var origin = new Vector2(0, anchor.Y - metrics.Height / 2 - metrics.Top);
+            var origin = new Vector2(0, anchor.Y - blockHeight / 2 - metrics.Top);
             dc.Transform = Matrix3x2.CreateTranslation(-anchor) * Matrix3x2.CreateScale((float)fit) * Matrix3x2.CreateTranslation(anchor);
             _brush.Color = new Color4(1, 1, 1, 1);
             dc.DrawTextLayout(origin, layout, _brush, DrawTextOptions.EnableColorFont);
+            var y = origin.Y + metrics.Top + metrics.Height;
+            var quiet = ink.Base.Reading;
+            _brush.Color = new Color4((float)quiet.R, (float)quiet.G, (float)quiet.B, (float)quiet.A);
+            foreach (var under in (ReadOnlySpan<IDWriteTextLayout?>)[reading, translation])
+            {
+                if (under is null) continue;
+                y += gap;
+                dc.DrawTextLayout(new Vector2(0, y - under.Metrics.Top), under, _brush, DrawTextOptions.EnableColorFont);
+                y += under.Metrics.Height;
+            }
             dc.Transform = Matrix3x2.Identity;
         }
         finally
         {
             foreach (var brush in brushes) brush.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A quieter line of text under a card's lyric (its reading or translation): the lyric's family at its regular weight,
+    /// <paramref name="width"/> wide, set from the line's leading edge, cut after <paramref name="lines"/> lines with an
+    /// ellipsis (the Mac's <c>lineLimit</c>).
+    /// </summary>
+    private IDWriteTextLayout CardText(string family, string text, float size, float width, int lines, bool rightToLeft)
+    {
+        var dwrite = _surface.DWrite;
+        IDWriteTextLayout Make(string shown)
+        {
+            using var format = dwrite.CreateTextFormat(family, null, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal,
+                FontStretch.Normal, size, TextKit.LocaleFor(shown));
+            var made = dwrite.CreateTextLayout(shown, format, width, size * (lines + 2) * 4);
+            made.WordWrapping = WordWrapping.Wrap;
+            made.ReadingDirection = rightToLeft ? ReadingDirection.RightToLeft : ReadingDirection.LeftToRight;
+            made.TextAlignment = TextAlignment.Leading;
+            return made;
+        }
+        var layout = Make(text);
+        if (layout.Metrics.LineCount <= lines) return layout;
+        var kept = 0;
+        var metrics = layout.LineMetrics;
+        for (var i = 0; i < lines; i++) kept += (int)metrics[i].Length;
+        layout.Dispose();
+        var cut = text[..Math.Min(kept, text.Length)].TrimEnd();
+        while (true)
+        {
+            layout = Make(cut + "…");
+            // The ellipsis can push the last word onto a line of its own: give up words until it fits.
+            if (layout.Metrics.LineCount <= lines || cut.Length == 0) return layout;
+            layout.Dispose();
+            var space = cut.LastIndexOf(' ');
+            cut = (space > 0 ? cut[..space] : cut[..^1]).TrimEnd();
         }
     }
 

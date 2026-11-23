@@ -100,12 +100,16 @@ public static class LyricCardBuilder
                 var words = Words(line, display == RomanizationDisplay.Replace ? wordReadings : null);
                 readings.Add(new CardPageReadings(display == RomanizationDisplay.Off ? null : wordReadings,
                     display == RomanizationDisplay.Off ? null : lineReading));
+                // The line's translation as the wallpaper shows it, and a reading of the whole line where its readings
+                // can't be set word by word (the Mac's fb1c536 and 0a9fa01).
+                var translation = style.Translations ? CardPage.TranslationOf(line.Translation) : null;
+                var reading = LyricReadingPairs.Line(wordReadings, line, display);
                 if (line.Words.Count == 0)
                 {
-                    pages.Add(new CardPage(words));
+                    pages.Add(new CardPage(words, Translation: translation, Reading: reading));
                     continue;
                 }
-                pages.Add(new CardPage(words, CardAnimation.Create(line, kind, index, wordReadings, display)));
+                pages.Add(new CardPage(words, CardAnimation.Create(line, kind, index, wordReadings, display), translation, reading));
             }
         }
         if (pages.Count == 0 && scene.Lyrics is LyricResult.Plain plain)

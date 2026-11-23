@@ -202,9 +202,21 @@ public sealed record CardAnimation
 }
 
 /// <summary>One page of a card: a line's words (each glued run is one entry), timed when it has an animation.</summary>
-public sealed record CardPage(IReadOnlyList<string> Words, CardAnimation? Animation = null)
+/// <param name="Translation">The line's translation, as the wallpaper shows it, when translations are shown (the Mac's
+/// fb1c536).</param>
+/// <param name="Reading">A reading of the whole line, where its readings can't be set word by word (the wallpaper shows it
+/// under the line too; the Mac's 0a9fa01).</param>
+public sealed record CardPage(IReadOnlyList<string> Words, CardAnimation? Animation = null, string? Translation = null,
+                              string? Reading = null)
 {
     public bool RightToLeft => ScriptDirection.LineIsRightToLeft(Words);
+
+    /// <summary>The type size of a translation under a line set at <paramref name="point"/>: smaller than its line, never
+    /// below 30 points on a 1080-pixel card.</summary>
+    public static double TranslationSize(double point) => Math.Max(30, point * 0.3);
+
+    /// <summary>A translation worth drawing: trimmed, and null when empty.</summary>
+    public static string? TranslationOf(string? text) => text?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 }
 
 /// <summary>
