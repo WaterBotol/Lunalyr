@@ -129,5 +129,8 @@ public class MandarinReadingTests
         Assert.Equal("nǐ hǎo!", ReadOnWindows("你好！"));
         Assert.Equal("nǐ Baby", ReadOnWindows("你Baby"));
         Assert.Equal("nǐ hǎo, wǒ", ReadOnWindows("你好, 我"));
+        // An opening bracket or quote sits against what follows it (the Mac's 9bff35f2).
+        Assert.Equal("wǒ shuō nǐ hǎo, hǎo", ReadOnWindows("我说「你好」，好"));
+        Assert.Equal("wǒ shuō (nǐ hǎo)", ReadOnWindows("我说(你好)"));
     }
 }

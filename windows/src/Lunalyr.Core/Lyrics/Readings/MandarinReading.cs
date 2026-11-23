@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Text;
 
 namespace Lunalyr.Core.Lyrics.Readings;
@@ -70,30 +71,43 @@ public static class MandarinReading
     {
         // Syllables are spaced apart. Punctuation sits against the syllable before it, and full-width punctuation, which
         // carries its own space in Chinese, is followed by one ("我爱你，你爱我" reads "wǒ ài nǐ, nǐ ài wǒ", "你好，Baby"
-        // "nǐ hǎo, Baby"), as the whole-line reading read before (Windows' own: the Mac's spaces every syllable).
+        // "nǐ hǎo, Baby"), as the whole-line reading read before (Windows' own: the Mac's spaced every syllable). An
+        // opening bracket or quote sits against what follows it ("我说「你好」，好" reads "wǒ shuō nǐ hǎo, hǎo" once 「」 are
+        // dropped; the Mac's 9bff35f2).
         var result = new StringBuilder();
         var offset = location;
         var spaceNext = false;
+        var opened = false;
         foreach (var grapheme in ReadingText.Graphemes(word))
         {
             if (ReadingText.IsIdeographic(grapheme.First)
                 && (syllables.TryGetValue(offset, out var known) ? known : Single(grapheme.Text, services)) is { } syllable)
             {
-                if (result.Length > 0 && result[^1] != ' ') result.Append(' ');
+                if (result.Length > 0 && result[^1] != ' ' && !opened) result.Append(' ');
                 result.Append(syllable);
                 spaceNext = true;
+                opened = false;
             }
             else if (char.IsWhiteSpace(grapheme.Text[0]))
             {
                 result.Append(grapheme.Text);
                 spaceNext = false;
+                opened = false;
+            }
+            else if (char.GetUnicodeCategory(grapheme.Text, 0) is UnicodeCategory.OpenPunctuation or UnicodeCategory.InitialQuotePunctuation)
+            {
+                if (result.Length > 0 && result[^1] != ' ' && !opened) result.Append(' ');
+                result.Append(grapheme.Text);
+                spaceNext = false;
+                opened = true;
             }
             else
             {
                 var punctuation = !char.IsLetterOrDigit(grapheme.Text, 0);
-                if (spaceNext && !punctuation) result.Append(' ');
+                if (spaceNext && !punctuation && !opened) result.Append(' ');
                 result.Append(grapheme.Text);
                 spaceNext = punctuation && grapheme.First.Value > 0x2E7F; // CJK and full-width punctuation
+                opened = false;
             }
             offset += grapheme.Length;
         }
