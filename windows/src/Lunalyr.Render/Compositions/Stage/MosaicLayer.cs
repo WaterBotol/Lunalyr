@@ -72,7 +72,7 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                 // White on a colour bar; a reading is printed on the bar under its word.
                 var spec = WithReading(new WordSpec(size, [tileText])
                 {
-                    MaxWidth = Stage.Width * 0.7, MinimumScale = 0.45, Shadow = Shadow(0.25, 8, 3), Raster = 1.1f, Accent = Accent(source, i),
+                    MaxWidth = Stage.Width * 0.7, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.25, 8, 3), Raster = 1.1f, Accent = Accent(source, i),
                 }, reading, size, [Faded(tileText, LyricHighlight.ReadingOpacity)], shadow: false, maxWidth: Stage.Width * 0.7);
                 words[i] = Bake(run, run.Text, spec);
                 line.Bar[i] = new SizeD(words[i].Size.Width + size * 0.56, words[i].Size.Height + size * 0.12);
@@ -80,14 +80,14 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             else
             {
                 // Letter by letter, each on its own baseline: the word as a whole is only measured (no colour baked).
-                words[i] = Bake(run, run.Text, new WordSpec(size, []) { MaxWidth = Stage.Width * 0.8, MinimumScale = 0.4, Accent = Accent(source, i) with { Symbol = null } });
+                words[i] = Bake(run, run.Text, new WordSpec(size, []) { MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Accent = Accent(source, i) with { Symbol = null } });
                 BakeLetters(line, i, run, size, Colour(sample.Sung), reading, Colour(sample.Reading));
             }
             // The small version it becomes, taking over once the big one has shrunk to its size.
             var small = MosaicGeometry.SmallSize(u);
             line.Small[i] = Bake(run, run.Text, WithReading(new WordSpec(small, [Colour(sample.Rest, 0.75)])
             {
-                MaxWidth = Stage.Width * 0.4, MinimumScale = 0.4, Shadow = Shadow(0.2, 6, 2),
+                MaxWidth = Stage.Width * 0.4, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.2, 6, 2),
             }, reading, small, [Colour(sample.Reading)], maxWidth: Stage.Width * 0.4));
         }
         line.Words = words;

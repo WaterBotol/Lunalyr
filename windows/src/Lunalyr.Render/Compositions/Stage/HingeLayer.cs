@@ -78,10 +78,11 @@ internal sealed class HingeLayer(IWordBreaker breaker, Logger? logger) : StageLa
                 var focal = info.IsFocal;
                 var size = focal ? focalSize : small;
                 var sample = Sample(line, run);
-                // A word at its own width, never wider than its page: too wide, it shrinks to it.
+                // A word at its own width, never wider than its page: too wide, it shrinks to it, as small as it must be (a long
+                // compound or a link used to be cut short).
                 var spec = WithReading(new WordSpec(size, [Colour(sample.Sung)])
                 {
-                    Uppercase = true, MaxWidth = room, MinimumScale = focal ? 0.3 : 0.5, Accent = Accent(source, id),
+                    Uppercase = true, MaxWidth = room, MinimumScale = StageWordFit.Floor, Accent = Accent(source, id),
                     Shadow = Shadow(0.3, Math.Max(2, size * 0.06 / Pt), 2), Raster = focal ? 1.6f : 1.4f,
                 }, source.Readings[id], size, [Colour(sample.Reading)], maxWidth: room, alignment: own == HingeSide.Right ? -1 : 1);
                 words[id] = Bake(run, run.Text, spec);

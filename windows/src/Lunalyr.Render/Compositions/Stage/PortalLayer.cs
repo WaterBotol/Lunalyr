@@ -105,7 +105,7 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
             // The action word moves its pill (its symbol lives in the pill's disc, so none beside the word).
             var spec = WithReading(new WordSpec(size, [Colour(sample.Rest, 0.85), live, Colour(sample.Sung, 0.85)])
                                    {
-                                       MaxWidth = Stage.Width * 0.7, Raster = 1.2f, Accent = Accent(source, i) with { Symbol = null },
+                                       MaxWidth = Stage.Width * 0.7, MinimumScale = StageWordFit.Floor, Raster = 1.2f, Accent = Accent(source, i) with { Symbol = null },
                                    },
                                    source.Readings[i], size, [Colour(sample.Reading), Faded(live, LyricHighlight.ReadingOpacity)],
                                    shadow: false, maxWidth: Stage.Width * 0.7);

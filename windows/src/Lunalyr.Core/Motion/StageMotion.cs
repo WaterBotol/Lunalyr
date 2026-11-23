@@ -6,6 +6,16 @@ using Lunalyr.Core.Lyrics.Readings;
 namespace Lunalyr.Core.Motion;
 
 /// <summary>
+/// How far a stage layout's one-line word may shrink to fit its room (the Mac's StageWordFit, 06b4835). Only a word that
+/// would not fit is shrunk at all, so this only decides how small a very long one (a compound, a link) is drawn rather
+/// than cut off; the layouts' own floors of a quarter to a half did that.
+/// </summary>
+public static class StageWordFit
+{
+    public const double Floor = 0.12;
+}
+
+/// <summary>
 /// One glued run of a line in the stage layouts: "beau" "ti" "ful" is a single run, shown syllable by syllable as each
 /// is sung.
 /// </summary>

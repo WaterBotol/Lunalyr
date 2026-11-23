@@ -64,7 +64,7 @@ public static class MosaicGeometry
         SetsLetters(text) ? 1.1 : 0.94 - 2 * Math.Abs(sway - 0.5) * 0.24;
 
     /// <summary>The huge setting's smallest scale: a whole word of the other scripts may shrink further to fit.</summary>
-    public static double HugeMinimumScale(string text) => SetsLetters(text) ? 0.5 : 0.25;
+    public static double HugeMinimumScale(string text) => SetsLetters(text) ? 0.5 : StageWordFit.Floor;
 
     /// <summary>The size the small stack sets its words at.</summary>
     public static double SmallSize(double unit) => unit * 0.6;

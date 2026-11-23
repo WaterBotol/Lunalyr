@@ -61,7 +61,7 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
             var spec = WithReading(new WordSpec(size, [Colour(sample.Rest, 0.86), sung])
             {
                 Accent = Accent(source, i),
-                MaxWidth = Stage.Width * 0.8, MinimumScale = 0.35, Shadow = Shadow(0.28, Math.Max(3, u * 0.1 / Pt), u * 0.05 / Pt), Raster = 1.15f,
+                MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.28, Math.Max(3, u * 0.1 / Pt), u * 0.05 / Pt), Raster = 1.15f,
             }, source.Readings[i], size, [Colour(sample.Reading), Colour(sample.Sung, LyricHighlight.ReadingOpacity)],
                gap: size * 0.04, maxWidth: Stage.Width * 0.8);
             var word = Bake(run, run.Text, spec);
@@ -102,7 +102,7 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
 
     private Ink[] BakeEdge(Core.Motion.StageRun run, double size, Vector4 colour)
     {
-        var word = Bake(run, run.Text, new WordSpec(size, [colour]) { MaxWidth = Stage.Width * 0.8, MinimumScale = 0.35, Raster = 1.0f });
+        var word = Bake(run, run.Text, new WordSpec(size, [colour]) { MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Raster = 1.0f });
         var inks = word.Labels;
         foreach (var reading in word.Readings) reading.Dispose();
         return inks;
