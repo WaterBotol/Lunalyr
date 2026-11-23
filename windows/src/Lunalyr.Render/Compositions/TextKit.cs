@@ -117,11 +117,14 @@ internal sealed class TextKit : IDisposable
     public LyricGlyphSwap? GlyphSwap(string family)
     {
         if (_swaps.TryGetValue(family, out var known)) return known;
-        var resolved = Resolved(family);
-        var swap = LyricGlyphSwap.Make([code => Covers(resolved, code, FontWeight.Medium), code => Covers(resolved, code, FontWeight.Bold)]);
+        var swap = MakeGlyphSwap(Resolved(family));
         _swaps[family] = swap;
         return swap;
     }
+
+    // Its own method, so the lambdas' closure is not allocated on every frame's lookup above.
+    private LyricGlyphSwap? MakeGlyphSwap(string resolved) =>
+        LyricGlyphSwap.Make([code => Covers(resolved, code, FontWeight.Medium), code => Covers(resolved, code, FontWeight.Bold)]);
 
     private bool Installed(string family)
     {
