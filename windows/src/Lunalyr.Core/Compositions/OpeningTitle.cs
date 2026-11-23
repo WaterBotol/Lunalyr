@@ -195,6 +195,45 @@ public static class OpeningTitle
         return PlacementFor(kept, width, height, placement.Scale);
     }
 
+    // Keeping clear of it.
+
+    /// <summary>How much of the title's glow, in the card's own size, a translation keeps clear of above the card's box:
+    /// the bloom's visible part.</summary>
+    public const double GlowClearance = 0.3;
+
+    /// <summary>The most of the lyric stage's height the card may claim at its foot, so a card dragged up into the middle
+    /// cannot squeeze the translations off the stage.</summary>
+    public const double FootShare = 0.4;
+
+    /// <summary>
+    /// How far up from the lyric stage's foot a translation set there keeps clear of a kept card (the Mac's
+    /// <c>OpeningTitle.stageFootInset</c>, dcd6b9a): from the foot to the top of the card's box (<c>Box</c>), the card's
+    /// largest, so it holds through the song and does not change as a cover arrives, plus <paramref name="gap"/> for the
+    /// title's glow. A stage of <paramref name="stage"/> is centred on a layer of <paramref name="layer"/>, which
+    /// <paramref name="card"/> is placed in; <paramref name="span"/> is how wide translations run, centred on the stage.
+    /// Zero when the card sits in the upper half of the stage, lies to the side of the span, or is lower than the foot by
+    /// more than the gap; never more than <see cref="FootShare"/> of the stage.
+    /// </summary>
+    public static double StageFootInset((double X, double Y, double Width, double Height) card, SizeD layer, SizeD stage,
+                                        double span, double gap)
+    {
+        double stageX = (layer.Width - stage.Width) / 2, stageY = (layer.Height - stage.Height) / 2;
+        double midX = stageX + stage.Width / 2, midY = stageY + stage.Height / 2, maxY = stageY + stage.Height;
+        if (!(card.Width > 0) || !(card.Height > 0) || !(card.Y + card.Height / 2 > midY)
+            || !(card.X + card.Width > midX - span / 2) || !(card.X < midX + span / 2)) return 0;
+        return Math.Min(stage.Height * FootShare, Math.Max(0, maxY - card.Y + gap));
+    }
+
+    /// <summary>
+    /// <c>StageFootInset</c> for the card where <paramref name="placement"/> puts it, at the lyric's
+    /// <paramref name="baseSize"/>, with translations running <paramref name="span"/> of the stage's width.
+    /// </summary>
+    /// <param name="points">Pixels per point (the card's margins and default place are in points).</param>
+    public static double StageFootInset(SizeD layer, SizeD stage, double baseSize, double points, OpeningTitlePlacement placement,
+                                        double span) =>
+        StageFootInset(Box(layer.Width, layer.Height, baseSize, points, placement), layer, stage, stage.Width * span,
+                       baseSize * CardScale(placement.Scale) * GlowClearance);
+
     // Timing (seconds of song time).
 
     /// <summary>The beat after the song starts before the card does.</summary>

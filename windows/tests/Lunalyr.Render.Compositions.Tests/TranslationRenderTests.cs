@@ -208,6 +208,84 @@ public sealed class TranslationRenderTests : IDisposable
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
+    [Theory]
+    [InlineData("editorial")]
+    [InlineData("hinge")]
+    public void FramesWithATranslationAtTheScreensEdgeDoNotAllocate(string id)
+    {
+        // The slot at the edge gathers the lines' translations each frame (the Mac's EdgeTranslations.slot) in place.
+        using var layer = Layer(id);
+        var scene = Placed(TranslationPlacement.Bottom);
+        for (var t = 19.0; t < 21.0; t += 1.0 / 30) _stage.Render(layer, scene, t, t, Scale, Background);
+        _stage.Settle(layer, scene, 19.0, Scale, Background);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var t = 19.0; t < 21.0; t += 1.0 / 60) _stage.Render(layer, scene, t, t, Scale, Background);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    /// <summary>The song title card kept on screen for the whole song, in its shipped place and size, low on the left.</summary>
+    private static SceneSnapshot Kept(SceneSnapshot scene, bool keep = true) => scene with
+    {
+        Title = "Sample Song",
+        Artist = "Sample Singer",
+        Style = scene.Style with
+        {
+            OpeningTitle = true, OpeningTitleKeep = keep,
+            OpeningTitlePlacement = OpeningTitlePlacement.From(0.03317977241847826, 0.045021890096618396, 0.8931764417736521),
+        },
+    };
+
+    /// <summary>From the kept card's top down, across where translations run (centred on the stage).</summary>
+    private static (int Left, int Top, int Right, int Bottom) CardRows()
+    {
+        var metrics = ViewportMetrics.For(Width, Height, Scale);
+        var placement = Kept(Translated()).Style.OpeningTitlePlacement;
+        var box = OpeningTitle.Box(Width, Height, metrics.BaseSize, Scale, placement);
+        var span = metrics.Stage.Width * LineTranslations.Width;
+        return ((int)((Width - span) / 2), (int)box.Y, (int)((Width + span) / 2), Height);
+    }
+
+    private static int DifferingIn(byte[] a, byte[] b, (int Left, int Top, int Right, int Bottom) box)
+    {
+        var differing = 0;
+        for (var y = Math.Max(0, box.Top); y < Math.Min(Height, box.Bottom); y++)
+        for (var x = Math.Max(0, box.Left); x < Math.Min(Width, box.Right); x++)
+        {
+            var i = (y * Width + x) * 4;
+            if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 24) differing++;
+        }
+        return differing;
+    }
+
+    // The Mac's dcd6b9a: with the song title card kept on screen, a translation at the stage's foot (at the bottom of the
+    // screen, or in a rolling stage's band) keeps above the card's top; with the card not kept, it runs where it did, lower.
+    [Theory]
+    [InlineData("editorial", TranslationPlacement.Bottom)]
+    [InlineData("hinge", TranslationPlacement.Bottom)]
+    [InlineData("spoken", TranslationPlacement.Below)]
+    [InlineData("cascade", TranslationPlacement.Below)]
+    public void TranslationsAtTheFootKeepClearOfAKeptTitleCard(string id, TranslationPlacement place)
+    {
+        var box = CardRows();
+        // Long translations, as wide as translations run (the Mac's TitleCardClearanceRenderTests).
+        var placed = Placed(place);
+        var synced = Assert.IsType<LyricResult.Synced>(placed.Lyrics);
+        var scene = placed with
+        {
+            Lyrics = new LyricResult.Synced(synced.Lines.Select(line => line.IsInstrumental ? line : line with
+            {
+                Translation = "Y cada palabra que me dijiste sigue resonando dentro de mi cabeza esta noche, una y otra vez, sin parar",
+            }).ToList(), synced.Provenance),
+        };
+        var (keptWith, keptWithout) = Pair(id, Kept(scene), 21.4);
+        Assert.True(Differing(keptWith, keptWithout) > 60, $"{id} {place}: no translation was drawn");
+        var under = DifferingIn(keptWith, keptWithout, box);
+        Assert.True(under < 20, $"{id} {place}: the translation ran under the kept card ({under} pixels differ there)");
+        // The card not kept (it has left by now): the translation sits low, where the card would be.
+        var (with, without) = Pair(id, Kept(scene, keep: false), 21.4);
+        Assert.True(DifferingIn(with, without, box) > 60, $"{id} {place}: the translation never reached the card's place");
+    }
+
     /// <summary>Writes frames to look at (not run by default): set LUNALYR_TRANSLATION_SHOTS to a folder.</summary>
     [Fact]
     public void ShotsForAPersonToLookAt()

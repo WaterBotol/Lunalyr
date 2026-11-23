@@ -8,6 +8,7 @@
 using System.Numerics;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Motion;
+using Lunalyr.Render.Scene;
 using Vortice.Direct2D1;
 
 namespace Lunalyr.Render.Compositions;
@@ -43,6 +44,71 @@ internal abstract partial class LyricCompositionLayer
     protected string? LineTranslationOf(int row) => TranslationPlace.AtEdge() ? null : TranslationOf(row);
 
     /// <summary>
+    /// How far up from the stage's foot a translation set there (under its line, in a rolling stage's band or at the
+    /// bottom of the screen) keeps clear of the song's title card, while the card is kept on screen for the whole song
+    /// (the Mac's <c>titleFootInset</c>, dcd6b9a; <c>OpeningTitle.StageFootInset</c>). One rule for every layout and
+    /// placement. Nothing while the card is not kept or translations are off, or in the floating lyrics, the title
+    /// card's own window and lyric cards, so there the translations sit as before. Set by the scene when it is taken in
+    /// (<see cref="FootInsetFor"/>), not by the moment, so it does not move as the card enters or rests.
+    /// </summary>
+    protected double TitleFootInset { get; private set; }
+
+    private double FootInsetFor(SceneSnapshot scene) =>
+        scene.Style is { Translations: true, OpeningTitle: true, OpeningTitleKeep: true, FloatingTitleOnly: false, FloatingTextSize: null }
+        && !string.IsNullOrWhiteSpace(scene.Title)
+            ? OpeningTitle.StageFootInset(new SizeD(SurfaceSize.X, SurfaceSize.Y), Stage, BaseSize, Scale,
+                                          scene.Style.OpeningTitlePlacement, LineTranslations.Width)
+            : 0;
+
+    /// <summary>How far line <paramref name="row"/>'s own foot keeps above the stage's: the title card's claim when its
+    /// translation sits under it (the Mac's <c>lineFoot</c>); 0 otherwise.</summary>
+    protected double LineFootOf(int row) =>
+        TitleFootInset > 0 && TranslationPlace == TranslationPlacement.Below && !Rolls(row) && TranslationOf(row) is not null
+            ? TitleFootInset : 0;
+
+    /// <summary>How far a rolling stage's band rises from the stage's foot, clear of a kept title card (the Mac's
+    /// <c>bandFoot</c>); 0 when the band sits at the head.</summary>
+    private double BandFoot => TranslationPlace.OverWords() ? 0 : TitleFootInset;
+
+    // The translations handed to the slots at the screen's edges this frame, and what the slots show.
+    private readonly EdgeTranslation[] _edgeItems = new EdgeTranslation[16];
+    private readonly EdgeTranslation[] _edgeShown = new EdgeTranslation[16];
+    private int _edgeCount;
+    private double _edgeTime;
+    private Func<int, double>? _edgeHandOver;
+
+    /// <summary>
+    /// Hands line <paramref name="row"/>'s translation to the slot at the screen's edge (Bottom or Top of the screen) at
+    /// <paramref name="own"/> (its line's entrance and exit), less how far the next line has taken the slot over (the
+    /// Mac's <c>EdgeTranslations.presence</c>). Drawn by <see cref="DrawEdgeSlots"/> once every line has handed its own.
+    /// </summary>
+    protected void OfferEdgeTranslation(int row, double own)
+    {
+        if (!TranslationPlace.AtEdge() || Sheet is not { } sheet || TranslationOf(row) is null || _edgeCount >= _edgeItems.Length) return;
+        _edgeHandOver ??= next => LineFlow.HandOver(next, Sheet!.Lines, Rules);
+        var handedOn = LineFlow.EdgeHandover(row, sheet.Lines, _edgeTime, _edgeHandOver);
+        var opacity = EdgeTranslations.Presence(own, 1, handedOn);
+        if (opacity > 0.002) _edgeItems[_edgeCount++] = new EdgeTranslation(row, TranslationPlace == TranslationPlacement.Top, opacity);
+    }
+
+    /// <summary>Starts a frame's edge slots.</summary>
+    private void BeginEdgeSlots(double time)
+    {
+        _edgeCount = 0;
+        _edgeTime = time;
+    }
+
+    /// <summary>The slots at the screen's edges: one translation each, the latest line's taking over (the Mac's
+    /// <c>EdgeTranslations.slot</c>).</summary>
+    private void DrawEdgeSlots(ID2D1DeviceContext dc)
+    {
+        if (_edgeCount == 0) return;
+        var shown = EdgeTranslations.Slot(_edgeItems.AsSpan(0, _edgeCount), _edgeShown);
+        for (var i = 0; i < shown; i++) DrawEdgeTranslation(dc, _edgeShown[i].Row, _edgeShown[i].Opacity);
+        _edgeCount = 0;
+    }
+
+    /// <summary>
     /// The band a rolling stage keeps clear at its foot (the Mac's <c>bottomInset</c>): kept whenever translations are
     /// shown and the song has any, so the stage's words never change size from line to line. Zero otherwise.
     /// </summary>
@@ -56,7 +122,8 @@ internal abstract partial class LyricCompositionLayer
                 _translatedSheet = sheet;
                 _sheetTranslated = LineTranslations.Any(sheet.Lines);
             }
-            return LineTranslations.RollingBand(BaseSize, Metrics.UserScale, _sheetTranslated);
+            // Clear of a kept title card at the foot: the band rises by it (the Mac's bandFoot).
+            return _sheetTranslated ? LineTranslations.RollingBand(BaseSize, Metrics.UserScale, true) + BandFoot : 0;
         }
     }
 
@@ -78,17 +145,17 @@ internal abstract partial class LyricCompositionLayer
         // At the head when the translation sits over the words (the words move down by the band), else at the foot.
         var y = TranslationPlace.OverWords()
             ? origin.Y + BaseSize * LineTranslations.Gap + ink.Box.Y / 2
-            : origin.Y + Stage.Height - BaseSize * LineTranslations.Gap - ink.Box.Y / 2;
+            : origin.Y + Stage.Height - BaseSize * LineTranslations.Gap - BandFoot - ink.Box.Y / 2;
         var world = Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
         ink.Draw(dc, world, 1, (float)opacity, 0, GlowSpec.None, 1);
     }
 
     /// <summary>
     /// Line <paramref name="row"/>'s translation at the stage's foot or head (Bottom or Top of the screen), at most two
-    /// lines, at its line's opacity: lines overlapping in a hand-over share the place and cross-fade (the Mac's
-    /// EdgeTranslations).
+    /// lines, at <paramref name="opacity"/>, the slot's share for it (<see cref="DrawEdgeSlots"/>). At the foot, clear of
+    /// a kept title card (<see cref="TitleFootInset"/>).
     /// </summary>
-    protected void DrawEdgeTranslation(ID2D1DeviceContext dc, int row, double opacity)
+    private void DrawEdgeTranslation(ID2D1DeviceContext dc, int row, double opacity)
     {
         if (!(opacity > 0.002) || !TranslationPlace.AtEdge() || Sheet is null) return;
         if (!_edgeTranslations.TryGetValue(row, out var ink))
@@ -104,7 +171,7 @@ internal abstract partial class LyricCompositionLayer
         var inset = BaseSize * LineTranslations.EdgeInset;
         var y = TranslationPlace == TranslationPlacement.Top
             ? origin.Y + inset + ink.Box.Y / 2
-            : origin.Y + Stage.Height - inset - ink.Box.Y / 2;
+            : origin.Y + Stage.Height - Math.Max(inset, TitleFootInset) - ink.Box.Y / 2;
         var world = Matrix3x2.CreateTranslation(origin.X + (float)(Stage.Width / 2), (float)y);
         ink.Draw(dc, world, 1, (float)opacity, 0, GlowSpec.None, 1);
     }

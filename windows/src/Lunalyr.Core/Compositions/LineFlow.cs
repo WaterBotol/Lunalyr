@@ -48,6 +48,20 @@ public static class LineFlow
     }
 
     /// <summary>
+    /// 0…1: how far the line after <paramref name="row"/> has taken the translation slot at the screen's edge over from
+    /// it (<see cref="EdgeTranslations"/>): that line's own entrance, from its start, whether or not it has a translation
+    /// (the Mac's <c>edgeHandover</c>, dcd6b9a). A held line, still being sung, would otherwise keep its translation in
+    /// the slot under the next line's. <paramref name="handOver"/> gives a row's hand-over.
+    /// </summary>
+    public static double EdgeHandover(int row, IReadOnlyList<LyricLine> lines, double time, Func<int, double> handOver)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(handOver);
+        if (row + 1 < 0 || row + 1 >= lines.Count || lines[row + 1].IsInstrumental || !(time >= lines[row + 1].Start)) return 0;
+        return Math.Min(1, Math.Max(0, new LyricPhraseTiming(lines[row + 1], handOver(row + 1), time).Progress));
+    }
+
+    /// <summary>
     /// Whether an earlier line (<paramref name="line"/> before <paramref name="current"/>) is still being sung or
     /// finishing its exit. An earlier renderer never reappears after a change of timing, and a rolling line followed by
     /// another rolling line has no exit of its own: its words carry on in that line's stage.
@@ -201,11 +215,14 @@ public readonly record struct LineFit(SizeD Available, double UserScale, double 
 /// <param name="Fit">How it is fitted.</param>
 /// <param name="Presence">How present it is in the middle of the stage (entrance and exit, 0…1); null for a preview, which never pushes a held line about.</param>
 /// <param name="Held">How far a held line has moved aside, 0…1; null for any other.</param>
-public readonly record struct StackedLine(SizeD Size, bool IsLine, LineFit Fit, double? Presence, double? Held);
+/// <param name="FootClearance">How far above the stage's foot the line's own foot (its translation) keeps, clear of a
+/// kept title card (<c>OpeningTitle.StageFootInset</c>); 0 for anywhere on the stage.</param>
+public readonly record struct StackedLine(SizeD Size, bool IsLine, LineFit Fit, double? Presence, double? Held, double FootClearance = 0);
 
 /// <summary>
 /// The lines on a stage, each centred, except a held line, which rises clear above the lines in the middle by their
-/// measured, fitted height, as far as the top of the stage allows, at 70% of its size.
+/// measured, fitted height, as far as the top of the stage allows, at 70% of its size, and a line keeping its foot clear
+/// of a kept title card, which rises only as far as it needs to.
 /// </summary>
 public static class LineStack
 {
@@ -213,9 +230,21 @@ public static class LineStack
     public const double HeldShrink = 0.3;
 
     /// <summary>
+    /// How far a line of height <paramref name="extent"/>, centred on a stage of <paramref name="stageHeight"/>, rises so
+    /// its foot keeps <paramref name="clearance"/> above the stage's: only as far as it reaches into that, and never past
+    /// the stage's top (the Mac's <c>LyricLineStack.footLift</c>, dcd6b9a). Its fit already keeps it short enough to fit.
+    /// </summary>
+    public static double FootLift(double extent, double clearance, double stageHeight)
+    {
+        if (!(clearance > 0)) return 0;
+        return Math.Max(0, Math.Min(extent / 2 - (stageHeight / 2 - clearance), stageHeight / 2 - extent / 2));
+    }
+
+    /// <summary>
     /// Each line's vertical offset from the middle of the stage into <paramref name="offsets"/>: zero for all but held
-    /// lines, which stack upwards (the latest nearest the middle) above the tallest line there, weighted by how present
-    /// it is, and never past the top of the stage. Allocation-free.
+    /// lines and lines keeping their foot clear (<see cref="FootLift"/>). Held lines stack upwards (the latest nearest the
+    /// middle) above the tallest line there, weighted by how present it is, and never past the top of the stage, setting
+    /// off from where they were as the current line (lifted, if they were). Allocation-free.
     /// </summary>
     public static void Offsets(ReadOnlySpan<StackedLine> items, double stageHeight, double gap, Span<double> offsets)
     {
@@ -223,18 +252,22 @@ public static class LineStack
         double middle = 0;
         for (var i = 0; i < items.Length; i++)
         {
+            offsets[i] = 0;
+            if (!items[i].IsLine) continue;
+            var lift = FootLift(Extent(items[i]), items[i].FootClearance, stageHeight);
+            offsets[i] = -lift;
             if (items[i].Held is not null || items[i].Presence is not { } presence) continue;
-            middle = Math.Max(middle, Extent(items[i]) / 2 * Math.Min(1, Math.Max(0, presence)));
+            middle = Math.Max(middle, (Extent(items[i]) / 2 + lift) * Math.Min(1, Math.Max(0, presence)));
         }
         var top = -middle;
         for (var i = items.Length - 1; i >= 0; i--)
         {
-            offsets[i] = 0;
             if (items[i].Held is not { } travel || !(travel > 0) || !items[i].IsLine) continue;
             var amount = Math.Min(1, travel);
             var half = Extent(items[i]) * (1 - HeldShrink * amount) / 2;
             var target = Math.Max(-stageHeight / 2 + half, top - gap - half);
-            offsets[i] = Math.Min(0, target) * amount;
+            // From where it was as the current line (lifted, if it was).
+            offsets[i] = offsets[i] * (1 - amount) + Math.Min(0, target) * amount;
             top = offsets[i] - half;
         }
     }

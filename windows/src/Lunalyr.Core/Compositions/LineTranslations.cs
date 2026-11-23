@@ -103,3 +103,69 @@ public static class LineTranslations
     public static double RollingBand(double baseSize, double userScale, bool shown) =>
         shown ? baseSize * RollingSize * userScale * 2.7 + baseSize * 0.3 : 0;
 }
+
+/// <summary>A line's translation handed to the slot at the screen's edge: its line, which edge, and its strength.</summary>
+public readonly record struct EdgeTranslation(int Row, bool Top, double Opacity);
+
+/// <summary>
+/// The translation slot at the screen's top or foot (Translation sits › Top or Bottom of the screen; the Mac's
+/// <c>EdgeTranslations</c>, dcd6b9a): one translation at a time per edge, the latest line's taking over.
+/// </summary>
+public static class EdgeTranslations
+{
+    /// <summary>
+    /// A line's translation's strength in the slot: its own entrance and exit, the stage's hand-over between word- and
+    /// line-timed lines (<see cref="LineFlow.TimingHandoffPresence"/>, which fades the line itself), and how far the next
+    /// line has taken the slot over (<paramref name="handedOn"/>, <see cref="LineFlow.EdgeHandover"/>).
+    /// </summary>
+    public static double Presence(double own, double handoff, double handedOn) =>
+        Math.Min(1, Math.Max(0, own)) * Math.Min(1, Math.Max(0, handoff)) * (1 - Math.Min(1, Math.Max(0, handedOn)));
+
+    /// <summary>
+    /// What each edge's slot shows, into <paramref name="shown"/> (as long as <paramref name="items"/>), returning how
+    /// many: one translation per line (a held line drawn twice under Reduce Motion hands the same one up twice, at its
+    /// strongest), the latest line's at its own strength, and an earlier line's only as much as the later ones leave room
+    /// for (together never more than one translation's strength), so it fades out as they come in rather than sitting
+    /// under them. Ordered oldest first. Allocation-free.
+    /// </summary>
+    public static int Slot(ReadOnlySpan<EdgeTranslation> items, Span<EdgeTranslation> shown)
+    {
+        var count = 0;
+        for (var edge = 0; edge < 2; edge++)
+        {
+            var top = edge == 0;
+            var room = 1.0;
+            var below = int.MaxValue;
+            while (true)
+            {
+                // The latest line on this edge not yet placed, at its strongest.
+                var row = int.MinValue;
+                var opacity = double.NegativeInfinity;
+                foreach (var item in items)
+                {
+                    if (item.Top != top || item.Row >= below) continue;
+                    if (item.Row > row) (row, opacity) = (item.Row, item.Opacity);
+                    else if (item.Row == row) opacity = Math.Max(opacity, item.Opacity);
+                }
+                if (row == int.MinValue) break;
+                below = row;
+                var given = Math.Min(opacity, room);
+                room -= given;
+                if (given > 0.001) shown[count++] = new EdgeTranslation(row, top, given);
+            }
+        }
+        // Oldest first.
+        for (var i = 1; i < count; i++)
+        {
+            var item = shown[i];
+            var j = i - 1;
+            while (j >= 0 && shown[j].Row > item.Row)
+            {
+                shown[j + 1] = shown[j];
+                j--;
+            }
+            shown[j + 1] = item;
+        }
+        return count;
+    }
+}

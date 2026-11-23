@@ -502,9 +502,12 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         var above = over ? translationHeight : 0;
         if (below + above > 0)
         {
+            // A translation under the line keeps clear of a kept title card at the stage's foot: the stack is fitted to the
+            // stage less the card's claim, and rises only as far as it needs to (the Mac's lineFoot and footLift).
+            var foot = line.Translation is not null ? LineFootOf(row) : 0;
             var total = Stage.Height + below + above;
-            fit = Math.Min(1, Stage.Height / total);
-            lift = (above - below) / 2 * fit;
+            fit = Math.Min(1, (Stage.Height - foot) / total);
+            lift = (above - below) / 2 * fit - LineStack.FootLift(total * fit, foot, Stage.Height);
         }
         var origin = StageOrigin;
         var toDevice = local

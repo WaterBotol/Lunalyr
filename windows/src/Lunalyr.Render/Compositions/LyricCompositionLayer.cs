@@ -236,6 +236,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     // Three leaving lines (each drawn twice while a held one cross-fades under Reduce Motion), the line and its preview.
     private readonly DrawnLine[] _drawn = new DrawnLine[9];
     private readonly StackedLine[] _stacked = new StackedLine[9];
+    /// <summary>This frame's lyric opacity (an instrumental break fades the lines), for the translations they hand to the
+    /// slots at the screen's edges.</summary>
+    private double _lyricOpacity = 1;
     private readonly double[] _offsets = new double[9];
     private IReadOnlyList<string>? _plainLines;
     private Ink?[] _plain = [];
@@ -439,7 +442,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         var old = SceneShown;
         if (old is not null && ReferenceEquals(old.Lyrics, scene.Lyrics) && SameReadings(old.Readings, scene.Readings)
             && SameWordReadings(old.WordReadings, scene.WordReadings) && old.Style == scene.Style && LyricInks.SameInk(old.Palette, scene.Palette)
-            && old.ReduceMotion == scene.ReduceMotion)
+            && old.ReduceMotion == scene.ReduceMotion
+            // The kept title card's claim on the stage's foot sets the lines' fit (a song title arriving late moves it).
+            && FootInsetFor(scene) == TitleFootInset)
         {
             SceneShown = scene;
             return;
@@ -456,6 +461,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                                       titleRow: scene.Style is { OpeningTitle: true, OpeningTitleKeep: true },
                                       rowScale: scene.Style.OpeningTitleRow.Scale, rowAtBottom: scene.Style.OpeningTitleRow.Bottom)
             : ViewportMetrics.For(SurfaceSize.X, SurfaceSize.Y, Scale, scene.Style.SizeFraction);
+        TitleFootInset = FootInsetFor(scene);
         // Each word's entrance comes from the choice (a mix picks per word); "Cutout · Highlight" adds a tile and the
         // words still enter as the layout has them enter.
         Choice = scene.Style.EntranceFor(Kind);
@@ -640,6 +646,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         var index = Math.Clamp(active ?? 0, 0, lines.Count - 1);
         var gap = VocalGaps.Find(sheet.VocalWindows, time, SceneShown?.Duration is double length && length > 0 ? length : double.NaN);
         var lyricOpacity = 1 - (gap?.Presence(time) ?? 0);
+        _lyricOpacity = lyricOpacity;
+        BeginEdgeSlots(time);
         var count = 0;
         // Three back: after two very short lines the one before them can still be leaving.
         for (var row = index - 3; row < index; row++)
@@ -683,17 +691,25 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         // Held duet lines rise clear of the lines in the middle, by their measured, fitted size.
         // Spreading setup, the lines are measured only then: a line not drawn yet (a new song's first, before it is
         // sung) is set when it is due, not on the song's first frame.
+        // A line with its translation under it keeps its foot clear of a kept title card, rising only as far as it needs to.
         var anyHeld = false;
-        for (var k = 0; k < count; k++) anyHeld |= _drawn[k].Held is > 0;
-        if (anyHeld || !_spreads)
+        var footed = false;
+        for (var k = 0; k < count; k++)
+        {
+            anyHeld |= _drawn[k].Held is > 0;
+            footed |= !Rules.FillsStage && LineFootOf(_drawn[k].Row) > 0;
+        }
+        if (anyHeld || footed || !_spreads)
             for (var k = 0; k < count; k++) _stacked[k] = Stacked(_drawn[k], time);
-        if (anyHeld) LineStack.Offsets(_stacked.AsSpan(0, count), Stage.Height, BaseSize * 0.3, _offsets);
+        if (anyHeld || footed) LineStack.Offsets(_stacked.AsSpan(0, count), Stage.Height, BaseSize * 0.3, _offsets);
         else Array.Clear(_offsets);
         for (var k = 0; k < count; k++)
         {
             ref var line = ref _drawn[k];
             DrawLine(dc, line, time, _offsets[k]);
         }
+        // The translations at the screen's edge, one per edge, the latest line's taking over.
+        DrawEdgeSlots(dc);
         DrawCredits(dc, time);
         if (SceneShown?.Style.Interludes != false && gap is { } found && found.InterludeCue(time, Options.PreviewLead) is { } cue) DrawCue(dc, cue, wall, InterludeYield(time));
         // The next line is set a little ahead of time, not on the frame it first appears: laid out now, within the
@@ -753,17 +769,29 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         var lines = Sheet!.Lines;
         var row = line.Row;
         if (row < 0 || row >= lines.Count || lines[row].Words.Count == 0 || Rolls(row)) return default;
+        // Spreading setup, a line not drawn yet (it starts later and is not a preview) is not set for the stack either.
+        if (_spreads && !line.Previewing && !(time >= lines[row].Start)) return default;
         var plan = lines[row].WordTimed ? Plan(row) : Phrase(row);
         if (plan is null) return default;
         var pose = new LyricPhraseTiming(lines[row], LineFlow.HandOver(row, lines, Rules), time);
-        return new StackedLine(plan.Content, true, FitFor(row), line.Previewing ? null : pose.Progress * (1 - pose.Exit), line.Held);
+        return new StackedLine(plan.Content, true, FitFor(row), line.Previewing ? null : pose.Progress * (1 - pose.Exit), line.Held,
+                               LineFootOf(row));
     }
 
     protected bool Rolls(int row) => Sheet is { } sheet && Rules.Rolls(sheet.Lines, row);
 
-    private LineFit FitFor(int row) => Rolls(row)
-        ? new LineFit(Stage, 1, 1)
-        : new LineFit(Kind.HasConnections() ? ConstellationLayout.FitArea(Stage) : Stage, Metrics.UserScale, 0.75);
+    /// <summary>
+    /// How line <paramref name="row"/> is fitted to the stage: a line with its translation under it is kept short enough
+    /// for its foot to stay clear of a kept title card (<see cref="LineFootOf"/>; the stack lifts it).
+    /// </summary>
+    private LineFit FitFor(int row)
+    {
+        if (Rolls(row)) return new LineFit(Stage, 1, 1);
+        var available = Kind.HasConnections() ? ConstellationLayout.FitArea(Stage) : Stage;
+        var foot = LineFootOf(row);
+        if (foot > 0) available = available with { Height = Math.Min(available.Height, Stage.Height - foot) };
+        return new LineFit(available, Metrics.UserScale, 0.75);
+    }
 
     /// <summary>The composition a backing group animates in: the lead's when it sets words loose or links them, else Scattered.</summary>
     internal static CompositionKind BackingKind(CompositionKind lead) => lead is CompositionKind.Scattered or CompositionKind.Constellation
@@ -831,7 +859,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             if (!drawn.Previewing)
             {
                 DrawStage(dc, row, time, pose, stagePresence, opacity, drawn.Yield, carry, held);
-                DrawEdgeTranslation(dc, row, pose.Progress * (1 - pose.Exit) * HandoverFade(carry, time) * opacity);
+                OfferEdgeTranslation(row, pose.Progress * (1 - pose.Exit) * HandoverFade(carry, time) * handoff * _lyricOpacity);
             }
             return;
         }
@@ -851,7 +879,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             DrawWordTimed(dc, plan, time, exitStart, drawn.PreviewSince, content, plan.Fit * heldScale,
                           stagePresence * opacity, swell, slide, stagePresence * (1 - pose.Exit));
             DrawLineReading(dc, plan, content, plan.Fit * heldScale, pose.Progress * (1 - pose.Exit) * opacity);
-            if (!drawn.Previewing) DrawEdgeTranslation(dc, row, pose.Progress * (1 - pose.Exit) * opacity);
+            if (!drawn.Previewing) OfferEdgeTranslation(row, pose.Progress * (1 - pose.Exit) * handoff * _lyricOpacity);
         }
         else
         {
@@ -860,7 +888,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             var heldPreview = !drawn.Previewing && row > 0 && time - line.Start < 1
                 && LineFlow.NextLinePreview(row - 1, Sheet!, Math.BitDecrement(line.Start), Rules) == row;
             DrawPhrase(dc, plan, line, row, time, pose, drawn, heldPreview, offset, heldScale, opacity);
-            if (!drawn.Previewing) DrawEdgeTranslation(dc, row, pose.Progress * (1 - pose.Exit) * opacity);
+            if (!drawn.Previewing) OfferEdgeTranslation(row, pose.Progress * (1 - pose.Exit) * handoff * _lyricOpacity);
         }
     }
 
