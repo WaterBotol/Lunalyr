@@ -747,20 +747,23 @@ public sealed class LyricCardPainter : IDisposable
 
     /// <summary>
     /// A quieter line of text under a card's lyric (its reading or translation): the lyric's family at its regular weight,
-    /// <paramref name="width"/> wide, set from the line's leading edge, cut after <paramref name="lines"/> lines with an
+    /// <paramref name="width"/> wide, set from the line's leading edge (the right for a right-to-left line,
+    /// <paramref name="rightToLeft"/>) in the text's own direction, cut after <paramref name="lines"/> lines with an
     /// ellipsis (the Mac's <c>lineLimit</c>).
     /// </summary>
     private IDWriteTextLayout CardText(string family, string text, float size, float width, int lines, bool rightToLeft)
     {
         var dwrite = _surface.DWrite;
+        // An English translation under an Arabic line reads left to right, but sits against the line's right edge.
+        var ownRightToLeft = ScriptDirection.IsRightToLeft(text);
         IDWriteTextLayout Make(string shown)
         {
             using var format = dwrite.CreateTextFormat(family, null, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal,
                 FontStretch.Normal, size, TextKit.LocaleFor(shown));
             var made = dwrite.CreateTextLayout(shown, format, width, size * (lines + 2) * 4);
             made.WordWrapping = WordWrapping.Wrap;
-            made.ReadingDirection = rightToLeft ? ReadingDirection.RightToLeft : ReadingDirection.LeftToRight;
-            made.TextAlignment = TextAlignment.Leading;
+            made.ReadingDirection = ownRightToLeft ? ReadingDirection.RightToLeft : ReadingDirection.LeftToRight;
+            made.TextAlignment = ownRightToLeft == rightToLeft ? TextAlignment.Leading : TextAlignment.Trailing;
             return made;
         }
         var layout = Make(text);

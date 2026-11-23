@@ -879,7 +879,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             var slide = still ? 0 : ((1 - pose.Arrival) * 0.20 - pose.Exit * 0.10 - 0.30 * makesWay) * BaseSize;
             var content = ContentToDevice(plan, offset, heldScale);
             // Echo quiets its repeats on the side the line's translation sits at (the Mac's 6370deb).
-            _echoTranslationEdge = TranslationPlace.AtEdge() && TranslationOf(row) is not null ? TranslationPlace : null;
+            _echoTranslationEdge = TranslationPlace.AtEdge() && ShowsTranslation(row) ? TranslationPlace : null;
             try
             {
                 DrawBacking(dc, plan, time, opacity, row);

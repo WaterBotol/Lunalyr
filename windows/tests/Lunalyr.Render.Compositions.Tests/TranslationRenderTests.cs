@@ -400,6 +400,47 @@ public sealed class TranslationRenderTests : IDisposable
         Assert.True(DifferingIn(with, without, box) > 60, $"{id} {place}: the translation never reached the card's place");
     }
 
+    // The Mac's dcd6b9a: a translation under its line keeps clear of a kept title card too. A stage layout's line, with its
+    // translation, fills the stage to its foot: kept, it is fitted to the stage less the card's claim and lifted. Two
+    // translations of one shape are compared, so only the translations' own pixels differ.
+    [Theory]
+    [InlineData("hinge")]
+    [InlineData("fable")]
+    public void ATranslationUnderItsLineKeepsClearOfAKeptTitleCard(string id)
+    {
+        const string one = "Y cada palabra que me dijiste sigue resonando dentro de mi cabeza esta noche, una y otra vez, sin parar";
+        var other = string.Join(' ', one.Split(' ').Reverse());
+        var box = CardRows();
+        byte[] Drawn(string text, bool keep)
+        {
+            using var layer = Layer(id);
+            var scene = Kept(TranslatedAs(text), keep);
+            for (var t = 19.4; t < 21.4; t += 1.0 / 15) Frame(layer, scene, t);
+            return Frame(layer, scene, 21.4);
+        }
+        var kept = DifferingIn(Drawn(one, true), Drawn(other, true), box);
+        Assert.True(kept < 20, $"{id}: the translation ran under the kept card ({kept} pixels differ there)");
+        var free = DifferingIn(Drawn(one, false), Drawn(other, false), box);
+        Assert.True(free > 60, $"{id}: the translation never reached the card's place");
+    }
+
+    [Fact]
+    public void FramesWithAPaddedTranslationUnderAKeptCardDoNotAllocate()
+    {
+        // The layer asks every frame whether a line has a translation (to keep its foot clear, or hand it to the slot at
+        // the edge): a translation with spaces round it is not trimmed to find out.
+        foreach (var place in new[] { TranslationPlacement.Below, TranslationPlacement.Bottom })
+        {
+            using var layer = Layer("editorial");
+            var scene = Kept(TranslatedAs("  I remember you  ", place));
+            for (var t = 19.0; t < 21.0; t += 1.0 / 30) _stage.Render(layer, scene, t, t, Scale, Background);
+            _stage.Settle(layer, scene, 19.0, Scale, Background);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var t = 19.0; t < 21.0; t += 1.0 / 60) _stage.Render(layer, scene, t, t, Scale, Background);
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
     /// <summary>Writes frames to look at (not run by default): set LUNALYR_TRANSLATION_SHOTS to a folder.</summary>
     [Fact]
     public void ShotsForAPersonToLookAt()

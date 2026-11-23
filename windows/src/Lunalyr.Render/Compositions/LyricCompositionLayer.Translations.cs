@@ -36,6 +36,12 @@ internal abstract partial class LyricCompositionLayer
         return LineTranslations.Of(sheet.Lines[row]);
     }
 
+    /// <summary>Whether line <paramref name="row"/> shows a translation (as <see cref="TranslationOf"/> is not null), without
+    /// trimming it: asked every frame, so it allocates nothing.</summary>
+    protected bool ShowsTranslation(int row) =>
+        SceneShown is { Style.Translations: true } && Sheet is { } sheet && row >= 0 && row < sheet.Lines.Count
+        && !string.IsNullOrWhiteSpace(sheet.Lines[row].Translation);
+
     /// <summary>Where a shown translation sits (Translation sits): under its line unless the style says otherwise.</summary>
     protected TranslationPlacement TranslationPlace => SceneShown?.Style.TranslationPlacement ?? TranslationPlacement.Below;
 
@@ -62,7 +68,7 @@ internal abstract partial class LyricCompositionLayer
     /// <summary>How far line <paramref name="row"/>'s own foot keeps above the stage's: the title card's claim when its
     /// translation sits under it (the Mac's <c>lineFoot</c>); 0 otherwise.</summary>
     protected double LineFootOf(int row) =>
-        TitleFootInset > 0 && TranslationPlace == TranslationPlacement.Below && !Rolls(row) && TranslationOf(row) is not null
+        TitleFootInset > 0 && TranslationPlace == TranslationPlacement.Below && !Rolls(row) && ShowsTranslation(row)
             ? TitleFootInset : 0;
 
     /// <summary>How far a rolling stage's band rises from the stage's foot, clear of a kept title card (the Mac's
@@ -83,7 +89,7 @@ internal abstract partial class LyricCompositionLayer
     /// </summary>
     protected void OfferEdgeTranslation(int row, double own)
     {
-        if (!TranslationPlace.AtEdge() || Sheet is not { } sheet || TranslationOf(row) is null || _edgeCount >= _edgeItems.Length) return;
+        if (!TranslationPlace.AtEdge() || Sheet is not { } sheet || !ShowsTranslation(row) || _edgeCount >= _edgeItems.Length) return;
         _edgeHandOver ??= next => LineFlow.HandOver(next, Sheet!.Lines, Rules);
         var handedOn = LineFlow.EdgeHandover(row, sheet.Lines, _edgeTime, _edgeHandOver);
         var opacity = EdgeTranslations.Presence(own, 1, handedOn);
