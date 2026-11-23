@@ -110,7 +110,6 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
             () => Environment.TickCount64 / 1000.0, Schedule)
         {
             Surface = this,
-            AlignDragging = () => _video.IsAlignDragging,
         };
         _reveal = new YouTubePlayerReveal((delay, work) =>
         {

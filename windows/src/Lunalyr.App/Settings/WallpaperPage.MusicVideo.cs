@@ -44,7 +44,7 @@ internal static partial class WallpaperPage
         "Filled YouTube videos are zoomed a little further so YouTube’s title and logo stay off-screen. Shown whole, nothing is cut off: a wider video leaves space above and below, a squarer one (4:3) at the sides. To leave out YouTube’s own black bars, Lunalyr asks YouTube for the video’s shape (only its ID is sent). Shown whole, a YouTube video appears as soon as it plays; while YouTube draws its title and buttons over the first seconds, those strips are covered with the video’s blurred still.";
 
     public const string TimingDetail =
-        "Official videos often open with a scene, or are a different edit from the album track. A video longer than the song is guessed to have that much intro (Estimated); when searching, an official video as long as the song is preferred, as it needs no guess. Tap to sync: click it, then press any key (or Tap now) the moment the singing starts in the video; later in the song, tap when the next line is sung in the video. Tap again to refine: the taps are averaged. A tap, nudge or Align is kept for the video it was made on. Reset goes back to the estimate.";
+        "Official videos often open with a scene, or are a different edit from the album track. A video longer than the song is guessed to have that much intro (Estimated); when searching, an official video as long as the song is preferred, as it needs no guess. Tap to sync: click it, then press any key (or Tap now) the moment the singing starts in the video; later in the song, tap when the next line is sung in the video. Tap again to refine: the taps are averaged. A tap or nudge is kept for the video it was made on. Reset goes back to the estimate.";
 
     public const string KeySteps =
         "1. In Google Cloud Console (console.cloud.google.com) create a project, or pick one of yours.\n"
@@ -144,7 +144,7 @@ internal static partial class WallpaperPage
         var timing = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         timing.Children.Add(nudges);
         timing.Children.Add(originRow);
-        sections.Children.Add(Advanced(Card("Video timing", "For this song: how far into the video the song begins. Set it with Tap to sync, Align or the nudges.", "\uE916", timing)));
+        sections.Children.Add(Advanced(Card("Video timing", "For this song: how far into the video the song begins. Set it with Tap to sync or the nudges.", "\uE916", timing)));
         var tapNote = Caption("");
         AutomationProperties.SetLiveSetting(tapNote, AutomationLiveSetting.Polite);
         sections.Children.Add(Advanced(tapNote));

@@ -189,24 +189,24 @@ internal sealed unsafe partial class PlayerAutomation : IDisposable
             position,
             m.ShowsRemaining ? $"Time remaining {ScrubMath.Timestamp(Math.Max(0, m.Duration - m.Elapsed))}" : $"Song length {ScrubMath.Timestamp(m.Duration)}",
             _snapshot.Focus);
-        var items = Items(m, next);
+        var items = Items(next);
         if (next == _snapshot && items.SequenceEqual(_snapshot.Items)) return;
         var old = _snapshot;
         _snapshot = next with { Items = items };
         if (!UiaClientsAreListening()) return;
         if (old.Playing != next.Playing) RaiseProperty(PartFor(CardPart.PlayPause), 30005);
-        // Parts came or went (the film button, align mode): the card's children changed.
+        // Parts came or went (a song started or ended, the seek row changed kind): the card's children changed.
         if (!old.Items.Select(i => i.Part).SequenceEqual(items.Select(i => i.Part))) RaiseStructure(_root);
     }
 
     /// <summary>What Narrator reads for each part, in the order Tab walks them.</summary>
-    private List<AutomationItem> Items(CardModel m, AutomationSnapshot s)
+    private List<AutomationItem> Items(AutomationSnapshot s)
     {
         var items = new List<AutomationItem>();
         foreach (var part in _player.FocusOrder())
         {
             var rect = _player.PartRectDip(part);
-            var (name, help, type, status) = Describe(m, s, part);
+            var (name, help, type, status) = Describe(s, part);
             items.Add(new AutomationItem(part, name, help, type, rect,
                 part is CardPart.PlayPause or CardPart.TimeLabel || s.HasSong || part is not (CardPart.Cover or CardPart.Previous or CardPart.Next), status));
         }
@@ -214,7 +214,7 @@ internal sealed unsafe partial class PlayerAutomation : IDisposable
         return items;
     }
 
-    private static (string Name, string Help, int ControlType, string Status) Describe(CardModel m, AutomationSnapshot s, CardPart part)
+    private static (string Name, string Help, int ControlType, string Status) Describe(AutomationSnapshot s, CardPart part)
     {
         const int Button = 50000, Slider = 50015;
         switch (part)
@@ -227,7 +227,6 @@ internal sealed unsafe partial class PlayerAutomation : IDisposable
             case CardPart.TimeLabel: return (s.TimeLabelName, "", Button, "");
         }
 
-        if (DesktopPlayer.DescribeAlign(m, part) is { } align) return align;
         return ("", "", Button, "");
     }
 

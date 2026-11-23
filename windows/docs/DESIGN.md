@@ -121,9 +121,8 @@ used through styles in `App.xaml`.
   colour in a window. (The Mac uses its own violet; Windows users choose their accent, and first-party Windows apps
   follow it.)
 - **Album accent** (`ArtworkPalette.Accent`): the cover's strongest hue, lifted to read as colour and guarded to 3:1
-  under white. On the desktop it marks only *state*: the seek bar's fill while dragging, the music video's span, the
-  record's label, the film button while lining up, the dot beside the player's name. It is never a rim, a border or a
-  text colour.
+  under white. On the desktop it marks only *state*: the seek bar's fill while dragging, the record's label,
+  the dot beside the player's name. It is never a rim, a border or a text colour.
 
 ### Album colour and the contrast guard
 `ArtworkPalette` samples the cover at 24 × 24, finds the strongest hue (weighted by saturation) and builds `Accent`
@@ -226,9 +225,9 @@ Transport glyphs (previous, play, pause, next) are drawn as paths. In windows, u
 - **Seek row**: hairline track; thickens with a knob on hover; takes the album accent while dragging. Times in `time`,
   tertiary at rest, secondary while active. Capsules over it (lyric and time) use the card's deep shade: a piece of the
   card lifted on a soft shadow, not a second accent.
-- **Controls**: previous / the play disc / next on the left; icon buttons (the film button) on the right, 30 DIPs
-  (13-DIP glyphs, secondary; 16 % ink disc while pressed or while what they open is open). Press sinks to 94 % with
-  `press`, releases with `release`; no overshoot.
+- **Controls**: previous / the play disc / next on the left (the Mac's search and queue icon buttons on the right
+  aren't on Windows; the film button went with the Mac's 7d536c0). Press sinks to 94 % with `press`, releases with
+  `release`; no overshoot.
 - **Note**: `note` type in a capsule inside the card's top (the Windows window is the card, so it can't sit 12 above
   it as the Mac's does), readable for 2.5–7 s.
 

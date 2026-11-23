@@ -178,7 +178,6 @@ internal sealed unsafe partial class DesktopPlayer
     private CardPart PartAt(float x, float y)
     {
         var m = _model;
-        if (AlignPartAt(x, y) is { } aligned) return aligned;
         if (CardLayout.CoverRect.Contains(x, y)) return m.HasSong ? CardPart.Cover : CardPart.None;
         if (CardLayout.PlayRect.Inflate(2).Contains(x, y)) return CardPart.PlayPause;
         if (CardLayout.PreviousRect.Contains(x, y)) return m.HasSong ? CardPart.Previous : CardPart.None;
@@ -206,7 +205,6 @@ internal sealed unsafe partial class DesktopPlayer
         }
 
         var (x, y) = Dips(lParam);
-        if (AlignDragMove(x, y)) return;
         var (bx, by) = BarLocal(x, y);
         if (_scrub.IsDragging)
         {
@@ -249,10 +247,6 @@ internal sealed unsafe partial class DesktopPlayer
             _scrub.MouseDown(bx, by, fine: Alt, noSnap: Ctrl);
             _automation?.Focus(CardPart.SeekBar);
         }
-        else if (part == CardPart.AlignBar)
-        {
-            AlignPress(x, y);
-        }
         else
         {
             _pressed = part;
@@ -265,11 +259,7 @@ internal sealed unsafe partial class DesktopPlayer
     private void MouseUp(nint lParam)
     {
         var (x, y) = Dips(lParam);
-        if (AlignRelease(x, y))
-        {
-            // The video's bar kept (or dropped) its offset.
-        }
-        else if (_scrub.IsDragging && double.IsNaN(_debugScrub))
+        if (_scrub.IsDragging && double.IsNaN(_debugScrub))
         {
             var (bx, by) = BarLocal(x, y);
             _scrub.MouseUp(bx, by, fine: Alt, noSnap: Ctrl);
@@ -307,9 +297,6 @@ internal sealed unsafe partial class DesktopPlayer
                     PlayerNative.SetTimer(_surface.Hwnd, CoverTimer, Math.Min(PlayerNative.GetDoubleClickTime(), 300u), 0);
                 }
 
-                break;
-            case CardPart.AlignButton or CardPart.AlignBar or CardPart.AlignReset or CardPart.AlignCancel or CardPart.AlignDone:
-                ClickAlign(part);
                 break;
             case CardPart.PlayPause: PlayPause(); break;
             case CardPart.Previous: Skip(forward: false); break;
@@ -352,7 +339,6 @@ internal sealed unsafe partial class DesktopPlayer
     {
         var ctrl = Ctrl;
         var alt = Alt || ((long)lParam & (1 << 29)) != 0;
-        if (AlignKey(vk, ctrl, alt, PlayerNative.KeyDown(PlayerNative.VK_LWIN) || PlayerNative.KeyDown(PlayerNative.VK_RWIN))) return true;
         if (vk is PlayerNative.VK_CONTROL or PlayerNative.VK_MENU or PlayerNative.VK_SHIFT)
         {
             if (_scrub.IsDragging) _scrub.ModifiersChanged(fine: alt, noSnap: ctrl);
@@ -480,7 +466,7 @@ internal sealed unsafe partial class DesktopPlayer
 
     /// <summary>
     /// What Tab and Shift+Tab walk, in order (Windows' own convention; the Mac has no Tab here), and what Narrator lists:
-    /// the cover and the transport, then the song's row and the film button.
+    /// the cover and the transport, then the song's row.
     /// </summary>
     internal List<CardPart> FocusOrder()
     {
@@ -492,12 +478,11 @@ internal sealed unsafe partial class DesktopPlayer
         if (m.HasSong) order.Add(CardPart.Next);
         if (m.RowKind == ScrubRowKind.Seekable) order.Add(CardPart.SeekBar);
         if (m.RowKind is ScrubRowKind.Seekable or ScrubRowKind.ReadOnly) order.Add(CardPart.TimeLabel);
-        AddAlignFocus(order);
         return order;
     }
 
     /// <summary>Where a part is on the card, in DIPs (UI Automation's bounding rectangles).</summary>
-    internal RectF PartRectDip(CardPart part) => _painter.PartRect(part);
+    internal RectF PartRectDip(CardPart part) => CardPainter.PartRect(part);
 
     internal void FocusPart(CardPart part)
     {

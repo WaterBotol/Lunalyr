@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Lunalyr.App.MusicVideo;
 using Lunalyr.App.Tray;
 using Lunalyr.Core.Logging;
@@ -63,10 +62,7 @@ internal sealed partial class AppHost
             searchMode: () => _settings.Current.MusicVideoSearch == "apiKey" ? MusicVideoSearchMode.ApiKey : MusicVideoSearchMode.Site,
             originalTitle: OriginalTitleAsync);
         var video = new MusicVideoController(resolver, new MusicVideoOffsets(storage), controller.ReadSongPosition, controller.MusicVideoLyrics,
-            files: files)
-        {
-            ButtonsHeld = () => (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0,
-        };
+            files: files);
         _musicVideo = video;
         // Music video's video starting or ending decides whether its fallback visualiser shows, and so System audio.
         video.Changed += () => _systemAudio?.Reconcile();
@@ -166,7 +162,4 @@ internal sealed partial class AppHost
             ]);
         }
     }
-
-    [LibraryImport("user32.dll")]
-    private static partial short GetAsyncKeyState(int key);
 }

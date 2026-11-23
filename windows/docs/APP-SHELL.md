@@ -33,7 +33,7 @@ AOT, PerMonitorV2. The published folder is about 74 MB plus a 65 MB `Lunalyr.pdb
 | `--youtube-search` | Open the Search YouTube window once Lunalyr is up (checks, as `--lyric-card`). Not forwarded to a running instance. |
 | `--stats <file>` | On quitting, write the renderer's frame statistics (since 3 s after start-up) as JSON, in the engine harness's shape; `tools/measure.ps1` passes it. |
 | `--floating-capture <file>` | On quitting, write the floating lyrics window's back buffer as a PNG (the engine draws a frame for it even while hidden or with the displays off) and log the window's style and extended style, and whether it is the foreground window. For checks. |
-| `--player-debug <list>` | Checks of the desktop player without moving the pointer or changing Windows' settings, comma-separated: `show` (up on the main display, whatever the pointer does), `top` (over every window instead of just above the desktop, to see it on screen), `light`, `dark`, `reduce-motion`, `opaque`, `contrast` (force that look), `scrub=0.6` (a drag held at that share of the seek bar: the wallpaper follows it; nothing is sent to a player). `fake-youtube` (only with playback off): the Search YouTube window gets five invented results for the demo song (long and Japanese titles among them), nothing sent to YouTube and nothing used when one is clicked; `fake-youtube=empty`, `=rate-limited`, `=failed`, `=unavailable` or `=loading` (never answers) give that state instead. `ticker-unpaused` (only with `--quiet-windows`): the tray lyric strip shows the sung line although the check's wallpaper is paused, for `--ticker-capture`. `align`: the music video's align mode drawn as it looks mid-song (film button lit, the video's bar, Reset/Cancel/Done), for captures; nothing is changed. |
+| `--player-debug <list>` | Checks of the desktop player without moving the pointer or changing Windows' settings, comma-separated: `show` (up on the main display, whatever the pointer does), `top` (over every window instead of just above the desktop, to see it on screen), `light`, `dark`, `reduce-motion`, `opaque`, `contrast` (force that look), `scrub=0.6` (a drag held at that share of the seek bar: the wallpaper follows it; nothing is sent to a player). `fake-youtube` (only with playback off): the Search YouTube window gets five invented results for the demo song (long and Japanese titles among them), nothing sent to YouTube and nothing used when one is clicked; `fake-youtube=empty`, `=rate-limited`, `=failed`, `=unavailable` or `=loading` (never answers) give that state instead. `ticker-unpaused` (only with `--quiet-windows`): the tray lyric strip shows the sung line although the check's wallpaper is paused, for `--ticker-capture`. |
 | `--ticker-capture <file>` | On quitting, write the tray lyric strip's last frame as a PNG and log its styles and whether it is the foreground window. For checks. With `--quiet-windows` the strip is drawn but never shown. |
 | `--discord-pipe <prefix>` | Discord status dials `\\.\pipe\<prefix>0…9` instead of Discord's own pipes, and runs even under `--demo` and `--no-network`: for checks against a pipe of one's own. A prefix starting with "discord" is refused. Not forwarded to a running instance. |
 | `lunalyr://…` | A link to act on (see "Shortcuts, links and the action HUD"). A second launch forwards it to the running instance; a first launch runs it once start-up has finished. Every link is checked first and anything that isn't exactly one of Lunalyr's is logged and ignored. |
@@ -142,7 +142,7 @@ Top to bottom (the Mac's order and wording):
 | Search YouTube… | Opens the Search YouTube window for the playing song, as the Mac's picker (see "Music video"); never the browser. Available while a song plays; in a run without playback (`--demo`, `--no-network`) the window says YouTube is off for the run. |
 | Lyric card | A fourth quick tile beside Pause, Readings and Credits (the Mac's menu-bar "Lyric card" tile): it closes the flyout and opens the lyric card window; off while nothing plays ("Available while a song plays"). See "Lyric cards". |
 | Wallpaper | "Options…" opens settings. Every wallpaper type as a tile, the Mac's menu-bar grid: Match, Visualiser, Effects, Patterns, Colour, then Your wallpaper, Image or video and Music video; Image or video with nothing imported opens Settings › Wallpaper instead. Layout: "Match the music" and every composition (`lyricComposition`). Quick toggles: Pause / Resume (`wallpaperPaused`; "Paused: your desktop is frozen until you resume it."), Readings (`romanizationDisplay` below ↔ off; "replace" counts as on and stays until switched off), Credits (`creditsLayer`). |
-| Music video | While Music video is the type and a song plays (`TrayFlyout.MusicVideo.cs`, the Mac's `MenuBarWallpaperControls` rows): Open video on YouTube (a YouTube video only; the browser, only from that click, never under `--no-playback`), Search YouTube… (the Search YouTube window), Tap to sync, Align…, Earlier / Later (the video a quarter second sooner or later, kept for that video), "Video timing: +x s" and the tap's note. Align… opens the video's bar right here (the Mac sends it to the desktop player's card): drag it, ← → (Shift: a second) once it has the focus, Enter keeps, Esc cancels, Reset / Cancel / Done. See "Music video". |
+| Music video | While Music video is the type and a song plays (`TrayFlyout.MusicVideo.cs`, the Mac's `MenuBarWallpaperControls` rows): Open video on YouTube (a YouTube video only; the browser, only from that click, never under `--no-playback`), Search YouTube… (the Search YouTube window), Tap to sync, Earlier / Later (the video a quarter second sooner or later, kept for that video), "Video timing: +x s" and the tap's note. See "Music video". |
 | Footer | Settings… (Ctrl+,) and Quit Lunalyr (Ctrl+Q). |
 
 ## Controller
@@ -302,7 +302,6 @@ reads it.
 
 ### Left for the next rounds
 
-- The music video's film button and align mode: see "Music video" (milestone 6).
 - Double-clicking the cover brings an `.exe` player's window forward (`PlayerWindows`). Packaged players (Apple Music,
   Media Player) and browsers aren't found that way yet.
 
@@ -1065,12 +1064,12 @@ nothing is drawn. Lunalyr never reads or changes the wallpaper; the automatic ba
 ### Music video
 
 The playing song's music video behind the lyrics, muted, filled to the screen or shown whole ("Framing and hiding" below) and kept on the song's own clock: the
-Mac's Music video type (`Sources/MusicVideo/`, `MusicVideoSettings.swift`, `VideoAlignRow.swift`; Lunalyr's own code,
+Mac's Music video type (`Sources/MusicVideo/`, `MusicVideoSettings.swift`; Lunalyr's own code,
 ported with its tests). Its automatic sync was removed on the Mac and isn't ported: the timing is the length estimate
-plus the user's Tap to sync, Align and nudges. Code: `Core/MusicVideo/` (the rules), `Shell/AppController.MusicVideo.cs`
+plus the user's Tap to sync and nudges. Code: `Core/MusicVideo/` (the rules), `Shell/AppController.MusicVideo.cs`
 and `Shell/MusicVideo/` (following the song, the layers' feed), `Render/Backgrounds/MusicVideoLayer.cs` (the layers),
 `Platform/MusicVideo/` (playability, HTTP, the API key), `App/MusicVideo/` (YouTube's player), `App/Settings/
-WallpaperPage.MusicVideo.cs`, `App/Player/*Align*.cs`, `App/Tray/TrayFlyout.MusicVideo.cs`. Previews:
+WallpaperPage.MusicVideo.cs`, `App/Tray/TrayFlyout.MusicVideo.cs`. Previews:
 `docs/previews/music-video/`.
 
 **Where a song's video comes from**, in the Mac's order (`MusicVideoResolver`):
@@ -1203,12 +1202,12 @@ isn't retried until it changes.
 - **The settings preview** draws the file, or for YouTube the album colours (it never starts a second player).
 
 **Timing** (`MusicVideoOffsets`, per recording and per video, in `{data}\music-video.json`): the user's offset wins
-(nudges, Tap to sync, Align), else a video 2–40 s longer than the song is taken to have that much intro ("Estimated"),
+(nudges, Tap to sync), else a video 2–40 s longer than the song is taken to have that much intro ("Estimated"),
 else none. **Tap to sync**: armed from Settings or the flyout, a plain key (or the button) marks the singing starting in
 the video; the offset is the video's time at the tap less 0.2 s, minus the line's time in the song; taps are averaged.
-**Align video**: the desktop player's film button (beside search) or the flyout's Align… turn the seek row into the
-video's own bar; drag (fine below the bar or with Alt), ← → 0.1 s (Shift 1 s), Enter keeps, Esc cancels, Reset goes back
-to the estimate. Align mode keeps the card up.
+**No Align**: lining the video up by dragging its own bar (the desktop player's film button and the flyout's Align…)
+was removed with the Mac's 7d536c0. Earlier / Later, the Settings nudges and Tap to sync set a video's timing, and
+timings saved before are kept and still applied.
 
 **Settings › Wallpaper › Music video:** the status note, Open video on YouTube, Search YouTube for videos and its
 privacy caption (the Mac's words), Search YouTube with ("Search YouTube’s site (no key)", the default, or "Use my API

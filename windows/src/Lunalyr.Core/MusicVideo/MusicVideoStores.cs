@@ -397,13 +397,6 @@ public sealed class MusicVideoOffsets
             return _values.TryGetValue(songKey, out var value) ? new ManualEntry(value, _manualVideos.GetValueOrDefault(songKey)) : null;
     }
 
-    /// <summary>Puts back what <see cref="ManualEntryFor"/> read (null: there was none).</summary>
-    public void RestoreManual(ManualEntry? entry, string songKey)
-    {
-        if (entry is { } e) Set(e.Value, songKey, e.Video);
-        else ClearManual(songKey);
-    }
-
     /// <summary>
     /// Forgets the user's offset: back to the timing from captions, else the estimate (or none). With
     /// <paramref name="video"/>, only when it applies to that video (timing set on another upload of the song stays).

@@ -70,9 +70,6 @@ public sealed class MusicVideoSyncLoop
 {
     public const double Interval = 0.25;
 
-    /// <summary>The check while the video's bar is dragged: the video follows the hand.</summary>
-    public const double DragInterval = 1.0 / 15;
-
     /// <summary>A sample unanswered for this long is given up, so the checks carry on.</summary>
     public const double SampleTimeout = 3;
 
@@ -101,7 +98,6 @@ public sealed class MusicVideoSyncLoop
 
     public IMusicVideoPlaybackSurface? Surface { get; set; }
     public MusicVideoCorrector? Corrector { get; private set; }
-    public MusicVideoAlignSeeker? Seeker { get; private set; }
     public bool SurfacePaused { get; private set; }
 
     /// <summary>Told the video's length once it is known (for the intro estimate).</summary>
@@ -113,12 +109,6 @@ public sealed class MusicVideoSyncLoop
     /// <summary>Whether this surface's video is still the playing song's (a video fading out after a song change is not).</summary>
     public Func<bool> IsCurrent { get; set; } = () => true;
 
-    /// <summary>The video's bar is being dragged (align mode): the video is sought with the hand and not corrected.</summary>
-    public Func<bool> AlignDragging { get; set; } = () => false;
-
-    /// <summary>The pace of the checks right now, or null while resting.</summary>
-    public double? CheckInterval { get; private set; }
-
     public bool IsRunning => _timer is not null;
 
     /// <summary>When the loop last sought the video (uptime).</summary>
@@ -127,22 +117,14 @@ public sealed class MusicVideoSyncLoop
     public void Start()
     {
         if (_timer is not null) return;
-        Schedule(AlignDragging() ? DragInterval : Interval);
+        _timer = _schedule(Interval, Tick);
         Tick();
-    }
-
-    private void Schedule(double interval)
-    {
-        _timer?.Dispose();
-        _timer = _schedule(interval, Tick);
-        CheckInterval = interval;
     }
 
     public void Stop()
     {
         _timer?.Dispose();
         _timer = null;
-        CheckInterval = null;
     }
 
     public void SetSurfacePaused(bool paused)
@@ -165,11 +147,6 @@ public sealed class MusicVideoSyncLoop
     public void Tick()
     {
         if (Surface is not { } surface) return;
-        if (_timer is not null)
-        {
-            var wanted = AlignDragging() ? DragInterval : Interval;
-            if (CheckInterval != wanted) Schedule(wanted);
-        }
         // Before the sample: a closed player (a long pause) has none, and still needs to hear that the song plays again.
         surface.NoteHold(Hold(_lastDuration));
         // A sample that never answers (a page that went away mid-call, a closed player) must not stop every later check:
@@ -212,29 +189,10 @@ public sealed class MusicVideoSyncLoop
             var shouldPlay = !SurfacePaused && _songPlaying();
             var style = current.CorrectionStyle;
             if (Corrector?.Style != style) Corrector = new MusicVideoCorrector(style);
-            MusicVideoAction action;
-            if (AlignDragging())
-            {
-                // The hand moves the video: seek with it, correct nothing.
-                if (Seeker?.Style != style) Seeker = new MusicVideoAlignSeeker(style, _lastOffset ?? offset);
-                var lead = style == MusicVideoCorrectionStyle.LedSeek ? Corrector.Latency.Lead : current.SeekLead;
-                action = Seeker.Decide(offset, target, read, shouldPlay, _uptime(), lead);
-                _lastOffset = offset;
-            }
-            else
-            {
-                if (Seeker is { } seeker)
-                {
-                    // Released: correction resumes from the drag's last seek, with the new offset applied.
-                    Seeker = null;
-                    Corrector.NoteSeek(seeker.LastSeek);
-                    Corrector.TargetMoved();
-                }
-                // A change of offset (a nudge, a tap) is applied at once, however small.
-                if (_lastOffset is { } last && Math.Abs(offset - last) >= 0.05) Corrector.TargetMoved();
-                _lastOffset = offset;
-                action = Corrector.Decide(target, read, shouldPlay, _uptime(), current.SeekLead);
-            }
+            // A change of offset (a nudge, a tap) is applied at once, however small.
+            if (_lastOffset is { } last && Math.Abs(offset - last) >= 0.05) Corrector.TargetMoved();
+            _lastOffset = offset;
+            var action = Corrector.Decide(target, read, shouldPlay, _uptime(), current.SeekLead);
             switch (action.Kind)
             {
                 case MusicVideoActionKind.Play:

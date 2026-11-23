@@ -1,7 +1,7 @@
 // PlayerCardPreview [out-folder] [-warp] [-prefix name-] [-scale 1.25]: the desktop player's card drawn offscreen by the app's own
 // CardPainter, for looking at it without showing a window: every look (dark, light, Windows' contrast colours,
-// transparency off, animation effects off) and the states that draw differently (scrubbing with the capsules, the
-// music video's align mode, a note, a live stream, long names, keyboard focus). Each card sits over an
+// transparency off, animation effects off) and the states that draw differently (scrubbing with the capsules, a note,
+// a live stream, long names, keyboard focus). Each card sits over an
 // invented wallpaper that is bright on the left and dark on the right, clipped to the 8 px corners DWM gives the
 // window, with its 1 px border drawn as DWM would (approximated for the system's default colour). Writes into
 // docs/previews/player by default. Uses the GPU (WARP with -warp).
@@ -12,7 +12,6 @@ using System.Numerics;
 using Lunalyr.App.Player;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.Lyrics.Readings;
-using Lunalyr.Core.MusicVideo;
 using Lunalyr.Core.Player;
 using Lunalyr.Platform.Media;
 using Vortice;
@@ -103,12 +102,6 @@ var shots = new (string Name, CardModel Model)[]
     ("scrub-dark", Song(pink, dark, Scrubbing)),
     ("scrub-light", Song(pink, light, Scrubbing)),
     ("scrub-contrast", Song(pink, new PlayerLook(HighContrast: true), Scrubbing)),
-    ("align-dark", Song(pink, dark, m =>
-    {
-        m.MusicVideoOffered = true;
-        m.Align = new MusicVideoAlignDisplay(240, Duration, 3.4, 62, MusicVideoOffsetOrigin.Estimated, Touched: true);
-        m.TitleAlpha = (float)PlayerCard.TitleOpacity(true); // as DesktopPlayer.UpdateAlign steps the song aside
-    })),
     ("commands-off", Song(pink, dark, m =>
     {
         m.CommandsOff = true;
@@ -129,14 +122,12 @@ var shots = new (string Name, CardModel Model)[]
         m.Title = "The Song With the Very Long Title That Will Not Fit on One Line";
         m.Artist = "An Artist Whose Name Also Runs On, featuring Several Friends";
         m.Album = "A Deluxe Edition of an Album With an Unusually Long Name (Remastered)";
-        m.MusicVideoOffered = true;
     })),
     ("long-names-light", Song(teal, light, m =>
     {
         m.Title = "The Song With the Very Long Title That Will Not Fit on One Line";
         m.Artist = "An Artist Whose Name Also Runs On, featuring Several Friends";
         m.Album = "A Deluxe Edition of an Album With an Unusually Long Name (Remastered)";
-        m.MusicVideoOffered = true;
     })),
     ("cjk", Song(pink, dark, m =>
     {
@@ -152,7 +143,7 @@ var shots = new (string Name, CardModel Model)[]
         m.Album = "港の灯り（デラックス・エディション）";
         m.PlayerName = "Apple Music";
     })),
-    ("keyboard-focus", Song(pink, dark, m => { m.FocusVisible = true; m.FocusPart = CardPart.Next; m.MusicVideoOffered = true; })),
+    ("keyboard-focus", Song(pink, dark, m => { m.FocusVisible = true; m.FocusPart = CardPart.Next; })),
 };
 
 static void NothingPlaying(CardModel m)

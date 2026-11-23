@@ -1,5 +1,5 @@
 // Ported from the Mac's MusicVideoController.swift (Lunalyr's own code). Finds the playing song's video while "Music video"
-// is the wallpaper, keeps its offset (nudges, Tap to sync, Align), and says what it found for Settings. The Mac's controller
+// is the wallpaper, keeps its offset (nudges, Tap to sync), and says what it found for Settings. The Mac's controller
 // lives on the main actor; Windows calls this one from the player's thread, the UI thread and the renderer, so every member
 // takes one lock and Changed is raised outside it. Windows' differences: the library is a file the user chose for the
 // song (UseVideoFile), keys come from the UI as virtual keys (TapKey), and the notes say what the Data API needs.
@@ -36,9 +36,6 @@ public sealed class MusicVideoController
     /// <summary>The menu's fine step: "Video earlier" / "Video later".</summary>
     public const double FineNudge = 0.25;
 
-    /// <summary>A player that reported its position this recently can be sought.</summary>
-    public const double RespondingWithin = 2;
-
     private const string NotASongKey = "\u0000not-a-song";
 
     private readonly MusicVideoResolver _resolver;
@@ -62,11 +59,6 @@ public sealed class MusicVideoController
     private readonly List<double> _taps = [];
     private (string Video, double Time, bool Playing, double At)? _videoSample;
     private CancellationTokenSource? _tapExpiry;
-
-    private readonly Dictionary<string, double> _videoLengths = new(StringComparer.Ordinal);
-    private MusicVideoAlignSession? _align;
-    private MusicVideoAlignDrag? _alignDrag;
-    private bool _alignTouched;
 
     // Caption sync (the Mac's deb366e, 9fbdb73, 3c6c931, dcaa3c0): the cues the showing video's player passed on, by
     // video key; the song and video pairs measured, and those whose wait for lyrics was logged.
@@ -104,12 +96,6 @@ public sealed class MusicVideoController
 
     /// <summary>Seconds before a lookup that failed for a passing reason is retried.</summary>
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(45);
-
-    /// <summary>The wallpaper shows the video's still instead of playing it (Windows' Animation effects off).</summary>
-    public Func<bool> ReduceMotion { get; set; } = () => false;
-
-    /// <summary>Whether a mouse button is down: a press whose release never came can't hold the video.</summary>
-    public Func<bool> ButtonsHeld { get; set; } = () => true;
 
     /// <summary>Raised after anything Settings, the card or the wallpaper shows changes (any thread).</summary>
     public event Action? Changed;
@@ -168,7 +154,6 @@ public sealed class MusicVideoController
             _lookupCts?.Cancel();
             _retryCts?.Cancel();
             ResetTapsLocked();
-            EndAlignLocked();
             if (!enabled) _status = MusicVideoStatus.OffState;
             else if (next is null) _status = advertOrStream ? new MusicVideoStatus.Missing(MusicVideoMiss.NotASong, track?.Title ?? "") : MusicVideoStatus.IdleState;
             else
@@ -271,7 +256,6 @@ public sealed class MusicVideoController
         lock (_gate)
         {
             if (_song is not { } song || _status is not MusicVideoStatus.Showing showing || showing.Source != source) return;
-            EndAlignLocked();
             switch (source)
             {
                 case MusicVideoSource.Local:
@@ -411,7 +395,6 @@ public sealed class MusicVideoController
         _lookupCts?.Cancel();
         _retryCts?.Cancel();
         ResetTapsLocked();
-        EndAlignLocked();
         if (!_enabled) return;
         _status = new MusicVideoStatus.Searching(song.Title);
         StartLocked(song);
@@ -423,17 +406,14 @@ public sealed class MusicVideoController
 
     /// <summary>
     /// How far into the video the song starts, for the playing song: the user's offset for this video, else the length
-    /// estimate, else 0. While the video's bar is dragged, the offset under the hand. Read by the renderer every frame.
+    /// estimate, else 0. Read by the renderer every frame.
     /// </summary>
     public double CurrentOffset
     {
         get { lock (_gate) return CurrentOffsetLocked; }
     }
 
-    private double CurrentOffsetLocked =>
-        IsAlignDraggingLocked && _alignDrag is { } drag
-            ? MusicVideoTiming.ClampedOffset(drag.Offset)
-            : Offsets.Offset(_song?.Key, ShowingVideoKeyLocked);
+    private double CurrentOffsetLocked => Offsets.Offset(_song?.Key, ShowingVideoKeyLocked);
 
     public MusicVideoOffsetOrigin OffsetOrigin
     {
@@ -514,7 +494,6 @@ public sealed class MusicVideoController
         {
             if (_song is not { } song || _status is not MusicVideoStatus.Showing showing || showing.Source != source
                 || MusicVideoOffsets.VideoKey(source) is not { } video) return;
-            if (double.IsFinite(duration) && duration > 0) _videoLengths[video] = duration;
             var estimate = MusicVideoDurationEstimate.Intro(duration, song.Duration);
             var before = CurrentOffsetLocked;
             Offsets.SetEstimate(estimate, song.Key, video);
@@ -790,241 +769,6 @@ public sealed class MusicVideoController
     {
         _tapExpiry?.Cancel();
         _tapExpiry = null;
-    }
-
-    // ---- Align by hand ----
-
-    public MusicVideoAlignSession? Align
-    {
-        get { lock (_gate) return _align; }
-    }
-
-    public MusicVideoAlignDrag? AlignDrag
-    {
-        get { lock (_gate) return _alignDrag; }
-    }
-
-    /// <summary>Align mode is on, for the song and the video on screen now.</summary>
-    public bool IsAligning
-    {
-        get { lock (_gate) return IsAligningLocked; }
-    }
-
-    private bool IsAligningLocked => _align is { } align && _song is { } song && align.SongKey == song.Key && align.Video == ShowingVideoKeyLocked;
-
-    /// <summary>A drag on the video's bar is in flight, and a button is down.</summary>
-    public bool IsAlignDragging
-    {
-        get { lock (_gate) return IsAlignDraggingLocked; }
-    }
-
-    private bool IsAlignDraggingLocked => _alignDrag is not null && IsAligningLocked && ButtonsHeld();
-
-    private bool VideoRespondingLocked
-    {
-        get
-        {
-            if (_videoSample is not { } sample || sample.Video != ShowingVideoKeyLocked) return false;
-            var age = _uptime() - sample.At;
-            return age >= 0 && age < RespondingWithin;
-        }
-    }
-
-    /// <summary>Whether align mode can start (or carry on), and if not, why.</summary>
-    public MusicVideoAlignAvailability AlignAvailability
-    {
-        get { lock (_gate) return AlignAvailabilityLocked; }
-    }
-
-    private MusicVideoAlignAvailability AlignAvailabilityLocked =>
-        MusicVideoAlignAvailability.Of(_enabled && _song is not null && ShowingVideoKeyLocked is not null, ReduceMotion(),
-            _songClock().Playing, VideoRespondingLocked);
-
-    /// <summary>What the video's bar draws now, null outside align mode.</summary>
-    public MusicVideoAlignDisplay? AlignDisplay(double? songTime = null)
-    {
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _song is not { } song) return null;
-            var offset = CurrentOffsetLocked;
-            var reported = ShowingVideoKeyLocked is { } key && _videoLengths.TryGetValue(key, out var length) ? length : (double?)null;
-            return new MusicVideoAlignDisplay(MusicVideoAlignBar.VideoLength(reported, song.Duration, offset), song.Duration, offset,
-                songTime ?? _songClock().Time, Offsets.Origin(song.Key, ShowingVideoKeyLocked), _alignDrag is not null,
-                _alignDrag?.RateLabel, _alignTouched, AlignAvailabilityLocked.IsAvailable);
-        }
-    }
-
-    /// <summary>Starts align mode. False (nothing changes) when it can't start.</summary>
-    public bool BeginAlign()
-    {
-        bool cancelTap;
-        lock (_gate)
-        {
-            if (IsAligningLocked) return true;
-            if (!AlignAvailabilityLocked.IsAvailable || _song is not { } song || ShowingVideoKeyLocked is not { } video) return false;
-            cancelTap = _tapState is MusicVideoTapState.Armed;
-            _align = new MusicVideoAlignSession(song.Key, video, Offsets.ManualEntryFor(song.Key));
-            _alignDrag = null;
-            _alignTouched = false;
-        }
-        if (cancelTap) CancelTapSync();
-        Raise();
-        return true;
-    }
-
-    /// <summary>A press on the video's bar at <paramref name="x"/> (DIPs from its leading edge, <paramref name="width"/> wide), <paramref name="y"/> from its centre line.</summary>
-    public void AlignMouseDown(double x, double y, double width, bool fine = false)
-    {
-        lock (_gate)
-        {
-            // A press left over from a release that never came is replaced.
-            if (!IsAligningLocked || _song is not { } song) return;
-            var clock = _songClock();
-            _alignDrag = null;
-            var offset = CurrentOffsetLocked;
-            var reported = ShowingVideoKeyLocked is { } key && _videoLengths.TryGetValue(key, out var l) ? l : (double?)null;
-            var length = MusicVideoAlignBar.VideoLength(reported, song.Duration, offset);
-            var knob = MusicVideoAlignBar.LayoutOf(length, song.Duration, offset, clock.Time, width).Knob;
-            _alignDrag = new MusicVideoAlignDrag(x, y, knob, offset, MusicVideoAlignBar.SecondsPerPoint(length, width),
-                MusicVideoAlignBar.Bounds(length, clock.Time, offset), fine);
-        }
-        Raise();
-    }
-
-    /// <summary>The pointer moved with the button down. True when the knob just reached an end of the video.</summary>
-    public bool AlignMouseDragged(double x, double y, bool fine = false)
-    {
-        bool reached;
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _alignDrag is not { } drag) return false;
-            reached = drag.Move(x, y, fine);
-        }
-        Raise();
-        return reached;
-    }
-
-    public void AlignModifiersChanged(bool fine)
-    {
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _alignDrag is not { } drag) return;
-            drag.ModifiersChanged(fine);
-        }
-        Raise();
-    }
-
-    /// <summary>The release keeps the offset under the hand, for this song's video, as the user's own.</summary>
-    public void AlignMouseUp(double x, double y, bool fine = false)
-    {
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _alignDrag is null)
-            {
-                _alignDrag = null;
-                return;
-            }
-        }
-        AlignMouseDragged(x, y, fine);
-        lock (_gate)
-        {
-            if (_alignDrag is not { } drag || _song is not { } song)
-            {
-                _alignDrag = null;
-                return;
-            }
-            _alignDrag = null;
-            if (!drag.Changed) return;
-            Offsets.Set(drag.Offset, song.Key, ShowingVideoKeyLocked);
-            NoteUserTimingLocked();
-            ResetTapsLocked();
-            _alignTouched = true;
-        }
-        Raise();
-    }
-
-    /// <summary>← → (± a tenth), Shift+← Shift+→ (± a second): kept at once, like Video earlier and later.</summary>
-    public void AlignNudge(double delta)
-    {
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _alignDrag is not null) return;
-        }
-        NudgeOffset(delta);
-        lock (_gate) _alignTouched = true;
-        Raise();
-    }
-
-    /// <summary>Reset: back to the estimate; align mode stays on to see it.</summary>
-    public void AlignReset()
-    {
-        lock (_gate)
-        {
-            if (!IsAligningLocked) return;
-            _alignDrag = null;
-        }
-        ResetOffset();
-        lock (_gate) _alignTouched = true;
-        Raise();
-    }
-
-    /// <summary>Esc: a drag in flight springs back; otherwise the offset from before align mode is put back and align mode ends.</summary>
-    public void AlignCancel()
-    {
-        var reset = false;
-        lock (_gate)
-        {
-            if (!IsAligningLocked || _align is not { } align)
-            {
-                EndAlignLocked();
-            }
-            else if (_alignDrag is not null)
-            {
-                _alignDrag = null;
-            }
-            else if (_alignTouched)
-            {
-                EndAlignLocked();
-                if (align.Restore is not null)
-                {
-                    Offsets.RestoreManual(align.Restore, align.SongKey);
-                    ResetTapsLocked();
-                }
-                else
-                {
-                    reset = true;
-                }
-            }
-            else
-            {
-                EndAlignLocked();
-            }
-        }
-        if (reset) ResetOffset();
-        Raise();
-    }
-
-    /// <summary>Done (Enter): keeps what was set and ends align mode.</summary>
-    public void AlignDone()
-    {
-        // A press still in flight (its release never came): kept as it is.
-        if (AlignDrag is not null) AlignMouseUp(double.NaN, double.NaN);
-        lock (_gate) EndAlignLocked();
-        Raise();
-    }
-
-    /// <summary>The film button: on, or off keeping what was set.</summary>
-    public void ToggleAlign()
-    {
-        if (IsAligning) AlignDone();
-        else BeginAlign();
-    }
-
-    private void EndAlignLocked()
-    {
-        _align = null;
-        _alignDrag = null;
-        _alignTouched = false;
     }
 
     // ---- Settings copy ----

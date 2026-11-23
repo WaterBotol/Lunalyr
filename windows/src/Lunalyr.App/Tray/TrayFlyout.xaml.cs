@@ -435,7 +435,6 @@ public sealed partial class TrayFlyout : Window
         ShowLyric(state);
         ShowTransport(state);
         ShowCover();
-        RefreshMusicVideoLive();
     }
 
     private void ShowTransport(TrayFlyoutState state)

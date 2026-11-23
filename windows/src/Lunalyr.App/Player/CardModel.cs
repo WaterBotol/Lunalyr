@@ -14,20 +14,13 @@ internal enum CardPart
     Next,
     SeekBar,
     TimeLabel,
-
-    // The music video's Align (the Mac's VideoAlignRow): the film button, and in align mode the video's bar and its row.
-    AlignButton,
-    AlignBar,
-    AlignReset,
-    AlignCancel,
-    AlignDone,
 }
 
 /// <summary>What the card's parts are like.</summary>
 internal static class CardParts
 {
     /// <summary>A part that is a round button (the focus ring is a circle).</summary>
-    public static bool IsRound(CardPart part) => part is CardPart.PlayPause or CardPart.Previous or CardPart.Next or CardPart.AlignButton;
+    public static bool IsRound(CardPart part) => part is CardPart.PlayPause or CardPart.Previous or CardPart.Next;
 }
 
 /// <summary>
@@ -67,17 +60,6 @@ internal static class CardLayout
     public static readonly RectF NextRect = new(ColumnLeft + Cell + TransportGap + Disc + TransportGap, ControlsTop + (ControlsHeight - Cell) / 2, Cell, Cell);
 
     public const float IconButton = 30;
-
-    /// <summary>
-    /// The film button (Align video), at the row's right-hand end. (The Mac's search and queue buttons sit beside it;
-    /// Windows has no player search.)
-    /// </summary>
-    public static readonly RectF AlignButtonRect = new(ColumnLeft + ColumnWidth - IconButton, ControlsTop + 7, IconButton, IconButton);
-
-    /// <summary>Align mode's row in place of the transport: Reset on the left, Cancel and Done on the right.</summary>
-    public static readonly RectF AlignResetRect = new(ColumnLeft, ControlsTop + 7, 76, 30);
-    public static readonly RectF AlignDoneRect = new(ColumnLeft + ColumnWidth - 72, ControlsTop + 6, 72, 32);
-    public static readonly RectF AlignCancelRect = new(AlignDoneRect.X - 14 - 64, ControlsTop + 6, 64, 32);
 
     public static readonly RectF CoverRect = new(Pad, Pad, CoverSize, CoverSize);
 
@@ -151,15 +133,4 @@ internal sealed class CardModel
     /// <summary>The capsules' time and x while they show (kept as they fade out).</summary>
     public double CapsuleTime;
     public double CapsuleX;
-
-    // The music video (CardPainter.Align.cs, DesktopPlayer.Align.cs).
-
-    /// <summary>The film button shows: Music video is the wallpaper and the song could have a video.</summary>
-    public bool MusicVideoOffered;
-
-    /// <summary>Why the video can't be lined up now (the button is dimmed), or null.</summary>
-    public string? AlignReason;
-
-    /// <summary>Align mode's bar, or null outside it: the seek row and transport give way to it.</summary>
-    public Lunalyr.Core.MusicVideo.MusicVideoAlignDisplay? Align;
 }

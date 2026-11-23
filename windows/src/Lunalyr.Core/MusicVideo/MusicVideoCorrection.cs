@@ -274,15 +274,6 @@ public sealed class MusicVideoCorrector(MusicVideoCorrectionStyle style)
         }
     }
 
-    /// <summary>Someone else sought the video at <paramref name="now"/> (a drag on the video's bar): it gets time to land.</summary>
-    public void NoteSeek(double now)
-    {
-        if (!double.IsFinite(now)) return;
-        LastSeek = Math.Max(LastSeek, now);
-        _pendingLead = null;
-        ResetRate();
-    }
-
     private void ResetRate()
     {
         CurrentRate = 1;

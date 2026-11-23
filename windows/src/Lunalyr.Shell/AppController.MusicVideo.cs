@@ -51,7 +51,6 @@ public sealed partial class AppController
         ArgumentNullException.ThrowIfNull(feed);
         _musicVideo = controller;
         _youTubePlayer = youTubePlayer;
-        controller.ReduceMotion = () => Scene.ReduceMotion;
         lock (_gate)
         {
             // Connected after start-up: the song already playing (its length known or still awaited) is taken up now.

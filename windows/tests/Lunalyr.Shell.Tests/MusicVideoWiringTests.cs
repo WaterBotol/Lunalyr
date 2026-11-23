@@ -104,9 +104,10 @@ public sealed class MusicVideoWiringTests : IAsyncDisposable
         video.NudgeOffset(5);
         Assert.Equal(5, _feed.Read().Offset);
         Assert.Equal(0.35, inputs.Dim);
-        // The layer's reports reach the controller: the length estimate, and a sample for Align.
+        // The layer's reports reach the controller: without the nudge, the video's length gives the estimate.
         _feed.Report(VideoFile, 215, 35, true);
-        Assert.True(video.AlignAvailability.IsAvailable || video.AlignAvailability.Reason == MusicVideoAlignAvailability.NotPlaying);
+        video.ResetOffset();
+        Assert.Equal(MusicVideoOffsetOrigin.Estimated, video.OffsetOrigin);
         // A file that can't be shown falls back.
         _feed.Failed(VideoFile, "test");
         await WaitUntil(() => _renderer.Layers.Background != "musicVideo");

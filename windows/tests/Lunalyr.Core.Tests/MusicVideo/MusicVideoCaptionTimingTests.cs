@@ -23,10 +23,7 @@ public sealed class MusicVideoCaptionTimingTests
     {
         var resolver = _world.Resolver();
         resolver.Links.Set(VideoId, _world.Song.Key);
-        return new MusicVideoController(resolver, new MusicVideoOffsets(_world.Storage), () => (30, true), _ => lyrics(), () => 100)
-        {
-            ReduceMotion = () => false,
-        };
+        return new MusicVideoController(resolver, new MusicVideoOffsets(_world.Storage), () => (30, true), _ => lyrics(), () => 100);
     }
 
     private async Task<MusicVideoController> Showing(IReadOnlyList<MusicVideoLyricLine>? lyrics)
@@ -43,16 +40,6 @@ public sealed class MusicVideoCaptionTimingTests
         controller.Update(new MusicVideoTrack("Other", "Someone", 100, "X"), enabled: true, online: false);
         controller.Update(_world.Track, enabled: true, online: false);
         await controller.SettleAsync();
-    }
-
-    /// <summary>The desktop player's film button: Align, a nudge <paramref name="steps"/> times, Done.</summary>
-    private static void AlignInDesktopPlayer(MusicVideoController controller, double delta, int steps = 1)
-    {
-        controller.NoteVideoSample(50, true, Source);
-        Assert.True(controller.BeginAlign());
-        for (var i = 0; i < steps; i++) controller.AlignNudge(delta);
-        controller.AlignDone();
-        Assert.False(controller.IsAligning);
     }
 
     /// <summary>YouTube's json3 timed text for <paramref name="cues"/>.</summary>
@@ -123,15 +110,15 @@ public sealed class MusicVideoCaptionTimingTests
         Assert.False(new MusicVideoOffsets(_world.Storage).Values.ContainsKey(_world.Song.Key)); // and forgets the older timing
     }
 
-    // Ported from MusicVideoCaptionSyncTests.swift: testANudgeFromTheDesktopPlayerOverCaptionsIsSavedAndWins
+    // Ported from MusicVideoCaptionSyncTests.swift: testANudgeOverCaptionsIsSavedAndWins
     [Fact]
-    public async Task ANudgeFromTheDesktopPlayerOverCaptionsIsSavedAndWins()
+    public async Task ANudgeOverCaptionsIsSavedAndWins()
     {
         var controller = await Showing(SongLines);
         controller.NoteCaptions(Captions(20.6), Source);
         Assert.Equal(MusicVideoOffsetOrigin.Captions, controller.OffsetOrigin);
 
-        AlignInDesktopPlayer(controller, MusicVideoAlignKey.Step, steps: 3);
+        for (var i = 0; i < 3; i++) controller.NudgeOffset(0.1);
         Assert.Equal(MusicVideoOffsetOrigin.Manual, controller.OffsetOrigin);
         Assert.Equal(20.9, controller.CurrentOffset, 0.001); // moved from the captions' offset, once per press
         var saved = new MusicVideoOffsets(_world.Storage);
@@ -199,33 +186,6 @@ public sealed class MusicVideoCaptionTimingTests
         Assert.Equal(MusicVideoOffsetOrigin.Captions, controller.OffsetOrigin); // Reset goes back to the timing from captions
         Assert.Equal(20.6, controller.CurrentOffset, 0.03);
         Assert.False(new MusicVideoOffsets(_world.Storage).HasManual(_world.Song.Key)); // and forgets the user's timing
-    }
-
-    // Ported from MusicVideoCaptionSyncTests.swift: testAlignCancelOverCaptionsPutsBackWhatWasThere
-    [Fact]
-    public async Task AlignCancelOverCaptionsPutsBackWhatWasThere()
-    {
-        new MusicVideoOffsets(_world.Storage).Set(3, _world.Song.Key, Video);
-        var controller = await Showing(SongLines);
-        controller.NoteCaptions(Captions(20.6), Source);
-        controller.NoteVideoSample(50, true, Source);
-        Assert.True(controller.BeginAlign());
-        controller.AlignNudge(1);
-        Assert.Equal(4, controller.CurrentOffset, 0.001);
-        controller.AlignCancel();
-        Assert.Equal(MusicVideoOffsetOrigin.Manual, controller.OffsetOrigin);
-        Assert.Equal(3, controller.CurrentOffset);
-        Assert.Equal(new MusicVideoOffsets.ManualEntry(3, Video), new MusicVideoOffsets(_world.Storage).ManualEntryFor(_world.Song.Key));
-
-        // Nothing saved before: Esc forgets the nudge, and captions apply.
-        controller.ResetOffset();
-        Assert.Equal(MusicVideoOffsetOrigin.Captions, controller.OffsetOrigin);
-        Assert.True(controller.BeginAlign());
-        controller.AlignNudge(1);
-        controller.AlignCancel();
-        Assert.Equal(MusicVideoOffsetOrigin.Captions, controller.OffsetOrigin);
-        Assert.Equal(20.6, controller.CurrentOffset, 0.03);
-        Assert.False(new MusicVideoOffsets(_world.Storage).HasManual(_world.Song.Key));
     }
 
     // Ported from MusicVideoCaptionSyncTests.swift: testTheCaptionLogSaysWhatWasDecidedWithoutLyricText

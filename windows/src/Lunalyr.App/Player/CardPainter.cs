@@ -40,7 +40,7 @@ internal sealed partial class CardPainter : IDisposable
     private enum TextStyle
     {
         Label, Title, TitleSmall, Artist, Album, Time, CapsuleLyric, CapsuleReading, CapsuleTime, Rate, Note, Live,
-        RowDetail, RowTag, Glyph, Button, ButtonMedium, AlignTitle,
+        RowDetail, RowTag,
     }
 
     /// <summary>Lets go of everything made on the old device (after a device loss or a new card surface).</summary>
@@ -91,7 +91,6 @@ internal sealed partial class CardPainter : IDisposable
         var layered = reveal < 0.999f;
         if (layered) dc.PushLayer(new LayerParameters1 { ContentBounds = whole, MaskTransform = Matrix3x2.Identity, Opacity = reveal }, null!);
 
-        Hits.Clear();
         DrawBackground(dc, m, width, height);
         DrawArt(dc, m);
         DrawColumn(dc, m);
@@ -300,13 +299,6 @@ internal sealed partial class CardPainter : IDisposable
             var b = m.Album is { Length: > 0 } album ? Layout(album, TextStyle.Album, (int)width) : null;
             if (b is not null && y + b.Metrics.Height <= CardLayout.SeekRowTop + 2)
                 DrawText(dc, b, left, y, Ink(m, PlayerInk.Tertiary, titleAlpha));
-        }
-
-        // Align mode (the music video): the video's bar and its row take the seek row's and the transport's place.
-        if (m.Align is not null)
-        {
-            DrawAlign(dc, m);
-            return;
         }
 
         DrawSeekRow(dc, m);
@@ -560,8 +552,6 @@ internal sealed partial class CardPainter : IDisposable
         var skipAlpha = (m.HasSong ? 1f : Level(PlayerInk.Quaternary)) * enabled;
         DrawSkip(dc, m, CardLayout.PreviousRect, forward: false, skipAlpha, CardPart.Previous);
         DrawSkip(dc, m, CardLayout.NextRect, forward: true, skipAlpha, CardPart.Next);
-        // The film button, at the row's right-hand end, while Music video is the wallpaper.
-        if (m.MusicVideoOffered) DrawAlignButton(dc, m);
 
         var disc = CardLayout.PlayRect;
         // The play disc: the ink as a flat disc (no shadow), its glyph in the colour behind the ink.
@@ -735,13 +725,9 @@ internal sealed partial class CardPainter : IDisposable
             TextStyle.Time => (Text, PlayerTokens.TypeScale.Time),
             TextStyle.CapsuleTime => (Text, PlayerTokens.TypeScale.TimeStrong),
             TextStyle.CapsuleLyric => (Text, PlayerTokens.TypeScale.CapsuleLyric),
-            TextStyle.AlignTitle => (Text, PlayerTokens.TypeScale.CapsuleLyric with { TabularDigits = true }),
             TextStyle.CapsuleReading or TextStyle.RowDetail => (Text, PlayerTokens.TypeScale.RowSubtitle),
             TextStyle.Rate or TextStyle.Live or TextStyle.RowTag => (Text, PlayerTokens.TypeScale.Tag),
             TextStyle.Note => (Text, PlayerTokens.TypeScale.Note),
-            TextStyle.Button => (Text, PlayerTokens.TypeScale.RowTitle),
-            TextStyle.ButtonMedium => (Text, PlayerTokens.TypeScale.RowTitle with { Weight = 500 }),
-            TextStyle.Glyph => ("Segoe Fluent Icons", new PlayerType(PlayerTokens.Glyph.Icon, 400)),
             _ => (Text, PlayerTokens.TypeScale.Meta),
         };
     }
