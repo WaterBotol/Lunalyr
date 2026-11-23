@@ -512,16 +512,27 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
             * Matrix3x2.CreateTranslation(origin.X, origin.Y + (float)lift);
         var stage = new Matrix4x4(toDevice);
         var shown = StageMotion.ShownCount(line.Runs, time);
-        // Reduce Motion: every layout step is a short dissolve between where the words were and where they now are, not a
-        // journey; the curves keep the sum of the two near 1 where nothing moved. Hinge and Fable draw it themselves.
-        if (StageMotion.ReducedDissolve(line.Runs, shown, !OwnsReduceMotion, time, reduce) is { } step)
+        // Its action word settles as the line leaves (the Mac's lyricLineExit, 43363d7).
+        var outerExit = ActionExit;
+        ActionExit = exitStart;
+        try
         {
-            DrawLine(dc, line, time, exitStart, stage, alpha * (1 - step * step), blur, shown - 1);
-            DrawLine(dc, line, time, exitStart, stage, alpha * (1 - (1 - step) * (1 - step)), blur, shown);
+            // Reduce Motion: every layout step is a short dissolve between where the words were and where they now are,
+            // not a journey; the curves keep the sum of the two near 1 where nothing moved. Hinge and Fable draw it
+            // themselves.
+            if (StageMotion.ReducedDissolve(line.Runs, shown, !OwnsReduceMotion, time, reduce) is { } step)
+            {
+                DrawLine(dc, line, time, exitStart, stage, alpha * (1 - step * step), blur, shown - 1);
+                DrawLine(dc, line, time, exitStart, stage, alpha * (1 - (1 - step) * (1 - step)), blur, shown);
+            }
+            else
+            {
+                DrawLine(dc, line, time, exitStart, stage, alpha, blur, shown);
+            }
         }
-        else
+        finally
         {
-            DrawLine(dc, line, time, exitStart, stage, alpha, blur, shown);
+            ActionExit = outerExit;
         }
         // Below the stage, in the stack they are fitted as (the Mac's VStack of the stage, its reading and translation).
         var top = Stage.Height;

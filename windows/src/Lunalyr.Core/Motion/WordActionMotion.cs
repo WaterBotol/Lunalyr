@@ -45,6 +45,20 @@ public readonly record struct WordPresence(double In, double Hold, double Glow, 
 
 public static class WordActionMotion
 {
+    /// <summary>
+    /// How long an action still moving takes to settle once its line starts to leave (the Mac's
+    /// <c>WordActionEffect.settle</c>, 43363d7): on a line's last word an action of 1–2 s outlasted the line and was cut
+    /// off mid-motion as it left.
+    /// </summary>
+    public const double Settle = 0.35;
+
+    /// <summary>
+    /// How much of an action's strength is left at <paramref name="time"/>: 1 until the line starts to leave at
+    /// <paramref name="lineExit"/> (none: not finite), then down to 0 over <see cref="Settle"/>.
+    /// </summary>
+    public static double Settling(double time, double lineExit) =>
+        double.IsFinite(lineExit) ? 1 - Easing.Smoothstep((time - lineExit) / Settle) : 1;
+
     /// <summary>A word symbol's opacity <paramref name="sinceOnset"/> seconds after its word's onset: smoothstep over 0.3 s.</summary>
     public static double SymbolOpacity(double sinceOnset) => Easing.Smoothstep(sinceOnset / 0.3);
 }

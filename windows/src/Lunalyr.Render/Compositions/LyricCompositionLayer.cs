@@ -147,6 +147,16 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     private readonly LivelyLetters _lively = new();
 
     /// <summary>
+    /// When the line being drawn starts to leave (the Mac's <c>lyricLineExit</c>, 43363d7): an action word still moving
+    /// then settles as the line goes. Infinite (no settling) outside a line, and for rolling stages and previews, as on
+    /// the Mac.
+    /// </summary>
+    protected double ActionExit { get; set; } = double.PositiveInfinity;
+
+    /// <summary>"Action word strength" at <paramref name="time"/>, eased to nothing over 0.35 s once the line starts to leave.</summary>
+    private double ActionStrength(double time) => StyleShown.ActionStrength * WordActionMotion.Settling(time, ActionExit);
+
+    /// <summary>
     /// Spin's whirlwind and dark's vignette round a word (behind it, or the whirlwind's near half in front), in the frame
     /// <paramref name="baseWorld"/> places the word's unit in before its pose (unit layout pixels → device).
     /// </summary>
@@ -180,7 +190,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                               int slotIndex = -1, int slotCount = 0)
     {
         if (label.Letters is null) return false;
-        if (LivelyState.For(accent, time - onset, end - onset, StyleShown.ActionStrength, ReduceMotion, size,
+        if (LivelyState.For(accent, time - onset, end - onset, ActionStrength(time), ReduceMotion, size,
                             new Vector4(glowInk.X, glowInk.Y, glowInk.Z, 1), pose.Dy) is not { } state)
             return false;
         return _lively.Draw(dc, label, world, worldScale, state, opacity, shadow, basis with { W = 1 }, cue, glow, particles,
@@ -198,7 +208,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                                        Action<Matrix3x2, bool>? around = null)
     {
         if (label.Letters is null) return false;
-        if (LivelyState.For(accent, time - onset, end - onset, StyleShown.ActionStrength, ReduceMotion, size,
+        if (LivelyState.For(accent, time - onset, end - onset, ActionStrength(time), ReduceMotion, size,
                             new Vector4(glowInk.X, glowInk.Y, glowInk.Z, 1), pose.Dy) is not { } state)
             return false;
         return _lively.DrawProjected(dc, label, world, state, opacity, shadow, basis with { W = 1 }, cue, glow, particles, around);
@@ -216,7 +226,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     /// <summary>The whole-word pose of <paramref name="accent"/>'s action at <paramref name="time"/> for a word sung from <paramref name="onset"/> to <paramref name="end"/>.</summary>
     protected LivelyPose ActionPose(in RunAccent accent, double onset, double end, double time) =>
         accent.Action is null ? LivelyPose.Identity
-            : LivelyWord.Pose(accent, time - onset, end - onset, StyleShown.ActionStrength, ReduceMotion);
+            : LivelyWord.Pose(accent, time - onset, end - onset, ActionStrength(time), ReduceMotion);
 
     /// <summary>The colours of a word at <paramref name="slot"/> along its line, sung around <paramref name="songSeconds"/>.</summary>
     protected LyricInkSample InkSample(double songSeconds, double slot, ulong seed) => InkAt(songSeconds).Sample(slot, seed);
@@ -1174,6 +1184,23 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     protected void DrawWordTimed(ID2D1DeviceContext dc, LinePlan plan, double time, double exitStart, double previewSince,
                                  in Matrix3x2 content, double contentScale, double opacity, double swell, double slide,
                                  double echoPresence = 1)
+    {
+        // Its action word settles as the line leaves.
+        var outer = ActionExit;
+        ActionExit = exitStart;
+        try
+        {
+            DrawWordTimedLine(dc, plan, time, exitStart, previewSince, content, contentScale, opacity, swell, slide, echoPresence);
+        }
+        finally
+        {
+            ActionExit = outer;
+        }
+    }
+
+    private void DrawWordTimedLine(ID2D1DeviceContext dc, LinePlan plan, double time, double exitStart, double previewSince,
+                                   in Matrix3x2 content, double contentScale, double opacity, double swell, double slide,
+                                   double echoPresence)
     {
         var typography = plan.Typography;
         var tokens = typography.Tokens;
