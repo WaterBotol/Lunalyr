@@ -31,7 +31,7 @@ public static class LineFlow
     public const double HeldShiftDuration = 0.45;
 
     /// <summary>The next line's preview ramping in from when it was allowed.</summary>
-    public const double PreviewRamp = 0.16;
+    public const double PreviewRamp = WallpaperMotion.PreviewRamp;
 
     /// <summary>The fade at the end of a line (<c>LyricHighlightTiming.fade</c>).</summary>
     public const double HighlightFade = 0.42;

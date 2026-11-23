@@ -90,6 +90,11 @@ public static class WallpaperMotion
     public const double SeekOutDelay = 0.10;
     /// <summary>Every line or stage exit, including a stage's leave.</summary>
     public const double LineExit = 0.46;
+    /// <summary>A word leaving, and the stagger between words.</summary>
+    public const double WordExit = 0.40;
+    public const double WordExitStagger = 0.14;
+    /// <summary>A line's attack, the next-line preview ramp, the exit span, and how long a sung line holds before it leaves.</summary>
+    public const double LineAttack = 0.22;
     public const double PreviewRamp = 0.16;
     public const double ExitSpan = 0.70;
     public const double HoldAfterSung = 1.2;

@@ -132,6 +132,12 @@ public static class LyricMotion
         return new Spring(3.36 / rise, Clamp(.78 - .12 * energy + .14 * held + .06 * Jitter(seed, 8), .58, 1));
     }
 
+    /// <summary>A word's exit, seconds: the design token <see cref="WallpaperMotion.WordExit"/> (the Mac's VC_WORD_EXIT).</summary>
+    public const double WordExit = WallpaperMotion.WordExit;
+
+    /// <summary>The stagger between words leaving, seconds: <see cref="WallpaperMotion.WordExitStagger"/> (VC_WORD_EXIT_STAGGER).</summary>
+    public const double WordExitStagger = WallpaperMotion.WordExitStagger;
+
     /// <summary>
     /// Everything one timed word does, as a pure function of playback time. <paramref name="exitStart"/> is the line's
     /// exit onset (<see cref="double.PositiveInfinity"/> when it has none) and <paramref name="order"/> the word's
@@ -161,11 +167,11 @@ public static class LyricMotion
         double leave = 0;
         if (double.IsFinite(exitStart))
         {
-            var stagger = Clamp(order, 0, 1) * .14 + (.5 + .5 * Jitter(seed, 4)) * .05;
+            var stagger = Clamp(order, 0, 1) * WordExitStagger + (.5 + .5 * Jitter(seed, 4)) * .05;
             // A word stays a moment once it has fully arrived: in a very fast line it otherwise left about a tenth of
             // a second after its onset, a flash rather than a word.
             var leaves = Max(exitStart + stagger, start + revealSpan + .20);
-            leave = Settle(time - leaves, .40 * (1 + .1 * Jitter(seed, 5)));
+            leave = Settle(time - leaves, WordExit * (1 + .1 * Jitter(seed, 5)));
         }
         if (reduceMotion || heat <= 0) return new WordMotion(reveal, enter, heat, leave, 0, 0, 1, 0);
         double hot = Min(heat, 1), held = Smooth((duration - .25) / 1.1);

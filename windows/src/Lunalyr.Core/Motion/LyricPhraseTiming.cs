@@ -11,10 +11,10 @@ namespace Lunalyr.Core.Motion;
 public readonly record struct LyricPhraseTiming
 {
     /// <summary>The exit's settle, seconds.</summary>
-    public const double ExitDuration = 0.46;
+    public const double ExitDuration = WallpaperMotion.LineExit;
 
     /// <summary>From <see cref="ExitStart"/> until the last, most staggered word has gone.</summary>
-    public const double ExitSpan = 0.70;
+    public const double ExitSpan = WallpaperMotion.ExitSpan;
 
     /// <summary>The longest a line still being sung keeps the stage once the next line has started.</summary>
     public const double LongestHold = 4.0;
@@ -30,7 +30,7 @@ public readonly record struct LyricPhraseTiming
     {
         ArgumentNullException.ThrowIfNull(line);
         var duration = Math.Max(0, Math.Min(line.End, nextStart) - line.Start);
-        var attack = line.WordTimed ? 0.22 : Math.Min(0.32, Math.Max(0.12, duration * 0.18));
+        var attack = line.WordTimed ? WallpaperMotion.LineAttack : Math.Min(0.32, Math.Max(0.12, duration * 0.18));
         Progress = LyricMotion.Settle(time - line.Start, attack);
         var seed = TimeSeed(line.Start) ^ 0x51ED_C0DEUL;
         Arrival = LyricMotion.SpringStep(time - line.Start,
