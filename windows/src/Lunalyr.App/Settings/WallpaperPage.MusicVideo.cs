@@ -125,11 +125,13 @@ internal static partial class WallpaperPage
         var offset = new TextBlock { MinWidth = 64, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(offset, AccessibilityView.Raw);
         var nudges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        nudges.Children.Add(Nudge("−5", -5, "Video 5 seconds earlier", "The video five seconds earlier in the song"));
-        nudges.Children.Add(Nudge("−0.5", -0.5, "Video half a second earlier", "The video half a second earlier in the song"));
+        // A positive step brings the video's moments sooner, as the flyout's Earlier does (MusicVideoController.VideoEarlier;
+        // the Mac's a0a606e put its Settings labels the same way round as its menu bar).
+        nudges.Children.Add(Nudge("−5", -5, "Video 5 seconds later", "Video 5 seconds later: for a video that runs ahead of the music"));
+        nudges.Children.Add(Nudge("−0.5", -0.5, "Video half a second later", "Video half a second later: for a video that runs ahead of the music"));
         nudges.Children.Add(offset);
-        nudges.Children.Add(Nudge("+0.5", 0.5, "Video half a second later", "Skip half a second more of the video’s intro"));
-        nudges.Children.Add(Nudge("+5", 5, "Video 5 seconds later", "Skip five seconds more of the video’s intro"));
+        nudges.Children.Add(Nudge("+0.5", 0.5, "Video half a second earlier", "Video half a second earlier: skips more of its intro, for a video that lags the music"));
+        nudges.Children.Add(Nudge("+5", 5, "Video 5 seconds earlier", "Video 5 seconds earlier: skips more of its intro, for a video that lags the music"));
         var reset = Button("", video.ResetOffset, name: "Reset video timing");
         reset.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons");
         ToolTipService.SetToolTip(reset, "Drop your nudge: back to the estimate");
