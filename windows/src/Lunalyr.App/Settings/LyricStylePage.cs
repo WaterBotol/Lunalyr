@@ -254,11 +254,14 @@ internal static class LyricStylePage
             WordListEditor.Build(ctx, "word symbol list", s => s.WordSymbolsWords, (s, v) => s with { WordSymbolsWords = v },
                 WordAccents.DefaultSymbols, WordListEditor.SymbolChoices, "star",
                 WordAccents.EnglishKey, value => value.Trim(), "Only English words (letters a–z and digits) can take a symbol."))));
-        page.Children.Add(Advanced(SettingsKit.Expander("Action words", "The words that move, and how.", "",
+        // A phrase of two or three words moves its last word, and comes before its words on their own (the Mac's 6679e45).
+        page.Children.Add(Advanced(SettingsKit.Expander("Action words",
+            "The words that move, and how. A phrase of two or three words (let go, fall apart) moves its last word.", "",
             WordListEditor.Build(ctx, "action word list", s => s.ActionWordsWords, (s, v) => s with { ActionWordsWords = v },
                 WordAccents.DefaultActions.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Name())).ToList(),
                 WordListEditor.ActionChoices, "spin",
-                WordAccents.ActionKey, value => WordAccents.ParseAction(value)?.Name(), "Type a word made of letters or digits."))));
+                WordAccents.ActionKey, value => WordAccents.ParseAction(value)?.Name(),
+                "Type a word, or a phrase of a few words, made of letters or digits."))));
 
         // ---- Instrumental breaks ----
         Section(page, "Instrumental breaks");

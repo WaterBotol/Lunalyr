@@ -46,7 +46,69 @@ public class WordActionsLivelyTests
         Assert.Equal(WordAction.Frost, WordAccentLists.Defaults.Actions["cold"]);
         Assert.Equal(WordAccents.AllActions.ToHashSet(), WordAccents.DefaultActions.Select(pair => pair.Value).ToHashSet());
         Assert.Equal(18, WordAccents.AllActions.Count);
-        Assert.All(keys, key => Assert.Equal(key, WordAccents.EnglishKey(key)));
+        // Listed as it is matched.
+        Assert.All(keys, key => Assert.Equal(key, ActionPhrases.Key(key) ?? WordAccents.EnglishKey(key)));
+    }
+
+    // ---- Phrases (the Mac's 6679e45 and a247717) ----
+
+    // Ported from WordAccentsTests.swift: testAPhraseMovesItsLastWordBeforeItsWordsAlone
+    [Fact]
+    public void A_phrase_moves_its_last_word_before_its_words_alone()
+    {
+        string[] runs = ["we", "fall", "apart", "tonight"];
+        var plan = WordAccents.Plan(runs, false, true, WordAccentLists.Defaults);
+        Assert.Single(plan, accent => accent.Action is not null);
+        Assert.Equal(WordAction.Shatter, plan[2].Action); // fall apart shatters on apart
+        Assert.Null(plan[1].Action); // not fall's dip
+        Assert.Equal("fall apart", WordAccents.ActionKeyOf(runs, WordAccentLists.Defaults));
+    }
+
+    // Ported from WordAccentsTests.swift: testPhraseWordsFoldTheirForms
+    [Fact]
+    public void Phrase_words_fold_their_forms()
+    {
+        foreach (var runs in new[] { new[] { "letting", "go" }, ["I", "let", "go"], ["Falling", "apart,"], ["turned", "around"] })
+            Assert.NotNull(WordAccents.Plan(runs, false, true, WordAccentLists.Defaults)[^1].Action);
+        // Everyday words move only in their phrase.
+        Assert.All(WordAccents.Plan(["go", "and", "turn"], false, true, WordAccentLists.Defaults), accent => Assert.True(accent.IsEmpty));
+    }
+
+    // Ported from WordAccentsTests.swift: testBlockingPhrasesKeepTheirWordsStill
+    [Fact]
+    public void Blocking_phrases_keep_their_words_still()
+    {
+        string[] runs = ["take", "a", "break", "then", "we", "fall"];
+        var plan = WordAccents.Plan(runs, false, true, WordAccentLists.Defaults);
+        Assert.Null(plan[2].Action); // take a break is no shatter
+        Assert.Equal(WordAction.Dip, plan[5].Action); // a later word still moves
+        Assert.All(WordAccents.Plan(["knocked", "out", "cold"], false, true, WordAccentLists.Defaults), accent => Assert.True(accent.IsEmpty));
+        var own = new WordAccentLists([], [.. WordAccents.DefaultActions, new("take a break", WordAction.Float)]);
+        Assert.Equal(WordAction.Float, WordAccents.Plan(runs, false, true, own)[2].Action); // a list phrase wins over a blocking one
+    }
+
+    // Ported from WordAccentsTests.swift: testPhraseKeys
+    [Fact]
+    public void Phrase_keys()
+    {
+        Assert.Equal("let go", ActionPhrases.Key("Let  Go"));
+        Assert.Equal("fall apart", ActionPhrases.Key("fall apart!"));
+        Assert.Null(ActionPhrases.Key("go"));
+        Assert.Null(ActionPhrases.Key("심장 소리"));
+        Assert.Equal("fall apart", WordAccents.ActionKey("Fall Apart"));
+        foreach (var (word, _) in WordAccents.DefaultActions)
+            Assert.Equal(word, ActionPhrases.Key(word) ?? WordAccents.EnglishKey(word));
+    }
+
+    // A saved list keeps a phrase as its phrase key, and orders it with the defaults (the Mac's Settings.swift key).
+    [Fact]
+    public void A_saved_phrase_is_kept_and_ordered_as_its_phrase_key()
+    {
+        var stored = new Dictionary<string, string> { ["Fall  Apart"] = "shatter", ["Let Go"] = "float", ["zebra crossing"] = "spin" };
+        var actions = WordAccents.CleanActions(stored);
+        Assert.Equal(["let go", "fall apart", "zebra crossing"], actions.Select(pair => pair.Key));
+        var plan = WordAccents.Plan(["zebra", "crossing"], false, true, new WordAccentLists([], actions));
+        Assert.Equal(WordAction.Spin, plan[1].Action);
     }
 
     // Ported from WordAccentsTests.swift: testOneActionWordALine
@@ -284,6 +346,8 @@ public class WordActionsLivelyTests
     [InlineData("I'm alive again", WordAction.Pulse)]
     [InlineData("down by the river", WordAction.Wave)]
     [InlineData("in the deep end", WordAction.Sink)]
+    [InlineData("just let it go", WordAction.Float)]
+    [InlineData("you see right through the glass", WordAction.Shatter)]
     [InlineData("bailando toda la noche", WordAction.Hop)]
     [InlineData("on danse encore", WordAction.Hop)]
     [InlineData("wir tanzen", WordAction.Hop)]
@@ -300,7 +364,7 @@ public class WordActionsLivelyTests
     [InlineData("so high")]
     [InlineData("a rose for you")]
     [InlineData("a glass of wine")]
-    [InlineData("just let it go")]
+    [InlineData("raise a glass tonight")]
     [InlineData("멈춤 없이")]
     [InlineData("坐火车回家")]
     public void The_default_list_leaves_everyday_words_still(string line) => Assert.Null(ActionIn(line));

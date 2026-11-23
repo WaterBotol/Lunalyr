@@ -4,6 +4,7 @@
 // each to the Segoe Fluent Icons glyph Windows draws.
 
 using System.Text;
+using Lunalyr.Core.Lyrics.Readings;
 
 namespace Lunalyr.Core.Compositions;
 
@@ -75,19 +76,25 @@ public static class WordAccents
         ("call", "phone"), ("phone", "phone"));
 
     /// <summary>
-    /// The default actions, in the Mac's order (16 Nov 2026). Plurals, -ing and -ed fold through <see cref="EnglishForms"/>;
-    /// irregular forms are listed. Vivid words the motion shows, not everyday ones ("love", "go", "night", "heart",
-    /// "high", "rain" are left out: measured on a few hundred songs, they made action words constant).
+    /// The default actions, in the Mac's order (16 Nov 2026; 23 Nov 2026, 6679e45 and a247717). Plurals, -ing and -ed
+    /// fold through <see cref="EnglishForms"/>; irregular forms are listed. Phrases (<see cref="ActionPhrases"/>) let an
+    /// everyday word move only in company: "go" floats in "let go", "turn" spins in "turn around". Vivid words the motion
+    /// shows, not everyday ones ("love", "go", "night", "heart", "high", "rain" are left out: measured on a few hundred
+    /// songs, they made action words constant).
     /// </summary>
     public static readonly IReadOnlyList<KeyValuePair<string, WordAction>> DefaultActions = Pairs(
         ("spin", WordAction.Spin), ("twirl", WordAction.Spin), ("whirl", WordAction.Spin), ("whirlwind", WordAction.Spin),
         ("spiral", WordAction.Spin), ("tornado", WordAction.Spin), ("dizzy", WordAction.Spin), ("carousel", WordAction.Spin),
-        ("revolve", WordAction.Spin),
+        ("revolve", WordAction.Spin), ("swirl", WordAction.Spin), ("orbit", WordAction.Spin), ("turn around", WordAction.Spin),
         ("levitate", WordAction.Float), ("float", WordAction.Float), ("fly", WordAction.Float), ("flying", WordAction.Float),
         ("flew", WordAction.Float), ("soar", WordAction.Float), ("drift", WordAction.Float), ("heaven", WordAction.Float),
         ("clouds", WordAction.Float), ("weightless", WordAction.Float), ("wings", WordAction.Float), ("higher", WordAction.Float),
+        ("balloon", WordAction.Float), ("feather", WordAction.Float), ("hover", WordAction.Float),
+        // "let it go" too, on the owner's yes (6 lines in 3 of 180 songs).
+        ("let go", WordAction.Float), ("let it go", WordAction.Float),
         ("fall", WordAction.Dip), ("falling", WordAction.Dip), ("fell", WordAction.Dip), ("drop", WordAction.Dip),
         ("dive", WordAction.Dip), ("tumble", WordAction.Dip), ("gravity", WordAction.Dip), ("plunge", WordAction.Dip),
+        ("collapse", WordAction.Dip), ("crumble", WordAction.Dip),
         ("shake", WordAction.Shake), ("shook", WordAction.Shake), ("tremble", WordAction.Shake), ("shiver", WordAction.Shake),
         ("nervous", WordAction.Shake), ("quake", WordAction.Shake), ("earthquake", WordAction.Shake), ("scared", WordAction.Shake),
         ("rattle", WordAction.Shake),
@@ -95,10 +102,12 @@ public static class WordAccents
         ("dance", WordAction.Hop), ("dancing", WordAction.Hop),
         ("grow", WordAction.Grow), ("grew", WordAction.Grow), ("rise", WordAction.Grow), ("rising", WordAction.Grow),
         ("bigger", WordAction.Grow), ("bloom", WordAction.Grow), ("blossom", WordAction.Grow), ("swell", WordAction.Grow),
+        ("expand", WordAction.Grow), ("towering", WordAction.Grow),
         ("shrink", WordAction.Shrink), ("smaller", WordAction.Shrink), ("tiny", WordAction.Shrink),
         ("fade", WordAction.Dissolve), ("disappear", WordAction.Dissolve), ("vanish", WordAction.Dissolve), ("gone", WordAction.Dissolve),
         ("dust", WordAction.Dissolve), ("ghost", WordAction.Dissolve), ("forget", WordAction.Dissolve), ("forgotten", WordAction.Dissolve),
         ("erase", WordAction.Dissolve), ("evaporate", WordAction.Dissolve), ("dissolve", WordAction.Dissolve),
+        ("blur", WordAction.Dissolve), ("haze", WordAction.Dissolve), ("mist", WordAction.Dissolve),
         ("burn", WordAction.Flicker), ("burnt", WordAction.Flicker), ("fire", WordAction.Flicker), ("flame", WordAction.Flicker),
         ("blaze", WordAction.Flicker), ("ignite", WordAction.Flicker), ("spark", WordAction.Flicker), ("embers", WordAction.Flicker),
         ("smoke", WordAction.Flicker), ("heat", WordAction.Flicker),
@@ -112,11 +121,14 @@ public static class WordAccents
         ("void", WordAction.Dark),
         ("break", WordAction.Shatter), ("broke", WordAction.Shatter), ("broken", WordAction.Shatter), ("shatter", WordAction.Shatter),
         ("crack", WordAction.Shatter), ("pieces", WordAction.Shatter), ("crash", WordAction.Shatter), ("smash", WordAction.Shatter),
-        ("heartbreak", WordAction.Shatter), ("apart", WordAction.Shatter),
+        ("heartbreak", WordAction.Shatter), ("apart", WordAction.Shatter), ("fracture", WordAction.Shatter),
+        ("splinter", WordAction.Shatter), ("fall apart", WordAction.Shatter), ("fell apart", WordAction.Shatter),
+        // "glass" on the owner's yes; "a glass of", "raise a glass" stay still (ActionPhrases.Blocking).
+        ("glass", WordAction.Shatter),
         ("melt", WordAction.Melt), ("drip", WordAction.Melt), ("meltdown", WordAction.Melt), ("thaw", WordAction.Melt),
         ("liquid", WordAction.Melt), ("wax", WordAction.Melt),
         ("echo", WordAction.Echo), ("repeat", WordAction.Echo), ("resonate", WordAction.Echo), ("voices", WordAction.Echo),
-        ("calling", WordAction.Echo),
+        ("calling", WordAction.Echo), ("hollow", WordAction.Echo), ("canyon", WordAction.Echo),
         ("heartbeat", WordAction.Pulse), ("pulse", WordAction.Pulse), ("beat", WordAction.Pulse), ("alive", WordAction.Pulse),
         ("pounding", WordAction.Pulse), ("racing", WordAction.Pulse), ("drum", WordAction.Pulse), ("drums", WordAction.Pulse),
         ("rhythm", WordAction.Pulse),
@@ -181,11 +193,13 @@ public static class WordAccents
     }
 
     /// <summary>
-    /// An action word as its list keeps it (the Mac's <c>WordAccentsSection.actionKey</c>): English as matched, any other
-    /// language folded (accents and case), CJK as written. Null when nothing is left.
+    /// An action word as its list keeps it (the Mac's <c>WordAccentsSection.actionKey</c>): an English phrase as its words
+    /// one space apart ("let go"), English as matched, any other language folded (accents and case), CJK as written.
+    /// Null when nothing is left.
     /// </summary>
     public static string? ActionKey(string? word)
     {
+        if (ActionPhrases.Key(word) is { } phrase) return phrase;
         if (EnglishKey(word) is { } english) return english;
         var folded = ActionLexicon.Fold(word);
         return folded.Length == 0 ? null : folded;
@@ -283,8 +297,8 @@ public static class WordAccents
         var plan = new RunAccent[runs.Count];
         if (!symbols && !actions) return plan;
         var shown = new List<string>(MaxSymbolsPerLine);
-        var actionsLeft = MaxActionsPerLine;
-        var script = actions ? new ActionLexicon.Script(string.Join(' ', runs)) : default;
+        // The line's one action (MaxActionsPerLine): a phrase, or a word on its own (ActionPhrases.Hit).
+        var hit = actions ? ActionHit(runs, lists) : null;
         for (var i = 0; i < runs.Count; i++)
         {
             string? symbol = null;
@@ -297,26 +311,30 @@ public static class WordAccents
                 symbol = found;
                 shown.Add(WordSymbolGlyphs.Glyph(found) ?? found);
             }
-            if (actions && actionsLeft > 0 && ActionLexicon.Match(runs[i], lists.Actions, script) is { } matched)
-            {
-                action = matched.Action;
-                actionsLeft--;
-            }
+            if (hit is { } moved && moved.Run == i) action = moved.Action;
             plan[i] = new RunAccent(symbol, action, action is not null && gentle);
         }
         return plan;
     }
 
-    /// <summary>The list key of the line's action word, if any (the same matching as <see cref="Plan"/>).</summary>
-    public static string? ActionKeyOf(IReadOnlyList<string> runs, WordAccentLists lists)
+    /// <summary>
+    /// The list key of the line's action word or phrase, if any (the same matching as <see cref="Plan"/>, so the two
+    /// always agree): the chorus-repeat key.
+    /// </summary>
+    public static string? ActionKeyOf(IReadOnlyList<string> runs, WordAccentLists lists) => ActionHit(runs, lists)?.Key;
+
+    /// <summary>
+    /// The line's action (the Mac's <c>ActionPhrases.hit</c> over its visible runs): which of <paramref name="runs"/>
+    /// moves, the key it matched and its action.
+    /// </summary>
+    private static (int Run, string Key, WordAction Action)? ActionHit(IReadOnlyList<string> runs, WordAccentLists lists)
     {
+        var visible = new List<int>(runs.Count);
+        for (var i = 0; i < runs.Count; i++)
+            if (!string.IsNullOrWhiteSpace(runs[i]) && LyricRuns.IsVisible(runs[i])) visible.Add(i);
+        var texts = visible.ConvertAll(i => runs[i]);
         var script = new ActionLexicon.Script(string.Join(' ', runs));
-        foreach (var run in runs)
-        {
-            if (string.IsNullOrWhiteSpace(run)) continue;
-            if (ActionLexicon.Match(run, lists.Actions, script) is { } found) return found.Key;
-        }
-        return null;
+        return ActionPhrases.Hit(texts, lists.Actions, script) is { } hit ? (visible[hit.Run], hit.Key, hit.Action) : null;
     }
 
     /// <summary>
@@ -372,13 +390,95 @@ public static class WordAccents
     {
         var defaultOrder = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < defaults.Count; i++) defaultOrder.TryAdd(defaults[i].Key, i);
+        // A phrase is ordered by its phrase key ("let go"), a word by its English key.
+        static string? Key(string word) => ActionPhrases.Key(word) ?? EnglishKey(word);
         return stored
-            .OrderBy(pair => EnglishKey(pair.Key) is { } key && defaultOrder.TryGetValue(key, out var at) ? at : int.MaxValue)
-            .ThenBy(pair => EnglishKey(pair.Key) ?? pair.Key, StringComparer.Ordinal);
+            .OrderBy(pair => Key(pair.Key) is { } key && defaultOrder.TryGetValue(key, out var at) ? at : int.MaxValue)
+            .ThenBy(pair => Key(pair.Key) ?? pair.Key, StringComparer.Ordinal);
     }
 
     private static KeyValuePair<string, T>[] Pairs<T>(params (string Word, T Value)[] pairs) =>
         pairs.Select(pair => new KeyValuePair<string, T>(pair.Word, pair.Value)).ToArray();
+}
+
+/// <summary>
+/// Two- and three-word action phrases ("let go", "fall apart"), and the few phrases that keep a word from moving ("take
+/// a break" is no shatter): the Mac's <c>ActionPhrases</c> (6679e45, a247717). A phrase is a list key whose words (each
+/// as <see cref="WordAccents.EnglishKey"/>) are one space apart. Each of its words matches a run through
+/// <see cref="WordAccents.EnglishForms"/> (falling apart, letting go); irregular forms are listed. The accent goes on
+/// the phrase's last word, and a phrase comes before a single word starting at the same place, so "fall apart" shatters
+/// where "fall" alone would dip.
+/// </summary>
+public static class ActionPhrases
+{
+    /// <summary>Built-in, whatever the list: words in these phrases never move (a list phrase of the same words wins).</summary>
+    public static readonly IReadOnlyList<string[]> Blocking =
+    [
+        ["take", "a", "break"], ["give", "me", "a", "break"], ["out", "cold"], ["ice", "cream"],
+        ["glass", "of"], ["raise", "a", "glass"], ["raise", "your", "glass"], ["raise", "our", "glass"],
+    ];
+
+    /// <summary>
+    /// <paramref name="text"/> as a phrase key: its words as <see cref="WordAccents.EnglishKey"/>, one space apart. Null
+    /// for a single word, or if any word is not plain English letters.
+    /// </summary>
+    public static string? Key(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return null;
+        var keys = new string[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (WordAccents.EnglishKey(parts[i]) is not { } key) return null;
+            keys[i] = key;
+        }
+        return string.Join(' ', keys);
+    }
+
+    /// <summary>
+    /// The line's action, if any: which run (of <paramref name="runs"/>, the line's visible runs as they spell their
+    /// words) moves, the key it matched and its action. Reading order; at each run a list phrase starting there (longest
+    /// first), then a blocking phrase (its runs are skipped), then the run as a single word
+    /// (<see cref="ActionLexicon.Match"/>). The first wins.
+    /// </summary>
+    public static (int Run, string Key, WordAction Action)? Hit(IReadOnlyList<string> runs, IReadOnlyDictionary<string, WordAction> actions,
+                                                              ActionLexicon.Script script)
+    {
+        var phrases = actions
+            .Where(pair => pair.Key.Contains(' ', StringComparison.Ordinal))
+            .Select(pair => (Words: pair.Key.Split(' '), pair.Key, Action: pair.Value))
+            .OrderByDescending(phrase => phrase.Words.Length)
+            .ThenBy(phrase => phrase.Key, StringComparer.Ordinal)
+            .ToList();
+        var forms = new List<string>?[runs.Count];
+        bool Matches(string[] words, int start)
+        {
+            if (start + words.Length > runs.Count) return false;
+            for (var offset = 0; offset < words.Length; offset++)
+            {
+                var index = start + offset;
+                var found = forms[index] ??= WordAccents.EnglishForms(runs[index]);
+                if (!found.Contains(words[offset])) return false;
+            }
+            return true;
+        }
+        var at = 0;
+        while (at < runs.Count)
+        {
+            foreach (var phrase in phrases)
+                if (Matches(phrase.Words, at)) return (at + phrase.Words.Length - 1, phrase.Key, phrase.Action);
+            var block = Blocking.FirstOrDefault(words => Matches(words, at));
+            if (block is not null)
+            {
+                at += block.Length;
+                continue;
+            }
+            if (ActionLexicon.Match(runs[at], actions, script) is { } found) return (at, found.Key, found.Action);
+            at++;
+        }
+        return null;
+    }
 }
 
 /// <summary>
