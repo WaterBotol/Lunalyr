@@ -43,7 +43,7 @@ public class JapaneseWithoutAnalyzerTests
         { "はどこ", "wa doko", "wa doko" },
         { "あいたい", "aitai", "a itai" },
         { "まって", "matte", "ma tte" },
-        { "そらを", "sora wo", "sora wo" },
+        { "そらを", "sora o", "sora o" },
         { "もしもし", "moshimoshi", "moshimoshi" },
         { "だきしめて", "dakishimete", "da ki shimete" },
         { "は？", "ha?", "ha?" },

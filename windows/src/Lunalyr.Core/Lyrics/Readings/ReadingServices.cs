@@ -31,6 +31,10 @@ public interface IScriptTransliterator
 
     /// <summary>Han characters as Mandarin pinyin with tone marks (ICU "Han-Latin"; Apple's <c>.mandarinToLatin</c>).</summary>
     string? MandarinToLatin(string text);
+
+    /// <summary>Simplified Chinese characters in their traditional forms (ICU "Hans-Hant"; Apple's
+    /// <c>applyingTransform("Hans-Hant")</c>). Null when it cannot be done.</summary>
+    string? ToTraditional(string text);
 }
 
 /// <summary>Word boundaries (Apple's <c>enumerateSubstrings(.byWords)</c> and <c>NLTokenizer(unit: .word)</c>).</summary>

@@ -32,7 +32,7 @@ public class JapaneseRomanizationTests
         };
         foreach (var (text, expected) in cases) Assert.Equal(expected, _t.Romanizer.Romanize(text, RomanizationLanguage.Japanese, toneMarks: false));
         // The tokenizer always says nan for 何; it is nani before most words.
-        Assert.StartsWith("nani wo", Romaji("何を見ていたの"), StringComparison.Ordinal);
+        Assert.StartsWith("nani o", Romaji("何を見ていたの"), StringComparison.Ordinal);
         Assert.StartsWith("nani", Romaji("何も"), StringComparison.Ordinal);
         Assert.StartsWith("nandemo", Romaji("何でもない"), StringComparison.Ordinal);
     }
@@ -106,12 +106,12 @@ public class JapaneseRomanizationTests
             ["はしれ"] = "hashire", ["はしれ！"] = "hashire!", ["はしれメロス"] = "hashire merosu", ["はしれはしれ"] = "hashire hashire",
             ["ねえ はしれ"] = "nee hashire", ["はくしゅ"] = "hakushu", ["はくしゅして"] = "hakushu shite", ["はね"] = "hane",
             ["はよ"] = "hayo", ["はよ来て"] = "hayo kite", ["はで"] = "hade", ["はぐしよう"] = "hagushiyou",
-            ["はぐしたい"] = "hagushitai", ["へ理屈"] = "herikutsu", ["へ理屈を"] = "herikutsu wo",
+            ["はぐしたい"] = "hagushitai", ["へ理屈"] = "herikutsu", ["へ理屈を"] = "herikutsu o",
             // Mac: hagushite. The dictionary parts はぐ|し|て (the verb 剥ぐ, then する), spaced as はくしゅして is.
             ["はぐして"] = "hagu shite",
-            // Mac: herikutsu, herikutsu wo. The dictionary does not know 屁理屈 in kana and parts へり|くつ (the same
+            // Mac: herikutsu, herikutsu o. The dictionary does not know 屁理屈 in kana and parts へり|くつ (the same
             // letters, spaced).
-            ["へりくつ"] = "heri kutsu", ["へりくつを"] = "heri kutsu wo",
+            ["へりくつ"] = "heri kutsu", ["へりくつを"] = "heri kutsu o",
         };
         foreach (var (text, expected) in words) Assert.Equal(expected, Romaji(text));
         var particles = new Dictionary<string, string>
@@ -127,8 +127,8 @@ public class JapaneseRomanizationTests
     public void KanjiTheTokenizerReadsAsMandarinGetJapaneseOrNothing()
     {
         const string pinyin = "áàǎéèěíìǐóòǒúùǔǘǚǜ";
-        // Simplified Chinese kanji in a Japanese lyric get no reading, and the ending after one does not stick to the
-        // particle before it.
+        // Simplified Chinese kanji in a Japanese lyric are read through their traditional form (梦 夢, 见 見), not left
+        // blank.
         var dream = Line(["君", "の", "梦", "を", "见", "た"], wordTimed: false);
         var replaced = _t.Texts(dream, Options(RomanizationDisplay.Replace));
         foreach (var text in new[] { "2人で歩いた", "1人きり", "僕ら2人" }) Assert.DoesNotContain(Romaji(text), pinyin.Contains);
@@ -136,8 +136,8 @@ public class JapaneseRomanizationTests
         {
             Assert.Contains(expected, Romaji(text), StringComparison.Ordinal);
         }
-        Assert.Equal(["kimi", "no", "", "wo", "", "ta"], _t.Texts(dream));
-        Assert.Equal(["kimi", "no", "梦", "wo", "见", "ta"], replaced);
+        Assert.Equal(["kimi", "no", "yume", "o", "mi", "ta"], _t.Texts(dream));
+        Assert.Equal(["kimi", "no", "yume", "o", "mita"], replaced); // the verb and its ending read as one word
     }
 
     // Ported from RomanizationTests.swift: testFullWidthDigitsCountPeopleAsHalfWidthOnesDo
@@ -309,7 +309,7 @@ public class JapaneseRomanizationTests
         }
         foreach (var parts in lines) Check(parts);
         Assert.Equal(["aitai", "aitai", "ima sugu"], _t.Texts(Line(["あいたい", "あいたい", "いますぐ"], spaced: true)));
-        Assert.Equal(["sora wo", "miagete", "naita"], _t.Texts(Line(["そらを", "みあげて", "ないた"], spaced: true)));
+        Assert.Equal(["sora o", "miagete", "naita"], _t.Texts(Line(["そらを", "みあげて", "ないた"], spaced: true)));
         Assert.Equal(["a", "kimi da", "yo"], _t.Texts(Line(["あっ", "きみだ", "よ"], spaced: true)));
         // A source reading is laid on the phrases it reads, not a itai or miagetenaita under one word and nothing
         // under the next.
@@ -317,7 +317,7 @@ public class JapaneseRomanizationTests
         [
             (["あいたい", "あいたい", "いますぐ"], "aitai aitai imasugu", ["aitai", "aitai", "ima sugu"]),
             (["まって", "まって", "いかないで"], "matte matte ikanaide", ["matte", "matte", "ikanaide"]),
-            (["そらを", "みあげて", "ないた"], "sora wo miagete naita", ["sora wo", "miagete", "naita"]),
+            (["そらを", "みあげて", "ないた"], "sora o miagete naita", ["sora o", "miagete", "naita"]),
             // Mac: ["e", "dou shite", "na no"]. The dictionary has どうして as one adverb (doushite).
             (["えっ", "どうして", "なの"], "e doushite nano", ["e", "doushite", "na no"]),
             (["あっ", "きみだ", "よ"], "a kimi da yo", ["a", "kimi da", "yo"]),
@@ -481,8 +481,8 @@ public class JapaneseRomanizationTests
         // English sung for a kanji is often shaped like romaji, and stays as written.
         (string[] Parts, string Reading)[] english =
         [
-            (["情熱", "を"], "passion wo"), (["未来", "が"], "vision ga"), (["亜細亜", "へ"], "Asia e"),
-            (["状況", "を"], "situation wo"), (["使命", "を"], "mission wo"), (["音楽", "を"], "music wo"),
+            (["情熱", "を"], "passion o"), (["未来", "が"], "vision ga"), (["亜細亜", "へ"], "Asia e"),
+            (["状況", "を"], "situation o"), (["使命", "を"], "mission o"), (["音楽", "を"], "music o"),
         ];
         foreach (var (parts, reading) in english) Assert.Equal(reading.Split(' '), _t.Texts(Line(parts, wordTimed: false, reading: reading)));
         Assert.Equal(["disutinii", "wo"], _t.Texts(Line(["運命", "を"], wordTimed: false, reading: "disutinii wo")));

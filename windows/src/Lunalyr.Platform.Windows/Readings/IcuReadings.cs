@@ -4,13 +4,14 @@ namespace Lunalyr.Platform.Readings;
 
 /// <summary>
 /// <see cref="IScriptTransliterator"/> on Windows' ICU: "Any-Latin" (Apple's <c>.toLatin</c>) and "Han-Latin"
-/// (Apple's <c>.mandarinToLatin</c>). Both are ICU on the Mac too, so readings match up to the ICU data versions.
+/// (Apple's <c>.mandarinToLatin</c>), and "Hans-Hant" for simplified Chinese in traditional form. All are ICU on the Mac too, so readings match up to the ICU data versions.
 /// Thread-safe: each transliterator is used under its own lock.
 /// </summary>
 public sealed unsafe class IcuTransliterator : IScriptTransliterator, IDisposable
 {
     private readonly Transform? _toLatin;
     private readonly Transform? _mandarin;
+    private readonly Lazy<Transform?> _traditional = new(() => Transform.Open("Hans-Hant"));
 
     private IcuTransliterator(Transform? toLatin, Transform? mandarin)
     {
@@ -38,6 +39,8 @@ public sealed unsafe class IcuTransliterator : IScriptTransliterator, IDisposabl
 
     public string? MandarinToLatin(string text) => _mandarin?.Apply(text);
 
+    public string? ToTraditional(string text) => _traditional.Value?.Apply(text);
+
     /// <summary>Any ICU transliterator by ID, for tests and tools.</summary>
     internal static string? Apply(string id, string text)
     {
@@ -49,6 +52,7 @@ public sealed unsafe class IcuTransliterator : IScriptTransliterator, IDisposabl
     {
         _toLatin?.Dispose();
         _mandarin?.Dispose();
+        if (_traditional.IsValueCreated) _traditional.Value?.Dispose();
     }
 
     private sealed class Transform : IDisposable

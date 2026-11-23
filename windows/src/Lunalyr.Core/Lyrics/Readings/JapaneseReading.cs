@@ -7,8 +7,8 @@ namespace Lunalyr.Core.Lyrics.Readings;
 /// <summary>
 /// Japanese romaji from the system tokenizer. It reads each phrase of a line at once, because kanji need their
 /// context (今日 kyou, 大人 otona), and its Latin transcription is tidied into Hepburn with wapuro-style long vowels:
-/// the particles は and へ read wa and e, っ doubles the next consonant across token boundaries, ー repeats its vowel,
-/// small kana join their syllable, and inflections are written with their stem (思った omotta, 会いたい aitai).
+/// the particles は, へ and を read wa, e and o, っ doubles the next consonant across token boundaries, ー repeats its
+/// vowel, small kana join their syllable, and inflections are written with their stem (思った omotta, 会いたい aitai).
 /// Ported from the Mac's JapaneseReading.swift; the tokenizer is behind <see cref="IJapaneseTokenizer"/>.
 /// </summary>
 public sealed partial class JapaneseReading(IJapaneseTokenizer tokenizer, IScriptTransliterator? transliterator)
@@ -287,6 +287,10 @@ public sealed partial class JapaneseReading(IJapaneseTokenizer tokenizer, IScrip
                 if (token.Source == "は") return particle ? "wa" : "ha";
                 return particle ? "e" : "he";
             }
+            case "を" or "ヲ":
+                // Only ever the particle: o, as Hepburn and Apple Music's own readings write it, so saved and
+                // generated readings agree.
+                return "o";
             case "月" or "日" or "日間" when before is not null && IsNumberToken(before):
                 return Date(token.Source, before.Source);
             case "君":
@@ -319,8 +323,15 @@ public sealed partial class JapaneseReading(IJapaneseTokenizer tokenizer, IScrip
         else
         {
             // A kanji the tokenizer cannot read (simplified Chinese 爱) gets no reading rather than a Mandarin one
-            // or the kanji itself; counted people (2人) are read the Japanese way.
-            return Counted(token.Source) ?? "";
+            // or the kanji itself; counted people (2人) are read the Japanese way. A simplified form that is a kanji
+            // in its traditional form (梦 夢 yume, 见 見 mi) is read as that.
+            if (Counted(token.Source) is { } counted) return counted;
+            if (transliterator?.ToTraditional(token.Source) is { } traditional && traditional != token.Source
+                && Transcription(traditional) is { } reading)
+            {
+                return reading;
+            }
+            return "";
         }
         return Hepburn(raw);
     }

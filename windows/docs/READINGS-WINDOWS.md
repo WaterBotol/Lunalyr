@@ -103,7 +103,7 @@ letters, or a misreading):
 | Test | Input | Mac | Windows | Why |
 | --- | --- | --- | --- | --- |
 | WordsTheTokenizerSplitsAfterHaStayWhole | はぐして | hagushite | hagu shite | Mis-split: IPAdic reads はぐ\|し\|て (剥ぐ + する) rather than ハグ + して; same letters, spaced. |
-| WordsTheTokenizerSplitsAfterHaStayWhole | へりくつ, へりくつを | herikutsu (wo) | heri kutsu (wo) | Mis-split: 屁理屈 is not in IPAdic in kana; same letters, spaced. |
+| WordsTheTokenizerSplitsAfterHaStayWhole | へりくつ, へりくつを | herikutsu (o) | heri kutsu (o) | Mis-split: 屁理屈 is not in IPAdic in kana; same letters, spaced. |
 | FullWidthDigitsCountPeopleAsHalfWidthOnesDo | 僕ら２人 | boku ra futari | bokura futari | Defensible: 僕ら is one IPAdic word. |
 | PhraseSpacesOfWordTimedLinesAreKept | えっ どうして なの + source "e doushite nano" | e / dou shite / na no | e / doushite / na no | Defensible: どうして is one IPAdic adverb. |
 | SourceReadingsAreShownInHepburn | 雨が降り止むまでは帰れない + Kunrei source "…hu ri ya mu…" | …furiyamu… | …huriyamu… | Misreading: IPAdic reads 降り here as ori (降りる, get off) for furi (降る, fall); generated alone the line reads "ame ga ori yamu made wa kaerenai". The source's hu then matches nothing of the app's and stays as written. |
