@@ -118,4 +118,16 @@ public class MandarinReadingTests
         Assert.Equal("shí yī", ReadOnWindows("十一"));
         Assert.Equal("Baby, wǒ ài nǐ", ReadOnWindows("Baby，我爱你"));
     }
+
+    // Windows' own: punctuation after a syllable sits against it, and full-width punctuation is followed by a space, as
+    // the whole-line reading read before (the Mac's reading spaces every syllable: "nǐ hǎo ,Baby").
+    [Fact]
+    public void PunctuationSitsAgainstTheSyllableBeforeIt()
+    {
+        Assert.Equal("wǒ ài nǐ, nǐ ài wǒ", ReadOnWindows("我爱你，你爱我"));
+        Assert.Equal("nǐ hǎo, Baby", ReadOnWindows("你好，Baby"));
+        Assert.Equal("nǐ hǎo!", ReadOnWindows("你好！"));
+        Assert.Equal("nǐ Baby", ReadOnWindows("你Baby"));
+        Assert.Equal("nǐ hǎo, wǒ", ReadOnWindows("你好, 我"));
+    }
 }

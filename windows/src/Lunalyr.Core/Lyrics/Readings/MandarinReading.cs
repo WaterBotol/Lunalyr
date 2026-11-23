@@ -68,19 +68,32 @@ public static class MandarinReading
     /// replaced by its syllable and the syllables spaced apart.</summary>
     public static string Reading(string word, int location, IReadOnlyDictionary<int, string> syllables, ReadingServices services)
     {
+        // Syllables are spaced apart. Punctuation sits against the syllable before it, and full-width punctuation, which
+        // carries its own space in Chinese, is followed by one ("我爱你，你爱我" reads "wǒ ài nǐ, nǐ ài wǒ", "你好，Baby"
+        // "nǐ hǎo, Baby"), as the whole-line reading read before (Windows' own: the Mac's spaces every syllable).
         var result = new StringBuilder();
         var offset = location;
+        var spaceNext = false;
         foreach (var grapheme in ReadingText.Graphemes(word))
         {
             if (ReadingText.IsIdeographic(grapheme.First)
                 && (syllables.TryGetValue(offset, out var known) ? known : Single(grapheme.Text, services)) is { } syllable)
             {
                 if (result.Length > 0 && result[^1] != ' ') result.Append(' ');
-                result.Append(syllable).Append(' ');
+                result.Append(syllable);
+                spaceNext = true;
+            }
+            else if (char.IsWhiteSpace(grapheme.Text[0]))
+            {
+                result.Append(grapheme.Text);
+                spaceNext = false;
             }
             else
             {
+                var punctuation = !char.IsLetterOrDigit(grapheme.Text, 0);
+                if (spaceNext && !punctuation) result.Append(' ');
                 result.Append(grapheme.Text);
+                spaceNext = punctuation && grapheme.First.Value > 0x2E7F; // CJK and full-width punctuation
             }
             offset += grapheme.Length;
         }
