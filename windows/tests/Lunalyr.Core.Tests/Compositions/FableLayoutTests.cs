@@ -171,9 +171,30 @@ public class FableLayoutTests
         {
             var page = plan.Pages[index];
             var lastOld = plan.Pages[index - 1].Runs.Max(id => runs[id].Start);
-            Assert.True(page.TurnStart >= Math.Min(lastOld, page.Start - StageMotion.Lead - 0.1) - 1e-9);
-            Assert.True(page.TurnStart + page.TurnLength <= page.Start - StageMotion.Lead + 1e-9, $"page {index - 1} still showing");
+            var arrive = page.Start - StageMotion.Lead;
+            Assert.True(page.TurnStart >= Math.Min(lastOld, arrive - FableGeometry.TurnShortest) - 1e-9);
+            Assert.Equal(arrive, page.TurnStart + page.TurnLength, 1e-9); // Gone just as the next lands, no empty stage
             Assert.False(FableGeometry.PageShown(index - 1, plan, page.Start - StageMotion.Lead, double.PositiveInfinity));
+        }
+    }
+
+    // Ported from FableLayoutTests.swift: testThePageHoldsThroughItsLastWordAndLeavesNoGap
+    /// <summary>The old page stays while its last word is sung (until it ends), and the stage is never empty between pages.</summary>
+    [Fact]
+    public void ThePageHoldsThroughItsLastWordAndLeavesNoGap()
+    {
+        var (plan, runs) = Plan(Mixed);
+        var page = plan.Pages[1];
+        var lastSung = plan.Pages[0].Runs.Max(id => runs[id].End);
+        var arrive = page.Start - StageMotion.Lead;
+        Assert.True(page.TurnStart >= Math.Min(lastSung, arrive - FableGeometry.TurnShortest) - 1e-9);
+        Assert.Equal(arrive, page.TurnStart + page.TurnLength, 1e-9);
+        for (var step = 0; page.TurnStart + step * 0.02 <= arrive + 0.2; step++)
+        {
+            var moment = page.TurnStart + step * 0.02;
+            var old = FableGeometry.PageShown(0, plan, moment, double.PositiveInfinity);
+            var next = FableGeometry.PageShown(1, plan, moment, double.PositiveInfinity);
+            Assert.True(old || next, $"empty stage at {moment}");
         }
     }
 

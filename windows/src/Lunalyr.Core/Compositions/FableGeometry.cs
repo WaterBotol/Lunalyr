@@ -66,7 +66,7 @@ public readonly record struct FableStroke(double Start, double Length);
 /// <summary>One page: its phrases (indices into the line's phrasing) and runs, one row per phrase.</summary>
 /// <param name="Start">Its first onset.</param>
 /// <param name="TurnStart">When the page before it starts to turn away.</param>
-/// <param name="TurnLength">How long the page before takes to turn away: shorter on a fast line, so it is gone before this page's first word lands.</param>
+/// <param name="TurnLength">How long the page before takes to turn away, gone just as this page's first word lands: shorter on a fast line.</param>
 public sealed record FablePage(int[] Phrases, int[] Runs, int[][] Rows, double Start, double TurnStart, double TurnLength)
 {
     /// <summary>The rows as positions in <see cref="Runs"/>, for the layout.</summary>
@@ -97,10 +97,10 @@ public static class FableGeometry
 {
     /// <summary>Fable's base unit (s).</summary>
     public const double Unit = 0.1;
-    /// <summary>A page starts to turn away this long before the next page's first word.</summary>
-    public const double TurnLead = 0.3;
-    /// <summary>A page turning away.</summary>
+    /// <summary>A page turning away, ending as the next page's first word lands.</summary>
     public const double Turn = 0.24;
+    /// <summary>The quickest turn, when the old page's last word is sung up to the next page.</summary>
+    public const double TurnShortest = 0.16;
     /// <summary>Most phrases and runs on one page.</summary>
     public const int PagePhrases = 2, PageRuns = 8;
     /// <summary>The share of a word the pen's soft edge covers.</summary>
@@ -216,13 +216,14 @@ public static class FableGeometry
             var start = ids.Length == 0 ? 0 : ids.Min(id => runs[id].Start);
             if (pages.Count > 0)
             {
-                var lastLanded = pages[^1].Runs.Max(id => runs[id].Start);
-                var early = start - StageMotion.Lead - TurnLead;
-                // Never before the old page's last word has landed, and gone before this page's first word lands.
-                var landed = lastLanded + Unit;
-                var turnStart = Math.Min(start - StageMotion.Lead - Unit, Math.Max(early, landed));
-                var room = start - StageMotion.Lead - turnStart;
-                var length = Math.Min(Turn, Math.Max(Unit, room));
+                // The old page holds until its last word has been sung, and is gone just as this page's first word
+                // lands: never both on the stage, never an empty stage between them. A fast line shortens the turn,
+                // down to TurnShortest.
+                var arrive = start - StageMotion.Lead;
+                var lastLanded = pages[^1].Runs.Select(id => runs[id].Start).DefaultIfEmpty(start).Max();
+                var lastSung = pages[^1].Runs.Select(id => runs[id].End).DefaultIfEmpty(lastLanded).Max();
+                var turnStart = Math.Min(arrive - TurnShortest, Math.Max(Math.Max(arrive - Turn, lastSung), lastLanded + Unit));
+                var length = arrive - turnStart;
                 pages.Add(new FablePage(group, ids, rows, start, turnStart, length));
                 continue;
             }
