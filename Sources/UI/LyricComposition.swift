@@ -300,7 +300,8 @@ struct LyricLineView: View {
               .background {
                   if composition == .echo {
                       GeometryReader { proxy in
-                          echoBackdrop(words: words, glue: phraseGlue, lineHeight: proxy.size.height)
+                          echoBackdrop(words: words, glue: phraseGlue, lineHeight: proxy.size.height,
+                                       lineWidth: proxy.size.width)
                               .frame(width: proxy.size.width, height: proxy.size.height)
                       }
                   }
@@ -308,7 +309,8 @@ struct LyricLineView: View {
             }
         }
     }
-    private func echoBackdrop(words: [LyricsFetcher.Word], glue: [Bool], lineHeight: CGFloat) -> some View {
+    private func echoBackdrop(words: [LyricsFetcher.Word], glue: [Bool], lineHeight: CGFloat,
+                              lineWidth: CGFloat) -> some View {
         let settings = style.settings
         let reveals = wordTimed && settings.revealsWords(in: composition)
         // Set as the line reads: glued characters and syllables together,
@@ -327,7 +329,8 @@ struct LyricLineView: View {
             driftSeed: carry?.seed,
             presence: presence,
             time: time,
-            lineHeight: lineHeight
+            lineHeight: lineHeight,
+            lineWidth: lineWidth
         )
         .frame(width: 0, height: 0)
     }
@@ -444,6 +447,12 @@ struct EchoBackdrop: View {
     var time: Double = 0
     /// The live line's height: the repeats step away from its edges.
     var lineHeight: CGFloat = 0
+    /// The live line's width: a repeat may always run as wide as the line
+    /// (`fit`).
+    var lineWidth: CGFloat = 0
+    /// How the line is fitted to the stage after it is laid out
+    /// (`EchoStageFit`).
+    @Environment(\.lyricEchoFit) private var stageFit
     @SurfaceStyle private var style
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.lyricInk) private var ink
@@ -462,6 +471,47 @@ struct EchoBackdrop: View {
         case .top?: return flipped ? 1 : quietUnderTranslation
         case nil: return 1
         }
+    }
+
+    /// Where a repeat may reach, in the line's own units, from the line's
+    /// centre: `halfWidth` either way, `above` up and `below` down.
+    struct Room: Equatable {
+        var halfWidth: CGFloat
+        var above: CGFloat
+        var below: CGFloat
+    }
+
+    /// The room a repeat has. The line is fitted to the stage after it is
+    /// laid out, scaled by up to the user scale (`EchoStageFit.scale`), so
+    /// across, the title-safe area (90% of the stage) is that much smaller
+    /// (or larger) here:
+    /// measured against the stage as it is, long lines' repeats ran off
+    /// both edges of the screen at the shipped lyric size. Across, a repeat
+    /// may also run as wide as the line itself, which the fit keeps on the
+    /// screen. Below, it keeps above a kept title card (`EchoStageFit.foot`).
+    static func room(stage: CGSize, line: CGSize, fit: EchoStageFit, drift: CGFloat) -> Room {
+        let scale: CGFloat = fit.scale(for: line)
+        let lineWidth: CGFloat = line.width
+        let halfWidth: CGFloat = max(stage.width * 0.45 / scale, lineWidth / 2) - drift
+        // Up and down as before: repeats there stayed on screen.
+        let halfHeight: CGFloat = stage.height * 0.45
+        let card: CGFloat = max(0, fit.foot - stage.height * 0.05) / scale
+        let below: CGFloat = halfHeight - card
+        return Room(halfWidth: max(0, halfWidth), above: max(0, halfHeight), below: max(0, below))
+    }
+
+    /// The scale (at most 1) that keeps a repeat of `ink` size, centred
+    /// `shift` from the line's centre, in `room`, with a 4 pt margin.
+    static func fit(ink: CGSize, shift: CGPoint, room: Room) -> CGFloat {
+        guard ink.width > 0, ink.height > 0, shift.x.isFinite, shift.y.isFinite else { return 0 }
+        let across: CGFloat = max(0, room.halfWidth - abs(shift.x) - 4)
+        let up: CGFloat = max(0, room.above + shift.y - 4)
+        let down: CGFloat = max(0, room.below - shift.y - 4)
+        let width: CGFloat = ink.width * 1.02
+        let height: CGFloat = ink.height * 1.02
+        let fitsAcross: CGFloat = across * 2 / width
+        let fitsUpright: CGFloat = min(up, down) * 2 / height
+        return min(1, min(fitsAcross, fitsUpright))
     }
 
     private struct Ghost {
@@ -526,9 +576,11 @@ struct EchoBackdrop: View {
                 let x = baseSize * ghost.dx * side + CGFloat(drift * vc_noise2(wander, time * 0.09)) * baseSize * 0.08
                 let edge = (ghost.dy < 0 ? -lineHeight : lineHeight) / 2
                 let y = edge + baseSize * ghost.dy + CGFloat(drift * vc_noise2(wander ^ 0x5EED, time * 0.07)) * baseSize * 0.03
-                // Kept inside the title-safe area, 5% in from every edge.
-                let stage = CGSize(width: stageSize.width * 0.90, height: stageSize.height * 0.90)
-                let centre = CGPoint(x: stage.width / 2 + baseSize * ghost.dx * side, y: stage.height / 2 + edge + baseSize * ghost.dy)
+                // Kept inside the title-safe area, 5% in from every edge,
+                // once the line is fitted (`fit`).
+                let shift = CGPoint(x: baseSize * ghost.dx * side, y: edge + baseSize * ghost.dy)
+                let room = Self.room(stage: stageSize, line: CGSize(width: lineWidth, height: lineHeight), fit: stageFit,
+                                     drift: drift > 0 ? baseSize * 0.08 : 0)
                 Text(text)
                     .font(font(baseSize * ghost.scale))
                     .foregroundStyle(tint.opacity(ghost.opacity * strength
@@ -537,8 +589,7 @@ struct EchoBackdrop: View {
                     .fixedSize()
                     .mask(LyricSweepMask(progress: revealed, rightToLeft: rightToLeft, feather: 0.2))
                     .visualEffect { ink, geometry in
-                        ink.scaleEffect(WordStageFit.scale(ink: geometry.size, stage: stage,
-                            centre: centre, scale: 1.02, angle: ghost.angle, margin: 4))
+                        ink.scaleEffect(Self.fit(ink: geometry.size, shift: shift, room: room))
                     }
                     .rotationEffect(.degrees(ghost.angle + drift * vc_noise(wander ^ 0xA9, time * 0.11) * 0.4))
                     .scaleEffect(x: 1, y: ghost.flipped ? -1 : 1)
@@ -549,6 +600,36 @@ struct EchoBackdrop: View {
     }
 }
 
+
+/// How a line is fitted to the stage after it is laid out, for Echo's
+/// repeats (`EchoBackdrop.room`): the fit (with the user scale, for
+/// layouts fitted with it), and how far up from the stage's foot
+/// a kept title card reaches (`LyricLayer.titleFootInset`), in points.
+struct EchoStageFit: Equatable {
+    /// How the line is fitted (`FittedLyricStage`); nil for not at all.
+    var fit: LyricLineStack.Fit? = nil
+    var foot: CGFloat = 0
+
+    /// The scale the fit gives a line of `size`: a little more than it
+    /// gives the line with its translation, so a repeat kept in by it is
+    /// kept in on screen.
+    func scale(for size: CGSize) -> CGFloat {
+        guard let fit, size.width > 0, size.height > 0 else { return 1 }
+        let scale: CGFloat = fit.scale(for: size)
+        return scale.isFinite && scale > 0 ? scale : 1
+    }
+}
+
+private struct EchoStageFitKey: EnvironmentKey {
+    static let defaultValue = EchoStageFit()
+}
+
+extension EnvironmentValues {
+    var lyricEchoFit: EchoStageFit {
+        get { self[EchoStageFitKey.self] }
+        set { self[EchoStageFitKey.self] = newValue }
+    }
+}
 
 // MARK: - A new layout for every song
 

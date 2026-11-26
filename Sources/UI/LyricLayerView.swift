@@ -508,7 +508,8 @@ struct LyricLayer: View {
         case .synced:
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
-                                   footInset: titleFootInset(content, key: key, layer: layer))
+                                   footInset: titleFootInset(content, key: key, layer: layer),
+                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false))
             // The scene's own breaks, so an outgoing scene's orb fades out
             // with it instead of vanishing.
             let gap = settings.showInterludes
@@ -687,6 +688,20 @@ struct LyricLayer: View {
         /// How far up from the stage's foot a translation there keeps clear
         /// of the song's kept title card (`titleFootInset`); 0 for none.
         var footInset: CGFloat = 0
+        /// The same whether or not translations are shown: Echo's repeats
+        /// keep above the card too.
+        var cardInset: CGFloat = 0
+    }
+
+    /// The side Echo quiets its repeats on (`EchoBackdrop.strength`): the
+    /// side of the line a translation sits, at the screen's edge or next to
+    /// the line. Nil for none, and in a rolling stage (no repeats there).
+    nonisolated static func echoQuietSide(rolls: Bool, place: TranslationPlacement, has translation: Bool) -> VerticalEdge? {
+        guard !rolls, translation else { return nil }
+        switch place {
+        case .top, .above: return .top
+        case .bottom, .below: return .bottom
+        }
     }
 
     /// The share of the stage's width a translation runs across, centred.
@@ -714,8 +729,11 @@ struct LyricLayer: View {
     /// or is drawn in the floating lyrics or its own window, so there the
     /// translations sit as before. Set by the scene, not by the moment, so
     /// it does not move as the card enters or rests.
-    private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize) -> CGFloat {
-        guard titleMode == .inline, backdropOverride == nil, style.showsTranslations,
+    /// `translations` false: whether or not translations are shown, for
+    /// what else keeps clear of the card (Echo's repeats, `cardInset`).
+    private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize,
+                                translations: Bool = true) -> CGFloat {
+        guard titleMode == .inline, backdropOverride == nil, style.showsTranslations || !translations,
               openingSchedule(content, key: key)?.kept == true else { return 0 }
         let stage = CGSize(width: maxWidth, height: maxHeight)
         return cache.footInset(.init(layer: layer, stage: stage, baseSize: baseSize)) {
@@ -1131,8 +1149,13 @@ struct LyricLayer: View {
                             carry: carry, phraseGlue: phraseGlue)
                             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
                             // Echo quiets its repeats on the side a translation sits at.
-                            .environment(\.lyricEdgeTranslation, !rolls && place.atEdge && translation?.isEmpty == false
-                                         ? (place == .top ? .top : .bottom) : nil)
+                            // A translation under (or over) the line counts
+                            // too: the mirrored repeats ran through it.
+                            .environment(\.lyricEdgeTranslation, Self.echoQuietSide(rolls: rolls, place: place,
+                                                                                    has: translation?.isEmpty == false))
+                            // The fit to come, and a kept title card, for
+                            // Echo's repeats to keep on screen and clear of.
+                            .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
                         let arrived: Double = carriedIn ? 1 : pose.arrival
                         let gone: Double = carriedOut ? 0 : pose.exit
                         let swell: CGFloat = still ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
