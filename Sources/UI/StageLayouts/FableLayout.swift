@@ -78,6 +78,9 @@ extension StageLyricView {
         let shown = time >= run.start - StageMotion.lead
         // Reduce Motion, or another entrance chosen: a fade on the word's beat instead of the stroke.
         let fade = Easing.smoothstep((time - (run.start - StageMotion.lead)) / WallpaperMotion.reducedDissolve)
+        // A word that lands with its own move fades in quickly; one the pen writes has its own fade.
+        let landingFade: Double = plan.writes[run.id] ? 1 : Self.fableLandingFade(run, at: time)
+        let present: Double = shown ? (native ? landingFade : fade) : 0
         let phrase = plan.phraseOfRun.indices.contains(run.id) ? plan.phraseOfRun[run.id] : 0
         let landing = FableLanding.forPhrase(phrase, seed: seed)
         let clock = plan.clocks.indices.contains(run.id) ? plan.clocks[run.id] : run.start
@@ -98,8 +101,19 @@ extension StageLyricView {
             .rotationEffect(.degrees(entrance.native ? 0 : entrance.spin), anchor: .bottom)
             .scaleEffect(entrance.native ? 1 : entrance.scale)
             .offset(entrance.native ? .zero : entrance.offset)
-            .opacity(shown ? (native ? 1 : fade) : 0)
+            .opacity(present)
     }
+
+    /// How visible a word that lands with its own move (not written in by
+    /// the pen) is: a quick fade from its arrival. It switched on at full
+    /// strength in one frame, 0.8 em below its place or at about half its
+    /// size; the move is still the landing, the fade only takes the edge off.
+    static func fableLandingFade(_ run: StageRun, at time: Double) -> Double {
+        Easing.smoothstep((time - (run.start - StageMotion.lead)) / fableLandingFadeTime)
+    }
+
+    /// Seconds a landing word takes to fade in.
+    static let fableLandingFadeTime = 0.06
 
     /// A word with its reading under it.
     @ViewBuilder
