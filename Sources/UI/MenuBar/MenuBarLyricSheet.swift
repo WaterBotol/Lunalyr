@@ -237,6 +237,8 @@ struct MenuBarLyricSheetHeader: View {
                 .truncationMode(.middle)
                 .accessibilityLabel(source.map { "Lyrics from \($0)" } ?? "Lyrics")
             Spacer(minLength: 6)
+            // Other lyrics found for this song (MenuBarLyricChoices.swift).
+            MenuBarWrongLyricsMenu()
         }
     }
 }

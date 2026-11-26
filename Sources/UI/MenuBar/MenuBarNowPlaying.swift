@@ -48,6 +48,7 @@ struct MenuBarNowPlaying: View {
             }
             MenuBarLyricLine()
                 .padding(.top, 2)
+                .modifier(WrongLyricsContextMenu())
             if lyricSheetOpen || lyricSheetShown, let track, track.duration > 0 {
                 MenuBarLyricSheet()
             }

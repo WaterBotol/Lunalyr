@@ -7,7 +7,31 @@ import SwiftUI
 @MainActor
 extension UISnapshotCatalogue {
     static var extras: [UISnapshotCase] {
-        lookSharing + whatsNew + lyricSheet
+        lookSharing + whatsNew + lyricSheet + lyricChoices
+    }
+
+    // MARK: Wrong lyrics?
+
+    static let choicesSample = LyricChoices(choices: [
+        .init(id: "lrclib", title: "LRCLIB · Word by word", detail: "Golden Hour Static · Lunar Tides · 3:34", isCurrent: true),
+        .init(id: "netease", title: "NetEase · Line by line", detail: "Golden Hour Static · Lunar Tides · 3:35", isCurrent: false),
+    ])
+
+    private static var lyricChoices: [UISnapshotCase] {
+        [
+            UISnapshotCase("extras/menu-bar-wrong-lyrics", note: "the lyric sheet's header: where the lyrics came from, and Wrong lyrics?",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                           },
+                           view: { scene in
+                               menuBarPanel(scene)
+                                   .environment(\.lunalyrLyricSheet, { _ in sheetSample })
+                                   .environment(\.lunalyrLyricChoices, { _ in choicesSample })
+                                   .environment(\.lunalyrLyricSheetOpen, true)
+                           }),
+        ]
     }
 
     // MARK: Lyric sheet
