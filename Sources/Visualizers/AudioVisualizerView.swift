@@ -490,7 +490,9 @@ struct AudioVisualizerView: NSViewRepresentable {
         nonisolated static func albumStops(_ palette: AlbumWallpaperPalette?, weight: Double, strength: Float) -> [SIMD4<Float>] {
             let clamped = min(1, max(0, weight.isFinite ? weight : 1))
             guard let palette, clamped > 0 else { return [SIMD4<Float>](repeating: .zero, count: 5) }
-            var stops = palette.stops.map { SIMD4($0.x, $0.y, $0.z, strength) }
+            var stops: [SIMD4<Float>] = palette.stops.map { (stop: SIMD3<Float>) -> SIMD4<Float> in
+                SIMD4<Float>(stop.x, stop.y, stop.z, strength)
+            }
             if stops.count > 1 { stops[1].w = Float(clamped) }
             return stops
         }

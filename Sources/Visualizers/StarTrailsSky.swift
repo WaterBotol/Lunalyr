@@ -41,7 +41,13 @@ struct StarTrailsSky: Equatable {
         guard let palette, clamped > 0 else { return .original }
         let full = album(palette)
         guard clamped < 1 else { return full }
-        return StarTrailsSky(tints: zip(original.tints, full.tints).map { from, to in from + (to - from) * clamped })
+        var tints: [SIMD4<Double>] = []
+        for (from, to) in zip(original.tints, full.tints) {
+            let change: SIMD4<Double> = to - from
+            let tint: SIMD4<Double> = from + change * clamped
+            tints.append(tint)
+        }
+        return StarTrailsSky(tints: tints)
     }
 
     static let packedOriginal = originalColours.map { colour in
