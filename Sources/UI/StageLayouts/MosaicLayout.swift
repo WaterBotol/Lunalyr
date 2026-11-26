@@ -41,6 +41,25 @@ extension StageMotion {
         guard !settles.isEmpty else { return 0 }
         return settles.reduce(0) { $0 + mosaicSwap(settle: $1) } / Double(settles.count)
     }
+
+    /// How long the huge word's sideways slide takes at an ordinary pace
+    /// (a fast line divides it by its pace, up to 3).
+    static let mosaicSlideTime = 0.42
+
+    /// How far the huge word has slid in, 0...1 from its arrival: a
+    /// critically damped ease that starts and ends at rest. It rode the
+    /// arrival spring clipped at 1, so the word stopped dead from about
+    /// 26 em/s in one frame and then twitched back with the undershoot.
+    static func mosaicSlide(_ start: Double, at time: Double, speed: Double) -> Double {
+        Easing.settle(time - (start - lead), mosaicSlideTime / min(3, max(1, speed)))
+    }
+
+    /// How strongly a Mosaic word's big setting is drawn as it arrives, from
+    /// the arrival spring: full at 0.625 of the way, as before, but eased
+    /// into it (the clipped line stopped at full strength in one frame).
+    static func mosaicFadeIn(arrival: Double) -> Double {
+        Easing.smoothstep(arrival * 1.6)
+    }
 }
 
 extension StageLyricView {
@@ -125,6 +144,13 @@ extension StageLyricView {
         return (StageMotion.softUnit(0.75 * line), StageMotion.softUnit(line))
     }
 
+    /// How far the huge word still is from its place, sideways (points).
+    private func hugeSlide(_ run: StageRun, speed: Double, side: Double) -> CGFloat {
+        let left: Double = 1 - StageMotion.mosaicSlide(run.start, at: time, speed: speed)
+        let reach: CGFloat = stageSize.width * 0.35
+        return CGFloat(left * side) * reach
+    }
+
     fileprivate func mosaic(_ runs: [StageRun], total: Int) -> some View {
         let speed = lineSpeed
         let arrivals = runs.map { arrive($0, speed: speed) }
@@ -187,7 +213,7 @@ extension StageLyricView {
                                     .rotationEffect(.degrees(reduceMotion ? 0 : time * 40))
                                     .offset(x: size * 0.1, y: -size * 0.12)
                             }
-                            .offset(x: reduceMotion ? 0 : (1 - min(a, 1)) * stage.width * 0.35 * side)
+                            .offset(x: reduceMotion ? 0 : hugeSlide(run, speed: speed, side: side))
                         } else if kinds[run.id] == 1 {
                             // White on a colour bar, laid across a pale panel.
                             let size = unit * 2.3
@@ -265,7 +291,7 @@ extension StageLyricView {
                     .modifier(presence(run, size: unit * (kinds[run.id] == 0 ? 3.0 : 2.3), speed: speed,
                                        live: kinds[run.id] != 2))
                     .scaleEffect(morph.bigScale)
-                    .opacity(min(1, a * 1.6) * morph.bigOpacity)
+                    .opacity(StageMotion.mosaicFadeIn(arrival: a) * morph.bigOpacity)
                     // The small version it becomes, taking over once the big one has
                     // shrunk to its size.
                     let fade = Self.mosaicStackFade(rank: rank)
