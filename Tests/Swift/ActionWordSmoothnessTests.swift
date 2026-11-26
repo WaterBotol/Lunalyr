@@ -219,4 +219,25 @@ final class ActionWordSmoothnessTests: XCTestCase {
         XCTAssertEqual(plan2[fast[1].presentationID]?.action, .rush)
         XCTAssertEqual(plan2[fast[1].presentationID]?.rightToLeft, true)
     }
+
+    // MARK: Reduce Motion cues (N9)
+
+    /// Each of the seven actions of 23 Nov has a cue of its own: it differs
+    /// from every other action's in tint, glow, bloom or timing.
+    func testReduceMotionCuesDiffer() {
+        func signature(_ action: WordAction) -> [Double] {
+            let D = L.duration(action, hold: 1.2)
+            return [0.1, 0.25, 0.5, 0.75].flatMap { (p: Double) -> [Double] in
+                let pose = L.reduceMotionCue(action, elapsed: D * p, duration: D)
+                return [pose.warm, pose.cool, pose.red, pose.dim, pose.glow, pose.bloom]
+            }
+        }
+        let seven: [WordAction] = [.sunlight, .moonlight, .rush, .glitch, .sparkle, .free, .stretch]
+        for action in seven {
+            for other in WordAction.allCases where other != action {
+                let distance = zip(signature(action), signature(other)).map { abs($0 - $1) }.max() ?? 0
+                XCTAssertGreaterThan(distance, 0.1, "\(action) against \(other)")
+            }
+        }
+    }
 }

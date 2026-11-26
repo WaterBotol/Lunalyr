@@ -500,13 +500,20 @@ struct LivelyPose: Equatable {
 }
 
 extension LivelyAction {
-    /// Reduce Motion's cue for an action: only a glow and an ink tint, rising
-    /// over the first fifth and fading over the last half of `duration`.
+    /// Reduce Motion's cue for an action: only a glow, a wide soft bloom and
+    /// an ink tint, rising over the first fifth and fading over the last
+    /// half of `duration`; nothing moves, scales, turns or flashes. The
+    /// seven actions of 23 Nov each have a cue of their own (until 27 Nov
+    /// Sunlight read as Burn, Moonlight as Freeze, and Rush, Glitch, Free
+    /// and Stretch as the plain glow): Sunlight a warm halo, Moonlight a
+    /// cool one, Sparkle a bright warm glint, Rush a quick early glow, Glitch
+    /// a magenta-cyan cast, Free a wide pale halo, Stretch a long slow glow.
     static func reduceMotionCue(_ action: WordAction, elapsed: Double, duration: Double,
                                 gentle: Bool = false) -> LivelyPose {
         guard elapsed > 0, elapsed < duration else { return .identity }
         let p = elapsed / duration
-        let cue = ss(p / 0.2) * (1 - ss((p - 0.5) / 0.5)) * (gentle ? 0.5 : 1)
+        let share = gentle ? 0.5 : 1
+        let cue = ss(p / 0.2) * (1 - ss((p - 0.5) / 0.5)) * share
         var pose = LivelyPose()
         pose.glow = 0.6 * cue
         switch action {
@@ -514,9 +521,34 @@ extension LivelyAction {
         case .frost: pose.cool = 0.5 * cue
         case .bleed: pose.red = 0.4 * cue
         case .dark: pose.dim = 0.25 * cue
-        case .sunlight: pose.warm = 0.45 * cue
-        case .moonlight: pose.cool = 0.45 * cue
-        case .sparkle: pose.warm = 0.25 * cue
+        case .sunlight:
+            pose.warm = 0.3 * cue
+            pose.glow = 0.4 * cue
+            pose.bloom = 0.5 * cue
+        case .moonlight:
+            pose.cool = 0.28 * cue
+            pose.glow = 0.4 * cue
+            pose.bloom = 0.45 * cue
+        case .sparkle:
+            pose.warm = 0.15 * cue
+            pose.glow = 0.95 * cue
+        case .rush:
+            // Early and quick: in over the first tenth, gone by 0.6.
+            let quick = ss(p / 0.1) * (1 - ss((p - 0.2) / 0.4)) * share
+            pose.glow = 0.75 * quick
+            pose.warm = 0.12 * quick
+        case .glitch:
+            pose.cool = 0.3 * cue
+            pose.red = 0.22 * cue
+            pose.glow = 0.35 * cue
+        case .free:
+            pose.glow = 0.35 * cue
+            pose.bloom = 0.5 * cue
+        case .stretch:
+            // Slow: in over the first 40 %, held, out over the last third.
+            let slow = ss(p / 0.4) * (1 - ss((p - 0.67) / 0.33)) * share
+            pose.glow = 0.5 * slow
+            pose.bloom = 0.2 * slow
         default: break
         }
         return pose
@@ -669,6 +701,7 @@ struct LivelyActionEffect: ViewModifier {
             content
                 .colorMultiply(cue.multiply)
                 .shadow(color: glow.opacity(min(0.9, 0.75 * cue.glow)), radius: max(1, size * 0.22 * CGFloat(cue.glow)))
+                .shadow(color: glow.opacity(0.55 * cue.bloom), radius: max(1, size * 0.8 * CGFloat(cue.bloom)))
         } else {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
             let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
