@@ -304,6 +304,7 @@ final class WelcomeTests: XCTestCase {
     /// among them; the chosen one plays its line a few times, then holds.
     @MainActor
     func testTheLookStepShowsTheLayoutInUse() {
+        XCTAssertEqual(LayoutChoices.featured, [.hinge, .portal, .mosaic, .torque], "Torque took Cascade's tile")
         XCTAssertEqual(LayoutChoices.shown(current: nil), LayoutChoices.featured)
         XCTAssertEqual(LayoutChoices.shown(current: .portal), LayoutChoices.featured)
         let withEcho = LayoutChoices.shown(current: .echo)
