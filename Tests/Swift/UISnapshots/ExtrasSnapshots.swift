@@ -7,7 +7,57 @@ import SwiftUI
 @MainActor
 extension UISnapshotCatalogue {
     static var extras: [UISnapshotCase] {
-        lookSharing + whatsNew
+        lookSharing + whatsNew + lyricSheet
+    }
+
+    // MARK: Lyric sheet
+
+    /// A song's lines, the fifth being sung.
+    static let sheetSample: LyricSheet = {
+        let texts = ["Static on the radio, gold across the bay", "We were never meant to stay",
+                     "Headlights on the water", "Counting every mile", "Static on the radio, gold across the bay",
+                     "Hold the line a little while", "Paper moons and porchlight", "Everything we said",
+                     "Turn it up, the night is young", "Static on the radio", "Gold across the bay",
+                     "We were never meant to stay"]
+        let lines = texts.enumerated().map { LyricSheet.Line(index: $0.offset, text: $0.element, start: 12 + Double($0.offset) * 6.5) }
+        return LyricSheet(lines: lines, current: 4, source: "LRCLIB · Word by word")
+    }()
+
+    private static var lyricSheet: [UISnapshotCase] {
+        [
+            UISnapshotCase("extras/menu-bar-lyric-sheet-closed", note: "a song with lyrics: the sheet's button at the end of the progress row",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                           },
+                           view: { scene in
+                               menuBarPanel(scene).environment(\.lunalyrLyricSheet, { _ in sheetSample })
+                           }),
+            UISnapshotCase("extras/menu-bar-lyric-sheet-open", note: "the sheet open: every line, the one being sung marked",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                           },
+                           view: { scene in
+                               menuBarPanel(scene)
+                                   .environment(\.lunalyrLyricSheet, { _ in sheetSample })
+                                   .environment(\.lunalyrLyricSheetOpen, true)
+                           }),
+            UISnapshotCase("extras/menu-bar-lyric-sheet-hidden-lyrics", note: "lyrics hidden: no sheet and no button, even asked open",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                               scene.extras.lyricsHidden = true
+                           },
+                           view: { scene in
+                               menuBarPanel(scene)
+                                   .environment(\.lunalyrLyricSheet, { _ in sheetSample })
+                                   .environment(\.lunalyrLyricSheetOpen, true)
+                           }),
+        ]
     }
 
     // MARK: What's new

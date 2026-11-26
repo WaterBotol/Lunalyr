@@ -10,6 +10,9 @@ struct MenuBarNowPlaying: View {
     @Model(\.nowPlaying) private var playing
     @Environment(\.lunalyrModels) private var models
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The lyric sheet (MenuBarLyricSheet.swift), closed until asked for.
+    @State private var lyricSheetOpen = false
+    @Environment(\.lunalyrLyricSheetOpen) private var lyricSheetShown
 
     var body: some View {
         let track = playing.current
@@ -37,10 +40,17 @@ struct MenuBarNowPlaying: View {
                 TransportControls(size: .panel)
             }
             if let track, track.duration > 0 {
-                MenuBarProgress(duration: track.duration)
+                HStack(spacing: 6) {
+                    MenuBarProgress(duration: track.duration)
+                    MenuBarLyricSheetToggle(isOpen: Binding(get: { lyricSheetOpen || lyricSheetShown },
+                                                            set: { lyricSheetOpen = $0 }))
+                }
             }
             MenuBarLyricLine()
                 .padding(.top, 2)
+            if lyricSheetOpen || lyricSheetShown, let track, track.duration > 0 {
+                MenuBarLyricSheet()
+            }
         }
         .padding(.horizontal, MenuPanel.inset)
         .padding(.top, 8)
