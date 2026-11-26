@@ -157,14 +157,12 @@ final class Settings: ObservableObject {
     @Published var musicVideoDisplays: MusicVideoDisplayChoice {
         didSet { store(musicVideoDisplays.stored, MusicVideoDisplayChoice.key) }
     }
-    /// How a YouTube video sits on the screen: filled (and overscanned past
-    /// YouTube's overlays) or whole, fitted over a blurred backdrop.
+    /// How a music video sits on the screen, YouTube's and the Music
+    /// library's alike: filled (a YouTube video overscanned past YouTube's
+    /// overlays) or whole, fitted over a blurred backdrop. Until 27 Nov 2026
+    /// library videos had a choice of their own (`LibraryVideoFramingRetirement`).
     @Published var musicVideoFraming: MusicVideoFraming {
         didSet { store(musicVideoFraming.rawValue, MusicVideoFraming.youTubeKey) }
-    }
-    /// The same choice for videos from the Music library.
-    @Published var libraryVideoFraming: MusicVideoFraming {
-        didSet { store(libraryVideoFraming.rawValue, MusicVideoFraming.libraryKey) }
     }
     static let musicVideoDimRange: ClosedRange<Double> = 0...0.85
     static let musicVideoBlurRange: ClosedRange<Double> = 0...24
@@ -525,7 +523,6 @@ final class Settings: ObservableObject {
         musicVideoBlur = Stored.musicVideoBlur(d)
         musicVideoDisplays = MusicVideoDisplayChoice(stored: d.object(forKey: MusicVideoDisplayChoice.key))
         musicVideoFraming = MusicVideoFraming(stored: d.object(forKey: MusicVideoFraming.youTubeKey))
-        libraryVideoFraming = MusicVideoFraming(stored: d.object(forKey: MusicVideoFraming.libraryKey))
         albumGradientWallpaper = Stored.albumGradientWallpaper(d)
         patternStyle = Stored.patternStyle(d)
         shaderStyle = Stored.shaderStyle(d)
@@ -675,7 +672,6 @@ final class Settings: ObservableObject {
         set(\.musicVideoDim, Stored.musicVideoDim(d))
         set(\.musicVideoBlur, Stored.musicVideoBlur(d))
         set(\.musicVideoFraming, MusicVideoFraming(stored: d.object(forKey: MusicVideoFraming.youTubeKey)))
-        set(\.libraryVideoFraming, MusicVideoFraming(stored: d.object(forKey: MusicVideoFraming.libraryKey)))
         set(\.albumGradientWallpaper, Stored.albumGradientWallpaper(d))
         set(\.patternStyle, Stored.patternStyle(d))
         set(\.shaderStyle, Stored.shaderStyle(d))

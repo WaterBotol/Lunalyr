@@ -764,7 +764,7 @@ struct NowPlayingView: View {
                                      dim: wall.musicVideoDim, blur: wall.musicVideoBlur,
                                      preview: isSettingsPreview, still: reduceMotion, standIn: cover.gradient,
                                      youTubeFraming: wall.musicVideoFraming,
-                                     libraryFraming: wall.libraryVideoFraming,
+                                     libraryFraming: wall.musicVideoFraming,
                                      artwork: videoCovers[source] ?? nowPlaying.artwork,
                                      revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer))
                 scrim

@@ -183,8 +183,7 @@ struct VideosStep: View {
                                     isOn: videoWallpaper)
                 Grid(alignment: .leading, horizontalSpacing: LunalyrDesign.Spacing.medium,
                      verticalSpacing: LunalyrDesign.Spacing.small) {
-                    framingRow("YouTube videos", selection: $settings.musicVideoFraming)
-                    framingRow("Library videos", selection: $settings.libraryVideoFraming)
+                    framingRow("Framing", selection: $settings.musicVideoFraming)
                 }
                 OnboardingSwitchRow(title: OnboardingCopy.searchYouTube, caption: OnboardingCopy.youTubePrivacy,
                                     isOn: $settings.musicVideoOnline)

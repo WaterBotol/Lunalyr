@@ -27,22 +27,54 @@ final class MusicVideoFramingTests: XCTestCase {
     func testDefaultsToFillSoNothingChanges() {
         let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
         XCTAssertEqual(settings.musicVideoFraming, .fill)
-        XCTAssertEqual(settings.libraryVideoFraming, .fill)
         XCTAssertNil(defaults.object(forKey: MusicVideoFraming.youTubeKey))
-        XCTAssertNil(defaults.object(forKey: MusicVideoFraming.libraryKey))
     }
 
-    func testEachChoiceIsRememberedOnItsOwn() {
+    func testTheOneChoiceIsRemembered() {
         let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
         settings.musicVideoFraming = .whole
         var reloaded = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
         XCTAssertEqual(reloaded.musicVideoFraming, .whole)
-        XCTAssertEqual(reloaded.libraryVideoFraming, .fill, "library videos keep their own choice")
-        settings.libraryVideoFraming = .whole
-        settings.musicVideoFraming = .fill
+        settings.musicVideoFraming = .ambient
         reloaded = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
-        XCTAssertEqual(reloaded.musicVideoFraming, .fill)
-        XCTAssertEqual(reloaded.libraryVideoFraming, .whole)
+        XCTAssertEqual(reloaded.musicVideoFraming, .ambient)
+    }
+
+    // MARK: Library videos' own choice, retired (27 Nov 2026, C7)
+
+    func testALibraryOnlyChoiceBecomesTheOneChoice() {
+        defaults.set("whole", forKey: "custom.libraryVideoFraming")
+        XCTAssertTrue(LibraryVideoFramingRetirement.run(defaults))
+        XCTAssertEqual(defaults.string(forKey: MusicVideoFraming.youTubeKey), "whole")
+        XCTAssertNil(defaults.object(forKey: "custom.libraryVideoFraming"))
+        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).musicVideoFraming, .whole)
+        XCTAssertFalse(LibraryVideoFramingRetirement.run(defaults), "once only")
+    }
+
+    func testYouTubesStoredChoiceWins() {
+        defaults.set("ambient", forKey: MusicVideoFraming.youTubeKey)
+        defaults.set("whole", forKey: "custom.libraryVideoFraming")
+        XCTAssertTrue(LibraryVideoFramingRetirement.run(defaults))
+        XCTAssertEqual(defaults.string(forKey: MusicVideoFraming.youTubeKey), "ambient")
+        XCTAssertNil(defaults.object(forKey: "custom.libraryVideoFraming"))
+    }
+
+    func testEveryMonitorsKeptLookIsCarriedOver() {
+        defaults.set(["custom.libraryVideoFraming": "whole", "scrimStrength": 1.2], forKey: "custom.look.B.desktop")
+        defaults.set(["custom.libraryVideoFraming": "whole", "custom.musicVideoFraming": "fill"],
+                     forKey: "custom.look.C.desktop")
+        defaults.set(["scrimStrength": 0.4], forKey: "custom.look.D.desktop")
+        XCTAssertTrue(LibraryVideoFramingRetirement.run(defaults))
+        let b = defaults.dictionary(forKey: "custom.look.B.desktop")
+        XCTAssertEqual(b?["custom.musicVideoFraming"] as? String, "whole")
+        XCTAssertNil(b?["custom.libraryVideoFraming"])
+        XCTAssertEqual(b?["scrimStrength"] as? Double, 1.2)
+        let c = defaults.dictionary(forKey: "custom.look.C.desktop")
+        XCTAssertEqual(c?["custom.musicVideoFraming"] as? String, "fill")
+        XCTAssertNil(c?["custom.libraryVideoFraming"])
+        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.D.desktop")?.count, 1, "untouched")
+        XCTAssertNil(defaults.object(forKey: MusicVideoFraming.youTubeKey), "the edited monitor had nothing stored")
+        XCTAssertFalse(LibraryVideoFramingRetirement.run(UserDefaults(suiteName: "LunalyrTests.\(UUID().uuidString)")!))
     }
 
     func testUnknownStoredValuesFallBackToFill() {

@@ -11,6 +11,9 @@ struct VersoApp: App {
     @StateObject private var updates = AppUpdates.shared
 
     init() {
+        // One music-video Framing since 27 Nov 2026: a library-only choice
+        // is carried over where YouTube's was never set.
+        if !AppRuntime.isUnitTesting { LibraryVideoFramingRetirement.run(.standard) }
         // Before any store reads the preferences: an install from before
         // the November 2026 defaults keeps its old ones. Never in the test
         // host, whose preferences are not the user's.

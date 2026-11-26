@@ -27,7 +27,6 @@ final class SettingsReloadTests: XCTestCase {
         values["musicVideoDim"] = String(s.musicVideoDim)
         values["musicVideoBlur"] = String(s.musicVideoBlur)
         values["musicVideoFraming"] = String(describing: s.musicVideoFraming)
-        values["libraryVideoFraming"] = String(describing: s.libraryVideoFraming)
         values["albumGradientWallpaper"] = String(s.albumGradientWallpaper)
         values["patternStyle"] = String(describing: s.patternStyle)
         values["shaderStyle"] = String(describing: s.shaderStyle)

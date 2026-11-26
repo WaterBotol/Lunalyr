@@ -85,10 +85,8 @@ struct MusicVideoMoreOptions: View {
                     format: SettingsFormat.percent)
         ValueSlider("Video blur", value: $s.musicVideoBlur, in: Settings.musicVideoBlurRange, step: 0.5,
                     format: { String(format: "%.0f pt", $0) })
-        ChoiceMenu("YouTube videos", selection: $s.musicVideoFraming, selectedTitle: \.title) {
-            ForEach(MusicVideoFraming.allCases) { Text($0.title).tag($0) }
-        }
-        ChoiceMenu("Library videos", selection: $s.libraryVideoFraming, selectedTitle: \.title) {
+        // One menu for YouTube and library videos (27 Nov 2026, C7).
+        ChoiceMenu("Framing", selection: $s.musicVideoFraming, selectedTitle: \.title) {
             ForEach(MusicVideoFraming.allCases) { Text($0.title).tag($0) }
         }
         InspectorCaption(MusicVideoSection.framingCaption, more: MusicVideoSection.framingDetail)

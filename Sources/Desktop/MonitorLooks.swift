@@ -39,7 +39,7 @@ enum MonitorLookKeys {
         "backgroundMode", "custom.musicVideoFallback", "shaderStyle", "patternStyle", "custom.albumGradientWallpaper",
         "custom.visualizerStyle", "custom.wavefieldPreset", "custom.wavefieldProjection", "custom.light3DColours",
         "custom.wallpaperPath", "custom.wallpaperName", "custom.wallpaperPlacement",
-        MusicVideoFraming.youTubeKey, MusicVideoFraming.libraryKey, "custom.musicVideoDim", "custom.musicVideoBlur",
+        MusicVideoFraming.youTubeKey, "custom.musicVideoDim", "custom.musicVideoBlur",
         "effectSpeed", "vividness", "scrimStrength", "patternOpacity", "motionBlur",
         "useMotionArtwork", "motionPlacement",
     ] + VisualizerPreferences.lookKeys + DesktopOptions.lookKeys

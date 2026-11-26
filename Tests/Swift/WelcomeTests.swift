@@ -296,8 +296,8 @@ final class WelcomeTests: XCTestCase {
         XCTAssertTrue(videos.wrappedValue)
         videos.wrappedValue = false
         XCTAssertEqual(settings.backgroundMode, .pattern, "back to the look chosen before")
-        settings.libraryVideoFraming = .whole
-        XCTAssertEqual(rig.defaults.string(forKey: MusicVideoFraming.libraryKey), "whole")
+        settings.musicVideoFraming = .whole
+        XCTAssertEqual(rig.defaults.string(forKey: MusicVideoFraming.youTubeKey), "whole")
     }
 
     /// The look step's layouts: a few reworked ones, the one in use always

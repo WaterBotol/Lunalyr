@@ -3,8 +3,9 @@ import AppKit
 import CoreImage
 import SwiftUI
 
-/// How a music video sits on the screen. Set separately for YouTube videos
-/// and videos from the Music library (Settings › Wallpaper › Music video).
+/// How a music video sits on the screen: one choice for YouTube videos and
+/// videos from the Music library alike (Settings › Wallpaper › Music video ›
+/// Framing; separate choices until 27 Nov 2026).
 enum MusicVideoFraming: String, CaseIterable, Identifiable, Sendable {
     /// Aspect-filled, cropping the edges. A YouTube video is zoomed a
     /// further `fillOverscan` so YouTube's title bar and logo fall off-screen.
@@ -39,8 +40,8 @@ enum MusicVideoFraming: String, CaseIterable, Identifiable, Sendable {
     /// The glow around the picture follows the video.
     var followsVideo: Bool { self == .ambient }
 
+    /// Where the one choice is kept (named for YouTube, which it was first).
     static let youTubeKey = "custom.musicVideoFraming"
-    static let libraryKey = "custom.libraryVideoFraming"
 
     /// A stored value, or `.fill` (the look before the choice existed).
     init(stored: Any?) {
