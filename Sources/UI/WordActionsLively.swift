@@ -195,12 +195,17 @@ enum LivelyAction {
     /// Continuous for all t: 0 before the onset, the whole turns (which
     /// draw as rest) from `D` on, so a difference across either end is the
     /// real motion, never a jump of 360° or 720°.
-    static func spinAngle(_ t: Double, A: Double, hold: Double, duration D: Double) -> Double {
-        let turns: Double = hold >= 0.9 && A > 0.35 ? 2 : 1
+    ///
+    /// `steady`: the strength before the line's settle (`WordActionEffect`),
+    /// which picks one turn or two. The settle lowers `A` as the line leaves;
+    /// picking from it made a two-turn spin become one part-way through, a
+    /// snap of 64-299°.
+    static func spinAngle(_ t: Double, A: Double, hold: Double, duration D: Double, steady: Double? = nil) -> Double {
+        let turns = spinTurns(steady ?? A, hold: hold)
         let target = 360 * turns
         guard t > 0 else { return 0 }
         guard t < D else { return target }
-        let start = 0.16, time = turns == 2 ? 1.15 : 0.85
+        let start = spinStart, time = spinTime(turns)
         var x = clamp01((t - start) / time)
         x = x * x * x * (x * (6 * x - 15) + 10)
         let tau = t - (start + 0.72 * time)
@@ -209,11 +214,22 @@ enum LivelyAction {
         // Whatever is left of the settle (a degree or two) eases out to rest.
         return target + (angle - target) * rest(t, D, last: 0.3)
     }
-    /// Spin: how fast it is turning, 0...1.
-    static func spinSpeed(_ t: Double, A: Double, hold: Double, duration D: Double) -> Double {
-        let dt = 1.0 / 240
-        let v = (spinAngle(t + dt, A: A, hold: hold, duration: D) - spinAngle(t - dt, A: A, hold: hold, duration: D)) / (2 * dt)
-        return min(1, abs(v) / 1100)
+    /// Spin: one whole turn, or two for a held word at a strong strength.
+    static func spinTurns(_ A: Double, hold: Double) -> Double { hold >= 0.9 && A > 0.35 ? 2 : 1 }
+    /// Spin: when the turn starts, and how long it takes.
+    static let spinStart = 0.16
+    static func spinTime(_ turns: Double) -> Double { turns == 2 ? 1.15 : 0.85 }
+
+    /// Spin: how fast it is going round, 0...1: the whole turns' own speed
+    /// (smootherstep's), not the wind-up or the swing past. The lift, lean
+    /// and whirlwind follow it, so they rise once and settle once (until
+    /// 27 Nov they followed the swing too and bobbed about four more times).
+    static func spinSpeed(_ t: Double, A: Double, hold: Double, duration D: Double, steady: Double? = nil) -> Double {
+        let turns = spinTurns(steady ?? A, hold: hold)
+        let time = spinTime(turns)
+        let x = clamp01((t - spinStart) / time)
+        let rate: Double = 360 * turns * 30 * x * x * (1 - x) * (1 - x) / time
+        return min(1, rate / 1100)
     }
 
     /// Hop: the whole word's jump, in ems (negative is up), with its squash
@@ -310,15 +326,17 @@ struct LivelyPose: Equatable {
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double) -> LivelyPose {
+    /// `steady`: the intensity before the line's settle (Spin's turns).
+    static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double,
+                     steady: Double? = nil) -> LivelyPose {
         guard t > 0, t < D else { return .identity }
         typealias L = LivelyAction
         var pose = LivelyPose()
         let rest = L.rest(t, D)
         switch action {
         case .spin:
-            pose.turn = L.spinAngle(t, A: A, hold: hold, duration: D)
-            let speed = L.spinSpeed(t, A: A, hold: hold, duration: D)
+            pose.turn = L.spinAngle(t, A: A, hold: hold, duration: D, steady: steady)
+            let speed = L.spinSpeed(t, A: A, hold: hold, duration: D, steady: steady)
             let wind = L.bump(t, 0.34)
             // A twister: it crouches as it winds up, then lifts, stretches
             // tall and leans into the turn while it whirls.
@@ -604,6 +622,8 @@ struct LivelyGlyphs: Equatable {
     var seed: Int
     /// The whole-word travel (ems) the particles that stay on the line undo.
     var lift: Double
+    /// The intensity before the line's settle (Spin's turns), if it differs.
+    var steadyIntensity: Double? = nil
 }
 
 /// The lively style around a word: the whole-word pose, and the per-letter
@@ -618,6 +638,8 @@ struct LivelyActionEffect: ViewModifier {
     let reduceMotion: Bool
     /// A chorus repeat: under Reduce Motion its glow is fainter too.
     var gentle = false
+    /// `amount` before the settle (Spin keeps the turns it started with).
+    var steadyAmount: Double? = nil
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
@@ -634,9 +656,11 @@ struct LivelyActionEffect: ViewModifier {
                 .shadow(color: glow.opacity(min(0.9, 0.75 * cue.glow)), radius: max(1, size * 0.22 * CGFloat(cue.glow)))
         } else {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
-            let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold)
+            let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
+            let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
+                                       steady: steady)
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
-                                      size: size, glow: glow, seed: 11, lift: pose.dy)
+                                      size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady)
             let twister = pose.twister > 0.005
                 ? LivelyTwister(t: elapsed, turn: pose.turn, strength: pose.twister, size: size, glow: glow) : nil
             content
@@ -1012,9 +1036,10 @@ struct LivelyGlyphRenderer: TextRenderer {
             let D = state.duration, hold = state.hold
             let from = abs(g.along - 0.5) * 2
             let lag = 0.01 + 0.04 * from
-            let turn = L.spinAngle(t, A: A, hold: hold, duration: D)
-            let delta = L.soft(L.spinAngle(t - lag, A: A, hold: hold, duration: D) - turn, 45) * .pi / 180
-            let speed = L.spinSpeed(t - lag, A: A, hold: hold, duration: D)
+            let steady = state.steadyIntensity
+            let turn = L.spinAngle(t, A: A, hold: hold, duration: D, steady: steady)
+            let delta = L.soft(L.spinAngle(t - lag, A: A, hold: hold, duration: D, steady: steady) - turn, 45) * .pi / 180
+            let speed = L.spinSpeed(t - lag, A: A, hold: hold, duration: D, steady: steady)
             transform(dy: -0.07 * A * L.ss(speed) * (1 - from) * size, sx: cos(delta),
                       deg: -6 * A * L.ss(speed) * (g.along - 0.5) * 2, anchor: mid, into: &c)
             plain()

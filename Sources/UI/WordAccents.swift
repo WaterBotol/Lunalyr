@@ -610,9 +610,11 @@ struct WordActionEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         let settling = Self.settling(at: start + elapsed, lineExit: lineExit)
+        let steady = strength * (gentle ? LivelyAction.gentleShare : 1)
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
-                                            amount: strength * (gentle ? LivelyAction.gentleShare : 1) * settling,
-                                            size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle))
+                                            amount: steady * settling,
+                                            size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
+                                            steadyAmount: steady))
     }
 }
 
