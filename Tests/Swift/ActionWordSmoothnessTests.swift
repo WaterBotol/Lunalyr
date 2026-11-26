@@ -111,4 +111,18 @@ final class ActionWordSmoothnessTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Glitch
+
+    /// 20 steps a second: every step holds the same whole number of frames
+    /// at 60 Hz and 120 Hz; the bursts keep their times.
+    func testGlitchStepsHoldEvenly() {
+        XCTAssertEqual(L.glitchSteps, 20)
+        XCTAssertEqual((60 / L.glitchSteps).truncatingRemainder(dividingBy: 1), 0)
+        let bursts = L.glitchBursts(duration: 1.45)
+        XCTAssertEqual(bursts.map(\.first), [4, 10, 16])
+        XCTAssertEqual(bursts.map { $0.last + 1 - $0.first }, [4, 3, 2], "four, three and two cuts")
+        XCTAssertEqual(Double(bursts[0].first) / L.glitchSteps, 0.2, accuracy: 0.01)
+        XCTAssertEqual(L.glitchBursts(duration: 0.9).count, 2)
+    }
 }
