@@ -68,6 +68,14 @@ extension StageMotion {
     static func mosaicSlot(rank: Double) -> Double {
         1 + 2 * softUnit((rank - 1) / 2, corner: 0.06)
     }
+
+    /// When the colour bar's word, its panel and its bar arrive: all from
+    /// the bar's start, `lead` before the onset. The word fades in over
+    /// `mosaicBarWord` (it waited for +0.1 s and took 0.2 s, so the card was
+    /// a blank orange slab while the word was sung); the pale panel over
+    /// `mosaicBarPanel` (a beat late, it read as a grey box while it faded).
+    static let mosaicBarWord = 0.1
+    static let mosaicBarPanel = 0.16
 }
 
 extension StageLyricView {
@@ -225,20 +233,21 @@ extension StageLyricView {
                         } else if kinds[run.id] == 1 {
                             // White on a colour bar, laid across a pale panel.
                             let size = unit * 2.3
-                            let wipe = reduceMotion ? 1 : Self.glide((time - (run.start - 0.04)) / (0.32 / lineSpeed))
+                            let barStart = run.start - StageMotion.lead
+                            let wipe = reduceMotion ? 1 : Self.glide((time - barStart) / (0.32 / lineSpeed))
                             let plain = word(run, .white, size: size)
                                 .font(font(size, hero: true, id: run.id))
                                 .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                             let tilt = (chance(run.id, 28) - 0.5) * 5
                             ZStack {
-                                // The pale panel behind, a little off-square, arriving a beat after the bar.
+                                // The pale panel behind, a little off-square, arriving with the bar.
                                 RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.9))
                                     .padding(.horizontal, -size * 0.55).padding(.vertical, -size * 0.34)
                                     .rotationEffect(.degrees(-tilt * 0.8))
                                     .offset(x: size * 0.12, y: size * 0.1)
-                                    .opacity(Self.glide((time - (run.start + 0.05)) / 0.3))
-                                    .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - (run.start + 0.05)) / 0.3), y: 1)
-                                // The bar wipes across, then the word lands on it; a
+                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarPanel))
+                                    .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - barStart) / 0.3), y: 1)
+                                // The bar wipes across, the word riding in with it; a
                                 // reading is printed on the bar under its word.
                                 let readingInk = ink.tileText.opacity(LyricHighlight.readingOpacity)
                                 withReading(run, size: size, colour: readingInk, maxWidth: stage.width * 0.7, shadow: false) { plain }
@@ -257,8 +266,12 @@ extension StageLyricView {
                                         .livelyLetters()
                                         .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                                 }
+                                    // Printed on the bar as it wipes across, never off it.
+                                    .mask(alignment: side > 0 ? .leading : .trailing) {
+                                        GeometryReader { box in Rectangle().frame(width: box.size.width * wipe) }
+                                    }
                                     .rotationEffect(.degrees(tilt))
-                                    .opacity(Self.glide((time - (run.start + 0.1)) / 0.2))
+                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarWord))
                                     .offset(x: reduceMotion ? 0 : CGFloat(1 - wipe) * size * 0.5 * side)
                                 Star4().fill(Color.white).frame(width: size * 0.3, height: size * 0.3)
                                     .lyricShadow(0.2, radius: 3)
