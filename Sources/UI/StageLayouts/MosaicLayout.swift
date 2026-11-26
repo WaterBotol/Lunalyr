@@ -84,11 +84,10 @@ extension StageMotion {
     /// less than 0.2 s in all), so it never reads as a fragment ("u n").
     static func mosaicLetterTiming(count: Int, duration: Double) -> (stagger: Double, fade: Double) {
         let letters = max(1, count)
-        let full = 0.05 * Double(letters - 1) + 0.25
-        let total = min(full, max(0.2, duration))
-        let fade = min(0.25, total * 0.55)
-        let stagger = letters > 1 ? (total - fade) / Double(letters - 1) : 0
-        return (min(0.05, stagger), fade)
+        let full: Double = 0.05 * Double(letters - 1) + 0.25
+        // The whole spelling, quickened to fit, never slowed.
+        let scale: Double = min(full, max(0.2, duration)) / full
+        return (0.05 * scale, 0.25 * scale)
     }
 }
 
