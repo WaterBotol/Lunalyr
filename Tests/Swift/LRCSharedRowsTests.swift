@@ -69,5 +69,11 @@ final class LRCSharedRowsTests: XCTestCase {
         XCTAssertEqual(TranslationLanguages.dominantScript(of: "月色真美"), .han)
         XCTAssertEqual(TranslationLanguages.dominantScript(of: "Baby 我爱你 我爱你"), .han)
         XCTAssertNil(TranslationLanguages.dominantScript(of: "123 ♪"))
+        // A tie goes the same way every run: to the script listed first.
+        for _ in 0..<20 {
+            XCTAssertEqual(TranslationLanguages.dominantScript(of: "ab αβ"), .latin)
+            XCTAssertEqual(TranslationLanguages.dominantScript(of: "αβ ab"), .latin)
+            XCTAssertEqual(TranslationLanguages.dominantScript(of: "пр αβ"), .cyrillic)
+        }
     }
 }
