@@ -74,6 +74,11 @@ struct AudioVisualizerView: NSViewRepresentable {
     var paused = false
     var preview = false
     var palette: AlbumWallpaperPalette?
+    /// How much of `palette` is drawn, 0 (the scene's own colours) to 1.
+    /// NowPlayingView passes its palette fade (`albumTint`), so the album
+    /// colours ease out with the wallpaper's instead of switching off in one
+    /// frame (Anim #16).
+    var albumWeight: Double = 1
     /// Colour richness for the shader, or nil for the Colour richness
     /// setting. A stand-in inside WebVisualizerView passes 1: NowPlayingView
     /// already applies richness to the whole web layer.
@@ -100,7 +105,8 @@ struct AudioVisualizerView: NSViewRepresentable {
     }
     func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator.prepare(style: style, time: time,
-            response: .current(reduceMotion: reduceMotion), palette: palette, vividness: vividness)
+            response: .current(reduceMotion: reduceMotion), palette: palette, albumWeight: albumWeight,
+            vividness: vividness)
         context.coordinator.onFirstFrame = onFirstFrame
         context.coordinator.meter.onReading = onStageMeasured
         if !paused { view.draw() }
@@ -155,8 +161,8 @@ struct AudioVisualizerView: NSViewRepresentable {
         private var response = VisualizerResponse()
         private var frame = AudioSnapshot()
         private var palette: AlbumWallpaperPalette?
+        private var albumWeight = 1.0
         private var vividness: Double?
-        private static let uncolouredStops = [SIMD4<Float>](repeating: .zero, count: 5)
         private var lastAudibleTime = -Double.infinity
         /// Told once, after the first frame is committed (see `AudioVisualizerView.onFirstFrame`).
         var onFirstFrame: (() -> Void)?
@@ -187,18 +193,19 @@ struct AudioVisualizerView: NSViewRepresentable {
         var shaderVividness: Double { vividness ?? Settings.shared.vividness }
 
         func prepare(style: AudioVisualizerStyle, time: Double, response: VisualizerResponse,
-                     palette: AlbumWallpaperPalette?, vividness: Double? = nil) {
+                     palette: AlbumWallpaperPalette?, albumWeight: Double = 1, vividness: Double? = nil) {
             let clock = CACurrentMediaTime()
-            prepare(style: style, time: time, response: response, palette: palette, vividness: vividness,
-                    sound: VisualizerAudio.shared.latest(), at: clock, timelines: .shared)
+            prepare(style: style, time: time, response: response, palette: palette, albumWeight: albumWeight,
+                    vividness: vividness, sound: VisualizerAudio.shared.latest(), at: clock, timelines: .shared)
         }
         /// `sound` is what the listener hears at `clock` (`CACurrentMediaTime`
         /// seconds). The render harness (Tests/Swift/Support) passes its own
         /// analyser's reading, a simulated clock and its own timelines.
         func prepare(style: AudioVisualizerStyle, time: Double, response: VisualizerResponse,
-                     palette: AlbumWallpaperPalette?, vividness: Double?, sound: AudioSnapshot,
+                     palette: AlbumWallpaperPalette?, albumWeight: Double = 1, vividness: Double?, sound: AudioSnapshot,
                      at clock: Double, timelines: VisualizerTimelines) {
             self.vividness = vividness
+            self.albumWeight = min(1, max(0, albumWeight.isFinite ? albumWeight : 1))
             // A surface's first frame is not a break: it may be the copy of
             // the outgoing scene that fades out while another surface keeps
             // the same timeline running.
@@ -363,7 +370,7 @@ struct AudioVisualizerView: NSViewRepresentable {
                 punch: response.punch)
             // Star Trails takes the album colours into its own sky (StarTrailsSky), not this tint.
             let inputs = Self.sceneInputs(frame, style: style, uniforms: uniforms, wavefield: &wavefieldModes,
-                at: now, response: response, palette: style == .starTrails ? nil : palette,
+                at: now, response: response, palette: style == .starTrails ? nil : palette, albumWeight: albumWeight,
                 starTrails: style == .starTrails ? starTrailsState(on: gpu.device, size: size, sensitivity: sensitivity, at: now) : nil)
             // File the level the limiter last showed, under the scene it
             // measured, for a surface that takes the scene over.
@@ -413,6 +420,7 @@ struct AudioVisualizerView: NSViewRepresentable {
             let simulation = simulations.advance(sceneTime: sceneTime, clock: now, frame: frame,
                                                  response: response, sensitivity: sensitivity,
                                                  palette: VisualizerPreferences.shared.starTrailsColours == .album ? palette : nil,
+                                                 albumWeight: albumWeight,
                                                  word: StarTrailsLyricWord.newest(
                                                     in: LyricsViewModel.shared.lines,
                                                     at: NowPlayingMonitor.shared.playbackTime() + Settings.shared.lyricOffset))
@@ -452,7 +460,8 @@ struct AudioVisualizerView: NSViewRepresentable {
         /// modal bank exactly once.
         static func sceneInputs(_ frame: AudioSnapshot, style: AudioVisualizerStyle, uniforms: VizUniforms,
                                 wavefield: inout WavefieldModes, at clock: Double, response: VisualizerResponse,
-                                palette: AlbumWallpaperPalette?, starTrails: StarTrailsBinding? = nil) -> SceneInputs {
+                                palette: AlbumWallpaperPalette?, albumWeight: Double = 1,
+                                starTrails: StarTrailsBinding? = nil) -> SceneInputs {
             var uniforms = uniforms
             var field: WavefieldFrame?
             if style.isWavefield {
@@ -462,16 +471,28 @@ struct AudioVisualizerView: NSViewRepresentable {
                 next.apply(to: &uniforms)
                 field = next
             }
-            let colours = palette?.stops.map { SIMD4($0.x, $0.y, $0.z, uniforms.p15) } ?? uncolouredStops
+            let colours = albumStops(palette, weight: albumWeight, strength: uniforms.p15)
             var state = starTrails
             if style == .starTrails, case .none = state {
                 // A static frame: a fresh simulation run up to the frame's time.
                 state = .bytes(StarTrailsSimulation.snapshot(frame: frame, time: Double(uniforms.time),
                     sensitivity: Double(uniforms.sensitivity), calm: response.calm,
-                    aspect: Double(uniforms.resolution.x / max(1, uniforms.resolution.y)), palette: palette))
+                    aspect: Double(uniforms.resolution.x / max(1, uniforms.resolution.y)), palette: palette,
+                    albumWeight: albumWeight))
             }
             return SceneInputs(uniforms: uniforms, field: field, bands: frame.bands, waveform: frame.waveform,
                                colours: colours, starTrails: state)
+        }
+        /// Buffer 4: the album's five stops, with the tint's strength in
+        /// stop 0's w and the album weight in stop 1's w
+        /// (VisualizerShaderTypes.h). No palette, or a weight of 0, binds the
+        /// uncoloured stops, so the scene draws exactly its own colours.
+        nonisolated static func albumStops(_ palette: AlbumWallpaperPalette?, weight: Double, strength: Float) -> [SIMD4<Float>] {
+            let clamped = min(1, max(0, weight.isFinite ? weight : 1))
+            guard let palette, clamped > 0 else { return [SIMD4<Float>](repeating: .zero, count: 5) }
+            var stops = palette.stops.map { SIMD4($0.x, $0.y, $0.z, strength) }
+            if stops.count > 1 { stops[1].w = Float(clamped) }
+            return stops
         }
         static func bind(_ inputs: SceneInputs, to encoder: MTLRenderCommandEncoder) {
             var uniforms = inputs.uniforms
@@ -508,9 +529,10 @@ struct AudioVisualizerView: NSViewRepresentable {
         /// One unlimited pass: the scene's inputs at full exposure.
         static func bind(_ frame: AudioSnapshot, to encoder: MTLRenderCommandEncoder,
                          style: AudioVisualizerStyle, uniforms: inout VizUniforms,
-                         wavefield: inout WavefieldModes, at clock: Double, reduced: Bool, palette: AlbumWallpaperPalette? = nil) {
+                         wavefield: inout WavefieldModes, at clock: Double, reduced: Bool, palette: AlbumWallpaperPalette? = nil,
+                         albumWeight: Double = 1) {
             let inputs = sceneInputs(frame, style: style, uniforms: uniforms, wavefield: &wavefield, at: clock,
-                response: VisualizerResponse(reduceMotion: reduced), palette: palette)
+                response: VisualizerResponse(reduceMotion: reduced), palette: palette, albumWeight: albumWeight)
             uniforms = inputs.uniforms
             bind(inputs, to: encoder)
             bindExposure(nil, to: encoder)

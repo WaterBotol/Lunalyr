@@ -31,14 +31,16 @@ fragment float4 overprintFragment(FSQuadOut in [[stage_in]], constant VizUniform
 
     // Register the ink plate colours to the artwork and let overlaps darken
     // softly, like ink on coloured stock.
-    bool hasAlbum = album[0].w > 0.0;
+    // The album's inks are blended with the built-in ones by the album
+    // weight, so they fade with the wallpaper's palette (0: built-in only).
+    float weight = albumWeight(album);
     // Colour richness also applies to the built-in inks when there is no
     // artwork (album[0].w carries the same value when there is).
     float vividness = u.p[15];
-    float3 stock = hasAlbum ? album[2].rgb : float3(0.36, 0.32, 0.62);
-    float3 left = inkColour(hasAlbum ? album[0].rgb : float3(0.42, 0.30, 0.71), vividness);
-    float3 right = inkColour(hasAlbum ? album[4].rgb : float3(0.22, 0.60, 0.62), vividness);
-    float3 bottom = inkColour(hasAlbum ? album[1].rgb : float3(0.69, 0.34, 0.46), vividness);
+    float3 stock = albumBlend(float3(0.36, 0.32, 0.62), album[2].rgb, weight);
+    float3 left = inkColour(albumBlend(float3(0.42, 0.30, 0.71), album[0].rgb, weight), vividness);
+    float3 right = inkColour(albumBlend(float3(0.22, 0.60, 0.62), album[4].rgb, weight), vividness);
+    float3 bottom = inkColour(albumBlend(float3(0.69, 0.34, 0.46), album[1].rgb, weight), vividness);
     float3 colour = float3(0.026) + stock * 0.11;
     colour += first * left * 0.33 + second * right * 0.31 + third * bottom * 0.16;
     colour *= 1.0 - 0.18 * first * second;

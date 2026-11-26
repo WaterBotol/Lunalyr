@@ -68,6 +68,40 @@ struct MusicVideoSearchView: View {
         .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion),
                    value: model.phase)
         .onAppear { if !preview { focus = .field } }
+        // VoiceOver hears each search outcome, which otherwise only shows.
+        .onChange(of: model.phase) { _, phase in
+            guard !preview, let text = Self.announcement(for: phase, results: model.rows.count) else { return }
+            LunalyrExtras.announceToVoiceOver(text)
+        }
+        .onChange(of: model.notice) { _, notice in
+            guard !preview, let notice else { return }
+            LunalyrExtras.announceToVoiceOver(notice)
+        }
+    }
+
+    /// The note shown in place of results, for the phases that have one.
+    nonisolated static func message(for phase: MusicVideoSearchModel.Phase) -> (title: String, detail: String?)? {
+        switch phase {
+        case .idle: return ("Press Return to search.", nil)
+        case .empty: return ("No videos found", "Try other words.")
+        case .rateLimited: return ("Too many searches for now", "Wait a minute, then press Return to try again.")
+        case .failed: return ("Couldn’t search YouTube", "Check your connection, then press Return to try again.")
+        case .noSong: return ("Nothing is playing", "Play a song to search for its video.")
+        case .loading, .results: return nil
+        }
+    }
+
+    /// What VoiceOver says when the search's state changes (nothing for
+    /// the idle prompt, which is on screen as the window opens).
+    nonisolated static func announcement(for phase: MusicVideoSearchModel.Phase, results: Int) -> String? {
+        switch phase {
+        case .idle: return nil
+        case .loading: return "Searching YouTube…"
+        case .results: return results == 1 ? "1 video found" : "\(results) videos found"
+        case .empty, .rateLimited, .failed, .noSong:
+            guard let message = message(for: phase) else { return nil }
+            return [message.title, message.detail].compactMap { $0 }.joined(separator: ". ")
+        }
     }
 
     // MARK: Header
@@ -131,16 +165,8 @@ struct MusicVideoSearchView: View {
             results
         case .loading:
             SearchingNote(reduceMotion: reduceMotion)
-        case .idle:
-            message("Press Return to search.", detail: nil)
-        case .empty:
-            message("No videos found", detail: "Try other words.")
-        case .rateLimited:
-            message("Too many searches for now", detail: "Wait a minute, then press Return to try again.")
-        case .failed:
-            message("Couldn’t search YouTube", detail: "Check your connection, then press Return to try again.")
-        case .noSong:
-            message("Nothing is playing", detail: "Play a song to search for its video.")
+        case .idle, .empty, .rateLimited, .failed, .noSong:
+            if let note = Self.message(for: model.phase) { message(note.title, detail: note.detail) }
         }
     }
 
@@ -291,12 +317,14 @@ struct MusicVideoSearchRowView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    if row.playingNow || row.sameLength {
-                        HStack(spacing: LunalyrDesign.Spacing.xSmall) {
-                            if row.playingNow { RowTag(text: MusicVideoSearchRow.playingNowLabel, symbol: "checkmark.circle.fill") }
-                            if row.sameLength { RowTag(text: MusicVideoSearchRow.sameLengthHint, symbol: "timer") }
-                        }
-                        .padding(.top, 2)
+                    // Lunalyr's hints are plain caption text, not pills
+                    // (DESIGN.md, slop rule 1).
+                    if let hints = Self.hints(for: row) {
+                        Text(hints)
+                            .fontWeight(.medium)
+                            .lunalyrText(.caption)
+                            .lineLimit(2)
+                            .padding(.top, 2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -320,24 +348,18 @@ struct MusicVideoSearchRowView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// "Playing now · Same length as the song", or nil without either.
+    nonisolated static func hints(for row: MusicVideoSearchRow) -> String? {
+        var hints: [String] = []
+        if row.playingNow { hints.append(MusicVideoSearchRow.playingNowLabel) }
+        if row.sameLength { hints.append(MusicVideoSearchRow.sameLengthHint) }
+        return hints.isEmpty ? nil : hints.joined(separator: " · ")
+    }
+
     private var highlight: Color {
         if selected && keyboard { return Color.lunalyrAccent.opacity(0.18) }
         if hovering { return Color.primary.opacity(0.06) }
         return .clear
-    }
-}
-
-private struct RowTag: View {
-    let text: String
-    let symbol: String
-
-    var body: some View {
-        Label(text, systemImage: symbol)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Color.lunalyrAccentText)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(Color.lunalyrAccent.opacity(0.14)))
     }
 }
 

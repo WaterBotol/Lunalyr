@@ -258,6 +258,18 @@ struct FloatingEditChrome: View {
                 .strokeBorder(P.Line.focus(look), lineWidth: P.Line.focusWidth)
                 .contentShape(Rectangle())
                 .gesture(drag(resizing: false))
+                // VoiceOver can place the box without a pointer: the same
+                // steps as the Nudge buttons in Settings, kept as a drag's
+                // release is. Only the lyrics' box moves by a nudge, so the
+                // title card's outline has no actions.
+                .accessibilityElement()
+                .accessibilityLabel(compact ? "Song title card" : "Floating lyrics")
+                .accessibilityHint(compact ? "Drag to move" : "Use the actions to move or resize")
+                .accessibilityActions {
+                    ForEach(Self.voiceOverNudges(compact: compact), id: \.self) { nudge in
+                        Button(nudge.title) { FloatingLyricsController.shared.nudge(nudge) }
+                    }
+                }
             if placeholder {
                 Text(placeholderText)
                     .font(compact ? P.TypeScale.note : P.TypeScale.title)
@@ -300,6 +312,12 @@ struct FloatingEditChrome: View {
             }
             .padding(compact ? LunalyrDesign.Spacing.xSmall : LunalyrDesign.Spacing.small)
         }
+    }
+
+    /// The VoiceOver actions on the box: every keyboard step for the lyrics'
+    /// box (22 Nov #14), none for the title card's, which a nudge doesn't move.
+    nonisolated static func voiceOverNudges(compact: Bool) -> [FloatingLyricsController.Nudge] {
+        compact ? [] : FloatingLyricsController.Nudge.allCases
     }
 
     private func drag(resizing: Bool) -> some Gesture {

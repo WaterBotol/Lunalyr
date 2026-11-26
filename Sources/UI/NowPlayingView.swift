@@ -47,9 +47,10 @@ struct NowPlayingView: View {
     @State private var previousWallpaperPalette: AlbumWallpaperPalette?
     @State private var paletteChangedAt = Date.distantPast
     @State private var hasAlbumPalette = false
-    /// Whether the palette fading out was the album's, so the album tint
-    /// fades with the colours instead of popping in or out.
-    @State private var hadAlbumPalette = false
+    /// How much album tint was drawn when the palette last changed, so the
+    /// album tint fades with the colours instead of popping in or out, even
+    /// when the cover changes again mid-fade (it used to round to 0 or 1).
+    @State private var albumTintAtChange = 0.0
     /// The cover the palette was last asked for, the track that cover is
     /// for, and whether its colours are still being taken.
     @State private var paletteRequest: (image: NSImage?, track: NowPlayingMonitor.Track?, inFlight: Bool)?
@@ -830,7 +831,8 @@ struct NowPlayingView: View {
                 if let engine = style.webEngine {
                     let originalLight3D = style == .light3D && wall.light3DColours == .original
                     WebVisualizerView(engine: engine, preset: wall.wavefieldPreset, projection: wall.wavefieldProjection,
-                        sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview, palette: hasAlbumPalette && !originalLight3D ? cover : nil,
+                        sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
+                        palette: tint > 0 && !originalLight3D ? cover : nil, albumWeight: tint,
                         displayID: effectDisplay, placement: web, onFirstFrame: firstFrameDrawn(layer),
                         onStageMeasured: stageMeasured(layer), preferences: scenes)
                         .id(engine)
@@ -838,7 +840,7 @@ struct NowPlayingView: View {
                         .saturation(originalLight3D ? 1 : wall.vividness)
                 } else {
                     AudioVisualizerView(style: style, time: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
-                        palette: hasAlbumPalette ? cover : nil, onFirstFrame: firstFrameDrawn(layer),
+                        palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
                         onStageMeasured: stageMeasured(layer))
                         .ignoresSafeArea()
                 }
@@ -1015,7 +1017,15 @@ struct NowPlayingView: View {
     /// fade between an album's colours and the fallback ones.
     private func albumTint(at date: Date) -> Double {
         let progress = paletteProgress(at: date)
-        return (hadAlbumPalette ? 1 - progress : 0) + (hasAlbumPalette ? progress : 0)
+        return Self.albumTint(from: albumTintAtChange, toAlbum: hasAlbumPalette, progress: progress)
+    }
+
+    /// The album tint `progress` (0...1) of the way through a palette fade
+    /// that started at `start` and ends at 1 (artwork) or 0 (none).
+    nonisolated static func albumTint(from start: Double, toAlbum: Bool, progress: Double) -> Double {
+        let p = min(1, max(0, progress))
+        let target: Double = toAlbum ? 1 : 0
+        return start + (target - start) * p
     }
 
     /// `LyricLegibility.coverLuminance` of the colours on screen: the
@@ -1030,7 +1040,7 @@ struct NowPlayingView: View {
         let now = Date()
         // While paused the colours change at once, with the layers.
         let start = fadeStart
-        hadAlbumPalette = albumTint(at: now) >= 0.5
+        albumTintAtChange = albumTint(at: now)
         previousWallpaperPalette = wallpaperPalette(at: now)
         wallpaperPalette = AlbumWallpaperPalette(grid: extracted)
         paletteChangedAt = start

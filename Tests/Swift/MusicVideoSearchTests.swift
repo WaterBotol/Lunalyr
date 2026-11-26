@@ -207,6 +207,35 @@ final class MusicVideoSearchTests: XCTestCase {
         XCTAssertEqual(untitled.title, "Untitled video")
     }
 
+    /// The hints under a result are one line of plain text, not pills, and
+    /// VoiceOver still hears them in the row's label.
+    func testHintsArePlainTextAndStayInTheSpokenLabel() {
+        let results = [SearchFixtures.result("AAAAAAAAAAA", duration: 200), SearchFixtures.result("BBBBBBBBBBB", duration: 200),
+                       SearchFixtures.result("CCCCCCCCCCC")]
+        let rows = MusicVideoSearchRow.rows(results, songDuration: 200, playing: "AAAAAAAAAAA")
+        XCTAssertEqual(MusicVideoSearchRowView.hints(for: rows[0]), "Playing now · Same length as the song")
+        XCTAssertEqual(MusicVideoSearchRowView.hints(for: rows[1]), "Same length as the song")
+        XCTAssertNil(MusicVideoSearchRowView.hints(for: rows[2]))
+        XCTAssertTrue(rows[0].accessibilityLabel.contains(MusicVideoSearchRow.sameLengthHint))
+        XCTAssertTrue(rows[0].accessibilityLabel.contains(MusicVideoSearchRow.playingNowLabel))
+    }
+
+    /// VoiceOver hears each outcome of a search, in the words on screen.
+    func testSearchOutcomesAreAnnounced() {
+        typealias V = MusicVideoSearchView
+        XCTAssertNil(V.announcement(for: .idle, results: 0))
+        XCTAssertEqual(V.announcement(for: .loading, results: 0), "Searching YouTube…")
+        XCTAssertEqual(V.announcement(for: .results, results: 1), "1 video found")
+        XCTAssertEqual(V.announcement(for: .results, results: 12), "12 videos found")
+        XCTAssertEqual(V.announcement(for: .empty, results: 0), "No videos found. Try other words.")
+        XCTAssertEqual(V.announcement(for: .rateLimited, results: 0),
+                       "Too many searches for now. Wait a minute, then press Return to try again.")
+        XCTAssertEqual(V.announcement(for: .failed, results: 0),
+                       "Couldn’t search YouTube. Check your connection, then press Return to try again.")
+        XCTAssertEqual(V.announcement(for: .noSong, results: 0), "Nothing is playing. Play a song to search for its video.")
+        XCTAssertEqual(V.message(for: .empty)?.title, "No videos found", "The note on screen and the announcement agree")
+    }
+
     // MARK: Model
 
     func testQueryIsPrefilledWithArtistAndTitleAndSearchedOnOpen() async {
