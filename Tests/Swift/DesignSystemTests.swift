@@ -95,8 +95,11 @@ final class DesignSystemTests: XCTestCase {
                        Settings.BackgroundMode.allCases.count, "and each once")
         for mode in Settings.BackgroundMode.allCases {
             XCTAssertFalse(mode.shortTitle.isEmpty)
-            XCTAssertLessThanOrEqual(mode.shortTitle.count, Settings.BackgroundMode.own.contains(mode) ? 14 : 10,
-                                     "\(mode.shortTitle) won't fit a tile")
+            XCTAssertLessThanOrEqual(mode.shortTitle.count, 14, "\(mode.shortTitle) won't fit a tile")
+            if mode != .custom {
+                XCTAssertEqual(mode.shortTitle.lowercased(), mode.title.lowercased().replacingOccurrences(of: "visualisers", with: "visualiser"),
+                               "onboarding uses Settings' name (22 Nov #8)")
+            }
             XCTAssertTrue(mode.summary.hasSuffix("."), mode.summary)
         }
     }

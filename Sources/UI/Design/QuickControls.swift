@@ -26,13 +26,14 @@ extension Settings.BackgroundMode {
         }
     }
 
-    /// The tile's label in onboarding's wallpaper tiles; `title` everywhere else.
+    /// The tile's label in onboarding's wallpaper tiles: Settings' name
+    /// (`title`), except where that is too long for a 73 pt tile.
     var shortTitle: String {
         switch self {
-        case .auto: return "Match"
-        case .pattern: return "Patterns"
-        case .shader: return "Effects"
-        case .colourOnly: return "Colour"
+        case .auto: return "Custom Mix"
+        case .pattern: return "Line patterns"
+        case .shader: return "GPU effects"
+        case .colourOnly: return "Colour only"
         case .visualizer: return "Visualiser"
         case .desktop: return "Your wallpaper"
         case .custom: return "Image or video"

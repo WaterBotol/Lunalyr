@@ -199,7 +199,7 @@ enum LookChoices {
     /// The short name under a typeface tile.
     static func shortName(_ face: Settings.FontChoice) -> String {
         switch face {
-        case .auto: return "Match"
+        case .auto: return "Custom Mix"
         case .manrope: return "Manrope"
         case .appleMusic: return "SF Pro"
         case .sans: return "Avenir"

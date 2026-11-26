@@ -202,16 +202,16 @@ enum OnboardingCopy {
 
     static let lookTitle = "Pick a look"
     /// Under the layouts: what the chosen one does (its name is on its
-    /// tile), or Automatic's promise.
+    /// tile), or Custom Mix's promise.
     static func layoutCaption(_ layout: LyricComposition?) -> String {
-        layout?.detail ?? "Automatic picks a layout to suit each song."
+        layout?.detail ?? "Custom Mix picks a layout to suit each song."
     }
     /// How many more layouts Settings has than the look step shows.
-    static func moreLayouts(_ count: Int) -> String { "\(count) more in Settings, with Automatic." }
+    static func moreLayouts(_ count: Int) -> String { "\(count) more in Settings, with Custom Mix." }
 
     static let typefaceTitle = "Pick a typeface"
     static let typeface = "The lyrics are set large and bold in it, on the desktop and in the floating lyrics."
-    static let typefaceLater = "You can change this later in Settings › Look › Text."
+    static let typefaceLater = "You can change this later in Settings › Text."
 
     static let videosTitle = "Music videos"
     static let videos = "Play a song’s official video behind its lyrics, muted. Videos in your Music library come first and need nothing sent."
@@ -234,7 +234,9 @@ enum OnboardingCopy {
     static let playerTitle = "Desktop player"
     static let player = "Rest the pointer on an uncovered desktop to see what’s playing and next, and search."
     static let floatingTitle = "Floating lyrics"
-    static let floating = "Lyrics over your apps instead of on the desktop. Turn them on in Settings › Text."
+    /// Where floating lyrics are turned on: the Shows menu above the
+    /// picture on every Look page (Text › Displays repeats it).
+    static let floating = "Lyrics over your apps instead of on the desktop. Turn them on with Shows › Floating lyrics, above the picture in Settings."
     static let discordTitle = "Discord status"
     static let discord = "Your status shows the line being sung, as it changes."
     /// What the switch sends, and to whom (DiscordPresence: a local socket to
