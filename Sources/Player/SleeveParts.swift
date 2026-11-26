@@ -121,6 +121,9 @@ struct PlayerNoteToast: View {
         .onChange(of: trigger) { _, trigger in
             shown = true
             shownFor = trigger
+            // The capsule isn't in VoiceOver's way; its words are read out
+            // (22 Nov #15).
+            if let note, !alwaysShown { LunalyrExtras.announceToVoiceOver(note) }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(Self.noteSeconds(note) * 1_000_000_000))
                 // A newer note keeps its own time on screen.
@@ -268,9 +271,19 @@ struct PlayerResultsList: View {
     @ViewBuilder
     private var rows: some View {
         statusLine
+            .onChange(of: status) { _, status in
+                if preview == nil, let text = Self.announcement(for: status) { LunalyrExtras.announceToVoiceOver(text) }
+            }
         ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
             row(result, selected: index == selection).id(result.id)
         }
+    }
+
+    /// A search's outcome ("No results", "Couldn't search…") is read out,
+    /// as the line appears without VoiceOver noticing (22 Nov #15).
+    nonisolated static func announcement(for status: DesktopPlayerModel.Status) -> String? {
+        if case .message(let text) = status, !text.isEmpty { return text }
+        return nil
     }
 
     @ViewBuilder

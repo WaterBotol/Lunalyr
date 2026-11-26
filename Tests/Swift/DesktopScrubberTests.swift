@@ -645,3 +645,13 @@ final class ScrubControllerTests: XCTestCase {
         XCTAssertNil(preview.songTime(on: 7))
     }
 }
+
+/// 22 Nov #15: a player search's outcome is read out.
+final class PlayerSearchAnnouncementTests: XCTestCase {
+    func testASearchOutcomeIsReadOut() {
+        XCTAssertEqual(PlayerResultsList.announcement(for: .message("No results")), "No results")
+        XCTAssertNil(PlayerResultsList.announcement(for: .searching))
+        XCTAssertNil(PlayerResultsList.announcement(for: .idle))
+    }
+}
+
