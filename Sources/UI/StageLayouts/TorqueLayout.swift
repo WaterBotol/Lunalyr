@@ -218,11 +218,11 @@ extension StageLyricView {
             let p = (time - onset) / (4 * unit)
             pose.wring = StageMotion.torqueWringAngle * (1 - StageMotion.torqueOut(p))
             pose.scale = 1 + 0.22 * (1 - StageMotion.torqueOut(p))
-            pose.opacity = min(1, (time - onset) / unit)
+            pose.opacity = Easing.smoothstep((time - onset) / unit)
             // The thick edge follows the word in, and keeps deepening while it is held.
-            let edge = StageMotion.torqueOut((time - onset - unit) / (2 * unit))
+            let edge = StageMotion.torqueEdge(time - onset - unit)
             let tighter = held > 0 ? min(1, max(0, (time - run.start) / held)) : 0
-            pose.depth = min(1, max(0, edge)) * (1 + 0.6 * tighter)
+            pose.depth = edge * (1 + 0.6 * tighter)
         case .content:
             // A quick run rises as one group, on its first member's clock.
             let start = min(clock, run.start) - StageMotion.lead
@@ -230,11 +230,11 @@ extension StageLyricView {
             pose.rise = 0.3 * (1 - StageMotion.torqueOut(p))
             // The same twist, smaller: content words are wrung half as far.
             pose.wring = StageMotion.torqueWringAngle * 0.45 * (1 - StageMotion.torqueOut(p))
-            pose.opacity = min(1, (time - onset) / (0.5 * unit))
-            pose.depth = min(1, max(0, StageMotion.torqueOut((time - onset - 0.5 * unit) / (2 * unit))))
+            pose.opacity = Easing.smoothstep((time - onset) / (0.5 * unit))
+            pose.depth = StageMotion.torqueEdge(time - onset - 0.5 * unit)
         case .function:
-            pose.opacity = min(1, (time - onset) / unit)
-            pose.depth = min(1, max(0, StageMotion.torqueOut((time - onset) / (2 * unit))))
+            pose.opacity = Easing.smoothstep((time - onset) / unit)
+            pose.depth = StageMotion.torqueEdge(time - onset)
         }
         return pose
     }
@@ -495,6 +495,15 @@ extension StageMotion {
 
     /// The share of the turn's out-ease over which it runs up to speed.
     static let torqueLaunch = 0.15
+
+    /// How deep a word's thick edge has grown, 0...1, `age` seconds after it
+    /// starts to (two units): a critically damped ease from rest to rest,
+    /// about as quick as the out-ease it replaces (90 % at 0.11 s). On the
+    /// out-ease the edge set off at full speed (up to 4 em/s) and was
+    /// clipped where it overshot.
+    static func torqueEdge(_ age: Double) -> Double {
+        Easing.settle(age, 2 * torqueUnit)
+    }
 
     /// Torque's one in-ease: easeInCubic, for the line leaving.
     static func torqueIn(_ x: Double) -> Double {
