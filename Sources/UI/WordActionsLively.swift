@@ -1821,6 +1821,9 @@ struct LivelyGlyphRenderer: TextRenderer {
 /// A word's symbol pops in rather than only fading: a springy scale-up with a little overshoot, a wobble and a rise,
 /// settling still. An action word's symbol echoes its action (spinning in,
 /// dripping in, frosting in, ...). Reduce Motion keeps today's fade.
+/// Every spring overshoots by 10 % or less, so a small symbol settles with
+/// one soft give rather than wobbling 2-4 times (20-35 % until 27 Nov);
+/// Shake's shiver and Heartbeat's thumps are the designed exceptions.
 struct SymbolEntrancePose: Equatable {
     var dx = 0.0, dy = 0.0
     var sx = 1.0, sy = 1.0
@@ -1839,8 +1842,8 @@ struct SymbolEntrancePose: Equatable {
         guard e > 0 else { return from(action) }
         guard e < duration else { return .rest }
         var p = SymbolEntrancePose()
-        let pop = L.spring(e, peak: 0.26, overshoot: 0.2)
-        let wobble = L.spring(e, peak: 0.3, overshoot: 0.3)
+        let pop = L.spring(e, peak: 0.26, overshoot: 0.08)
+        let wobble = L.spring(e, peak: 0.3, overshoot: 0.1)
         switch action {
         case .spin:
             let turn = L.spring(e, peak: 0.45, overshoot: 0.06)
@@ -1848,7 +1851,7 @@ struct SymbolEntrancePose: Equatable {
             p.sx = 0.4 + 0.6 * pop; p.sy = p.sx
         case .bleed, .melt:
             // A drop falling into place: stretched as it falls, squashed as it lands.
-            let fall = L.spring(e, peak: 0.3, overshoot: 0.28)
+            let fall = L.spring(e, peak: 0.3, overshoot: 0.1)
             p.dy = -0.8 * (1 - fall)
             p.sy = 1 + 0.35 * (1 - fall)
             p.sx = 1 - 0.15 * (1 - fall)
@@ -1867,7 +1870,7 @@ struct SymbolEntrancePose: Equatable {
             let drop = L.ss5(e / 0.8) + 0.08 * L.bump(e - 0.5, 0.8)
             p.dy = -0.7 * (1 - drop)
         case .hop, .dip:
-            let land = L.spring(e, peak: 0.22, overshoot: 0.35)
+            let land = L.spring(e, peak: 0.22, overshoot: 0.1)
             p.dy = -0.9 * (1 - land)
             let squash = L.bump(e - 0.16, 0.2)
             p.sy = 1 - 0.25 * squash; p.sx = 1 + 0.18 * squash
@@ -1876,10 +1879,10 @@ struct SymbolEntrancePose: Equatable {
             p.sx = 0.3 + 0.7 * pop; p.sy = p.sx
             p.dx = 0.12 * L.ss(e / 0.05) * exp(-5 * e) * sin(2 * .pi * 7 * e)
         case .grow:
-            let big = L.spring(e, peak: 0.32, overshoot: 0.3)
+            let big = L.spring(e, peak: 0.32, overshoot: 0.1)
             p.sx = big; p.sy = big
         case .shrink:
-            let small = L.spring(e, peak: 0.3, overshoot: 0.2)
+            let small = L.spring(e, peak: 0.3, overshoot: 0.08)
             p.sx = 1.8 - 0.8 * small; p.sy = p.sx
         case .pulse:
             let beat = 0.22 * L.thump(e - 0.35) + 0.14 * L.thump(e - 0.59)

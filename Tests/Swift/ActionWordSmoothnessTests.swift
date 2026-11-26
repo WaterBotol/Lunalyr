@@ -89,4 +89,26 @@ final class ActionWordSmoothnessTests: XCTestCase {
         // Until 27 Nov the stretch was 0.03·A·u, u = the rise over 0.1·A.
         XCTAssertEqual(peak, 1 + 0.03 * A * rise, accuracy: 0.004, "the rebound's stretch")
     }
+
+    // MARK: Symbols
+
+    /// Symbol entrances overshoot by 10 % or less (they wobbled 20-35 %),
+    /// apart from Shake's shiver and Heartbeat's thumps.
+    func testSymbolEntrancesBarelyOvershoot() {
+        for action in [nil] + WordAction.allCases.map(Optional.some) where action != .shake && action != .pulse {
+            for k in 1..<Int(SymbolEntrancePose.duration * 240) {
+                let e = Double(k) / 240
+                let p = SymbolEntrancePose.make(action, elapsed: e)
+                let label = "\(String(describing: action)) at \(e)"
+                // Growing in: at most 10 % past full size. (Hop and Dip's
+                // landing squash is a designed impact; Shrink and Freeze
+                // come in from large.)
+                if ![.hop, .dip, .shrink, .frost].contains(action) { XCTAssertLessThan(p.sx, 1.105, label) }
+                // Falling in from above: lands at most 0.1 em past its place.
+                if [.hop, .dip, .bleed, .melt].contains(action) { XCTAssertLessThan(p.dy, 0.1, label) }
+                // Coming in from large: at most 8 % below once in.
+                if [.shrink, .frost].contains(action), e > 0.3 { XCTAssertGreaterThan(p.sx, 0.92, label) }
+            }
+        }
+    }
 }
