@@ -516,4 +516,53 @@ final class LyricMotionPolishTests: XCTestCase {
         }
         XCTAssertEqual(computed, 3, "a stored value changed")
     }
+
+    /// A skip: the leaving scene keeps the layout and mood it was shown
+    /// in, not the new song's (it was drawn in the new song's layout).
+    func testALeavingSceneKeepsItsOwnLayout() {
+        let memory = LyricSceneMemory()
+        var old = LyricSceneContent(lines: sheet)
+        old.layout = .torque
+        old.mood = .neutral
+        var new = LyricSceneContent(lines: sheet)
+        new.layout = .spoken
+        _ = memory.observe(key: LyricSceneKey(kind: .synced, track: 1, fingerprint: 3), content: old, time: 10,
+                           wall: 900, jump: nil)
+        let t = memory.observe(key: LyricSceneKey(kind: .synced, track: 2, fingerprint: 4), content: new, time: 0,
+                               wall: 900.02, jump: nil)
+        XCTAssertEqual(t.leaving.map(\.scene.content.layout), [.torque])
+        XCTAssertEqual(t.leaving.first?.scene.content.mood, .neutral)
+    }
+
+    /// A change of layout in Settings cross-fades over `styleSwitch` from
+    /// the old layout, with no step, instead of cutting.
+    func testAChangeOfLayoutCrossFades() {
+        let memory = LyricSceneMemory()
+        let key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 3)
+        var content = LyricSceneContent(lines: sheet)
+        content.layout = .torque
+        var wall = 1_000.0, time = 10.0
+        _ = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+        wall += 1.0 / 60; time += 1.0 / 60
+        _ = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+        content.layout = .hinge
+        var previous = (out: 1.0, in: 0.0)
+        var frames = 0
+        repeat {
+            wall += 1.0 / 120; time += 1.0 / 120
+            let t = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+            let out = t.leaving.first { $0.scene.fade == .restyle }?.presence ?? 0
+            if frames == 0 { XCTAssertEqual(t.leaving.first?.scene.content.layout, .torque) }
+            XCTAssertLessThan(abs(out - previous.out), 0.1, "the old layout stepped")
+            XCTAssertLessThan(abs(t.incomingPresence - previous.in), 0.1, "the new layout stepped")
+            previous = (out, t.incomingPresence)
+            frames += 1
+        } while previous.out > 0 && frames < 200
+        XCTAssertEqual(previous.in, 1, accuracy: 0.001)
+        XCTAssertEqual(Double(frames) / 120, WallpaperMotion.styleSwitch, accuracy: 0.03)
+        // The same layout on later frames changes nothing.
+        let after = memory.observe(key: key, content: content, time: time + 0.01, wall: wall + 0.01, jump: nil)
+        XCTAssertTrue(after.leaving.isEmpty)
+        XCTAssertEqual(after.incomingPresence, 1)
+    }
 }

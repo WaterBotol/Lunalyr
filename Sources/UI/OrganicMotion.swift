@@ -86,6 +86,11 @@ struct LyricSceneContent {
     var loadingSince: Double?
     /// No lyrics were found while the Mac was offline.
     var offline = false
+    /// The layout the scene is drawn in, and the mood it was shown with:
+    /// an outgoing scene keeps its own song's, and a change of layout
+    /// cross-fades from the old one (`LyricSceneMemory.Fade.restyle`).
+    var layout: LyricComposition?
+    var mood: TrackMood?
 }
 
 /// Holds the scenes being replaced while they fade. Never publishes: it is
@@ -109,6 +114,10 @@ final class LyricSceneMemory: ObservableObject {
         case seek
         /// A better lyric source for the same song showing a different line.
         case upgrade
+        /// The layout changed (in Settings, or the song's remembered
+        /// style): the old layout cross-fades into the new one over
+        /// `WallpaperMotion.styleSwitch`, instead of cutting.
+        case restyle
 
         /// A source upgrade's cross-fade, both ways.
         static let upgradeDuration = 0.25
@@ -120,7 +129,15 @@ final class LyricSceneMemory: ObservableObject {
             case .seek:
                 return 1 - Easing.smoothstep((age - WallpaperMotion.seekOutDelay) / WallpaperMotion.seekOut)
             case .upgrade: return 1 - Easing.smoothstep(age / Self.upgradeDuration)
+            case .restyle: return 1 - Self.restyled(age)
             }
+        }
+
+        /// 0...1: how far a change of layout has gone, `age` seconds in:
+        /// `vc_motion_handoff`'s ease, which starts and ends at rest, over
+        /// `WallpaperMotion.styleSwitch` (its duration is 0.82 of the cadence).
+        static func restyled(_ age: Double) -> Double {
+            vc_motion_handoff(age, WallpaperMotion.styleSwitch / 0.82)
         }
 
         /// The incoming scene's presence, 0...1, at `age` seconds.
@@ -129,6 +146,7 @@ final class LyricSceneMemory: ObservableObject {
             case .song: return vc_settle(age, WallpaperMotion.sceneIn)
             case .seek: return Easing.smoothstep(age / WallpaperMotion.seekIn)
             case .upgrade: return Easing.smoothstep(age / Self.upgradeDuration)
+            case .restyle: return Self.restyled(age)
             }
         }
     }
@@ -368,6 +386,17 @@ final class LyricSceneMemory: ObservableObject {
                         + "presence \(String(format: "%.2f", presence))")
                 }
             }
+        } else if let last, key.kind == .synced, let before = last.content.layout, let now = content().layout,
+                  before != now {
+            // The layout changed under the same lyrics: the scene on screen
+            // leaves in its old layout while the new one comes in, as one
+            // short cross-fade rather than a cut.
+            SongStartLog.note("layer #\(instance) layout \(before.rawValue) → \(now.rawValue) at "
+                + "\(String(format: "%.2f", time)) s, leaving \(leaving.count)")
+            if shown > Self.gone {
+                push(last.key, last.content, time: last.time, wall: wall, fade: .restyle, presence: shown, now: wall)
+            }
+            arriving = (wall, .restyle)
         } else if let jump, jump.wall > lastJumpWall, key.kind == .synced, let last {
             // A seek, or the clock adopting a correction: the scene on
             // screen leaves from the presence it reached. Jumps that come

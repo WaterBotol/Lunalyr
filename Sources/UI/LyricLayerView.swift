@@ -16,7 +16,8 @@ struct LyricLayer: View {
     let baseSize: CGFloat
     let maxWidth: CGFloat
     let maxHeight: CGFloat
-    let mood: TrackMood
+    /// The song's mood; a leaving scene is drawn in its own (`drawing`).
+    var mood: TrackMood
     let accent: Color
     let trackSeed: Int
     /// Wall-clock seconds for this frame. Cross-fades run on it, so they
@@ -41,6 +42,9 @@ struct LyricLayer: View {
     var titleMode = LyricTitleMode.inline
     /// Reports the layout in use (`ShowingLayout`); off for previews.
     var reportsLayout = true
+    /// The layout a leaving scene is drawn in: its own, taken with it
+    /// (`LyricSceneContent.layout`); nil for the scene playing (`drawing`).
+    var sceneLayout: LyricComposition? = nil
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     /// The app's settings that are not part of a lyric style.
@@ -144,7 +148,21 @@ struct LyricLayer: View {
             joined: opening.joined(track: key.track, at: time),
             notFoundAt: lyricsVM.notFoundAt, idleSince: nowPlaying.idleSince,
             duration: nowPlaying.current?.duration ?? 0, seed: trackSeed, vocalWindows: lyricsVM.vocalWindows,
-            loadingSince: loadingSince, offline: lyricsVM.notFound && !LyricConnectivity.shared.isOnline))
+            loadingSince: loadingSince, offline: lyricsVM.notFound && !LyricConnectivity.shared.isOnline,
+            layout: composition(at: 0), mood: mood))
+    }
+
+    /// This layer drawing `content` in the layout and mood it was shown
+    /// in. A scene leaving after a skip kept being laid out from the song
+    /// now playing: its line, still almost fully visible, jumped into the
+    /// new song's layout (Torque to Spoken, say) in one frame and then
+    /// faded. The same holds the old layout while a change of layout in
+    /// Settings cross-fades (`LyricSceneMemory.Fade.restyle`).
+    private func drawing(_ content: LyricSceneContent) -> LyricLayer {
+        var layer = self
+        layer.sceneLayout = content.layout
+        if let mood = content.mood { layer.mood = mood }
+        return layer
     }
 
     /// The player macOS will not let Lunalyr read, while that is why the
@@ -283,23 +301,34 @@ struct LyricLayer: View {
                             // source upgrade redraws the same place and
                             // only fades.
                             let dissolve = reduceMotion || !leaving.scene.blurs ? 0 : 1 - leaving.presence
+                            // In the layout and mood it was shown in.
+                            let drawer = drawing(leaving.scene.content)
+                            // The staying card is drawn once, below;
+                            // a card this scene held before it leaves
+                            // with the scene.
+                            let ownCard = !Self.yieldsToStaying(leaving.scene.key, ownStart: openingSchedule(
+                                leaving.scene.content, key: leaving.scene.key, staying: false)?.start,
+                                                               staying: staying, track: key.track)
+                            // A change of layout keeps the song's card: it
+                            // stays whole under the arriving scene's copy,
+                            // rather than two copies cross-fading dimmer.
+                            let restyled = leaving.scene.fade == .restyle
                             ZStack {
-                                scene(leaving.scene.content, key: leaving.scene.key,
-                                      time: leaving.scene.renderTime(at: wall), wall: wall, live: false, energy: energy,
-                                      ink: ink, layer: layer)
-                                // The staying card is drawn once, below;
-                                // a card this scene held before it leaves
-                                // with the scene.
-                                if !Self.yieldsToStaying(leaving.scene.key, ownStart: openingSchedule(
-                                    leaving.scene.content, key: leaving.scene.key, staying: false)?.start,
-                                                         staying: staying, track: key.track) {
-                                    openingTitle(leaving.scene.content, key: leaving.scene.key,
-                                                 time: leaving.scene.renderTime(at: wall), staying: false)
+                                drawer.scene(leaving.scene.content, key: leaving.scene.key,
+                                             time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
+                                             energy: energy, ink: ink, layer: layer)
+                                if ownCard && !restyled {
+                                    drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
+                                                        time: leaving.scene.renderTime(at: wall), staying: false)
                                 }
                             }
                                 .opacity(leaving.presence)
                                 .blur(radius: dissolve * 5)
                                 .scaleEffect(1 - 0.012 * dissolve)
+                            if ownCard && restyled {
+                                drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
+                                                    time: leaving.scene.renderTime(at: wall), staying: false)
+                            }
                         }
                     }
                     ZStack {
@@ -900,7 +929,8 @@ struct LyricLayer: View {
     /// A layout remembered for this song or artist wins; "automatic" there
     /// means Custom Mix even if a fixed layout is set globally.
     private func composition(at index: Int) -> LyricComposition {
-        LyricComposition.selected(settings: settings,
+        if let sceneLayout { return sceneLayout }
+        return LyricComposition.selected(settings: settings,
             remembered: memory.remembered(for: nowPlaying.current)?.style.composition, mood: mood, seed: index,
             track: nowPlaying.current.map { "\($0.artist)|\($0.title)" })
     }
