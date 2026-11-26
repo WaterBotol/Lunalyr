@@ -322,6 +322,12 @@ enum WordAction: String, CaseIterable, Identifiable {
     static let candidates: Set<WordAction> = Set(candidateList.map(\.action))
         .subtracting(defaultList.map(\.action))
 
+    /// The action as the list's picker names it: a candidate is marked as
+    /// one, so it is not offered as if it were finished.
+    var pickerTitle: String {
+        Self.candidates.contains(self) ? "\(title) (candidate)" : title
+    }
+
     static let candidateDefaults: [String: String] =
         Dictionary(candidateList.map { ($0.word, $0.action.rawValue) }, uniquingKeysWith: { first, _ in first })
 }
@@ -330,9 +336,10 @@ enum WordAction: String, CaseIterable, Identifiable {
 
 /// Two- and three-word action phrases ("let go", "fall apart"), and the few
 /// phrases that keep a word from moving ("take a break" is no shatter).
-/// A phrase is a list key whose words (each as `englishKey`) are one space
-/// apart. Each of its words matches a run through `englishForms` (falling
-/// apart, letting go); irregular forms are listed. The accent goes on the
+/// A phrase is a list key whose words (each as `englishKey`, or folded for
+/// another language) are one space apart. Each of its words matches a run
+/// through `englishForms` (falling apart, letting go) or folded as written
+/// (déjame ir); irregular forms are listed. The accent goes on the
 /// phrase's last word, and a phrase comes before a single word starting at
 /// the same place, so "fall apart" shatters where "fall" alone would dip.
 enum ActionPhrases {
@@ -343,12 +350,31 @@ enum ActionPhrases {
         ["glass", "of"], ["raise", "a", "glass"], ["raise", "your", "glass"], ["raise", "our", "glass"],
     ]
 
-    /// `text` as a phrase key: its words as `englishKey`, one space apart.
-    /// Nil for a single word, or if any word is not plain English letters.
+    /// `text` as a phrase key: its words one space apart, each as
+    /// `englishKey`, or folded (`ActionLexicon.fold`) for a word in another
+    /// language ("Déjame  ir" → `dejame ir`); a word of punctuation alone is
+    /// left out. Nil for a single word, and for a phrase with a word in
+    /// Chinese, Japanese or Korean script: that is kept as one word, its
+    /// spaces folded away, and matched contained in a run as such words are
+    /// (`ActionLexicon`), since those lyrics are often set without spaces.
+    /// (Until 27 Nov a phrase with any non-English word was no phrase: it
+    /// was folded into one word, "dejameir", which no lyric word spells.)
     static func key(_ text: String) -> String? {
-        let parts = text.split(whereSeparator: \.isWhitespace).map { LyricWordIcons.englishKey(String($0)) }
-        guard parts.count >= 2, !parts.contains(nil) else { return nil }
-        return parts.compactMap { $0 }.joined(separator: " ")
+        let words = text.split(whereSeparator: \.isWhitespace).compactMap { part -> String? in
+            if let english = LyricWordIcons.englishKey(String(part)) { return english }
+            let folded = ActionLexicon.fold(String(part))
+            return folded.isEmpty ? nil : folded
+        }
+        guard words.count >= 2, !words.contains(where: { ActionLexicon.Script($0).cjk }) else { return nil }
+        return words.joined(separator: " ")
+    }
+
+    /// The forms a run is matched against a phrase's words by: its English
+    /// forms, and the run folded as written (a word in another language).
+    static func forms(_ run: String) -> [String] {
+        let english = LyricWordIcons.englishForms(run)
+        let folded = ActionLexicon.fold(run)
+        return folded.isEmpty || english.contains(folded) ? english : english + [folded]
     }
 
     /// The line's action, if any: which run (of `runs`, the line's visible
@@ -366,7 +392,7 @@ enum ActionPhrases {
             guard start + words.count <= runs.count else { return false }
             for (offset, word) in words.enumerated() {
                 let index = start + offset
-                let found = forms[index] ?? LyricWordIcons.englishForms(runs[index])
+                let found = forms[index] ?? Self.forms(runs[index])
                 forms[index] = found
                 guard found.contains(word) else { return false }
             }
@@ -397,6 +423,9 @@ struct WordAccent: Equatable {
     /// A repeat of an action word already heard in the song (every second
     /// repeat): it moves gently rather than in full (`WordAccentPlan.repeats`).
     var gentle = false
+    /// The action word reads right to left (Hebrew, Arabic): Rush dashes
+    /// that way.
+    var rightToLeft = false
 }
 
 /// The accents of one or more lines, by the key of each run's first token
@@ -404,8 +433,6 @@ struct WordAccent: Equatable {
 struct WordAccentPlan: Equatable {
     /// At most this many symbols on one line.
     static let maxSymbolsPerLine = 2
-    /// At most this many action words on one line.
-    static let maxActionsPerLine = 1
 
     var accents: [TimedWordKey: WordAccent] = [:]
     static let none = WordAccentPlan()
@@ -448,6 +475,7 @@ struct WordAccentPlan: Equatable {
             if let hit, hit.run == index {
                 accent.action = hit.action
                 accent.gentle = gentle
+                accent.rightToLeft = LyricScript.isRightToLeft(text)
             }
             if accent != WordAccent() {
                 plan.accents[first.presentationID] = accent
@@ -593,6 +621,8 @@ struct WordActionEffect: ViewModifier {
     var gentle = false
     /// The word's onset, to set against its line's exit.
     var start: Double = -.infinity
+    /// The word reads right to left (`WordAccent.rightToLeft`).
+    var rightToLeft = false
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.lyricActionStrength) private var strength
     @Environment(\.lyricLineExit) private var lineExit
@@ -610,9 +640,11 @@ struct WordActionEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         let settling = Self.settling(at: start + elapsed, lineExit: lineExit)
+        let steady = strength * (gentle ? LivelyAction.gentleShare : 1)
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
-                                            amount: strength * (gentle ? LivelyAction.gentleShare : 1) * settling,
-                                            size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle))
+                                            amount: steady * settling,
+                                            size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
+                                            settling: settling, steadyAmount: steady, rightToLeft: rightToLeft))
     }
 }
 
@@ -623,7 +655,8 @@ extension View {
                     glow: Color = .white) -> some View {
         if let action = accent?.action {
             modifier(WordActionEffect(action: action, elapsed: time - start, size: size, glow: glow,
-                                      hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start))
+                                      hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start,
+                                      rightToLeft: accent?.rightToLeft ?? false))
         } else {
             self
         }

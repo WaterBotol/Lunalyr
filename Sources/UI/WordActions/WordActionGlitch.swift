@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Glitch (a candidate action, `WordAction.candidateList`)
+// MARK: - Glitch (approved 23 Nov 2026)
 //
 // For a few frames the word breaks into horizontal slices, bands that run
 // right across the word, and some bands jump sideways by different amounts
@@ -11,9 +11,11 @@ import SwiftUI
 // there is no flash, tint or spark.
 
 extension LivelyAction {
-    /// Glitch's time steps: 24 a second, so a burst reads as a few hard
-    /// cuts, like a stuttering signal, not as motion.
-    static let glitchSteps: Double = 24
+    /// Glitch's time steps: 20 a second, so a burst reads as a few hard
+    /// cuts, like a stuttering signal, not as motion. Every step then holds
+    /// for exactly 3 frames at 60 Hz (6 at 120 Hz); at 24 a second (until
+    /// 27 Nov) they held 2 or 3 frames unevenly.
+    static let glitchSteps: Double = 20
 
     /// The bursts, in steps of `glitchSteps`: (first step, last step,
     /// strength). Two for a short word, three when there is room for the
@@ -21,9 +23,11 @@ extension LivelyAction {
     static func glitchBursts(duration D: Double) -> [(first: Int, last: Int, strength: Double)] {
         // The first waits for the word to have landed (most layouts bring
         // a word in over about 0.2 s).
-        var bursts: [(first: Int, last: Int, strength: Double)] = [(5, 8, 1.0), (12, 14, 0.8)]
-        let thirdEnd: Double = 21 / glitchSteps
-        if thirdEnd <= D - 0.2 { bursts.append((19, 20, 0.6)) }
+        // 0.2-0.4 s, 0.5-0.65 s and 0.8-0.9 s: four, three and two cuts,
+        // as at 24 steps (0.21-0.38, 0.5-0.63, 0.79-0.88 s).
+        var bursts: [(first: Int, last: Int, strength: Double)] = [(4, 7, 1.0), (10, 12, 0.8)]
+        let thirdEnd: Double = 18 / glitchSteps
+        if thirdEnd <= D - 0.2 { bursts.append((16, 17, 0.6)) }
         return bursts
     }
 

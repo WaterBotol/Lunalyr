@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Rush (a candidate action, `WordAction.candidateList`)
+// MARK: - Rush (approved 23 Nov 2026)
 //
 // The word darts forward in reading direction: a tiny pull back, a quick
 // dash of ~0.36 em (stretched long and leaning forward while fast), a brake
@@ -63,8 +63,10 @@ extension LivelyAction {
 
 extension LivelyPose {
     /// Rush's whole-word part (also all that macOS 14 draws). Identity before
-    /// 0 and from `D` on; everything scaled by `A`.
-    static func rush(t: Double, duration D: Double, intensity A: Double, hold: Double) -> LivelyPose {
+    /// 0 and from `D` on; everything scaled by `A`. A right-to-left word
+    /// dashes and leans to the left, its reading direction.
+    static func rush(t: Double, duration D: Double, intensity A: Double, hold: Double,
+                     rightToLeft: Bool = false) -> LivelyPose {
         guard t > 0, t < D else { return .identity }
         typealias L = LivelyAction
         var pose = LivelyPose()
@@ -86,6 +88,10 @@ extension LivelyPose {
         let lean: Double = 3 * fast + 1.2 * pressing - 1.2 * brake - 1 * pullLean
         pose.tilt = A * lean * r
         pose.glow = 0.3 * max(fast, 0.5 * L.rushStreak(t, duration: D)) * r
+        if rightToLeft {
+            pose.dx = -pose.dx
+            pose.tilt = -pose.tilt
+        }
         return pose
     }
 }
@@ -94,13 +100,18 @@ extension LivelyPose {
 extension LivelyGlyphRenderer {
     /// Rush's per-letter part: each letter slants forward with the speed
     /// (sheared, the foot swept back), and the word squeezes toward its
-    /// front as it brakes, then spread out again on the way home.
+    /// front as it brakes, then spread out again on the way home. Forward
+    /// is the reading direction: left for a right-to-left word.
     func rushGlyph(_ g: Glyph, count: Int, word: CGRect, in context: GraphicsContext) {
         typealias L = LivelyAction
         let t = state.t, D = state.duration, A = state.intensity
         let size: Double = Double(state.size)
         let r: Double = L.rest(t, D)
-        let fast: Double = L.rushFast(t - 0.03 * (1 - g.along), duration: D)
+        let rtl = state.rightToLeft
+        let forward: Double = rtl ? -1 : 1
+        // How far along the word in reading order: the rear letters trail.
+        let along: Double = rtl ? 1 - g.along : g.along
+        let fast: Double = L.rushFast(t - 0.03 * (1 - along), duration: D)
         let pressing: Double = L.ss((t - 0.3) / 0.3) * (1 - L.ss((t - (D - 0.66)) / 0.45))
         let shear: Double = A * (0.26 * fast + 0.09 * pressing) * r
         // The bunch: the word squeezes toward its front edge, each letter
@@ -111,11 +122,11 @@ extension LivelyGlyphRenderer {
         let bunch: Double = L.rushBunch(t, duration: D)
         let cap: Double = 0.6 * size / max(1, Double(word.width))
         let squeeze: Double = min(0.15 * A, cap) * bunch * r
-        let toFront: Double = Double(word.maxX - g.rect.midX)
+        let toFront: Double = rtl ? Double(g.rect.midX - word.minX) : Double(word.maxX - g.rect.midX)
         // On launch the rear letters trail a hair behind the front one.
-        let lagTravel: Double = L.rushTravel(t - 0.04 * (1 - g.along), duration: D) - L.rushTravel(t, duration: D)
+        let lagTravel: Double = L.rushTravel(t - 0.04 * (1 - along), duration: D) - L.rushTravel(t, duration: D)
         let trail: Double = L.soft(0.3 * lagTravel, 0.06) * size
-        let dx: Double = squeeze * toFront + A * trail * r
+        let dx: Double = forward * (squeeze * toFront + A * trail * r)
         guard abs(dx) > 0.01 || shear > 0.001 || abs(squeeze) > 0.0005 else {
             context.draw(g.slice)
             return
@@ -128,7 +139,7 @@ extension LivelyGlyphRenderer {
         // x' = x − shear·(y − top): the letter leans forward with its top
         // still and its foot swept back, so it never reaches past the
         // word's trailing edge.
-        let k = CGFloat(shear)
+        let k = CGFloat(forward * shear)
         let top = g.rect.minY
         c.concatenate(CGAffineTransform(a: 1, b: 0, c: -k, d: 1, tx: k * top, ty: 0))
         c.draw(g.slice)
@@ -144,6 +155,11 @@ extension LivelyGlyphRenderer {
         guard strength > 0.004 else { return }
         let fast: Double = L.rushFast(t, duration: D)
         var lines = context
+        if state.rightToLeft {
+            // Streaming off the right-hand side, the trailing one.
+            lines.translateBy(x: 2 * word.midX, y: 0)
+            lines.scaleBy(x: -1, y: 1)
+        }
         lines.addFilter(.blur(radius: CGFloat(size * 0.018)))
         let ink = state.glow
         let count = 7

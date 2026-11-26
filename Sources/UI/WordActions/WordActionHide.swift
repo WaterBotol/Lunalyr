@@ -18,11 +18,14 @@ extension LivelyAction {
     }
 
     /// How far down the word is, in ems (negative is up): a hop, a fall that
-    /// gathers speed, hidden, then a springy return from `D − 0.85`.
+    /// gathers speed, hidden, then a springy return from `D − 0.85`. Both
+    /// scale with `A`, with no floor (until 27 Nov at least 0.6 of full), so
+    /// Subtle and a gentle repeat drop less, and as its line leaves the word
+    /// comes back up rather than staying buried.
     static func hideDepth(_ t: Double, duration D: Double, intensity A: Double) -> Double {
         guard t > 0, t < D else { return 0 }
-        let depth: Double = 1.75 * max(0.6, A)
-        let hop: Double = -0.22 * max(0.6, A) * bump(t - 0.16, 0.32)
+        let depth: Double = 1.75 * A
+        let hop: Double = -0.22 * A * bump(t - 0.16, 0.32)
         let u: Double = clamp01((t - 0.34) / 0.3)
         let fall: Double = u * u
         let rise: Double = spring(t - (D - 0.85), peak: 0.32, overshoot: 0.14)

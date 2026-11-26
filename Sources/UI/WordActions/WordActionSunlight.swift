@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Sunlight and Moonlight (candidate actions, `WordAction.candidateList`)
+// MARK: - Sunlight and Moonlight (approved 23 Nov 2026)
 //
 // Sunlight: a warm sheen sweeps across the letters from the leading side,
 // the ink warms and brightens behind it, and a few soft rays fan up from

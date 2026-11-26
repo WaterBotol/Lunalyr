@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Free (a candidate action, `WordAction.candidateList`)
+// MARK: - Free (approved 23 Nov 2026)
 //
 // "Fly away": the end of the word breaks loose. Its last letters (about the
 // last half, at least one, at most four) lift off one after another, the

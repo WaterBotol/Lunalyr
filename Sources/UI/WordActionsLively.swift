@@ -44,6 +44,7 @@ private struct EdgeTranslationKey: EnvironmentKey { static let defaultValue: Ver
 private struct LineExitKey: EnvironmentKey { static let defaultValue = Double.infinity }
 private struct LivelyGlyphsKey: EnvironmentKey { static let defaultValue: LivelyGlyphs? = nil }
 private struct LivelyParticlesKey: EnvironmentKey { static let defaultValue = true }
+private struct ActionOnCardKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// When the line a word belongs to starts to leave: an action still
@@ -73,6 +74,13 @@ extension EnvironmentValues {
     var lyricLivelyParticles: Bool {
         get { self[LivelyParticlesKey.self] }
         set { self[LivelyParticlesKey.self] = newValue }
+    }
+    /// True while the word sits on a card of its own (a Cutout label, a
+    /// "Cutout · Highlight" tile): Dark then leaves the card clean, its ink
+    /// and dimming kept behind it. Set by the layout, outside `wordAction`.
+    var lyricActionOnCard: Bool {
+        get { self[ActionOnCardKey.self] }
+        set { self[ActionOnCardKey.self] = newValue }
     }
 }
 
@@ -195,12 +203,17 @@ enum LivelyAction {
     /// Continuous for all t: 0 before the onset, the whole turns (which
     /// draw as rest) from `D` on, so a difference across either end is the
     /// real motion, never a jump of 360° or 720°.
-    static func spinAngle(_ t: Double, A: Double, hold: Double, duration D: Double) -> Double {
-        let turns: Double = hold >= 0.9 && A > 0.35 ? 2 : 1
+    ///
+    /// `steady`: the strength before the line's settle (`WordActionEffect`),
+    /// which picks one turn or two. The settle lowers `A` as the line leaves;
+    /// picking from it made a two-turn spin become one part-way through, a
+    /// snap of 64-299°.
+    static func spinAngle(_ t: Double, A: Double, hold: Double, duration D: Double, steady: Double? = nil) -> Double {
+        let turns = spinTurns(steady ?? A, hold: hold)
         let target = 360 * turns
         guard t > 0 else { return 0 }
         guard t < D else { return target }
-        let start = 0.16, time = turns == 2 ? 1.15 : 0.85
+        let start = spinStart, time = spinTime(turns)
         var x = clamp01((t - start) / time)
         x = x * x * x * (x * (6 * x - 15) + 10)
         let tau = t - (start + 0.72 * time)
@@ -209,11 +222,24 @@ enum LivelyAction {
         // Whatever is left of the settle (a degree or two) eases out to rest.
         return target + (angle - target) * rest(t, D, last: 0.3)
     }
-    /// Spin: how fast it is turning, 0...1.
-    static func spinSpeed(_ t: Double, A: Double, hold: Double, duration D: Double) -> Double {
-        let dt = 1.0 / 240
-        let v = (spinAngle(t + dt, A: A, hold: hold, duration: D) - spinAngle(t - dt, A: A, hold: hold, duration: D)) / (2 * dt)
-        return min(1, abs(v) / 1100)
+    /// Spin: one whole turn, or two for a held word at a strong strength.
+    static func spinTurns(_ A: Double, hold: Double) -> Double { hold >= 0.9 && A > 0.35 ? 2 : 1 }
+    /// Spin: when the turn starts, and how long it takes.
+    static let spinStart = 0.16
+    static func spinTime(_ turns: Double) -> Double { turns == 2 ? 1.15 : 0.85 }
+
+    /// Spin: how fast it is going round, 0...1: the whole turns' own speed
+    /// (smootherstep's), not the wind-up or the swing past. The lift, lean
+    /// and whirlwind follow it, so they rise once and settle once (until
+    /// 27 Nov they followed the swing too and bobbed about four more times).
+    static func spinSpeed(_ t: Double, A: Double, hold: Double, duration D: Double, steady: Double? = nil) -> Double {
+        let turns = spinTurns(steady ?? A, hold: hold)
+        let time = spinTime(turns)
+        let x = clamp01((t - spinStart) / time)
+        let left: Double = 1 - x
+        let ease: Double = 30 * x * x * left * left
+        let rate: Double = 360 * turns * ease / time
+        return min(1, rate / 1100)
     }
 
     /// Hop: the whole word's jump, in ems (negative is up), with its squash
@@ -310,15 +336,17 @@ struct LivelyPose: Equatable {
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double) -> LivelyPose {
+    /// `steady`: the intensity before the line's settle (Spin's turns).
+    static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double,
+                     steady: Double? = nil, rightToLeft: Bool = false) -> LivelyPose {
         guard t > 0, t < D else { return .identity }
         typealias L = LivelyAction
         var pose = LivelyPose()
         let rest = L.rest(t, D)
         switch action {
         case .spin:
-            pose.turn = L.spinAngle(t, A: A, hold: hold, duration: D)
-            let speed = L.spinSpeed(t, A: A, hold: hold, duration: D)
+            pose.turn = L.spinAngle(t, A: A, hold: hold, duration: D, steady: steady)
+            let speed = L.spinSpeed(t, A: A, hold: hold, duration: D, steady: steady)
             let wind = L.bump(t, 0.34)
             // A twister: it crouches as it winds up, then lifts, stretches
             // tall and leans into the turn while it whirls.
@@ -344,7 +372,12 @@ struct LivelyPose: Equatable {
             pose.dy = dy
             // Squashed at the bottom, a little stretched coming back up.
             let low = max(0, dy / max(0.01, 0.75 * A))
-            pose.sy = 1 - 0.16 * A * low * low + 0.06 * A * max(0, -dy / max(0.01, 0.1 * A)) * 0.5
+            // The stretch coming back up starts from rest as the word crosses
+            // the line (u²/(1 + u), not u: that jerked at 0.32 s and 0.83 s),
+            // and peaks where it did (u ≈ 1.65 at the rebound).
+            let up = max(0, -dy / max(0.01, 0.1 * A))
+            let stretch: Double = 0.048 * A * up * up / (1 + up)
+            pose.sy = 1 - 0.16 * A * low * low + stretch
             pose.sx = 1 + 0.11 * A * low * low
             pose.anchorY = 1
         case .shake:
@@ -418,7 +451,10 @@ struct LivelyPose: Equatable {
             func jolt(_ u: Double) -> Double { u > 0 ? L.ss(u / 0.015) * exp(-u / 0.09) * sin(2 * .pi * 16 * u) : 0 }
             pose.dx = (0.05 * A * jolt(t - 0.05) + 0.03 * A * jolt(t - 0.66)) * rest
             pose.tilt = (2.5 * A * jolt(t - 0.06) - 1.5 * A * jolt(t - 0.67)) * rest
-            pose.glow = 1.1 * exp(-pow((t - 0.7) / 0.07, 2)) + 0.6 * exp(-pow((t - 0.06) / 0.05, 2))
+            // The break's flash rises over the first 40 ms (it was 0.155 at
+            // the onset, a switch on in one frame).
+            let onFlash: Double = 0.6 * exp(-pow((t - 0.06) / 0.05, 2)) * L.ss(t / 0.04)
+            pose.glow = 1.1 * exp(-pow((t - 0.7) / 0.07, 2)) + onFlash
         case .melt:
             // The whole label sags from its top, and firms up with a wobble.
             let m = L.melt(t, delay: 0.08, duration: D)
@@ -457,7 +493,7 @@ struct LivelyPose: Equatable {
         case .sunlight, .moonlight:
             pose = sunlight(t: t, duration: D, intensity: A, cool: action == .moonlight)
         case .rush:
-            pose = rush(t: t, duration: D, intensity: A, hold: hold)
+            pose = rush(t: t, duration: D, intensity: A, hold: hold, rightToLeft: rightToLeft)
         case .glitch:
             pose = glitch(t: t, duration: D, intensity: A, hold: hold)
         case .sparkle:
@@ -474,13 +510,20 @@ struct LivelyPose: Equatable {
 }
 
 extension LivelyAction {
-    /// Reduce Motion's cue for an action: only a glow and an ink tint, rising
-    /// over the first fifth and fading over the last half of `duration`.
+    /// Reduce Motion's cue for an action: only a glow, a wide soft bloom and
+    /// an ink tint, rising over the first fifth and fading over the last
+    /// half of `duration`; nothing moves, scales, turns or flashes. The
+    /// seven actions of 23 Nov each have a cue of their own (until 27 Nov
+    /// Sunlight read as Burn, Moonlight as Freeze, and Rush, Glitch, Free
+    /// and Stretch as the plain glow): Sunlight a warm halo, Moonlight a
+    /// cool one, Sparkle a bright warm glint, Rush a quick early glow, Glitch
+    /// a magenta-cyan cast, Free a wide pale halo, Stretch a long slow glow.
     static func reduceMotionCue(_ action: WordAction, elapsed: Double, duration: Double,
                                 gentle: Bool = false) -> LivelyPose {
         guard elapsed > 0, elapsed < duration else { return .identity }
         let p = elapsed / duration
-        let cue = ss(p / 0.2) * (1 - ss((p - 0.5) / 0.5)) * (gentle ? 0.5 : 1)
+        let share = gentle ? 0.5 : 1
+        let cue = ss(p / 0.2) * (1 - ss((p - 0.5) / 0.5)) * share
         var pose = LivelyPose()
         pose.glow = 0.6 * cue
         switch action {
@@ -488,9 +531,38 @@ extension LivelyAction {
         case .frost: pose.cool = 0.5 * cue
         case .bleed: pose.red = 0.4 * cue
         case .dark: pose.dim = 0.25 * cue
-        case .sunlight: pose.warm = 0.45 * cue
-        case .moonlight: pose.cool = 0.45 * cue
-        case .sparkle: pose.warm = 0.25 * cue
+        case .sunlight:
+            pose.warm = 0.3 * cue
+            pose.glow = 0.4 * cue
+            pose.bloom = 0.5 * cue
+        case .moonlight:
+            pose.cool = 0.28 * cue
+            pose.glow = 0.4 * cue
+            pose.bloom = 0.45 * cue
+        case .sparkle:
+            pose.warm = 0.15 * cue
+            pose.glow = 0.95 * cue
+        case .rush:
+            // Early and quick: in over the first tenth, gone by 0.6.
+            let rise: Double = ss(p / 0.1)
+            let fall: Double = 1 - ss((p - 0.2) / 0.4)
+            let quick: Double = rise * fall * share
+            pose.glow = 0.75 * quick
+            pose.warm = 0.12 * quick
+        case .glitch:
+            pose.cool = 0.3 * cue
+            pose.red = 0.22 * cue
+            pose.glow = 0.35 * cue
+        case .free:
+            pose.glow = 0.35 * cue
+            pose.bloom = 0.5 * cue
+        case .stretch:
+            // Slow: in over the first 40 %, held, out over the last third.
+            let rise: Double = ss(p / 0.4)
+            let fall: Double = 1 - ss((p - 0.67) / 0.33)
+            let slow: Double = rise * fall * share
+            pose.glow = 0.5 * slow
+            pose.bloom = 0.2 * slow
         default: break
         }
         return pose
@@ -567,6 +639,15 @@ extension LivelyAction {
         return ss5(t / 0.9) * (1 - frostThaw(t, duration: D))
     }
 
+    /// Dark: how much of the closing vignette to draw for the lyrics'
+    /// backdrop luminance (`LyricInk.backdrop`) and dark text
+    /// (`LyricInk.dark`): all of it over a dark backdrop (exactly 1 up to
+    /// 0.12), none from 0.35 or with dark text, where its shade read as a
+    /// grey box rather than the dark closing in.
+    static func vignetteShare(backdrop: Double, darkText: Double) -> Double {
+        (1 - ss((backdrop - 0.12) / 0.23)) * (1 - clamp01(darkText))
+    }
+
     /// Dark: how far the shadow has come in, 0...1.
     static func darkness(_ t: Double, duration D: Double) -> Double {
         guard t > 0, t < D else { return 0 }
@@ -604,6 +685,12 @@ struct LivelyGlyphs: Equatable {
     var seed: Int
     /// The whole-word travel (ems) the particles that stay on the line undo.
     var lift: Double
+    /// The intensity before the line's settle (Spin's turns), if it differs.
+    var steadyIntensity: Double? = nil
+    /// The word reads right to left (Rush dashes that way).
+    var rightToLeft = false
+    /// The word sits on a card (`lyricActionOnCard`): Dark draws no ink over it.
+    var onCard = false
 }
 
 /// The lively style around a word: the whole-word pose, and the per-letter
@@ -618,6 +705,15 @@ struct LivelyActionEffect: ViewModifier {
     let reduceMotion: Bool
     /// A chorus repeat: under Reduce Motion its glow is fainter too.
     var gentle = false
+    /// 1 until the word's line starts to leave, then down to 0
+    /// (`WordActionEffect.settling`); `amount` already includes it.
+    var settling = 1.0
+    /// `amount` before the settle (Spin keeps the turns it started with).
+    var steadyAmount: Double? = nil
+    /// The word reads right to left (Rush dashes that way).
+    var rightToLeft = false
+    @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricActionOnCard) private var onCard
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
@@ -632,11 +728,15 @@ struct LivelyActionEffect: ViewModifier {
             content
                 .colorMultiply(cue.multiply)
                 .shadow(color: glow.opacity(min(0.9, 0.75 * cue.glow)), radius: max(1, size * 0.22 * CGFloat(cue.glow)))
+                .shadow(color: glow.opacity(0.55 * cue.bloom), radius: max(1, size * 0.8 * CGFloat(cue.bloom)))
         } else {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
-            let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold)
+            let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
+            let pose = backdropped(LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
+                                                   steady: steady, rightToLeft: rightToLeft))
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
-                                      size: size, glow: glow, seed: 11, lift: pose.dy)
+                                      size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady,
+                                      rightToLeft: rightToLeft, onCard: onCard)
             let twister = pose.twister > 0.005
                 ? LivelyTwister(t: elapsed, turn: pose.turn, strength: pose.twister, size: size, glow: glow) : nil
             content
@@ -659,9 +759,23 @@ struct LivelyActionEffect: ViewModifier {
                 .modifier(LivelyWaterline(depth: action == .sink ? LivelyAction.clamp01(pose.dy / max(0.01, 0.62 * intensity)) : nil,
                                           size: size))
                 // Hide: the hole in the ground, fixed where the word stands.
-                .modifier(LivelyHole(open: action == .hide ? LivelyAction.hideHole(elapsed, duration: duration) : nil, size: size))
+                // (It closes as the line leaves, with the word coming back up.)
+                .modifier(LivelyHole(open: action == .hide ? LivelyAction.hideHole(elapsed, duration: duration) * settling : nil,
+                                     size: size))
                 .opacity(pose.opacity)
         }
+    }
+}
+
+extension LivelyActionEffect {
+    /// Dark: the vignette only where the backdrop is dark enough for it to
+    /// read as the dark closing in (over a bright one it showed as a grey
+    /// box); on a card, the card is left clean (not dimmed).
+    func backdropped(_ pose: LivelyPose) -> LivelyPose {
+        var pose = pose
+        pose.vignette *= LivelyAction.vignetteShare(backdrop: ink.backdrop, darkText: ink.dark)
+        if onCard { pose.dim = 0 }
+        return pose
     }
 }
 
@@ -796,12 +910,51 @@ struct LivelyTwister {
     }
 }
 
+/// A held word's own letter swell (`HeldWordText`: Scattered, Constellation
+/// and Echo): each letter grows about its foot, lights and glows as the
+/// sweep reaches it. A text renderer on the word's `Text` takes over from
+/// the layout's, so while an action draws the letters it draws this too;
+/// without it the word lost its swell (up to 5 %) for the action and grew
+/// back in one frame as the action ended (27 Nov audit, finding 8).
+struct LivelyHeldSwell: Equatable {
+    /// How far the sweep is through the word, 0...1.
+    var progress: Double
+    /// How far the held swell has grown, 0...1.
+    var sustain: Double
+    var glow: Double
+    var rightToLeft: Bool
+    var glowColour: Color
+    /// The opacity of a letter the sweep has not reached.
+    var dim: Double
+    /// A lit letter's growth at full `sustain` (`HeldWordText.glyphScale`).
+    var scale: CGFloat
+
+    /// One letter's swell, light and glow, applied to `context` before it
+    /// is drawn: `along` is its centre across the word (0 the left edge),
+    /// `count` the word's letters, `baseline` its foot.
+    func apply(along: Double, count: Int, rect: CGRect, baseline: CGFloat, to context: inout GraphicsContext) {
+        let reading: Double = rightToLeft ? 1 - along : along
+        let lit: Double = Easing.smoothstep((progress - reading) * Double(count) + 0.5)
+        let grown = 1 + scale * CGFloat(lit * sustain)
+        // About its own foot on the baseline.
+        context.translateBy(x: rect.midX, y: baseline)
+        context.scaleBy(x: grown, y: grown)
+        context.translateBy(x: -rect.midX, y: -baseline)
+        if glow * lit > 0.01 {
+            context.addFilter(.shadow(color: glowColour.opacity(0.55 * glow * lit), radius: 6 + 18 * glow * lit))
+        }
+        context.opacity *= dim + (1 - dim) * lit
+    }
+}
+
 /// Applies the per-letter pass to a word's `Text`, when an action is in progress.
 struct LivelyGlyphHook: ViewModifier {
     /// Whether this layer draws the particles (the first layer of the word).
     var particles = true
     /// For a word set as one `Text` per letter: this letter's place.
     var slot: LivelyLetterSlot? = nil
+    /// The layout's own letter swell this layer draws with (a held word).
+    var held: LivelyHeldSwell? = nil
     @Environment(\.lyricLivelyGlyphs) private var glyphs
     @Environment(\.lyricLivelyParticles) private var particlesAllowed
     /// For the opt-in renders only: draw as macOS 14 does (whole word only).
@@ -810,7 +963,7 @@ struct LivelyGlyphHook: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *), let glyphs, !Self.disabledForPreview {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
-                                                     frame: LivelyGlyphFrame()))
+                                                     frame: LivelyGlyphFrame(), held: held))
         } else {
             content
         }
@@ -841,9 +994,10 @@ extension Text {
 
 extension View {
     /// Lets an action in progress move this word's letters (macOS 15+);
-    /// `particles` on only one layer of a word drawn in several.
-    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil) -> some View {
-        modifier(LivelyGlyphHook(particles: particles, slot: slot))
+    /// `particles` on only one layer of a word drawn in several. `held`: the
+    /// layout's own letter swell, drawn with the action's (a held word).
+    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil, held: LivelyHeldSwell? = nil) -> some View {
+        modifier(LivelyGlyphHook(particles: particles, slot: slot, held: held))
     }
 
     /// A sweep mask that, while an action moves the letters, reaches past
@@ -881,6 +1035,8 @@ struct LivelyGlyphRenderer: TextRenderer {
     var particles: Bool
     var slot: LivelyLetterSlot? = nil
     var frame = LivelyGlyphFrame()
+    /// The layout's own letter swell, drawn under the action's.
+    var held: LivelyHeldSwell? = nil
 
     var displayPadding: EdgeInsets {
         let room = state.size * 2.2 + 20
@@ -981,7 +1137,13 @@ struct LivelyGlyphRenderer: TextRenderer {
         let baseline = glyphs[0].baseline
         if particles { behind(word: word, baseline: baseline, in: &context) }
         for glyph in glyphs {
-            draw(glyph, count: count, word: word, in: context)
+            if let held {
+                var swollen = context
+                held.apply(along: glyph.along, count: count, rect: glyph.rect, baseline: glyph.baseline, to: &swollen)
+                draw(glyph, count: count, word: word, in: swollen)
+            } else {
+                draw(glyph, count: count, word: word, in: context)
+            }
         }
         if particles { front(glyphs: glyphs, word: word, baseline: baseline, in: &context) }
     }
@@ -1012,9 +1174,10 @@ struct LivelyGlyphRenderer: TextRenderer {
             let D = state.duration, hold = state.hold
             let from = abs(g.along - 0.5) * 2
             let lag = 0.01 + 0.04 * from
-            let turn = L.spinAngle(t, A: A, hold: hold, duration: D)
-            let delta = L.soft(L.spinAngle(t - lag, A: A, hold: hold, duration: D) - turn, 45) * .pi / 180
-            let speed = L.spinSpeed(t - lag, A: A, hold: hold, duration: D)
+            let steady = state.steadyIntensity
+            let turn = L.spinAngle(t, A: A, hold: hold, duration: D, steady: steady)
+            let delta = L.soft(L.spinAngle(t - lag, A: A, hold: hold, duration: D, steady: steady) - turn, 45) * .pi / 180
+            let speed = L.spinSpeed(t - lag, A: A, hold: hold, duration: D, steady: steady)
             transform(dy: -0.07 * A * L.ss(speed) * (1 - from) * size, sx: cos(delta),
                       deg: -6 * A * L.ss(speed) * (g.along - 0.5) * 2, anchor: mid, into: &c)
             plain()
@@ -1079,6 +1242,9 @@ struct LivelyGlyphRenderer: TextRenderer {
                 sheen.addFilter(.colorMatrix(matrix))
                 sheen.draw(g.slice)
             }
+        case .dark where state.onCard:
+            // On a card the letters keep the card's text colour.
+            plain()
         case .dark:
             // Where the ink has reached, the letter shows pale against it,
             // like a word just made out in the dark.
@@ -1440,7 +1606,8 @@ struct LivelyGlyphRenderer: TextRenderer {
             // blurred blob with a sagging top and a wavering front, which
             // read as an oval; the owner asked for a rectangle.)
             let dark = L.darkness(t, duration: D)
-            guard dark > 0.005 else { break }
+            // On a card the ink would sit over the card: it is left clean.
+            guard dark > 0.005, !state.onCard else { break }
             let front = L.inkFront(t, duration: D)
             let edge = word.minX + word.width * CGFloat(front)
             let feather = size * 0.4
@@ -1788,6 +1955,9 @@ struct LivelyGlyphRenderer: TextRenderer {
 /// A word's symbol pops in rather than only fading: a springy scale-up with a little overshoot, a wobble and a rise,
 /// settling still. An action word's symbol echoes its action (spinning in,
 /// dripping in, frosting in, ...). Reduce Motion keeps today's fade.
+/// Every spring overshoots by 10 % or less, so a small symbol settles with
+/// one soft give rather than wobbling 2-4 times (20-35 % until 27 Nov);
+/// Shake's shiver and Heartbeat's thumps are the designed exceptions.
 struct SymbolEntrancePose: Equatable {
     var dx = 0.0, dy = 0.0
     var sx = 1.0, sy = 1.0
@@ -1806,8 +1976,8 @@ struct SymbolEntrancePose: Equatable {
         guard e > 0 else { return from(action) }
         guard e < duration else { return .rest }
         var p = SymbolEntrancePose()
-        let pop = L.spring(e, peak: 0.26, overshoot: 0.2)
-        let wobble = L.spring(e, peak: 0.3, overshoot: 0.3)
+        let pop = L.spring(e, peak: 0.26, overshoot: 0.08)
+        let wobble = L.spring(e, peak: 0.3, overshoot: 0.1)
         switch action {
         case .spin:
             let turn = L.spring(e, peak: 0.45, overshoot: 0.06)
@@ -1815,7 +1985,7 @@ struct SymbolEntrancePose: Equatable {
             p.sx = 0.4 + 0.6 * pop; p.sy = p.sx
         case .bleed, .melt:
             // A drop falling into place: stretched as it falls, squashed as it lands.
-            let fall = L.spring(e, peak: 0.3, overshoot: 0.28)
+            let fall = L.spring(e, peak: 0.3, overshoot: 0.1)
             p.dy = -0.8 * (1 - fall)
             p.sy = 1 + 0.35 * (1 - fall)
             p.sx = 1 - 0.15 * (1 - fall)
@@ -1834,7 +2004,7 @@ struct SymbolEntrancePose: Equatable {
             let drop = L.ss5(e / 0.8) + 0.08 * L.bump(e - 0.5, 0.8)
             p.dy = -0.7 * (1 - drop)
         case .hop, .dip:
-            let land = L.spring(e, peak: 0.22, overshoot: 0.35)
+            let land = L.spring(e, peak: 0.22, overshoot: 0.1)
             p.dy = -0.9 * (1 - land)
             let squash = L.bump(e - 0.16, 0.2)
             p.sy = 1 - 0.25 * squash; p.sx = 1 + 0.18 * squash
@@ -1843,10 +2013,10 @@ struct SymbolEntrancePose: Equatable {
             p.sx = 0.3 + 0.7 * pop; p.sy = p.sx
             p.dx = 0.12 * L.ss(e / 0.05) * exp(-5 * e) * sin(2 * .pi * 7 * e)
         case .grow:
-            let big = L.spring(e, peak: 0.32, overshoot: 0.3)
+            let big = L.spring(e, peak: 0.32, overshoot: 0.1)
             p.sx = big; p.sy = big
         case .shrink:
-            let small = L.spring(e, peak: 0.3, overshoot: 0.2)
+            let small = L.spring(e, peak: 0.3, overshoot: 0.08)
             p.sx = 1.8 - 0.8 * small; p.sy = p.sx
         case .pulse:
             let beat = 0.22 * L.thump(e - 0.35) + 0.14 * L.thump(e - 0.59)

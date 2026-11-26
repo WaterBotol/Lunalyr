@@ -50,7 +50,7 @@ struct WordAccentsSection: View {
                                            preview: { _ in EmptyView() },
                                            editor: { value in
                                                Picker("Action", selection: value) {
-                                                   ForEach(WordAction.allCases) { Text($0.title).tag($0.rawValue) }
+                                                   ForEach(WordAction.allCases) { Text($0.pickerTitle).tag($0.rawValue) }
                                                    // A saved value no longer offered (or a former
                                                    // name) shows as it is, so the row still reads.
                                                    if WordAction(rawValue: value.wrappedValue) == nil {

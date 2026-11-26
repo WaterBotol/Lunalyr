@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Stretch (a candidate action, `WordAction.candidateList`)
+// MARK: - Stretch (approved 23 Nov 2026)
 //
 // The word is pulled long: on an elastic pull (a spring that goes a touch
 // past and back) it widens by about 30 % and thins a little, like taffy;

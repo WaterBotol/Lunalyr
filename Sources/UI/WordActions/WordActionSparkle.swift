@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Sparkle (a candidate action, `WordAction.candidateList`)
+// MARK: - Sparkle (approved 23 Nov 2026)
 //
 // Small crisp four-point twinkles pop on a few letters in turn, left to
 // right with a little randomness: each flashes in, holds a beat while it
