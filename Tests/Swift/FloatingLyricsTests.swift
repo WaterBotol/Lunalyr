@@ -476,6 +476,14 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertTrue(FloatingEditChrome.voiceOverNudges(compact: true).isEmpty)
     }
 
+    /// N4: with one display, Text › Displays repeats the picture's Shows
+    /// menu, so it only shows with two or more.
+    func testTheDisplaysSectionShowsOnlyWithSeveralDisplays() {
+        XCTAssertFalse(DisplayLyricsSection.shows(displayCount: 1))
+        XCTAssertFalse(DisplayLyricsSection.shows(displayCount: 0))
+        XCTAssertTrue(DisplayLyricsSection.shows(displayCount: 2))
+    }
+
     func testDraggingMovesWithinTheAreaAndResizesFromTheCorner() {
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let start = CGRect(x: 100, y: 100, width: 400, height: 150)

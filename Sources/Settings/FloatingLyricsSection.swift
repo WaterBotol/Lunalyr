@@ -73,7 +73,20 @@ struct DisplayLyricsSection: View {
     @ObservedObject var options: FloatingLyricsOptions = .shared
     @State private var screens = FloatingDisplayChoice.connected()
 
+    /// With one display, the picture's Shows menu is the same choice, so
+    /// the section only shows with two or more (N4, culling C2).
+    static func shows(displayCount: Int) -> Bool { displayCount > 1 }
+
     var body: some View {
+        Group {
+            if Self.shows(displayCount: screens.count) { section }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = FloatingDisplayChoice.connected()
+        }
+    }
+
+    private var section: some View {
         InspectorSection("Displays") {
             ForEach(screens, id: \.key) { screen in
                 ChoiceMenu(screens.count > 1 ? screen.name : "This display", selection: Binding(
@@ -85,9 +98,6 @@ struct DisplayLyricsSection: View {
             }
             InspectorCaption("Each monitor has its own look: pick one at the top of the picture. Its desktop lyrics use its Desktop style and its floating lyrics its Floating style.",
                              more: "Each monitor can show either, both, or no lyrics at all. A monitor you plug in for the first time shows Desktop lyrics and starts with the main monitor’s look.")
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-            screens = FloatingDisplayChoice.connected()
         }
     }
 }
