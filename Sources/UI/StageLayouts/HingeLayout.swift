@@ -279,7 +279,9 @@ extension StageLyricView {
             if let held, held > 0 {
                 grow *= 1 + StageMotion.hingeHeldGrowth * CGFloat(hingeEaseInOut((time - start) / held))
             }
-            return (min(1, max(0, open) * 3), StageMotion.hingeSwingAngle * (1 - open), grow, 1 - settle)
+            // Inked by the first third of the swing, eased into full strength
+            // (clipped, it stopped there at up to 20 a second in one frame).
+            return (Easing.smoothstep(max(0, open) * 3), StageMotion.hingeSwingAngle * (1 - open), grow, 1 - settle)
         }
     }
 
