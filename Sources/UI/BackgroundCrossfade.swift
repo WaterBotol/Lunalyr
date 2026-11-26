@@ -87,12 +87,58 @@ struct BackgroundCrossfade<Layer: Hashable>: Equatable {
         // Back to the layer that was held under one that never showed (a
         // video's stand-in held over the same video): nothing to fade.
         if entries.last?.layer == next { return }
+        // Back to a layer still in the stack (A to B and back to A within
+        // the fade): it fades back in from what it shows now, rather than
+        // a second copy of it fading in over the first.
+        if let back = entries.indices.dropLast().last(where: { entries[$0].layer == next }) {
+            bringBack(back, at: date, duration: duration)
+            return
+        }
         while entries.count >= Self.maximumLayers {
             let weights = visibleWeights(at: date, duration: duration)
             guard let least = weights.indices.min(by: { weights[$0] < weights[$1] }) else { break }
             entries.remove(at: least)
         }
         entries.append(Entry(layer: next, startedAt: date, isReady: ready, fadesIn: true))
+    }
+
+    /// Moves the entry at `index` to the top, fading in from the share of
+    /// the screen it has now, and sets every other layer to keep its own
+    /// share: the screen does not change at that moment, and each layer
+    /// is in the stack once (the wallpaper keys its views by layer).
+    private mutating func bringBack(_ index: Int, at date: Date, duration: TimeInterval) {
+        var shares = visibleWeights(at: date, duration: duration)
+        let share = shares.remove(at: index)
+        let entry = entries.remove(at: index)
+        // What shows through beneath the layer brought back, from the top down.
+        var through = 1 - share
+        for below in entries.indices.reversed() {
+            let fade: Double = through > 1e-9 ? min(1, shares[below] / through) : 1
+            entries[below] = Self.entry(entries[below], showing: fade, at: date, duration: duration)
+            through *= 1 - fade
+        }
+        entries.append(Self.entry(entry, showing: share, at: date, duration: duration))
+    }
+
+    /// `entry` part-way through its fade, at `fade` (0...1) at `date`. One
+    /// that has nothing to draw yet is left as it is.
+    private static func entry(_ entry: Entry, showing fade: Double, at date: Date, duration: TimeInterval) -> Entry {
+        guard entry.isReady else { return entry }
+        var entry = entry
+        if fade >= 1 {
+            if entry.fadesIn { entry.startedAt = date.addingTimeInterval(-duration) }
+            return entry
+        }
+        entry.fadesIn = true
+        entry.startedAt = date.addingTimeInterval(-duration * inverseSmoothstep(max(0, fade)))
+        return entry
+    }
+
+    /// The `t` at which `Easing.smoothstep(t)` is `value` (0...1).
+    static func inverseSmoothstep(_ value: Double) -> Double {
+        let y: Double = min(1, max(0, value))
+        let angle: Double = asin(1 - 2 * y) / 3
+        return 0.5 - sin(angle)
     }
 
     /// `current` has something to draw: the first time, its fade starts now.

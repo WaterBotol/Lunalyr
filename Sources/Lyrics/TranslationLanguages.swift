@@ -7,7 +7,7 @@ import Foundation
 /// translation counts as readable when most of its lines are written only
 /// in Latin or scripts their preferred languages use.
 enum TranslationLanguages {
-    enum Script: Hashable {
+    enum Script: Hashable, CaseIterable {
         case latin, han, kana, hangul, cyrillic, greek, arabic, hebrew, thai, devanagari
     }
 
@@ -53,7 +53,14 @@ enum TranslationLanguages {
         for scalar in text.unicodeScalars { if let script = script(of: scalar) { counts[script, default: 0] += 1 } }
         // Kana and Han together are Japanese: whichever leads, it is one script here.
         if let kana = counts[.kana], kana > 0 { counts[.kana] = kana + (counts[.han] ?? 0); counts[.han] = nil }
-        return counts.max { $0.value < $1.value }?.key
+        // A tie goes to the script listed first, the same every run: a
+        // dictionary's order is not stable from one launch to the next.
+        return Script.allCases.reduce(nil) { (best: Script?, script: Script) -> Script? in
+            let count: Int = counts[script] ?? 0
+            guard count > 0 else { return best }
+            guard let best else { return script }
+            return count > (counts[best] ?? 0) ? script : best
+        }
     }
 
     private static func script(of scalar: Unicode.Scalar) -> Script? {

@@ -97,7 +97,9 @@ final class LyricMotionPolishTests: XCTestCase {
                 time += 7
             }
             let t = memory.observe(key: key, content: content, time: time, wall: wall, jump: jump)
-            XCTAssertLessThanOrEqual(t.leaving.count, LyricSceneMemory.maxLeaving)
+            XCTAssertLessThanOrEqual(t.leaving.filter { $0.presence > LyricSceneMemory.dropBelow }.count,
+                                     LyricSceneMemory.maxLeaving)
+            XCTAssertLessThanOrEqual(t.leaving.count, LyricSceneMemory.maxLeaving + 1)
             var now: [Int: Double] = [:]
             for leaving in t.leaving { now[leaving.scene.id] = leaving.presence }
             for (id, presence) in now {
@@ -440,5 +442,127 @@ final class LyricMotionPolishTests: XCTestCase {
         let ordinary = LyricsFetcher.makeLine(text: text, start: 10, end: 13)
         XCTAssertEqual(ordinary.words.last?.end ?? 0, 10 + 3 * 0.88, accuracy: 1e-6)
         XCTAssertEqual(LyricPhraseTiming.sweep(of: ordinary, at: 11.5), 0.5, accuracy: 1e-9)
+    }
+
+    // MARK: Audit 27 Nov: fades with no corner
+
+    /// A short break's cue turned from fading in to fading out in one
+    /// frame (the lesser of the two curves): a blink at its peak.
+    func testAShortBreaksCueHasNoCornerAtItsPeak() {
+        for end in [11.2, 12.0, 20.0] {
+            let gap = VCVocalGap(start: 10, end: end, nextVocal: 1)
+            let dt = 1.0 / 960
+            var previous = 0.0, previousSpeed = 0.0, previousPresence = 0.0, previousPresenceSpeed = 0.0
+            for step in 0...Int((end - 9.8) / dt) {
+                let time = 9.8 + Double(step) * dt
+                let opacity = gap.instrumentalCue(at: time, previewLead: 0.45)?.opacity ?? 0
+                let presence = gap.presence(at: time)
+                let speed = (opacity - previous) / dt, presenceSpeed = (presence - previousPresence) / dt
+                if step > 1 {
+                    XCTAssertLessThan(abs(speed - previousSpeed), 0.3, "cue at \(time) in a break to \(end)")
+                    XCTAssertLessThan(abs(presenceSpeed - previousPresenceSpeed), 0.3, "presence at \(time) to \(end)")
+                }
+                previous = opacity; previousSpeed = speed
+                previousPresence = presence; previousPresenceSpeed = presenceSpeed
+            }
+        }
+    }
+
+    /// A leaving scene fades to nothing instead of vanishing at 5% when
+    /// another scene starts to leave.
+    func testALeavingSceneFadesToNothing() {
+        let memory = LyricSceneMemory()
+        let content = LyricSceneContent(lines: sheet)
+        func key(_ track: Int) -> LyricSceneKey { LyricSceneKey(kind: .synced, track: track, fingerprint: track) }
+        var wall = 800.0
+        _ = memory.observe(key: key(1), content: content, time: 10, wall: wall, jump: nil)
+        wall += 0.01
+        var t = memory.observe(key: key(2), content: content, time: 0, wall: wall, jump: nil)
+        let first = try? XCTUnwrap(t.leaving.first?.scene.id)
+        // Wait until the first song is nearly gone, then skip again.
+        while (t.leaving.first?.presence ?? 0) > 0.04 {
+            wall += 1.0 / 120
+            t = memory.observe(key: key(2), content: content, time: 0, wall: wall, jump: nil)
+        }
+        var previous = t.leaving.first { $0.scene.id == first }?.presence ?? 0
+        XCTAssertGreaterThan(previous, 0.01)
+        repeat {
+            wall += 1.0 / 120
+            t = memory.observe(key: key(3), content: content, time: 0, wall: wall, jump: nil)
+            let presence = t.leaving.first { $0.scene.id == first }?.presence ?? 0
+            XCTAssertLessThan(previous - presence, 0.01, "the first song's scene stepped from \(previous)")
+            previous = presence
+        } while previous > 0
+    }
+
+    /// The title card's inset is worked out once for a screen, and again
+    /// when a stored value changes.
+    func testTheTitleCardInsetIsWorkedOutOncePerScreen() async {
+        let cache = LyricLayerCache()
+        let key = LyricLayerCache.FootInsetKey(layer: CGSize(width: 1512, height: 982),
+                                               stage: CGSize(width: 1200, height: 700), baseSize: 64)
+        var computed = 0
+        for _ in 0..<5 { _ = cache.footInset(key) { computed += 1; return 12 } }
+        XCTAssertEqual(computed, 1)
+        _ = cache.footInset(LyricLayerCache.FootInsetKey(layer: key.layer, stage: key.stage, baseSize: 70)) {
+            computed += 1; return 13
+        }
+        XCTAssertEqual(computed, 2)
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        _ = cache.footInset(LyricLayerCache.FootInsetKey(layer: key.layer, stage: key.stage, baseSize: 70)) {
+            computed += 1; return 13
+        }
+        XCTAssertEqual(computed, 3, "a stored value changed")
+    }
+
+    /// A skip: the leaving scene keeps the layout and mood it was shown
+    /// in, not the new song's (it was drawn in the new song's layout).
+    func testALeavingSceneKeepsItsOwnLayout() {
+        let memory = LyricSceneMemory()
+        var old = LyricSceneContent(lines: sheet)
+        old.layout = .torque
+        old.mood = .neutral
+        var new = LyricSceneContent(lines: sheet)
+        new.layout = .spoken
+        _ = memory.observe(key: LyricSceneKey(kind: .synced, track: 1, fingerprint: 3), content: old, time: 10,
+                           wall: 900, jump: nil)
+        let t = memory.observe(key: LyricSceneKey(kind: .synced, track: 2, fingerprint: 4), content: new, time: 0,
+                               wall: 900.02, jump: nil)
+        XCTAssertEqual(t.leaving.map(\.scene.content.layout), [.torque])
+        XCTAssertEqual(t.leaving.first?.scene.content.mood, .neutral)
+    }
+
+    /// A change of layout in Settings cross-fades over `styleSwitch` from
+    /// the old layout, with no step, instead of cutting.
+    func testAChangeOfLayoutCrossFades() {
+        let memory = LyricSceneMemory()
+        let key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 3)
+        var content = LyricSceneContent(lines: sheet)
+        content.layout = .torque
+        var wall = 1_000.0, time = 10.0
+        _ = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+        wall += 1.0 / 60; time += 1.0 / 60
+        _ = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+        content.layout = .hinge
+        var previous = (out: 1.0, in: 0.0)
+        var frames = 0
+        repeat {
+            wall += 1.0 / 120; time += 1.0 / 120
+            let t = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+            let out = t.leaving.first { $0.scene.fade == .restyle }?.presence ?? 0
+            if frames == 0 { XCTAssertEqual(t.leaving.first?.scene.content.layout, .torque) }
+            XCTAssertLessThan(abs(out - previous.out), 0.1, "the old layout stepped")
+            XCTAssertLessThan(abs(t.incomingPresence - previous.in), 0.1, "the new layout stepped")
+            previous = (out, t.incomingPresence)
+            frames += 1
+        } while previous.out > 0 && frames < 200
+        XCTAssertEqual(previous.in, 1, accuracy: 0.001)
+        XCTAssertEqual(Double(frames) / 120, WallpaperMotion.styleSwitch, accuracy: 0.03)
+        // The same layout on later frames changes nothing.
+        let after = memory.observe(key: key, content: content, time: time + 0.01, wall: wall + 0.01, jump: nil)
+        XCTAssertTrue(after.leaving.isEmpty)
+        XCTAssertEqual(after.incomingPresence, 1)
     }
 }

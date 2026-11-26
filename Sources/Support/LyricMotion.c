@@ -184,6 +184,12 @@ int vc_lyric_clock_advance(VCLyricClock *c, double wall, double raw, int playing
     /* Repeated evaluation of one frame, or a slightly older display. */
     if (dt <= 0) return 0;
     c->wall = wall;
+    /* A stalled frame while playing (a hitch longer than a quarter
+       second): land on the right time at once, as a seek does. Capped and
+       pulled in gradually, a 0.3-0.5 s stall left the lyrics up to 0.2 s
+       behind, then racing at up to 117% for nearly two seconds, while a
+       longer one jumped exactly. The cap stays for a paused clock. */
+    if (playing && dt > .25) { c->time = raw; return 1; }
     dt = fmin(dt, .25);
     double predicted = c->time + (playing ? dt : 0);
     double error = raw - predicted;

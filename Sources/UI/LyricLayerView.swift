@@ -16,7 +16,8 @@ struct LyricLayer: View {
     let baseSize: CGFloat
     let maxWidth: CGFloat
     let maxHeight: CGFloat
-    let mood: TrackMood
+    /// The song's mood; a leaving scene is drawn in its own (`drawing`).
+    var mood: TrackMood
     let accent: Color
     let trackSeed: Int
     /// Wall-clock seconds for this frame. Cross-fades run on it, so they
@@ -41,6 +42,9 @@ struct LyricLayer: View {
     var titleMode = LyricTitleMode.inline
     /// Reports the layout in use (`ShowingLayout`); off for previews.
     var reportsLayout = true
+    /// The layout a leaving scene is drawn in: its own, taken with it
+    /// (`LyricSceneContent.layout`); nil for the scene playing (`drawing`).
+    var sceneLayout: LyricComposition? = nil
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     /// The app's settings that are not part of a lyric style.
@@ -80,6 +84,17 @@ struct LyricLayer: View {
     /// fade after a word, a rolling word's (`vc_rolling_pose` releases it
     /// from 0.45 s to 1.45 s after its end), with a frame to spare.
     static let wordActiveTail = 1.5
+    /// How long after its onset a word may still move as an action word:
+    /// the longest action (`LivelyAction.duration`) on the shortest word,
+    /// with a frame to spare.
+    static let actionWordSpan: Double = {
+        var longest: Double = 0
+        for action in WordAction.allCases {
+            let run: Double = LivelyAction.duration(action, hold: 0.2)
+            longest = max(longest, run)
+        }
+        return longest + 0.05
+    }()
 
     /// What the stage shows on this frame. Looking the lyrics up again for
     /// a song already showing "no lyrics" (a reconnect, a change of source
@@ -144,7 +159,21 @@ struct LyricLayer: View {
             joined: opening.joined(track: key.track, at: time),
             notFoundAt: lyricsVM.notFoundAt, idleSince: nowPlaying.idleSince,
             duration: nowPlaying.current?.duration ?? 0, seed: trackSeed, vocalWindows: lyricsVM.vocalWindows,
-            loadingSince: loadingSince, offline: lyricsVM.notFound && !LyricConnectivity.shared.isOnline))
+            loadingSince: loadingSince, offline: lyricsVM.notFound && !LyricConnectivity.shared.isOnline,
+            layout: composition(at: 0), mood: mood))
+    }
+
+    /// This layer drawing `content` in the layout and mood it was shown
+    /// in. A scene leaving after a skip kept being laid out from the song
+    /// now playing: its line, still almost fully visible, jumped into the
+    /// new song's layout (Torque to Spoken, say) in one frame and then
+    /// faded. The same holds the old layout while a change of layout in
+    /// Settings cross-fades (`LyricSceneMemory.Fade.restyle`).
+    private func drawing(_ content: LyricSceneContent) -> LyricLayer {
+        var layer = self
+        layer.sceneLayout = content.layout
+        if let mood = content.mood { layer.mood = mood }
+        return layer
     }
 
     /// The player macOS will not let Lunalyr read, while that is why the
@@ -283,23 +312,34 @@ struct LyricLayer: View {
                             // source upgrade redraws the same place and
                             // only fades.
                             let dissolve = reduceMotion || !leaving.scene.blurs ? 0 : 1 - leaving.presence
+                            // In the layout and mood it was shown in.
+                            let drawer = drawing(leaving.scene.content)
+                            // The staying card is drawn once, below;
+                            // a card this scene held before it leaves
+                            // with the scene.
+                            let ownCard = !Self.yieldsToStaying(leaving.scene.key, ownStart: openingSchedule(
+                                leaving.scene.content, key: leaving.scene.key, staying: false)?.start,
+                                                               staying: staying, track: key.track)
+                            // A change of layout keeps the song's card: it
+                            // stays whole under the arriving scene's copy,
+                            // rather than two copies cross-fading dimmer.
+                            let restyled = leaving.scene.fade == .restyle
                             ZStack {
-                                scene(leaving.scene.content, key: leaving.scene.key,
-                                      time: leaving.scene.renderTime(at: wall), wall: wall, live: false, energy: energy,
-                                      ink: ink, layer: layer)
-                                // The staying card is drawn once, below;
-                                // a card this scene held before it leaves
-                                // with the scene.
-                                if !Self.yieldsToStaying(leaving.scene.key, ownStart: openingSchedule(
-                                    leaving.scene.content, key: leaving.scene.key, staying: false)?.start,
-                                                         staying: staying, track: key.track) {
-                                    openingTitle(leaving.scene.content, key: leaving.scene.key,
-                                                 time: leaving.scene.renderTime(at: wall), staying: false)
+                                drawer.scene(leaving.scene.content, key: leaving.scene.key,
+                                             time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
+                                             energy: energy, ink: ink, layer: layer)
+                                if ownCard && !restyled {
+                                    drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
+                                                        time: leaving.scene.renderTime(at: wall), staying: false)
                                 }
                             }
                                 .opacity(leaving.presence)
                                 .blur(radius: dissolve * 5)
                                 .scaleEffect(1 - 0.012 * dissolve)
+                            if ownCard && restyled {
+                                drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
+                                                    time: leaving.scene.renderTime(at: wall), staying: false)
+                            }
                         }
                     }
                     ZStack {
@@ -338,7 +378,8 @@ struct LyricLayer: View {
         }
         if let quiet = LyricPace.quietLevel(.init(kind: key.kind, shown: shown, target: target,
                                                   playing: nowPlaying.isPlaying, colourMoves: drifting,
-                                                  noLyrics: appSettings.noLyrics, noticeAge: noticeAge),
+                                                  noLyrics: appSettings.noLyrics, noticeAge: noticeAge,
+                                                  scrolls: !reduceMotion),
                                             timing: Self.noticeTiming) {
             return quiet
         }
@@ -362,13 +403,19 @@ struct LyricLayer: View {
                 // A rolling word fades out until 1.45 s after its end
                 // (`vc_rolling_pose`): its last quarter second ran at 12 or
                 // 24 fps when nothing else on the stage needed frames.
-                for word in line.words where time >= word.start - lead && time <= word.end + Self.wordActiveTail {
+                // An action word (`LivelyAction`) runs on up to about 2.2 s
+                // after a short word's end: its tail ran at 12 or 24 fps
+                // as the last word of a held line.
+                for word in line.words where time >= word.start - lead
+                    && time <= max(word.end + Self.wordActiveTail, word.start + Self.actionWordSpan) {
                     return .active
                 }
             }
             if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
-                return .ambient
+                // The orb answers the music within 60 ms while audio is
+                // captured: at 24 fps it stepped.
+                return AudioReactiveController.shared.running ? .active : .ambient
             }
             return drifting ? .ambient : .still
         }
@@ -479,7 +526,8 @@ struct LyricLayer: View {
         case .synced:
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
-                                   footInset: titleFootInset(content, key: key, layer: layer))
+                                   footInset: titleFootInset(content, key: key, layer: layer),
+                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false))
             // The scene's own breaks, so an outgoing scene's orb fades out
             // with it instead of vanishing.
             let gap = settings.showInterludes
@@ -658,6 +706,20 @@ struct LyricLayer: View {
         /// How far up from the stage's foot a translation there keeps clear
         /// of the song's kept title card (`titleFootInset`); 0 for none.
         var footInset: CGFloat = 0
+        /// The same whether or not translations are shown: Echo's repeats
+        /// keep above the card too.
+        var cardInset: CGFloat = 0
+    }
+
+    /// The side Echo quiets its repeats on (`EchoBackdrop.strength`): the
+    /// side of the line a translation sits, at the screen's edge or next to
+    /// the line. Nil for none, and in a rolling stage (no repeats there).
+    nonisolated static func echoQuietSide(rolls: Bool, place: TranslationPlacement, has translation: Bool) -> VerticalEdge? {
+        guard !rolls, translation else { return nil }
+        switch place {
+        case .top, .above: return .top
+        case .bottom, .below: return .bottom
+        }
     }
 
     /// The share of the stage's width a translation runs across, centred.
@@ -665,6 +727,16 @@ struct LyricLayer: View {
     /// layout (the rolling ones drew it at 0.30, the others at 0.34).
     static let translationShare: CGFloat = 0.34
     static let translationWidth: CGFloat = 0.8
+
+    /// A translation set with its line, which `FittedLyricStage` then
+    /// scales by up to `fitScale` (the user scale, for layouts fitted with
+    /// it): its type size and width before that scale, so on screen it is
+    /// `size` and no wider than `width`, as in the layouts that draw it
+    /// as it is (the rolling ones, the stage layouts and the screen's edge).
+    nonisolated static func fittedTranslation(size: CGFloat, width: CGFloat, fitScale: CGFloat) -> (size: CGFloat, width: CGFloat) {
+        let scale: CGFloat = fitScale > 0 ? fitScale : 1
+        return (size / scale, width / scale)
+    }
 
     /// How far up from the stage's foot a translation set there -- under
     /// its line, in a rolling stage's band or at the bottom of the screen --
@@ -675,11 +747,17 @@ struct LyricLayer: View {
     /// or is drawn in the floating lyrics or its own window, so there the
     /// translations sit as before. Set by the scene, not by the moment, so
     /// it does not move as the card enters or rests.
-    private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize) -> CGFloat {
-        guard titleMode == .inline, backdropOverride == nil, style.showsTranslations,
+    /// `translations` false: whether or not translations are shown, for
+    /// what else keeps clear of the card (Echo's repeats, `cardInset`).
+    private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize,
+                                translations: Bool = true) -> CGFloat {
+        guard titleMode == .inline, backdropOverride == nil, style.showsTranslations || !translations,
               openingSchedule(content, key: key)?.kept == true else { return 0 }
-        return OpeningTitle.stageFootInset(layer: layer, stage: CGSize(width: maxWidth, height: maxHeight),
-                                           baseSize: baseSize, placement: .stored(), span: Self.translationWidth)
+        let stage = CGSize(width: maxWidth, height: maxHeight)
+        return cache.footInset(.init(layer: layer, stage: stage, baseSize: baseSize)) {
+            OpeningTitle.stageFootInset(layer: layer, stage: stage, baseSize: baseSize, placement: .stored(),
+                                        span: Self.translationWidth)
+        }
     }
 
     /// Outgoing ink finishes its exit after a line boundary: every word of
@@ -897,7 +975,8 @@ struct LyricLayer: View {
     /// A layout remembered for this song or artist wins; "automatic" there
     /// means Custom Mix even if a fixed layout is set globally.
     private func composition(at index: Int) -> LyricComposition {
-        LyricComposition.selected(settings: settings,
+        if let sceneLayout { return sceneLayout }
+        return LyricComposition.selected(settings: settings,
             remembered: memory.remembered(for: nowPlaying.current)?.style.composition, mood: mood, seed: index,
             track: nowPlaying.current.map { "\($0.artist)|\($0.title)" })
     }
@@ -1032,10 +1111,19 @@ struct LyricLayer: View {
                                                                height: min(available.height, stageSize.height - lineFoot)),
                     userScale: rolls || composition.fillsStage ? 1 : userScale,
                     neutral: rolls || composition.fillsStage ? 1 : 0.75)
-                let translationFont = settings.lyricFont(size: translationSize, hero: false, mood: mood)
+                // A translation fitted with its line is scaled with it, by
+                // the user scale among the rest (`fit`): set before that
+                // scale, so it is the same size on screen as in every other
+                // layout. Set at `translationSize`, it counted the user
+                // scale twice: Scattered, Constellation and Echo drew their
+                // translations half as big again as the rest (2.25 times
+                // the share at the shipped scale, 1.5).
+                let fitted = Self.fittedTranslation(size: translationSize, width: stageSize.width * Self.translationWidth,
+                                                    fitScale: fit.userScale)
+                let translationFont = settings.lyricFont(size: fitted.size, hero: false, mood: mood)
                 LineAndTranslations(spacing: baseSize * 0.2) {
                 if !rolls, place == .above, let translation, !translation.isEmpty {
-                    TranslationLine(text: translation, font: translationFont, width: stageSize.width * Self.translationWidth,
+                    TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
@@ -1079,8 +1167,13 @@ struct LyricLayer: View {
                             carry: carry, phraseGlue: phraseGlue)
                             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
                             // Echo quiets its repeats on the side a translation sits at.
-                            .environment(\.lyricEdgeTranslation, !rolls && place.atEdge && translation?.isEmpty == false
-                                         ? (place == .top ? .top : .bottom) : nil)
+                            // A translation under (or over) the line counts
+                            // too: the mirrored repeats ran through it.
+                            .environment(\.lyricEdgeTranslation, Self.echoQuietSide(rolls: rolls, place: place,
+                                                                                    has: translation?.isEmpty == false))
+                            // The fit to come, and a kept title card, for
+                            // Echo's repeats to keep on screen and clear of.
+                            .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
                         let arrived: Double = carriedIn ? 1 : pose.arrival
                         let gone: Double = carriedOut ? 0 : pose.exit
                         let swell: CGFloat = still ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
@@ -1122,7 +1215,7 @@ struct LyricLayer: View {
                 // rolling stage keeps one size across lines, so there it
                 // rests over the stage's foot instead of resizing the stage.
                 if !rolls, place == .below, let translation, !translation.isEmpty {
-                    TranslationLine(text: translation, font: translationFont, width: stageSize.width * Self.translationWidth,
+                    TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
@@ -1373,6 +1466,37 @@ struct LyricLayer: View {
 /// publishes; consulted while the frame is built, like `RenderMemo`.
 @MainActor
 final class LyricLayerCache: ObservableObject {
+    /// What the title card's inset (`LyricLayer.titleFootInset`) is worked
+    /// out for, besides the card's stored place and size.
+    struct FootInsetKey: Equatable {
+        var layer: CGSize
+        var stage: CGSize
+        var baseSize: CGFloat
+    }
+    private var footInsetMemo: (key: FootInsetKey, value: CGFloat)?
+    private var defaultsObserver: NSObjectProtocol?
+
+    /// The title card's inset, worked out once for the screen rather than
+    /// from the card's three stored values (`OpeningTitle.Placement.stored`)
+    /// every frame, and again whenever a stored value changes (the card
+    /// moved or resized in Settings).
+    func footInset(_ key: FootInsetKey, compute: () -> CGFloat) -> CGFloat {
+        if defaultsObserver == nil {
+            defaultsObserver = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.footInsetMemo = nil }
+            }
+        }
+        if let memo = footInsetMemo, memo.key == key { return memo.value }
+        let value = compute()
+        footInsetMemo = (key, value)
+        return value
+    }
+
+    deinit {
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+    }
+
     struct RollingKey: Equatable {
         let index: Int
         let fingerprint: Int
@@ -1849,6 +1973,8 @@ final class LyricPace: ObservableObject {
         var noLyrics: Settings.NoLyricsBehaviour
         /// Seconds since the idle or "lyrics unavailable" notice went up.
         var noticeAge: TimeInterval?
+        /// Unsynced lyrics scroll through the song (not with Reduce Motion).
+        var scrolls = false
     }
 
     /// The level for a quiet frame, or nil while a song is being sung: its
@@ -1880,6 +2006,9 @@ final class LyricPace: ObservableObject {
         case .loading:
             return .still
         case .plain:
+            // The block scrolls about a pixel a second: at 24 fps it moved
+            // in visible steps of most of a pixel, so it gets every frame.
+            if quiet.playing && quiet.scrolls { return .active }
             return quiet.playing || quiet.colourMoves ? .ambient : .waiting
         case .synced:
             guard !quiet.playing else { return nil }
