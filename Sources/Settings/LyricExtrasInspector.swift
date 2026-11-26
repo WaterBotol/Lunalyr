@@ -482,7 +482,9 @@ struct ShareInspector: View {
 
     /// Listen along: the switch and the link while a relay is set; what is
     /// shared, the Join button and the relay itself under More options. With
-    /// no relay the field is the way in, so it shows on its own.
+    /// no relay, a line says what it needs and the field waits under More
+    /// options too (27 Nov 2026, C12: it needs a relay you run yourself, so
+    /// it was a top-level field almost nobody could use).
     private var listenAlong: some View {
         ThemedSection("Listen along") {
             if extras.listenAlongAvailable {
@@ -510,7 +512,10 @@ struct ShareInspector: View {
                 }
                 .revealRow()
             } else {
-                relay
+                InspectorCaption("Friends play what you play. Needs a relay you run: add it under More options.")
+                MoreOptions {
+                    relay
+                }
             }
         }
     }

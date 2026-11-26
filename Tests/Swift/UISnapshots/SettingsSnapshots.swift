@@ -73,6 +73,12 @@ extension UISnapshotCatalogue {
             open("wallpaper-patterns", "Wallpaper, Line patterns", .wallpaper,
                  prepare: { $0.settings.backgroundMode = .pattern }),
             open("performance", "Performance", .performance),
+            // Discord & sharing with no relay set: Listen along's Relay field
+            // sits under More options (C12).
+            UISnapshotCase("settings/share-more-options", note: "Discord & sharing, no relay, every More options open",
+                           chrome: .plain, size: .fitting(width: SettingsDetail.columnWidth + 2 * SettingsDetail.formPadding),
+                           player: .playing,
+                           view: { _ in SettingsInspectorProbe(page: .share).environment(\.moreOptionsOpen, true) }),
             // Text › Size and place's Nudge row, shown only while placing
             // the floating lyrics (22 Nov #14).
             UISnapshotCase("settings/floating-nudge", note: "the Nudge row shown while placing floating lyrics",
