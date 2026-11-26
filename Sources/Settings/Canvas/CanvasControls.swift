@@ -75,6 +75,9 @@ struct ChosenRing: ViewModifier {
 /// A choice drawn as a picture, with its name under it (or only as a
 /// VoiceOver label and help tag when `showsName` is off).
 struct ChoiceTile<Picture: View>: View {
+    /// The most lines a name takes: no name is ever cut short (DESIGN).
+    static var nameLines: Int { 2 }
+
     let name: String
     let chosen: Bool
     let size: CGSize
@@ -97,11 +100,15 @@ struct ChoiceTile<Picture: View>: View {
                         .strokeBorder(Color.lunalyrContrastBorder, lineWidth: 1))
                     .modifier(ChosenRing(chosen: chosen, radius: radius))
                 if showsName {
+                    // A long name ("Imported image or video") takes a second
+                    // line on a narrow tile rather than being cut short.
                     Text(name)
                         .font(.system(size: nameFont, weight: chosen ? .semibold : .regular))
                         .foregroundStyle(chosen ? Color.studio(.ink) : Color.studio(.ink2))
-                        .lineLimit(1)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(Self.nameLines)
                         .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(width: size.width)
                 }
             }
