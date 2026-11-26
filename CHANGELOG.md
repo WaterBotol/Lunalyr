@@ -24,6 +24,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- Desktop player with Music: picking a song in the search now adds it to the start of Up Next, as Music's Play Next does, and skips to it, so the rest of your Up Next stays queued. Library and Apple Music songs both work; albums still open as before. If Music won't take it, the song plays as it used to.
 - Settings: fine-tuning moved under More options. Motion speed (Wallpaper), Video dimming (Music video; Darkening, shown for every wallpaper, darkens the video too), Sensitivity (Music response), Title strength (Text) and Constellation's Spread and Links and Echo's Repeats (Animation, now under Word entrances, no longer sections of their own). Nothing changes what they do or how they're set.
 - Settings › Text › Shown with the lyrics: "Show the song title at the start" and "Keep the song title on screen" are one choice, Song title: Off, At the start or Whole song.
 - Cutout: a word's label now turns over onto it like a flap, a little past flat and back, and carries on over as the next word's label turns on. It used to press in from the word's leading edge. The turn is measured on each label, so a label with a reading under its word, or a script that reaches high and low, turns as a taller card, and the word and its reading change colour only where the label covers them. With Reduce Motion the label still simply fades in.

@@ -1238,13 +1238,16 @@ struct AppleMusicSearch: PlayerSearching {
         _ = try await playNoting(result)
     }
 
-    /// A library song carries on through the playlist it is in, else its
+    /// A picked song goes to the head of Up Next and Music skips to it
+    /// (`playNext`), so the rest of Up Next stays. When that can't be done,
+    /// a library song carries on through the playlist it is in, else its
     /// album and then more by its artist (`playInContext`); the note says
     /// when it plays alone. A catalogue song (not in the library) is opened
     /// by its address and plays as Music plays it: it can't be copied into
     /// a playlist, and what Music does after it is not verified here (that
-    /// would mean playing music on the owner's Mac).
+    /// would mean playing music on the owner's Mac). Albums always open.
     func playNoting(_ result: PlayerSearchResult) async throws -> String? {
+        if try await playNext(result) { return nil }
         switch result.target {
         case .libraryTrack(let id):
             return try await playInContext(persistentID: id, index: nil, origin: "search").note
@@ -1254,6 +1257,28 @@ struct AppleMusicSearch: PlayerSearching {
         case .spotifySearch:
             throw PlayerSearchError.failed
         }
+    }
+
+    /// Puts the song at the head of Up Next and skips to it. False (nothing
+    /// skipped) when the song has no ID MediaRemote takes, the helper fails,
+    /// or the song did not land right after the playing one: then it plays
+    /// the old way. A song that was added elsewhere stays in Up Next.
+    private func playNext(_ result: PlayerSearchResult) async throws -> Bool {
+        guard let song = MusicPlayNext.song(for: result) else { return false }
+        let click = Self.clicks.begin()
+        QueueLog.started(click, from: "search, play next (\(song.kind))", index: nil)
+        let outcome = await MusicPlayNext.insert(song)
+        guard outcome == .next else {
+            QueueLog.step(click, "play next", failed: outcome.logText)
+            return false
+        }
+        guard Self.clicks.isLatest(click) else {
+            QueueLog.finished(click, "added to Up Next; a newer click came first")
+            return true
+        }
+        try await run("skip", Self.skipSource(steps: 1))
+        QueueLog.finished(click, "added to Up Next and skipped to it")
+        return true
     }
 
     /// Opening a `music://` address plays a song, or opens an album. Music is

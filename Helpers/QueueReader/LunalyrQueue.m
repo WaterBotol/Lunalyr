@@ -1,5 +1,6 @@
 // Reads Apple Music's Up Next through MediaRemote and prints it as JSON
-// lines on stdout, for Lunalyr's queue look-ahead (MusicQueueReader.swift).
+// lines on stdout, for Lunalyr's queue look-ahead (MusicQueueReader.swift),
+// and, on request, puts one song at the head of Up Next (MusicPlayNext.swift).
 //
 // macOS lets only entitled processes read MediaRemote's now-playing state,
 // but code loaded into /usr/bin/perl may (the mediaremote-adapter
@@ -8,8 +9,18 @@
 //   /usr/bin/perl -e '<loader>' <this dylib> <entry>
 //
 // where the loader installs `lunalyr_queue_watch` or `lunalyr_queue_once`
-// as a Perl XSUB and calls it. Nothing here plays, pauses, skips or changes
-// anything: it only asks for the queue.
+// as a Perl XSUB and calls it. Nothing here plays, pauses or skips. The
+// watch and once modes only ask for the queue; `lunalyr_queue_insert` is the
+// one change it makes: when the owner picks a song in the desktop player, it
+// adds that song to Up Next as Music's own Play Next would (Lunalyr then
+// skips to it with Music's Next).
+//
+// Insert mode reads LUNALYR_INSERT_KIND ("library": a library song's
+// persistent ID in decimal; "catalogue": an Apple Music store ID) and
+// LUNALYR_INSERT_ID (digits only) from its environment, and prints
+//   {"type":"inserted","v":1,"status":0,"next":true}
+// where status is MediaRemote's answer (0 is done) and next says whether the
+// song is now the one after the playing song, or {"type":"error",…}.
 //
 // Output, one JSON object per line, flushed after each:
 //   {"type":"ready","v":1}
@@ -310,5 +321,116 @@ void lunalyr_queue_watch(void *perl, void *cv) {
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, 60, false);
             }
         }
+    }
+}
+
+// MARK: Play Next
+
+typedef void *(*LQQueueCreate)(CFAllocatorRef, int);
+typedef void (*LQQueueSetIDs)(void *, CFArrayRef);
+typedef void (*LQQueueDestroy)(void *);
+typedef void (*LQInsertForPlayer)(void *, int, CFDictionaryRef, id, dispatch_queue_t, void (^)(uint32_t));
+
+/// MediaRemote's queue kinds: a list of Apple Music store IDs, or of
+/// generic track IDs (Music takes a library song's persistent ID, decimal).
+static const int LQQueueStoreIDs = 3;
+static const int LQQueueGeneric = 5;
+/// Insertion at the head of Up Next: Music's Play Next.
+static const int LQInsertHead = 0;
+/// How long the inserted song may take to show up after the playing one.
+static const double LQSettleSeconds = 3;
+
+/// Whether the item is the song with this ID: a library ID or a store ID.
+static BOOL LQItemIs(void *item, NSString *wanted) {
+    if (!LQ.copyInfo) return NO;
+    CFDictionaryRef copied = LQ.copyInfo(item);
+    NSDictionary *info = copied ? CFBridgingRelease(copied) : nil;
+    for (NSString *key in @[@"kMRMediaRemoteNowPlayingInfoUniqueIdentifier", @"kMRMediaRemoteNowPlayingInfoiTunesStoreIdentifier",
+                            @"kMRMediaRemoteNowPlayingInfoiTunesStoreSubscriptionAdamIdentifier"]) {
+        id value = info[key];
+        NSString *text = [value isKindOfClass:NSNumber.class] ? [(NSNumber *)value stringValue]
+            : [value isKindOfClass:NSString.class] ? value : nil;
+        if ([text isEqualToString:wanted]) return YES;
+    }
+    return NO;
+}
+
+/// Waits on the main queue's run loop until `done` is set or time runs out.
+static void LQWait(BOOL *done, double seconds) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    while (!*done && deadline.timeIntervalSinceNow > 0) {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, true);
+    }
+}
+
+/// Whether the song after the playing one is `wanted`, asked once.
+static BOOL LQNextIs(NSString *wanted) {
+    id path = LQMusicPath();
+    id request = CFBridgingRelease(LQ.requestWithRange(0, 2));
+    if (!path || !request) return NO;
+    __block BOOL done = NO, found = NO;
+    LQ.requestForPlayer((__bridge void *)request, path, dispatch_get_main_queue(), ^(void *queue, CFErrorRef error) {
+        (void)request;
+        if (queue && !error) {
+            CFArrayRef list = LQ.copyItems(queue);
+            if (list && CFArrayGetCount(list) >= 2) found = LQItemIs((void *)CFArrayGetValueAtIndex(list, 1), wanted);
+            if (list) CFRelease(list);
+        }
+        done = YES;
+    });
+    LQWait(&done, LQAnswerSeconds);
+    return found;
+}
+
+/// Perl XSUB: puts one song at the head of Music's Up Next.
+void lunalyr_queue_insert(void *perl, void *cv) {
+    (void)perl; (void)cv;
+    @autoreleasepool {
+        const char *kindText = getenv("LUNALYR_INSERT_KIND"), *idText = getenv("LUNALYR_INSERT_ID");
+        NSString *kind = kindText ? @(kindText) : @"", *wanted = idText ? @(idText) : @"";
+        NSCharacterSet *notDigits = NSCharacterSet.decimalDigitCharacterSet.invertedSet;
+        int type = [kind isEqualToString:@"library"] ? LQQueueGeneric : [kind isEqualToString:@"catalogue"] ? LQQueueStoreIDs : -1;
+        if (type < 0 || wanted.length == 0 || wanted.length > 20 || [wanted rangeOfCharacterFromSet:notDigits].location != NSNotFound) {
+            LQError(@"arguments");
+            return;
+        }
+        if (!LQLoad()) {
+            LQError(@"symbols");
+            return;
+        }
+        LQQueueCreate create = (LQQueueCreate)dlsym(LQ.handle, "MRSystemAppPlaybackQueueCreate");
+        LQQueueSetIDs setIDs = (LQQueueSetIDs)dlsym(LQ.handle, "MRSystemAppPlaybackQueueSetGenericTrackIdentifiers");
+        LQQueueDestroy destroy = (LQQueueDestroy)dlsym(LQ.handle, "MRSystemAppPlaybackQueueDestroy");
+        LQInsertForPlayer insert = (LQInsertForPlayer)dlsym(LQ.handle, "MRMediaRemoteInsertSystemAppPlaybackQueueForPlayer");
+        id path = LQMusicPath();
+        if (!create || !setIDs || !insert || !path) {
+            LQError(@"symbols");
+            return;
+        }
+        void *queue = create(kCFAllocatorDefault, type);
+        if (!queue) {
+            LQError(@"queue");
+            return;
+        }
+        setIDs(queue, (__bridge CFArrayRef)@[wanted]);
+        __block BOOL answered = NO;
+        __block uint32_t status = UINT32_MAX;
+        insert(queue, LQInsertHead, NULL, path, dispatch_get_main_queue(), ^(uint32_t result) {
+            status = result;
+            answered = YES;
+        });
+        LQWait(&answered, LQAnswerSeconds);
+        if (destroy) destroy(queue);
+        if (!answered) {
+            LQError(@"timeout");
+            return;
+        }
+        BOOL next = NO;
+        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:LQSettleSeconds];
+        while (status == 0 && !next && deadline.timeIntervalSinceNow > 0) {
+            next = LQNextIs(wanted);
+            if (!next) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
+        }
+        LQEmit(@{@"type": @"inserted", @"v": @1, @"status": @(status), @"next": @(next)});
     }
 }
