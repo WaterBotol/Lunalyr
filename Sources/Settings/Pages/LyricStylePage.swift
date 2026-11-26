@@ -182,7 +182,7 @@ struct LyricStylePage: View {
                         .help("The song title floats in a small window of its own, just above the lyrics to begin with. Drag it on the picture, or with Edit position, to put it anywhere; drag its corner to resize it. When it’s small, it becomes a single line.")
                         .revealRow()
                 }
-                Button("Reset Title Position") {
+                Button("Reset title position") {
                     if floating.isFloating {
                         floating.resetTitleFrames()
                     } else {

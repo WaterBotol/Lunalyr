@@ -384,7 +384,7 @@ struct ListenSharingStatus: View {
             HStack(spacing: LunalyrDesign.Spacing.small) {
                 ShareStatusChip(row: ShareStatusRow.sharing(listen.sharingState))
                 if let link = listen.webPageURL {
-                    Button("Copy Link") {
+                    Button("Copy link") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(link.absoluteString, forType: .string)
                     }

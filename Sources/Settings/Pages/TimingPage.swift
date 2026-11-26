@@ -120,7 +120,7 @@ struct TimingPage: View {
             }
             if tapSync.canUndo {
                 // Tap to sync's own Undo, as in the menu-bar panel.
-                Button("Undo Tap to Sync") { tapSync.undo() }
+                Button("Undo tap to sync") { tapSync.undo() }
                     .controlSize(.small)
                     .help("Back to the timing from before the last tap to sync")
                     .revealRow()
@@ -169,7 +169,7 @@ struct TimingPage: View {
             if model.pinnedMatch {
                 Label("Using your saved choice", systemImage: "pin.fill")
                 MoreOptions {
-                    Button("Return to Automatic") { model.forgetSelection() }
+                    Button("Back to automatic") { model.forgetSelection() }
                         .controlSize(.small)
                         .accessibilityLabel("Return to automatic selection")
                         .help("Let Lunalyr choose this song’s lyrics again")
@@ -189,7 +189,7 @@ struct TimingPage: View {
                 Button("Search", action: search)
                     .disabled(!canSearch)
                     .help("Ask every enabled source for these words")
-                Button("Use Playing Song") { fillTrack(force: true) }
+                Button("Use playing song") { fillTrack(force: true) }
                     .disabled(query == nil)
                     .help("Put the playing song’s title and artist back")
                 Spacer(minLength: 0)
@@ -264,7 +264,7 @@ struct TimingPage: View {
             .padding(.top, 2)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Sources in priority order")
-            Button("Restore Recommended Order", action: restoreRecommendedOrder)
+            Button("Restore recommended order", action: restoreRecommendedOrder)
                 .controlSize(.small)
                 .accessibilityLabel("Restore recommended source order")
                 .help("Put the sources back in the order Lunalyr recommends")
@@ -325,7 +325,7 @@ struct TimingPage: View {
         let after = (order: options.order, mode: options.mode)
         guard before.order != after.order || before.mode != after.mode else { return }
         let animation = motion
-        undoManager?.registerSettingsChange("Restore Recommended Order", undo: {
+        undoManager?.registerSettingsChange("Restore recommended order", undo: {
             withAnimation(animation) { options.order = before.order; options.mode = before.mode }
         }, redo: {
             withAnimation(animation) { options.order = after.order; options.mode = after.mode }
@@ -516,7 +516,7 @@ private struct CandidateCard: View {
                         .foregroundStyle(Color.studio(.ink2))
                 }
                 Spacer(minLength: LunalyrDesign.Spacing.small)
-                Button("Use for This Song", action: use)
+                Button("Use for this song", action: use)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Use \(candidate.source.title) for this song")

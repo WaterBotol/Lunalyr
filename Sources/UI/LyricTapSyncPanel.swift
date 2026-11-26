@@ -43,8 +43,8 @@ final class LyricTapSyncController: ObservableObject {
         }
     }
 
-    static let menuTitle = "Tap to Sync Lyrics…"
-    static let stopTitle = "Stop Tap to Sync"
+    static let menuTitle = "Tap to sync lyrics…"
+    static let stopTitle = "Stop tap to sync"
     static let undoTitle = "Undo Lyric Tap Sync"
 
     private let offsets: SongOffsets
