@@ -60,6 +60,14 @@ extension StageMotion {
     static func mosaicFadeIn(arrival: Double) -> Double {
         Easing.smoothstep(arrival * 1.6)
     }
+
+    /// The stack row a word heads for at `rank`: 1 until it is handed on,
+    /// then one row per word, to the third; the two corners rounded
+    /// (`softUnit`), so a word sliding up into the stack never brakes in
+    /// one frame where it reaches row 1.
+    static func mosaicSlot(rank: Double) -> Double {
+        1 + 2 * softUnit((rank - 1) / 2, corner: 0.06)
+    }
 }
 
 extension StageLyricView {
@@ -176,7 +184,7 @@ extension StageLyricView {
                 let settle = CGFloat(Self.glide(min(rank, 1.2) / 1.2))
                 let sway = (chance(index, 21) - 0.5) * 0.24 * bounds.width
                 let home = CGPoint(x: bounds.midX + sway, y: bounds.midY + (chance(index, 22) - 0.5) * 0.16 * bounds.height)
-                let slot = CGFloat(min(3, max(rank, 1)))
+                let slot = CGFloat(StageMotion.mosaicSlot(rank: rank))
                 let stack = CGPoint(x: bounds.midX - bounds.width * 0.2 + CGFloat(index % 2) * bounds.width * 0.04,
                                     y: bounds.minY + bounds.height * 0.12 + (slot - 1) * step)
                 return CGPoint(x: home.x + (stack.x - home.x) * settle, y: home.y + (stack.y - home.y) * settle)
