@@ -236,7 +236,9 @@ enum LivelyAction {
         let turns = spinTurns(steady ?? A, hold: hold)
         let time = spinTime(turns)
         let x = clamp01((t - spinStart) / time)
-        let rate: Double = 360 * turns * 30 * x * x * (1 - x) * (1 - x) / time
+        let left: Double = 1 - x
+        let ease: Double = 30 * x * x * left * left
+        let rate: Double = 360 * turns * ease / time
         return min(1, rate / 1100)
     }
 
@@ -542,7 +544,9 @@ extension LivelyAction {
             pose.glow = 0.95 * cue
         case .rush:
             // Early and quick: in over the first tenth, gone by 0.6.
-            let quick = ss(p / 0.1) * (1 - ss((p - 0.2) / 0.4)) * share
+            let rise: Double = ss(p / 0.1)
+            let fall: Double = 1 - ss((p - 0.2) / 0.4)
+            let quick: Double = rise * fall * share
             pose.glow = 0.75 * quick
             pose.warm = 0.12 * quick
         case .glitch:
@@ -554,7 +558,9 @@ extension LivelyAction {
             pose.bloom = 0.5 * cue
         case .stretch:
             // Slow: in over the first 40 %, held, out over the last third.
-            let slow = ss(p / 0.4) * (1 - ss((p - 0.67) / 0.33)) * share
+            let rise: Double = ss(p / 0.4)
+            let fall: Double = 1 - ss((p - 0.67) / 0.33)
+            let slow: Double = rise * fall * share
             pose.glow = 0.5 * slow
             pose.bloom = 0.2 * slow
         default: break

@@ -80,7 +80,9 @@ final class ActionWordSmoothnessTests: XCTestCase {
         var peak = 1.0, rise = 0.0
         for k in 2...Int(D * 960) - 2 {
             let t = Double(k) * h
-            let kink = abs((sy(t + h) - sy(t)) / h - (sy(t) - sy(t - h)) / h)
+            let ahead: Double = (sy(t + h) - sy(t)) / h
+            let behind: Double = (sy(t) - sy(t - h)) / h
+            let kink: Double = abs(ahead - behind)
             // The audit's floor for a dead stop in size: 0.5 a second.
             XCTAssertLessThan(kink, 0.5, "t \(t)")
             peak = max(peak, sy(t))
@@ -154,7 +156,12 @@ final class ActionWordSmoothnessTests: XCTestCase {
     // MARK: Phrases in other languages (N3)
 
     static func line(_ words: [String]) -> [LyricsFetcher.Word] {
-        words.enumerated().map { .init(text: $1, start: 10 + Double($0) * 0.4, end: 10.3 + Double($0) * 0.4) }
+        var line: [LyricsFetcher.Word] = []
+        for (index, text) in words.enumerated() {
+            let start: Double = 10 + Double(index) * 0.4
+            line.append(LyricsFetcher.Word(text: text, start: start, end: start + 0.3))
+        }
+        return line
     }
 
     func testPhraseKeysFoldEachWord() {
