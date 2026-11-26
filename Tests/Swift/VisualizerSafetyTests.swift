@@ -395,6 +395,74 @@ final class VisualizerSafetyTests: XCTestCase {
                         "A calm frame is drawn rather than the surface staying black")
     }
 
+    /// G1 (22 Nov #11): every native frame's brightness rise is capped, so
+    /// no more than three flashes a second get through at any Beat punch;
+    /// Reduce Motion and Dim Flashing Lights stay stricter.
+    func testEveryFrameIsCappedAtThreeFlashesASecond() {
+        XCTAssertEqual(VisualizerResponse.frame(calm: false, limiterReady: true, limiterFailed: false), .limited)
+        XCTAssertEqual(VisualizerResponse.frame(calm: false, limiterReady: false, limiterFailed: false), .unlimited,
+                       "an everyday frame never waits for the kernel")
+        XCTAssertEqual(VisualizerResponse.frame(calm: true, limiterReady: false, limiterFailed: false), .wait)
+        XCTAssertLessThanOrEqual(ExposureLimiter.flashesPerSecond(maxRise: ExposureLimiter.maxRise(calm: false)), 3)
+        XCTAssertLessThan(ExposureLimiter.maxRise(calm: true), ExposureLimiter.maxRise(calm: false), "calm stays stricter")
+        // A 10 Hz strobe between black and mid grey, at 60 fps for 2 s.
+        var limiter = ExposureLimiter(maxRise: ExposureLimiter.maxRise(calm: false))
+        limiter.adopt()
+        var shown: [Float] = []
+        for frame in 0..<120 {
+            let bright = (frame / 3) % 2 == 1
+            let mean: Float = bright ? 0.5 : 0
+            let gain = limiter.gain(forMean: mean, dt: 1 / 60)
+            // What is shown: the mean scaled by the gain (applied in sRGB).
+            shown.append(mean * pow(gain, 2.2))
+        }
+        var flashes = 0, low = shown[0]
+        for value in shown {
+            low = min(low, value)
+            if value - low >= ExposureLimiter.flashThreshold { flashes += 1; low = value }
+        }
+        XCTAssertLessThanOrEqual(flashes, 6, "at most three flashes a second over two seconds, not 10 Hz")
+    }
+
+    /// G1: an everyday surface starts as the scene is drawn (no fade from
+    /// black), then a sudden jump in brightness is held to the everyday cap.
+    @MainActor
+    func testAnEverydaySurfaceStartsAsDrawnAndItsJumpsAreCapped() async throws {
+        let device = try GPUTestSupport.device()
+        let limited = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        let reference = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        reference.failLimiterForTesting()
+        var pipelines: [MTLRenderPipelineState] = []
+        for gpu in [limited, reference] {
+            let built = try await GPUTestSupport.eventually(timeout: 60, { gpu.pipeline("tunnelFragment") },
+                                                            until: { $0 != nil })
+            pipelines.append(try XCTUnwrap(built))
+        }
+        _ = try await GPUTestSupport.eventually(timeout: 60, { limited.exposureLimiter }, until: { $0 != nil })
+        let start = 95_000.0
+        func run(on gpu: VisualizerGPU.Context, pipeline: MTLRenderPipelineState) throws -> [Float] {
+            let coordinator = AudioVisualizerView.Coordinator()
+            let timelines = VisualizerTimelines()
+            var means: [Float] = []
+            for frame in 0..<13 {
+                let time = start + Double(frame) / 60
+                let sound = frame < 12 ? AudioSnapshot() : Self.loud()
+                coordinator.prepare(style: .tunnel, time: Double(frame) / 60, response: VisualizerResponse(punch: 2),
+                                    palette: nil, vividness: nil, sound: sound, at: time, timelines: timelines)
+                means.append(try XCTUnwrap(drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: time)))
+            }
+            return means
+        }
+        let capped = try run(on: limited, pipeline: pipelines[0])
+        let free = try run(on: reference, pipeline: pipelines[1])
+        XCTAssertEqual(capped[0], free[0], accuracy: 0.003, "the first frame is drawn as it is, not faded in from black")
+        let freeJump = free[12] - free[11], cappedJump = capped[12] - capped[11]
+        // A frame's rise is held to the everyday rate (0.3 a second, so
+        // 0.005 in a 60 fps frame), below what the scene alone would show.
+        XCTAssertLessThan(cappedJump, freeJump, "the jump is held back")
+        XCTAssertLessThanOrEqual(cappedJump, ExposureLimiter.everydayMaxRisePerSecond / 60 + 0.002)
+    }
+
     /// A display moving to another GPU (automatic graphics switching, or a
     /// window moved to a display on another GPU) used to drop the limiter's
     /// state, and the next frame adopted the scene's full brightness at once.
@@ -429,9 +497,24 @@ final class VisualizerSafetyTests: XCTestCase {
                             vividness: nil, sound: Self.loud(), at: time, timelines: timelines)
         let moved = try XCTUnwrap(drawCoordinator(coordinator, on: second, pipeline: pipelines[1], at: time))
         // Without the hand-over the moved frame shows the unlimited mean.
-        coordinator.prepare(style: .tunnel, time: 12.0 / 60, response: VisualizerResponse(), palette: nil,
-                            vividness: nil, sound: Self.loud(), at: time + 0.001, timelines: timelines)
-        let unlimited = try XCTUnwrap(drawCoordinator(coordinator, on: second, pipeline: pipelines[1], at: time + 0.001))
+        // Every frame is limited now (G1), so the reference is drawn on a
+        // context whose limiter could not be built.
+        let reference = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        reference.failLimiterForTesting()
+        let built = try await GPUTestSupport.eventually(timeout: 60, { reference.pipeline("tunnelFragment") },
+                                                        until: { $0 != nil })
+        let referencePipeline = try XCTUnwrap(built)
+        let unlimitedCoordinator = AudioVisualizerView.Coordinator()
+        let referenceTimelines = VisualizerTimelines()
+        var unlimited: Float = 0
+        for frame in 0...12 {
+            let at = start + Double(frame) / 60
+            unlimitedCoordinator.prepare(style: .tunnel, time: Double(frame) / 60, response: VisualizerResponse(),
+                                         palette: nil, vividness: nil, sound: Self.loud(), at: at,
+                                         timelines: referenceTimelines)
+            unlimited = try XCTUnwrap(drawCoordinator(unlimitedCoordinator, on: reference,
+                                                      pipeline: referencePipeline, at: at))
+        }
         XCTAssertGreaterThan(unlimited, shown + 0.02, "The scene is well above what the limiter allowed")
         XCTAssertLessThan(moved - shown, 0.005, "The move does not release the limited brightness")
     }

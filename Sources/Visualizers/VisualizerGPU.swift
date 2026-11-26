@@ -164,9 +164,13 @@ final class ExposureProbe {
 
     /// Renders the frame at probe size, then measures and updates the gain.
     /// `bind` binds exactly what the full-size pass will, except exposure.
+    /// `maxRise` is `ExposureLimiter.maxRise(calm:)`; `adopting` keeps what
+    /// is on screen as the limiter turns on for a surface already drawing.
     func encode(into command: MTLCommandBuffer, pipeline: MTLRenderPipelineState,
                 limiter: MTLComputePipelineState, at time: Double,
+                maxRise: Float = ExposureLimiter.maxRisePerSecond, adopting: Bool = false,
                 bind: (MTLRenderCommandEncoder) -> Void) -> Bool {
+        if adopting { adoptNext = true }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .dontCare
@@ -183,7 +187,7 @@ final class ExposureProbe {
         let elapsed: Double = lastTime.map { max(0, time - $0) } ?? 0
         let dt = min(ExposureLimiter.maxStep, Float(elapsed))
         lastTime = time
-        var params = SIMD4<Float>(ExposureLimiter.maxRisePerSecond, dt, adoptNext ? 1 : 0, 0)
+        var params = SIMD4<Float>(maxRise, dt, adoptNext ? 1 : 0, 0)
         adoptNext = false
         compute.setComputePipelineState(limiter)
         compute.setTexture(texture, index: 0)

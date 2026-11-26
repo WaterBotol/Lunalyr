@@ -27,7 +27,7 @@ struct VisualizerSceneControls: View {
             .disabled(calm)
         Text(calm
             ? "Reduce Motion or Dim Flashing Lights is on, so beat flashes are off and brightness changes are limited."
-            : "Visualisers can flash with the beat. Reduce Motion or Dim Flashing Lights in System Settings › Accessibility › Display removes beat flashes and limits brightness changes.")
+            : "Visualisers pulse with the beat; how fast the built-in scenes may brighten is limited. Reduce Motion or Dim Flashing Lights in System Settings › Accessibility › Display removes beat flashes and limits brightness further.")
             .font(.caption).foregroundStyle(.secondary)
     }
 }

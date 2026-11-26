@@ -7,8 +7,10 @@ import MediaAccessibility
 /// hands each view through its environment, and Dim Flashing Lights
 /// (Accessibility › Display), which only MediaAccessibility reports. Either
 /// one removes beat flashes, slows pattern changes and caps how quickly the
-/// mean brightness may rise. Only Reduce Motion also slows the scene's
-/// overall motion, which is what it asks for.
+/// mean brightness may rise more tightly than for everyone else (whose cap,
+/// `ExposureLimiter.everydayMaxRisePerSecond`, lets at most three flashes a
+/// second through). Only Reduce Motion also slows the scene's overall
+/// motion, which is what it asks for.
 struct VisualizerResponse: Equatable, Sendable {
     var reduceMotion = false
     var dimFlashingLights = false
@@ -44,6 +46,13 @@ struct VisualizerResponse: Equatable, Sendable {
     static func calmFrame(limiterReady: Bool, limiterFailed: Bool) -> CalmFrame {
         if limiterReady { return .limited }
         return limiterFailed ? .unlimited : .wait
+    }
+
+    /// Any frame (G1): every frame goes through the limiter once it is
+    /// ready; only a calm one waits for it.
+    static func frame(calm: Bool, limiterReady: Bool, limiterFailed: Bool) -> CalmFrame {
+        if calm { return calmFrame(limiterReady: limiterReady, limiterFailed: limiterFailed) }
+        return limiterReady ? .limited : .unlimited
     }
 
     /// The live system state for a view whose environment reports Reduce Motion.
@@ -117,8 +126,28 @@ final class VisualizerSafety: ObservableObject {
 /// The Metal kernel (ExposureLimiter.metal) and the WebKit limiter script
 /// implement this same model; this copy documents and tests it.
 struct ExposureLimiter: Sendable {
-    /// Relative luminance per second, in 0...1 linear units.
+    /// Relative luminance per second, in 0...1 linear units, with Reduce
+    /// Motion or Dim Flashing Lights.
     static let maxRisePerSecond: Float = 0.25
+    /// For everyone else (G1, 22 Nov #11): a rise of 0.1, the smallest
+    /// change WCAG counts as a flash, takes a third of a second, and falls
+    /// are immediate, so no more than three such flashes a second get
+    /// through, whatever Beat punch is set to.
+    static let everydayMaxRisePerSecond: Float = 0.3
+    /// The smallest luminance change counted as a flash (WCAG 2.3.1).
+    static let flashThreshold: Float = 0.1
+
+    static func maxRise(calm: Bool) -> Float { calm ? maxRisePerSecond : everydayMaxRisePerSecond }
+
+    /// How many flashes of `flashThreshold` a second the rise rate lets
+    /// through: a rise takes threshold / rate seconds, a fall none.
+    static func flashesPerSecond(maxRise: Float) -> Float { maxRise / flashThreshold }
+
+    let maxRise: Float
+
+    init(maxRise: Float = ExposureLimiter.maxRisePerSecond) {
+        self.maxRise = maxRise
+    }
     /// Longest step one frame may claim, so a stall cannot release a flash.
     static let maxStep: Float = 0.1
 
@@ -130,7 +159,7 @@ struct ExposureLimiter: Sendable {
     /// mean follows the rate-limited target. `mean` is linear luminance.
     mutating func gain(forMean mean: Float, dt: Float) -> Float {
         let mean = mean.isFinite ? max(0, mean) : 0
-        let step = Self.maxRisePerSecond * min(Self.maxStep, max(0, dt.isFinite ? dt : 0))
+        let step = maxRise * min(Self.maxStep, max(0, dt.isFinite ? dt : 0))
         let target = shown.map { min(mean, $0 + step) } ?? mean
         shown = target
         guard mean > 0.0001 else { return 1 }

@@ -1,5 +1,6 @@
-// Photosensitivity limiter for the native scenes. With Reduce Motion or Dim
-// Flashing Lights on, the host renders each frame twice into one command
+// Photosensitivity limiter for the native scenes. For every frame (at a
+// gentler rate without Reduce Motion or Dim Flashing Lights, G1), the host
+// renders each frame twice into one command
 // buffer: first at 64 × 36 into a probe texture, then this kernel measures
 // the probe's mean relative luminance and updates a per-surface gain, then
 // the full frame multiplies its output by that gain (buffer 5). The GPU

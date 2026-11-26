@@ -377,28 +377,33 @@ struct AudioVisualizerView: NSViewRepresentable {
             if limiting, let probe, let limitedStyle {
                 Self.remember(probe, as: memoryKey(for: limitedStyle), in: .shared, at: now)
             }
-            // Reduce Motion and Dim Flashing Lights cap how fast the mean
-            // brightness may rise; the GPU measures this frame first.
+            // Every frame's mean brightness may rise only so fast (G1): about
+            // three flashes a second at most for everyone, and slower with
+            // Reduce Motion or Dim Flashing Lights, which also remove beat
+            // flashes. The GPU measures this frame first.
             var exposure: MTLBuffer?
-            if response.calm {
-                // A calm frame is never shown without its limiter: while the
-                // kernel builds (once per GPU) the surface keeps what it
-                // shows rather than drawing the scene at full brightness.
-                // If the kernel can't be built at all, the scene is drawn
-                // calm without it (no beat flashes, slowed changes) rather
-                // than staying black for good (22 Nov #19).
-                let limiter = gpu.exposureLimiter
-                switch VisualizerResponse.calmFrame(limiterReady: limiter != nil, limiterFailed: gpu.limiterFailed) {
-                case .limited:
-                    guard let limiter, let probe = probe(on: gpu.device, at: now) else { return nil }
-                    if !limiting, hasDrawn { probe.adoptCurrentBrightness() }
-                    guard probe.encode(into: command, pipeline: pipeline, limiter: limiter, at: now,
-                                       bind: { Self.bind(inputs, to: $0) }) else { return nil }
+            let limiter = gpu.exposureLimiter
+            // A calm frame is never shown without its limiter: while the
+            // kernel builds (once per GPU) the surface keeps what it shows
+            // rather than drawing the scene at full brightness. If the kernel
+            // can't be built at all, the scene is drawn calm without it (no
+            // beat flashes, slowed changes) rather than staying black for
+            // good (22 Nov #19). Other frames never wait for it.
+            let plan = VisualizerResponse.frame(calm: response.calm, limiterReady: limiter != nil,
+                                                limiterFailed: gpu.limiterFailed)
+            if plan == .wait { return nil }
+            if plan == .limited, let limiter {
+                if let probe = probe(on: gpu.device, at: now),
+                   probe.encode(into: command, pipeline: pipeline, limiter: limiter, at: now,
+                                maxRise: ExposureLimiter.maxRise(calm: response.calm),
+                                // A surface already drawing keeps its brightness as the
+                                // limiter takes over; a new everyday one starts as drawn
+                                // (calm ones fade in from black).
+                                adopting: !limiting && (hasDrawn || !response.calm),
+                                bind: { Self.bind(inputs, to: $0) }) {
                     exposure = probe.state
-                case .wait:
+                } else if response.calm {
                     return nil
-                case .unlimited:
-                    break
                 }
             }
             limiting = exposure != nil
