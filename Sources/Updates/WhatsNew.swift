@@ -1,0 +1,306 @@
+import AppKit
+import SwiftUI
+
+// MARK: - What's new
+//
+// On the first launch after an update, a small card at the top of the
+// menu-bar panel (the place a waiting update is shown) names a few of the
+// release's new things, and a brief note under the menu bar says it is
+// there. It never blocks: no window opens. Closing the card takes it away
+// for good, and it is gone after that launch anyway; About Lunalyr keeps a
+// "What's New in <version>" link to read it again. A fresh install never
+// sees it: the welcome does that job.
+
+/// A release's notes: the version they belong to and a few items, named as
+/// the features are named in the app.
+struct WhatsNewNotes: Equatable {
+    struct Item: Equatable, Identifiable {
+        let title: String
+        let detail: String
+        let symbol: String
+        var id: String { title }
+    }
+
+    let version: String
+    let items: [Item]
+
+    /// The release these notes are written for. Taken from CHANGELOG.md's
+    /// Unreleased section; shown only once the app's own version reaches it.
+    static let current = WhatsNewNotes(version: "2.3.0", items: [
+        Item(title: "Seven new action words",
+             detail: "Sunlight, Moonlight, Rush, Glitch, Sparkle, Free and Stretch, and phrases like “fall apart” and “let go”.",
+             symbol: "wand.and.stars"),
+        Item(title: "Search and Queue…",
+             detail: "Open the desktop player from the menu bar and search right away. A song you pick in Music plays next.",
+             symbol: "magnifyingglass"),
+        Item(title: "Translations on lyric cards",
+             detail: "Cards show the line’s translation and reading, as the wallpaper does.",
+             symbol: "character.bubble"),
+        Item(title: "Cutout’s new turn",
+             detail: "A word’s label turns over onto it like a flap.",
+             symbol: "rectangle.portrait.on.rectangle.portrait"),
+    ])
+
+    var headline: String { "New in Lunalyr \(version)" }
+}
+
+/// Whether the card shows this launch. Pure, so tests give the versions.
+enum WhatsNew {
+    static let seenKey = "custom.whatsNew.seen"
+
+    enum Decision: Equatable {
+        /// The first launch after updating to the notes' version.
+        case show
+        /// Nothing to show, but remember these notes as seen (a fresh
+        /// install, which has the welcome instead).
+        case markSeen
+        case nothing
+    }
+
+    /// - Parameters:
+    ///   - hasOnboarded: read at launch, before the welcome runs: false on
+    ///     a fresh install.
+    ///   - seen: the notes' version last shown or skipped; nil before this
+    ///     card existed (an update from 2.2.0 or earlier) and on a fresh install.
+    ///   - running: the app's own version.
+    static func decide(hasOnboarded: Bool, seen: String?, running: String, notes: String) -> Decision {
+        // Notes for a version not reached yet (a build before the bump).
+        guard compare(running, notes) != .orderedAscending else { return .nothing }
+        if let seen, compare(seen, notes) != .orderedAscending { return .nothing }
+        return hasOnboarded ? .show : .markSeen
+    }
+
+    /// "2.10.0" after "2.9.1"; missing parts count as 0.
+    static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        func parts(_ text: String) -> [Int] {
+            text.split(separator: ".").map { Int($0.prefix { $0.isNumber }) ?? 0 }
+        }
+        let a = parts(lhs), b = parts(rhs)
+        for index in 0..<max(a.count, b.count) {
+            let x = index < a.count ? a[index] : 0
+            let y = index < b.count ? b[index] : 0
+            if x != y { return x < y ? .orderedAscending : .orderedDescending }
+        }
+        return .orderedSame
+    }
+
+    /// The app's own version, "2.3.0".
+    static var runningVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+}
+
+/// Whether the card is up, and the one place that marks the notes seen.
+@MainActor
+final class WhatsNewState: ObservableObject {
+    static let shared = WhatsNewState(defaults: .standard)
+
+    /// The card is at the top of the menu-bar panel.
+    @Published private(set) var showsCard = false
+    let notes: WhatsNewNotes
+    private let defaults: UserDefaults
+    private let running: () -> String
+
+    init(defaults: UserDefaults, notes: WhatsNewNotes = .current, running: @escaping () -> String = { WhatsNew.runningVersion }) {
+        self.defaults = defaults
+        self.notes = notes
+        self.running = running
+    }
+
+    /// Notes only for this version or older are offered in About.
+    var notesApply: Bool { WhatsNew.compare(running(), notes.version) != .orderedAscending }
+
+    /// At launch, before the welcome. Returns whether the card is up. The
+    /// notes count as seen at once, so they are never offered again by
+    /// themselves, whether or not the panel is opened this time.
+    @discardableResult
+    func launched(hasOnboarded: Bool) -> Bool {
+        let seen = defaults.string(forKey: WhatsNew.seenKey)
+        switch WhatsNew.decide(hasOnboarded: hasOnboarded, seen: seen, running: running(), notes: notes.version) {
+        case .show:
+            markSeen()
+            showsCard = true
+        case .markSeen:
+            markSeen()
+        case .nothing:
+            break
+        }
+        return showsCard
+    }
+
+    /// The card's close button.
+    func close() {
+        showsCard = false
+        markSeen()
+    }
+
+    /// For the snapshots: the card up without a launch.
+    func showForPreview() { showsCard = true }
+
+    private func markSeen() {
+        defaults.set(notes.version, forKey: WhatsNew.seenKey)
+    }
+
+    /// The note under the menu bar on the launch that shows the card.
+    static func launchNote(_ notes: WhatsNewNotes) -> String {
+        "Lunalyr \(notes.version) is here. See what’s new in the menu bar."
+    }
+
+    /// Called from the app delegate.
+    static func appLaunched(hasOnboarded: Bool) {
+        let state = WhatsNewState.shared
+        guard state.launched(hasOnboarded: hasOnboarded) else { return }
+        // A moment after launch, so the menu bar has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            ActionHUD.shared.show(launchNote(state.notes), symbol: "sparkles")
+        }
+    }
+}
+
+// MARK: - Which state
+
+private struct WhatsNewKey: EnvironmentKey {
+    static let defaultValue: WhatsNewState? = nil
+}
+
+extension EnvironmentValues {
+    /// The What's new state the panel shows; nil reads the app's own.
+    var lunalyrWhatsNew: WhatsNewState? {
+        get { self[WhatsNewKey.self] }
+        set { self[WhatsNewKey.self] = newValue }
+    }
+}
+
+// MARK: - The card
+
+/// The notes' items: a glyph, the feature's name and a line about it.
+/// In the menu-bar panel (`compact`) each item is its name alone, the line
+/// about it in its tooltip and to VoiceOver, so the card stays small.
+struct WhatsNewList: View {
+    let notes: WhatsNewNotes
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
+            ForEach(notes.items) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.studio(.accentText))
+                        .frame(width: MenuPanelStatus<EmptyView>.glyphWidth)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title)
+                            .font(.system(size: 12.5, weight: compact ? .regular : .semibold))
+                            .foregroundStyle(Color.studio(.ink))
+                            .lineLimit(1)
+                        if !compact {
+                            Text(item.detail)
+                                .font(LunalyrDesign.Studio.TypeScale.caption)
+                                .foregroundStyle(Color.menuPanel(.secondary))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .help(compact ? item.detail : "")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(item.title). \(item.detail)")
+            }
+        }
+    }
+}
+
+/// The card at the top of the menu-bar panel: the headline, a close
+/// button, the items.
+struct MenuBarWhatsNewCard: View {
+    @ObservedObject var state: WhatsNewState
+
+    var body: some View {
+        if state.showsCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.studio(.accentText))
+                        .frame(width: MenuPanelStatus<EmptyView>.glyphWidth)
+                        .accessibilityHidden(true)
+                    Text(state.notes.headline)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.studio(.ink))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 6)
+                    Button {
+                        state.close()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.menuPanelMini)
+                    .help("Close. About Lunalyr keeps this list.")
+                    .accessibilityLabel("Close what’s new")
+                }
+                WhatsNewList(notes: state.notes, compact: true)
+                    .padding(.leading, 2)
+            }
+            .padding(.horizontal, MenuPanel.inset - 4)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(state.notes.headline)
+        }
+    }
+}
+
+/// "What's New in 2.3.0" under the version in About, showing the list in a
+/// popover. Only once the app has reached the notes' version.
+struct AboutWhatsNewLink: View {
+    @Environment(\.lunalyrWhatsNew) private var injected
+    @State private var showing = false
+
+    var body: some View {
+        let state = injected ?? .shared
+        if state.notesApply {
+            Button("What’s New in \(state.notes.version)") { showing = true }
+                .buttonStyle(.plain)
+                .font(LunalyrDesign.Studio.TypeScale.row)
+                .foregroundStyle(Color.studio(.accentText))
+                .help("The new things in this version")
+                .popover(isPresented: $showing, arrowEdge: .bottom) { WhatsNewPopover(notes: state.notes) }
+        }
+    }
+}
+
+/// The list as About's popover shows it.
+struct WhatsNewPopover: View {
+    let notes: WhatsNewNotes
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(notes.headline)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.studio(.ink))
+                .accessibilityAddTraits(.isHeader)
+            WhatsNewList(notes: notes)
+        }
+        .padding(16)
+        .frame(width: 320, alignment: .leading)
+    }
+}
+
+/// The card and the separator under it, in the menu-bar panel; nothing
+/// while the card is closed, or while a newer update is waiting (its row
+/// comes first, and the two together would crowd the panel; About keeps
+/// the list).
+struct WhatsNewSlot: View {
+    @ObservedObject var state: WhatsNewState
+    @Model(\.updates) private var updates
+
+    var body: some View {
+        if state.showsCard, !updates.badge.showsBadge {
+            MenuBarWhatsNewCard(state: state)
+                .focusSection()
+                .transition(.opacity)
+            MenuPanelSeparator()
+        }
+    }
+}

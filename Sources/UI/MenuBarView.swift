@@ -18,6 +18,7 @@ struct MenuBarView: View {
     @Model(\.updates) private var updates
     @Environment(\.lunalyrModels) private var models
     @Environment(\.lunalyrLookStore) private var lookStore
+    @Environment(\.lunalyrWhatsNew) private var whatsNew
     /// Where system-audio capture is in a failure and its recovery. Followed
     /// on its own: the capture controller also publishes meter levels many
     /// times a second, which must not redraw the panel.
@@ -72,6 +73,8 @@ struct MenuBarView: View {
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 MenuPanelSeparator()
             }
+            // What's new, the first launch after an update (WhatsNew.swift).
+            WhatsNewSlot(state: whatsNew ?? .shared)
             MenuBarNowPlaying()
                 .focusSection()
             if !statuses.isEmpty {

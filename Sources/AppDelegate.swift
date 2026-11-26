@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MusicVideoController.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
+        // Before the welcome: a fresh install never sees What's new.
+        WhatsNewState.appLaunched(hasOnboarded: Settings.shared.hasOnboarded)
         if !Settings.shared.hasOnboarded {
             // Onboarding explains the permission prompt before anything can
             // raise it: its music step starts following the players without

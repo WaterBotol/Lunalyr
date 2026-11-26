@@ -7,7 +7,45 @@ import SwiftUI
 @MainActor
 extension UISnapshotCatalogue {
     static var extras: [UISnapshotCase] {
-        lookSharing
+        lookSharing + whatsNew
+    }
+
+    // MARK: What's new
+
+    /// A What's new state over the scene's suite, for the release the notes are for.
+    static func whatsNewState(_ scene: UISnapshotScene, showing: Bool) -> WhatsNewState {
+        let state = WhatsNewState(defaults: scene.defaults, notes: .current, running: { WhatsNewNotes.current.version })
+        if showing { state.showForPreview() }
+        whatsNewStates.append(state)
+        return state
+    }
+
+    private static var whatsNewStates: [WhatsNewState] = []
+
+    private static var whatsNew: [UISnapshotCase] {
+        [
+            UISnapshotCase("extras/menu-bar-whats-new", note: "the first launch after the update: the card at the top of the panel",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                           },
+                           view: { scene in menuBarPanel(scene).environment(\.lunalyrWhatsNew, whatsNewState(scene, showing: true)) }),
+            UISnapshotCase("extras/menu-bar-whats-new-and-update", note: "an update waiting as well: only the update row shows",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                               scene.updates.receive(.found(version: "2.3.1", userInitiated: false, sparkleShowsIt: false))
+                           },
+                           view: { scene in menuBarPanel(scene).environment(\.lunalyrWhatsNew, whatsNewState(scene, showing: true)) }),
+            UISnapshotCase("extras/about-whats-new", note: "About Lunalyr: the What's New link under the version",
+                           chrome: .plain, size: .frame(CGSize(width: 520, height: 600)),
+                           view: { scene in AboutSheet().environment(\.lunalyrWhatsNew, whatsNewState(scene, showing: false)) }),
+            UISnapshotCase("extras/about-whats-new-popover", note: "the link's popover",
+                           chrome: .plain, size: .fitting(width: 320),
+                           view: { _ in WhatsNewPopover(notes: .current) }),
+        ]
     }
 
     // MARK: Share a Look

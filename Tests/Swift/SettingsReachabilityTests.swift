@@ -363,6 +363,7 @@ private enum SourceKeys {
         "custom.wavefieldColours",
         "custom.wavefieldPreset",
         "custom.wavefieldProjection",
+        "custom.whatsNew.seen",
         "custom.wordArrivalByStyle",
         "custom.wordEntranceMix",
         "custom.wordRevealByStyle",

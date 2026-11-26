@@ -128,6 +128,7 @@ enum SettingsCatalogue {
         "hasOnboarded": "Whether the welcome was seen; Show Welcome Again… replays it.",
         "custom.looks.saved": "The user's saved Looks, kept by LookStore; each Look's settings are catalogued on their own.",
         "custom.looks.current": "Which Look was last applied, kept by LookStore.",
+        "custom.whatsNew.seen": "The release whose What's new card was last shown or skipped (WhatsNew.swift).",
         "custom.audioCaptureConfirmed": "Remembers that system audio capture worked once.",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",

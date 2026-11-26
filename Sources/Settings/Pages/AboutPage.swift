@@ -39,6 +39,7 @@ struct AboutPage: View {
                     .font(LunalyrDesign.Studio.TypeScale.caption)
                     .foregroundStyle(Color.studio(.ink2))
                     .textSelection(.enabled)
+                AboutWhatsNewLink()
                 Link("Project & Downloads", destination: Self.projectURL)
                     // A link in the link colour, not a button face.
                     .buttonStyle(.plain)
