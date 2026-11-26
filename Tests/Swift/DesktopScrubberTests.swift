@@ -666,3 +666,11 @@ final class ScrubMotionTokenTests: XCTestCase {
     }
 }
 
+/// N6: the Search and Queue shortcut with the hover player off.
+final class PlayerKeyboardRefusalTests: XCTestCase {
+    func testTheShortcutSaysWhyWhenTheHoverPlayerIsOff() {
+        XCTAssertNil(DesktopPlayerModel.keyboardRefusal(showsOnHover: true))
+        let note = DesktopPlayerModel.keyboardRefusal(showsOnHover: false)
+        XCTAssertEqual(note?.contains("Show player on hover"), true, "names the switch to turn on")
+    }
+}
