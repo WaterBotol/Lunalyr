@@ -198,4 +198,25 @@ final class ActionWordSmoothnessTests: XCTestCase {
         let plan2 = WordAccentPlan.make(words: ko, glue: [false, false], symbols: nil, actions: list)
         XCTAssertEqual(plan2[ko[1].presentationID]?.action, .pulse)
     }
+
+    // MARK: Rush right to left (N8)
+
+    func testRushDashesInReadingDirection() {
+        let D = L.duration(.rush, hold: 1.2), A = L.intensity(amount: 1, hold: 1.2)
+        for t in stride(from: 0.05, to: D, by: 0.05) {
+            let ltr = LivelyPose.make(.rush, t: t, duration: D, intensity: A, hold: 1.2)
+            let rtl = LivelyPose.make(.rush, t: t, duration: D, intensity: A, hold: 1.2, rightToLeft: true)
+            XCTAssertEqual(rtl.dx, -ltr.dx, accuracy: 1e-12)
+            XCTAssertEqual(rtl.tilt, -ltr.tilt, accuracy: 1e-12)
+            XCTAssertEqual(rtl.sx, ltr.sx); XCTAssertEqual(rtl.sy, ltr.sy)
+        }
+        XCTAssertGreaterThan(LivelyPose.make(.rush, t: 0.5, duration: D, intensity: A, hold: 1.2).dx, 0.2)
+        let hebrew = Self.line(["אני", "rush"])
+        let plan = WordAccentPlan.make(words: hebrew, glue: [false, false], symbols: nil, actions: ["rush": .rush, "מהר": .rush])
+        XCTAssertEqual(plan[hebrew[1].presentationID]?.rightToLeft, false)
+        let fast = Self.line(["רץ", "מהר"])
+        let plan2 = WordAccentPlan.make(words: fast, glue: [false, false], symbols: nil, actions: ["מהר": .rush])
+        XCTAssertEqual(plan2[fast[1].presentationID]?.action, .rush)
+        XCTAssertEqual(plan2[fast[1].presentationID]?.rightToLeft, true)
+    }
 }

@@ -328,7 +328,7 @@ struct LivelyPose: Equatable {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     /// `steady`: the intensity before the line's settle (Spin's turns).
     static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double,
-                     steady: Double? = nil) -> LivelyPose {
+                     steady: Double? = nil, rightToLeft: Bool = false) -> LivelyPose {
         guard t > 0, t < D else { return .identity }
         typealias L = LivelyAction
         var pose = LivelyPose()
@@ -483,7 +483,7 @@ struct LivelyPose: Equatable {
         case .sunlight, .moonlight:
             pose = sunlight(t: t, duration: D, intensity: A, cool: action == .moonlight)
         case .rush:
-            pose = rush(t: t, duration: D, intensity: A, hold: hold)
+            pose = rush(t: t, duration: D, intensity: A, hold: hold, rightToLeft: rightToLeft)
         case .glitch:
             pose = glitch(t: t, duration: D, intensity: A, hold: hold)
         case .sparkle:
@@ -632,6 +632,8 @@ struct LivelyGlyphs: Equatable {
     var lift: Double
     /// The intensity before the line's settle (Spin's turns), if it differs.
     var steadyIntensity: Double? = nil
+    /// The word reads right to left (Rush dashes that way).
+    var rightToLeft = false
 }
 
 /// The lively style around a word: the whole-word pose, and the per-letter
@@ -651,6 +653,8 @@ struct LivelyActionEffect: ViewModifier {
     var settling = 1.0
     /// `amount` before the settle (Spin keeps the turns it started with).
     var steadyAmount: Double? = nil
+    /// The word reads right to left (Rush dashes that way).
+    var rightToLeft = false
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
@@ -669,9 +673,10 @@ struct LivelyActionEffect: ViewModifier {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
             let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
             let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
-                                       steady: steady)
+                                       steady: steady, rightToLeft: rightToLeft)
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
-                                      size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady)
+                                      size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady,
+                                      rightToLeft: rightToLeft)
             let twister = pose.twister > 0.005
                 ? LivelyTwister(t: elapsed, turn: pose.turn, strength: pose.twister, size: size, glow: glow) : nil
             content

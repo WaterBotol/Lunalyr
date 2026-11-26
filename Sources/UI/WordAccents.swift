@@ -423,6 +423,9 @@ struct WordAccent: Equatable {
     /// A repeat of an action word already heard in the song (every second
     /// repeat): it moves gently rather than in full (`WordAccentPlan.repeats`).
     var gentle = false
+    /// The action word reads right to left (Hebrew, Arabic): Rush dashes
+    /// that way.
+    var rightToLeft = false
 }
 
 /// The accents of one or more lines, by the key of each run's first token
@@ -472,6 +475,7 @@ struct WordAccentPlan: Equatable {
             if let hit, hit.run == index {
                 accent.action = hit.action
                 accent.gentle = gentle
+                accent.rightToLeft = LyricScript.isRightToLeft(text)
             }
             if accent != WordAccent() {
                 plan.accents[first.presentationID] = accent
@@ -617,6 +621,8 @@ struct WordActionEffect: ViewModifier {
     var gentle = false
     /// The word's onset, to set against its line's exit.
     var start: Double = -.infinity
+    /// The word reads right to left (`WordAccent.rightToLeft`).
+    var rightToLeft = false
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.lyricActionStrength) private var strength
     @Environment(\.lyricLineExit) private var lineExit
@@ -638,7 +644,7 @@ struct WordActionEffect: ViewModifier {
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
                                             amount: steady * settling,
                                             size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
-                                            settling: settling, steadyAmount: steady))
+                                            settling: settling, steadyAmount: steady, rightToLeft: rightToLeft))
     }
 }
 
@@ -649,7 +655,8 @@ extension View {
                     glow: Color = .white) -> some View {
         if let action = accent?.action {
             modifier(WordActionEffect(action: action, elapsed: time - start, size: size, glow: glow,
-                                      hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start))
+                                      hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start,
+                                      rightToLeft: accent?.rightToLeft ?? false))
         } else {
             self
         }
