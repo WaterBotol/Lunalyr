@@ -198,6 +198,8 @@ extension StageLyricView {
             // The card and its edge fade in as one: the edge never shows through.
             .highlightLayer(tile)
             .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
+            // Dark leaves the highlight tile clean.
+            .environment(\.lyricActionOnCard, tile)
             // Word presence, about the word and its thick edge, with its action;
             // a word Torque lands itself (focal, content) keeps only its swell and leave.
             .modifier(native && role != .function ? landedPresence(run, size: size, live: !plan.lineTimed)
