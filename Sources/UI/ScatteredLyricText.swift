@@ -31,9 +31,38 @@ private struct CappedGrowth: ViewModifier {
     let inset: CGFloat
     func body(content: Content) -> some View {
         content.visualEffect { ink, geometry in
-            let cap = 1 + max(0.06, 1.8 * inset / max(1, geometry.size.width))
-            return ink.scaleEffect(min(scale, cap))
+            let cap = SwellCap.cap(inset: inset, width: geometry.size.width)
+            return ink.scaleEffect(SwellCap.apply(scale, cap: cap))
         }
+    }
+}
+
+/// The most a word may swell (`CappedGrowth`), and how it comes up to it.
+enum SwellCap {
+    /// 1 plus the share of the word's width its inset allows, at least 6 %.
+    static func cap(inset: CGFloat, width: CGFloat) -> CGFloat {
+        let room: CGFloat = 1.8 * inset / max(1, width)
+        return 1 + max(0.06, room)
+    }
+
+    /// Where the knee starts, as a share of the room up to the cap.
+    static let knee: CGFloat = 0.5
+
+    /// `scale` brought under `cap` with a soft knee: unchanged up to half
+    /// the room, then easing in towards the cap, at the same speed where it
+    /// joins and never quite reaching it. A hard `min` stopped the swell
+    /// dead at the cap -- from 0.8-2.3 sizes a second to nothing in one
+    /// frame, on most sung words -- and held a long word flat on it, so its
+    /// slow breath never showed (27 Nov audit, finding 4).
+    static func apply(_ scale: CGFloat, cap: CGFloat) -> CGFloat {
+        let room: CGFloat = cap - 1
+        guard room > 0, scale.isFinite else { return min(scale, cap) }
+        let start: CGFloat = 1 + knee * room
+        guard scale > start else { return scale }
+        let soft: CGFloat = room * (1 - knee)
+        let past: CGFloat = (scale - start) / soft
+        let eased: CGFloat = 1 - CGFloat(exp(-Double(past)))
+        return start + soft * eased
     }
 }
 
@@ -916,6 +945,24 @@ struct ScatteredWordFrame: Equatable {
         state(token, nextIndex: nextIndex, time: time, composition: composition, energy: energy, settings: settings).frame
     }
 
+    /// The calm flow layouts (all but Echo, `ScatteredRunInk.settles`) land
+    /// without passing their rest: the word's own spring, critically damped.
+    /// Clipping the bouncing spring at 1 instead stopped a word's pop and
+    /// orbit dead as it landed, from up to 2 sizes and 110 degrees a second,
+    /// on every word of a busy line (27 Nov audit, finding 5).
+    ///
+    /// A lightly damped spring is quicker off the mark, so the settled one
+    /// is sped up to pass half-way when the bouncing one did (within 1 %
+    /// for damping 0.55-1): the word keeps its pace and only its last
+    /// stretch eases in, rather than stopping.
+    static func settlingArrival(_ token: ScatteredTypography.Word, time: Double, energy: Double) -> Double {
+        let word = token.source
+        let spring = vc_word_spring(token.seed, word.end - word.start, token.cadence, energy)
+        let pace: Double = 1 + 0.59 * max(0, 1 - spring.zeta)
+        let settled = VCSpring(omega: spring.omega * pace, zeta: 1)
+        return vc_spring_step(time - word.start, settled)
+    }
+
     @MainActor
     static func state(_ token: ScatteredTypography.Word, nextIndex: Int?, time: Double,
                       composition: LyricComposition, energy: Double = 0, exitStart: Double = .infinity,
@@ -924,9 +971,12 @@ struct ScatteredWordFrame: Equatable {
         let word = token.source
         let motion = vc_word_motion(time, word.start, word.end, token.cadence, exitStart, token.order,
                                     token.seed, energy, reduceMotion ? 1 : 0)
-        let presentation = WordPresentation.make(word: word, index: token.index, nextIndex: nextIndex,
+        var presentation = WordPresentation.make(word: word, index: token.index, nextIndex: nextIndex,
                                                   time: time, composition: composition, motion: motion,
                                                   eligibleSince: eligibleSince, settings: settings)
+        if composition != .echo && !reduceMotion && settings.revealsWords(in: composition) {
+            presentation.arrival = settlingArrival(token, time: time, energy: energy)
+        }
         let progress = min(max((time - word.start) / max(word.end - word.start, 0.001), 0), 1)
         let fill = settings.revealsWords(in: composition) ? 1 : progress
         let heat = motion.heat
@@ -1064,8 +1114,9 @@ private struct ScatteredRunInk: View, Equatable {
     /// so they fade as one object (the tile never shows through the word,
     /// nor the word through a half-faded tile).
     var tiles = false
-    /// The calm layouts land without overshoot: the word's spring is held
-    /// at its rest instead of passing it. Echo keeps its small overshoot.
+    /// The calm layouts land without overshoot: their spring is critically
+    /// damped (`ScatteredWordFrame.settlingArrival`), and the `min` here
+    /// only guards it. Echo keeps its small overshoot.
     var settles = true
     /// The word's symbol (`WordAccentPlan`), set beside it from the first
     /// frame so the slot measures it, and shown at `symbolOpacity`.

@@ -264,7 +264,10 @@ struct SpokenTypographyView: View {
                                : WordSymbolMark.entering(elapsed: time - token.source.start),
                            symbolAction: wordAccent?.action)
             .background {
-                if let tile {
+                // A label at nothing is not drawn: edge on, before its
+                // word's onset and once it has gone, its turn has no area
+                // and logged "ignoring singular matrix" every frame.
+                if let tile, tile.opacity > 0.001 {
                     CutoutTile(colour: token.tile ? labelColour : ink.tileColour, width: tile.width,
                                rightToLeft: token.rightToLeft)
                         .padding(.horizontal, -tile.reach.width)
@@ -366,11 +369,16 @@ struct RollingTokenState {
         let hold = 1 + (WordPresence.hold(reduceMotion ? 1 : presence) - 1) * focus
         let drawScale = WordPresence.about1(pose.scale, hold) * drift.scale
         let drawAngle = pose.angle * hold + drift.angle
-        // The entrance exactly as WordEntrance will draw it: its travel,
-        // turn and scale are reserved continuously while they unwind (a
-        // preview shows the entrance's starting pose, so it needs the most).
+        // The entrance's travel, turn and scale are reserved continuously
+        // while they unwind (a preview shows the entrance's starting pose,
+        // so it needs the most). The room follows the word's steady reveal
+        // (`progress`), not its spring: the spring passes its rest and
+        // comes back, and the room taken from it -- the size of what is
+        // left, whichever side -- turned from shrinking to growing at that
+        // moment, jolting every word above on fast lines (27 Nov audit,
+        // finding 7). The drawn word still follows its spring.
         let maxTurn = token.turnLimit
-        let travel = WordEntrance.transform(progress: presentation.progress, arrival: presentation.arrival,
+        let travel = WordEntrance.transform(progress: presentation.progress, arrival: presentation.progress,
             style: arrival, size: token.pointSize, direction: token.hash % 2 == 0 ? 1 : -1, reduceMotion: reduceMotion,
             maxTurn: maxTurn)
         // Where the stack puts this word comes from its measured size; the
@@ -455,8 +463,19 @@ struct RollingUnit: View {
     /// Reduce Motion it is simply there and fades in with its word.
     static func labelFlip(arrival: Double, leaving: Double, reduceMotion: Bool) -> Double {
         guard !reduceMotion else { return 0 }
-        let arrived = min(1.06, max(0, arrival))
+        let arrived = labelPast(max(0, arrival))
         return -90 * (1 - arrived) + 90 * Easing.smoothstep(leaving)
+    }
+
+    /// How far past flat the label's spring may carry it: unchanged up to
+    /// 3 % past, then easing in towards 6 %. A hard `min` at 6 % stopped a
+    /// lively label's turn dead at 5.4 degrees past flat.
+    static func labelPast(_ arrival: Double) -> Double {
+        let knee = 1.03, most = 1.06
+        guard arrival > knee else { return arrival }
+        let soft: Double = most - knee
+        let past: Double = (arrival - knee) / soft
+        return knee + soft * (1 - exp(-past))
     }
 
     /// A turning label's strength: gone while it is edge on, whole from
@@ -487,10 +506,16 @@ struct RollingUnit: View {
     /// (`LyricHighlightTiming.exitDuration`) from `handover`, the next
     /// word's onset. The stack can step back in a few frames; the label
     /// then took only those frames to go.
+    ///
+    /// The two are multiplied, not the smaller taken: a `min` switched from
+    /// one curve to the other as the label started to leave, and its turn
+    /// stuttered (660, 230, 640 degrees a second about 6 degrees from flat;
+    /// 27 Nov audit, finding 15). The product is never quicker than either.
     static func labelLeaving(rank: Double, time: Double, handover: Double?) -> Double {
         let stepped = 1 - labelHold(rank: rank)
         guard let handover else { return stepped }
-        return min(stepped, LyricHighlightTiming.exitProgress(time - handover))
+        let exit: Double = LyricHighlightTiming.exitProgress(time - handover)
+        return stepped * exit
     }
 
     /// A label's padding past an unlabelled word's, so a highlight tile
@@ -855,11 +880,16 @@ struct LabelFlip: GeometryEffect {
         set { degrees = newValue }
     }
 
+    /// The furthest it is drawn turned: exactly edge on (90 degrees) the
+    /// projection has no area and cannot be inverted.
+    static let steepest = 89.5
+
     func effectValue(size: CGSize) -> ProjectionTransform {
         guard abs(degrees) > 0.01, size.height > 0 else { return ProjectionTransform() }
+        let drawn: Double = min(Self.steepest, max(-Self.steepest, degrees))
         var turn = CATransform3DIdentity
         turn.m34 = -1 / (Self.distance * size.height)
-        turn = CATransform3DRotate(turn, CGFloat(degrees * .pi / 180), 1, 0, 0)
+        turn = CATransform3DRotate(turn, CGFloat(drawn * .pi / 180), 1, 0, 0)
         let toMiddle = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
         let back = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
         return ProjectionTransform(CATransform3DConcat(CATransform3DConcat(toMiddle, turn), back))
