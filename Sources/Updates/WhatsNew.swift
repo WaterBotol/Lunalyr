@@ -3,13 +3,13 @@ import SwiftUI
 
 // MARK: - What's new
 //
-// On the first launch after an update, a small card at the top of the
-// menu-bar panel (the place a waiting update is shown) names a few of the
-// release's new things, and a brief note under the menu bar says it is
-// there. It never blocks: no window opens. Closing the card takes it away
-// for good, and it is gone after that launch anyway; About Lunalyr keeps a
-// "What's New in <version>" link to read it again. A fresh install never
-// sees it: the welcome does that job.
+// After an update, a small card at the top of the menu-bar panel (the
+// place a waiting update is shown) names a few of the release's new
+// things. It stays there, launch after launch, until it is closed; a brief
+// note under the menu bar says it is there on the first launch only. It
+// never blocks: no window opens. About Lunalyr keeps a "What's New in
+// <version>" link to read it again. A fresh install never sees it: the
+// welcome does that job.
 
 /// A release's notes: the version they belong to and a few items, named as
 /// the features are named in the app.
@@ -33,12 +33,12 @@ struct WhatsNewNotes: Equatable {
         Item(title: "Search and Queue…",
              detail: "Open the desktop player from the menu bar and search right away. A song you pick in Music plays next.",
              symbol: "magnifyingglass"),
-        Item(title: "Translations on lyric cards",
-             detail: "Cards show the line’s translation and reading, as the wallpaper does.",
-             symbol: "character.bubble"),
-        Item(title: "Cutout’s new turn",
-             detail: "A word’s label turns over onto it like a flap.",
-             symbol: "rectangle.portrait.on.rectangle.portrait"),
+        Item(title: "Share a Look",
+             detail: "Right-click a Look in Settings to export it or copy it as a code; drop a file or code on the Looks to add one.",
+             symbol: "square.and.arrow.up"),
+        Item(title: "Lyric sheet",
+             detail: "The button at the end of the progress row lists the song’s lines. Click one to play from there.",
+             symbol: "list.bullet.rectangle"),
     ])
 
     var headline: String { "New in Lunalyr \(version)" }
@@ -46,10 +46,15 @@ struct WhatsNewNotes: Equatable {
 
 /// Whether the card shows this launch. Pure, so tests give the versions.
 enum WhatsNew {
+    /// The notes' version whose card was closed (or skipped on a fresh
+    /// install): the card stays in the panel until this reaches the notes.
     static let seenKey = "custom.whatsNew.seen"
+    /// The notes' version the note under the menu bar was shown for, so it
+    /// shows on the first launch only while the card stays.
+    static let announcedKey = "custom.whatsNew.announced"
 
     enum Decision: Equatable {
-        /// The first launch after updating to the notes' version.
+        /// After updating to the notes' version, until the card is closed.
         case show
         /// Nothing to show, but remember these notes as seen (a fresh
         /// install, which has the welcome instead).
@@ -60,7 +65,7 @@ enum WhatsNew {
     /// - Parameters:
     ///   - hasOnboarded: read at launch, before the welcome runs: false on
     ///     a fresh install.
-    ///   - seen: the notes' version last shown or skipped; nil before this
+    ///   - seen: the notes' version last closed or skipped; nil before this
     ///     card existed (an update from 2.2.0 or earlier) and on a fresh install.
     ///   - running: the app's own version.
     static func decide(hasOnboarded: Bool, seen: String?, running: String, notes: String) -> Decision {
@@ -97,6 +102,9 @@ final class WhatsNewState: ObservableObject {
 
     /// The card is at the top of the menu-bar panel.
     @Published private(set) var showsCard = false
+    /// This launch is the first to show the card: the note under the menu
+    /// bar says it is there.
+    private(set) var announces = false
     let notes: WhatsNewNotes
     private let defaults: UserDefaults
     private let running: () -> String
@@ -111,15 +119,19 @@ final class WhatsNewState: ObservableObject {
     var notesApply: Bool { WhatsNew.compare(running(), notes.version) != .orderedAscending }
 
     /// At launch, before the welcome. Returns whether the card is up. The
-    /// notes count as seen at once, so they are never offered again by
-    /// themselves, whether or not the panel is opened this time.
+    /// card stays, launch after launch, until it is closed, so it isn't
+    /// missed when the panel isn't opened; the note under the menu bar
+    /// comes with the first of those launches only.
     @discardableResult
     func launched(hasOnboarded: Bool) -> Bool {
         let seen = defaults.string(forKey: WhatsNew.seenKey)
+        announces = false
         switch WhatsNew.decide(hasOnboarded: hasOnboarded, seen: seen, running: running(), notes: notes.version) {
         case .show:
-            markSeen()
             showsCard = true
+            let announced = defaults.string(forKey: WhatsNew.announcedKey)
+            announces = announced.map { WhatsNew.compare($0, notes.version) == .orderedAscending } ?? true
+            if announces { defaults.set(notes.version, forKey: WhatsNew.announcedKey) }
         case .markSeen:
             markSeen()
         case .nothing:
@@ -141,7 +153,7 @@ final class WhatsNewState: ObservableObject {
         defaults.set(notes.version, forKey: WhatsNew.seenKey)
     }
 
-    /// The note under the menu bar on the launch that shows the card.
+    /// The note under the menu bar on the first launch that shows the card.
     static func launchNote(_ notes: WhatsNewNotes) -> String {
         "Lunalyr \(notes.version) is here. See what’s new in the menu bar."
     }
@@ -149,7 +161,7 @@ final class WhatsNewState: ObservableObject {
     /// Called from the app delegate.
     static func appLaunched(hasOnboarded: Bool) {
         let state = WhatsNewState.shared
-        guard state.launched(hasOnboarded: hasOnboarded) else { return }
+        guard state.launched(hasOnboarded: hasOnboarded), state.announces else { return }
         // A moment after launch, so the menu bar has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             ActionHUD.shared.show(launchNote(state.notes), symbol: "sparkles")
