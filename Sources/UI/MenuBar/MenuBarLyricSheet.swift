@@ -171,7 +171,7 @@ struct MenuBarLyricSheet: View {
             MenuBarLyricSheetHeader(source: sheet.source)
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1) {
                         ForEach(sheet.lines) { line in
                             row(line, current: line.index == sheet.current, models: models)
                                 .id(line.index)
