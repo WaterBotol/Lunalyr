@@ -280,7 +280,8 @@ struct WordPresentation: Equatable {
         if time < word.start {
             let hint = vc_word_visibility(time, word.start, word.end, ahead ? 1 : 0,
                 index == nextIndex ? 1 : 0, settings.nextWordPreviewLead)
-                * Easing.smoothstep((time - eligibleSince) / WallpaperMotion.previewRamp)
+                * Easing.smoothstep((time - eligibleSince) / Self.previewRamp(start: word.start,
+                                                                              eligibleSince: eligibleSince))
             opacity = hint > 0 && LyricRuns.isPreviewWord(word.text) ? hint : 0
         } else {
             let carriesPreview = ahead && (motion.reveal == 1 || LyricRuns.isPreviewWord(word.text))
@@ -288,5 +289,16 @@ struct WordPresentation: Equatable {
         }
         return .init(progress: motion.reveal, arrival: motion.enter, opacity: opacity,
                      preview: time < word.start && opacity > 0)
+    }
+
+    /// How long the preview takes to ramp in: `WallpaperMotion.previewRamp`,
+    /// or less when the word starts sooner than that after it could first be
+    /// previewed. With words under 0.16 s apart (fast rap, sung CJK) the
+    /// ramp had not finished at the onset, and the preview stepped up to
+    /// the word's own quarter in one frame (12.5 % at 80 ms apart).
+    static func previewRamp(start: Double, eligibleSince: Double) -> Double {
+        let room: Double = start - eligibleSince
+        guard room.isFinite else { return WallpaperMotion.previewRamp }
+        return min(WallpaperMotion.previewRamp, max(0.001, room))
     }
 }
