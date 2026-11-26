@@ -230,6 +230,16 @@ enum StageMotion {
         return 1
     }
 
+    /// `x` held to at most `cap`, its corner rounded over `corner` either
+    /// side (quadratic, so its slope never steps): `x` itself up to
+    /// `cap - corner`, `cap` from `cap + corner`.
+    static func softCap(_ x: Double, at cap: Double, corner: Double) -> Double {
+        let c = max(1e-6, corner)
+        if x <= cap - c { return x }
+        if x < cap + c { return cap - (cap + c - x) * (cap + c - x) / (4 * c) }
+        return cap
+    }
+
     /// How much room a word takes in a stack: none until it starts to arrive,
     /// all of it once it has (the overshoot is not added).
     static func weight(_ arrival: Double) -> Double { min(1, max(0, arrival)) }
