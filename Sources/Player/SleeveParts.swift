@@ -408,17 +408,27 @@ struct PlayerQueueList: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    /// An earlier row recedes without dropping its words below 4.5:1: the
+    /// cover dims to 55 % (75 % under Increase Contrast) and the title and
+    /// artist take tertiary ink, the lowest text level (22 Nov #10). Dimming
+    /// the whole row to 55 % left the artist at 3.4:1.
+    static func earlierCoverOpacity(increaseContrast: Bool) -> Double { increaseContrast ? 0.75 : 0.55 }
+    static func titleInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .primary }
+    static func artistInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .secondary }
+
     private func row(_ item: PlayerQueueItem, place: Place) -> some View {
-        let current = place == .now
+        let current = place == .now, earlier = place == .earlier
         return Button { onTap(item) } label: {
             HStack(spacing: 10) {
                 cover(item)
                     .frame(width: 30, height: 30)
                     .clipShape(RoundedRectangle(cornerRadius: P.Radius.thumb, style: .continuous))
+                    .opacity(earlier ? Self.earlierCoverOpacity(increaseContrast: look.increaseContrast) : 1)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.title).font(P.TypeScale.rowTitle).lineLimit(1)
+                        .foregroundStyle(Self.titleInk(earlier: earlier).color(look))
                     Text(item.artist).font(P.TypeScale.rowSubtitle)
-                        .foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
+                        .foregroundStyle(Self.artistInk(earlier: earlier).color(look)).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if current {
@@ -434,7 +444,7 @@ struct PlayerQueueList: View {
         }
         .buttonStyle(RowButtonStyle())
         .disabled(!item.isPlayable)
-        .opacity(place == .earlier ? (look.increaseContrast ? 0.75 : 0.55) : item.isPlayable ? 1 : 0.6)
+        .opacity(item.isPlayable ? 1 : 0.6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.artist.isEmpty ? item.title : "\(item.title) by \(item.artist)")
         .accessibilityHint(current ? "Now playing" : place == .earlier ? "Played earlier" : "Up next")

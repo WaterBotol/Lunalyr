@@ -44,6 +44,28 @@ final class PlayerTokensTests: XCTestCase {
         }
     }
 
+    /// 22 Nov #10: an earlier queue row recedes by its cover and by tertiary
+    /// ink, not by dimming its words to 55 %, which left the artist at 3.4:1.
+    func testEarlierQueueRowsStayReadable() {
+        var oldWorst = Double.infinity
+        for palette in palettes {
+            let ground = card(palette)
+            for increase in [false, true] {
+                for ink in [PlayerQueueList.titleInk(earlier: true), PlayerQueueList.artistInk(earlier: true)] {
+                    XCTAssertGreaterThanOrEqual(contrast(ink: ink, on: ground, increaseContrast: increase), 4.5, "\(palette)")
+                }
+            }
+            // The old row: secondary ink at 55 %.
+            let dimmed = ground.mixed(with: RGB(1, 1, 1), P.Ink.secondary.opacity(increaseContrast: false) * 0.55)
+            oldWorst = min(oldWorst, (dimmed.luminance + 0.05) / (ground.luminance + 0.05))
+        }
+        XCTAssertLessThan(oldWorst, 4.5, "the probe sees the old failure")
+        XCTAssertEqual(PlayerQueueList.titleInk(earlier: false), .primary)
+        XCTAssertEqual(PlayerQueueList.artistInk(earlier: false), .secondary)
+        XCTAssertLessThan(PlayerQueueList.earlierCoverOpacity(increaseContrast: false),
+                          PlayerQueueList.earlierCoverOpacity(increaseContrast: true))
+    }
+
     func testLevelsStayInOrder() {
         for increase in [false, true] {
             let levels = [P.Ink.primary, .secondary, .tertiary, .quaternary].map { $0.opacity(increaseContrast: increase) }
