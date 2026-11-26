@@ -248,8 +248,13 @@ extension StageLyricView {
         return shapes
     }
 
-    /// A Portal pill's shown size against its resting size: older pills are smaller.
-    static func portalScale(rank: Double) -> CGFloat { CGFloat(max(0.4, 1 - 0.4 * min(rank, 1.5))) }
+    /// A Portal pill's shown size against its resting size: older pills are
+    /// smaller, down to 0.4 by rank 1.5, easing onto that floor (rounded
+    /// over 0.3 of a rank either side) rather than stopping there at full
+    /// speed in one frame.
+    static func portalScale(rank: Double) -> CGFloat {
+        CGFloat(1 - 0.4 * StageMotion.softCap(max(0, rank), at: 1.5, corner: 0.3))
+    }
 
     /// `centre` moved, if it must be, so a pill measured at `size` and shown
     /// at `scale` stays inside `bounds`, with a little room for its landing

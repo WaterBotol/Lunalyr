@@ -41,6 +41,54 @@ extension StageMotion {
         guard !settles.isEmpty else { return 0 }
         return settles.reduce(0) { $0 + mosaicSwap(settle: $1) } / Double(settles.count)
     }
+
+    /// How long the huge word's sideways slide takes at an ordinary pace
+    /// (a fast line divides it by its pace, up to 3).
+    static let mosaicSlideTime = 0.42
+
+    /// How far the huge word has slid in, 0...1 from its arrival: a
+    /// critically damped ease that starts and ends at rest. It rode the
+    /// arrival spring clipped at 1, so the word stopped dead from about
+    /// 26 em/s in one frame and then twitched back with the undershoot.
+    static func mosaicSlide(_ start: Double, at time: Double, speed: Double) -> Double {
+        Easing.settle(time - (start - lead), mosaicSlideTime / min(3, max(1, speed)))
+    }
+
+    /// How strongly a Mosaic word's big setting is drawn as it arrives, from
+    /// the arrival spring: full at 0.625 of the way, as before, but eased
+    /// into it (the clipped line stopped at full strength in one frame).
+    static func mosaicFadeIn(arrival: Double) -> Double {
+        Easing.smoothstep(arrival * 1.6)
+    }
+
+    /// The stack row a word heads for at `rank`: 1 until it is handed on,
+    /// then one row per word, to the third; the two corners rounded
+    /// (`softUnit`), so a word sliding up into the stack never brakes in
+    /// one frame where it reaches row 1.
+    static func mosaicSlot(rank: Double) -> Double {
+        1 + 2 * softUnit((rank - 1) / 2, corner: 0.06)
+    }
+
+    /// When the colour bar's word, its panel and its bar arrive: all from
+    /// the bar's start, `lead` before the onset. The word fades in over
+    /// `mosaicBarWord` (it waited for +0.1 s and took 0.2 s, so the card was
+    /// a blank orange slab while the word was sung); the pale panel over
+    /// `mosaicBarPanel` (a beat late, it read as a grey box while it faded).
+    static let mosaicBarWord = 0.1
+    static let mosaicBarPanel = 0.16
+
+    /// Mosaic's letter-by-letter reveal for a word of `count` letters sung
+    /// for `duration`: each letter's delay after the one before and its own
+    /// fade. A word sung long enough keeps the old timing (0.05 s apart,
+    /// 0.25 s each); a quicker one is spelled out within its sung time (no
+    /// less than 0.2 s in all), so it never reads as a fragment ("u n").
+    static func mosaicLetterTiming(count: Int, duration: Double) -> (stagger: Double, fade: Double) {
+        let letters = max(1, count)
+        let full: Double = 0.05 * Double(letters - 1) + 0.25
+        // The whole spelling, quickened to fit, never slowed.
+        let scale: Double = min(full, max(0.2, duration)) / full
+        return (0.05 * scale, 0.25 * scale)
+    }
 }
 
 extension StageLyricView {
@@ -125,6 +173,28 @@ extension StageLyricView {
         return (StageMotion.softUnit(0.75 * line), StageMotion.softUnit(line))
     }
 
+    /// How far the huge word still is from its place, sideways (points).
+    private func hugeSlide(_ run: StageRun, speed: Double, side: Double) -> CGFloat {
+        let left: Double = 1 - StageMotion.mosaicSlide(run.start, at: time, speed: speed)
+        let reach: CGFloat = stageSize.width * 0.35
+        return CGFloat(left * side) * reach
+    }
+
+    /// The colour bar word's mask: `wipe` of the word's width, from `reach`
+    /// beyond its leading side (where nothing of the word is drawn but an
+    /// action's letters); as the wipe ends it eases out past the far side
+    /// too, and above and below. From the leading side, as the bar's own
+    /// wipe is drawn (its GeometryReader sets the bar top-leading whatever
+    /// the mask's alignment), so the word stays on the bar.
+    static func mosaicBarMask(wipe: Double, reach: CGFloat) -> some View {
+        GeometryReader { box in
+            let inner: CGFloat = max(0, box.size.width - 2 * reach)
+            let beyond: CGFloat = reach * CGFloat(Easing.smoothstep((wipe - 0.85) / 0.15))
+            Rectangle().frame(width: reach + inner * CGFloat(wipe) + beyond)
+        }
+        .padding(-reach)
+    }
+
     fileprivate func mosaic(_ runs: [StageRun], total: Int) -> some View {
         let speed = lineSpeed
         let arrivals = runs.map { arrive($0, speed: speed) }
@@ -150,7 +220,7 @@ extension StageLyricView {
                 let settle = CGFloat(Self.glide(min(rank, 1.2) / 1.2))
                 let sway = (chance(index, 21) - 0.5) * 0.24 * bounds.width
                 let home = CGPoint(x: bounds.midX + sway, y: bounds.midY + (chance(index, 22) - 0.5) * 0.16 * bounds.height)
-                let slot = CGFloat(min(3, max(rank, 1)))
+                let slot = CGFloat(StageMotion.mosaicSlot(rank: rank))
                 let stack = CGPoint(x: bounds.midX - bounds.width * 0.2 + CGFloat(index % 2) * bounds.width * 0.04,
                                     y: bounds.minY + bounds.height * 0.12 + (slot - 1) * step)
                 return CGPoint(x: home.x + (stack.x - home.x) * settle, y: home.y + (stack.y - home.y) * settle)
@@ -187,24 +257,25 @@ extension StageLyricView {
                                     .rotationEffect(.degrees(reduceMotion ? 0 : time * 40))
                                     .offset(x: size * 0.1, y: -size * 0.12)
                             }
-                            .offset(x: reduceMotion ? 0 : (1 - min(a, 1)) * stage.width * 0.35 * side)
+                            .offset(x: reduceMotion ? 0 : hugeSlide(run, speed: speed, side: side))
                         } else if kinds[run.id] == 1 {
                             // White on a colour bar, laid across a pale panel.
                             let size = unit * 2.3
-                            let wipe = reduceMotion ? 1 : Self.glide((time - (run.start - 0.04)) / (0.32 / lineSpeed))
+                            let barStart = run.start - StageMotion.lead
+                            let wipe = reduceMotion ? 1 : Self.glide((time - barStart) / (0.32 / lineSpeed))
                             let plain = word(run, .white, size: size)
                                 .font(font(size, hero: true, id: run.id))
                                 .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                             let tilt = (chance(run.id, 28) - 0.5) * 5
                             ZStack {
-                                // The pale panel behind, a little off-square, arriving a beat after the bar.
+                                // The pale panel behind, a little off-square, arriving with the bar.
                                 RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.9))
                                     .padding(.horizontal, -size * 0.55).padding(.vertical, -size * 0.34)
                                     .rotationEffect(.degrees(-tilt * 0.8))
                                     .offset(x: size * 0.12, y: size * 0.1)
-                                    .opacity(Self.glide((time - (run.start + 0.05)) / 0.3))
-                                    .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - (run.start + 0.05)) / 0.3), y: 1)
-                                // The bar wipes across, then the word lands on it; a
+                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarPanel))
+                                    .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - barStart) / 0.3), y: 1)
+                                // The bar wipes across, the word riding in with it; a
                                 // reading is printed on the bar under its word.
                                 let readingInk = ink.tileText.opacity(LyricHighlight.readingOpacity)
                                 withReading(run, size: size, colour: readingInk, maxWidth: stage.width * 0.7, shadow: false) { plain }
@@ -223,8 +294,14 @@ extension StageLyricView {
                                         .livelyLetters()
                                         .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                                 }
+                                    // Printed on the bar as it wipes across, never off it;
+                                    // once across, the mask reaches past the word on every
+                                    // side, so an action's letters are never clipped.
+                                    .mask(alignment: side > 0 ? .leading : .trailing) {
+                                        Self.mosaicBarMask(wipe: wipe, reach: size * 2.2 + 20)
+                                    }
                                     .rotationEffect(.degrees(tilt))
-                                    .opacity(Self.glide((time - (run.start + 0.1)) / 0.2))
+                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarWord))
                                     .offset(x: reduceMotion ? 0 : CGFloat(1 - wipe) * size * 0.5 * side)
                                 Star4().fill(Color.white).frame(width: size * 0.3, height: size * 0.3)
                                     .lyricShadow(0.2, radius: 3)
@@ -238,11 +315,12 @@ extension StageLyricView {
                         } else {
                             // Letter by letter, each on its own baseline.
                             let size = unit * 2.4
+                            let spell = StageMotion.mosaicLetterTiming(count: run.text.count, duration: run.end - run.start)
                             withReading(run, size: size, colour: sample.reading, maxWidth: stage.width * 0.8) {
                             HStack(spacing: size * 0.02) {
                                 let letters = Array(run.text)
                                 ForEach(Array(letters.enumerated()), id: \.offset) { index, character in
-                                    let reveal = Self.glide((time - (run.start + Double(index) * 0.05)) / 0.25)
+                                    let reveal = Self.glide((time - (run.start + Double(index) * spell.stagger)) / spell.fade)
                                     Text(String(character))
                                         .font(font(size * (0.85 + 0.3 * CGFloat(chance(run.id * 31 + index, 24))), hero: true, id: run.id))
                                         .foregroundStyle(sample.sung)
@@ -265,7 +343,7 @@ extension StageLyricView {
                     .modifier(presence(run, size: unit * (kinds[run.id] == 0 ? 3.0 : 2.3), speed: speed,
                                        live: kinds[run.id] != 2))
                     .scaleEffect(morph.bigScale)
-                    .opacity(min(1, a * 1.6) * morph.bigOpacity)
+                    .opacity(StageMotion.mosaicFadeIn(arrival: a) * morph.bigOpacity)
                     // The small version it becomes, taking over once the big one has
                     // shrunk to its size.
                     let fade = Self.mosaicStackFade(rank: rank)

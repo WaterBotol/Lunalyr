@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Torque: one of the six stage layouts drawn by `StageLyricView`. Shared pieces
@@ -56,6 +57,28 @@ extension StageLyricView {
     /// little lighter than a letter's edge, as the card is lighter than ink.
     static func torqueCardShade(_ share: CGFloat) -> Double {
         0.62 - 0.22 * Double(min(max(share, 0), 1))
+    }
+
+    /// How dark a letter's thick edge is, `share` of the way back: a
+    /// multiplier on the word's colour (0.5 at the face, 0.28 at the back).
+    static func torqueEdgeShade(_ share: CGFloat) -> Double {
+        0.5 - 0.22 * Double(min(max(share, 0), 1))
+    }
+
+    /// `colour` multiplied by `factor` (its sRGB components, as
+    /// `colorMultiply` does), keeping its opacity.
+    static func torqueShaded(_ colour: Color, by factor: Double) -> Color {
+        torqueEdgeColours(colour, factors: [factor])[0]
+    }
+
+    /// `colour` multiplied by each of `factors`, resolved once.
+    static func torqueEdgeColours(_ colour: Color, factors: [Double]) -> [Color] {
+        guard let rgb = NSColor(colour).usingColorSpace(.sRGB) else { return factors.map { _ in colour } }
+        let red = Double(rgb.redComponent), green = Double(rgb.greenComponent), blue = Double(rgb.blueComponent)
+        let alpha = Double(rgb.alphaComponent)
+        return factors.map { (f: Double) -> Color in
+            Color(.sRGB, red: red * f, green: green * f, blue: blue * f, opacity: alpha)
+        }
     }
 
     /// The copies drawn for a word's thick edge.
@@ -129,6 +152,13 @@ extension StageLyricView {
         let steps = Self.torqueSteps(role)
         let depth = size * Self.torqueDepth(role) * CGFloat(pose.depth)
         let side: CGFloat = plan.rightToLeft ? -1 : 1
+        // Measured once for the card and every step of its thick edge.
+        let overhang = tileOverhang(tile, size: size, run: run)
+        // The edge's shades, resolved once per word (index 0 is step 1).
+        let shades: [Color] = tile || steps <= 0 ? []
+            : Self.torqueEdgeColours(liveColour, factors: (1...steps).map { (step: Int) -> Double in
+                Self.torqueEdgeShade(CGFloat(step) / CGFloat(steps))
+            })
         withReading(run, size: size, colour: sample.reading,
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: stage.width * 0.8) {
@@ -142,15 +172,17 @@ extension StageLyricView {
                                     // On a highlight the thick edge is the card's own: the
                                     // card in shade, so no letter edge shows past it.
                                     word(run, liveColour, size: size).hidden()
-                                        .background { tileBackground(true, size: size, run: run) }
+                                        .background { tileBackground(true, size: size, overhang: overhang) }
                                         .colorMultiply(Color(white: Self.torqueCardShade(share)))
                                 } else {
                                     // The thick edge: the word's own colour in shade, darker
                                     // the further back it steps, so it reads as a solid edge.
                                     // The edge follows the letters; the particles are the face's.
-                                    word(run, liveColour, size: size)
+                                    // Set in the shaded colour, not multiplied after: a window
+                                    // dropped the multiply while an action drew the letters,
+                                    // and the edge showed unshaded, white.
+                                    word(run, shades.indices.contains(step - 1) ? shades[step - 1] : liveColour, size: size)
                                         .livelyLetters(particles: false)
-                                        .colorMultiply(Color(white: 0.5 - 0.22 * Double(share)))
                                 }
                             }
                             .offset(x: side * depth * share * 0.55, y: depth * share)
@@ -161,14 +193,15 @@ extension StageLyricView {
                     if live < 0.999 { word(run, restColour, size: size).livelyLetters() }
                     if live > 0.001 { word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999).opacity(live) }
                 }
-                .background { tileBackground(tile, size: size, run: run) }
-                .highlightLayer(tile)
+                .background { tileBackground(tile, size: size, overhang: overhang) }
             }
             // The card and its edge fade in as one: the edge never shows through.
             .highlightLayer(tile)
             .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
-            // Word presence, about the word and its thick edge, with its action.
-            .modifier(presence(run, size: size, speed: 1, live: !plan.lineTimed))
+            // Word presence, about the word and its thick edge, with its action;
+            // a word Torque lands itself (focal, content) keeps only its swell and leave.
+            .modifier(native && role != .function ? landedPresence(run, size: size, live: !plan.lineTimed)
+                      : presence(run, size: size, speed: 1, live: !plan.lineTimed))
             .font(font(size, hero: true, id: run.id))
             .lineLimit(1).minimumScaleFactor(StageWordFit.floor)
             .frame(maxWidth: stage.width * 0.8)
@@ -178,7 +211,7 @@ extension StageLyricView {
             .padding(.bottom, size * Self.torqueDepth(role) * 1.4)
             // Room for a card's top above the word, so it never covers the
             // reading of the row above.
-            .padding(.top, tileOverhang(tile, size: size, run: run).top)
+            .padding(.top, overhang.top)
         }
         .modifier(TorqueTurn(angle: native ? pose.wring * Double(side) : 0, available: nil))
         .scaleEffect(native ? CGFloat(pose.scale) : 1)
@@ -218,11 +251,11 @@ extension StageLyricView {
             let p = (time - onset) / (4 * unit)
             pose.wring = StageMotion.torqueWringAngle * (1 - StageMotion.torqueOut(p))
             pose.scale = 1 + 0.22 * (1 - StageMotion.torqueOut(p))
-            pose.opacity = min(1, (time - onset) / unit)
+            pose.opacity = Easing.smoothstep((time - onset) / unit)
             // The thick edge follows the word in, and keeps deepening while it is held.
-            let edge = StageMotion.torqueOut((time - onset - unit) / (2 * unit))
+            let edge = StageMotion.torqueEdge(time - onset - unit)
             let tighter = held > 0 ? min(1, max(0, (time - run.start) / held)) : 0
-            pose.depth = min(1, max(0, edge)) * (1 + 0.6 * tighter)
+            pose.depth = edge * (1 + 0.6 * tighter)
         case .content:
             // A quick run rises as one group, on its first member's clock.
             let start = min(clock, run.start) - StageMotion.lead
@@ -230,11 +263,11 @@ extension StageLyricView {
             pose.rise = 0.3 * (1 - StageMotion.torqueOut(p))
             // The same twist, smaller: content words are wrung half as far.
             pose.wring = StageMotion.torqueWringAngle * 0.45 * (1 - StageMotion.torqueOut(p))
-            pose.opacity = min(1, (time - onset) / (0.5 * unit))
-            pose.depth = min(1, max(0, StageMotion.torqueOut((time - onset - 0.5 * unit) / (2 * unit))))
+            pose.opacity = Easing.smoothstep((time - onset) / (0.5 * unit))
+            pose.depth = StageMotion.torqueEdge(time - onset - 0.5 * unit)
         case .function:
-            pose.opacity = min(1, (time - onset) / unit)
-            pose.depth = min(1, max(0, StageMotion.torqueOut((time - onset) / (2 * unit))))
+            pose.opacity = Easing.smoothstep((time - onset) / unit)
+            pose.depth = StageMotion.torqueEdge(time - onset)
         }
         return pose
     }
@@ -495,6 +528,15 @@ extension StageMotion {
 
     /// The share of the turn's out-ease over which it runs up to speed.
     static let torqueLaunch = 0.15
+
+    /// How deep a word's thick edge has grown, 0...1, `age` seconds after it
+    /// starts to (two units): a critically damped ease from rest to rest,
+    /// about as quick as the out-ease it replaces (90 % at 0.11 s). On the
+    /// out-ease the edge set off at full speed (up to 4 em/s) and was
+    /// clipped where it overshot.
+    static func torqueEdge(_ age: Double) -> Double {
+        Easing.settle(age, 2 * torqueUnit)
+    }
 
     /// Torque's one in-ease: easeInCubic, for the line leaving.
     static func torqueIn(_ x: Double) -> Double {

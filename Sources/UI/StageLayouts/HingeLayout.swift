@@ -89,6 +89,11 @@ extension StageLyricView {
         return max(u * 2, room)
     }
 
+    /// A reading's size against its word's on Hinge: as Fable sets them,
+    /// smaller than the other stages' (0.45). Under Hinge's big capitals
+    /// the romaji at 0.45 read nearly as heavy as the word itself.
+    static let hingeReadingRatio: CGFloat = 0.36
+
     /// The small type of a page's head and foot lines.
     static func hingeSmallSize(unit u: CGFloat) -> CGFloat { u * 0.62 }
 
@@ -105,9 +110,9 @@ extension StageLyricView {
         var perFocal: CGFloat = 0
         for slab in slabs {
             let lines = CGFloat((slab.head ? 1 : 0) + (slab.foot ? 1 : 0))
-            fixed += lines * (smallLine + (slab.smallReading ? readingSlot(small) : 0)) + u * 0.12
-            // A reading under the focal word is about 0.6 of its size (`readingSlot`).
-            perFocal += 1.18 + (slab.focalReading ? readingSlot(100) / 100 : 0)
+            fixed += lines * (smallLine + (slab.smallReading ? readingSlot(small, ratio: hingeReadingRatio) : 0)) + u * 0.12
+            // A reading under the focal word: about half its size (`readingSlot`).
+            perFocal += 1.18 + (slab.focalReading ? readingSlot(100, ratio: hingeReadingRatio) / 100 : 0)
         }
         fixed += CGFloat(max(0, slabs.count - 1)) * u * 0.5
         let fits = (stageHeight * 0.88 - fixed) / max(perFocal, 0.1)
@@ -279,7 +284,9 @@ extension StageLyricView {
             if let held, held > 0 {
                 grow *= 1 + StageMotion.hingeHeldGrowth * CGFloat(hingeEaseInOut((time - start) / held))
             }
-            return (min(1, max(0, open) * 3), StageMotion.hingeSwingAngle * (1 - open), grow, 1 - settle)
+            // Inked by the first third of the swing, eased into full strength
+            // (clipped, it stopped there at up to 20 a second in one frame).
+            return (Easing.smoothstep(max(0, open) * 3), StageMotion.hingeSwingAngle * (1 - open), grow, 1 - settle)
         }
     }
 
@@ -432,7 +439,7 @@ extension StageLyricView {
         let swingSign: Double = side == .right ? -1 : 1
         return HingeCap(limit: room) {
             withReading(run, size: size, colour: sample.reading, alignment: side == .right ? .leading : .trailing,
-                        maxWidth: room) {
+                        maxWidth: room, ratio: Self.hingeReadingRatio) {
                 word(run, tile ? ink.tileText : sample.sung, uppercase: true, size: size)
                     .font(font(size, hero: true, id: run.id))
                     .livelyLetters()
@@ -447,8 +454,10 @@ extension StageLyricView {
         // dipped off the stage and leapt onto the line above.
         .wordAction(accent(run), start: run.start, end: run.end, time: time,
                     size: hingeDrawnSize(run, size: size, room: room, shrink: shrink), glow: sample.glow)
-        // Word presence, about the word's centre with its action.
-        .modifier(presence(run, size: size, speed: speed, live: live && !phrasing.lineTimed))
+        // Word presence, about the word's centre with its action; a word Hinge
+        // swings or flips in keeps only its swell and leave.
+        .modifier(entrance == .ink ? presence(run, size: size, speed: speed, live: live && !phrasing.lineTimed)
+                  : landedPresence(run, size: size, live: live && !phrasing.lineTimed))
         // The burst grows about a point a quarter in from the spine, so a big
         // word does not run far past the page's outer margin.
         .scaleEffect(pose.grow, anchor: UnitPoint(x: side == .right ? 0.25 : 0.75, y: 0.6))

@@ -230,6 +230,16 @@ enum StageMotion {
         return 1
     }
 
+    /// `x` held to at most `cap`, its corner rounded over `corner` either
+    /// side (quadratic, so its slope never steps): `x` itself up to
+    /// `cap - corner`, `cap` from `cap + corner`.
+    static func softCap(_ x: Double, at cap: Double, corner: Double) -> Double {
+        let c = max(1e-6, corner)
+        if x <= cap - c { return x }
+        if x < cap + c { return cap - (cap + c - x) * (cap + c - x) / (4 * c) }
+        return cap
+    }
+
     /// How much room a word takes in a stack: none until it starts to arrive,
     /// all of it once it has (the overshoot is not added).
     static func weight(_ arrival: Double) -> Double { min(1, max(0, arrival)) }
@@ -391,15 +401,17 @@ struct StageLyricView: View {
 
     /// The type size of the reading under a word set at `size`: never below
     /// 12 pt, unless the word itself is set about that small.
-    static func readingSize(_ size: CGFloat) -> CGFloat { max(size * readingRatio, min(12, size * 0.9)) }
+    static func readingSize(_ size: CGFloat, ratio: CGFloat = StageLyricView.readingRatio) -> CGFloat {
+        max(size * ratio, min(12, size * 0.9))
+    }
 
     /// The gap between a word and its reading.
     static func readingGap(_ size: CGFloat) -> CGFloat { size * 0.04 }
 
     /// The room a reading takes under a word set at `size`: the gap and one
     /// line, held to this height so the layouts can count on it.
-    static func readingSlot(_ size: CGFloat, gap: CGFloat? = nil) -> CGFloat {
-        (gap ?? readingGap(size)) + readingSize(size) * 1.25
+    static func readingSlot(_ size: CGFloat, gap: CGFloat? = nil, ratio: CGFloat = StageLyricView.readingRatio) -> CGFloat {
+        (gap ?? readingGap(size)) + readingSize(size, ratio: ratio) * 1.25
     }
 
     /// The reading drawn under `run`: its parts' shares written together
@@ -442,9 +454,11 @@ struct StageLyricView: View {
     func withReading<Word: View>(_ run: StageRun, size: CGFloat, colour: Color, liveColour: Color? = nil,
                                  live: Double = 0, alignment: HorizontalAlignment = .center,
                                  gap: CGFloat? = nil, maxWidth: CGFloat, shadow: Bool = true,
-                                 shown: Double = 1, @ViewBuilder word: () -> Word) -> some View {
+                                 shown: Double = 1, ratio: CGFloat = StageLyricView.readingRatio,
+                                 @ViewBuilder word: () -> Word) -> some View {
         if let text = Self.reading(of: run, in: readings) {
-            let face = readingFont(size, id: run.id)
+            let face = readingFont(size, id: run.id, ratio: ratio)
+            let readingSize = Self.readingSize(size, ratio: ratio)
             let line = { (colour: Color) in
                 Text(Self.revealedReading(of: run, in: readings, at: time, colour: colour) ?? AttributedString(text))
                     .font(face).foregroundStyle(colour)
@@ -461,8 +475,8 @@ struct StageLyricView: View {
                     }
                 }
                 .frame(maxWidth: maxWidth)
-                .frame(height: Self.readingSize(size) * 1.25)
-                .lyricShadow(shadow ? 0.35 : 0, radius: max(2, Self.readingSize(size) * 0.18), y: 1)
+                .frame(height: readingSize * 1.25)
+                .lyricShadow(shadow ? 0.35 : 0, radius: max(2, readingSize * 0.18), y: 1)
                 .opacity(shown)
             }
         } else {
@@ -471,9 +485,9 @@ struct StageLyricView: View {
     }
 
     /// The reading's face: the word's own (editorial or not), not bold.
-    private func readingFont(_ size: CGFloat, id: Int) -> Font {
+    private func readingFont(_ size: CGFloat, id: Int, ratio: CGFloat = StageLyricView.readingRatio) -> Font {
         let alternate = settings.editorialTypography && chance(id, 60) < 0.34 && chance(id, 61) < settings.editorialAmount
-        return settings.lyricFont(size: Self.readingSize(size), hero: false, mood: mood, seed: UInt64(abs(seed &+ id)),
+        return settings.lyricFont(size: Self.readingSize(size, ratio: ratio), hero: false, mood: mood, seed: UInt64(abs(seed &+ id)),
                                   alternate: alternate, text: faceText(id, alternate: alternate))
     }
 
@@ -499,8 +513,13 @@ struct StageLyricView: View {
     /// (`LyricInkReach`): kana, kanji and accented capitals under a face
     /// with a short box (Minecrafter) stuck out above it.
     func tileBackground(_ on: Bool, size: CGFloat, run: StageRun) -> some View {
-        let overhang = tileOverhang(on, size: size, run: run)
-        return RoundedRectangle(cornerRadius: 3).fill(ink.tileColour).opacity(on ? 1 : 0)
+        tileBackground(on, size: size, overhang: tileOverhang(on, size: size, run: run))
+    }
+
+    /// The tile, given its `overhang` already measured (`tileOverhang`):
+    /// a layout drawing it more than once per word measures once.
+    func tileBackground(_ on: Bool, size: CGFloat, overhang: LyricInkReach) -> some View {
+        RoundedRectangle(cornerRadius: 3).fill(ink.tileColour).opacity(on ? 1 : 0)
             .padding(.horizontal, -size * 0.1)
             .padding(.top, -overhang.top).padding(.bottom, -overhang.bottom)
     }
@@ -513,8 +532,23 @@ struct StageLyricView: View {
         // capitals, whose accents stand taller ("Ō" over "ō").
         let face = settings.lyricMeasureFace(size: size, hero: true, mood: mood, seed: UInt64(abs(seed &+ run.id)),
                                              text: run.text)
-        let reach = LyricInkReach.of(run.text, face: face).union(LyricInkReach.of(run.text.uppercased(), face: face))
+        let upper = run.text.uppercased()
+        let plain = LyricInkReach.of(run.text, face: face)
+        let reach = upper == run.text ? plain : plain.union(LyricInkReach.of(upper, face: face))
         return LyricInkReach(top: size * 0.02 + reach.top, bottom: size * 0.02 + reach.bottom)
+    }
+
+    /// Word presence (`presence`) for a word its layout lands with a move of
+    /// its own (Torque's punch and rise, Hinge's swing, Fable's landings):
+    /// its sung swell and its leave, none of presence's own entrance. That
+    /// entrance (from 0.88 of the size and 0.32 em low, on the quicker
+    /// arrival spring) fought the layout's landing: Torque's focal size
+    /// turned four times in half a second.
+    func landedPresence(_ run: StageRun, size: CGFloat, live: Bool = true) -> StageWordPresence {
+        guard live else { return StageWordPresence(pose: .identity, size: size) }
+        let pose = WordPresence.stagePose(wordPresence, arrival: 1, time: time, start: run.start, end: run.end,
+                                          leave: leave, reduceMotion: reduceMotion)
+        return StageWordPresence(pose: pose, size: size)
     }
 
     /// 1 for an ordinary pace, up to 3 when the line is sung fast: every motion
