@@ -40,7 +40,7 @@ struct AudioCapturePreferences: Equatable {
             enabled: settings.audioReactiveEnabled,
             visualiserChosen: AudioCaptureGate.visualiserChosen(chosen, fallback: fallback),
             powerPause: AudioCaptureGate.powerPause(chosen: shown,
-                effective: Settings.effectiveMode(shown, under: settings.powerConstraint), lowPowerVisuals: settings.lowPowerVisuals,
+                effective: Settings.effectiveMode(shown, under: settings.powerConstraint),
                 lowPowerMode: lowPowerMode, onBattery: settings.onBattery != .full && PowerSource.isOnBattery),
             pauseWhenCovered: settings.pauseWhenCovered,
             method: settings.audioCaptureMethod,

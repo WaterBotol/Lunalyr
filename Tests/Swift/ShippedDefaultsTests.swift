@@ -47,7 +47,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.vividness, 1.0)
         XCTAssertEqual(s.motionBlur, 5.0)
         XCTAssertTrue(s.respectLowPower)
-        XCTAssertFalse(s.lowPowerVisuals)
         XCTAssertTrue(s.pauseWhenCovered)
         XCTAssertEqual(s.motionExclusions, [])
         XCTAssertEqual(s.actionWordStrength, .wild, "left as it was")

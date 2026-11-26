@@ -21,6 +21,9 @@ struct VersoApp: App {
             DefaultsMigration.run(.standard)
             // Then a cut layout's settings move to the layout it became.
             LayoutCutMigration.run(.standard)
+            // "Low power visuals" was retired (27 Nov 2026): its key is
+            // removed, and every wallpaper stays as it was chosen.
+            LowPowerVisualsRetirement.run(.standard)
         }
     }
 

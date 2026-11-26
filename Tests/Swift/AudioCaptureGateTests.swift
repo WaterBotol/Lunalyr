@@ -80,8 +80,8 @@ final class AudioCaptureGateTests: XCTestCase {
         XCTAssertFalse(AudioCaptureGate.visualiserChosen(.pattern, fallback: .visualizer))
         // Under power saving both Music video and its fallback become patterns.
         XCTAssertFalse(AudioCaptureGate.visualiserChosen(
-            VersoCustom.Settings.effectiveMode(.musicVideo, under: .lowPowerVisuals),
-            fallback: VersoCustom.Settings.effectiveMode(.visualizer, under: .lowPowerVisuals)))
+            VersoCustom.Settings.effectiveMode(.musicVideo, under: .lowPowerMode),
+            fallback: VersoCustom.Settings.effectiveMode(.visualizer, under: .lowPowerMode)))
 
         let main: CGDirectDisplayID = 1
         let both = [MusicVideoDisplay(id: 1, uuid: "a", name: "Main"), MusicVideoDisplay(id: 2, uuid: "b", name: "Side")]
@@ -113,17 +113,17 @@ final class AudioCaptureGateTests: XCTestCase {
 
     func testPowerLimitsExplainWhatReplacedTheVisualiser() {
         XCTAssertNil(AudioCaptureGate.powerPause(chosen: .visualizer, effective: .visualizer,
-            lowPowerVisuals: false, lowPowerMode: true, onBattery: true))
+            lowPowerMode: true, onBattery: true))
         XCTAssertNil(AudioCaptureGate.powerPause(chosen: .pattern, effective: .pattern,
-            lowPowerVisuals: true, lowPowerMode: false, onBattery: false))
+            lowPowerMode: true, onBattery: false))
         let lowPower = AudioCaptureGate.powerPause(chosen: .visualizer, effective: .pattern,
-            lowPowerVisuals: false, lowPowerMode: true, onBattery: false)
+            lowPowerMode: true, onBattery: false)
         XCTAssertEqual(lowPower, "Paused: Low Power Mode is showing line patterns. System audio resumes with the visualiser.")
-        let manual = AudioCaptureGate.powerPause(chosen: .visualizer, effective: .pattern,
-            lowPowerVisuals: true, lowPowerMode: true, onBattery: true)
-        XCTAssertTrue(manual?.contains("Low power visuals") ?? false)
+        let both = AudioCaptureGate.powerPause(chosen: .visualizer, effective: .pattern,
+            lowPowerMode: true, onBattery: true)
+        XCTAssertEqual(both, lowPower, "Low Power Mode is named first")
         let battery = AudioCaptureGate.powerPause(chosen: .visualizer, effective: .colourOnly,
-            lowPowerVisuals: false, lowPowerMode: false, onBattery: true)
+            lowPowerMode: false, onBattery: true)
         XCTAssertEqual(battery, "Paused: on battery, Lunalyr is showing colour only. System audio resumes with the visualiser.")
         XCTAssertEqual(AudioCaptureGate.PauseReason.power(battery ?? "").message, battery)
     }

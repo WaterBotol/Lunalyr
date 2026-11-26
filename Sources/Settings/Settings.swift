@@ -325,10 +325,6 @@ final class Settings: ObservableObject {
     @Published var animationRate: AnimationRate { didSet { store(animationRate.rawValue, "custom.animationRate") } }
     @Published var pauseWhenCovered: Bool { didSet { store(pauseWhenCovered, "custom.pauseWhenCovered") } }
     @Published var hasOnboarded: Bool { didSet { store(hasOnboarded, "hasOnboarded") } }
-    /// Ease off the GPU all the time, whatever the power source.
-    @Published var lowPowerVisuals: Bool {
-        didSet { store(lowPowerVisuals, "custom.lowPowerVisuals") }
-    }
     @Published var editorialTypography: Bool {
         didSet { store(editorialTypography, "custom.editorialTypography") }
     }
@@ -564,7 +560,6 @@ final class Settings: ObservableObject {
         motionExclusions = d.stringArray(forKey: "motionExclusions") ?? []
         nextWordPreviewLead = Stored.nextWordPreviewLead(d)
         wordEntranceMix = Stored.wordEntranceMix(d)
-        lowPowerVisuals = d.bool(forKey: "custom.lowPowerVisuals")
         editorialTypography = Stored.editorialTypography(d)
         editorialAmount = Stored.editorialAmount(d)
         randomizeLyricFonts = Stored.randomizeLyricFonts(d)
@@ -699,7 +694,6 @@ final class Settings: ObservableObject {
         func set<T: Equatable>(_ path: ReferenceWritableKeyPath<Settings, T>) {
             if self[keyPath: path] != source[keyPath: path] { self[keyPath: path] = source[keyPath: path] }
         }
-        set(\.lowPowerVisuals)
         set(\.respectLowPower)
         set(\.onBattery)
         set(\.animationRate)
@@ -909,8 +903,6 @@ final class Settings: ObservableObject {
 
     /// Why power conditions are holding the wallpaper back.
     enum PowerConstraint: Equatable {
-        /// Lunalyr's own Low power visuals switch.
-        case lowPowerVisuals
         /// macOS Low Power Mode, which Lunalyr is set to follow.
         case lowPowerMode
         /// Running on battery under an On battery choice other than full
@@ -920,7 +912,7 @@ final class Settings: ObservableObject {
         /// How far the constraint eases off.
         var behaviour: PowerBehaviour {
             switch self {
-            case .lowPowerVisuals, .lowPowerMode: return .patterns
+            case .lowPowerMode: return .patterns
             case .battery(let behaviour): return behaviour
             }
         }
@@ -928,7 +920,6 @@ final class Settings: ObservableObject {
         /// Why, phrased to open a sentence.
         var reason: String {
             switch self {
-            case .lowPowerVisuals: return "Low power visuals is on"
             case .lowPowerMode: return "Low Power Mode is on"
             case .battery: return "Your Mac is on battery power"
             }
@@ -937,7 +928,6 @@ final class Settings: ObservableObject {
         /// The one-tap way out, named after the setting it changes.
         var overrideTitle: String {
             switch self {
-            case .lowPowerVisuals: return "Turn off Low power visuals"
             case .lowPowerMode: return "Stop following Low Power Mode"
             case .battery: return "Keep full effects on battery"
             }
@@ -947,23 +937,27 @@ final class Settings: ObservableObject {
     /// What power saving is doing right now, if anything.
     var powerConstraint: PowerConstraint? {
         Self.powerConstraint(
-            lowPowerVisuals: lowPowerVisuals, followsLowPowerMode: respectLowPower,
-            lowPowerModeOn: ProcessInfo.processInfo.isLowPowerModeEnabled, onBattery: onBattery,
+            followsLowPowerMode: respectLowPower,
+            lowPowerModeOn: lowPowerModeOverride ?? ProcessInfo.processInfo.isLowPowerModeEnabled, onBattery: onBattery,
             // Only consulted when a battery rule exists, so a Mac set to keep
             // full effects never needs to watch its power source at all.
             isOnBattery: onBattery != .full && PowerSource.isOnBattery
         )
     }
 
-    /// The constraint in force, if any. Low power visuals and Low Power Mode
-    /// drop to line patterns; the battery rule does what was chosen for it.
-    /// When several apply, the one that eases off most wins -- so "Colour
-    /// only" on battery still holds while Low Power Mode is on -- and ties go
-    /// to Lunalyr's own switch, then Low Power Mode, then the battery.
-    static func powerConstraint(lowPowerVisuals: Bool, followsLowPowerMode: Bool, lowPowerModeOn: Bool,
+    /// Stands in for macOS Low Power Mode, for tests and UI snapshots only
+    /// (nil: the Mac's own state). Since "Low power visuals" was retired
+    /// (27 Nov 2026, C3), Low Power Mode is how they force power saving.
+    var lowPowerModeOverride: Bool?
+
+    /// The constraint in force, if any. Low Power Mode drops to line
+    /// patterns; the battery rule does what was chosen for it. When both
+    /// apply, the one that eases off most wins -- so "Colour only" on
+    /// battery still holds while Low Power Mode is on -- and a tie goes to
+    /// Low Power Mode.
+    static func powerConstraint(followsLowPowerMode: Bool, lowPowerModeOn: Bool,
                                 onBattery: PowerBehaviour, isOnBattery: Bool) -> PowerConstraint? {
         var candidates: [PowerConstraint] = []
-        if lowPowerVisuals { candidates.append(.lowPowerVisuals) }
         if followsLowPowerMode && lowPowerModeOn { candidates.append(.lowPowerMode) }
         if onBattery != .full && isOnBattery { candidates.append(.battery(onBattery)) }
         var strictest: PowerConstraint?
@@ -1067,7 +1061,6 @@ final class Settings: ObservableObject {
     /// Performance page would.
     func overridePowerSaving(_ constraint: PowerConstraint) {
         switch constraint {
-        case .lowPowerVisuals: lowPowerVisuals = false
         case .lowPowerMode: respectLowPower = false
         case .battery: onBattery = .full
         }

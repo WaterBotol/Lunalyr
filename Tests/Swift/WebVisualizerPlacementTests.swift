@@ -71,7 +71,6 @@ private final class HostedWallpaper {
         let settings = Settings(defaults: defaults, notifications: NotificationCenter())
         settings.backgroundMode = .visualizer
         settings.audioVisualizerStyle = .wavecore
-        settings.lowPowerVisuals = false
         settings.respectLowPower = false
         settings.onBattery = .full
         try XCTSkipIf(settings.sparesGPU, "Power saving would swap the visualiser")

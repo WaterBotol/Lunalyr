@@ -136,9 +136,9 @@ private struct StatusGallery: View {
                 Button("Allow Access…") {}
             }
             StatusBanner(.info, title: "Power saving",
-                         message: "Low power visuals is on, so Lunalyr is showing Line patterns instead of “GPU effects”.",
+                         message: "Low Power Mode is on, so Lunalyr is showing Line patterns instead of “GPU effects”.",
                          symbol: "leaf.fill") {
-                Button("Turn off Low power visuals") {}
+                Button("Stop following Low Power Mode") {}
                 Button("Performance settings…") {}
             }
             StatusBanner(.critical, title: "Couldn’t start audio", message: "Check capture permission, then Reconnect.")

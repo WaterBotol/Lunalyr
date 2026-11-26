@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// Performance: frame rate and power saving (low power visuals and pausing
-/// covered wallpapers under More options), and Troubleshooting for system
-/// audio, all under More options.
+/// Performance: frame rate and power saving (pausing covered wallpapers
+/// under More options), and Troubleshooting for system audio, all under
+/// More options. "Low power visuals" was retired on 27 Nov 2026 (C3): it
+/// did what following Low Power Mode does (`LowPowerVisualsRetirement`).
 @MainActor
 struct PerformancePage: View {
     @Model(\.settings) private var s
-
-    /// What Low power visuals does (22 Nov #12): it swaps the wallpaper,
-    /// whatever its type, for Line patterns at 30 fps, as macOS Low Power
-    /// Mode does when followed (`Settings.PowerConstraint.lowPowerVisuals`).
-    static let lowPowerVisualsCaption = "Shows Line patterns at 30 fps instead of your wallpaper."
-    static let lowPowerVisualsMore = "Shows Line patterns at no more than 30 fps in place of your wallpaper, whatever its type, as Low Power Mode does. Your full wallpaper returns when this is switched off."
 
     var body: some View {
         ThemedForm {
@@ -25,12 +20,10 @@ struct PerformancePage: View {
                     ForEach(Settings.PowerBehaviour.allCases) { Text($0.title).tag($0) }
                 }
                 Toggle("Follow macOS Low Power Mode", isOn: $s.respectLowPower)
-                if let constraint = s.powerConstraint, constraint != .lowPowerVisuals {
+                if let constraint = s.powerConstraint {
                     PowerCaption("\(constraint.reason) now, so power saving is in effect.")
                 }
                 MoreOptions {
-                    Toggle("Low power visuals", isOn: $s.lowPowerVisuals)
-                    InspectorCaption(Self.lowPowerVisualsCaption, more: Self.lowPowerVisualsMore)
                     Toggle("Pause fully covered wallpapers", isOn: $s.pauseWhenCovered)
                     if s.pauseWhenCovered {
                         // What "Pause fully covered wallpapers" can and cannot see.

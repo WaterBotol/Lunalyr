@@ -19,10 +19,10 @@ extension UISnapshotCatalogue {
             step("onboarding/3-look", "Pick a look: Custom Mix over the live preview", .look, player: .playing),
             step("onboarding/3-look-your-wallpaper", "Pick a look: Your wallpaper (lyrics only)", .look,
                  prepare: { $0.settings.backgroundMode = .desktop }),
-            step("onboarding/3-look-power-saving", "Pick a look: Visualisers, held back by Low power visuals", .look,
+            step("onboarding/3-look-power-saving", "Pick a look: Visualisers, held back by Low Power Mode", .look,
                  prepare: { scene in
                      scene.settings.backgroundMode = .visualizer
-                     scene.settings.lowPowerVisuals = true
+                     scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                  }),
             step("onboarding/3-look-lyrics", "Pick a look: the lyric layouts, the one in use first", .look,
                  prepare: { $0.settings.lyricComposition = .hinge }, lookPart: .lyrics),

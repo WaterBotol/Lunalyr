@@ -71,12 +71,12 @@ extension UISnapshotCatalogue {
                                scene.lyricNow = menuBarSinging
                                scene.hideLyricsForMirroring()
                            }, view: menuBarPanel),
-            UISnapshotCase("menu-bar/power-saving", note: "Low power visuals drawing Line patterns instead of GPU effects",
+            UISnapshotCase("menu-bar/power-saving", note: "Low Power Mode drawing Line patterns instead of GPU effects",
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
                            prepare: { scene in
                                scene.lyricNow = menuBarSinging
                                scene.settings.backgroundMode = .shader
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                            }, view: menuBarPanel),
             UISnapshotCase("menu-bar/contrast", note: "Increase Contrast, a song playing", chrome: .menuBarPanel,
                            size: .menuBarPanel, looks: contrast, player: .playing,
@@ -90,7 +90,7 @@ extension UISnapshotCatalogue {
                            chrome: .menuBarPanel, size: .menuBarPanel, looks: contrast, player: .denied,
                            prepare: { scene in
                                scene.settings.backgroundMode = .visualizer
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                            }, view: menuBarPanel),
             UISnapshotCase("menu-bar/mirroring-answered", note: "lyrics hidden while mirroring, after the question",
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
@@ -125,7 +125,7 @@ extension UISnapshotCatalogue {
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .denied,
                            prepare: { scene in
                                scene.settings.backgroundMode = .shader
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                                scene.hideLyricsForMirroring()
                            }, view: menuBarPanel),
             UISnapshotCase("menu-bar/update-available", note: "the daily check found an update: the row at the top",
@@ -138,7 +138,7 @@ extension UISnapshotCatalogue {
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .denied,
                            prepare: { scene in
                                scene.settings.backgroundMode = .shader
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                                scene.updates.receive(.found(version: "2.1.0", userInitiated: false, sparkleShowsIt: false))
                            }, view: menuBarPanel),
             UISnapshotCase("menu-bar/busiest", note: "the tallest: two statuses, the scene picker, a paused wallpaper",

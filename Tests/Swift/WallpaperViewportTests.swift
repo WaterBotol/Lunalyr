@@ -7,11 +7,12 @@ import XCTest
 final class WallpaperViewportTests: XCTestCase {
     func testExistingWallpaperOverlaySurvivesLowPowerFallback() {
         let settings = Settings.shared
-        let savedMode = settings.backgroundMode, savedPower = settings.lowPowerVisuals
-        defer { settings.backgroundMode = savedMode; settings.lowPowerVisuals = savedPower }
+        let savedMode = settings.backgroundMode, follows = settings.respectLowPower, savedPower = settings.lowPowerModeOverride
+        defer { settings.backgroundMode = savedMode; settings.respectLowPower = follows; settings.lowPowerModeOverride = savedPower }
         settings.backgroundMode = .desktop
+        settings.respectLowPower = true
         for lowPower in [false, true] {
-            settings.lowPowerVisuals = lowPower
+            settings.lowPowerModeOverride = lowPower
             XCTAssertEqual(settings.effectiveBackgroundMode, .desktop)
         }
     }

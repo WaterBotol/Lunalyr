@@ -301,7 +301,7 @@ final class AudioCaptureControllerTests: XCTestCase {
         let world = CaptureWorld()
         world.preferences.enabled = false
         let reason = try XCTUnwrap(AudioCaptureGate.powerPause(chosen: .visualizer, effective: .pattern,
-            lowPowerVisuals: false, lowPowerMode: true, onBattery: false))
+            lowPowerMode: true, onBattery: false))
         world.preferences.powerPause = reason
         let controller = try makeController(world)
         defer { controller.stop() }

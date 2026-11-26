@@ -247,7 +247,7 @@ private struct PowerSavingBanner: View {
 
     private var symbol: String {
         switch notice.constraint {
-        case .lowPowerVisuals, .lowPowerMode: return "leaf.fill"
+        case .lowPowerMode: return "leaf.fill"
         case .battery: return "battery.50percent"
         }
     }

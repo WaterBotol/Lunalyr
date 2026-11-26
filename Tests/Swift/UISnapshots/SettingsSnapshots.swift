@@ -160,12 +160,12 @@ extension UISnapshotCatalogue {
                                scene.settings.customWallpaperName = "Dunes at dusk.mov"
                                scene.settings.backgroundMode = .custom
                            }, view: settingsWindow),
-            UISnapshotCase("settings/wallpaper-power-saving", note: "Low power visuals on: the power-saving banner",
+            UISnapshotCase("settings/wallpaper-power-saving", note: "Low Power Mode on: the power-saving banner",
                            chrome: .settingsWindow, size: .settingsWindow,
                            prepare: { scene in
                                scene.showSettingsPage("wallpaper")
                                scene.settings.backgroundMode = .shader
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                            }, view: settingsWindow),
             UISnapshotCase("settings/wallpaper-paused", note: "wallpaper paused: the chip above the preview",
                            chrome: .settingsWindow, size: .settingsWindow, player: .playing,
@@ -293,7 +293,7 @@ extension UISnapshotCatalogue {
                            chrome: .settingsWindow, size: .settingsWindow,
                            prepare: { scene in
                                scene.showSettingsPage("performance")
-                               scene.settings.lowPowerVisuals = true
+                               scene.settings.lowPowerModeOverride = true; scene.settings.respectLowPower = true
                                scene.settings.animationRate = .smooth
                                scene.settings.pauseWhenCovered = true
                            }, view: settingsWindow),

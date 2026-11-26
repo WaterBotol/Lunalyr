@@ -185,14 +185,14 @@ final class MonitorLooksTests: XCTestCase {
         let s = stores([Self.a, Self.b])
         let copy = s.styles.style(for: .desktop, display: Self.b).settings
         XCTAssertFalse(copy === s.settings)
-        s.settings.lowPowerVisuals = true
+        s.settings.respectLowPower = false
         s.settings.animationRate = .smooth
         let followed = expectation(description: "followed")
         DispatchQueue.main.async { followed.fulfill() }
         wait(for: [followed], timeout: 1)
-        XCTAssertTrue(copy.lowPowerVisuals, "power settings are the app's")
+        XCTAssertFalse(copy.respectLowPower, "power settings are the app's")
         XCTAssertEqual(copy.animationRate, .smooth)
-        XCTAssertNil(s.slots.saved(LookSlot(display: Self.b, surface: .desktop))?["custom.lowPowerVisuals"])
+        XCTAssertNil(s.slots.saved(LookSlot(display: Self.b, surface: .desktop))?["respectLowPower"])
     }
 
     func testEachDistinctWayOfShowingReadingsIsWorkedOutOnce() {

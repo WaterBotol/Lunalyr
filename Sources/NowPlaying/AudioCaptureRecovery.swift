@@ -296,12 +296,11 @@ struct AudioCaptureGate {
 
     /// Why power settings replaced the chosen visualiser, or nil if they did not.
     static func powerPause(chosen: Settings.BackgroundMode, effective: Settings.BackgroundMode,
-                           lowPowerVisuals: Bool, lowPowerMode: Bool, onBattery: Bool) -> String? {
+                           lowPowerMode: Bool, onBattery: Bool) -> String? {
         guard chosen == .visualizer, effective != .visualizer else { return nil }
         let shown = effective.title.lowercased()
         let cause: String
-        if lowPowerVisuals { cause = "“Low power visuals” is showing \(shown)" }
-        else if lowPowerMode { cause = "Low Power Mode is showing \(shown)" }
+        if lowPowerMode { cause = "Low Power Mode is showing \(shown)" }
         else if onBattery { cause = "on battery, Lunalyr is showing \(shown)" }
         else { cause = "power settings are showing \(shown)" }
         return "Paused: \(cause). System audio resumes with the visualiser."

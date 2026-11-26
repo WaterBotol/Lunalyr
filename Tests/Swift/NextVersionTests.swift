@@ -75,9 +75,9 @@ final class NextVersionTests: XCTestCase {
     @MainActor
     func testForcedLowPowerUsesLightWallpaperAndThirtyFPS() {
         let s = Settings.shared
-        let mode = s.backgroundMode, rate = s.animationRate, low = s.lowPowerVisuals
-        defer { s.backgroundMode = mode; s.animationRate = rate; s.lowPowerVisuals = low }
-        s.lowPowerVisuals = true; s.animationRate = .smooth
+        let mode = s.backgroundMode, rate = s.animationRate, follows = s.respectLowPower, low = s.lowPowerModeOverride
+        defer { s.backgroundMode = mode; s.animationRate = rate; s.respectLowPower = follows; s.lowPowerModeOverride = low }
+        s.respectLowPower = true; s.lowPowerModeOverride = true; s.animationRate = .smooth
         for background in [Settings.BackgroundMode.auto, .shader, .visualizer] {
             s.backgroundMode = background
             XCTAssertEqual(s.effectiveBackgroundMode, .pattern)
