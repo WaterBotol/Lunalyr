@@ -46,7 +46,7 @@ final class MatchTheMusicTests: XCTestCase {
         let rotation = LyricLayoutRotation(defaults: LunalyrTestEnvironment.isolatedDefaults("MatchTheMusicTests"))
         for index in 0..<16 {
             let layout = rotation.layout(for: "S|\(index)", mood: slow)
-            XCTAssertFalse([.cascade, .constellation].contains(layout))
+            XCTAssertFalse([.constellation].contains(layout))
         }
     }
 
@@ -128,10 +128,10 @@ final class LayoutRotationChoiceTests: XCTestCase {
         let suite = LunalyrTestEnvironment.isolatedDefaults("LayoutRotationChoiceTests")
         let first = LyricLayoutRotation(defaults: suite)
         first.setCount(4, for: .echo)
-        first.setCount(0, for: .cascade)
+        first.setCount(0, for: .torque)
         let second = LyricLayoutRotation(defaults: suite)
         XCTAssertEqual(second.count(for: .echo), 4)
-        XCTAssertEqual(second.count(for: .cascade), 0)
+        XCTAssertEqual(second.count(for: .torque), 0)
         XCTAssertEqual(second.count(for: .cutout), 1)
     }
 }

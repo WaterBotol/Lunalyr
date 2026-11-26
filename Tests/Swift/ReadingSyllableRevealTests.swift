@@ -6,7 +6,7 @@ import XCTest
 /// "Below lyrics" readings fill in syllable by syllable with the sung word
 /// in every layout, not only the stage ones: Scattered, Editorial,
 /// Constellation and Echo (one shaped run per glued word), the rolling
-/// stages Spoken, Cascade and Cutout (one rolling word per run), and lyric
+/// stages Spoken and Cutout (one rolling word per run), and lyric
 /// cards. Each token keeps its share of its run's reading; the shares
 /// written together are exactly the reading drawn before, so nothing
 /// reads or measures differently, and each share shows as its token is
@@ -149,7 +149,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
                        accuracy: 0.0001)
     }
 
-    // MARK: Spoken, Cascade, Cutout
+    // MARK: Spoken, Cutout
 
     /// The rolling word holding 思, and what of its reading shows at `time`.
     private func rolling(line index: Int, containing text: String, composition: LyricComposition,
@@ -169,7 +169,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
     }
 
     func testRollingWordsReadingFillsIn() throws {
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             XCTAssertEqual(try rolling(line: 1, containing: "思", composition: composition, at: 19.8).shown, "omo")
             XCTAssertEqual(try rolling(line: 1, containing: "思", composition: composition, at: 20.7).shown, "omoi")
             XCTAssertEqual(try rolling(line: 1, containing: "思", composition: composition, at: 21.0).shown, "omoida")

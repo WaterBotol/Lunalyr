@@ -63,9 +63,10 @@ enum ShippedDefaults {
     static let lyricCardComposition = LyricComposition.fable
 
     /// Songs in a row per layout in the rotation; a layout missing gets 1.
+    /// Spoken has Cascade's song too since the two were merged (27 Nov 2026).
     static let rotateLayoutCounts: [String: Int] = [
-        "cutout": 1, "spoken": 2, "torque": 2, "constellation": 1, "portal": 0,
-        "hinge": 1, "scattered": 1, "cascade": 1, "fable": 2, "echo": 0,
+        "cutout": 1, "spoken": 3, "torque": 2, "constellation": 1, "portal": 0,
+        "hinge": 1, "scattered": 1, "fable": 2, "echo": 0,
     ]
 
     // MARK: The lyric style (the Desktop style's values)
@@ -89,7 +90,7 @@ enum ShippedDefaults {
     static let wordArrivalByStyle: [String: String] = [
         "cutout": "cutoutSlide", "mosaic": "cutoutHighlight", "automatic": "automatic",
         "constellation": "lift", "torque": "mix", "broadside": "pop", "scattered": "mix",
-        "cascade": "glide", "editorial": "unfold", "constellationEditorial": "mix", "spoken": "fade",
+        "editorial": "unfold", "constellationEditorial": "mix", "spoken": "fade",
     ]
     static let wordRevealByStyle: [String: Bool] = [
         "editorial": true, "scattered": true, "echo": true, "constellationEditorial": true, "constellation": true,

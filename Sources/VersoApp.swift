@@ -14,7 +14,11 @@ struct VersoApp: App {
         // Before any store reads the preferences: an install from before
         // the November 2026 defaults keeps its old ones. Never in the test
         // host, whose preferences are not the user's.
-        if !AppRuntime.isUnitTesting { DefaultsMigration.run(.standard) }
+        if !AppRuntime.isUnitTesting {
+            DefaultsMigration.run(.standard)
+            // Then a cut layout's settings move to the layout it became.
+            LayoutCutMigration.run(.standard)
+        }
     }
 
     var body: some Scene {

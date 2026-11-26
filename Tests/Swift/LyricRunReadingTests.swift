@@ -138,7 +138,7 @@ final class LyricRunReadingTests: XCTestCase {
         let layout = ScatteredTypography.layout(key, settings: .shared)
         XCTAssertEqual(layout.runs.count, 1)
         XCTAssertEqual(layout.runs.first?.reading?.text, "kyou mo")
-        // Spoken, Cascade and Cutout: the run rolls as one word with it.
+        // Spoken and Cutout: the run rolls as one word with it.
         let window = LyricLayerCache.rollingWindow(around: 0, lines: [today], romanized: [0: below], time: 10.5,
                                                    lead: 1.2, display: .below)
         let word = try XCTUnwrap(window.words.first)

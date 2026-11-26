@@ -58,7 +58,7 @@ final class HangulWordTests: XCTestCase {
         let line = try line()
         let window = LyricLayerCache.rollingWindow(around: 0, lines: [line], romanized: [:], time: during우, lead: 1.2,
                                                    display: .below)
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             let prepared = SpokenTypography.prepare(.init(words: window.words, baseSize: 60, mood: .neutral,
                 composition: composition, fontIdentity: LyricFontIdentity(settings: .shared), parts: window.parts),
                 settings: .shared)
@@ -210,7 +210,7 @@ final class HangulWordTests: XCTestCase {
             return zip(window.words.map(\.text), placed.map(\.slot.shown)).map { ($0, $1) }
         }
         let sung: [(word: String, at: Double)] = [("비로소", 76.8), ("내", 77.6), ("세상이", 78.6), ("되어줘", 80.0)]
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             let paused = try stage(composition, at: 74.06)
             XCTAssertEqual(paused.first?.0, "Ah-oh")
             XCTAssertTrue(paused.dropFirst().allSatisfy { $0.1 < 0.01 }, "nothing Korean is sung yet: \(paused)")
@@ -281,7 +281,7 @@ final class HangulWordTests: XCTestCase {
             }
             return result
         }
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             let paused = stage(composition, at: 74.06)
             for word in ["비로소", "내", "세상이", "되어줘"] {
                 XCTAssertLessThan(paused[word]?.reading ?? 1, 0.01, "\(composition.title): \(word)'s reading is not early")

@@ -145,7 +145,7 @@ final class WordPresenceTests: XCTestCase {
         let words = "we keep dreaming under neon rain".split(separator: " ").enumerated().map { index, text in
             LyricsFetcher.Word(text: String(text), start: 1 + Double(index) * 0.6, end: 1.5 + Double(index) * 0.6)
         }
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 50, mood: .neutral,
                 composition: composition, fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
             let token = try XCTUnwrap(prepared.dropFirst(2).first)
@@ -259,7 +259,7 @@ final class WordPresenceTests: XCTestCase {
         // In (mid-entrance of "dreaming" and "under"), hold, preview, out.
         let times: [Double] = [2.28, 2.36, 2.95, 3.6, 5.45, 5.6]
         let stage = CGSize(width: 640, height: 360)
-        let layouts: [LyricComposition] = [.scattered, .spoken, .cascade, .hinge, .torque]
+        let layouts: [LyricComposition] = [.scattered, .spoken, .hinge, .torque]
         for composition in layouts {
             let sheet = VStack(spacing: 2) {
                 ForEach([1.0, 2.0], id: \.self) { presence in

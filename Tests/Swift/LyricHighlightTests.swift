@@ -3,8 +3,8 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// The highlight colour (Cutout's labels, "Cutout · Highlight" tiles and
-/// Cascade's held words) and the "Cutout · Highlight" word transition.
+/// The highlight colour (Cutout's labels and "Cutout · Highlight" tiles)
+/// and the "Cutout · Highlight" word transition.
 final class LyricHighlightTests: XCTestCase {
     // MARK: Covers
 
@@ -565,7 +565,7 @@ final class LyricHighlightTests: XCTestCase {
         var placed: [RollingStack.Placed] = []
         RollingStackLayout.recorder = { placed = $0 }
         defer { RollingStackLayout.recorder = nil }
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             for time in [11.03, 11.2, 11.56, 12.3] {
                 func place(_ arrival: WordArrival?) -> [CGRect] {
                     withEntrance(arrival) {

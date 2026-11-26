@@ -153,7 +153,7 @@ final class NativeGroupingTests: XCTestCase {
         XCTAssertEqual(LyricLayer.GlueParting(.scattered), .longRuns)
         XCTAssertEqual(LyricLayer.GlueParting(.echo), .longRuns)
         XCTAssertEqual(LyricLayer.GlueParting(.constellation), .phrases)
-        for composition in [LyricComposition.spoken, .cascade, .cutout, .hinge, .portal, .mosaic, .torque, .fable] {
+        for composition in [LyricComposition.spoken, .cutout, .hinge, .portal, .mosaic, .torque, .fable] {
             XCTAssertEqual(LyricLayer.GlueParting(composition), LyricLayer.GlueParting.none, composition.rawValue)
         }
     }

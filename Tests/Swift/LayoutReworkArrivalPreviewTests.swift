@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Contact sheets of the arrival layouts (Spoken, Cascade, Cutout) at the
+/// Contact sheets of the arrival layouts (Spoken, Cutout) at the
 /// gallery's stage and a desktop-like one. Only runs with
 /// TEST_RUNNER_LUNALYR_LAYOUT_PREVIEW_DIR set; writes nothing otherwise.
 @MainActor
@@ -39,7 +39,7 @@ final class LayoutReworkArrivalPreviewTests: XCTestCase {
             ("desktop", CGSize(width: 1400, height: 520), 64),
         ]
         let times = (0..<7).map { 1.0 + Double($0) * 0.9 }
-        let layouts: [(LyricComposition, Double)] = [(.spoken, 0.78), (.cascade, 0.47), (.cutout, 0.72)]
+        let layouts: [(LyricComposition, Double)] = [(.spoken, 0.78), (.cutout, 0.72)]
         for stage in stages {
             let scale: CGFloat = stage.size.width > 1000 ? 0.32 : 0.5
             for (composition, hue) in layouts {

@@ -84,7 +84,8 @@ final class MonitorLooksTests: XCTestCase {
             defaults.set("serif", forKey: "fontChoice")
             defaults.set("visualizer", forKey: "backgroundMode")
             defaults.set(0.4, forKey: "vividness")
-            // Today's Floating style, kept while the desktop was edited.
+            // Today's Floating style, kept while the desktop was edited
+            // (with Cascade, which reads as Spoken since the merge).
             defaults.set(["lyricComposition": "cascade", "lyricScale": 1.0], forKey: LyricStyleProfiles.storeKey(.floating))
         }
         XCTAssertEqual(s.styles.editingDisplay, Self.a, "Settings edits the main display")
@@ -96,7 +97,7 @@ final class MonitorLooksTests: XCTestCase {
             let wallpaper = s.styles.wallpaperStyle(for: display).settings
             XCTAssertEqual(wallpaper.backgroundMode, .visualizer, display)
             XCTAssertEqual(wallpaper.vividness, 0.4, display)
-            XCTAssertEqual(s.styles.style(for: .floating, display: display).settings.lyricComposition, .cascade, display)
+            XCTAssertEqual(s.styles.style(for: .floating, display: display).settings.lyricComposition, .spoken, display)
         }
         let keptB = s.slots.saved(LookSlot(display: Self.b, surface: .desktop))
         XCTAssertEqual(keptB?["lyricComposition"] as? String, "echo")
@@ -153,7 +154,7 @@ final class MonitorLooksTests: XCTestCase {
         s.settings.fontChoice = .slab
         s.settings.backgroundMode = .visualizer
         s.styles.edit(display: Self.b)
-        s.settings.lyricComposition = .cascade
+        s.settings.lyricComposition = .torque
         s.settings.fontChoice = .serif
         s.settings.backgroundMode = .pattern
 
@@ -163,7 +164,7 @@ final class MonitorLooksTests: XCTestCase {
         XCTAssertEqual(onA.settings.lyricComposition, .echo)
         XCTAssertEqual(onA.settings.fontChoice, .slab)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.a).settings.backgroundMode, .visualizer)
-        XCTAssertEqual(onB.settings.lyricComposition, .cascade)
+        XCTAssertEqual(onB.settings.lyricComposition, .torque)
         XCTAssertEqual(onB.settings.fontChoice, .serif)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.b).settings.backgroundMode, .pattern)
         XCTAssertTrue(s.styles.anyWallpaper { $0.backgroundMode == .visualizer })

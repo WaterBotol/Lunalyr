@@ -97,8 +97,8 @@ final class LayoutColourMatrixTests: XCTestCase {
                 XCTAssertGreaterThan(bright, 40, "\(composition.title) draws its words")
                 // Static white is white, except where a layout sets words
                 // on highlight tiles by design (Cutout's labels, Portal's
-                // pills) or Cascade's held words take the highlight's hue.
-                if mode == .standard, ![.cascade, .cutout, .portal].contains(composition) {
+                // pills).
+                if mode == .standard, ![.cutout, .portal].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
                 if mode != .standard {
@@ -141,7 +141,7 @@ final class LayoutColourMatrixTests: XCTestCase {
                     // the rolling layouts' and the tile layouts' plain words have
                     // stepped back to part opacity by now, and their sung word
                     // sits on a tile, so less is measured there.
-                    let floor = [LyricComposition.spoken, .cascade, .cutout, .portal].contains(composition) ? 2.5 : 2.95
+                    let floor = [LyricComposition.spoken, .cutout, .portal].contains(composition) ? 2.5 : 2.95
                     XCTAssertGreaterThanOrEqual(result.contrast, floor, "\(composition.title) · \(mode.title) on \(wallpaper)")
                     if mode != .standard {
                         XCTAssertGreaterThan(share, 0.4, "\(composition.title) · \(mode.title): deep colour, not grey")

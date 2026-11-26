@@ -392,7 +392,7 @@ final class LyricLayerFlowTests: XCTestCase {
         XCTAssertEqual(line.words.map(\.text), ["夕焼け", "の", "帰り道", "を", "歩い", "た"])
         // One run as written, so Scattered and Echo still set it unbroken...
         XCTAssertEqual(LyricRuns.labels(line.words, glue: LyricRuns.glue(line: line, words: line.words)), [line.text])
-        // ...while Spoken, Cascade and Cutout build it word by word. As one
+        // ...while Spoken and Cutout build it word by word. As one
         // rolling word it was one label pressed on at the first syllable
         // with the whole line's reading under it.
         let readings = LyricRomanizer.readings(lines, options: .init(display: .below, language: .automatic,

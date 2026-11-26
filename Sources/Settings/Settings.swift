@@ -206,7 +206,7 @@ final class Settings: ObservableObject {
     /// Why sung words must be revealed one by one in `style`, if they must --
     /// the reason the workspace gives for locking "Reveal sung words".
     enum WordRevealLock: Equatable {
-        /// Spoken, Cascade and Cutout build every line from the sung words.
+        /// Spoken and Cutout build every line from the sung words.
         case layout(LyricComposition)
         /// The chosen entrance unveils each word as it is sung.
         case entrance(WordArrival)

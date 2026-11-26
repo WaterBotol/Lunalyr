@@ -12,7 +12,7 @@ final class WorkspaceCopyTests: XCTestCase {
             let reason = WorkspaceCopy.revealLockReason(lock)
             XCTAssertNotNil(reason, "\(String(describing: lock)) locks Reveal sung words without saying why")
         }
-        XCTAssertTrue(WorkspaceCopy.revealLockReason(.layout(.cascade))?.contains(LyricComposition.cascade.title) == true)
+        XCTAssertTrue(WorkspaceCopy.revealLockReason(.layout(.cutout))?.contains(LyricComposition.cutout.title) == true)
         XCTAssertTrue(WorkspaceCopy.revealLockReason(.entrance(.splitInk))?.contains(WordArrival.splitInk.title) == true)
         XCTAssertNil(WorkspaceCopy.revealLockReason(nil))
     }

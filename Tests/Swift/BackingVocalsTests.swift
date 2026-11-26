@@ -97,7 +97,7 @@ final class BackingVocalsTests: XCTestCase {
     }
 
     func testBackingWordsNeverAnimateInTheRollingLayouts() {
-        for lead in [LyricComposition.spoken, .cascade, .cutout] {
+        for lead in [LyricComposition.spoken, .cutout] {
             XCTAssertEqual(BackingVocals.style(forLead: lead, chosen: nil), .scattered, "\(lead)")
         }
         for lead in BackingVocals.choices {

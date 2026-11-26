@@ -87,7 +87,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.wordArrivalByStyle["cutout"], "cutoutSlide", line: line)
         XCTAssertEqual(s.wordArrivalByStyle["automatic"], "automatic", line: line)
         XCTAssertEqual(s.wordArrivalByStyle["constellation"], "lift", line: line)
-        XCTAssertEqual(s.wordArrivalByStyle.count, 11, line: line)
+        XCTAssertEqual(s.wordArrivalByStyle.count, 10, line: line)
         XCTAssertTrue(s.wordArrivalByStyle.values.allSatisfy { WordArrival(rawValue: $0) != nil }, line: line)
         XCTAssertEqual(s.wordRevealByStyle, ["editorial": true, "scattered": true, "echo": true,
                                              "constellationEditorial": true, "constellation": true], line: line)
@@ -139,7 +139,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertTrue(MachineTranslationOptions(defaults: d).enabled)
 
         let rotation = LyricLayoutRotation(defaults: d)
-        XCTAssertEqual(rotation.count(for: .spoken), 2)
+        XCTAssertEqual(rotation.count(for: .spoken), 3, "with Cascade's song since the merge")
         XCTAssertEqual(rotation.count(for: .torque), 2)
         XCTAssertEqual(rotation.count(for: .fable), 2)
         XCTAssertEqual(rotation.count(for: .portal), 0)

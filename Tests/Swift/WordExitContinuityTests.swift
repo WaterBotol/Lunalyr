@@ -40,7 +40,7 @@ final class WordExitContinuityTests: XCTestCase {
     static let rate = 120.0
     static let frame = 1.0 / 60
 
-    // MARK: Rolling stages (Spoken, Cascade, Cutout)
+    // MARK: Rolling stages (Spoken, Cutout)
 
     /// Every rolling word as `SpokenTypographyView.stack` draws it.
     /// Words join the stage's window `SpokenTypographyView.windowLead`
@@ -322,7 +322,7 @@ final class WordExitContinuityTests: XCTestCase {
         return found
     }
 
-    static let rollingLayouts: [LyricComposition] = [.spoken, .cascade, .cutout]
+    static let rollingLayouts: [LyricComposition] = [.spoken, .cutout]
     static let flowLayouts: [LyricComposition] = [.scattered, .constellation, .echo]
 
     /// Every layout's sampler, by name: all fourteen.

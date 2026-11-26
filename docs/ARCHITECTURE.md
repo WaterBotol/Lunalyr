@@ -98,7 +98,7 @@ flowchart LR
 | `NowPlayingView.swift` | The desktop scene. One `TimelineView` drives each frame: the background, the lyric layer and interludes. |
 | `WallpaperViewport.swift` | Sizes the wallpaper independently of the lyric layer, so long lines cannot move or resize the background. |
 | `LyricComposition.swift` | The eight compositions and word entrances, and `LyricLineView`, which routes each composition to its renderer. |
-| `ScatteredLyricText.swift`, `SpokenTypographyView.swift` | The two lyric renderers: flowing compositions (Scattered, Constellation, Echo) and word-arrival compositions (Spoken, Cascade, Cutout). |
+| `ScatteredLyricText.swift`, `SpokenTypographyView.swift` | The two lyric renderers: flowing compositions (Scattered, Constellation, Echo) and word-arrival compositions (Spoken, Cutout). |
 | `LyricTypography.swift`, `LyricStageFit.swift`, `WordPresentation.swift` | Cached typography, fitting lines to the stage, and per-word reveal state. |
 | `InstrumentalInterludeView.swift` | The interlude ribbons and next-vocal cue. |
 | `ShaderBackgroundView.swift` + `Shaders.metal` | The 27 ambient GPU effects, drawn per pixel by Lunalyr's own Metal view. |
@@ -165,7 +165,7 @@ Each desktop window hosts `NowPlayingView`. A single `TimelineView(.animation)` 
 Inside it, `WallpaperViewport` stacks two layers:
 
 - **Background**: nothing (Your wallpaper), an animated album cover, an imported image or video, a GPU effect, a visualiser, or an album-colour gradient on its own (Colour only) or with a line pattern. Changes cross-fade, except when switching to or from Your wallpaper. In **Custom Mix** mode, an animated cover wins if there is one, then a GPU effect for high-energy tracks, then a pattern.
-- **Lyrics**: `LyricLineView` sends Spoken, Cascade and Cutout to `SpokenTypographyView` and the other compositions to `ScatteredLyricText`.
+- **Lyrics**: `LyricLineView` sends Spoken and Cutout to `SpokenTypographyView` and the other compositions to `ScatteredLyricText`.
 
 The workspace preview (`SettingsLivePreview`) renders the same `NowPlayingView`, so what you see in settings is what the desktop draws.
 

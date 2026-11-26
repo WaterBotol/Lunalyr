@@ -90,7 +90,7 @@ enum LyricRuns {
     /// Jamo, compatibility jamo, extended jamo and syllables.
     private static let hangul: [ClosedRange<UInt32>] = [0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xAC00...0xD7FF]
 
-    /// Glue for a rolling stage -- Spoken, Cascade and Cutout -- which sets
+    /// Glue for a rolling stage -- Spoken and Cutout -- which sets
     /// a line one word at a time: `glue(line:words:)` with each unspaced
     /// run parted into its words (`splittingWords`, `.words`). Kept whole, a
     /// Japanese, Chinese or Thai line, which has no spaces, rolled as one

@@ -53,11 +53,11 @@ final class LooksTests: XCTestCase {
         }
         let night = builtIn("Night drive")
         XCTAssertEqual(night.wallpaper, .visualizer)
-        XCTAssertEqual(night.layout, .cascade)
+        XCTAssertEqual(night.layout, .spoken)
         XCTAssertEqual(night.typeface, .sans)
         XCTAssertEqual(night.entrance, .glide)
         XCTAssertEqual(night.palette, .album)
-        XCTAssertEqual(night.summary, "Visualisers · Cascade · Avenir Next")
+        XCTAssertEqual(night.summary, "Visualisers · Spoken · Avenir Next")
         let matched = builtIn("Matched")
         XCTAssertNil(matched.layout, "Custom Mix")
         XCTAssertEqual(matched.wallpaper, .auto)
@@ -122,7 +122,7 @@ final class LooksTests: XCTestCase {
             ("wallpaper", { $0.settings.backgroundMode = .pattern }),
             ("layout", { $0.settings.lyricComposition = .echo }),
             ("typeface", { $0.settings.selectFontChoice(.serif) }),
-            ("entrance", { $0.settings.wordArrivalByStyle["cascade"] = WordArrival.pop.rawValue }),
+            ("entrance", { $0.settings.wordArrivalByStyle["spoken"] = WordArrival.pop.rawValue }),
             ("highlight", { $0.highlights.mode = .complement }),
         ]
         for (name, edit) in edits {
@@ -151,7 +151,7 @@ final class LooksTests: XCTestCase {
         XCTAssertFalse(s.looks.isEdited)
         XCTAssertEqual(s.looks.displayName, "Night drive")
         s.settings.lyricComposition = .echo
-        s.settings.lyricComposition = .cascade
+        s.settings.lyricComposition = .spoken
         XCTAssertFalse(s.looks.isEdited, "putting it back clears edited")
         XCTAssertGreaterThan(published, 0)
         watch.cancel()

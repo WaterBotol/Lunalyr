@@ -73,12 +73,13 @@ struct SpokenTypographyView: View {
     ///
     /// Each layout keeps one motion personality for the roll. Spoken is
     /// calm: a critically damped glide of 350-600 ms with no overshoot.
-    /// Cascade is bold but controlled: the seeded spring (fast, at most a
-    /// few per cent over). Cutout is playful: a livelier spring that runs
-    /// about 12% past and settles back. Every one lands well inside
-    /// `LyricLayerCache.rollingHandover`.
+    /// Cutout is playful: a livelier spring that runs about 12% past and
+    /// settles back. Both land well inside `LyricLayerCache.rollingHandover`.
+    /// (The seeded spring, `vc_rolling_handoff`, was Cascade's, merged into
+    /// Spoken on 27 Nov 2026; it is kept as the roll of a layout with no
+    /// personality of its own.)
     static func cursor(_ prepared: [SpokenTypography.Word], time: Double, intensity: Double,
-                       reduceMotion: Bool, composition: LyricComposition = .cascade) -> Double {
+                       reduceMotion: Bool, composition: LyricComposition = .spoken) -> Double {
         var total = 0.0
         for word in prepared {
             let age = time - word.source.start
@@ -123,7 +124,9 @@ struct SpokenTypographyView: View {
         let prepared = typography.value(for: key) { SpokenTypography.prepare(key, settings: settings) }
         let defaultEnd = LyricHighlightTiming.lineEnd(lineEnd, words: words)
         let intensity = max(energy, OrganicMotion.vocalIntensity(words, at: time, horizon: Self.windowLead))
-        let style: Int32 = composition == .spoken ? 0 : composition == .cascade ? 1 : 2
+        // The shared rolling styles (`vc_rolling_pose`): 0 Spoken, 2 Cutout
+        // (1 was Cascade's).
+        let style: Int32 = composition == .spoken ? 0 : 2
         GeometryReader { geometry in
             let cursor = Self.cursor(prepared, time: time, intensity: intensity, reduceMotion: reduceMotion,
                                      composition: composition)
@@ -214,7 +217,6 @@ struct SpokenTypographyView: View {
             highlightOpacity: highlight.opacity, presence: presence, settings: settings)
         let presentation = state.presentation
         let colours = ink.sample(slot: token.slot, seed: token.seed)
-        let hero = composition == .cascade && token.hero && !colours.sweeps
         let sung = RollingTokenState.sweep(token, time: time)
         let entrance = state.slot, scale = state.scale, angle = state.angle
         // Title-safe: kept about 5% in from every edge of the stage.
@@ -245,8 +247,8 @@ struct SpokenTypographyView: View {
         // Word symbols and action words: the plan is keyed by the run.
         let wordAccent = accents[token.source.presentationID]
         return RollingUnit(token: token,
-                           colour: hero ? (ink.accent ?? accent) : colours.rest,
-                           sung: colours.sung, tint: colours.sweeps && !hero ? sung : 0,
+                           colour: colours.rest,
+                           sung: colours.sung, tint: colours.sweeps ? sung : 0,
                            sweepUnderline: colours.sweepUnderline,
                            readingColour: colours.reading,
                            readingOpacity: presentation.preview ? 0 : 1,
@@ -342,7 +344,9 @@ struct RollingTokenState {
         let presentation = WordPresentation.make(word: word, index: token.index, nextIndex: next,
                                                   time: time, composition: composition, motion: motion,
                                                   eligibleSince: eligibleSince, settings: settings)
-        let style: Int32 = composition == .spoken ? 0 : composition == .cascade ? 1 : 2
+        // The shared rolling styles (`vc_rolling_pose`): 0 Spoken, 2 Cutout
+        // (1 was Cascade's).
+        let style: Int32 = composition == .spoken ? 0 : 2
         let pose = vc_rolling_pose(style, rank, time - word.start, word.end - word.start,
                                    token.seed, intensity, reduceMotion ? 1 : 0)
         let focus = exp(-rank * rank * 2.4)
@@ -355,13 +359,8 @@ struct RollingTokenState {
         // Settled words hold still while they are read; only the word in
         // focus breathes (in its pose).
         let drift = vc_idle_drift(token.seed, time, 0)
-        // Cascade is a flush column on the left third (the right third for
-        // a right-to-left line): big words on the axis, small ones tucked
-        // in a little. Cutout's collage sits a little left of centre.
-        let direction: CGFloat = token.rightToLeft ? -1 : 1
-        let columnShift: CGFloat = composition == .spoken ? 0
-            : composition == .cascade ? -stageWidth * 0.19 * direction : -stageWidth * 0.16
-        let indent: CGFloat = composition == .cascade && !token.hero ? baseSize * 0.34 * direction : 0
+        // Cutout's collage sits a little left of centre.
+        let columnShift: CGFloat = composition == .spoken ? 0 : -stageWidth * 0.16
         let scale = pose.scale * drift.scale
         let angle = pose.angle + drift.angle
         // Word presence: the focus word's pose (its scale's distance from
@@ -386,11 +385,11 @@ struct RollingTokenState {
         // Where the stack puts this word comes from its measured size; the
         // breath and float ride on top as a small lift inside the gap.
         let slot = RollingStack.Slot(rank: rank, scale: scale, angle: angle,
-            dx: columnShift + indent + CGFloat(pose.x + drift.x) * baseSize,
+            dx: columnShift + CGFloat(pose.x + drift.x) * baseSize,
             lift: CGFloat(pose.y - vc_rolling_baseline(style, rank) + drift.y) * baseSize,
             entrance: travel.offset, turn: travel.turn, entranceScale: travel.scale,
             tilt: token.tile && !reduceMotion ? 1.2 : 0, shown: shown,
-            align: composition == .cascade ? direction : 0)
+            align: 0)
         return RollingTokenState(presentation: presentation, pose: pose, shown: shown, focus: focus, scale: scale,
                                  angle: angle, drawScale: drawScale, drawAngle: drawAngle, maxTurn: maxTurn, slot: slot)
     }
@@ -399,9 +398,9 @@ struct RollingTokenState {
 extension RollingTokenState {
     /// Words already sung step back in two tiers, so the word being sung
     /// is plainly the one in front: the last word at about three quarters,
-    /// the one before at a little over half. Cascade and Cutout, whose
-    /// units are taller, retire them sooner too, before they reach the top
-    /// of the stage. A held highlight is not dimmed (see `make`).
+    /// the one before at a little over half. Cutout, whose units are
+    /// taller, retires them sooner too, before they reach the top of the
+    /// stage. A held highlight is not dimmed (see `make`).
     ///
     /// Each tier is eased (smoothstep over its rank), not a straight ramp
     /// between hard corners: in a fast line the rank is still moving as a

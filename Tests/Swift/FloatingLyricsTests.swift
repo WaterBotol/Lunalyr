@@ -318,12 +318,12 @@ final class FloatingLyricsTests: XCTestCase {
     func testChangingTheDesktopNeverChangesFloating() {
         let s = stores()
         s.options.surface = .floating
-        s.settings.lyricComposition = .cascade
+        s.settings.lyricComposition = .portal
         s.options.surface = .desktop
         s.settings.lyricComposition = .hinge
         s.settings.echoStrength = 0.4
         s.options.surface = .floating
-        XCTAssertEqual(s.settings.lyricComposition, .cascade)
+        XCTAssertEqual(s.settings.lyricComposition, .portal)
         XCTAssertEqual(s.settings.echoStrength, ShippedDefaults.echoStrength)
         s.options.surface = .desktop
         XCTAssertEqual(s.settings.lyricComposition, .hinge)

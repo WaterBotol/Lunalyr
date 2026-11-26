@@ -87,7 +87,7 @@ struct LookValues: Equatable, Hashable {
 
     var layoutTitle: String { layout?.title ?? "Custom Mix" }
 
-    /// "Visualisers · Cascade · Avenir Next". Repeats collapse, so
+    /// "Visualisers · Spoken · Avenir Next". Repeats collapse, so
     /// Custom Mix for both wallpaper and layout reads once.
     var summary: String {
         var parts: [String] = []
@@ -130,7 +130,7 @@ extension Look {
              values: LookValues(wallpaper: .desktop, layout: .spoken, typeface: .appleMusic,
                                 entrance: .fade, highlight: .complement)),
         Look(id: "builtin.nightDrive", name: "Night drive", isBuiltIn: true,
-             values: LookValues(wallpaper: .visualizer, layout: .cascade, typeface: .sans,
+             values: LookValues(wallpaper: .visualizer, layout: .spoken, typeface: .sans,
                                 entrance: .glide, highlight: .album)),
         Look(id: "builtin.poster", name: "Poster", isBuiltIn: true,
              values: LookValues(wallpaper: .colourOnly, layout: .hinge, typeface: .manrope,

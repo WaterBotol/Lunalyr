@@ -2,9 +2,9 @@ import SwiftUI
 
 // MARK: - The setting
 
-/// Where highlight tiles take their colour from: Cutout's labels, the tile
-/// "Cutout · Highlight" presses behind each sung word, and the held words
-/// Cascade picks out. It is a setting of its own, apart from the text
+/// Where highlight tiles take their colour from: Cutout's labels and the
+/// tile "Cutout · Highlight" presses behind each sung word. It is a
+/// setting of its own, apart from the text
 /// colour, so the highlight can set the lyrics off rather than repeat them.
 enum LyricHighlightMode: String, CaseIterable, Identifiable {
     /// Opposite the lyric colour on the colour wheel, or beside its

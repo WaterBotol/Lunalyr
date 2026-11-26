@@ -31,8 +31,8 @@ enum BackingVocals {
 
     static let styleKey = "custom.backingVocalStyle"
     /// The layouts a backing group can animate in: the ones that set words
-    /// loose or link them, not the three that roll a line in (Spoken,
-    /// Cascade and Cutout), which would take over the stage.
+    /// loose or link them, not the two that roll a line in (Spoken and
+    /// Cutout), which would take over the stage.
     static let choices: [LyricComposition] = [.scattered, .constellation, .echo]
 
     /// The saved choice, or nil to follow the lead's layout (stored as "").

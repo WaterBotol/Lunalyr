@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Spoken, Cascade and Cutout with romanisation: the word being sung, the
+/// Spoken and Cutout with romanisation: the word being sung, the
 /// next-word preview and the words fading out must never run into each
 /// other, whatever the script, face or size.
 final class RollingStackTests: XCTestCase {
@@ -68,7 +68,7 @@ final class RollingStackTests: XCTestCase {
         RollingStackLayout.recorder = { placed = $0 }
         defer { RollingStackLayout.recorder = nil }
         var crowded = 0
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             for userScale in [0.7, 1.0, 1.5] {
                 for lyric in lyrics {
                     let (words, readings) = timed(lyric)
@@ -122,7 +122,7 @@ final class RollingStackTests: XCTestCase {
             ("Georgia", { .custom("Georgia-Bold", fixedSize: $0) }, { .custom("Georgia", fixedSize: $0) }),
         ]
         for face in faces {
-            for composition in [LyricComposition.spoken, .cascade, .cutout] {
+            for composition in [LyricComposition.spoken, .cutout] {
                 for userScale in [0.7, 1.0, 1.5] {
                     for lyric in lyrics {
                         let (words, readings) = timed(lyric)
@@ -239,9 +239,11 @@ final class RollingStackTests: XCTestCase {
                                      .satinRibbon, .splitInk]
         let stage = CGSize(width: 1210, height: 707)
         var crowded = 0
-        defer { XCTAssertGreaterThan(crowded, 1000, "three or more words were on stage together") }
+        // Two rolling layouts since Cascade was merged into Spoken (960
+        // crowded frames; there were over 1000 with three).
+        defer { XCTAssertGreaterThan(crowded, 640, "three or more words were on stage together") }
         for style in styles {
-            for composition in [LyricComposition.spoken, .cascade, .cutout] {
+            for composition in [LyricComposition.spoken, .cutout] {
                 for userScale in [0.7, 1.5] {
                     for lyric in [phrases, runs, lyrics[0]] {
                         let (words, readings) = timed(lyric)
@@ -280,7 +282,7 @@ final class RollingStackTests: XCTestCase {
                                 drawnSlots.append(slot)
                             }
                             let anchor = CGPoint(x: stage.width / 2, y: stage.height * 0.54
-                                + CGFloat(vc_rolling_baseline(composition == .spoken ? 0 : composition == .cascade ? 1 : 2, 0)) * baseSize)
+                                + CGFloat(vc_rolling_baseline(composition == .spoken ? 0 : 2, 0)) * baseSize)
                             let centres = RollingStack.centres(sizes: units.map(\.size), slots: units.map(\.slot),
                                                                anchor: anchor, gap: baseSize * 0.16)
                             let placed = zip(zip(units, drawnSlots), centres).map { pair, centre in
@@ -321,7 +323,7 @@ final class RollingStackTests: XCTestCase {
         var placed: [RollingStack.Placed] = []
         RollingStackLayout.recorder = { placed = $0 }
         defer { RollingStackLayout.recorder = nil }
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             for userScale in [1.0, 1.25, 1.5] {
               for lyric in [lyrics[0], phrases] {
                 let (words, readings) = timed(lyric)
@@ -371,7 +373,7 @@ final class RollingStackTests: XCTestCase {
             let window = LyricLayerCache.rollingWindow(around: 0, lines: lines, romanized: [:], time: time, lead: 1.2,
                                                        display: .off)
             let prepared = SpokenTypography.prepare(.init(words: window.words, baseSize: 50, mood: .neutral,
-                composition: .cascade, fontIdentity: LyricFontIdentity(settings: .shared), following: window.following),
+                composition: .spoken, fontIdentity: LyricFontIdentity(settings: .shared), following: window.following),
                 settings: .shared)
             return SpokenTypographyView.cursor(prepared, time: time, intensity: 0, reduceMotion: false)
         }
@@ -391,7 +393,7 @@ final class RollingStackTests: XCTestCase {
     func testRoomForAnEntranceShrinksSmoothly() throws {
         let words: [LyricsFetcher.Word] = [.init(text: "hold", start: 9, end: 9.6), .init(text: "me", start: 9.6, end: 10),
                                            .init(text: "forever", start: 10, end: 11.8), .init(text: "now", start: 11.8, end: 12.2)]
-        let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 60, mood: .neutral, composition: .cascade,
+        let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 60, mood: .neutral, composition: .spoken,
             fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
         let sizes = try prepared.map { token -> CGSize in
             let renderer = ImageRenderer(content: RollingUnit(token: token))
@@ -404,7 +406,7 @@ final class RollingStackTests: XCTestCase {
             let position = SpokenTypographyView.cursor(prepared, time: time, intensity: 0, reduceMotion: false)
             let slots = prepared.map { token in
                 RollingTokenState.make(token, next: words.firstIndex { $0.start > time }, rank: position - 1 - Double(token.index),
-                    time: time, composition: .cascade, baseSize: 60, stageWidth: 1200, intensity: 0, reduceMotion: false,
+                    time: time, composition: .spoken, baseSize: 60, stageWidth: 1200, intensity: 0, reduceMotion: false,
                     arrival: .lift).slot
             }
             let centres = RollingStack.centres(sizes: sizes, slots: slots, anchor: CGPoint(x: 600, y: 380), gap: 9.6)
@@ -430,7 +432,7 @@ final class RollingStackTests: XCTestCase {
             .init(text: "tonight", start: 27.6, end: 28.4), .init(text: "forever", start: 28.4, end: 29.4),
         ], isInstrumental: false, wordTimed: true)
         let lines = [first, second]
-        let anchor = CGPoint(x: 600, y: 700 * 0.54 + CGFloat(vc_rolling_baseline(1, 0)) * 50)
+        let anchor = CGPoint(x: 600, y: 700 * 0.54 + CGFloat(vc_rolling_baseline(0, 0)) * 50)
         // "me" carries a reading, so it is twice as tall as the rest.
         func size(_ word: LyricsFetcher.Word) -> CGSize {
             CGSize(width: 30 * CGFloat(word.text.count) + 20, height: word.text == "me" ? 140 : 70)
@@ -438,7 +440,7 @@ final class RollingStackTests: XCTestCase {
         func stage(_ words: [LyricsFetcher.Word], following: Double?,
                    time: Double) -> [TimedWordKey: (centre: CGPoint, shown: Double, rank: Double)] {
             let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 50, mood: .neutral,
-                composition: .cascade, fontIdentity: LyricFontIdentity(settings: .shared), following: following),
+                composition: .spoken, fontIdentity: LyricFontIdentity(settings: .shared), following: following),
                 settings: .shared)
             let position = SpokenTypographyView.cursor(prepared, time: time, intensity: 0, reduceMotion: false)
             let next = words.firstIndex { $0.start > time }
@@ -446,7 +448,7 @@ final class RollingStackTests: XCTestCase {
             for token in prepared {
                 let rank = position - 1 - Double(token.index)
                 guard rank >= -2, rank <= 5.2 else { continue }
-                states.append(RollingTokenState.make(token, next: next, rank: rank, time: time, composition: .cascade,
+                states.append(RollingTokenState.make(token, next: next, rank: rank, time: time, composition: .spoken,
                     baseSize: 50, stageWidth: 1200, intensity: 0, reduceMotion: false, arrival: .lift,
                     eligibleSince: token.index > 0 ? prepared[token.index - 1].source.start : -.infinity))
                 sizes.append(size(token.source))
@@ -526,7 +528,7 @@ final class RollingStackTests: XCTestCase {
         }
         let everything = lines.flatMap(\.words)
         let prepared = SpokenTypography.prepare(.init(words: everything, baseSize: 50, mood: .neutral,
-            composition: .cascade, fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
+            composition: .spoken, fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
         var checked = 0
         for step in 0...260 {
             let time = 10 + Double(step) / 100
@@ -536,7 +538,7 @@ final class RollingStackTests: XCTestCase {
             let position = SpokenTypographyView.cursor(prepared, time: time, intensity: 0, reduceMotion: false)
             for token in prepared where token.source.start <= time {
                 let state = RollingTokenState.make(token, next: everything.firstIndex { $0.start > time },
-                    rank: position - 1 - Double(token.index), time: time, composition: .cascade, baseSize: 50,
+                    rank: position - 1 - Double(token.index), time: time, composition: .spoken, baseSize: 50,
                     stageWidth: 1200, intensity: 0, reduceMotion: false, arrival: .lift)
                 guard state.shown > 0.02 else { continue }
                 XCTAssertTrue(window.contains(token.source.presentationID), "\(token.source.text) vanished at \(time)")
@@ -604,7 +606,7 @@ final class RollingStackTests: XCTestCase {
         var worst: CGFloat = 1
         let cases: [(stage: CGSize, band: CGFloat, base: CGFloat, composition: LyricComposition, style: WordArrival)] = [
             (CGSize(width: 1210, height: 707), 0, 70 * 1.5, .cutout, .orbit),
-            (CGSize(width: 1536, height: 777.6), 88.3 * 1.25 * 0.30 * 2.7 + 88.3 * 0.3, 88.3 * 1.25, .cascade, .lift),
+            (CGSize(width: 1536, height: 777.6), 88.3 * 1.25 * 0.30 * 2.7 + 88.3 * 0.3, 88.3 * 1.25, .spoken, .lift),
         ]
         for item in cases {
             let (words, readings) = timed(phrases)
@@ -619,7 +621,7 @@ final class RollingStackTests: XCTestCase {
             }
             let free = CGSize(width: item.stage.width, height: item.stage.height - item.band)
             let anchor = CGPoint(x: free.width / 2, y: free.height * 0.54
-                + CGFloat(vc_rolling_baseline(item.composition == .cascade ? 1 : 2, 0)) * baseSize)
+                + CGFloat(vc_rolling_baseline(item.composition == .spoken ? 0 : 2, 0)) * baseSize)
             for step in 0...300 {
                 let time = 9.2 + Double(step) / 100
                 let position = SpokenTypographyView.cursor(prepared, time: time, intensity: 0, reduceMotion: false)

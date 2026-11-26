@@ -74,7 +74,7 @@ final class LyricStylesTests: XCTestCase {
         s.settings.fontChoice = .slab
         s.colours.mode = .albumDrift
         s.options.surface = .floating
-        s.settings.lyricComposition = .cascade
+        s.settings.lyricComposition = .torque
         s.settings.fontChoice = .serif
         s.colours.mode = .customGradient
         s.defaults.set(false, forKey: BackingVocals.settingKey)
@@ -85,7 +85,7 @@ final class LyricStylesTests: XCTestCase {
         XCTAssertEqual(desktop.settings.fontChoice, .slab)
         XCTAssertEqual(desktop.colours.mode, .albumDrift)
         XCTAssertTrue(desktop.backingVocals)
-        XCTAssertEqual(floating.settings.lyricComposition, .cascade)
+        XCTAssertEqual(floating.settings.lyricComposition, .torque)
         XCTAssertEqual(floating.settings.fontChoice, .serif)
         XCTAssertEqual(floating.colours.mode, .customGradient)
         XCTAssertFalse(floating.backingVocals)
@@ -94,7 +94,7 @@ final class LyricStylesTests: XCTestCase {
         s.options.surface = .desktop
         XCTAssertEqual(s.styles.style(for: .desktop).settings.lyricComposition, .portal)
         XCTAssertEqual(s.styles.style(for: .desktop).settings.fontChoice, .slab)
-        XCTAssertEqual(s.styles.style(for: .floating).settings.lyricComposition, .cascade)
+        XCTAssertEqual(s.styles.style(for: .floating).settings.lyricComposition, .torque)
         XCTAssertEqual(s.styles.style(for: .floating).settings.fontChoice, .serif)
         XCTAssertEqual(s.styles.style(for: .floating).colours.mode, .customGradient)
         XCTAssertFalse(s.styles.style(for: .floating).backingVocals)

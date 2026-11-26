@@ -264,8 +264,9 @@ struct LyricInk {
 
     var mode: LyricColourMode = .standard
     var base: LyricInkSample = .white
-    /// Cascade's held words: the highlight's hue as type of its own. `nil`
-    /// keeps the album accent the caller already has.
+    /// Held words as type of their own: the highlight's hue. Cascade drew
+    /// them until it was merged into Spoken (27 Nov 2026); no layout does
+    /// now. `nil` keeps the album accent the caller already has.
     var accent: Color?
     /// Highlight tiles -- Cutout's labels and the tile "Cutout · Highlight"
     /// presses behind each sung word -- and the text set on them. Opaque;
@@ -836,7 +837,7 @@ final class LyricInkDirector {
         let tile = followHighlight(goal, dt: dt, calm: calm)
         Self.highlight(&ink, tile: tile, backdrop: behind, textRatio: textRatio, ratio: ratio,
                        lyric: Perceptual.luminance(highlight))
-        // Cascade's held words are type, not tiles: deep on a light wallpaper.
+        // Held words are type, not tiles: deep on a light wallpaper.
         // From the tile's colour: the held type, lifted for light text,
         // is too pale to keep its hue once darkened.
         if darkAmount > 0, let tone = ink.highlight {

@@ -118,7 +118,7 @@ final class FlowSmoothnessTests: XCTestCase {
     @MainActor
     func testRollingRoomOnlyEverShrinksAsAWordLands() {
         let words = Self.even("we run it back and turn it up til the lights go", step: 0.15)
-        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+        for composition in [LyricComposition.spoken, .cutout] {
             let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 48, mood: .neutral,
                 composition: composition, fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
             for style in [WordArrival.lift, .glide, .orbit, .pop, .fade] {

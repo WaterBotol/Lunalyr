@@ -524,7 +524,7 @@ final class RenderingPerformanceTests: XCTestCase {
         defer { settings.editorialTypography = saved }
         for editorial in [false, true] {
         settings.editorialTypography = editorial
-        for style in [LyricComposition.spoken, .cascade, .cutout] {
+        for style in [LyricComposition.spoken, .cutout] {
             let first = SpokenTypography.prepare(.init(words: words, baseSize: 44, mood: .neutral,
                 composition: style, fontIdentity: LyricFontIdentity(settings: settings)), settings: settings)
             let shifted = SpokenTypography.prepare(.init(words: Array(words.dropFirst()), baseSize: 44, mood: .neutral,

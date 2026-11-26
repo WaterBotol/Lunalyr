@@ -55,7 +55,6 @@ enum WordArrival: String, CaseIterable, Identifiable {
         case .constellation: return .orbit
         case .echo: return .lift
         case .spoken: return .glide
-        case .cascade: return .lift
         case .cutout: return .cutoutFold
         case .hinge, .portal, .mosaic, .torque, .fable: return .fade
         }
@@ -74,7 +73,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
 /// `ScatteredLyricText`; the rolling layouts use `SpokenTypographyView`.
 /// Both renderers share timestamp-derived word entrances and preview state.
 enum LyricComposition: String, CaseIterable, Identifiable {
-    case scattered, constellation, echo, spoken, cascade, cutout, hinge, portal, mosaic, torque, fable
+    case scattered, constellation, echo, spoken, cutout, hinge, portal, mosaic, torque, fable
 
     var id: String { rawValue }
 
@@ -84,7 +83,6 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .constellation: return "Constellation"
         case .echo: return "Echo"
         case .spoken: return "Spoken"
-        case .cascade: return "Cascade"
         case .cutout: return "Cutout"
         case .hinge: return "Hinge"
         case .portal: return "Portal"
@@ -100,7 +98,6 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .constellation: return "Fragments linked by hairlines, like a star chart."
         case .echo: return "The phrase repeated at many sizes, some inverted."
         case .spoken: return "Each sung word takes focus; recent words settle around it."
-        case .cascade: return "A moving column of words, arriving with the voice."
         case .cutout: return "Uneven type and album-colour labels, built word by word."
         case .hinge: return "Heavy words swing open on a spine, page by page, and the book snaps shut."
         case .portal: return "The sung word in a pill; earlier words drift away as pale ones."
@@ -113,21 +110,15 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     var hasConnections: Bool { self == .constellation }
 
     /// A layout read back from saved data: settings, a Look, a remembered
-    /// style, a lyric card or the backing-vocal choice. The layouts cut in
-    /// 2.2 come back as their nearest: "Constellation + Editorial" as
-    /// Constellation, "Editorial" as Scattered (the same loose renderer;
-    /// "Add Editorial typography" brings back its second typeface), and
-    /// "Broadside" as Hinge (the other bold stage layout of big, heavy
-    /// type built word by word).
+    /// style, a lyric card or the backing-vocal choice. A cut layout comes
+    /// back as its heir (`RetiredLayouts`): the layouts cut in 2.2 as their
+    /// nearest ("Constellation + Editorial" as Constellation, "Editorial" as
+    /// Scattered, whose second typeface "Add Editorial typography" brings
+    /// back, "Broadside" as Hinge), and Cascade as Spoken.
     static func saved(_ raw: String) -> LyricComposition? {
-        switch raw {
-        case "constellationEditorial": return .constellation
-        case "editorial": return .scattered
-        case "broadside": return .hinge
-        default: return LyricComposition(rawValue: raw)
-        }
+        RetiredLayouts.heir(of: raw) ?? LyricComposition(rawValue: raw)
     }
-    var arrivalOnly: Bool { self == .spoken || self == .cascade || self == .cutout }
+    var arrivalOnly: Bool { self == .spoken || self == .cutout }
 
     /// A remembered "automatic" choice takes precedence over a global layout.
     /// While the layout is Custom Mix with its rotation on, a remembered
@@ -651,7 +642,7 @@ final class LyricLayoutRotation: ObservableObject {
 
     /// The order songs step through: contrasting looks sit next to each other.
     static let order: [LyricComposition] = [
-        .cutout, .hinge, .constellation, .portal, .spoken, .mosaic, .echo, .torque, .cascade,
+        .cutout, .hinge, .constellation, .portal, .spoken, .mosaic, .echo, .torque,
         .fable, .scattered,
     ]
 
@@ -691,7 +682,7 @@ final class LyricLayoutRotation: ObservableObject {
     /// fast, busy ones, and the busiest songs skip the slowest.
     static func suits(_ layout: LyricComposition, mood: TrackMood) -> Bool {
         switch layout {
-        case .cascade, .constellation: return mood.energy >= 0.3
+        case .constellation: return mood.energy >= 0.3
         case .echo: return mood.energy <= 0.8
         default: return true
         }
@@ -735,7 +726,7 @@ enum LyricCompositionGroup: String, CaseIterable, Identifiable {
     var layouts: [LyricComposition] {
         switch self {
         case .calm: return [.scattered, .constellation, .spoken]
-        case .bold: return [.echo, .cascade, .hinge, .torque]
+        case .bold: return [.echo, .hinge, .torque]
         case .playful: return [.cutout, .portal, .mosaic, .fable]
         }
     }

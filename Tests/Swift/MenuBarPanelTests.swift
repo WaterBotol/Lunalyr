@@ -36,7 +36,7 @@ final class MenuBarPanelTests: XCTestCase {
         undo.endUndoGrouping()
         XCTAssertEqual(s.looks.current, "builtin.nightDrive")
         XCTAssertEqual(s.settings.backgroundMode, .visualizer)
-        XCTAssertEqual(s.settings.lyricComposition, .cascade)
+        XCTAssertEqual(s.settings.lyricComposition, .spoken)
         XCTAssertFalse(s.looks.isEdited)
         undo.undo()
         XCTAssertEqual(s.settings.backgroundMode, before)
