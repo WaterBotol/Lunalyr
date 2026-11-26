@@ -68,10 +68,17 @@ extension StageLyricView {
     /// `colour` multiplied by `factor` (its sRGB components, as
     /// `colorMultiply` does), keeping its opacity.
     static func torqueShaded(_ colour: Color, by factor: Double) -> Color {
-        guard let rgb = NSColor(colour).usingColorSpace(.sRGB) else { return colour }
-        let f = CGFloat(factor)
-        let red = Double(rgb.redComponent * f), green = Double(rgb.greenComponent * f), blue = Double(rgb.blueComponent * f)
-        return Color(.sRGB, red: red, green: green, blue: blue, opacity: Double(rgb.alphaComponent))
+        torqueEdgeColours(colour, factors: [factor])[0]
+    }
+
+    /// `colour` multiplied by each of `factors`, resolved once.
+    static func torqueEdgeColours(_ colour: Color, factors: [Double]) -> [Color] {
+        guard let rgb = NSColor(colour).usingColorSpace(.sRGB) else { return factors.map { _ in colour } }
+        let red = Double(rgb.redComponent), green = Double(rgb.greenComponent), blue = Double(rgb.blueComponent)
+        let alpha = Double(rgb.alphaComponent)
+        return factors.map { (f: Double) -> Color in
+            Color(.sRGB, red: red * f, green: green * f, blue: blue * f, opacity: alpha)
+        }
     }
 
     /// The copies drawn for a word's thick edge.
@@ -147,6 +154,11 @@ extension StageLyricView {
         let side: CGFloat = plan.rightToLeft ? -1 : 1
         // Measured once for the card and every step of its thick edge.
         let overhang = tileOverhang(tile, size: size, run: run)
+        // The edge's shades, resolved once per word (index 0 is step 1).
+        let shades: [Color] = tile || steps <= 0 ? []
+            : Self.torqueEdgeColours(liveColour, factors: (1...steps).map { (step: Int) -> Double in
+                Self.torqueEdgeShade(CGFloat(step) / CGFloat(steps))
+            })
         withReading(run, size: size, colour: sample.reading,
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: stage.width * 0.8) {
@@ -169,7 +181,7 @@ extension StageLyricView {
                                     // Set in the shaded colour, not multiplied after: a window
                                     // dropped the multiply while an action drew the letters,
                                     // and the edge showed unshaded, white.
-                                    word(run, Self.torqueShaded(liveColour, by: Self.torqueEdgeShade(share)), size: size)
+                                    word(run, shades.indices.contains(step - 1) ? shades[step - 1] : liveColour, size: size)
                                         .livelyLetters(particles: false)
                                 }
                             }
