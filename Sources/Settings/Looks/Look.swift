@@ -173,7 +173,10 @@ struct StoredLook: Codable, Equatable {
         highlightCustomHex = look.values.highlightCustomHex
     }
 
-    /// nil when any stored option is no longer a real one.
+    /// nil when the stored wallpaper, typeface, layout or highlight is no
+    /// longer a real one. The entrance never drops the Look: a retired one
+    /// comes back as its replacement (`WordArrival.saved`), and one this
+    /// version doesn't know as Match the style.
     var look: Look? {
         guard let wallpaper = Settings.BackgroundMode(rawValue: wallpaper),
               let typeface = Settings.FontChoice(rawValue: typeface),
@@ -183,13 +186,10 @@ struct StoredLook: Codable, Equatable {
             guard let parsed = LyricComposition.saved(layout) else { return nil }
             chosenLayout = parsed
         }
-        var chosenEntrance: WordArrival?
-        if let entrance {
-            guard let parsed = WordArrival(rawValue: entrance) else { return nil }
-            chosenEntrance = parsed
-        }
+        let chosenEntrance = entrance.map { WordArrival.saved($0) ?? .automatic }
         let values = LookValues(wallpaper: wallpaper, layout: chosenLayout, typeface: typeface,
-                                fontFamily: fontFamily, entrance: chosenEntrance, entranceMix: entranceMix,
+                                fontFamily: fontFamily, entrance: chosenEntrance,
+                                entranceMix: entranceMix.map { WordArrival.savedMix($0) },
                                 highlight: highlight, highlightCustomHex: highlightCustomHex)
         return Look(id: id, name: name, isBuiltIn: false, values: values)
     }

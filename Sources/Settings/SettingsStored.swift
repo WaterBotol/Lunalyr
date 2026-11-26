@@ -137,8 +137,10 @@ extension Settings {
             d.dictionary(forKey: "custom.wordRevealByStyle") as? [String: Bool] ?? ShippedDefaults.wordRevealByStyle
         }
 
+        /// A retired entrance reads as its replacement (`WordArrival.saved`).
         static func wordArrivalByStyle(_ d: UserDefaults) -> [String: String] {
-            d.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String] ?? ShippedDefaults.wordArrivalByStyle
+            let stored = d.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String] ?? ShippedDefaults.wordArrivalByStyle
+            return stored.mapValues { WordArrival.savedRaw($0) }
         }
 
         static func nextWordPreviewByStyle(_ d: UserDefaults) -> [String: Bool] {
@@ -149,8 +151,9 @@ extension Settings {
             d.object(forKey: "custom.nextWordPreviewLead") as? Double ?? 0.45
         }
 
+        /// A retired entrance reads as its replacement (`WordArrival.savedMix`).
         static func wordEntranceMix(_ d: UserDefaults) -> [String] {
-            d.stringArray(forKey: "custom.wordEntranceMix") ?? ShippedDefaults.wordEntranceMix
+            WordArrival.savedMix(d.stringArray(forKey: "custom.wordEntranceMix") ?? ShippedDefaults.wordEntranceMix)
         }
 
         static func echoStrength(_ d: UserDefaults) -> Double {

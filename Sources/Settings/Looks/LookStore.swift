@@ -75,7 +75,7 @@ final class LookStore: ObservableObject {
     var liveValues: LookValues {
         let layout = settings.lyricComposition
         let key = layout?.rawValue ?? "automatic"
-        var entrance = settings.wordArrivalByStyle[key].flatMap(WordArrival.init(rawValue:))
+        var entrance = settings.wordArrivalByStyle[key].flatMap { WordArrival.saved($0) }
         // A chosen layout with no entry of its own uses Match the style.
         if entrance == nil, layout != nil { entrance = .automatic }
         return LookValues(wallpaper: settings.backgroundMode, layout: layout, typeface: settings.fontChoice,

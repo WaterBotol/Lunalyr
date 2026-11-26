@@ -223,7 +223,7 @@ final class Settings: ObservableObject {
             arrival.requiresReveal && (!chosenLayout || EntranceSupport.appliesToSungWords(arrival, in: style))
         }
         if unveils(selected) { return .entrance(selected) }
-        if selected == .mix, wordEntranceMix.contains(where: { WordArrival(rawValue: $0).map(unveils) == true }) {
+        if selected == .mix, wordEntranceMix.contains(where: { WordArrival.saved($0).map(unveils) == true }) {
             return .mix
         }
         return nil
@@ -240,15 +240,17 @@ final class Settings: ObservableObject {
     func arrival(in style: LyricComposition, for word: LyricsFetcher.Word) -> WordArrival {
         let selected = arrival(in: style)
         guard selected == .mix else { return selected.resolved(for: style) }
-        let options = WordArrival.mixChoices.filter { wordEntranceMix.contains($0.rawValue) }
+        let options = WordArrival.mixChoices.filter { mixChoice in
+            wordEntranceMix.contains { WordArrival.saved($0) == mixChoice }
+        }
         guard !options.isEmpty else { return WordArrival.automatic.resolved(for: style) }
         return options[Int(word.presentationID.visualSeed % UInt64(options.count))]
     }
     func arrival(in style: LyricComposition) -> WordArrival {
-        if lyricComposition == nil, let all = wordArrivalByStyle[wordControlsKey].flatMap(WordArrival.init(rawValue:)) {
+        if lyricComposition == nil, let all = wordArrivalByStyle[wordControlsKey].flatMap({ WordArrival.saved($0) }) {
             return all
         }
-        return WordArrival(rawValue: wordArrivalByStyle[style.rawValue] ?? "") ?? .automatic
+        return WordArrival.saved(wordArrivalByStyle[style.rawValue] ?? "") ?? .automatic
     }
     /// How present Echo's repeats are.
     @Published var echoStrength: Double { didSet { store(echoStrength, "echoStrength") } }

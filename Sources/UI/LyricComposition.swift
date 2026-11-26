@@ -16,6 +16,41 @@ enum WordArrival: String, CaseIterable, Identifiable {
     case automatic, fade, lift, pop, orbit, glide, unfold, cutoutFold, cutoutSlide, cutoutHighlight, satinRibbon, splitInk, mix
     static var mixChoices: [Self] { allCases.filter { $0 != .automatic && $0 != .mix } }
     var id: String { rawValue }
+
+    /// Entrances taken out of the menu, and the entrance each now plays as.
+    /// Every place an entrance comes back from storage reads it through
+    /// `saved(_:)`, so retiring one never drops a saved Look or a setting.
+    static let retired: [String: WordArrival] = [:]
+
+    /// An entrance read back from saved data: settings, the custom mix, a
+    /// Look, or a style kept per surface or monitor (those are copied back
+    /// into the settings keys, so they read through here too). A retired
+    /// entrance comes back as the one that replaced it; nil for a value
+    /// this version doesn't know.
+    static func saved(_ raw: String, retired: [String: WordArrival] = retired) -> WordArrival? {
+        retired[raw] ?? WordArrival(rawValue: raw)
+    }
+
+    /// A stored value as it should be kept now: a retired entrance's
+    /// replacement; anything else unchanged (an unknown value is left for
+    /// the version that knows it).
+    static func savedRaw(_ raw: String, retired: [String: WordArrival] = retired) -> String {
+        retired[raw]?.rawValue ?? raw
+    }
+
+    /// A stored custom mix as it should be kept now: retired entrances
+    /// replaced, then repeats dropped, in stored order. A mix with both an
+    /// entrance and the one it replaced keeps one of them.
+    static func savedMix(_ raw: [String], retired: [String: WordArrival] = retired) -> [String] {
+        var seen = Set<String>()
+        var mix: [String] = []
+        for value in raw {
+            let kept = savedRaw(value, retired: retired)
+            if seen.insert(kept).inserted { mix.append(kept) }
+        }
+        return mix
+    }
+
     var title: String {
         switch self {
         case .automatic: return "Match the style"
