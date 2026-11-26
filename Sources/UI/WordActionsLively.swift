@@ -871,12 +871,51 @@ struct LivelyTwister {
     }
 }
 
+/// A held word's own letter swell (`HeldWordText`: Scattered, Constellation
+/// and Echo): each letter grows about its foot, lights and glows as the
+/// sweep reaches it. A text renderer on the word's `Text` takes over from
+/// the layout's, so while an action draws the letters it draws this too;
+/// without it the word lost its swell (up to 5 %) for the action and grew
+/// back in one frame as the action ended (27 Nov audit, finding 8).
+struct LivelyHeldSwell: Equatable {
+    /// How far the sweep is through the word, 0...1.
+    var progress: Double
+    /// How far the held swell has grown, 0...1.
+    var sustain: Double
+    var glow: Double
+    var rightToLeft: Bool
+    var glowColour: Color
+    /// The opacity of a letter the sweep has not reached.
+    var dim: Double
+    /// A lit letter's growth at full `sustain` (`HeldWordText.glyphScale`).
+    var scale: CGFloat
+
+    /// One letter's swell, light and glow, applied to `context` before it
+    /// is drawn: `along` is its centre across the word (0 the left edge),
+    /// `count` the word's letters, `baseline` its foot.
+    func apply(along: Double, count: Int, rect: CGRect, baseline: CGFloat, to context: inout GraphicsContext) {
+        let reading: Double = rightToLeft ? 1 - along : along
+        let lit: Double = Easing.smoothstep((progress - reading) * Double(count) + 0.5)
+        let grown = 1 + scale * CGFloat(lit * sustain)
+        // About its own foot on the baseline.
+        context.translateBy(x: rect.midX, y: baseline)
+        context.scaleBy(x: grown, y: grown)
+        context.translateBy(x: -rect.midX, y: -baseline)
+        if glow * lit > 0.01 {
+            context.addFilter(.shadow(color: glowColour.opacity(0.55 * glow * lit), radius: 6 + 18 * glow * lit))
+        }
+        context.opacity *= dim + (1 - dim) * lit
+    }
+}
+
 /// Applies the per-letter pass to a word's `Text`, when an action is in progress.
 struct LivelyGlyphHook: ViewModifier {
     /// Whether this layer draws the particles (the first layer of the word).
     var particles = true
     /// For a word set as one `Text` per letter: this letter's place.
     var slot: LivelyLetterSlot? = nil
+    /// The layout's own letter swell this layer draws with (a held word).
+    var held: LivelyHeldSwell? = nil
     @Environment(\.lyricLivelyGlyphs) private var glyphs
     @Environment(\.lyricLivelyParticles) private var particlesAllowed
     /// For the opt-in renders only: draw as macOS 14 does (whole word only).
@@ -885,7 +924,7 @@ struct LivelyGlyphHook: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *), let glyphs, !Self.disabledForPreview {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
-                                                     frame: LivelyGlyphFrame()))
+                                                     frame: LivelyGlyphFrame(), held: held))
         } else {
             content
         }
@@ -916,9 +955,10 @@ extension Text {
 
 extension View {
     /// Lets an action in progress move this word's letters (macOS 15+);
-    /// `particles` on only one layer of a word drawn in several.
-    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil) -> some View {
-        modifier(LivelyGlyphHook(particles: particles, slot: slot))
+    /// `particles` on only one layer of a word drawn in several. `held`: the
+    /// layout's own letter swell, drawn with the action's (a held word).
+    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil, held: LivelyHeldSwell? = nil) -> some View {
+        modifier(LivelyGlyphHook(particles: particles, slot: slot, held: held))
     }
 
     /// A sweep mask that, while an action moves the letters, reaches past
@@ -956,6 +996,8 @@ struct LivelyGlyphRenderer: TextRenderer {
     var particles: Bool
     var slot: LivelyLetterSlot? = nil
     var frame = LivelyGlyphFrame()
+    /// The layout's own letter swell, drawn under the action's.
+    var held: LivelyHeldSwell? = nil
 
     var displayPadding: EdgeInsets {
         let room = state.size * 2.2 + 20
@@ -1056,7 +1098,13 @@ struct LivelyGlyphRenderer: TextRenderer {
         let baseline = glyphs[0].baseline
         if particles { behind(word: word, baseline: baseline, in: &context) }
         for glyph in glyphs {
-            draw(glyph, count: count, word: word, in: context)
+            if let held {
+                var swollen = context
+                held.apply(along: glyph.along, count: count, rect: glyph.rect, baseline: glyph.baseline, to: &swollen)
+                draw(glyph, count: count, word: word, in: swollen)
+            } else {
+                draw(glyph, count: count, word: word, in: context)
+            }
         }
         if particles { front(glyphs: glyphs, word: word, baseline: baseline, in: &context) }
     }
