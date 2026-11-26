@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Torque: one of the six stage layouts drawn by `StageLyricView`. Shared pieces
@@ -56,6 +57,21 @@ extension StageLyricView {
     /// little lighter than a letter's edge, as the card is lighter than ink.
     static func torqueCardShade(_ share: CGFloat) -> Double {
         0.62 - 0.22 * Double(min(max(share, 0), 1))
+    }
+
+    /// How dark a letter's thick edge is, `share` of the way back: a
+    /// multiplier on the word's colour (0.5 at the face, 0.28 at the back).
+    static func torqueEdgeShade(_ share: CGFloat) -> Double {
+        0.5 - 0.22 * Double(min(max(share, 0), 1))
+    }
+
+    /// `colour` multiplied by `factor` (its sRGB components, as
+    /// `colorMultiply` does), keeping its opacity.
+    static func torqueShaded(_ colour: Color, by factor: Double) -> Color {
+        guard let rgb = NSColor(colour).usingColorSpace(.sRGB) else { return colour }
+        let f = CGFloat(factor)
+        let red = Double(rgb.redComponent * f), green = Double(rgb.greenComponent * f), blue = Double(rgb.blueComponent * f)
+        return Color(.sRGB, red: red, green: green, blue: blue, opacity: Double(rgb.alphaComponent))
     }
 
     /// The copies drawn for a word's thick edge.
@@ -150,9 +166,11 @@ extension StageLyricView {
                                     // The thick edge: the word's own colour in shade, darker
                                     // the further back it steps, so it reads as a solid edge.
                                     // The edge follows the letters; the particles are the face's.
-                                    word(run, liveColour, size: size)
+                                    // Set in the shaded colour, not multiplied after: a window
+                                    // dropped the multiply while an action drew the letters,
+                                    // and the edge showed unshaded, white.
+                                    word(run, Self.torqueShaded(liveColour, by: Self.torqueEdgeShade(share)), size: size)
                                         .livelyLetters(particles: false)
-                                        .colorMultiply(Color(white: 0.5 - 0.22 * Double(share)))
                                 }
                             }
                             .offset(x: side * depth * share * 0.55, y: depth * share)
