@@ -150,4 +150,52 @@ final class ActionWordSmoothnessTests: XCTestCase {
             XCTAssertEqual(action.pickerTitle, action.title)
         }
     }
+
+    // MARK: Phrases in other languages (N3)
+
+    static func line(_ words: [String]) -> [LyricsFetcher.Word] {
+        words.enumerated().map { .init(text: $1, start: 10 + Double($0) * 0.4, end: 10.3 + Double($0) * 0.4) }
+    }
+
+    func testPhraseKeysFoldEachWord() {
+        XCTAssertEqual(ActionPhrases.key("Déjame  ir"), "dejame ir")
+        XCTAssertEqual(ActionPhrases.key("Lass mich los"), "lass mich los")
+        XCTAssertEqual(ActionPhrases.key("laisse-moi partir"), "laissemoi partir")
+        XCTAssertEqual(ActionPhrases.key("let - go"), "let go", "a word of punctuation alone is left out")
+        XCTAssertEqual(WordAccentsSection.actionKey("Déjame ir"), "dejame ir")
+        // Chinese, Japanese and Korean: one word, as before.
+        XCTAssertNil(ActionPhrases.key("放 手"))
+        XCTAssertNil(ActionPhrases.key("심장 소리"))
+        XCTAssertNil(ActionPhrases.key("放手"))
+        XCTAssertEqual(WordAccentsSection.actionKey("放 手"), "放手")
+    }
+
+    func testAPhraseInAnotherLanguageMoves() {
+        let list: [String: WordAction] = ["dejame ir": .free]
+        let words = Self.line(["Ya", "déjame", "ir,", "amor"])
+        let plan = WordAccentPlan.make(words: words, glue: [Bool](repeating: false, count: words.count), symbols: nil, actions: list)
+        XCTAssertEqual(plan[words[2].presentationID]?.action, .free, "on the phrase's last word")
+        XCTAssertNil(plan[words[1].presentationID]?.action)
+        // Not when the words are apart.
+        let apart = Self.line(["déjame", "y", "ir"])
+        XCTAssertTrue(WordAccentPlan.make(words: apart, glue: [false, false, false], symbols: nil, actions: list).isEmpty)
+        // English phrases as before.
+        let english = Self.line(["we", "fall", "apart"])
+        let plan2 = WordAccentPlan.make(words: english, glue: [false, false, false], symbols: nil,
+                                        actions: ["fall apart": .shatter, "fall": .dip])
+        XCTAssertEqual(plan2[english[2].presentationID]?.action, .shatter)
+    }
+
+    /// Chinese, Japanese and Korean words added without spaces (or with,
+    /// folded away) still move where a run contains them.
+    func testCJKPhrasesWithoutSpacesStillMove() {
+        let key = WordAccentsSection.actionKey("放 手")!
+        let list: [String: WordAction] = [key: .free, "심장소리": .pulse]
+        let zh = Self.line(["我", "要", "放手吧"])
+        let plan = WordAccentPlan.make(words: zh, glue: [false, false, false], symbols: nil, actions: list)
+        XCTAssertEqual(plan[zh[2].presentationID]?.action, .free)
+        let ko = Self.line(["내", "심장소리가"])
+        let plan2 = WordAccentPlan.make(words: ko, glue: [false, false], symbols: nil, actions: list)
+        XCTAssertEqual(plan2[ko[1].presentationID]?.action, .pulse)
+    }
 }
