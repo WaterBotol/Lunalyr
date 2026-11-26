@@ -60,7 +60,7 @@ final class StageSmoothnessFixTests: XCTestCase {
         XCTAssertEqual(long.fade, 0.25, accuracy: 1e-12)
         let quick = StageMotion.mosaicLetterTiming(count: 5, duration: 0.3)
         XCTAssertLessThanOrEqual(quick.stagger * 4 + quick.fade, 0.3 + 1e-9)
-        XCTAssertEqual(StageMotion.mosaicLetterTiming(count: 1, duration: 0).stagger, 0)
+        XCTAssertGreaterThanOrEqual(StageMotion.mosaicLetterTiming(count: 1, duration: 0).fade, 0.2 - 1e-12, "never under 0.2 s")
     }
 
     /// Portal's old pill eases onto its smallest size.
