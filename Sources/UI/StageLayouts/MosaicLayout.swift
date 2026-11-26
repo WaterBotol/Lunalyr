@@ -76,6 +76,20 @@ extension StageMotion {
     /// `mosaicBarPanel` (a beat late, it read as a grey box while it faded).
     static let mosaicBarWord = 0.1
     static let mosaicBarPanel = 0.16
+
+    /// Mosaic's letter-by-letter reveal for a word of `count` letters sung
+    /// for `duration`: each letter's delay after the one before and its own
+    /// fade. A word sung long enough keeps the old timing (0.05 s apart,
+    /// 0.25 s each); a quicker one is spelled out within its sung time (no
+    /// less than 0.2 s in all), so it never reads as a fragment ("u n").
+    static func mosaicLetterTiming(count: Int, duration: Double) -> (stagger: Double, fade: Double) {
+        let letters = max(1, count)
+        let full = 0.05 * Double(letters - 1) + 0.25
+        let total = min(full, max(0.2, duration))
+        let fade = min(0.25, total * 0.55)
+        let stagger = letters > 1 ? (total - fade) / Double(letters - 1) : 0
+        return (min(0.05, stagger), fade)
+    }
 }
 
 extension StageLyricView {
@@ -285,11 +299,12 @@ extension StageLyricView {
                         } else {
                             // Letter by letter, each on its own baseline.
                             let size = unit * 2.4
+                            let spell = StageMotion.mosaicLetterTiming(count: run.text.count, duration: run.end - run.start)
                             withReading(run, size: size, colour: sample.reading, maxWidth: stage.width * 0.8) {
                             HStack(spacing: size * 0.02) {
                                 let letters = Array(run.text)
                                 ForEach(Array(letters.enumerated()), id: \.offset) { index, character in
-                                    let reveal = Self.glide((time - (run.start + Double(index) * 0.05)) / 0.25)
+                                    let reveal = Self.glide((time - (run.start + Double(index) * spell.stagger)) / spell.fade)
                                     Text(String(character))
                                         .font(font(size * (0.85 + 0.3 * CGFloat(chance(run.id * 31 + index, 24))), hero: true, id: run.id))
                                         .foregroundStyle(sample.sung)
