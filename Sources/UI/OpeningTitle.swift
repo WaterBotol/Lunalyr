@@ -243,7 +243,10 @@ enum OpeningTitle {
     /// How long a card keeps an empty place for a cover still being
     /// fetched; after that, the words take the room.
     static let coverWait = 8.0
-    static func reservesCover(age: Double) -> Bool { age < coverWait }
+    /// A kept card (`Schedule.kept`), on screen all song, keeps the place
+    /// until the lookup answers: given up at `coverWait`, a slow cover's
+    /// words moved left in one frame and back right when it came.
+    static func reservesCover(age: Double, kept: Bool = false) -> Bool { kept || age < coverWait }
 
     /// The title face's cap height, as a share of its size, for lining the
     /// cover up with the title's capitals.
@@ -999,7 +1002,7 @@ struct OpeningTitleCard: View {
         let rise = reduceMotion ? 0 : unit * 0.32
         // The cover's place: its picture once it is here, kept empty while
         // it is fetched (`coverPending`), none when the song has none.
-        let slot = cover != nil || (coverPending && OpeningTitle.reservesCover(age: phase.age))
+        let slot = cover != nil || (coverPending && OpeningTitle.reservesCover(age: phase.age, kept: phase.kept))
         let readingText = reading.flatMap { reading in showsReading ? reading : nil }.map { reading in
             Text(reading)
                 .font(settings.uiFont(size: readingSize, mood: mood))
@@ -1153,7 +1156,7 @@ struct OpeningTitleCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: side * 0.14, style: .continuous))
                     .shadow(color: .black.opacity(0.4), radius: side * 0.08, y: side * 0.03)
                     .opacity(reveal.cover * coverFade)
-            } else if coverPending && OpeningTitle.reservesCover(age: phase.age) {
+            } else if coverPending && OpeningTitle.reservesCover(age: phase.age, kept: phase.kept) {
                 // Its place kept while it is fetched.
                 Color.clear.frame(width: side, height: side)
             }

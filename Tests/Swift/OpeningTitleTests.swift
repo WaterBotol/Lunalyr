@@ -603,6 +603,10 @@ final class OpeningTitleTests: XCTestCase {
         XCTAssertTrue(OpeningTitle.reservesCover(age: 0))
         XCTAssertTrue(OpeningTitle.reservesCover(age: OpeningTitle.coverWait - 0.1))
         XCTAssertFalse(OpeningTitle.reservesCover(age: OpeningTitle.coverWait + 0.1))
+        // A kept card holds it until the lookup answers: never moving the
+        // words left at `coverWait` and back when a slow cover comes.
+        XCTAssertTrue(OpeningTitle.reservesCover(age: OpeningTitle.coverWait + 0.1, kept: true))
+        XCTAssertTrue(OpeningTitle.reservesCover(age: 600, kept: true))
     }
 
     // MARK: The floating title card, in a window of its own
