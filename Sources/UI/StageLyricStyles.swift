@@ -509,8 +509,13 @@ struct StageLyricView: View {
     /// (`LyricInkReach`): kana, kanji and accented capitals under a face
     /// with a short box (Minecrafter) stuck out above it.
     func tileBackground(_ on: Bool, size: CGFloat, run: StageRun) -> some View {
-        let overhang = tileOverhang(on, size: size, run: run)
-        return RoundedRectangle(cornerRadius: 3).fill(ink.tileColour).opacity(on ? 1 : 0)
+        tileBackground(on, size: size, overhang: tileOverhang(on, size: size, run: run))
+    }
+
+    /// The tile, given its `overhang` already measured (`tileOverhang`):
+    /// a layout drawing it more than once per word measures once.
+    func tileBackground(_ on: Bool, size: CGFloat, overhang: LyricInkReach) -> some View {
+        RoundedRectangle(cornerRadius: 3).fill(ink.tileColour).opacity(on ? 1 : 0)
             .padding(.horizontal, -size * 0.1)
             .padding(.top, -overhang.top).padding(.bottom, -overhang.bottom)
     }
@@ -523,7 +528,9 @@ struct StageLyricView: View {
         // capitals, whose accents stand taller ("Ō" over "ō").
         let face = settings.lyricMeasureFace(size: size, hero: true, mood: mood, seed: UInt64(abs(seed &+ run.id)),
                                              text: run.text)
-        let reach = LyricInkReach.of(run.text, face: face).union(LyricInkReach.of(run.text.uppercased(), face: face))
+        let upper = run.text.uppercased()
+        let plain = LyricInkReach.of(run.text, face: face)
+        let reach = upper == run.text ? plain : plain.union(LyricInkReach.of(upper, face: face))
         return LyricInkReach(top: size * 0.02 + reach.top, bottom: size * 0.02 + reach.bottom)
     }
 

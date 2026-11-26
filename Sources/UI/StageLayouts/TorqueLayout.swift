@@ -129,6 +129,8 @@ extension StageLyricView {
         let steps = Self.torqueSteps(role)
         let depth = size * Self.torqueDepth(role) * CGFloat(pose.depth)
         let side: CGFloat = plan.rightToLeft ? -1 : 1
+        // Measured once for the card and every step of its thick edge.
+        let overhang = tileOverhang(tile, size: size, run: run)
         withReading(run, size: size, colour: sample.reading,
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: stage.width * 0.8) {
@@ -142,7 +144,7 @@ extension StageLyricView {
                                     // On a highlight the thick edge is the card's own: the
                                     // card in shade, so no letter edge shows past it.
                                     word(run, liveColour, size: size).hidden()
-                                        .background { tileBackground(true, size: size, run: run) }
+                                        .background { tileBackground(true, size: size, overhang: overhang) }
                                         .colorMultiply(Color(white: Self.torqueCardShade(share)))
                                 } else {
                                     // The thick edge: the word's own colour in shade, darker
@@ -161,8 +163,7 @@ extension StageLyricView {
                     if live < 0.999 { word(run, restColour, size: size).livelyLetters() }
                     if live > 0.001 { word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999).opacity(live) }
                 }
-                .background { tileBackground(tile, size: size, run: run) }
-                .highlightLayer(tile)
+                .background { tileBackground(tile, size: size, overhang: overhang) }
             }
             // The card and its edge fade in as one: the edge never shows through.
             .highlightLayer(tile)
@@ -178,7 +179,7 @@ extension StageLyricView {
             .padding(.bottom, size * Self.torqueDepth(role) * 1.4)
             // Room for a card's top above the word, so it never covers the
             // reading of the row above.
-            .padding(.top, tileOverhang(tile, size: size, run: run).top)
+            .padding(.top, overhang.top)
         }
         .modifier(TorqueTurn(angle: native ? pose.wring * Double(side) : 0, available: nil))
         .scaleEffect(native ? CGFloat(pose.scale) : 1)
