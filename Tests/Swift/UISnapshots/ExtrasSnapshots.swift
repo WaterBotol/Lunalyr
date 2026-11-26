@@ -43,7 +43,13 @@ extension UISnapshotCatalogue {
                      "Hold the line a little while", "Paper moons and porchlight", "Everything we said",
                      "Turn it up, the night is young", "Static on the radio", "Gold across the bay",
                      "We were never meant to stay"]
-        let lines = texts.enumerated().map { LyricSheet.Line(index: $0.offset, text: $0.element, start: 12 + Double($0.offset) * 6.5) }
+        var lines: [LyricSheet.Line] = []
+        for (index, text) in texts.enumerated() {
+            var start: Double = Double(index)
+            start *= 6.5
+            start += 12
+            lines.append(LyricSheet.Line(index: index, text: text, start: start))
+        }
         return LyricSheet(lines: lines, current: 4, source: "LRCLIB · Word by word")
     }()
 
