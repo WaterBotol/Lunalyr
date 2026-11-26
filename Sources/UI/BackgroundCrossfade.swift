@@ -137,7 +137,8 @@ struct BackgroundCrossfade<Layer: Hashable>: Equatable {
     /// The `t` at which `Easing.smoothstep(t)` is `value` (0...1).
     static func inverseSmoothstep(_ value: Double) -> Double {
         let y: Double = min(1, max(0, value))
-        return 0.5 - sin(asin(1 - 2 * y) / 3)
+        let angle: Double = asin(1 - 2 * y) / 3
+        return 0.5 - sin(angle)
     }
 
     /// `current` has something to draw: the first time, its fade starts now.
