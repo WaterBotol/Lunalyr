@@ -678,8 +678,11 @@ struct LyricLayer: View {
     private func titleFootInset(_ content: LyricSceneContent, key: LyricSceneKey, layer: CGSize) -> CGFloat {
         guard titleMode == .inline, backdropOverride == nil, style.showsTranslations,
               openingSchedule(content, key: key)?.kept == true else { return 0 }
-        return OpeningTitle.stageFootInset(layer: layer, stage: CGSize(width: maxWidth, height: maxHeight),
-                                           baseSize: baseSize, placement: .stored(), span: Self.translationWidth)
+        let stage = CGSize(width: maxWidth, height: maxHeight)
+        return cache.footInset(.init(layer: layer, stage: stage, baseSize: baseSize)) {
+            OpeningTitle.stageFootInset(layer: layer, stage: stage, baseSize: baseSize, placement: .stored(),
+                                        span: Self.translationWidth)
+        }
     }
 
     /// Outgoing ink finishes its exit after a line boundary: every word of
@@ -1373,6 +1376,37 @@ struct LyricLayer: View {
 /// publishes; consulted while the frame is built, like `RenderMemo`.
 @MainActor
 final class LyricLayerCache: ObservableObject {
+    /// What the title card's inset (`LyricLayer.titleFootInset`) is worked
+    /// out for, besides the card's stored place and size.
+    struct FootInsetKey: Equatable {
+        var layer: CGSize
+        var stage: CGSize
+        var baseSize: CGFloat
+    }
+    private var footInsetMemo: (key: FootInsetKey, value: CGFloat)?
+    private var defaultsObserver: NSObjectProtocol?
+
+    /// The title card's inset, worked out once for the screen rather than
+    /// from the card's three stored values (`OpeningTitle.Placement.stored`)
+    /// every frame, and again whenever a stored value changes (the card
+    /// moved or resized in Settings).
+    func footInset(_ key: FootInsetKey, compute: () -> CGFloat) -> CGFloat {
+        if defaultsObserver == nil {
+            defaultsObserver = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.footInsetMemo = nil }
+            }
+        }
+        if let memo = footInsetMemo, memo.key == key { return memo.value }
+        let value = compute()
+        footInsetMemo = (key, value)
+        return value
+    }
+
+    deinit {
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+    }
+
     struct RollingKey: Equatable {
         let index: Int
         let fingerprint: Int

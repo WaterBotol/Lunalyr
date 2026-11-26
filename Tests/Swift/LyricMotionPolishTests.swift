@@ -494,4 +494,26 @@ final class LyricMotionPolishTests: XCTestCase {
             previous = presence
         } while previous > 0
     }
+
+    /// The title card's inset is worked out once for a screen, and again
+    /// when a stored value changes.
+    func testTheTitleCardInsetIsWorkedOutOncePerScreen() async {
+        let cache = LyricLayerCache()
+        let key = LyricLayerCache.FootInsetKey(layer: CGSize(width: 1512, height: 982),
+                                               stage: CGSize(width: 1200, height: 700), baseSize: 64)
+        var computed = 0
+        for _ in 0..<5 { _ = cache.footInset(key) { computed += 1; return 12 } }
+        XCTAssertEqual(computed, 1)
+        _ = cache.footInset(LyricLayerCache.FootInsetKey(layer: key.layer, stage: key.stage, baseSize: 70)) {
+            computed += 1; return 13
+        }
+        XCTAssertEqual(computed, 2)
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        _ = cache.footInset(LyricLayerCache.FootInsetKey(layer: key.layer, stage: key.stage, baseSize: 70)) {
+            computed += 1; return 13
+        }
+        XCTAssertEqual(computed, 3, "a stored value changed")
+    }
 }
