@@ -12,6 +12,9 @@ struct LooksSection: View {
     @Environment(\.undoManager) private var undoManager
     @State private var naming: LookNaming?
     @State private var deleting: Look?
+    /// What the last export, copy or import said (LookSharing.swift).
+    @State private var shareMessage: String?
+    @State private var addingCode = false
 
     static let columns = 3
     static let gap: CGFloat = 10
@@ -33,6 +36,8 @@ struct LooksSection: View {
                 grid(width: proxy.size.width)
             }
             .frame(height: gridHeight)
+            .modifier(LookDropTarget(store: store) { shareMessage = $0 })
+            LookShareCaption(message: $shareMessage)
             HStack(spacing: 8) {
                 Button("Save as Look…") {
                     naming = LookNaming(kind: .save, name: Self.defaultName(for: store.currentLook, in: store.looks))
@@ -64,6 +69,9 @@ struct LooksSection: View {
         } message: {
             Text("Your settings stay as they are.")
         }
+        .sheet(isPresented: $addingCode) {
+            LookCodeSheet { code in shareMessage = LookSharing.importCode(code, into: store) }
+        }
     }
 
     /// Rows of three tiles, a 75 × 47 picture and its name each.
@@ -93,13 +101,13 @@ struct LooksSection: View {
                               spokenName: name, action: { store.apply(look, undoManager: undoManager) }) {
             LookArt(look: look)
         }
-        if look.isBuiltIn {
-            tile
-        } else {
-            tile.contextMenu {
+        tile.contextMenu {
+            if !look.isBuiltIn {
                 Button("Rename…") { naming = LookNaming(kind: .rename, name: look.name, lookID: look.id) }
                 Button("Delete…") { deleting = look }
+                Divider()
             }
+            LookShareMenuItems(look: look, store: store, addCode: { addingCode = true }) { shareMessage = $0 }
         }
     }
 

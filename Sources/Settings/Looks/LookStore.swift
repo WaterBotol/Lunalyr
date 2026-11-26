@@ -109,6 +109,17 @@ final class LookStore: ObservableObject {
         return look
     }
 
+    /// Adds `values` as a new user Look, without applying it or changing
+    /// which Look is current (an imported Look, `LookShare`). The name is
+    /// made unique; the id is always new.
+    @discardableResult
+    func add(values: LookValues, named name: String) -> Look {
+        let look = Look(id: UUID().uuidString, name: uniqueName(name), isBuiltIn: false, values: values)
+        userLooks.append(look)
+        persistLooks()
+        return look
+    }
+
     /// Renames a user Look. Built-ins and blank names are refused.
     @discardableResult
     func rename(_ id: Look.ID, to name: String) -> Bool {
