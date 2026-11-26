@@ -1,4 +1,6 @@
 import CoreGraphics
+import CoreImage
+import CoreVideo
 import XCTest
 @testable import VersoCustom
 
@@ -47,13 +49,13 @@ final class MusicVideoStageMeterTests: XCTestCase {
     // MARK: The measure
 
     func testABrightFrameReadsBright() throws {
-        let value = reading(try screenFrame { _, _ in 0.95 })
+        let value = reading(try screenFrame { (_: Double, _: Double) -> Double in 0.95 })
         XCTAssertEqual(value, LyricLegibility.luminance(SIMD3(0.95, 0.95, 0.95)), accuracy: 0.02)
         XCTAssertGreaterThan(value, 0.85)
     }
 
     func testADarkFrameReadsDark() throws {
-        XCTAssertLessThan(reading(try screenFrame { _, _ in 0.08 }), 0.02)
+        XCTAssertLessThan(reading(try screenFrame { (_: Double, _: Double) -> Double in 0.08 }), 0.02)
     }
 
     /// Only the part behind the lyric stage counts (`LyricViewportMetrics`:
@@ -62,12 +64,16 @@ final class MusicVideoStageMeterTests: XCTestCase {
         let stage = LyricViewportMetrics(size: CGSize(width: 1, height: 1)).stageSize
         let inset = (x: (1 - Double(stage.width)) / 2, y: (1 - Double(stage.height)) / 2)
         // A little past the stage's edges, so none of the other shade is inside it.
+        let left: Double = inset.x - 0.02, right: Double = 1 - inset.x + 0.02
+        let top: Double = inset.y - 0.02, bottom: Double = 1 - inset.y + 0.02
         func inStage(_ x: Double, _ y: Double) -> Bool {
-            x > inset.x - 0.02 && x < 1 - inset.x + 0.02 && y > inset.y - 0.02 && y < 1 - inset.y + 0.02
+            let across: Bool = x > left && x < right
+            let down: Bool = y > top && y < bottom
+            return across && down
         }
-        let darkStage = try screenFrame { x, y in inStage(x, y) ? 0.06 : 1 }
+        let darkStage = try screenFrame { (x: Double, y: Double) -> Double in inStage(x, y) ? 0.06 : 1 }
         XCTAssertLessThan(reading(darkStage), 0.03, "a bright frame edge must not make the stage read bright")
-        let brightStage = try screenFrame { x, y in inStage(x, y) ? 0.95 : 0 }
+        let brightStage = try screenFrame { (x: Double, y: Double) -> Double in inStage(x, y) ? 0.95 : 0 }
         XCTAssertGreaterThan(reading(brightStage), 0.8, "a dark frame edge must not make the stage read dark")
     }
 
@@ -77,9 +83,9 @@ final class MusicVideoStageMeterTests: XCTestCase {
     /// bright patch does not.
     func testAMixedFrameReadsItsBrightPart() throws {
         let bright = LyricLegibility.luminance(SIMD3(0.9, 0.9, 0.9))
-        let half = reading(try screenFrame { x, _ in x < 0.5 ? 0.05 : 0.9 })
+        let half = reading(try screenFrame { (x: Double, _: Double) -> Double in x < 0.5 ? 0.05 : 0.9 })
         XCTAssertEqual(half, bright, accuracy: 0.03)
-        let patch = reading(try screenFrame { x, _ in x < 0.92 ? 0.05 : 0.9 })
+        let patch = reading(try screenFrame { (x: Double, _: Double) -> Double in x < 0.92 ? 0.05 : 0.9 })
         XCTAssertLessThan(patch, 0.05)
     }
 
@@ -88,7 +94,10 @@ final class MusicVideoStageMeterTests: XCTestCase {
     /// backdrop around it counts as dark).
     func testTheFramingDecidesWhichPartIsBehindTheStage() throws {
         // A 4:3 picture, bright in bands across its top and bottom quarter.
-        let picture = try frame(width: 160, height: 120) { _, y in y < 0.25 || y > 0.75 ? 0.95 : 0.05 }
+        let picture = try frame(width: 160, height: 120) { (_: Double, y: Double) -> Double in
+            let banded: Bool = y < 0.25 || y > 0.75
+            return banded ? 0.95 : 0.05
+        }
         let wide = CGSize(width: 1600, height: 900)
         let filled = MusicVideoStageMeter.reading(of: picture, screen: wide, framing: .fill) ?? -1
         let whole = MusicVideoStageMeter.reading(of: picture, screen: wide, framing: .whole) ?? -1
@@ -105,7 +114,10 @@ final class MusicVideoStageMeterTests: XCTestCase {
     /// The measure is cheap: about a millisecond (a Debug build on an M5 Pro)
     /// for the 160-pixel copy it is handed twice a second, off the main thread.
     func testTheMeasureIsCheap() throws {
-        let picture = try screenFrame { x, y in 0.5 + 0.4 * sin(x * 9) * cos(y * 7) }
+        let picture = try screenFrame { (x: Double, y: Double) -> Double in
+            let wave: Double = sin(x * 9) * cos(y * 7)
+            return 0.5 + 0.4 * wave
+        }
         let runs = 400
         let start = CFAbsoluteTimeGetCurrent()
         var total = 0.0
@@ -206,7 +218,7 @@ final class MusicVideoStageMeterTests: XCTestCase {
 
     func testAStrobeSettlesNearItsAverage() {
         var smoother = MusicVideoStageSmoother()
-        let strobe: [Double?] = (0..<120).map { $0 % 2 == 0 ? 0.9 : 0.05 }
+        let strobe: [Double?] = (0..<120).map { (index: Int) -> Double? in index % 2 == 0 ? 0.9 : 0.05 }
         let out = publish(strobe, into: &smoother)
         // It starts from the first readings' median (bright) and settles.
         let settled = out.dropFirst(40).compactMap { $0 }
@@ -279,15 +291,15 @@ final class MusicVideoStageMeterTests: XCTestCase {
     /// flashes, a strobe and quick cuts never flip it; each long scene
     /// does, once.
     func testCutsAndFlashesDoNotFlipTheText() {
-        let darkShot = 0.06, brightShot = 0.85
-        let flashes: [Double] = (0..<120).map { $0 % 9 == 4 ? 1.0 : darkShot }
-        let strobe: [Double] = (0..<120).map { $0 % 2 == 0 ? brightShot : darkShot }
-        let quickCuts: [Double] = (0..<120).map { ($0 / 2) % 2 == 0 ? brightShot : darkShot }
+        let darkShot: Double = 0.06, brightShot: Double = 0.85
+        let flashes: [Double] = (0..<120).map { (index: Int) -> Double in index % 9 == 4 ? 1.0 : darkShot }
+        let strobe: [Double] = (0..<120).map { (index: Int) -> Double in index % 2 == 0 ? brightShot : darkShot }
+        let quickCuts: [Double] = (0..<120).map { (index: Int) -> Double in (index / 2) % 2 == 0 ? brightShot : darkShot }
         XCTAssertGreaterThan(flips(flashes, dim: 0, smoothed: false), 4, "unsmoothed, each flash flips the text")
         XCTAssertEqual(flips(flashes, dim: 0, smoothed: true), 0)
         XCTAssertLessThanOrEqual(flips(strobe, dim: 0, smoothed: true), 1, "a strobe settles one way")
         XCTAssertLessThanOrEqual(flips(quickCuts, dim: 0, smoothed: true), 1, "one-second cuts settle one way")
-        let scenes: [Double] = (0..<160).map { ($0 / 40) % 2 == 0 ? darkShot : brightShot }
+        let scenes: [Double] = (0..<160).map { (index: Int) -> Double in (index / 40) % 2 == 0 ? darkShot : brightShot }
         XCTAssertEqual(flips(scenes, dim: 0, smoothed: true), 3, "dark, bright, dark, bright: three turns")
     }
 
@@ -305,6 +317,82 @@ final class MusicVideoStageMeterTests: XCTestCase {
         XCTAssertLessThan(tone(0.06, dim: 0), LyricInkDirector.lightBelow, "a dark video keeps light text")
         XCTAssertEqual(tone(nil, dim: 0), LyricBackdrop.unmeasuredVideoCeiling, accuracy: 0.0001,
                        "unmeasured, the dark guess as before")
+    }
+
+    /// A bright scene that cuts to black is followed to black: a black
+    /// picture is a reading (the YouTube snapshot keeps it for the meter),
+    /// not a missing one.
+    func testABrightSceneThatCutsToBlackIsFollowed() throws {
+        let black = reading(try screenFrame { (_: Double, _: Double) -> Double in 0 })
+        XCTAssertEqual(black, 0, accuracy: 0.001)
+        var smoother = MusicVideoStageSmoother()
+        _ = publish(Array(repeating: 0.9, count: 10), into: &smoother)
+        _ = publish(Array(repeating: black, count: 30), into: &smoother, from: 5)
+        XCTAssertLessThanOrEqual(smoother.published ?? 1, 0.06)
+        XCTAssertLessThan(tone(smoother.published, dim: 0), LyricInkDirector.lightBelow, "light text again")
+    }
+
+    /// A library video's frame is scaled down on the main thread (the
+    /// ambient glow's `ambientFrame`, now twice a second for the meter): what
+    /// that costs for a 1080p and a 4K frame.
+    func testScalingALibraryFrameIsCheap() throws {
+        let context = CIContext(options: [.useSoftwareRenderer: false, .allowLowPower: true])
+        for (width, height) in [(1920, 1080), (3840, 2160)] {
+            var buffer: CVPixelBuffer?
+            let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            if let base = CVPixelBufferGetBaseAddress(pixels) {
+                memset(base, 200, CVPixelBufferGetBytesPerRow(pixels) * height)
+            }
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            func scaled() -> CGImage? {
+                let picture = CIImage(cvPixelBuffer: pixels)
+                let wide: CGFloat = max(1, picture.extent.width)
+                let scale: CGFloat = min(1, MusicVideoAmbience.sampleWidth * 2 / wide)
+                let small = picture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                return context.createCGImage(small, from: small.extent)
+            }
+            _ = scaled()
+            let runs = 40
+            let start = CFAbsoluteTimeGetCurrent()
+            for _ in 0..<runs { XCTAssertNotNil(scaled()) }
+            let each: Double = (CFAbsoluteTimeGetCurrent() - start) / Double(runs)
+            print("ambientFrame scale-down \(width)x\(height): \(String(format: "%.2f", each * 1000)) ms each")
+            XCTAssertLessThan(each, 0.02)
+        }
+    }
+
+    // MARK: An explicit text colour
+
+    /// The text colour over a bright, measured video at no dimming, against
+    /// the same video unmeasured. White and the user's own colours behave as
+    /// they already do over a bright measured picture: the ink turns dark
+    /// (white becomes the deep neutral; own colours keep their hue, darkened).
+    func testAnExplicitColourOverABrightMeasuredVideo() {
+        func ink(_ mode: LyricColourMode, measured: Double?) -> (dark: Double, lightness: Double, chroma: Double) {
+            let director = LyricInkDirector()
+            let behind = tone(measured, dim: 0)
+            var inputs = LyricInkDirector.Inputs(mode: mode, album: palette, backdrop: behind)
+            inputs.toneBackdrop = behind
+            if mode == .customGradient {
+                inputs.custom = [OKLab(l: 0.8, chroma: 0.15, hue: 5.5), OKLab(l: 0.75, chroma: 0.16, hue: 0.4)]
+                inputs.pastel = false
+            }
+            var last = LyricInk()
+            var wall = 500.0
+            for _ in 0..<240 { wall += 1.0 / 60; last = director.ink(inputs, wall: wall) }
+            let colour = last.stops.0
+            return (director.darkAmount, colour.l, colour.chroma)
+        }
+        for mode in [LyricColourMode.standard, .customGradient] {
+            let before = ink(mode, measured: nil)
+            let after = ink(mode, measured: 0.98)
+            print("\(mode): unmeasured dark \(before.dark), measured dark \(after.dark)")
+            XCTAssertEqual(before.dark, 0, "\(mode): light text over an unmeasured video, as before")
+            XCTAssertEqual(after.dark, 1, "\(mode): dark text over a bright measured video, as over a bright picture")
+        }
     }
 
     // MARK: The visualiser's path is untouched

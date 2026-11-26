@@ -1748,9 +1748,12 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
     }
 
     /// A small copy of the picture for the ambient glow and the stage
-    /// meter (`MusicVideoStageMeter`): only while the player shows and YouTube's controls are not drawn over it, so they
-    /// and a blank page never tint it.
-    func captureAmbient(_ done: @escaping @MainActor (CGImage?) -> Void) {
+    /// meter (`MusicVideoStageMeter`): only while the player shows and
+    /// YouTube's controls are not drawn over it, so they and a blank page
+    /// never tint it. The meter keeps a black picture (`keepingBlank`): a
+    /// black scene is dark, and a snapshot black for any other reason
+    /// leaves the text light, as an unmeasured video did.
+    func captureAmbient(keepingBlank: Bool = false, _ done: @escaping @MainActor (CGImage?) -> Void) {
         guard playerVisible,
               MusicVideoOverlayMask.capturable(now: ProcessInfo.processInfo.systemUptime, coveredAt: coveredAt),
               let view, view.alphaValue > 0.5, view.bounds.width > 0, view.bounds.height > 0 else {
@@ -1763,7 +1766,7 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         view.takeSnapshot(with: configuration) { image, _ in
             MainActor.assumeIsolated {
                 let picture = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                done(picture.flatMap { MusicVideoFrozenFrame.looksBlank($0) ? nil : $0 })
+                done(picture.flatMap { !keepingBlank && MusicVideoFrozenFrame.looksBlank($0) ? nil : $0 })
             }
         }
     }
@@ -1789,7 +1792,7 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         meter = value
         value?.capture = { [weak self] done in
             guard let self else { done(nil); return }
-            self.captureAmbient(done)
+            self.captureAmbient(keepingBlank: true, done)
         }
     }
 
