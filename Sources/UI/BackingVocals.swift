@@ -176,14 +176,19 @@ struct BackingVocalLayer: View {
     }
 
     /// 0...1: eases in over the first moments, holds, then fades out slowly.
+    /// The fade-in times the fade-out: when the line's exit pulls the hold
+    /// in before the fade-in has finished (a short ad-lib at a line's end),
+    /// the two overlap smoothly. Taken one after the other, the level
+    /// dropped by up to a fifth in one frame into a fade-out already part
+    /// of the way through; a product of two smooth curves has no corner.
     static func level(of group: BackingVocals.Group, at time: Double, lineExit: Double = .infinity,
                       exitSpan: Double = LyricPhraseTiming.exitSpan) -> Double {
         let start = group.start - 0.12
         let (hold, fade) = timing(of: group, lineExit: lineExit, exitSpan: exitSpan)
         if time < start { return 0 }
-        if time < start + fadeIn { return Easing.smoothstep((time - start) / fadeIn) }
-        if time <= hold { return 1 }
-        return 1 - Easing.smoothstep((time - hold) / fade)
+        let rise: Double = Easing.smoothstep((time - start) / fadeIn)
+        let fall: Double = time <= hold ? 1 : 1 - Easing.smoothstep((time - hold) / fade)
+        return rise * fall
     }
 
     /// 0 while the group is up, then 0...1 as it leaves.

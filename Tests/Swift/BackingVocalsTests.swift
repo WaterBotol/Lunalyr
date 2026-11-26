@@ -68,6 +68,27 @@ final class BackingVocalsTests: XCTestCase {
         XCTAssertEqual(BackingVocalLayer.timing(of: group).fade, 0.9)
     }
 
+    /// A short ad-lib whose line leaves before its fade-in is over: the
+    /// level used to drop by up to a fifth in one frame, from the end of
+    /// the fade-in into a fade-out already part-way through.
+    func testAShortAdLibAtALinesEndNeverDropsInOneFrame() {
+        for (end, exit) in [(10.2, 10.1), (10.15, 10.05), (10.6, 10.3), (12.0, Double.infinity)] {
+            let group = BackingVocals.Group(id: 1, text: "(oh)", start: 10, end: end)
+            let dt = 1.0 / 960
+            var previous = BackingVocalLayer.level(of: group, at: 9.7, lineExit: exit, exitSpan: 0.7)
+            var previousSpeed = 0.0
+            for step in 1...2_400 {
+                let time = 9.7 + Double(step) * dt
+                let level = BackingVocalLayer.level(of: group, at: time, lineExit: exit, exitSpan: 0.7)
+                XCTAssertLessThan(abs(level - previous), 0.012, "stepped at \(time) (ad-lib to \(end), exit \(exit))")
+                let speed = (level - previous) / dt
+                XCTAssertLessThan(abs(speed - previousSpeed), 1, "speed stepped at \(time) (ad-lib to \(end))")
+                previous = level
+                previousSpeed = speed
+            }
+        }
+    }
+
     func testGroupsKeepTheirWordsWithoutBrackets() {
         let split = BackingVocals.split(words([("Go", 0), ("(oh", 0.4), ("oh)", 0.7), ("now", 1)]), glue: [false, false, false, false])
         XCTAssertEqual(split.backing[0].words.map(\.text), ["oh", "oh"])
