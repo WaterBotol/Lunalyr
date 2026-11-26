@@ -444,10 +444,14 @@ struct ShareInspector: View {
             if extras.showsDiscordPresence {
                 Group {
                     DiscordConnectionStatus(status: extras.discordStatus)
-                    ChoiceSegments("Status shows", selection: $extras.discordStatusText,
-                                   cases: DiscordStatusText.allCases, label: \.title)
-                    CheckboxList {
-                        Toggle("Show the current lyric", isOn: $extras.discordShowsLyric)
+                    ChoiceMenu("Status shows", selection: Binding(
+                        get: { DiscordStatusChoice(text: extras.discordStatusText, showsLyric: extras.discordShowsLyric) },
+                        set: { choice in
+                            let stored = choice.stored(keepingLyric: extras.discordShowsLyric)
+                            extras.discordStatusText = stored.text
+                            extras.discordShowsLyric = stored.showsLyric
+                        }), selectedTitle: \.title) {
+                        ForEach(DiscordStatusChoice.allCases) { Text($0.title).tag($0) }
                     }
                     MoreOptions {
                         CheckboxList {

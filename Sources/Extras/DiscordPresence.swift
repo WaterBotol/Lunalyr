@@ -17,6 +17,46 @@ enum DiscordStatusText: String, CaseIterable, Identifiable {
     }
 }
 
+/// Discord's one "Status shows" choice (N7, culling C5): the two stored
+/// settings it stands for, Status shows (`custom.discordStatusText`) and
+/// Show the current lyric (`custom.discordLyric`), whose combinations
+/// overlapped (a lyric line without the lyric showed the artist). The
+/// stored keys keep their meaning; this reads and writes both.
+enum DiscordStatusChoice: String, CaseIterable, Identifiable {
+    case lyric, songAndLyric, song, artist
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .lyric: return "Lyric line"
+        case .songAndLyric: return "Song and lyric"
+        case .song: return "Song"
+        case .artist: return "Artist"
+        }
+    }
+
+    /// What the two stored settings show together.
+    init(text: DiscordStatusText, showsLyric: Bool) {
+        switch text {
+        case .lyric: self = showsLyric ? .lyric : .artist
+        case .song: self = showsLyric ? .songAndLyric : .song
+        case .artist: self = .artist
+        }
+    }
+
+    /// The stored settings for this choice. Artist keeps the lyric setting
+    /// as it was, as it never shows the lyric.
+    func stored(keepingLyric showsLyric: Bool) -> (text: DiscordStatusText, showsLyric: Bool) {
+        switch self {
+        case .lyric: return (.lyric, true)
+        case .songAndLyric: return (.song, true)
+        case .song: return (.song, false)
+        case .artist: return (.artist, showsLyric)
+        }
+    }
+}
+
 /// What the user chose to share. Part of the activity, so a change sends it again.
 struct DiscordOptions: Equatable {
     var statusText: DiscordStatusText = .lyric

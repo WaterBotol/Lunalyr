@@ -571,10 +571,8 @@ enum SettingsCatalogue {
     private static let share: [SettingsCatalogueEntry] = [
         .init(.share, "Discord", "Show what I'm listening to on Discord", .toggle, keys: ["custom.discordPresence"],
               keywords: ["rich presence", "status"]),
-        .init(.share, "Discord", "Status shows", .choice, keys: ["custom.discordStatusText"],
-              keywords: ["discord status", "song", "artist", "lyric"]),
-        .init(.share, "Discord", "Show the current lyric", .toggle, keys: ["custom.discordLyric"],
-              keywords: ["discord", "line"]),
+        .init(.share, "Discord", "Status shows", .choice, keys: ["custom.discordStatusText", "custom.discordLyric"],
+              keywords: ["discord status", "song", "artist", "lyric", "show the current lyric", "line"]),
         .init(.share, "Discord", "Show the album cover", .toggle, keys: ["custom.discordCover"],
               keywords: ["discord", "artwork"]),
         .init(.share, "Discord", "Show the progress bar", .toggle, keys: ["custom.discordProgress"],

@@ -422,3 +422,22 @@ final class DiscordPresenceTests: XCTestCase {
         XCTAssertEqual(cache.count, 3)
     }
 }
+
+/// N7 (culling C5, HOLD): one "Status shows" choice stands for the two
+/// stored settings, which keep their meaning.
+final class DiscordStatusChoiceTests: XCTestCase {
+    func testOneChoiceCoversWhatTheTwoSettingsShowed() {
+        XCTAssertEqual(DiscordStatusChoice(text: .lyric, showsLyric: true), .lyric)
+        XCTAssertEqual(DiscordStatusChoice(text: .lyric, showsLyric: false), .artist, "it showed the artist")
+        XCTAssertEqual(DiscordStatusChoice(text: .song, showsLyric: true), .songAndLyric)
+        XCTAssertEqual(DiscordStatusChoice(text: .song, showsLyric: false), .song)
+        XCTAssertEqual(DiscordStatusChoice(text: .artist, showsLyric: true), .artist)
+        for choice in DiscordStatusChoice.allCases {
+            for lyric in [true, false] {
+                let stored = choice.stored(keepingLyric: lyric)
+                XCTAssertEqual(DiscordStatusChoice(text: stored.text, showsLyric: stored.showsLyric), choice, "round trip")
+            }
+        }
+        XCTAssertEqual(DiscordStatusChoice.artist.stored(keepingLyric: false).showsLyric, false)
+    }
+}
