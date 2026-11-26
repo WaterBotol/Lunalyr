@@ -48,6 +48,7 @@ struct FloatingNudgeButtons: View {
         HStack(spacing: 6) {
             Text("Nudge")
                 .foregroundStyle(Color.studio(.ink2))
+                .fixedSize()
                 .accessibilityHidden(true)
             Spacer(minLength: 4)
             ForEach(FloatingLyricsController.Nudge.allCases, id: \.self) { nudge in

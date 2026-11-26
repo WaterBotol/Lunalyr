@@ -236,7 +236,7 @@ enum OnboardingCopy {
     static let floatingTitle = "Floating lyrics"
     /// Where floating lyrics are turned on: the Shows menu above the
     /// picture on every Look page (Text › Displays repeats it).
-    static let floating = "Lyrics over your apps instead of on the desktop. Turn them on with Shows › Floating lyrics, above the picture in Settings."
+    static let floating = "Lyrics over your apps instead of on the desktop. Turn them on from the Shows menu in Settings."
     static let discordTitle = "Discord status"
     static let discord = "Your status shows the line being sung, as it changes."
     /// What the switch sends, and to whom (DiscordPresence: a local socket to

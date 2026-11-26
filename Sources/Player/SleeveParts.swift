@@ -425,9 +425,9 @@ struct PlayerQueueList: View {
     /// cover dims to 55 % (75 % under Increase Contrast) and the title and
     /// artist take tertiary ink, the lowest text level (22 Nov #10). Dimming
     /// the whole row to 55 % left the artist at 3.4:1.
-    static func earlierCoverOpacity(increaseContrast: Bool) -> Double { increaseContrast ? 0.75 : 0.55 }
-    static func titleInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .primary }
-    static func artistInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .secondary }
+    nonisolated static func earlierCoverOpacity(increaseContrast: Bool) -> Double { increaseContrast ? 0.75 : 0.55 }
+    nonisolated static func titleInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .primary }
+    nonisolated static func artistInk(earlier: Bool) -> LunalyrDesign.Player.Ink { earlier ? .tertiary : .secondary }
 
     private func row(_ item: PlayerQueueItem, place: Place) -> some View {
         let current = place == .now, earlier = place == .earlier

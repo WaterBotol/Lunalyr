@@ -53,7 +53,7 @@ extension Settings.BackgroundMode {
         case .pattern: return "Line patterns in the album’s colours, the gentlest on power after Colour only."
         case .shader: return "Plasma, aurora, nebulae and more, drawn on the GPU in the album’s colours."
         case .colourOnly: return "The album’s colours alone, the lightest on power."
-        case .visualizer: return "Scenes that move with the song’s own sound, heard through System audio."
+        case .visualizer: return "Scenes that move with the music, heard through System audio."
         case .desktop: return "Keep your own wallpaper and show lyrics and instrumental cues over it."
         case .custom: return "A picture or video of your own behind the lyrics."
         case .musicVideo: return "The song’s music video behind the lyrics, muted and in time with the song."

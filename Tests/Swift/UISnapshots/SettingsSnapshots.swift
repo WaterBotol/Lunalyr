@@ -72,6 +72,12 @@ extension UISnapshotCatalogue {
                  prepare: { $0.settings.backgroundMode = .musicVideo }),
             open("wallpaper-patterns", "Wallpaper, Line patterns", .wallpaper,
                  prepare: { $0.settings.backgroundMode = .pattern }),
+            open("performance", "Performance", .performance),
+            // Text › Size and place's Nudge row, shown only while placing
+            // the floating lyrics (22 Nov #14).
+            UISnapshotCase("settings/floating-nudge", note: "the Nudge row shown while placing floating lyrics",
+                           chrome: .plain, size: .fitting(width: width),
+                           view: { _ in VStack(alignment: .leading) { FloatingNudgeButtons() }.padding(20).lunalyrTint() }),
         ]
     }
 
