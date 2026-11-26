@@ -176,9 +176,14 @@ final class LyricSceneMemory: ObservableObject {
         var blurs: Bool { fade == .song }
     }
 
-    /// A scene below this presence is dropped rather than kept leaving.
+    /// A scene below this presence is faint: it does not count towards
+    /// `maxLeaving`, and is let go first when there are too many.
     static let dropBelow = 0.05
-    /// At most this many scenes leave at once.
+    /// A scene below this has gone. Dropped at `dropBelow`, a scene still
+    /// 5% visible vanished in one frame.
+    static let gone = 0.001
+    /// At most this many scenes leave at once, besides one faint one
+    /// finishing its fade.
     static let maxLeaving = 2
     /// A source upgrade that changes the line on screen.
     static let upgradeFade = Fade.upgradeDuration
@@ -234,12 +239,18 @@ final class LyricSceneMemory: ObservableObject {
 
     private func push(_ key: LyricSceneKey, _ content: LyricSceneContent, time: Double, wall: Double,
                       fade: Fade, presence: Double, now: Double) {
-        leaving.removeAll { $0.presence(at: now) <= Self.dropBelow }
+        leaving.removeAll { $0.presence(at: now) <= Self.gone }
         leaving.append(Outgoing(key: key, content: content, time: time, wall: wall, fade: fade,
                                 startPresence: presence, id: nextID))
         nextID &+= 1
-        while leaving.count > Self.maxLeaving,
-              let faintest = leaving.indices.min(by: { leaving[$0].presence(at: now) < leaving[$1].presence(at: now) }) {
+        func faintest() -> Int? {
+            leaving.indices.min { leaving[$0].presence(at: now) < leaving[$1].presence(at: now) }
+        }
+        // Too many visible scenes: the faintest goes, as before. One faint
+        // scene more may finish its fade; past that the faintest goes.
+        while leaving.filter({ $0.presence(at: now) > Self.dropBelow }).count > Self.maxLeaving
+                || leaving.count > Self.maxLeaving + 1,
+              let faintest = faintest() {
             leaving.remove(at: faintest)
         }
         SongStartLog.note("layer #\(instance) push \(fade) \(Self.trace(key)) at \(String(format: "%.2f", time)) s, "
@@ -321,8 +332,8 @@ final class LyricSceneMemory: ObservableObject {
         leaving.removeAll { $0.wall > wall + 1 }
         // How present the scene being replaced is: it leaves from there. A
         // song change often arrives in two steps (new title, then cleared
-        // lines); the barely-arrived middle step is dropped rather than
-        // displacing the old lyrics that are still visibly leaving.
+        // lines); the barely-arrived middle step leaves as a faint scene,
+        // which never displaces the old lyrics still visibly leaving (`push`).
         let shown = incomingPresence(at: wall)
         if let last, last.key != key {
             SongStartLog.note("layer #\(instance) scene \(Self.trace(last.key)) → \(Self.trace(key)) at "
@@ -340,7 +351,7 @@ final class LyricSceneMemory: ObservableObject {
                     arriving = (wall, .upgrade)
                 }
             } else {
-                if Self.isVisible(last.key.kind), shown > Self.dropBelow {
+                if Self.isVisible(last.key.kind), shown > Self.gone {
                     push(last.key, last.content, time: last.time, wall: wall, fade: .song, presence: shown, now: wall)
                 }
                 arriving = (wall, .song)
@@ -372,7 +383,7 @@ final class LyricSceneMemory: ObservableObject {
                 + "\(String(format: "%.2f", jump.to)) s: " + (crossFades ? "cross-fades" : inFlight ? "joins the fade in flight"
                     : "re-timed in place") + ", leaving \(leaving.count)")
             if crossFades {
-                if shown > Self.dropBelow {
+                if shown > Self.gone {
                     push(key, last.content, time: jump.from, wall: jump.wall, fade: .seek, presence: shown, now: wall)
                 }
                 arriving = (jump.wall, .seek)
