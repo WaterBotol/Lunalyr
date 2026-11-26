@@ -69,6 +69,32 @@ final class SettingsFollowupTests: XCTestCase {
         }
     }
 
+    /// Hinge, Portal and Mosaic list only the entrances they show on sung
+    /// words, plus the one already chosen (marked); Torque, Fable, the
+    /// other layouts and Custom Mix list every entrance.
+    func testHingePortalAndMosaicHideTheirWholeLineEntrances() {
+        for layout in [LyricComposition.hinge, .portal, .mosaic] {
+            XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .automatic), [.automatic, .cutoutHighlight, .mix])
+            XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .pop), [.automatic, .pop, .cutoutHighlight, .mix],
+                           "a hidden entrance already chosen stays listed")
+            XCTAssertEqual(EntranceSupport.menuTitle(.pop, in: layout), "Pop (whole lines only)")
+        }
+        for layout in LyricComposition.allCases where !EntranceSupport.hidesWholeLineEntrances(layout) {
+            XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .automatic), WordArrival.allCases, "\(layout)")
+        }
+        XCTAssertEqual(EntranceSupport.menuChoices(in: nil, selected: .automatic), WordArrival.allCases)
+    }
+
+    /// Hiding is the menu's only: a stored entrance keeps playing (on lines
+    /// timed by the line) and is never rewritten.
+    func testAHiddenStoredEntranceIsKept() {
+        let defaults = LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.HiddenEntrances")
+        defaults.set(["hinge": "pop"], forKey: "custom.wordArrivalByStyle")
+        let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
+        XCTAssertEqual(settings.arrival(in: .hinge), .pop)
+        XCTAssertEqual(defaults.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String], ["hinge": "pop"])
+    }
+
     func testOtherLayoutsShowEveryEntrance() {
         for layout in LyricComposition.allCases where !layout.fillsStage {
             for arrival in WordArrival.allCases {

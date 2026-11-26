@@ -8,7 +8,9 @@ import Foundation
 /// except Soft focus (their own default) and the swipes (Satin Ribbon,
 /// Split Ink). Every stage layout still draws Cutout · Highlight's tiles.
 /// Lyrics timed only by the line enter as a whole with any entrance, in every
-/// layout, so an entrance a layout ignores is marked, not removed.
+/// layout. In Torque and Fable an entrance the layout ignores is marked;
+/// Hinge, Portal and Mosaic, which ignore all but three, list only those
+/// three (and whatever is chosen already, marked).
 enum EntranceSupport {
     /// Whether `layout` shows `arrival` on lyrics timed word by word.
     static func appliesToSungWords(_ arrival: WordArrival, in layout: LyricComposition) -> Bool {
@@ -24,6 +26,25 @@ enum EntranceSupport {
         case .scattered, .echo, .spoken, .cutout:
             return true
         }
+    }
+
+    /// Whether `layout` moves every sung word its own way, so its menu
+    /// leaves out the entrances that would play only on lines timed by the
+    /// line (all but three; until 27 Nov 2026 they were listed and marked).
+    static func hidesWholeLineEntrances(_ layout: LyricComposition) -> Bool {
+        switch layout {
+        case .hinge, .portal, .mosaic: return true
+        default: return false
+        }
+    }
+
+    /// The entrances the menu lists for `layout` (nil for Custom Mix, which
+    /// lists every one). A hidden entrance that is already chosen stays
+    /// listed, marked, so the menu always shows the choice in use; the
+    /// stored choice is never changed.
+    static func menuChoices(in layout: LyricComposition?, selected: WordArrival) -> [WordArrival] {
+        guard let layout, hidesWholeLineEntrances(layout) else { return WordArrival.allCases }
+        return WordArrival.allCases.filter { $0 == selected || appliesToSungWords($0, in: layout) }
     }
 
     /// The entrance as the menu lists it. `layout` is nil for Match the

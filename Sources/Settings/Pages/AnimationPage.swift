@@ -87,8 +87,11 @@ struct AnimationPage: View {
                                                       set: { s.wordArrivalByStyle[s.wordControlsKey] = $0.rawValue }),
                        selectedTitle: \.title) {
                 // An entrance this layout leaves out for word-timed lyrics is
-                // marked: lines without word timing still enter with it.
-                ForEach(WordArrival.allCases) { Text(EntranceSupport.menuTitle($0, in: s.lyricComposition)).tag($0) }
+                // marked (lines without word timing still enter with it), or,
+                // in Hinge, Portal and Mosaic, not listed unless chosen.
+                ForEach(EntranceSupport.menuChoices(in: s.lyricComposition, selected: s.arrival(in: style))) {
+                    Text(EntranceSupport.menuTitle($0, in: s.lyricComposition)).tag($0)
+                }
             }
             if let note = EntranceSupport.note(selected: s.arrival(in: style), layout: s.lyricComposition,
                                                mix: chosenMix) {
