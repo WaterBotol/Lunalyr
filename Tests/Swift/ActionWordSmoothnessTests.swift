@@ -240,4 +240,19 @@ final class ActionWordSmoothnessTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Dark
+
+    func testDarkVignetteFadesOverBrightBackdrops() {
+        XCTAssertEqual(L.vignetteShare(backdrop: LyricInk().backdrop, darkText: 0), 1, "unchanged over a dark backdrop")
+        XCTAssertEqual(L.vignetteShare(backdrop: 0.12, darkText: 0), 1)
+        XCTAssertEqual(L.vignetteShare(backdrop: 0.35, darkText: 0), 0)
+        XCTAssertEqual(L.vignetteShare(backdrop: 0.08, darkText: 1), 0, "none with dark text")
+        var last = 1.0
+        for k in 0...100 {
+            let share = L.vignetteShare(backdrop: Double(k) / 100, darkText: 0)
+            XCTAssertLessThanOrEqual(share, last)
+            last = share
+        }
+    }
 }

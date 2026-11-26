@@ -625,6 +625,15 @@ extension LivelyAction {
         return ss5(t / 0.9) * (1 - frostThaw(t, duration: D))
     }
 
+    /// Dark: how much of the closing vignette to draw for the lyrics'
+    /// backdrop luminance (`LyricInk.backdrop`) and dark text
+    /// (`LyricInk.dark`): all of it over a dark backdrop (exactly 1 up to
+    /// 0.12), none from 0.35 or with dark text, where its shade read as a
+    /// grey box rather than the dark closing in.
+    static func vignetteShare(backdrop: Double, darkText: Double) -> Double {
+        (1 - ss((backdrop - 0.12) / 0.23)) * (1 - clamp01(darkText))
+    }
+
     /// Dark: how far the shadow has come in, 0...1.
     static func darkness(_ t: Double, duration D: Double) -> Double {
         guard t > 0, t < D else { return 0 }
@@ -687,6 +696,7 @@ struct LivelyActionEffect: ViewModifier {
     var steadyAmount: Double? = nil
     /// The word reads right to left (Rush dashes that way).
     var rightToLeft = false
+    @Environment(\.lyricInk) private var ink
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
@@ -705,8 +715,8 @@ struct LivelyActionEffect: ViewModifier {
         } else {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
             let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
-            let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
-                                       steady: steady, rightToLeft: rightToLeft)
+            let pose = backdropped(LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
+                                                   steady: steady, rightToLeft: rightToLeft))
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                       size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady,
                                       rightToLeft: rightToLeft)
@@ -737,6 +747,17 @@ struct LivelyActionEffect: ViewModifier {
                                      size: size))
                 .opacity(pose.opacity)
         }
+    }
+}
+
+extension LivelyActionEffect {
+    /// Dark: the vignette only where the backdrop is dark enough for it to
+    /// read as the dark closing in (over a bright one it showed as a grey
+    /// box).
+    func backdropped(_ pose: LivelyPose) -> LivelyPose {
+        var pose = pose
+        pose.vignette *= LivelyAction.vignetteShare(backdrop: ink.backdrop, darkText: ink.dark)
+        return pose
     }
 }
 
