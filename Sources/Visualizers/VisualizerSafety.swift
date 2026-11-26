@@ -30,6 +30,22 @@ struct VisualizerResponse: Equatable, Sendable {
         self.punch = punch.isFinite ? punch : 1
     }
 
+    /// How a calm frame is drawn.
+    enum CalmFrame: Equatable {
+        /// Through the exposure limiter.
+        case limited
+        /// Not yet: the limiter is building, so the surface keeps its frame.
+        case wait
+        /// Without the limiter, which can't be built: still calm (no beat
+        /// flashes, `patternRate`), so Reduce Motion never means black.
+        case unlimited
+    }
+
+    static func calmFrame(limiterReady: Bool, limiterFailed: Bool) -> CalmFrame {
+        if limiterReady { return .limited }
+        return limiterFailed ? .unlimited : .wait
+    }
+
     /// The live system state for a view whose environment reports Reduce Motion.
     @MainActor
     static func current(reduceMotion: Bool) -> Self {

@@ -67,6 +67,9 @@ final class VisualizerGPU {
         private var requested = Set<String>()
         private var limiter: MTLComputePipelineState?
         private var limiterRequested = false
+        /// The limiter kernel is missing or failed to build: it will never
+        /// arrive, so a calm frame must not wait for it (22 Nov #19).
+        private(set) var limiterFailed = false
 
         init?(device: MTLDevice) {
             guard let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary() else { return nil }
@@ -92,14 +95,27 @@ final class VisualizerGPU {
             return nil
         }
 
-        /// The photosensitivity limiter kernel, or nil while it builds.
+        /// Tests: behave as if the kernel could not be built.
+        func failLimiterForTesting() {
+            limiterRequested = true
+            limiterFailed = true
+        }
+
+        /// The photosensitivity limiter kernel, or nil while it builds (or
+        /// when it can't be built: `limiterFailed`).
         var exposureLimiter: MTLComputePipelineState? {
             if let limiter { return limiter }
-            guard !limiterRequested, let function = library.makeFunction(name: "exposureLimiter") else { return nil }
+            guard !limiterRequested else { return nil }
             limiterRequested = true
+            guard let function = library.makeFunction(name: "exposureLimiter") else {
+                limiterFailed = true
+                NSLog("Visualizer exposure limiter: kernel missing")
+                return nil
+            }
             device.makeComputePipelineState(function: function) { [weak self] state, error in
                 Task { @MainActor in
                     self?.limiter = state
+                    if state == nil { self?.limiterFailed = true }
                     if let error { NSLog("Visualizer exposure limiter: %@", error.localizedDescription) }
                 }
             }

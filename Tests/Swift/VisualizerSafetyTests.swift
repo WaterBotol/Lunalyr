@@ -371,6 +371,30 @@ final class VisualizerSafetyTests: XCTestCase {
         XCTAssertLessThan(first, 0.002, "The scene then fades in from black")
     }
 
+    /// 22 Nov #19: if the limiter's kernel can't be built, a calm surface
+    /// used to wait for it for ever and stay black under Reduce Motion or
+    /// Dim Flashing Lights. It now draws the calm scene without it.
+    @MainActor
+    func testACalmSurfaceDrawsWhenItsLimiterCannotBeBuilt() async throws {
+        XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: true, limiterFailed: false), .limited)
+        XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: false, limiterFailed: false), .wait)
+        XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: false, limiterFailed: true), .unlimited)
+        let device = try GPUTestSupport.device()
+        let gpu = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        gpu.failLimiterForTesting()
+        let built = try await GPUTestSupport.eventually(timeout: 60, { gpu.pipeline("tunnelFragment") },
+                                                        until: { $0 != nil })
+        let pipeline = try XCTUnwrap(built)
+        let coordinator = AudioVisualizerView.Coordinator()
+        let timelines = VisualizerTimelines()
+        let response = VisualizerResponse(reduceMotion: true)
+        coordinator.prepare(style: .tunnel, time: 0, response: response, palette: nil, vividness: nil,
+                            sound: Self.loud(), at: 70_000, timelines: timelines)
+        XCTAssertNil(gpu.exposureLimiter)
+        XCTAssertNotNil(try drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: 70_000),
+                        "A calm frame is drawn rather than the surface staying black")
+    }
+
     /// A display moving to another GPU (automatic graphics switching, or a
     /// window moved to a display on another GPU) used to drop the limiter's
     /// state, and the next frame adopted the scene's full brightness at once.
