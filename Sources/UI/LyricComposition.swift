@@ -493,10 +493,12 @@ struct EchoBackdrop: View {
         let scale: CGFloat = fit.scale(for: line)
         let lineWidth: CGFloat = line.width
         let halfWidth: CGFloat = max(stage.width * 0.45 / scale, lineWidth / 2) - drift
-        // Up and down as before: repeats there stayed on screen.
+        // Up as before: the repeats there stayed on screen. Down, the
+        // mirrored repeats ran on past the stage's foot, through a kept
+        // title card: they keep to the stage as fitted, and above the card.
         let halfHeight: CGFloat = stage.height * 0.45
-        let card: CGFloat = max(0, fit.foot - stage.height * 0.05) / scale
-        let below: CGFloat = halfHeight - card
+        let card: CGFloat = max(0, fit.foot - stage.height * 0.05)
+        let below: CGFloat = (halfHeight - card) / scale
         return Room(halfWidth: max(0, halfWidth), above: max(0, halfHeight), below: max(0, below))
     }
 
