@@ -401,15 +401,17 @@ struct StageLyricView: View {
 
     /// The type size of the reading under a word set at `size`: never below
     /// 12 pt, unless the word itself is set about that small.
-    static func readingSize(_ size: CGFloat) -> CGFloat { max(size * readingRatio, min(12, size * 0.9)) }
+    static func readingSize(_ size: CGFloat, ratio: CGFloat = StageLyricView.readingRatio) -> CGFloat {
+        max(size * ratio, min(12, size * 0.9))
+    }
 
     /// The gap between a word and its reading.
     static func readingGap(_ size: CGFloat) -> CGFloat { size * 0.04 }
 
     /// The room a reading takes under a word set at `size`: the gap and one
     /// line, held to this height so the layouts can count on it.
-    static func readingSlot(_ size: CGFloat, gap: CGFloat? = nil) -> CGFloat {
-        (gap ?? readingGap(size)) + readingSize(size) * 1.25
+    static func readingSlot(_ size: CGFloat, gap: CGFloat? = nil, ratio: CGFloat = StageLyricView.readingRatio) -> CGFloat {
+        (gap ?? readingGap(size)) + readingSize(size, ratio: ratio) * 1.25
     }
 
     /// The reading drawn under `run`: its parts' shares written together
@@ -452,9 +454,11 @@ struct StageLyricView: View {
     func withReading<Word: View>(_ run: StageRun, size: CGFloat, colour: Color, liveColour: Color? = nil,
                                  live: Double = 0, alignment: HorizontalAlignment = .center,
                                  gap: CGFloat? = nil, maxWidth: CGFloat, shadow: Bool = true,
-                                 shown: Double = 1, @ViewBuilder word: () -> Word) -> some View {
+                                 shown: Double = 1, ratio: CGFloat = StageLyricView.readingRatio,
+                                 @ViewBuilder word: () -> Word) -> some View {
         if let text = Self.reading(of: run, in: readings) {
-            let face = readingFont(size, id: run.id)
+            let face = readingFont(size, id: run.id, ratio: ratio)
+            let readingSize = Self.readingSize(size, ratio: ratio)
             let line = { (colour: Color) in
                 Text(Self.revealedReading(of: run, in: readings, at: time, colour: colour) ?? AttributedString(text))
                     .font(face).foregroundStyle(colour)
@@ -471,8 +475,8 @@ struct StageLyricView: View {
                     }
                 }
                 .frame(maxWidth: maxWidth)
-                .frame(height: Self.readingSize(size) * 1.25)
-                .lyricShadow(shadow ? 0.35 : 0, radius: max(2, Self.readingSize(size) * 0.18), y: 1)
+                .frame(height: readingSize * 1.25)
+                .lyricShadow(shadow ? 0.35 : 0, radius: max(2, readingSize * 0.18), y: 1)
                 .opacity(shown)
             }
         } else {
@@ -481,9 +485,9 @@ struct StageLyricView: View {
     }
 
     /// The reading's face: the word's own (editorial or not), not bold.
-    private func readingFont(_ size: CGFloat, id: Int) -> Font {
+    private func readingFont(_ size: CGFloat, id: Int, ratio: CGFloat = StageLyricView.readingRatio) -> Font {
         let alternate = settings.editorialTypography && chance(id, 60) < 0.34 && chance(id, 61) < settings.editorialAmount
-        return settings.lyricFont(size: Self.readingSize(size), hero: false, mood: mood, seed: UInt64(abs(seed &+ id)),
+        return settings.lyricFont(size: Self.readingSize(size, ratio: ratio), hero: false, mood: mood, seed: UInt64(abs(seed &+ id)),
                                   alternate: alternate, text: faceText(id, alternate: alternate))
     }
 

@@ -258,10 +258,12 @@ final class StageReadingTests: XCTestCase {
     /// Hinge counts its readings when it sizes a page's focal word.
     func testHingeFocalSizeCountsReadings() {
         let stage = Self.stage
-        let plain = StageLyricView.hingeFocalSize(slabs: [(true, true, false, false)], held: true, unit: Self.base * 1.5,
-                                                  stageHeight: stage.height)
-        let read = StageLyricView.hingeFocalSize(slabs: [(true, true, true, true)], held: true, unit: Self.base * 1.5,
-                                                 stageHeight: stage.height)
+        // Two slabs, so the page is tall enough to need fitting (Hinge's
+        // readings are set small: one slab with them still fits whole).
+        let plain = StageLyricView.hingeFocalSize(slabs: [(true, true, false, false), (true, true, false, false)], held: true,
+                                                  unit: Self.base * 1.5, stageHeight: stage.height)
+        let read = StageLyricView.hingeFocalSize(slabs: [(true, true, true, true), (true, true, true, true)], held: true,
+                                                 unit: Self.base * 1.5, stageHeight: stage.height)
         XCTAssertLessThan(read, plain, "A page with readings sets its focal word smaller to fit")
     }
 
