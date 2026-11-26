@@ -81,4 +81,29 @@ final class FlowSmoothnessTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Finding 15: Cutout's label leaves on one curve
+
+    func testCutoutLabelLeavesWithoutAStutter() {
+        let handover = 3.0
+        // The rank steps back with the stage's lively roll as the next word
+        // starts; the label's leave must not change speed in one frame.
+        let rise: Double = 0.2
+        let spring = VCSpring(omega: 3.36 / rise, zeta: 0.55)
+        func leaving(_ time: Double) -> Double {
+            let rank: Double = vc_spring_step(time - handover, spring)
+            return RollingUnit.labelLeaving(rank: rank, time: time, handover: handover)
+        }
+        let h = 1.0 / 7680
+        var time = handover - 0.05
+        var worst = 0.0
+        while time < handover + 0.6 {
+            let before: Double = (leaving(time) - leaving(time - h)) / h
+            let after: Double = (leaving(time + h) - leaving(time)) / h
+            worst = max(worst, abs(after - before))
+            time += h
+        }
+        XCTAssertLessThan(worst, 0.5, "the leave's speed changes smoothly")
+        XCTAssertEqual(leaving(handover + 1), 1, accuracy: 1e-6, "and finishes")
+    }
 }

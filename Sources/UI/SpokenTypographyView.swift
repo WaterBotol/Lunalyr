@@ -460,8 +460,19 @@ struct RollingUnit: View {
     /// Reduce Motion it is simply there and fades in with its word.
     static func labelFlip(arrival: Double, leaving: Double, reduceMotion: Bool) -> Double {
         guard !reduceMotion else { return 0 }
-        let arrived = min(1.06, max(0, arrival))
+        let arrived = labelPast(max(0, arrival))
         return -90 * (1 - arrived) + 90 * Easing.smoothstep(leaving)
+    }
+
+    /// How far past flat the label's spring may carry it: unchanged up to
+    /// 3 % past, then easing in towards 6 %. A hard `min` at 6 % stopped a
+    /// lively label's turn dead at 5.4 degrees past flat.
+    static func labelPast(_ arrival: Double) -> Double {
+        let knee = 1.03, most = 1.06
+        guard arrival > knee else { return arrival }
+        let soft: Double = most - knee
+        let past: Double = (arrival - knee) / soft
+        return knee + soft * (1 - exp(-past))
     }
 
     /// A turning label's strength: gone while it is edge on, whole from
@@ -492,10 +503,16 @@ struct RollingUnit: View {
     /// (`LyricHighlightTiming.exitDuration`) from `handover`, the next
     /// word's onset. The stack can step back in a few frames; the label
     /// then took only those frames to go.
+    ///
+    /// The two are multiplied, not the smaller taken: a `min` switched from
+    /// one curve to the other as the label started to leave, and its turn
+    /// stuttered (660, 230, 640 degrees a second about 6 degrees from flat;
+    /// 27 Nov audit, finding 15). The product is never quicker than either.
     static func labelLeaving(rank: Double, time: Double, handover: Double?) -> Double {
         let stepped = 1 - labelHold(rank: rank)
         guard let handover else { return stepped }
-        return min(stepped, LyricHighlightTiming.exitProgress(time - handover))
+        let exit: Double = LyricHighlightTiming.exitProgress(time - handover)
+        return stepped * exit
     }
 
     /// A label's padding past an unlabelled word's, so a highlight tile
