@@ -114,7 +114,7 @@ final class ShippedDefaultsTests: XCTestCase {
     func testANewInstallStartsWithTheOwnersOtherStores() {
         let d = suite()
         let visualizer = VisualizerPreferences(defaults: d)
-        XCTAssertEqual(visualizer.punch, 2.0)
+        XCTAssertEqual(visualizer.punch, 1.0, "Beat punch starts mid-range")
         XCTAssertEqual(visualizer.wavefieldColours, .original)
         XCTAssertEqual(visualizer.wavecoreColours, .album)
         XCTAssertEqual(visualizer.starTrailsColours, .album)
@@ -172,6 +172,17 @@ final class ShippedDefaultsTests: XCTestCase {
 
     /// "Let the track pick" and "follow the lyrics" are kept once chosen,
     /// though nothing stored now means a pinned one.
+    /// Beat punch's default moved from 2.0 to 1.0 on 27 Nov 2026: a value
+    /// anyone set is kept, and an existing install was given 1.0 already.
+    func testAStoredBeatPunchIsKept() {
+        for stored in [0.0, 0.6, 2.0] {
+            let d = suite()
+            d.set(stored, forKey: VisualizerPreferences.Key.punch)
+            XCTAssertEqual(VisualizerPreferences(defaults: d).punch, stored)
+        }
+        XCTAssertEqual(DefaultsMigration.legacy[VisualizerPreferences.Key.punch] as? Double, 1.0)
+    }
+
     func testChoosingNoPinIsKept() {
         let d = suite()
         let s = settings(d)

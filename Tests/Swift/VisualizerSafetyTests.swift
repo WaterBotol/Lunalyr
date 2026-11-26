@@ -159,8 +159,9 @@ final class VisualizerSafetyTests: XCTestCase {
         let isolated = UserDefaults(suiteName: name)!
         defer { isolated.removePersistentDomain(forName: name) }
         let preferences = VisualizerPreferences(defaults: isolated)
-        // The November 2026 defaults.
-        XCTAssertEqual(preferences.punch, 2)
+        // The November 2026 defaults; Beat punch starts at 1.0 since 27 Nov.
+        XCTAssertEqual(preferences.punch, 1)
+        XCTAssertEqual(preferences.punch, ShippedDefaults.visualizerPunch)
         XCTAssertEqual(preferences.wavefieldColours, .original)
         XCTAssertEqual(preferences.wavecoreColours, .album)
         XCTAssertTrue(preferences.heavyScenesOnMainDisplayOnly)

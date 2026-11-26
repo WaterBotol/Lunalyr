@@ -24,7 +24,10 @@ enum ShippedDefaults {
     static let light3DColours = Settings.Light3DColours.original
     static let wavefieldProjection = WavefieldProjection.screen
     static let wavefieldColours = VisualizerSceneColours.original
-    static let visualizerPunch = 2.0
+    /// The middle of Beat punch's 0-2 range, the beat response as designed.
+    /// 2.0 (the top) from November 2026 until 27 Nov 2026; only installs that
+    /// never moved the slider and started on the November defaults read it.
+    static let visualizerPunch = 1.0
     static let heavyScenesOnMainDisplayOnly = true
     /// Captures only after macOS's own permission prompt is answered.
     static let audioReactiveEnabled = true
