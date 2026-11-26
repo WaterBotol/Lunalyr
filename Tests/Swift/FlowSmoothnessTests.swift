@@ -42,6 +42,45 @@ final class FlowSmoothnessTests: XCTestCase {
         }
     }
 
+    // MARK: Finding 5: the calm layouts land without clipping a spring
+
+    @MainActor
+    func testScatteredWordsLandWithoutPassingTheirRest() throws {
+        let settings = Settings.shared
+        let savedReveal = settings.wordRevealByStyle
+        defer { settings.wordRevealByStyle = savedReveal }
+        let words = Self.even("we run it back and turn it up til the lights go", step: 0.15)
+        var echoPassed = false
+        for composition in [LyricComposition.scattered, .constellation, .echo] {
+            settings.wordRevealByStyle[composition.rawValue] = true
+            let key = ScatteredTypography.Key(words: words, baseSize: 46, style: .forLine(3), mood: .neutral,
+                composition: composition, spread: settings.constellationSpread,
+                fontIdentity: LyricFontIdentity(settings: settings), lineEnd: nil, glue: [])
+            let layout = ScatteredTypography.layout(key, settings: settings)
+            for token in layout.words {
+                var previous = 0.0
+                var age = 0.0
+                while age < 1.2 {
+                    let time: Double = token.source.start + age
+                    let energy: Double = OrganicMotion.vocalIntensity(words, at: time)
+                    let state = ScatteredWordFrame.state(token, nextIndex: words.firstIndex { $0.start > time },
+                        time: time, composition: composition, energy: energy, settings: settings)
+                    let arrival: Double = state.frame.presentation.arrival
+                    if composition == .echo {
+                        if arrival > 1.001 { echoPassed = true }
+                    } else {
+                        XCTAssertLessThanOrEqual(arrival, 1 + 1e-9, "\(composition) \(token.source.text) at \(age)")
+                        XCTAssertGreaterThanOrEqual(arrival, previous - 1e-12, "one way only")
+                    }
+                    previous = arrival
+                    age += 1.0 / 240
+                }
+                if composition != .echo { XCTAssertEqual(previous, 1, accuracy: 0.002, "\(token.source.text) lands") }
+            }
+        }
+        XCTAssertTrue(echoPassed, "Echo keeps its small overshoot")
+    }
+
     // MARK: Finding 9: the preview finishes its ramp by the word's onset
 
     @MainActor
