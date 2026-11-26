@@ -467,6 +467,15 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertEqual(Set(C.Nudge.allCases.map(\.title)).count, C.Nudge.allCases.count)
     }
 
+    /// VoiceOver places the lyrics' box with the same steps, as actions on
+    /// the box; the title card's box, which a nudge doesn't move, has none.
+    func testVoiceOverActionsOnTheBoxAreTheNudges() {
+        XCTAssertEqual(FloatingEditChrome.voiceOverNudges(compact: false), FloatingLyricsController.Nudge.allCases)
+        XCTAssertEqual(FloatingEditChrome.voiceOverNudges(compact: false).map(\.title),
+                       ["Move left", "Move right", "Move up", "Move down", "Smaller", "Larger"])
+        XCTAssertTrue(FloatingEditChrome.voiceOverNudges(compact: true).isEmpty)
+    }
+
     func testDraggingMovesWithinTheAreaAndResizesFromTheCorner() {
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let start = CGRect(x: 100, y: 100, width: 400, height: 150)
