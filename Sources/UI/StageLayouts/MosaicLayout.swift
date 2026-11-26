@@ -180,6 +180,21 @@ extension StageLyricView {
         return CGFloat(left * side) * reach
     }
 
+    /// The colour bar word's mask: `wipe` of the word's width, from `reach`
+    /// beyond its leading side (where nothing of the word is drawn but an
+    /// action's letters); as the wipe ends it eases out past the far side
+    /// too, and above and below. From the leading side, as the bar's own
+    /// wipe is drawn (its GeometryReader sets the bar top-leading whatever
+    /// the mask's alignment), so the word stays on the bar.
+    static func mosaicBarMask(wipe: Double, reach: CGFloat) -> some View {
+        GeometryReader { box in
+            let inner: CGFloat = max(0, box.size.width - 2 * reach)
+            let beyond: CGFloat = reach * CGFloat(Easing.smoothstep((wipe - 0.85) / 0.15))
+            Rectangle().frame(width: reach + inner * CGFloat(wipe) + beyond)
+        }
+        .padding(-reach)
+    }
+
     fileprivate func mosaic(_ runs: [StageRun], total: Int) -> some View {
         let speed = lineSpeed
         let arrivals = runs.map { arrive($0, speed: speed) }
@@ -279,9 +294,11 @@ extension StageLyricView {
                                         .livelyLetters()
                                         .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                                 }
-                                    // Printed on the bar as it wipes across, never off it.
+                                    // Printed on the bar as it wipes across, never off it;
+                                    // once across, the mask reaches past the word on every
+                                    // side, so an action's letters are never clipped.
                                     .mask(alignment: side > 0 ? .leading : .trailing) {
-                                        GeometryReader { box in Rectangle().frame(width: box.size.width * wipe) }
+                                        Self.mosaicBarMask(wipe: wipe, reach: size * 2.2 + 20)
                                     }
                                     .rotationEffect(.degrees(tilt))
                                     .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarWord))
