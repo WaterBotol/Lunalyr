@@ -190,6 +190,27 @@ static void clock_and_follower(void) {
         }
     }
     assert(fabs(c60.time-raw_position(10))<.05);
+    /* A stalled frame while playing lands on the right time at once
+       (reported, like a seek), never falling behind and racing back. */
+    {
+        VCLyricClock stall={0};
+        vc_lyric_clock_advance(&stall,0,raw_position(0),1);
+        for(int frame=1;frame<=120;frame++) vc_lyric_clock_advance(&stall,frame/60.0,raw_position(frame/60.0),1);
+        double stalls[]={.3,.4,.5};
+        for(int i=0;i<3;i++) {
+            VCLyricClock c=stall;
+            double wall=2+stalls[i];
+            assert(vc_lyric_clock_advance(&c,wall,raw_position(wall),1)==1);
+            assert(c.time==raw_position(wall));
+            double before=c.time;
+            assert(vc_lyric_clock_advance(&c,wall+1/60.0,raw_position(wall+1/60.0),1)==0);
+            double step=c.time-before;
+            assert(step>(1/60.0)*.85&&step<(1/60.0)*1.15); /* then on at the normal rate */
+        }
+        /* A quarter second or less is an ordinary (if slow) frame. */
+        VCLyricClock c=stall;
+        assert(vc_lyric_clock_advance(&c,2.25,raw_position(2.25),1)==0);
+    }
     /* A seek is adopted at once and reported. */
     assert(vc_lyric_clock_advance(&c60,10.02,42,1)==1&&c60.time==42);
     /* Paused: never runs backwards. */
