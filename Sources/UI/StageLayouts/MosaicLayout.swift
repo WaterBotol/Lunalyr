@@ -137,6 +137,9 @@ extension StageLyricView {
     private static let standingLetters: [ClosedRange<UInt32>] = [0x0000...0x052F, 0x1D00...0x1FFF, 0x2C60...0x2C7F,
                                                                  0xA720...0xA7FF, 0xAB30...0xAB6F]
 
+    /// The shortest sung time a word is set letter by letter for (s).
+    static let mosaicLetterMinimum = 0.5
+
     /// The size Mosaic's small stack sets its words at.
     static func mosaicSmallSize(unit: CGFloat) -> CGFloat { unit * 0.6 }
 
@@ -204,10 +207,15 @@ extension StageLyricView {
         // eased exit, not the settle, which dropped them a seventh at once.
         let leaving = StageMotion.highlightLeave(at: time, exitStart: exitStart)
         // A word on a tile (Cutout · Highlight) is always the huge kind, which can carry one.
-        let kinds = runs.map { run in
+        let kinds = runs.map { (run: StageRun) -> Int in
             // Letter by letter is the third kind, for alphabets only.
             let count = Self.mosaicSetsLetters(run.text) ? 3 : 2
-            return tiled(run) ? 0 : Int(chance(run.id, 20) * Double(count)) % count
+            let kind = tiled(run) ? 0 : Int(chance(run.id, 20) * Double(count)) % count
+            // ...and for words sung long enough to be spelled out: a quick
+            // one read as a fragment ("u n") for most of its time. It takes
+            // one of the other two kinds instead; every other word keeps its own.
+            guard kind == 2, run.end - run.start < Self.mosaicLetterMinimum else { return kind }
+            return chance(run.id, 27) < 0.5 ? 0 : 1
         }
         let stage = stageSize
         let u = unit
