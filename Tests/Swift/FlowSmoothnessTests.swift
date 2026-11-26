@@ -45,4 +45,40 @@ final class FlowSmoothnessTests: XCTestCase {
         XCTAssertEqual(WordPresentation.previewRamp(start: 5, eligibleSince: 4.92), 0.08, accuracy: 1e-9)
         XCTAssertEqual(WordPresentation.previewRamp(start: 5, eligibleSince: -.infinity), WallpaperMotion.previewRamp)
     }
+
+    // MARK: Finding 7: a rolling word's room follows its steady reveal
+
+    @MainActor
+    func testRollingRoomOnlyEverShrinksAsAWordLands() {
+        let words = Self.even("we run it back and turn it up til the lights go", step: 0.15)
+        for composition in [LyricComposition.spoken, .cascade, .cutout] {
+            let prepared = SpokenTypography.prepare(.init(words: words, baseSize: 48, mood: .neutral,
+                composition: composition, fontIdentity: LyricFontIdentity(settings: .shared)), settings: .shared)
+            for style in [WordArrival.lift, .glide, .orbit, .pop, .fade] {
+                for token in prepared.prefix(6) {
+                    var previousHeight = CGFloat.infinity, previousTurn = Double.infinity
+                    var previousScale = CGFloat.infinity
+                    var age = -0.1
+                    while age < 0.8 {
+                        let time: Double = token.source.start + age
+                        let rank: Double = SpokenTypographyView.cursor(prepared, time: time, intensity: 1,
+                            reduceMotion: false, composition: composition) - 1 - Double(token.index)
+                        let state = RollingTokenState.make(token, next: words.firstIndex { $0.start > time }, rank: rank,
+                            time: time, composition: composition, baseSize: 48, stageWidth: 1200, intensity: 1,
+                            reduceMotion: false, arrival: style,
+                            eligibleSince: token.index > 0 ? prepared[token.index - 1].source.start : -.infinity)
+                        let height: CGFloat = abs(state.slot.entrance.height)
+                        let turn: Double = abs(state.slot.turn)
+                        let scale: CGFloat = max(1, state.slot.entranceScale)
+                        let context = "\(composition) \(style) \(token.source.text) at \(age)"
+                        XCTAssertLessThanOrEqual(height, previousHeight + 1e-9, context)
+                        XCTAssertLessThanOrEqual(turn, previousTurn + 1e-9, context)
+                        XCTAssertLessThanOrEqual(scale, previousScale + 1e-9, context)
+                        previousHeight = height; previousTurn = turn; previousScale = scale
+                        age += 1.0 / 480
+                    }
+                }
+            }
+        }
+    }
 }

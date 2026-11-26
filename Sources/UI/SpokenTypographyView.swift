@@ -366,11 +366,16 @@ struct RollingTokenState {
         let hold = 1 + (WordPresence.hold(reduceMotion ? 1 : presence) - 1) * focus
         let drawScale = WordPresence.about1(pose.scale, hold) * drift.scale
         let drawAngle = pose.angle * hold + drift.angle
-        // The entrance exactly as WordEntrance will draw it: its travel,
-        // turn and scale are reserved continuously while they unwind (a
-        // preview shows the entrance's starting pose, so it needs the most).
+        // The entrance's travel, turn and scale are reserved continuously
+        // while they unwind (a preview shows the entrance's starting pose,
+        // so it needs the most). The room follows the word's steady reveal
+        // (`progress`), not its spring: the spring passes its rest and
+        // comes back, and the room taken from it -- the size of what is
+        // left, whichever side -- turned from shrinking to growing at that
+        // moment, jolting every word above on fast lines (27 Nov audit,
+        // finding 7). The drawn word still follows its spring.
         let maxTurn = token.turnLimit
-        let travel = WordEntrance.transform(progress: presentation.progress, arrival: presentation.arrival,
+        let travel = WordEntrance.transform(progress: presentation.progress, arrival: presentation.progress,
             style: arrival, size: token.pointSize, direction: token.hash % 2 == 0 ? 1 : -1, reduceMotion: reduceMotion,
             maxTurn: maxTurn)
         // Where the stack puts this word comes from its measured size; the
