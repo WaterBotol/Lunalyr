@@ -86,16 +86,18 @@ enum ShippedDefaults {
     static let lyricColourPastel = false
     static let lyricHighlightMode = LyricHighlightMode.album
     static let wordEntranceMix = ["cutoutHighlight", "orbit", "lift", "fade"]
+    /// Per layout, by stored name. Entries for the layouts cut in 2.2
+    /// (Broadside, Editorial, Constellation + Editorial), which nothing
+    /// read, were dropped on 27 Nov 2026.
     static let wordArrivalByStyle: [String: String] = [
         "cutout": "cutoutSlide", "mosaic": "cutoutHighlight", "automatic": "automatic",
-        "torque": "mix", "broadside": "pop", "scattered": "mix",
-        "editorial": "unfold", "constellationEditorial": "mix", "spoken": "fade",
+        "torque": "mix", "scattered": "mix", "spoken": "fade",
     ]
     static let wordRevealByStyle: [String: Bool] = [
-        "editorial": true, "scattered": true, "echo": true, "constellationEditorial": true,
+        "scattered": true, "echo": true,
     ]
     static let nextWordPreviewByStyle: [String: Bool] = [
-        "cutout": true, "scattered": true, "echo": true, "constellationEditorial": true,
+        "cutout": true, "scattered": true, "echo": true,
     ]
 
     /// The Floating style a new install starts with, kept under
@@ -113,8 +115,7 @@ enum ShippedDefaults {
         "custom.thinkingOrb.style": "listening",
         "echoStrength": 1.8,
         "custom.wordArrivalByStyle": [
-            "cutout": "cutoutSlide", "editorial": "unfold", "scattered": "mix", "spoken": "mix",
-            "constellationEditorial": "mix",
+            "cutout": "cutoutSlide", "scattered": "mix", "spoken": "mix",
         ],
         "lyricComposition": "hinge",
         "custom.wordRevealByStyle": wordRevealByStyle,

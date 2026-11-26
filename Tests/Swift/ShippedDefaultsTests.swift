@@ -85,12 +85,13 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.wordArrivalByStyle["cutout"], "cutoutSlide", line: line)
         XCTAssertEqual(s.wordArrivalByStyle["automatic"], "automatic", line: line)
         XCTAssertNil(s.wordArrivalByStyle["constellation"], "merged into Scattered", line: line)
-        XCTAssertEqual(s.wordArrivalByStyle.count, 9, line: line)
+        XCTAssertEqual(s.wordArrivalByStyle.count, 6, line: line)
         XCTAssertTrue(s.wordArrivalByStyle.values.allSatisfy { WordArrival(rawValue: $0) != nil }, line: line)
-        XCTAssertEqual(s.wordRevealByStyle, ["editorial": true, "scattered": true, "echo": true,
-                                             "constellationEditorial": true], line: line)
-        XCTAssertEqual(s.nextWordPreviewByStyle, ["cutout": true, "scattered": true, "echo": true,
-                                                  "constellationEditorial": true], line: line)
+        XCTAssertEqual(s.wordRevealByStyle, ["scattered": true, "echo": true], line: line)
+        XCTAssertEqual(s.nextWordPreviewByStyle, ["cutout": true, "scattered": true, "echo": true], line: line)
+        // Every entry names a layout there is (or Custom Mix's "automatic").
+        let named = Set(s.wordArrivalByStyle.keys).union(s.wordRevealByStyle.keys).union(s.nextWordPreviewByStyle.keys)
+        XCTAssertEqual(named.filter { $0 != "automatic" && LyricComposition(rawValue: $0) == nil }, [], line: line)
         XCTAssertFalse(s.editorialTypography, line: line)
         XCTAssertEqual(s.editorialAmount, 1.0, line: line)
         XCTAssertFalse(s.randomizeLyricFonts, line: line)
