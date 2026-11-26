@@ -53,4 +53,40 @@ final class ActionWordSmoothnessTests: XCTestCase {
             XCTAssertLessThanOrEqual(reversals, 1, "hold \(hold)")
         }
     }
+
+    // MARK: Shatter, Dip
+
+    func testShatterGlowRisesFromNothing() {
+        let D = L.duration(.shatter, hold: 1.2)
+        let A = L.intensity(amount: 1, hold: 1.2)
+        XCTAssertLessThan(LivelyPose.make(.shatter, t: 1.0 / 960, duration: D, intensity: A, hold: 1.2).glow, 0.01)
+        var last = 0.0
+        for k in 1...Int(D * 960) {
+            let glow = LivelyPose.make(.shatter, t: Double(k) / 960, duration: D, intensity: A, hold: 1.2).glow
+            // It rises over 40 ms (0.155 in one step before).
+            XCTAssertLessThan(abs(glow - last), 0.03, "t \(Double(k) / 960)")
+            last = glow
+        }
+    }
+
+    /// Dip's squash and stretch changes speed smoothly as the word crosses
+    /// the line (its speed jumped 1.2 a second at 0.32 s and 0.83 s), and
+    /// the stretch coming back up peaks about where it did.
+    func testDipStretchHasNoKink() {
+        let D = L.duration(.dip, hold: 1.2)
+        let A = L.intensity(amount: 1, hold: 1.2)
+        func sy(_ t: Double) -> Double { LivelyPose.make(.dip, t: t, duration: D, intensity: A, hold: 1.2).sy }
+        let h = 1.0 / 960
+        var peak = 1.0, rise = 0.0
+        for k in 2...Int(D * 960) - 2 {
+            let t = Double(k) * h
+            let kink = abs((sy(t + h) - sy(t)) / h - (sy(t) - sy(t - h)) / h)
+            // The audit's floor for a dead stop in size: 0.5 a second.
+            XCTAssertLessThan(kink, 0.5, "t \(t)")
+            peak = max(peak, sy(t))
+            rise = max(rise, -L.dip(t, A: A, duration: D) / (0.1 * A))
+        }
+        // Until 27 Nov the stretch was 0.03·A·u, u = the rise over 0.1·A.
+        XCTAssertEqual(peak, 1 + 0.03 * A * rise, accuracy: 0.004, "the rebound's stretch")
+    }
 }

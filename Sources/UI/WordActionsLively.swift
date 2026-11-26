@@ -362,7 +362,12 @@ struct LivelyPose: Equatable {
             pose.dy = dy
             // Squashed at the bottom, a little stretched coming back up.
             let low = max(0, dy / max(0.01, 0.75 * A))
-            pose.sy = 1 - 0.16 * A * low * low + 0.06 * A * max(0, -dy / max(0.01, 0.1 * A)) * 0.5
+            // The stretch coming back up starts from rest as the word crosses
+            // the line (u²/(1 + u), not u: that jerked at 0.32 s and 0.83 s),
+            // and peaks where it did (u ≈ 1.65 at the rebound).
+            let up = max(0, -dy / max(0.01, 0.1 * A))
+            let stretch: Double = 0.048 * A * up * up / (1 + up)
+            pose.sy = 1 - 0.16 * A * low * low + stretch
             pose.sx = 1 + 0.11 * A * low * low
             pose.anchorY = 1
         case .shake:
@@ -436,7 +441,10 @@ struct LivelyPose: Equatable {
             func jolt(_ u: Double) -> Double { u > 0 ? L.ss(u / 0.015) * exp(-u / 0.09) * sin(2 * .pi * 16 * u) : 0 }
             pose.dx = (0.05 * A * jolt(t - 0.05) + 0.03 * A * jolt(t - 0.66)) * rest
             pose.tilt = (2.5 * A * jolt(t - 0.06) - 1.5 * A * jolt(t - 0.67)) * rest
-            pose.glow = 1.1 * exp(-pow((t - 0.7) / 0.07, 2)) + 0.6 * exp(-pow((t - 0.06) / 0.05, 2))
+            // The break's flash rises over the first 40 ms (it was 0.155 at
+            // the onset, a switch on in one frame).
+            let onFlash: Double = 0.6 * exp(-pow((t - 0.06) / 0.05, 2)) * L.ss(t / 0.04)
+            pose.glow = 1.1 * exp(-pow((t - 0.7) / 0.07, 2)) + onFlash
         case .melt:
             // The whole label sags from its top, and firms up with a wobble.
             let m = L.melt(t, delay: 0.08, duration: D)
