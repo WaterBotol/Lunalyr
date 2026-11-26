@@ -289,7 +289,7 @@ struct TimingPage: View {
     }
 
     /// The ranking in one line; `LyricSourceOptions.ranking` behind "More".
-    static let rankingCaption = "Word-by-word lyrics come first, then line-synced; Music\u{2019}s own and LRCLIB lead each."
+    static let rankingCaption = "Word-by-word timing wins over line timing. Within each, Music\u{2019}s own lyrics and LRCLIB come first."
 
     static let aliasesDetail = "When NetEase, QQ, Kugou or Kuwo find nothing under a name like “Kenshi Yonezu”, they search again as “米津玄師”. The other names come from MusicBrainz, which receives the artist’s name. A song listed under an English title, like “Racing into the Night”, is searched again under its Japanese title, “夜に駆ける”, from Apple’s catalogue, which receives the title and artist."
 

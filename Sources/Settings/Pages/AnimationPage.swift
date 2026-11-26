@@ -116,8 +116,8 @@ struct AnimationPage: View {
             }
             Toggle("Faint next-word preview", isOn: Binding(get: { s.previewsNextWord(in: style) },
                                                              set: { s.nextWordPreviewByStyle[s.wordControlsKey] = $0 }))
-            InspectorCaption(automatic ? "These controls apply to layouts picked by Custom Mix."
-                                       : "These controls apply to the selected layout.")
+            InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
+                                       : "Reveal and preview apply to this layout only; each layout keeps its own.")
             if s.previewsNextWord(in: style) || showsConstellation || showsEcho {
                 MoreOptions {
                     if s.previewsNextWord(in: style) {
