@@ -51,8 +51,6 @@ final class SettingsReloadTests: XCTestCase {
     private func lyricStyle(_ s: VersoCustom.Settings) -> [String: String] {
         var values: [String: String] = [:]
         values["lyricComposition"] = String(describing: s.lyricComposition)
-        values["constellationSpread"] = String(s.constellationSpread)
-        values["constellationLinkOpacity"] = String(s.constellationLinkOpacity)
         values["wordRevealByStyle"] = String(describing: s.wordRevealByStyle.sorted { $0.key < $1.key })
         values["wordArrivalByStyle"] = String(describing: s.wordArrivalByStyle.sorted { $0.key < $1.key })
         values["nextWordPreviewByStyle"] = String(describing: s.nextWordPreviewByStyle.sorted { $0.key < $1.key })

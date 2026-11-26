@@ -40,13 +40,13 @@ final class MatchTheMusicTests: XCTestCase {
         XCTAssertEqual(seen, Set(LyricComposition.allCases))
     }
 
-    func testSlowSongsSkipTheBusyLayouts() {
+    /// Cascade and Constellation skipped slow songs; both were merged
+    /// (27 Nov 2026), so only the busiest songs skip a layout now.
+    func testOnlyTheBusiestSongsSkipALayout() {
         let slow = TrackMood.derive(genre: "ambient", wordsPerSecond: 0.8, artworkSaturation: 0.5, seed: 1)
         XCTAssertLessThan(slow.energy, 0.3)
-        let rotation = LyricLayoutRotation(defaults: LunalyrTestEnvironment.isolatedDefaults("MatchTheMusicTests"))
-        for index in 0..<16 {
-            let layout = rotation.layout(for: "S|\(index)", mood: slow)
-            XCTAssertFalse([.constellation].contains(layout))
+        for layout in LyricComposition.allCases {
+            XCTAssertTrue(LyricLayoutRotation.suits(layout, mood: slow), layout.rawValue)
         }
     }
 
@@ -143,7 +143,7 @@ final class LayoutRotationChoiceTests: XCTestCase {
 final class RemovedLayoutMigrationTests: XCTestCase {
     func testSavedRawValuesMapToTheNearestRemainingLayout() {
         XCTAssertEqual(LyricComposition.saved("editorial"), .scattered)
-        XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .constellation)
+        XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .scattered, "as Constellation now is")
         XCTAssertEqual(LyricComposition.saved("broadside"), .hinge)
         XCTAssertNil(LyricComposition(rawValue: "broadside"))
         XCTAssertEqual(LyricComposition.saved("echo"), .echo)
@@ -152,7 +152,7 @@ final class RemovedLayoutMigrationTests: XCTestCase {
     }
 
     func testTheSavedGlobalLayoutFallsBack() {
-        for (raw, expected) in [("editorial", LyricComposition.scattered), ("constellationEditorial", .constellation)] {
+        for (raw, expected) in [("editorial", LyricComposition.scattered), ("constellationEditorial", .scattered)] {
             let defaults = LunalyrTestEnvironment.isolatedDefaults("RemovedLayoutMigrationTests.\(raw)")
             defaults.set(raw, forKey: "lyricComposition")
             let settings = Settings(defaults: defaults, notifications: NotificationCenter())
@@ -167,9 +167,9 @@ final class RemovedLayoutMigrationTests: XCTestCase {
 
     func testRememberedStylesLooksAndTheRotationKeepWorking() throws {
         XCTAssertEqual(StyleMemory.Style(composition: "editorial", colour: nil).layout, .scattered)
-        XCTAssertEqual(StyleMemory.Style(composition: "constellationEditorial", colour: nil).layout, .constellation)
+        XCTAssertEqual(StyleMemory.Style(composition: "constellationEditorial", colour: nil).layout, .scattered)
         XCTAssertEqual(LyricComposition.selected(settings: .shared, remembered: "constellationEditorial", mood: .neutral, seed: 0),
-                       .constellation)
+                       .scattered)
         let json = #"{"id":"a","name":"Old","wallpaper":"auto","layout":"editorial","typeface":"manrope","highlight":"album"}"#
         let stored = try JSONDecoder().decode(StoredLook.self, from: Data(json.utf8))
         XCTAssertEqual(stored.look?.values.layout, .scattered, "the Look survives")
@@ -177,7 +177,6 @@ final class RemovedLayoutMigrationTests: XCTestCase {
         defaults.set(["editorial": 3, "constellationEditorial": 0, "scattered": 2], forKey: "custom.rotateLayoutCounts")
         let rotation = LyricLayoutRotation(defaults: defaults)
         XCTAssertEqual(rotation.count(for: .scattered), 2)
-        XCTAssertEqual(rotation.count(for: .constellation), 1)
         XCTAssertEqual(BackingVocals.style(forLead: .spoken, chosen: nil), .scattered)
     }
 }

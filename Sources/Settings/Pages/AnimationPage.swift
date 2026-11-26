@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The Animation inspector: how words enter (and, under More options, how
 /// early the next word's preview appears), the orb in instrumental breaks,
-/// word symbols and action words, and Constellation's and Echo's own
-/// controls while that layout is in use. Like Text, it edits the Desktop or
+/// word symbols and action words, and Echo's own
+/// control while that layout is in use. Like Text, it edits the Desktop or
 /// the Floating style, as the switch under the picture says; word controls
 /// are kept per layout, chosen under the picture.
 @MainActor
@@ -50,17 +50,17 @@ struct AnimationPage: View {
     }
 
     /// What Word entrances' More options is called while it holds
-    /// Constellation's or Echo's sliders, which are layout settings, not
-    /// entrances (N10): it says so rather than "More options".
+    /// Echo's slider, a layout setting, not an entrance (N10): it says so
+    /// rather than "More options".
     static func tuningTitle(preview: Bool, layouts: Bool) -> String? {
         guard layouts else { return nil }
         return preview ? "Preview and layout fine-tuning" : "Layout fine-tuning"
     }
 
-    /// Constellation's and Echo's own fine-tuning, under Word entrances'
-    /// More options (they were sections of their own until 26 Nov 2026).
-    /// Custom Mix can pick either, so both stay reachable there.
-    private var showsConstellation: Bool { style.hasConnections || automatic }
+    /// Echo's own fine-tuning, under Word entrances' More options (a
+    /// section of its own until 26 Nov 2026). Custom Mix can pick Echo, so
+    /// it stays reachable there. (Constellation's Spread and Links went
+    /// with it when it was merged into Scattered, 27 Nov 2026.)
     private var showsEcho: Bool { style == .echo || automatic }
 
     private func layoutHeader(_ title: String) -> some View {
@@ -71,20 +71,13 @@ struct AnimationPage: View {
     }
 
     @ViewBuilder private var layoutTuning: some View {
-        if showsConstellation {
-            layoutHeader("Constellation")
-            ValueSlider("Spread", value: $s.constellationSpread, in: 0.4...1.8, step: 0.01,
-                        format: SettingsFormat.percent)
-            ValueSlider("Links", value: $s.constellationLinkOpacity, in: 0...0.6, step: 0.01,
-                        format: SettingsFormat.percent)
-        }
         if showsEcho {
             layoutHeader("Echo")
             ValueSlider("Repeats", value: $s.echoStrength, in: 0...1.8, step: 0.01,
                         format: SettingsFormat.percent)
         }
         if automatic {
-            InspectorCaption("Constellation and Echo use these when Custom Mix picks them.")
+            InspectorCaption("Echo uses this when Custom Mix picks it.")
         }
     }
 
@@ -130,9 +123,9 @@ struct AnimationPage: View {
                 .toggleStyle(StudioCheckboxStyle())
             InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
                                        : "Reveal and preview apply to this layout only; each layout keeps its own.")
-            if s.previewsNextWord(in: style) || showsConstellation || showsEcho {
+            if s.previewsNextWord(in: style) || showsEcho {
                 MoreOptions(Self.tuningTitle(preview: s.previewsNextWord(in: style),
-                                             layouts: showsConstellation || showsEcho)) {
+                                             layouts: showsEcho)) {
                     if s.previewsNextWord(in: style) {
                         ValueSlider("Preview lead", value: $s.nextWordPreviewLead, in: 0.15...1.25, step: 0.05,
                                     format: SettingsFormat.seconds,

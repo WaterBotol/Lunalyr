@@ -583,31 +583,6 @@ final class LyricHighlightTests: XCTestCase {
                 XCTAssertEqual(plain, highlighted, "\(composition.title) at \(time)")
             }
         }
-        // A constellation's words: the slots its links are drawn between.
-        for composition in [LyricComposition.constellation] {
-            func slots(_ arrival: WordArrival?) -> [Int: CGRect] {
-                withEntrance(arrival) {
-                    var found: [Int: CGRect] = [:]
-                    let view = LyricLineView(words: words, time: 11.56, stageSize: CGSize(width: 800, height: 400),
-                                             baseSize: 44, composition: composition, seed: 2)
-                        .environment(\.lyricInk, ink)
-                        .backgroundPreferenceValue(WordAnchorKey.self) { anchors in
-                            GeometryReader { proxy in
-                                let _ = { found = anchors.mapValues { proxy[$0] } }()
-                                Color.clear
-                            }
-                        }
-                        .frame(width: 860, height: 460)
-                    let renderer = ImageRenderer(content: view)
-                    renderer.scale = 0.25
-                    _ = renderer.cgImage
-                    return found
-                }
-            }
-            let plain = slots(nil)
-            XCTAssertEqual(plain.count, words.count)
-            XCTAssertEqual(plain, slots(.cutoutHighlight), composition.title)
-        }
     }
 
     @MainActor
@@ -619,7 +594,7 @@ final class LyricHighlightTests: XCTestCase {
                                       isInstrumental: false, wordTimed: true)
         let glue = LyricRuns.glue(line: line, words: words)
         let layout = ScatteredTypography.layout(.init(words: words, baseSize: 44, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared),
             lineEnd: 34, glue: glue),
             settings: .shared)
         XCTAssertEqual(layout.runs.count, 1, "set as one run, as written")
@@ -649,7 +624,7 @@ final class LyricHighlightTests: XCTestCase {
             LyricsFetcher.Word(text: $0.element, start: 5 + Double($0.offset) * 0.2, end: 5.2 + Double($0.offset) * 0.2)
         }
         let spelled = ScatteredTypography.layout(.init(words: syllables, baseSize: 44, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared), glue: [false, true, true]),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared), glue: [false, true, true]),
             settings: .shared)
         XCTAssertEqual(spelled.runs.map(\.segments.count), [1])
     }

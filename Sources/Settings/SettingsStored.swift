@@ -133,14 +133,6 @@ extension Settings {
             return saved.flatMap(LyricComposition.saved) ?? ShippedDefaults.lyricComposition
         }
 
-        static func constellationSpread(_ d: UserDefaults) -> Double {
-            d.object(forKey: "constellationSpread") as? Double ?? ShippedDefaults.constellationSpread
-        }
-
-        static func constellationLinkOpacity(_ d: UserDefaults) -> Double {
-            d.object(forKey: "constellationLinkOpacity") as? Double ?? ShippedDefaults.constellationLinkOpacity
-        }
-
         static func wordRevealByStyle(_ d: UserDefaults) -> [String: Bool] {
             d.dictionary(forKey: "custom.wordRevealByStyle") as? [String: Bool] ?? ShippedDefaults.wordRevealByStyle
         }

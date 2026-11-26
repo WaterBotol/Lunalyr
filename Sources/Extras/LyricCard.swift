@@ -194,7 +194,7 @@ enum LyricCard {
             self.seed = seed
             let source = display == .replace ? romanized ?? line.words : line.words
             let joined = LyricRuns.glue(line: line, words: source)
-            let glue = line.wordTimed && composition.hasConnections ? LyricRuns.splittingWords(source, glue: joined) : joined
+            let glue = joined
             let rolling = line.wordTimed && composition.arrivalOnly
                 ? LyricLayerCache.rollingWindow(around: 0, lines: [line], romanized: romanized.map { [0: $0] } ?? [:],
                                                time: line.start, lead: 0, display: display) : nil
@@ -648,15 +648,12 @@ private struct LyricCardFrame: View {
         let settings = Settings.shared
         let rolls = animation.rolls
         let pose = LyricPhraseTiming(line: line, nextStart: .infinity, time: time)
-        let density = line.words.reduce(0) { $0 + $1.text.count + 3 }
-        // Lay the graph out in fewer rows, then fit the result to the card.
-        let densityScale = style.hasConnections ? 0.68 * min(1, sqrt(110 / Double(max(density, 110)))) : 1
         let base = rolls ? max(290, animation.cardTypeSize * 1.62) : animation.cardTypeSize
         let rollingHeight = LyricCard.rollingHeightInTypeSizes
         return Group {
             if line.wordTimed {
                 LyricLineView(words: animation.words, time: time, stageSize: stage,
-                    baseSize: rolls ? min(base, stage.height / rollingHeight) : base * densityScale, mood: animation.mood,
+                    baseSize: rolls ? min(base, stage.height / rollingHeight) : base, mood: animation.mood,
                     composition: style, seed: animation.seed, presence: pose.progress, readings: animation.readings,
                     lineEnd: animation.end, glue: animation.glue,
                     rollingHeightInTypeSizes: rollingHeight, ordinals: animation.rolling?.ordinals ?? [:], parts: animation.rolling?.parts ?? [:],

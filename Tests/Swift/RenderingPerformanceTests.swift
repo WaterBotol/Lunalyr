@@ -30,7 +30,7 @@ final class RenderingPerformanceTests: XCTestCase {
             let identity = LyricFontIdentity(settings: settings)
             let scattered = try XCTUnwrap(ScatteredTypography.prepare(
                 .init(words: [word], baseSize: 80, style: .forLine(0), mood: .neutral,
-                    composition: .scattered, spread: 1, fontIdentity: identity, readings: readings), settings: settings).first)
+                    composition: .scattered, fontIdentity: identity, readings: readings), settings: settings).first)
             XCTAssertEqual(scattered.reading?.text, "hikari")
             // Same face, seed and alternate as the word; smaller and regular
             // weight, so the reading reads as secondary.
@@ -242,15 +242,13 @@ final class RenderingPerformanceTests: XCTestCase {
     func testRenderedConstellationWithWideWordsStaysOnPortraitDesktop() throws {
         let display = CGSize(width: 420, height: 680)
         let metrics = LyricViewportMetrics(size: display)
-        let settings = Settings.shared
-        let saved = settings.constellationSpread
-        defer { settings.constellationSpread = saved }
-        settings.constellationSpread = 1.8
         let words = (0..<10).map { index in
             LyricsFetcher.Word(text: String(repeating: "W", count: 9 + index * 2),
                 start: Double(index) * 0.2, end: Double(index) * 0.2 + 0.8)
         }
-        for style in [LyricComposition.constellation, .scattered] {
+        // Constellation, which spread wide words furthest, was merged into
+        // Scattered (27 Nov 2026).
+        for style in [LyricComposition.scattered] {
             let stage = LyricLineView(words: words, time: 2.4, stageSize: metrics.stageSize,
                 baseSize: metrics.baseSize, mood: .neutral, composition: style, seed: 2)
                 .modifier(FittedLyricStage(available: metrics.stageSize, userScale: 1.5))
@@ -403,7 +401,7 @@ final class RenderingPerformanceTests: XCTestCase {
         let token = ScatteredTypography.prepare(key(), settings: .shared)[2]
         func heat(_ time: Double) -> Double {
             ScatteredWordFrame.make(token, nextIndex: nil, time: time,
-                composition: .constellation).heat
+                composition: .scattered).heat
         }
         for boundary in [token.source.start, token.source.end, token.source.end + 0.3] {
             XCTAssertEqual(heat(boundary - 0.0001), heat(boundary + 0.0001), accuracy: 0.001)
@@ -415,10 +413,10 @@ final class RenderingPerformanceTests: XCTestCase {
         .init(text: "light", start: 10.6, end: 13), .init(text: "♪", start: 13, end: 13.1),
     ]
     @MainActor
-    private func key(size: CGFloat = 44, spread: Double = 1,
-                     style: LyricComposition = .constellation) -> ScatteredTypography.Key {
+    private func key(size: CGFloat = 44,
+                     style: LyricComposition = .scattered) -> ScatteredTypography.Key {
         .init(words: words, baseSize: size, style: .forLine(0), mood: .neutral,
-              composition: style, spread: spread, fontIdentity: LyricFontIdentity(settings: .shared))
+              composition: style, fontIdentity: LyricFontIdentity(settings: .shared))
     }
     @MainActor
     func testPlaybackAndSeekingReusePreparedTypography() {
@@ -431,17 +429,15 @@ final class RenderingPerformanceTests: XCTestCase {
         XCTAssertEqual(memo.builds, 1)
     }
     @MainActor
-    func testResizingAndSpreadInvalidateWithoutChangingWordIdentity() {
+    func testResizingInvalidatesWithoutChangingWordIdentity() {
         let memo = RenderMemo<ScatteredTypography.Key, [ScatteredTypography.Word]>()
         func value(_ input: ScatteredTypography.Key) -> [ScatteredTypography.Word] {
             memo.value(for: input) { ScatteredTypography.prepare(input, settings: .shared) }
         }
         let first = value(key()), doubled = value(key(size: 88))
         XCTAssertEqual(doubled[0].metrics.size, first[0].metrics.size * 2, accuracy: 0.0001)
-        let wider = value(key(size: 88, spread: 1.5))
-        XCTAssertNotEqual(wider[0].metrics.waveOffset, doubled[0].metrics.waveOffset)
-        XCTAssertEqual(first.map(\.source.presentationID), wider.map(\.source.presentationID))
-        XCTAssertEqual(memo.builds, 3)
+        XCTAssertEqual(first.map(\.source.presentationID), doubled.map(\.source.presentationID))
+        XCTAssertEqual(memo.builds, 2)
     }
     @MainActor
     func testEditorialAmountInvalidatesPreparedTypeWithToggleOn() {
@@ -485,10 +481,10 @@ final class RenderingPerformanceTests: XCTestCase {
         let loaded = LyricFontIdentity(choice: input.fontIdentity.choice, customRegular: nil,
             customBold: nil, appRegular: "LoadedRegular", appBold: "LoadedBold")
         let withFont = ScatteredTypography.Key(words: input.words, baseSize: input.baseSize, style: input.style,
-            mood: input.mood, composition: input.composition, spread: input.spread, fontIdentity: loaded)
+            mood: input.mood, composition: input.composition, fontIdentity: loaded)
         XCTAssertNotEqual(input, withFont)
         input = .init(words: [.init(text: "Hikari", start: 10, end: 13)], baseSize: input.baseSize,
-            style: input.style, mood: input.mood, composition: input.composition, spread: input.spread,
+            style: input.style, mood: input.mood, composition: input.composition,
             fontIdentity: input.fontIdentity)
         XCTAssertNotEqual(input, key())
         XCTAssertEqual(ScatteredTypography.prepare(input, settings: .shared).first?.source.text, "Hikari")

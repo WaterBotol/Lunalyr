@@ -106,7 +106,7 @@ final class WordExitContinuityTests: XCTestCase {
                      reduceMotion: Bool = false) -> [Int: Sample] {
         let settings = Settings.shared
         let key = ScatteredTypography.Key(words: words, baseSize: 46, style: .forLine(3), mood: .neutral,
-            composition: composition, spread: settings.constellationSpread,
+            composition: composition,
             fontIdentity: LyricFontIdentity(settings: settings), lineEnd: nil, glue: [])
         let layout = ScatteredTypography.layout(key, settings: settings)
         let prepared = layout.words
@@ -323,7 +323,7 @@ final class WordExitContinuityTests: XCTestCase {
     }
 
     static let rollingLayouts: [LyricComposition] = [.spoken, .cutout]
-    static let flowLayouts: [LyricComposition] = [.scattered, .constellation, .echo]
+    static let flowLayouts: [LyricComposition] = [.scattered, .echo]
 
     /// Every layout's sampler, by name: all fourteen.
     static var samplers: [(name: String, sample: ([Word], Double) -> [Int: Sample])] {

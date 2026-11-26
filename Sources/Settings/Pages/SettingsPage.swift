@@ -112,7 +112,7 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         switch self {
         case .wallpaper: return ["background", "visualiser", "visualizer", "music response", "desktop picture", "image", "video", "gradient", "darkening", "effects", "audio", "sensitivity", "adjustments"]
         case .typography: return ["layout", "font", "typeface", "size", "colour", "color", "highlight", "text", "style", "editorial", "align", "lyric style", "readability", "legibility", "floating", "place"]
-        case .animation: return ["animation", "entrance", "reveal", "word by word", "preview", "orb", "instrumental", "interlude", "echo", "constellation", "symbols", "action words", "motion"]
+        case .animation: return ["animation", "entrance", "reveal", "word by word", "preview", "orb", "instrumental", "interlude", "echo", "symbols", "action words", "motion"]
         case .covers: return ["animated cover", "album art", "motion artwork", "apple music"]
         case .lyrics: return ["timing", "offset", "late", "early", "sync", "sources", "lyrics", "search", "lrclib", "musixmatch", "word by word"]
         case .readings: return ["romanisation", "romanization", "pinyin", "translation", "translate", "japanese", "korean", "readings"]

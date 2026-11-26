@@ -24,6 +24,12 @@ final class LayoutCutMigrationTests: XCTestCase {
             XCTAssertEqual(stored?.look?.values.layout, cut.heir, "a Look naming \(cut.name) survives")
         }
         XCTAssertEqual(LyricComposition.saved("cascade"), .spoken)
+        XCTAssertEqual(LyricComposition.saved("constellation"), .scattered)
+        XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .scattered)
+        // The backing-vocal choice reads through the same way.
+        let d = defaults("Backing")
+        d.set("constellation", forKey: BackingVocals.styleKey)
+        XCTAssertEqual(BackingVocals.chosenStyle(in: d), .scattered)
     }
 
     func testNoPickerOrBuiltInNamesACutLayout() {
@@ -36,6 +42,8 @@ final class LayoutCutMigrationTests: XCTestCase {
             XCTAssertNil(ShippedDefaults.wordArrivalByStyle[cut.name], cut.name)
         }
         XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.nightDrive" }?.layout, .spoken)
+        XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.starChart" }?.layout, .scattered)
+        XCTAssertFalse(BackingVocals.choices.contains { !LyricComposition.allCases.contains($0) })
         XCTAssertTrue(LayoutChoices.featured.allSatisfy { LyricComposition.allCases.contains($0) })
     }
 
@@ -129,9 +137,104 @@ final class LayoutCutMigrationTests: XCTestCase {
         XCTAssertEqual(counts(after: ["cascade": 4, "spoken": 3]), ["spoken": LyricLayoutRotation.maximumCount],
                        "at most the stepper's top")
         XCTAssertNil(counts(after: nil), "nothing stored reads the shipped counts")
-        // The shipped counts give Spoken Cascade's song.
+        // The shipped counts give Spoken Cascade's song, and Scattered
+        // Constellation's.
         XCTAssertEqual(ShippedDefaults.rotateLayoutCounts["spoken"], 3)
+        XCTAssertEqual(ShippedDefaults.rotateLayoutCounts["scattered"], 2)
         XCTAssertEqual(ShippedDefaults.rotateLayoutCounts.values.reduce(0, +), 11, "as many songs per round as before")
+    }
+
+    /// Both cuts at once, as an install from before them gets them.
+    func testBothCutsAddUpInTheRotation() {
+        let d = defaults("BothCounts")
+        d.set([String: Int](), forKey: LyricLayoutRotation.countsKey)
+        LayoutCutMigration.run(d)
+        XCTAssertEqual(d.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int], ["spoken": 2, "scattered": 2])
+        let rotation = LyricLayoutRotation(defaults: d)
+        XCTAssertEqual(rotation.sequence.count, 11, "eleven songs a round, as before")
+        let e = defaults("BothCountsExplicit")
+        e.set(["cascade": 1, "spoken": 2, "constellation": 2, "scattered": 0, "echo": 0], forKey: LyricLayoutRotation.countsKey)
+        LayoutCutMigration.run(e)
+        XCTAssertEqual(e.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int],
+                       ["spoken": 3, "scattered": 2, "echo": 0])
+    }
+
+    /// An old domain that names Constellation everywhere, with its own
+    /// Spread and Links.
+    func testAnOldDomainWithConstellationEverywhereLandsOnScattered() throws {
+        let d = defaults("Constellation")
+        d.set("constellation", forKey: "lyricComposition")
+        d.set("constellation", forKey: BackingVocals.styleKey)
+        d.set(1.2, forKey: "constellationSpread")
+        d.set(0.4, forKey: "constellationLinkOpacity")
+        d.set(["constellation": "automatic", "scattered": "mix"], forKey: "custom.wordArrivalByStyle")
+        d.set(["constellation": true, "scattered": false], forKey: "custom.wordRevealByStyle")
+        d.set(["lyricComposition": "hinge", "constellationSpread": 0.7, "constellationLinkOpacity": 0.6,
+               BackingVocals.styleKey: "constellation"], forKey: LyricStyleProfiles.storeKey(.floating))
+        // "Constellation + Editorial" (cut in 2.2) read as Constellation,
+        // with Constellation's entries.
+        d.set(["lyricComposition": "constellationEditorial", "constellationSpread": 1.0,
+               "custom.wordArrivalByStyle": ["constellation": "pop"]],
+              forKey: "custom.look.\(Self.display).floating")
+        d.set(["constellation": 3, "scattered": 1], forKey: LyricLayoutRotation.countsKey)
+        let looks = [#"{"id":"s","name":"Stars","wallpaper":"pattern","layout":"constellation","typeface":"serif","entrance":"automatic","highlight":"album"}"#]
+        d.set(Data(("[" + looks.joined(separator: ",") + "]").utf8), forKey: LookStore.Keys.saved)
+
+        XCTAssertEqual(LayoutCutMigration.run(d), ["cascade", "constellation"])
+
+        XCTAssertEqual(d.string(forKey: "lyricComposition"), "scattered")
+        XCTAssertEqual(d.string(forKey: BackingVocals.styleKey), "scattered")
+        XCTAssertNil(d.object(forKey: "constellationSpread"))
+        XCTAssertNil(d.object(forKey: "constellationLinkOpacity"))
+        XCTAssertEqual(d.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String], ["scattered": "orbit"],
+                       "Constellation's Match the style, written out")
+        XCTAssertEqual(d.dictionary(forKey: "custom.wordRevealByStyle") as? [String: Bool], ["scattered": true])
+        let settings = Settings(defaults: d, notifications: NotificationCenter())
+        XCTAssertEqual(settings.lyricComposition, .scattered)
+        XCTAssertEqual(settings.arrival(in: .scattered), .orbit)
+        XCTAssertTrue(settings.revealsWords(in: .scattered))
+
+        let floating = try XCTUnwrap(d.dictionary(forKey: LyricStyleProfiles.storeKey(.floating)))
+        XCTAssertEqual(floating["lyricComposition"] as? String, "hinge")
+        XCTAssertEqual(floating[BackingVocals.styleKey] as? String, "scattered")
+        XCTAssertNil(floating["constellationSpread"])
+        XCTAssertNil(floating["constellationLinkOpacity"])
+        let monitor = try XCTUnwrap(d.dictionary(forKey: "custom.look.\(Self.display).floating"))
+        XCTAssertNil(monitor["constellationSpread"])
+        XCTAssertEqual(monitor["lyricComposition"] as? String, "scattered")
+        XCTAssertEqual(monitor["custom.wordArrivalByStyle"] as? [String: String], ["scattered": "pop"],
+                       "the entrance it showed comes with it")
+
+        // Constellation's 3 and Scattered's 1; Cascade's implied 1 and
+        // Spoken's implied 1.
+        XCTAssertEqual(d.dictionary(forKey: LyricLayoutRotation.countsKey) as? [String: Int], ["scattered": 4, "spoken": 2])
+
+        let saved = try JSONDecoder().decode([StoredLook].self, from: try XCTUnwrap(d.data(forKey: LookStore.Keys.saved)))
+        XCTAssertEqual(saved.first?.layout, "scattered")
+        XCTAssertEqual(saved.first?.entrance, "orbit")
+    }
+
+    /// An install from before the 2026 defaults, migrated in the app's
+    /// order: the old defaults are written (Constellation among them),
+    /// then Constellation moves to Scattered with the entrance it had.
+    func testAnOldInstallInTheAppsOrder() throws {
+        let d = defaults("Legacy")
+        d.set(true, forKey: "hasOnboarded")
+        d.set(["lyricScale": 0.8], forKey: LyricStyleProfiles.storeKey(.floating))
+        d.set(0.2, forKey: "constellationLinkOpacity")
+        XCTAssertTrue(DefaultsMigration.isExistingInstall(LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.LayoutCutsMarker")
+            .settingOnly("constellationSpread", 1.0)), "a retired key still marks an old install")
+        XCTAssertTrue(DefaultsMigration.run(d))
+        LayoutCutMigration.run(d)
+        XCTAssertEqual(d.string(forKey: "lyricComposition"), "scattered")
+        XCTAssertEqual((d.dictionary(forKey: "custom.wordArrivalByStyle") as? [String: String])?["scattered"], "orbit")
+        XCTAssertNil(d.object(forKey: "constellationLinkOpacity"))
+        let floating = try XCTUnwrap(d.dictionary(forKey: LyricStyleProfiles.storeKey(.floating)))
+        XCTAssertEqual(floating["lyricComposition"] as? String, "scattered")
+        XCTAssertEqual((floating["custom.wordArrivalByStyle"] as? [String: String])?["scattered"], "orbit")
+        XCTAssertEqual(floating["lyricScale"] as? Double, 0.8)
+        let settings = Settings(defaults: d, notifications: NotificationCenter())
+        XCTAssertEqual(settings.arrival(in: .scattered), .orbit)
     }
 
     func testANewInstallHasNothingToMove() {
@@ -141,5 +244,12 @@ final class LayoutCutMigrationTests: XCTestCase {
         XCTAssertNil(d.object(forKey: "custom.wordArrivalByStyle"))
         XCTAssertNil(d.object(forKey: LyricLayoutRotation.countsKey))
         XCTAssertEqual(LayoutCutMigration.run(d), [])
+    }
+}
+
+private extension UserDefaults {
+    func settingOnly(_ key: String, _ value: Any) -> UserDefaults {
+        set(value, forKey: key)
+        return self
     }
 }

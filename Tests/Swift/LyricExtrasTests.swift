@@ -802,7 +802,7 @@ final class LyricExtrasTests: XCTestCase {
         let line = LyricsFetcher.Line(start: 10, end: 15, text: labels.joined(separator: " "), words: words,
                                       isInstrumental: false, wordTimed: true)
         let page = LyricCard.Page(words: labels,
-            animation: .init(line: line, composition: .constellation, mood: .neutral, seed: 1))
+            animation: .init(line: line, composition: .scattered, mood: .neutral, seed: 1))
         let content = LyricCard.Content(pages: [page], title: "Where the Night Begins", artist: "June Arcade & Noa Vale", artwork: artwork,
             palette: LyricCard.palette(for: artwork), reduceMotion: true)
         let encoded = await LyricCard.gif(content, scale: 0.5)

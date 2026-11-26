@@ -63,10 +63,11 @@ enum ShippedDefaults {
     static let lyricCardComposition = LyricComposition.fable
 
     /// Songs in a row per layout in the rotation; a layout missing gets 1.
-    /// Spoken has Cascade's song too since the two were merged (27 Nov 2026).
+    /// Spoken has Cascade's song and Scattered Constellation's, since they
+    /// were merged (27 Nov 2026).
     static let rotateLayoutCounts: [String: Int] = [
-        "cutout": 1, "spoken": 3, "torque": 2, "constellation": 1, "portal": 0,
-        "hinge": 1, "scattered": 1, "fable": 2, "echo": 0,
+        "cutout": 1, "spoken": 3, "torque": 2, "portal": 0,
+        "hinge": 1, "scattered": 2, "fable": 2, "echo": 0,
     ]
 
     // MARK: The lyric style (the Desktop style's values)
@@ -76,8 +77,6 @@ enum ShippedDefaults {
     /// nil: Custom Mix, a layout chosen per song.
     static let lyricComposition: LyricComposition? = nil
     static let lyricScale = 1.5
-    static let constellationSpread = 0.7000000000000001
-    static let constellationLinkOpacity = 0.0
     static let echoStrength = 1.8
     static let thinkingOrbStyle = "composing"
     static let backingVocalStyle = LyricComposition.scattered
@@ -89,14 +88,14 @@ enum ShippedDefaults {
     static let wordEntranceMix = ["cutoutHighlight", "orbit", "lift", "fade"]
     static let wordArrivalByStyle: [String: String] = [
         "cutout": "cutoutSlide", "mosaic": "cutoutHighlight", "automatic": "automatic",
-        "constellation": "lift", "torque": "mix", "broadside": "pop", "scattered": "mix",
+        "torque": "mix", "broadside": "pop", "scattered": "mix",
         "editorial": "unfold", "constellationEditorial": "mix", "spoken": "fade",
     ]
     static let wordRevealByStyle: [String: Bool] = [
-        "editorial": true, "scattered": true, "echo": true, "constellationEditorial": true, "constellation": true,
+        "editorial": true, "scattered": true, "echo": true, "constellationEditorial": true,
     ]
     static let nextWordPreviewByStyle: [String: Bool] = [
-        "cutout": true, "scattered": true, "echo": true, "constellationEditorial": true, "constellation": true,
+        "cutout": true, "scattered": true, "echo": true, "constellationEditorial": true,
     ]
 
     /// The Floating style a new install starts with, kept under
@@ -112,11 +111,10 @@ enum ShippedDefaults {
         "custom.editorialAmount": 1.0,
         "custom.romanizationDisplay": "below",
         "custom.thinkingOrb.style": "listening",
-        "constellationLinkOpacity": 0.6,
         "echoStrength": 1.8,
         "custom.wordArrivalByStyle": [
             "cutout": "cutoutSlide", "editorial": "unfold", "scattered": "mix", "spoken": "mix",
-            "constellationEditorial": "mix", "constellation": "mix",
+            "constellationEditorial": "mix",
         ],
         "lyricComposition": "hinge",
         "custom.wordRevealByStyle": wordRevealByStyle,
@@ -124,7 +122,6 @@ enum ShippedDefaults {
         "custom.lyricColourPastel": true,
         "custom.editorialTypography": true,
         "custom.showInterludes": true,
-        "constellationSpread": 0.7000000000000001,
         "custom.wordEntranceMix": wordEntranceMix,
         "custom.lyricColourStrength": 2.0,
         "custom.randomizeLyricFonts": false,
@@ -192,10 +189,10 @@ enum DefaultsMigration {
     /// The changed keys that belong to a lyric style (`LyricStyleProfiles.keys`).
     static let legacyStyle: [String: Any] = [
         "fontChoice": "manrope",
+        // Constellation, merged into Scattered since: `LayoutCutMigration`,
+        // which runs after this, moves it there with the entrance it had.
         "lyricComposition": "constellation",
         "lyricScale": 1.0,
-        "constellationSpread": 1.0,
-        "constellationLinkOpacity": 0.20,
         "echoStrength": 1.0,
         ThinkingOrb.styleKey: ThinkingOrb.defaultStyle,
         // Follows the lead's layout.
@@ -217,6 +214,8 @@ enum DefaultsMigration {
          LyricStyleProfiles.storeKey(.desktop), LyricStyleProfiles.storeKey(.floating),
          "custom.settingsPage", SettingsVisualStyle.key, SettingsVisualStyle.chosenKey]
             + LyricStyleProfiles.keys + Array(legacy.keys)
+            // Retired with Constellation, but still a sign of an old install.
+            + RetiredLayouts.merged.flatMap(\.retiredKeys)
     }
 
     static func isExistingInstall(_ defaults: UserDefaults) -> Bool {

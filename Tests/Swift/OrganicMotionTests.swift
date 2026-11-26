@@ -28,7 +28,7 @@ final class OrganicMotionTests: XCTestCase {
     @MainActor
     private func prepared(_ line: LyricsFetcher.Line) -> [ScatteredTypography.Word] {
         let key = ScatteredTypography.Key(words: line.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         return ScatteredTypography.prepare(key, settings: .shared)
     }
 
@@ -96,7 +96,7 @@ final class OrganicMotionTests: XCTestCase {
     func testWordsLeaveOneByOneInReadingOrder() {
         let pose = LyricPhraseTiming(line: first, nextStart: second.start, time: 11.8)
         let key = ScatteredTypography.Key(words: first.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         let prepared = ScatteredTypography.prepare(key, settings: .shared)
         let leave = prepared.map {
             ScatteredWordFrame.state($0, nextIndex: nil, time: pose.exitStart + 0.12, composition: .scattered,
@@ -114,7 +114,7 @@ final class OrganicMotionTests: XCTestCase {
         _ = thirty.time(wall: 100, raw: raw(100), playing: true)
         _ = sixty.time(wall: 100, raw: raw(100), playing: true)
         let key = ScatteredTypography.Key(words: first.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .constellation, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         let token = ScatteredTypography.prepare(key, settings: .shared)[2]
         for frame in 1...720 {
             let wall = 100 + Double(frame) / 60
@@ -122,8 +122,8 @@ final class OrganicMotionTests: XCTestCase {
             guard frame % 2 == 0 else { continue }
             let slow = thirty.time(wall: wall, raw: raw(wall), playing: true)
             XCTAssertEqual(slow, fast, accuracy: 0.002)
-            let a = ScatteredWordFrame.make(token, nextIndex: nil, time: slow + 9, composition: .constellation)
-            let b = ScatteredWordFrame.make(token, nextIndex: nil, time: fast + 9, composition: .constellation)
+            let a = ScatteredWordFrame.make(token, nextIndex: nil, time: slow + 9, composition: .scattered)
+            let b = ScatteredWordFrame.make(token, nextIndex: nil, time: fast + 9, composition: .scattered)
             XCTAssertEqual(a.heat, b.heat, accuracy: 0.02)
             XCTAssertEqual(a.presentation.opacity, b.presentation.opacity, accuracy: 0.02)
         }
@@ -266,7 +266,7 @@ final class OrganicMotionTests: XCTestCase {
         let calm = vc_word_motion(10.2, 10, 11.6, 1.6, 12, 0.5, 9, 1, 1)
         XCTAssertEqual(calm.x, 0); XCTAssertEqual(calm.y, 0); XCTAssertEqual(calm.angle, 0)
         XCTAssertEqual(calm.scale, 1); XCTAssertEqual(calm.enter, calm.reveal)
-        XCTAssertEqual(OrganicMotion.idleAmplitude(composition: .constellation, mood: .neutral, reduceMotion: true), 0)
+        XCTAssertEqual(OrganicMotion.idleAmplitude(composition: .scattered, mood: .neutral, reduceMotion: true), 0)
         let still = vc_idle_drift(9, 40, 0)
         XCTAssertEqual(still.x, 0); XCTAssertEqual(still.y, 0); XCTAssertEqual(still.scale, 1)
     }
@@ -344,7 +344,7 @@ final class OrganicMotionTests: XCTestCase {
         // letter (the old path) breaks joining and changes the width.
         let word = LyricsFetcher.Word(text: "حبيبي", start: 1, end: 3.2)
         let key = ScatteredTypography.Key(words: [word], baseSize: 80, style: .forLine(4), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         let token = try XCTUnwrap(ScatteredTypography.prepare(key, settings: .shared).first)
         XCTAssertGreaterThan(token.sustain, 0.02)
         XCTAssertTrue(token.rightToLeft)

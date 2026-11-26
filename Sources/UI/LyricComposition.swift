@@ -52,7 +52,6 @@ enum WordArrival: String, CaseIterable, Identifiable {
         guard self == .automatic else { return self }
         switch composition {
         case .scattered: return .pop
-        case .constellation: return .orbit
         case .echo: return .lift
         case .spoken: return .glide
         case .cutout: return .cutoutFold
@@ -73,14 +72,13 @@ enum WordArrival: String, CaseIterable, Identifiable {
 /// `ScatteredLyricText`; the rolling layouts use `SpokenTypographyView`.
 /// Both renderers share timestamp-derived word entrances and preview state.
 enum LyricComposition: String, CaseIterable, Identifiable {
-    case scattered, constellation, echo, spoken, cutout, hinge, portal, mosaic, torque, fable
+    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .scattered: return "Scattered"
-        case .constellation: return "Constellation"
         case .echo: return "Echo"
         case .spoken: return "Spoken"
         case .cutout: return "Cutout"
@@ -95,7 +93,6 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .scattered: return "Words set loose across the line."
-        case .constellation: return "Fragments linked by hairlines, like a star chart."
         case .echo: return "The phrase repeated at many sizes, some inverted."
         case .spoken: return "Each sung word takes focus; recent words settle around it."
         case .cutout: return "Uneven type and album-colour labels, built word by word."
@@ -107,14 +104,13 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         }
     }
 
-    var hasConnections: Bool { self == .constellation }
-
     /// A layout read back from saved data: settings, a Look, a remembered
     /// style, a lyric card or the backing-vocal choice. A cut layout comes
     /// back as its heir (`RetiredLayouts`): the layouts cut in 2.2 as their
-    /// nearest ("Constellation + Editorial" as Constellation, "Editorial" as
-    /// Scattered, whose second typeface "Add Editorial typography" brings
-    /// back, "Broadside" as Hinge), and Cascade as Spoken.
+    /// nearest ("Editorial" and "Constellation + Editorial" as Scattered,
+    /// whose second typeface "Add Editorial typography" brings back,
+    /// "Broadside" as Hinge), Cascade as Spoken and Constellation as
+    /// Scattered.
     static func saved(_ raw: String) -> LyricComposition? {
         RetiredLayouts.heir(of: raw) ?? LyricComposition(rawValue: raw)
     }
@@ -146,9 +142,9 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     /// restless. Energy and how played-by-hand the music is are stable for a
     /// whole track, which is the right granularity for this.
     static func matching(_ mood: TrackMood, seed: Int) -> LyricComposition {
-        // Dense, mechanical music suits the linked web; sparse organic music
-        // suits the echo; everything in between is scattered.
-        if mood.energy > 0.68 && mood.organic < 0.45 { return .constellation }
+        // Sparse organic music suits the echo; everything else is scattered
+        // (dense, mechanical music took Constellation until it was merged
+        // into Scattered, 27 Nov 2026).
         if mood.energy < 0.38 && mood.organic > 0.62 { return .echo }
         return .scattered
     }
@@ -266,7 +262,6 @@ struct LyricLineView: View {
               ScatteredLyricText(
                 words: words,
                 stageWidth: stageSize.width,
-                stageHeight: stageSize.height,
                 time: time,
                 baseSize: baseSize,
                 style: .forLine(seed),
@@ -324,87 +319,6 @@ struct LyricLineView: View {
             lineWidth: lineWidth
         )
         .frame(width: 0, height: 0)
-    }
-}
-
-// MARK: - Constellation
-
-/// Where each word landed, collected from the layout so the linking lines
-/// can be drawn between real positions rather than guessed ones.
-struct WordAnchorKey: PreferenceKey {
-    static let defaultValue: [Int: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [Int: Anchor<CGRect>],
-                       nextValue: () -> [Int: Anchor<CGRect>]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-/// The hairline web drawn between words.
-///
-/// SwiftUI will not tell you where a laid-out child ended up, so each word
-/// publishes its bounds through a preference and the lines are drawn in an
-/// overlay once every position is known. That is why this is a separate pass
-/// rather than something the layout itself could do.
-@MainActor
-struct ConstellationLines: View {
-    @StateObject private var connectionCache = ConnectionGeometryCache()
-    let anchors: [Int: Anchor<CGRect>]
-    let count: Int
-    let seed: Int
-    var visibility: [Double] = []
-    var emphasis: [Double] = []
-    var colour: Color = .white
-    /// Each slot's clearance around its ink: links end at the letters, not
-    /// at the slot's edge.
-    var insets: [CGSize] = []
-    @SurfaceStyle private var style
-
-    var body: some View {
-        let opacity = style.settings.constellationLinkOpacity
-        return GeometryReader { proxy in
-            Canvas { context, size in
-                // Anchors belong to fixed slots outside time-driven transforms.
-                // The graph stays identical as words enter, fill and swell.
-                // A word with no usable box yet (it has just been laid out, or
-                // has zero size mid-transition) is left out; the others keep
-                // their links instead of every link vanishing for a frame.
-                var keys: [Int] = []
-                var boxes: [VCBox] = []
-                for index in 0..<count {
-                    guard let anchor = anchors[index] else { continue }
-                    let inset = insets.indices.contains(index) ? insets[index] : .zero
-                    let rect = proxy[anchor].insetBy(dx: inset.width, dy: inset.height)
-                    guard rect.width.isFinite, rect.height.isFinite, rect.width > 0, rect.height > 0 else { continue }
-                    keys.append(index)
-                    boxes.append(VCBox(x: Double(rect.minX), y: Double(rect.minY),
-                                       width: Double(rect.width), height: Double(rect.height)))
-                }
-                guard boxes.count > 1, boxes.count <= 64 else { return }
-                guard opacity > 0 else { return }
-                let viewport = VCBox(x: 0, y: 0, width: Double(size.width), height: Double(size.height))
-                let links = connectionCache.segments(boxes: boxes, viewport: viewport)
-                for edge in links {
-                    let a = keys[Int(edge.from)], b = keys[Int(edge.to)]
-                    let shown = visibility.isEmpty ? 1 : min(visibility[a], visibility[b])
-                    // Use the same continuous vocal envelope as the glyphs.
-                    // A binary active-word switch made links flash at every
-                    // onset/end even though their geometry never changed.
-                    let heat = emphasis.isEmpty ? 0 : max(emphasis[a], emphasis[b])
-                    let alpha = min(opacity * (1 + 0.45 * heat), 0.75) * shown
-                    var path = Path()
-                    path.move(to: CGPoint(x: CGFloat(edge.ax), y: CGFloat(edge.ay)))
-                    path.addLine(to: CGPoint(x: CGFloat(edge.bx), y: CGFloat(edge.by)))
-                    context.stroke(path, with: .color(colour.opacity(alpha)),
-                                   style: StrokeStyle(lineWidth: 0.75, lineCap: .round))
-                    for point in [CGPoint(x: CGFloat(edge.ax), y: CGFloat(edge.ay)), CGPoint(x: CGFloat(edge.bx), y: CGFloat(edge.by))] {
-                        let dot = Path(ellipseIn: CGRect(x: point.x - 1.0, y: point.y - 1.0, width: 2, height: 2))
-                        context.fill(dot, with: .color(colour.opacity(alpha)))
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -642,7 +556,7 @@ final class LyricLayoutRotation: ObservableObject {
 
     /// The order songs step through: contrasting looks sit next to each other.
     static let order: [LyricComposition] = [
-        .cutout, .hinge, .constellation, .portal, .spoken, .mosaic, .echo, .torque,
+        .cutout, .hinge, .portal, .spoken, .mosaic, .echo, .torque,
         .fable, .scattered,
     ]
 
@@ -682,7 +596,6 @@ final class LyricLayoutRotation: ObservableObject {
     /// fast, busy ones, and the busiest songs skip the slowest.
     static func suits(_ layout: LyricComposition, mood: TrackMood) -> Bool {
         switch layout {
-        case .constellation: return mood.energy >= 0.3
         case .echo: return mood.energy <= 0.8
         default: return true
         }
@@ -725,7 +638,7 @@ enum LyricCompositionGroup: String, CaseIterable, Identifiable {
 
     var layouts: [LyricComposition] {
         switch self {
-        case .calm: return [.scattered, .constellation, .spoken]
+        case .calm: return [.scattered, .spoken]
         case .bold: return [.echo, .hinge, .torque]
         case .playful: return [.cutout, .portal, .mosaic, .fable]
         }

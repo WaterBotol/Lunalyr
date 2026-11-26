@@ -178,7 +178,7 @@ struct SampleLyricScene: View {
             let words = Self.words
             let lineEnd = 1 + Double(words.count) * Self.beat
             let plain = [Bool](repeating: false, count: words.count)
-            let glue = composition.hasConnections ? LyricRuns.splittingWords(words, glue: plain) : plain
+            let glue = plain
             LyricLineView(words: words, time: lineEnd + 0.9, stageSize: stage, baseSize: metrics.baseSize,
                           composition: composition, seed: 3, lineEnd: lineEnd, exitStart: lineEnd + 1.2,
                           glue: glue, liftsBackingVocals: false)

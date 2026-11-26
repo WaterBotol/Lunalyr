@@ -15,24 +15,37 @@ enum RetiredLayouts {
         /// The entrance "Match the style" gave it, so a user who had it
         /// chosen keeps the entrance they saw.
         let matchTheStyle: WordArrival
+        /// Older names that read as it, and used its per-layout entries.
+        var aliases: [String] = []
         /// Its entries in the shipped per-layout choices
         /// (`ShippedDefaults.wordArrivalByStyle` and the rest) before the
         /// cut: what an install that never changed them was seeing.
         var shippedArrival: String? = nil
         var shippedReveal: Bool? = nil
         var shippedPreview: Bool? = nil
+        /// Its own settings, which go with it.
+        var retiredKeys: [String] = []
+
+        var names: [String] { [name] + aliases }
     }
 
     /// Layouts merged into another, in the order they were cut.
+    /// (`Retirement.names`: its own name and its aliases.)
     static let merged: [Retirement] = [
         // 27 Nov 2026: one moving column of words, as Spoken is.
         Retirement(name: "cascade", heir: .spoken, matchTheStyle: .lift, shippedArrival: "glide"),
+        // 27 Nov 2026: with its links off (the shipped value), a sparser,
+        // smaller Scattered. Spread and Links go with it.
+        Retirement(name: "constellation", heir: .scattered, matchTheStyle: .orbit,
+                   aliases: ["constellationEditorial"], shippedArrival: "lift",
+                   shippedReveal: true, shippedPreview: true,
+                   retiredKeys: ["constellationSpread", "constellationLinkOpacity"]),
     ]
 
     /// Names cut in 2.2, read back as their nearest. Nothing of theirs is
     /// migrated: their per-layout entries are left as they were.
     static let older: [String: LyricComposition] = [
-        "constellationEditorial": .constellation,
+        "constellationEditorial": .scattered,
         "editorial": .scattered,
         "broadside": .hinge,
     ]
@@ -46,8 +59,10 @@ enum RetiredLayouts {
 
 /// Moves a cut layout's stored settings to its heir, once per cut layout.
 ///
-/// - The layout chosen, at the top level (the style being edited), in the
-///   kept Desktop and Floating styles and in every monitor's style.
+/// - The layout chosen and the backing-vocal choice, at the top level (the
+///   style being edited), in the kept Desktop and Floating styles and in
+///   every monitor's style, where the cut layout's own settings are
+///   removed.
 /// - The per-layout choices (entrance, Reveal sung words, Faint next-word
 ///   preview) in each of those: where the cut layout was the one chosen,
 ///   the heir takes what the cut layout showed (its "Match the style"
@@ -66,6 +81,7 @@ enum LayoutCutMigration {
     static let revealKey = "custom.wordRevealByStyle"
     static let previewKey = "custom.nextWordPreviewByStyle"
     static let compositionKey = "lyricComposition"
+    static let backingKey = BackingVocals.styleKey
 
     /// Returns the names moved this time.
     @discardableResult
@@ -110,7 +126,7 @@ enum LayoutCutMigration {
 
     /// The style being edited is kept at the top level.
     static func migrateTopLevel(_ defaults: UserDefaults, _ cuts: [RetiredLayouts.Retirement]) {
-        let keys = [compositionKey, arrivalKey, revealKey, previewKey]
+        let keys = [compositionKey, backingKey, arrivalKey, revealKey, previewKey] + cuts.flatMap(\.retiredKeys)
         var style: [String: Any] = [:]
         for key in keys { if let value = defaults.object(forKey: key) { style[key] = value } }
         guard migrateStyle(&style, cuts) else { return }
@@ -123,9 +139,17 @@ enum LayoutCutMigration {
     static func migrateStyle(_ style: inout [String: Any], _ cuts: [RetiredLayouts.Retirement]) -> Bool {
         var changed = false
         for cut in cuts {
-            let chosen = (style[compositionKey] as? String) == cut.name
+            let chosen = cut.names.contains(style[compositionKey] as? String ?? "")
             if chosen {
                 style[compositionKey] = cut.heir.rawValue
+                changed = true
+            }
+            if (style[backingKey] as? String) == cut.name {
+                style[backingKey] = cut.heir.rawValue
+                changed = true
+            }
+            for key in cut.retiredKeys where style[key] != nil {
+                style.removeValue(forKey: key)
                 changed = true
             }
             // Entrance: "Match the style" (or none) is written out as the
@@ -179,7 +203,7 @@ enum LayoutCutMigration {
               var looks = try? JSONDecoder().decode([StoredLook].self, from: data) else { return }
         var changed = false
         for index in looks.indices {
-            guard let cut = cuts.first(where: { $0.name == looks[index].layout }) else { continue }
+            guard let cut = cuts.first(where: { $0.names.contains(looks[index].layout ?? "") }) else { continue }
             looks[index].layout = cut.heir.rawValue
             if looks[index].entrance == WordArrival.automatic.rawValue {
                 looks[index].entrance = cut.matchTheStyle.rawValue

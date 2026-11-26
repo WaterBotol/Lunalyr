@@ -9,7 +9,7 @@ import XCTest
 /// stage as the wallpaper fits it (`FittedLyricStage`). Reads settings only.
 @MainActor
 final class LayoutReworkFlowPreviewTests: XCTestCase {
-    private static let layouts: [LyricComposition] = [.scattered, .constellation, .echo]
+    private static let layouts: [LyricComposition] = [.scattered, .echo]
     private static let times: [Double] = [1.3, 2.1, 2.9, 3.7, 4.6, 5.6, 6.2]
 
     private struct Sample {
@@ -48,13 +48,10 @@ final class LayoutReworkFlowPreviewTests: XCTestCase {
 
     private func cell(_ composition: LyricComposition, sample: Sample, time: Double, stage: CGSize,
                       baseSize: CGFloat, hue: Double) -> some View {
-        // As the wallpaper sets a word-timed line (`LyricLayer`): dense webs
-        // set long lines smaller and get a slightly inset stage.
-        let density = sample.words.reduce(0) { $0 + $1.text.count + 3 }
-        let densityScale = composition.hasConnections ? min(1.0, max(0.52, sqrt(110.0 / Double(max(density, 110))))) : 1.0
-        let available = composition.hasConnections
-            ? CGSize(width: stage.width * 0.92, height: stage.height * 0.86) : stage
-        let glue = composition.hasConnections ? LyricRuns.splittingWords(sample.words, glue: sample.glue) : sample.glue
+        // As the wallpaper sets a word-timed line (`LyricLayer`).
+        let densityScale = 1.0
+        let available = stage
+        let glue = sample.glue
         return ZStack {
             LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.32),
                                     Color(hue: hue, saturation: 0.6, brightness: 0.08)],

@@ -1086,10 +1086,6 @@ struct LyricLayer: View {
                 let translation = style.showsTranslations
                     ? (line.translation ?? scene.machineTranslations[index])?.trimmingCharacters(in: .whitespacesAndNewlines)
                     : nil
-                // Dense web layouts set long lines smaller.
-                let density = line.words.reduce(0) { $0 + $1.text.count + 3 }
-                let densityScale = line.wordTimed && composition.hasConnections
-                    ? min(1.0, max(0.52, sqrt(110.0 / Double(max(density, 110))))) : 1.0
                 // One translation size in every layout and place.
                 let translationSize = baseSize * Self.translationShare * userScale
                 let place = style.translationPlacement
@@ -1105,8 +1101,7 @@ struct LyricLayer: View {
                     && (cache.hasTranslations(lines, fingerprint: scene.fingerprint) || !scene.machineTranslations.isEmpty)
                     ? translationSize * 2.7 + baseSize * 0.3 + bandFoot : 0
                 let lineFoot = !rolls && place == .below && translation?.isEmpty == false ? scene.footInset : 0
-                let available = composition.hasConnections
-                    ? CGSize(width: stageSize.width * 0.92, height: stageSize.height * 0.86) : stageSize
+                let available = stageSize
                 let fit = LyricLineStack.Fit(available: CGSize(width: available.width,
                                                                height: min(available.height, stageSize.height - lineFoot)),
                     userScale: rolls || composition.fillsStage ? 1 : userScale,
@@ -1132,10 +1127,8 @@ struct LyricLayer: View {
                     if line.wordTimed {
                         let rolling = rolls ? rollingWords(around: index, scene: scene, time: time, live: live) : nil
                         let words = rolling?.words ?? (readingDisplay == .replace ? readings ?? line.words : line.words)
-                        // A constellation is a web of fragments: an unspaced
-                        // line is parted into its words there, or it is one
-                        // fragment with nothing to link. Scattered and Echo
-                        // part only a long run (`GlueParting`).
+                        // Scattered and Echo part only a long run
+                        // (`GlueParting`).
                         let parting = GlueParting(composition)
                         let glue = rolls ? [] : glue(index, words: words, scene: scene, live: live, parting: parting)
                         // Echo's repeats are the line as written, its
@@ -1149,7 +1142,7 @@ struct LyricLayer: View {
                         // Reduce Motion: the line fades; it does not slide or swell.
                         let still = rolls || reduceMotion
                         let lineBase: CGFloat = rolls ? baseSize * 0.75 * userScale
-                            : composition.fillsStage ? baseSize * 0.8 * userScale : baseSize * densityScale
+                            : composition.fillsStage ? baseSize * 0.8 * userScale : baseSize
                         let lineSeed = rolls ? trackSeed : index
                         let lineExit: Double = rolls || previewing ? .infinity
                             : Self.stageExitStart(line, pose: pose, heldUntil: held)
@@ -1205,7 +1198,7 @@ struct LyricLayer: View {
                 if let lineReading {
                     // Sized with the line's words, as their own readings are.
                     TranslationLine(text: lineReading,
-                                    font: settings.lyricFont(size: baseSize * 0.38 * densityScale, hero: false, mood: mood),
+                                    font: settings.lyricFont(size: baseSize * 0.38, hero: false, mood: mood),
                                     width: stageSize.width * Self.translationWidth, isReading: true)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
@@ -1365,7 +1358,6 @@ struct LyricLayer: View {
             let glue = LyricRuns.glue(line: line, words: words)
             switch parting {
             case .none: return glue
-            case .phrases: return LyricRuns.splittingWords(words, glue: glue)
             case .longRuns: return LyricRuns.splittingWords(words, glue: glue, into: .words, longerThan: LyricRuns.longRun)
             }
         }
@@ -1373,16 +1365,14 @@ struct LyricLayer: View {
         return cache.glue(line: index, fingerprint: scene.fingerprint, words: words, parting: parting, build: build)
     }
 
-    /// How a layout parts a line's unspaced runs: a constellation into
-    /// phrases, its fragments; Scattered and Echo only a long run, into
-    /// words (`LyricRuns.longRun`); the others not at all (a stage layout
-    /// parts its own, `StageRun`).
+    /// How a layout parts a line's unspaced runs: Scattered and Echo only a
+    /// long run, into words (`LyricRuns.longRun`); the others not at all (a
+    /// stage layout parts its own, `StageRun`).
     enum GlueParting: Hashable {
-        case none, phrases, longRuns
+        case none, longRuns
 
         init(_ composition: LyricComposition) {
             switch composition {
-            case _ where composition.hasConnections: self = .phrases
             case .scattered, .echo: self = .longRuns
             default: self = .none
             }

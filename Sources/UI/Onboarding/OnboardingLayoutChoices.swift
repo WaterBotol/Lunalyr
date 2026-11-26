@@ -129,7 +129,7 @@ struct LayoutThumbnail: View {
         let stage = LunalyrDesign.Onboarding.layoutStage
         let size = LunalyrDesign.Onboarding.layoutThumb
         let plain = [Bool](repeating: false, count: Self.words.count)
-        let glue = composition.hasConnections ? LyricRuns.splittingWords(Self.words, glue: plain) : plain
+        let glue = plain
         return LyricLineView(words: Self.words, time: time, stageSize: stage, baseSize: 56, composition: composition,
                              seed: 3, lineEnd: Self.lineEnd, exitStart: Self.exitStart, glue: glue,
                              liftsBackingVocals: false)

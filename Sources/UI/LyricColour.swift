@@ -282,7 +282,7 @@ struct LyricInk {
     /// director made, a legible tile of its own.
     var tileColour: Color { tile ?? LyricHighlight.fallbackTile }
     var tileText: Color { tile == nil ? LyricHighlight.fallbackText : onTile }
-    /// Constellation hairlines.
+    /// Constellation's hairlines, which no layout draws now.
     var link: Color = .white
     /// The highlight colour as a single swatch (the interlude orb's
     /// primary). `nil` keeps the album accent.

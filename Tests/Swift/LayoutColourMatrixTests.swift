@@ -128,7 +128,7 @@ final class LayoutColourMatrixTests: XCTestCase {
             for composition in LyricComposition.allCases {
                 var row: [String] = []
                 for mode in modes {
-                    let still = [LyricComposition.scattered, .constellation, .spoken, .hinge, .cutout, .portal].contains(composition)
+                    let still = [LyricComposition.scattered, .spoken, .hinge, .cutout, .portal].contains(composition)
                         && [LyricColourMode.customGradient, .sungSweep, .standard, .albumDrift].contains(mode)
                     let url = folder.flatMap { still && !$0.isEmpty
                         ? URL(fileURLWithPath: $0).appendingPathComponent(

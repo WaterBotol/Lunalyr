@@ -206,7 +206,7 @@ private struct SettingsStatusHeader: View {
 enum WorkspaceCopy {
     /// What Custom Mix does with the layout.
     static let automaticLayoutDetail =
-        "Picks Constellation, Echo or Scattered to suit each track’s energy and feel."
+        "Picks Echo or Scattered to suit each track’s energy and feel."
 
     /// Why "Reveal sung words" cannot be switched off, if it cannot.
     static func revealLockReason(_ lock: Settings.WordRevealLock?) -> String? {

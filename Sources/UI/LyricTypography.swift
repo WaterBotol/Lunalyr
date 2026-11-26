@@ -46,7 +46,6 @@ enum ScatteredTypography {
         let style: LyricLineStyle
         let mood: TrackMood
         let composition: LyricComposition
-        let spread: Double
         let fontIdentity: LyricFontIdentity
         var readings: [TimedWordKey: String] = [:]
         var wordTimed = true
@@ -283,11 +282,6 @@ enum ScatteredTypography {
         return best
     }
 
-    /// Deliberate heights for the constellation's stars, in ems: up, down,
-    /// small, large, so the links between neighbours always run on a slant
-    /// and the figure never collapses into a ruled line.
-    private static let starHeights: [CGFloat] = [-0.55, 0.40, -0.20, 0.62, -0.42, 0.18, 0.52, -0.30]
-
     /// Derived from the word itself so a lyric always sets the same way
     /// rather than reshuffling on every redraw.
     ///
@@ -330,7 +324,6 @@ enum ScatteredTypography {
         // Tier sizes, in ems of the base size.
         let tiers: (focal: CGFloat, normal: CGFloat, minor: CGFloat)
         switch composition {
-        case .constellation: tiers = (1.04, 0.70, 0.60)
         case .echo: tiers = (0.98, 0.80, 0.66)
         default: tiers = (1.04, 0.72, 0.60)
         }
@@ -351,15 +344,6 @@ enum ScatteredTypography {
         var rotation = 0.0
         var offset: CGFloat = 0
         switch composition {
-        case .constellation:
-            // A field of stars at deliberate heights; the focal word holds
-            // its row's line and the others climb and dip around it.
-            if !isFocal {
-                let reach = CGFloat(0.45 + 0.55 * fullness) * CGFloat(key.spread)
-                let wobble = CGFloat(Int(value / 7) % 100) / 100.0 - 0.5
-                offset = (starHeights[index % starHeights.count] + 0.18 * wobble) * baseSize * reach
-            }
-            alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
         case .echo:
             // One calm level line: the repeats behind it carry the idea.
             alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate

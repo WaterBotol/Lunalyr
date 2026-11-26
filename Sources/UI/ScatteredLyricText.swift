@@ -294,7 +294,7 @@ struct FlowLayout: Layout {
     /// The narrowest the block may be: rows align inside this width, so a
     /// flush-left layout keeps one left edge from line to line.
     var fieldWidth: CGFloat?
-    /// Constellation's fill (`vc_constellation_field`): each row's gaps
+    /// A fill (Constellation's, until 27 Nov 2026): each row's gaps
     /// widen towards `justifyWidth`, by at most `maxGap` each, and the rows
     /// part towards `fillHeight`, by at most `maxRowGap`.
     var justifyWidth: CGFloat?
@@ -686,8 +686,6 @@ struct LyricLineStyle: Equatable {
 struct ScatteredLyricText: View {
     let words: [LyricsFetcher.Word]
     var stageWidth: CGFloat?
-    /// The stage's height, for Constellation's fill.
-    var stageHeight: CGFloat?
     /// Current playback position. Emphasis is interpolated from this every
     /// frame rather than toggled on an index, which is what keeps words
     /// swelling smoothly instead of snapping between states.
@@ -735,7 +733,7 @@ struct ScatteredLyricText: View {
 
     var body: some View {
         let key = ScatteredTypography.Key(words: words, baseSize: baseSize, style: style, mood: mood,
-            composition: composition, spread: settings.constellationSpread,
+            composition: composition,
             fontIdentity: LyricFontIdentity(settings: settings), readings: readings, wordTimed: wordTimed,
             lineEnd: lineEnd, glue: glue)
         let layout = typography.value(for: key) { ScatteredTypography.layout(key, settings: settings) }
@@ -775,22 +773,15 @@ struct ScatteredLyricText: View {
         // wide word claim a wide margin and a narrow one almost none, so the
         // spacing visibly changed from word to word.
         let plan = FlowPlan.make(composition, style: style, wordTimed: wordTimed, fullness: fullness)
-        let fill = ConstellationFill.field(composition: composition, wordTimed: wordTimed,
-                                           stage: CGSize(width: stageWidth ?? 0, height: stageHeight ?? 0), baseSize: baseSize)
         FlowLayout(
             spacing: baseSize * plan.spacing,
             lineSpacing: baseSize * plan.lineSpacing,
             rowAlignment: plan.alignment,
-            stageWidth: fill.map { CGFloat($0.measure) }
-                ?? plan.measure.map { min(stageWidth ?? .infinity, $0 * baseSize) } ?? stageWidth,
+            stageWidth: plan.measure.map { min(stageWidth ?? .infinity, $0 * baseSize) } ?? stageWidth,
             rightToLeft: layout.rightToLeft,
             balanced: plan.balanced,
             rowShifts: plan.rowShifts.map { $0 * baseSize },
-            fieldWidth: plan.field.map { $0 * baseSize },
-            justifyWidth: fill.map { CGFloat($0.target_width) },
-            maxGap: fill.map { CGFloat($0.max_gap) } ?? 0,
-            fillHeight: fill.map { CGFloat($0.target_height) },
-            maxRowGap: fill.map { CGFloat($0.max_row_gap) } ?? 0
+            fieldWidth: plan.field.map { $0 * baseSize }
         ) {
             ForEach(layout.runs, id: \.index) { run in
                 if wordTimed {
@@ -817,19 +808,6 @@ struct ScatteredLyricText: View {
                 }
             }
         }
-        .backgroundPreferenceValue(WordAnchorKey.self) { anchors in
-            if wordTimed && composition.hasConnections {
-                ConstellationLines(
-                    anchors: anchors,
-                    count: layout.runs.count,
-                    seed: seed,
-                    visibility: zip(frames, layout.runs).map { $0.visible * (1 - states[$1.tokens.lowerBound].leave) },
-                    emphasis: frames.map(\.heat),
-                    colour: ink.link,
-                    insets: layout.runs.map(\.inset)
-                )
-            }
-        }
     }
 
     /// A line-level sweep keeps reading order even when the lyric wraps.
@@ -847,14 +825,13 @@ struct ScatteredLyricText: View {
     private func runView(_ run: ScatteredTypography.Run, frame: ScatteredRunFrame, arrival: WordArrival,
                          tiles: Bool = false, leave: Double,
                          idle: Double, floatTime: Double, accent: WordAccent? = nil, onset: Double = 0) -> some View {
-        let index = run.index
         // Word presence: Reduce Motion keeps every word as it was.
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
         // A word symbol fades in from the onset; a preview shows none.
         let symbolOpacity = frame.presentation.preview ? 0 : WordSymbolMark.opacity(elapsed: time - onset)
         // The float and the exit sit outside the equatable ink, so a settled
         // word's glyph tree is reused and only its layer moves. They also sit
-        // inside the slot, so the constellation's anchors never drift.
+        // inside the slot.
         return ScatteredRunInk(run: run, frame: frame, arrival: arrival, tiles: tiles, settles: composition != .echo,
                                symbol: accent?.symbol, symbolOpacity: symbolOpacity,
                                symbolElapsed: frame.presentation.preview ? nil : WordSymbolMark.entering(elapsed: time - onset),
@@ -865,11 +842,6 @@ struct ScatteredLyricText: View {
             .modifier(WordFloat(drift: vc_idle_drift(run.seed, floatTime, idle), leave: leave,
                                 size: run.metrics.size, seed: run.seed, reduceMotion: reduceMotion,
                                 presence: presence))
-            .background {
-                Color.clear.anchorPreference(key: WordAnchorKey.self, value: .bounds) { anchor in
-                    composition.hasConnections ? [index: anchor] : [:]
-                }
-            }
             .offset(y: run.metrics.waveOffset)
             .zIndex(frame.heat > 0.05 ? 1 : 0)
             .layoutValue(key: ScatterOffsetKey.self, value: run.metrics.waveOffset)
@@ -896,15 +868,8 @@ struct FlowPlan: Equatable {
     static func make(_ composition: LyricComposition, style: LyricLineStyle, wordTimed: Bool,
                      fullness: Double) -> FlowPlan {
         // A line sung as one phrase is set as one level sentence.
-        guard wordTimed else { return FlowPlan(spacing: composition.hasConnections ? 0.06 : 0.02) }
+        guard wordTimed else { return FlowPlan(spacing: 0.02) }
         switch composition {
-        case .constellation:
-            // A wide field, rows stepping against each other, with real
-            // gaps between the stars so the hairlines can be seen.
-            let step = 6 * unit
-            let shifts: [CGFloat] = style.rowAlignment == .trailing ? [step, -step] : [-step, step]
-            return FlowPlan(spacing: 4 * unit, lineSpacing: (fullness < 0.6 ? 2 : 1) * unit, measure: 12,
-                            balanced: true, rowShifts: shifts)
         case .echo:
             return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 13, balanced: true)
         default:
@@ -1012,7 +977,7 @@ struct ScatteredRunFrame: Equatable {
     let ink: LyricInkSample
     /// Per-token opacity while a glued run's tokens arrive one by one.
     let reveal: [Double]?
-    /// How visible the run is at all, for the constellation's links.
+    /// How visible the run is at all.
     let visible: Double
     /// The reveal mask does not cover a glued run's reading, which comes
     /// with the run's first token, as a single word's does.
@@ -1238,21 +1203,5 @@ private struct ScatteredRunInk: View, Equatable {
             SungText(label: run.label, font: run.font, fill: frame.fill, tint: frame.tint,
                      rightToLeft: run.rightToLeft, ink: ink)
         }
-    }
-}
-
-/// Constellation spreads its stars over the stage at any aspect ratio
-/// (16:9, 21:9, a small floating window) instead of drawing one compact
-/// block: the maths is shared with Windows in `vc_constellation_field`.
-enum ConstellationFill {
-    /// For before-and-after renders in the tests only.
-    nonisolated(unsafe) static var isEnabled = true
-
-    /// Nil for other layouts, line-timed lines and an unknown stage.
-    static func field(composition: LyricComposition, wordTimed: Bool, stage: CGSize,
-                      baseSize: CGFloat) -> VCConstellationField? {
-        guard isEnabled, composition == .constellation, wordTimed, stage.width > 0, stage.height > 0 else { return nil }
-        let field = vc_constellation_field(Double(stage.width), Double(stage.height), Double(baseSize))
-        return field.measure > 0 ? field : nil
     }
 }

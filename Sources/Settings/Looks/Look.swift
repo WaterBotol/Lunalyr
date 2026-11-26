@@ -136,7 +136,7 @@ extension Look {
              values: LookValues(wallpaper: .colourOnly, layout: .hinge, typeface: .manrope,
                                 entrance: .pop, highlight: .complement)),
         Look(id: "builtin.starChart", name: "Star chart", isBuiltIn: true,
-             values: LookValues(wallpaper: .pattern, layout: .constellation, typeface: .serif,
+             values: LookValues(wallpaper: .pattern, layout: .scattered, typeface: .serif,
                                 entrance: .lift, highlight: .complement)),
         Look(id: "builtin.collage", name: "Collage", isBuiltIn: true,
              values: LookValues(wallpaper: .shader, layout: .mosaic, typeface: .manrope,

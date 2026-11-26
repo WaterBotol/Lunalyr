@@ -75,10 +75,9 @@ final class ReadingSyllableRevealTests: XCTestCase {
     private func scattered(line index: Int, composition: LyricComposition, at time: Double,
                            reduceMotion: Bool = false) -> [String] {
         let line = Self.lines[index]
-        var glue = LyricRuns.glue(line: line, words: line.words)
-        if composition.hasConnections { glue = LyricRuns.splittingWords(line.words, glue: glue) }
+        let glue = LyricRuns.glue(line: line, words: line.words)
         let key = ScatteredTypography.Key(words: line.words, baseSize: 60, style: .forLine(index), mood: .neutral,
-            composition: composition, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared),
+            composition: composition, fontIdentity: LyricFontIdentity(settings: .shared),
             readings: LyricReadingPairs.shares(Self.readings[index], to: line.words, glue: glue),
             lineEnd: line.end, glue: glue)
         let layout = ScatteredTypography.layout(key, settings: .shared)
@@ -118,11 +117,11 @@ final class ReadingSyllableRevealTests: XCTestCase {
         XCTAssertEqual(scattered(line: 3, composition: .scattered, at: 29.0), ["waratteta"])
     }
 
-    /// A constellation parts the line into fragments; each fragment's
-    /// reading fills in with it.
-    func testConstellationFragmentsFillIn() {
-        let early = scattered(line: 1, composition: .constellation, at: 19.8)
-        let late = scattered(line: 1, composition: .constellation, at: 22.0)
+    /// A line set loose (Constellation parted it into fragments until it
+    /// was merged into Scattered): each run's reading fills in with it.
+    func testLooseRunsFillIn() {
+        let early = scattered(line: 1, composition: .scattered, at: 19.8)
+        let late = scattered(line: 1, composition: .scattered, at: 22.0)
         XCTAssertEqual(late.joined(separator: " "), "anata o omoidasu")
         XCTAssertTrue(early.contains { $0.hasSuffix("omo") }, "\(early)")
         XCTAssertFalse(early.joined().contains("omoi"), "\(early)")
@@ -212,7 +211,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
         let readings = try XCTUnwrap(Self.readings[1])
         let stage = CGSize(width: 900, height: 360)
         let times = [19.2, 19.8, 20.7, 21.05, 21.8]
-        for composition in [LyricComposition.scattered, .constellation, .cutout] {
+        for composition in [LyricComposition.scattered, .cutout] {
             let frames = times.map { time -> AnyView in
                 let view: AnyView
                 if composition.arrivalOnly {
@@ -223,8 +222,7 @@ final class ReadingSyllableRevealTests: XCTestCase {
                         rollingHeightInTypeSizes: 6, following: window.following, ordinals: window.ordinals,
                         rollingLineEnds: window.lineEnds, parts: window.parts))
                 } else {
-                    var glue = LyricRuns.glue(line: line, words: line.words)
-                    if composition.hasConnections { glue = LyricRuns.splittingWords(line.words, glue: glue) }
+                    let glue = LyricRuns.glue(line: line, words: line.words)
                     view = AnyView(LyricLineView(words: line.words, time: time, stageSize: stage, baseSize: 70,
                         composition: composition, seed: 1,
                         readings: LyricReadingPairs.shares(readings, to: line.words, glue: glue),

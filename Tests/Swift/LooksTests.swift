@@ -64,7 +64,7 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(matched.entrance, .automatic)
         XCTAssertEqual(matched.summary, "Custom Mix · SF Pro Display")
         XCTAssertEqual(builtIn("Collage").entrance, .cutoutHighlight)
-        XCTAssertEqual(builtIn("Star chart").layout, .constellation)
+        XCTAssertEqual(builtIn("Star chart").layout, .scattered)
         XCTAssertEqual(builtIn("Poster").layout, .hinge)
         XCTAssertEqual(builtIn("Quiet").wallpaper, .desktop)
     }

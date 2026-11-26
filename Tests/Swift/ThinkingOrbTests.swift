@@ -381,7 +381,7 @@ final class ThinkingOrbTests: XCTestCase {
             ("light", [Color(red: 0.97, green: 0.94, blue: 0.88), Color(red: 0.86, green: 0.90, blue: 0.95)], 0.80),
         ]
         try writeCloseUps(to: directory, walls: walls)
-        for layout in [LyricComposition.scattered, .hinge, .constellation] {
+        for layout in [LyricComposition.scattered, .hinge] {
             settings.lyricComposition = layout
             for (tone, colours, luminance) in walls {
                 // The layer's colour director starts afresh for each

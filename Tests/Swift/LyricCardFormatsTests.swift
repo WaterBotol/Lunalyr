@@ -123,7 +123,7 @@ final class BackingVocalPreviewTests: XCTestCase {
         let art = NSImage(size: NSSize(width: 400, height: 400), flipped: false) { rect in
             NSGradient(colors: [.systemTeal, .systemIndigo])?.draw(in: rect, angle: 60); return true
         }
-        for layout in [LyricComposition.scattered, .constellation, .cutout, .spoken] {
+        for layout in [LyricComposition.scattered, .cutout, .spoken] {
             var content = LyricCard.Content(pages: [.init(words: pieces.map(\.0),
                 animation: LyricCard.Animation(line: line, composition: layout, mood: .neutral, seed: 0))],
                 title: "A Song", artist: "An Artist", artwork: art, palette: LyricCard.palette(for: art), reduceMotion: true)

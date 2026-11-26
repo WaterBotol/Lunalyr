@@ -51,10 +51,10 @@ final class FlowSmoothnessTests: XCTestCase {
         defer { settings.wordRevealByStyle = savedReveal }
         let words = Self.even("we run it back and turn it up til the lights go", step: 0.15)
         var echoPassed = false
-        for composition in [LyricComposition.scattered, .constellation, .echo] {
+        for composition in [LyricComposition.scattered, .echo] {
             settings.wordRevealByStyle[composition.rawValue] = true
             let key = ScatteredTypography.Key(words: words, baseSize: 46, style: .forLine(3), mood: .neutral,
-                composition: composition, spread: settings.constellationSpread,
+                composition: composition,
                 fontIdentity: LyricFontIdentity(settings: settings), lineEnd: nil, glue: [])
             let layout = ScatteredTypography.layout(key, settings: settings)
             for token in layout.words {

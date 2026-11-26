@@ -21,7 +21,7 @@ enum EntranceSupport {
         switch layout {
         case .hinge, .portal, .mosaic: return false
         case .torque, .fable: return arrival != .fade && !arrival.isSwipe
-        case .scattered, .constellation, .echo, .spoken, .cutout:
+        case .scattered, .echo, .spoken, .cutout:
             return true
         }
     }

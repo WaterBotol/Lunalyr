@@ -79,7 +79,7 @@ final class LyricReviewFixesTests: XCTestCase {
     func testAGluedRunSharesOneSizeFaceAndSlotAndFillsTokenByToken() throws {
         let line = words(["So", "beau", "ti", "ful"], step: 0.4)
         let key = ScatteredTypography.Key(words: line, baseSize: 60, style: .forLine(4), mood: .neutral,
-            composition: .constellation, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared),
             glue: LyricRuns.glue(line, in: "So beautiful"))
         let layout = ScatteredTypography.layout(key, settings: .shared)
         XCTAssertEqual(layout.runs.count, 2, "two words, not four chips")
@@ -103,7 +103,7 @@ final class LyricReviewFixesTests: XCTestCase {
             let time = 10.3 + Double(step) / 200
             let next = layout.words.firstIndex { $0.source.start > time }
             let states = layout.words.map { ScatteredWordFrame.state($0, nextIndex: next, time: time,
-                                                                      composition: .constellation) }
+                                                                      composition: .scattered) }
             let frame = ScatteredRunFrame.make(run, states: states, reveals: false, ink: .white)
             XCTAssertGreaterThanOrEqual(frame.fill, last - 1e-9)
             if last >= 0 { XCTAssertLessThan(frame.fill - last, 0.05) }
@@ -133,7 +133,7 @@ final class LyricReviewFixesTests: XCTestCase {
         var widest = 0, run = 0
         for x in first...last { if columns[x] { run = 0 } else { run += 1; widest = max(widest, run) } }
         let key = ScatteredTypography.Key(words: line, baseSize: 80, style: .forLine(4), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         let em = try XCTUnwrap(ScatteredTypography.layout(key, settings: .shared).runs.first).metrics.size
         XCTAssertLessThan(CGFloat(widest) / em, 0.55, "gap of \(widest) pt at \(em) pt type")
         XCTAssertGreaterThan(CGFloat(widest) / em, 0.15)
@@ -185,7 +185,7 @@ final class LyricReviewFixesTests: XCTestCase {
         XCTAssertFalse(LyricRuns.isVisible("…"))
         XCTAssertFalse(LyricRuns.isVisible(" , "))
         let key = ScatteredTypography.Key(words: words(["I", "❤️", "you", "♪"]), baseSize: 44, style: .forLine(0),
-            mood: .neutral, composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared))
+            mood: .neutral, composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared))
         XCTAssertEqual(ScatteredTypography.prepare(key, settings: .shared).map(\.source.text), ["I", "❤️", "you"])
     }
 

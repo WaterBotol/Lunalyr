@@ -126,7 +126,7 @@ final class HangulWordTests: XCTestCase {
         let line = try line()
         let glue = LyricRuns.glue(line: line, words: line.words)
         let layout = ScatteredTypography.layout(.init(words: line.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: settings), glue: glue),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: settings), glue: glue),
             settings: settings)
         XCTAssertEqual(layout.runs.map(\.label), ["비로소", "우리의", "세상이", "완벽해", "Oh-oh"])
         for run in layout.runs where run.label != "Oh-oh" {

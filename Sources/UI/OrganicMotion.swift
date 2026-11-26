@@ -547,7 +547,7 @@ enum OrganicMotion {
     /// The slow float settled words keep, so a held line is never frozen.
     static func idleAmplitude(composition: LyricComposition, mood: TrackMood, reduceMotion: Bool) -> Double {
         guard !reduceMotion else { return 0 }
-        let base = composition.hasConnections ? 1.0 : composition == .echo ? 0.8 : 0.6
+        let base = composition == .echo ? 0.8 : 0.6
         return base * (0.55 + 0.45 * mood.intensity)
     }
 }

@@ -177,9 +177,6 @@ final class Settings: ObservableObject {
     @Published var useMotionArtwork: Bool { didSet { store(useMotionArtwork, "useMotionArtwork") } }
     /// `nil` means let the track pick.
     @Published var lyricComposition: LyricComposition? { didSet { store(lyricComposition?.rawValue ?? "automatic", "lyricComposition") } }
-    /// How far Constellation throws its words apart.
-    @Published var constellationSpread: Double { didSet { store(constellationSpread, "constellationSpread") } }
-    @Published var constellationLinkOpacity: Double { didSet { store(constellationLinkOpacity, "constellationLinkOpacity") } }
     @Published var wordRevealByStyle: [String: Bool] {
         didSet { store(wordRevealByStyle, "custom.wordRevealByStyle") }
     }
@@ -532,8 +529,6 @@ final class Settings: ObservableObject {
         shaderStyle = Stored.shaderStyle(d)
         useMotionArtwork = Stored.useMotionArtwork(d)
         lyricComposition = Stored.lyricComposition(d)
-        constellationSpread = Stored.constellationSpread(d)
-        constellationLinkOpacity = Stored.constellationLinkOpacity(d)
         wordRevealByStyle = Stored.wordRevealByStyle(d)
         wordArrivalByStyle = Stored.wordArrivalByStyle(d)
         nextWordPreviewByStyle = Stored.nextWordPreviewByStyle(d)
@@ -628,8 +623,6 @@ final class Settings: ObservableObject {
             if self[keyPath: path] != value { self[keyPath: path] = value }
         }
         set(\.lyricComposition, Stored.lyricComposition(d))
-        set(\.constellationSpread, Stored.constellationSpread(d))
-        set(\.constellationLinkOpacity, Stored.constellationLinkOpacity(d))
         set(\.wordRevealByStyle, Stored.wordRevealByStyle(d))
         set(\.wordArrivalByStyle, Stored.wordArrivalByStyle(d))
         set(\.nextWordPreviewByStyle, Stored.nextWordPreviewByStyle(d))

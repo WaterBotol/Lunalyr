@@ -133,7 +133,7 @@ final class LyricRunReadingTests: XCTestCase {
         let glue = LyricRuns.glue(line: today, words: today.words)
         // Scattered, Constellation, Echo and Editorial: one run, one reading.
         let key = ScatteredTypography.Key(words: today.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .constellation, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared),
             readings: LyricReadingPairs.match(below, to: today.words, glue: glue), glue: glue)
         let layout = ScatteredTypography.layout(key, settings: .shared)
         XCTAssertEqual(layout.runs.count, 1)
@@ -164,7 +164,7 @@ final class LyricRunReadingTests: XCTestCase {
         let glue = LyricRuns.glue(line: line, words: line.words)
         XCTAssertEqual(glue, [false, true, false, true])
         let key = ScatteredTypography.Key(words: line.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .scattered, spread: 1, fontIdentity: LyricFontIdentity(settings: settings),
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: settings),
             readings: LyricReadingPairs.match(readings(line), to: line.words, glue: glue), glue: glue)
         let layout = ScatteredTypography.layout(key, settings: settings)
         XCTAssertEqual(layout.runs.count, 2)
@@ -206,7 +206,7 @@ final class LyricRunReadingTests: XCTestCase {
             XCTAssertEqual(parts.joined(), text)
         }
         let key = ScatteredTypography.Key(words: line.words, baseSize: 60, style: .forLine(0), mood: .neutral,
-            composition: .constellation, spread: 1, fontIdentity: LyricFontIdentity(settings: .shared), glue: split)
+            composition: .scattered, fontIdentity: LyricFontIdentity(settings: .shared), glue: split)
         XCTAssertEqual(ScatteredTypography.layout(key, settings: .shared).runs.count, words.count)
         // Readings follow the words.
         let pairs = LyricReadingPairs.match(readings(line), to: line.words, glue: split)

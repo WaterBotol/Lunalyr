@@ -148,7 +148,7 @@ final class TitleCardClearanceRenderTests: XCTestCase {
         VersoCustom.Settings.shared.lyricScale = 1.5
         let largeTimes = [Self.midLine] + Self.heldTimes
         var largeRows: [[CGImage]] = []
-        let largeLayouts: [LyricComposition] = [.echo, .scattered, .constellation]
+        let largeLayouts: [LyricComposition] = [.echo, .scattered]
         for layout in largeLayouts {
             VersoCustom.Settings.shared.lyricComposition = layout
             let renderer = try renderer(at: largeTimes[0])
