@@ -46,8 +46,7 @@ struct LyricStylePage: View {
         .lunalyrReveal(floating.surface)
         .lunalyrReveal(rotateLayouts)
         .lunalyrReveal(backingLayer)
-        .lunalyrReveal(s.editorialTypography)
-        .lunalyrReveal(s.randomizeLyricFonts)
+        .lunalyrReveal(s.fontVariety)
         .lunalyrReveal(keepsOpeningTitle)
         .lunalyrReveal(showOpeningTitle)
         .lunalyrReveal(s.fontChoice)
@@ -203,30 +202,31 @@ struct LyricStylePage: View {
                     .help("Bracketed backing words like (oh oh) sit small and soft behind the lead.")
             }
             .toggleStyle(StudioCheckboxStyle())
-            MoreOptions {
-                if keepsOpeningTitle && showOpeningTitle {
-                    ValueSlider("Title strength", value: $titleStrength, in: OpeningTitle.strengthRange, step: 0.01,
-                                format: SettingsFormat.percent)
-                        .help("How strong the song title stays once the singing has started. 100% keeps it fully solid.")
-                        .revealRow()
+            // Editorial typography moved to Typeface › Font variety (C4), so
+            // what is left here comes and goes with its switch.
+            if (keepsOpeningTitle && showOpeningTitle) || backingLayer {
+                MoreOptions {
+                    shownWithLyricsMore
                 }
-                if backingLayer {
-                    ChoiceMenu("Backing vocals animate like", selection: $backingStyle,
-                               selectedTitle: { $0.isEmpty ? "The lead’s layout" : (LyricComposition.saved($0)?.title ?? "The lead’s layout") }) {
-                        Text("The lead’s layout").tag("")
-                        ForEach(BackingVocals.choices) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .revealRow()
-                }
-                Toggle("Add Editorial typography", isOn: $s.editorialTypography)
-                    .toggleStyle(StudioCheckboxStyle())
-                if s.editorialTypography {
-                    ValueSlider("Editorial amount", value: $s.editorialAmount, in: 0...1, step: 0.01,
-                                format: SettingsFormat.percent)
-                        .padding(.leading, 23)
-                        .revealRow()
-                }
+                .revealRow()
             }
+        }
+    }
+
+    @ViewBuilder private var shownWithLyricsMore: some View {
+        if keepsOpeningTitle && showOpeningTitle {
+            ValueSlider("Title strength", value: $titleStrength, in: OpeningTitle.strengthRange, step: 0.01,
+                        format: SettingsFormat.percent)
+                .help("How strong the song title stays once the singing has started. 100% keeps it fully solid.")
+                .revealRow()
+        }
+        if backingLayer {
+            ChoiceMenu("Backing vocals animate like", selection: $backingStyle,
+                       selectedTitle: { $0.isEmpty ? "The lead’s layout" : (LyricComposition.saved($0)?.title ?? "The lead’s layout") }) {
+                Text("The lead’s layout").tag("")
+                ForEach(BackingVocals.choices) { Text($0.title).tag($0.rawValue) }
+            }
+            .revealRow()
         }
     }
 
@@ -234,15 +234,16 @@ struct LyricStylePage: View {
         InspectorSection("Typeface", value: s.fontChoice.title) {
             TypefaceTiles()
             RememberedStyleNote(aspect: .font)
-            Toggle("Randomise lyric fonts", isOn: $s.randomizeLyricFonts)
-                .toggleStyle(StudioCheckboxStyle())
-            if s.randomizeLyricFonts {
-                InspectorCaption("Words use a mix of built-in typefaces while this is on.")
-                    .revealRow()
+            // One menu for Randomise lyric fonts, Add Editorial typography
+            // and Editorial amount (27 Nov 2026, C4).
+            ChoiceMenu("Font variety", selection: $s.fontVariety, selectedTitle: \.title) {
+                ForEach(FontVariety.allCases) { Text($0.title).tag($0) }
             }
-            if s.randomizeLyricFonts {
-                InspectorCaption(WorkspaceCopy.randomisedTypeface)
-                    .revealRow()
+            if s.fontVariety == .random {
+                InspectorCaption(s.fontVariety.caption,
+                                 more: s.fontVariety.caption + " " + WorkspaceCopy.randomisedTypeface)
+            } else {
+                InspectorCaption(s.fontVariety.caption)
             }
             if s.fontChoice == .google {
                 Group {

@@ -300,8 +300,12 @@ enum SettingsCatalogue {
               keys: ["custom.floating.frames", "custom.floating.sizes"], keywords: ["floating", "forget size"]),
         .init(.typography, "Typeface", "Typeface", .choice, keys: ["fontChoice"],
               keywords: ["font", "manrope", "google fonts", "installed font"]),
-        .init(.typography, "Typeface", "Randomise lyric fonts", .toggle, keys: ["custom.randomizeLyricFonts"],
-              keywords: ["randomize", "mix", "typefaces", "font"]),
+        // One menu for the Randomise and Editorial switches and the
+        // Editorial amount slider (C4); it writes all three keys.
+        .init(.typography, "Typeface", "Font variety", .choice,
+              keys: ["custom.randomizeLyricFonts", "custom.editorialTypography", "custom.editorialAmount"],
+              keywords: ["randomise lyric fonts", "randomize", "random", "mix", "typefaces", "font",
+                         "editorial typography", "editorial amount", "editorial", "magazine", "second typeface"]),
         .init(.typography, "Typeface", "Google Fonts family", .choice, keys: ["googleFontFamily"],
               keywords: ["font", "typeface", "family"]),
         .init(.typography, "Typeface", "Any family", .textField, keys: ["googleFontFamily"],
@@ -360,10 +364,6 @@ enum SettingsCatalogue {
               keywords: ["backing vocals", "brackets", "harmony"]),
         .init(.typography, "Shown with the lyrics", "Backing vocals animate like", .choice, keys: ["custom.backingVocalStyle"],
               keywords: ["backing vocals", "lead's layout"]),
-        .init(.typography, "Shown with the lyrics", "Add Editorial typography", .toggle, keys: ["custom.editorialTypography"],
-              keywords: ["editorial", "magazine"]),
-        .init(.typography, "Shown with the lyrics", "Editorial amount", .slider, keys: ["custom.editorialAmount"],
-              keywords: ["editorial"]),
     ]
 
     private static let animation: [SettingsCatalogueEntry] = {

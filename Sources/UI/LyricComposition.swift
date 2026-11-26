@@ -143,7 +143,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     /// style, a lyric card or the backing-vocal choice. A cut layout comes
     /// back as its heir (`RetiredLayouts`): the layouts cut in 2.2 as their
     /// nearest ("Editorial" and "Constellation + Editorial" as Scattered,
-    /// whose second typeface "Add Editorial typography" brings back,
+    /// whose second typeface Font variety's Editorial brings back,
     /// "Broadside" as Hinge), Cascade as Spoken and Constellation as
     /// Scattered.
     static func saved(_ raw: String) -> LyricComposition? {

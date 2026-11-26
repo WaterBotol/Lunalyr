@@ -276,5 +276,5 @@ enum WorkspaceCopy {
     static let reduceMotionEntrances = "Reduce Motion is on, so every entrance plays as a simple fade."
     /// The wallpaper shows the album's still cover instead of its animation.
     static let reduceMotionCovers = "Reduce Motion is on, so animated covers show as stills."
-    static let randomisedTypeface = "While Randomise is on, synced lyrics use the mix; this typeface still sets titles, unsynced lyrics, Echo’s repeats and the hover controls."
+    static let randomisedTypeface = "While Font variety is Random, synced lyrics use the mix; this typeface still sets titles, unsynced lyrics, Echo’s repeats and the hover controls."
 }
