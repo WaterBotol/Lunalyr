@@ -264,7 +264,10 @@ struct SpokenTypographyView: View {
                                : WordSymbolMark.entering(elapsed: time - token.source.start),
                            symbolAction: wordAccent?.action)
             .background {
-                if let tile {
+                // A label at nothing is not drawn: edge on, before its
+                // word's onset and once it has gone, its turn has no area
+                // and logged "ignoring singular matrix" every frame.
+                if let tile, tile.opacity > 0.001 {
                     CutoutTile(colour: token.tile ? labelColour : ink.tileColour, width: tile.width,
                                rightToLeft: token.rightToLeft)
                         .padding(.horizontal, -tile.reach.width)
@@ -877,11 +880,16 @@ struct LabelFlip: GeometryEffect {
         set { degrees = newValue }
     }
 
+    /// The furthest it is drawn turned: exactly edge on (90 degrees) the
+    /// projection has no area and cannot be inverted.
+    static let steepest = 89.5
+
     func effectValue(size: CGSize) -> ProjectionTransform {
         guard abs(degrees) > 0.01, size.height > 0 else { return ProjectionTransform() }
+        let drawn: Double = min(Self.steepest, max(-Self.steepest, degrees))
         var turn = CATransform3DIdentity
         turn.m34 = -1 / (Self.distance * size.height)
-        turn = CATransform3DRotate(turn, CGFloat(degrees * .pi / 180), 1, 0, 0)
+        turn = CATransform3DRotate(turn, CGFloat(drawn * .pi / 180), 1, 0, 0)
         let toMiddle = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
         let back = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
         return ProjectionTransform(CATransform3DConcat(CATransform3DConcat(toMiddle, turn), back))

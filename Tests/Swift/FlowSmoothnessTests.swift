@@ -106,4 +106,18 @@ final class FlowSmoothnessTests: XCTestCase {
         XCTAssertLessThan(worst, 0.5, "the leave's speed changes smoothly")
         XCTAssertEqual(leaving(handover + 1), 1, accuracy: 1e-6, "and finishes")
     }
+
+    // MARK: Cutout's label is never drawn exactly edge on
+
+    func testLabelFlipIsNeverSingular() {
+        let size = CGSize(width: 180, height: 64)
+        for degrees in [-95.4, -90, -89.9, 89.9, 90, 95.4] {
+            let m = LabelFlip(degrees: degrees).effectValue(size: size)
+            let det1: CGFloat = m.m22 * m.m33 - m.m23 * m.m32
+            let det2: CGFloat = m.m21 * m.m33 - m.m23 * m.m31
+            let det3: CGFloat = m.m21 * m.m32 - m.m22 * m.m31
+            let det: CGFloat = m.m11 * det1 - m.m12 * det2 + m.m13 * det3
+            XCTAssertGreaterThan(abs(det), 1e-4, "\(degrees) degrees")
+        }
+    }
 }
