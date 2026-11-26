@@ -43,6 +43,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- Visualisers: album colours now fade out with the wallpaper when the artwork goes (and fade in when it comes), instead of switching in one frame. A cover that changes again mid-fade carries on from the colours on screen.
+- VoiceOver can move and resize the floating lyrics while you place them (Move left, right, up, down, Smaller, Larger).
+- Search YouTube: VoiceOver reads out each search result ("12 videos found", no videos, too many searches, couldn't search). "Playing now" and "Same length as the song" are plain text under a result instead of badges.
 - Scattered, Constellation and Echo: a sung word's swell eases into its size limit instead of stopping dead at it.
 - Scattered and Constellation: words land softly instead of stopping dead as they arrive, at the same pace as before.
 - Spoken and Cascade: the column no longer jolts just after each word lands on fast lines.
