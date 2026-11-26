@@ -80,7 +80,7 @@ enum ShippedDefaults {
     /// nil: Custom Mix, a layout chosen per song.
     static let lyricComposition: LyricComposition? = nil
     static let lyricScale = 1.5
-    static let echoStrength = 1.8
+    static let echoStrength = 1.2
     static let thinkingOrbStyle = "composing"
     static let backingVocalStyle = LyricComposition.scattered
     static let lyricColourMode = LyricColourMode.sungSweep
@@ -116,7 +116,7 @@ enum ShippedDefaults {
         "custom.editorialAmount": 1.0,
         "custom.romanizationDisplay": "below",
         "custom.thinkingOrb.style": "listening",
-        "echoStrength": 1.8,
+        "echoStrength": echoStrength,
         "custom.wordArrivalByStyle": [
             "cutout": "cutoutSlide", "scattered": "mix", "spoken": "mix",
         ],

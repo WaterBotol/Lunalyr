@@ -77,7 +77,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.fontChoice, .appleMusic, line: line)
         XCTAssertNil(s.lyricComposition, "Custom Mix", line: line)
         XCTAssertEqual(s.lyricScale, 1.5, line: line)
-        XCTAssertEqual(s.echoStrength, 1.8, line: line)
+        XCTAssertEqual(s.echoStrength, 1.2, line: line)
         XCTAssertEqual(s.thinkingOrbStyle, "composing", line: line)
         XCTAssertEqual(s.nextWordPreviewLead, 0.45, line: line)
         XCTAssertEqual(s.wordEntranceMix, ["cutoutHighlight", "orbit", "lift", "fade"], line: line)
