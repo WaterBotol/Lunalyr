@@ -50,4 +50,17 @@ final class EchoUnderTranslationTests: XCTestCase {
         XCTAssertEqual(EchoBackdrop.strength(flipped: true, translationEdge: .top), 1)
         XCTAssertEqual(EchoBackdrop.strength(flipped: true, translationEdge: nil), 1)
     }
+
+    /// A translation fitted with its line is set before the fit's user
+    /// scale, so on screen it is the share of the base size every layout
+    /// uses: Scattered, Constellation and Echo counted the scale twice.
+    func testAFittedTranslationIsOneSizeOnScreen() {
+        let base: CGFloat = 69.5, scale: CGFloat = 1.5
+        let onScreen = base * LyricLayer.translationShare * scale
+        let fitted = LyricLayer.fittedTranslation(size: onScreen, width: 1000, fitScale: scale)
+        XCTAssertEqual(fitted.size * scale, onScreen, accuracy: 1e-9)
+        XCTAssertEqual(fitted.width * scale, 1000, accuracy: 1e-9, "no wider on screen than elsewhere")
+        // Stage and rolling layouts are drawn as they are.
+        XCTAssertEqual(LyricLayer.fittedTranslation(size: onScreen, width: 1000, fitScale: 1).size, onScreen)
+    }
 }

@@ -695,6 +695,16 @@ struct LyricLayer: View {
     static let translationShare: CGFloat = 0.34
     static let translationWidth: CGFloat = 0.8
 
+    /// A translation set with its line, which `FittedLyricStage` then
+    /// scales by up to `fitScale` (the user scale, for layouts fitted with
+    /// it): its type size and width before that scale, so on screen it is
+    /// `size` and no wider than `width`, as in the layouts that draw it
+    /// as it is (the rolling ones, the stage layouts and the screen's edge).
+    nonisolated static func fittedTranslation(size: CGFloat, width: CGFloat, fitScale: CGFloat) -> (size: CGFloat, width: CGFloat) {
+        let scale: CGFloat = fitScale > 0 ? fitScale : 1
+        return (size / scale, width / scale)
+    }
+
     /// How far up from the stage's foot a translation set there -- under
     /// its line, in a rolling stage's band or at the bottom of the screen --
     /// keeps clear of the song's title card, while the card is kept on
@@ -1065,10 +1075,19 @@ struct LyricLayer: View {
                                                                height: min(available.height, stageSize.height - lineFoot)),
                     userScale: rolls || composition.fillsStage ? 1 : userScale,
                     neutral: rolls || composition.fillsStage ? 1 : 0.75)
-                let translationFont = settings.lyricFont(size: translationSize, hero: false, mood: mood)
+                // A translation fitted with its line is scaled with it, by
+                // the user scale among the rest (`fit`): set before that
+                // scale, so it is the same size on screen as in every other
+                // layout. Set at `translationSize`, it counted the user
+                // scale twice: Scattered, Constellation and Echo drew their
+                // translations half as big again as the rest (2.25 times
+                // the share at the shipped scale, 1.5).
+                let fitted = Self.fittedTranslation(size: translationSize, width: stageSize.width * Self.translationWidth,
+                                                    fitScale: fit.userScale)
+                let translationFont = settings.lyricFont(size: fitted.size, hero: false, mood: mood)
                 LineAndTranslations(spacing: baseSize * 0.2) {
                 if !rolls, place == .above, let translation, !translation.isEmpty {
-                    TranslationLine(text: translation, font: translationFont, width: stageSize.width * Self.translationWidth,
+                    TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
@@ -1155,7 +1174,7 @@ struct LyricLayer: View {
                 // rolling stage keeps one size across lines, so there it
                 // rests over the stage's foot instead of resizing the stage.
                 if !rolls, place == .below, let translation, !translation.isEmpty {
-                    TranslationLine(text: translation, font: translationFont, width: stageSize.width * Self.translationWidth,
+                    TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
