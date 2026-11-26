@@ -449,8 +449,10 @@ extension StageLyricView {
         // dipped off the stage and leapt onto the line above.
         .wordAction(accent(run), start: run.start, end: run.end, time: time,
                     size: hingeDrawnSize(run, size: size, room: room, shrink: shrink), glow: sample.glow)
-        // Word presence, about the word's centre with its action.
-        .modifier(presence(run, size: size, speed: speed, live: live && !phrasing.lineTimed))
+        // Word presence, about the word's centre with its action; a word Hinge
+        // swings or flips in keeps only its swell and leave.
+        .modifier(entrance == .ink ? presence(run, size: size, speed: speed, live: live && !phrasing.lineTimed)
+                  : landedPresence(run, size: size, live: live && !phrasing.lineTimed))
         // The burst grows about a point a quarter in from the spine, so a big
         // word does not run far past the page's outer margin.
         .scaleEffect(pose.grow, anchor: UnitPoint(x: side == .right ? 0.25 : 0.75, y: 0.6))

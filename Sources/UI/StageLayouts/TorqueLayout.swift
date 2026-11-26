@@ -186,8 +186,10 @@ extension StageLyricView {
             // The card and its edge fade in as one: the edge never shows through.
             .highlightLayer(tile)
             .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
-            // Word presence, about the word and its thick edge, with its action.
-            .modifier(presence(run, size: size, speed: 1, live: !plan.lineTimed))
+            // Word presence, about the word and its thick edge, with its action;
+            // a word Torque lands itself (focal, content) keeps only its swell and leave.
+            .modifier(native && role != .function ? landedPresence(run, size: size, live: !plan.lineTimed)
+                      : presence(run, size: size, speed: 1, live: !plan.lineTimed))
             .font(font(size, hero: true, id: run.id))
             .lineLimit(1).minimumScaleFactor(StageWordFit.floor)
             .frame(maxWidth: stage.width * 0.8)

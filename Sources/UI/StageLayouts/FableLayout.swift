@@ -89,7 +89,8 @@ extension StageLyricView {
             : FablePose()
         let side: Double = plan.rightToLeft ? -1 : 1
         let live = Self.torqueLive(run, runs: runs, at: time)
-        fableFace(run, size: size, live: live, sample: sample(run, of: runs.count), lineTimed: plan.lineTimed)
+        fableFace(run, size: size, live: live, sample: sample(run, of: runs.count), lineTimed: plan.lineTimed,
+                  landsItself: native && role != .function)
             // A word the pen used to write in with a sweep now just fades
             // in on the stroke's beat (the owner, 19 Nov 2026: "get rid of
             // that").
@@ -118,7 +119,7 @@ extension StageLyricView {
     /// A word with its reading under it.
     @ViewBuilder
     private func fableFace(_ run: StageRun, size: CGFloat, live: Double, sample: LyricInkSample,
-                           lineTimed: Bool = false) -> some View {
+                           lineTimed: Bool = false, landsItself: Bool = false) -> some View {
         let tile = tiled(run)
         let tight = LyricScript.keepsSyllables(run.text)
         let reading = Self.revealedReading(of: run, in: readings, at: time, colour: sample.rest.opacity(0.9))
@@ -134,8 +135,10 @@ extension StageLyricView {
         .background { tileBackground(tile, size: size, run: run) }
         .highlightLayer(tile)
         .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
-        // Word presence, about the word's centre with its action.
-        .modifier(presence(run, size: size, speed: 1, live: !lineTimed))
+        // Word presence, about the word's centre with its action; a word Fable
+        // lands itself (hero, focal, content) keeps only its swell and leave.
+        .modifier(landsItself ? landedPresence(run, size: size, live: !lineTimed)
+                  : presence(run, size: size, speed: 1, live: !lineTimed))
         VStack(spacing: size * 0.06) {
             word
             if let reading {

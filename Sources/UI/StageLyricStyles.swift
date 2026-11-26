@@ -534,6 +534,19 @@ struct StageLyricView: View {
         return LyricInkReach(top: size * 0.02 + reach.top, bottom: size * 0.02 + reach.bottom)
     }
 
+    /// Word presence (`presence`) for a word its layout lands with a move of
+    /// its own (Torque's punch and rise, Hinge's swing, Fable's landings):
+    /// its sung swell and its leave, none of presence's own entrance. That
+    /// entrance (from 0.88 of the size and 0.32 em low, on the quicker
+    /// arrival spring) fought the layout's landing: Torque's focal size
+    /// turned four times in half a second.
+    func landedPresence(_ run: StageRun, size: CGFloat, live: Bool = true) -> StageWordPresence {
+        guard live else { return StageWordPresence(pose: .identity, size: size) }
+        let pose = WordPresence.stagePose(wordPresence, arrival: 1, time: time, start: run.start, end: run.end,
+                                          leave: leave, reduceMotion: reduceMotion)
+        return StageWordPresence(pose: pose, size: size)
+    }
+
     /// 1 for an ordinary pace, up to 3 when the line is sung fast: every motion
     /// is shortened and calmed by it so the layout keeps up with the voice.
     var lineSpeed: Double {
