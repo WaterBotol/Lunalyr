@@ -31,9 +31,38 @@ private struct CappedGrowth: ViewModifier {
     let inset: CGFloat
     func body(content: Content) -> some View {
         content.visualEffect { ink, geometry in
-            let cap = 1 + max(0.06, 1.8 * inset / max(1, geometry.size.width))
-            return ink.scaleEffect(min(scale, cap))
+            let cap = SwellCap.cap(inset: inset, width: geometry.size.width)
+            return ink.scaleEffect(SwellCap.apply(scale, cap: cap))
         }
+    }
+}
+
+/// The most a word may swell (`CappedGrowth`), and how it comes up to it.
+enum SwellCap {
+    /// 1 plus the share of the word's width its inset allows, at least 6 %.
+    static func cap(inset: CGFloat, width: CGFloat) -> CGFloat {
+        let room: CGFloat = 1.8 * inset / max(1, width)
+        return 1 + max(0.06, room)
+    }
+
+    /// Where the knee starts, as a share of the room up to the cap.
+    static let knee: CGFloat = 0.5
+
+    /// `scale` brought under `cap` with a soft knee: unchanged up to half
+    /// the room, then easing in towards the cap, at the same speed where it
+    /// joins and never quite reaching it. A hard `min` stopped the swell
+    /// dead at the cap -- from 0.8-2.3 sizes a second to nothing in one
+    /// frame, on most sung words -- and held a long word flat on it, so its
+    /// slow breath never showed (27 Nov audit, finding 4).
+    static func apply(_ scale: CGFloat, cap: CGFloat) -> CGFloat {
+        let room: CGFloat = cap - 1
+        guard room > 0, scale.isFinite else { return min(scale, cap) }
+        let start: CGFloat = 1 + knee * room
+        guard scale > start else { return scale }
+        let soft: CGFloat = room * (1 - knee)
+        let past: CGFloat = (scale - start) / soft
+        let eased: CGFloat = 1 - CGFloat(exp(-Double(past)))
+        return start + soft * eased
     }
 }
 

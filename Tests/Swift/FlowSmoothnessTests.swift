@@ -14,6 +14,34 @@ final class FlowSmoothnessTests: XCTestCase {
         }
     }
 
+    // MARK: Finding 4: the swell's cap has a soft knee
+
+    func testTheSwellComesUpToItsCapWithoutStopping() {
+        for cap in [CGFloat(1.06), 1.09, 1.12] {
+            let room: CGFloat = cap - 1
+            let joins: CGFloat = 1 + SwellCap.knee * room
+            // Unchanged below the knee: short words keep their swell.
+            for scale in [CGFloat(0.9), 1, 1 + 0.25 * room, joins] {
+                XCTAssertEqual(SwellCap.apply(scale, cap: cap), scale, accuracy: 1e-9)
+            }
+            var previous: CGFloat = SwellCap.apply(joins, cap: cap)
+            var previousSpeed: CGFloat = 1
+            let step: CGFloat = 0.0005
+            var scale: CGFloat = joins + step
+            while scale < 1.6 {
+                let value: CGFloat = SwellCap.apply(scale, cap: cap)
+                let speed: CGFloat = (value - previous) / step
+                XCTAssertLessThan(value, cap, "never past the cap")
+                XCTAssertGreaterThan(value, previous, "still rising, more and more slowly")
+                XCTAssertLessThanOrEqual(speed, previousSpeed + 1e-6)
+                XCTAssertLessThan(previousSpeed - speed, 0.02, "no corner at \(scale) under cap \(cap)")
+                previous = value; previousSpeed = speed
+                scale += step
+            }
+            XCTAssertGreaterThan(previous, cap - 0.01 * room, "a strong swell still reaches its cap")
+        }
+    }
+
     // MARK: Finding 9: the preview finishes its ramp by the word's onset
 
     @MainActor
