@@ -322,6 +322,12 @@ enum WordAction: String, CaseIterable, Identifiable {
     static let candidates: Set<WordAction> = Set(candidateList.map(\.action))
         .subtracting(defaultList.map(\.action))
 
+    /// The action as the list's picker names it: a candidate is marked as
+    /// one, so it is not offered as if it were finished.
+    var pickerTitle: String {
+        Self.candidates.contains(self) ? "\(title) (candidate)" : title
+    }
+
     static let candidateDefaults: [String: String] =
         Dictionary(candidateList.map { ($0.word, $0.action.rawValue) }, uniquingKeysWith: { first, _ in first })
 }
@@ -404,8 +410,6 @@ struct WordAccent: Equatable {
 struct WordAccentPlan: Equatable {
     /// At most this many symbols on one line.
     static let maxSymbolsPerLine = 2
-    /// At most this many action words on one line.
-    static let maxActionsPerLine = 1
 
     var accents: [TimedWordKey: WordAccent] = [:]
     static let none = WordAccentPlan()

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Rush (a candidate action, `WordAction.candidateList`)
+// MARK: - Rush (approved 23 Nov 2026)
 //
 // The word darts forward in reading direction: a tiny pull back, a quick
 // dash of ~0.36 em (stretched long and leaning forward while fast), a brake

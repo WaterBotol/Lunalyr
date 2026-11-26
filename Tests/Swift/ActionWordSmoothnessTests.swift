@@ -141,4 +141,13 @@ final class ActionWordSmoothnessTests: XCTestCase {
                                 intensity: L.intensity(amount: WordActionEffect.settling(at: exit + 0.4, lineExit: exit), hold: hold))
         XCTAssertEqual(after, 0, accuracy: 0.001, "back up as the line leaves (was 1.05 em down)")
     }
+
+    // MARK: Picker (N2)
+
+    func testCandidatesAreMarkedInThePicker() {
+        XCTAssertEqual(WordAction.hide.pickerTitle, "Hide (candidate)")
+        for action in WordAction.allCases where !WordAction.candidates.contains(action) {
+            XCTAssertEqual(action.pickerTitle, action.title)
+        }
+    }
 }

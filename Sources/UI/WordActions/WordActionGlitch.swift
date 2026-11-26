@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Glitch (a candidate action, `WordAction.candidateList`)
+// MARK: - Glitch (approved 23 Nov 2026)
 //
 // For a few frames the word breaks into horizontal slices, bands that run
 // right across the word, and some bands jump sideways by different amounts
