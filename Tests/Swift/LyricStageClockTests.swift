@@ -101,6 +101,29 @@ final class LyricStageClockTests: XCTestCase {
         XCTAssertEqual(quiet(.loading), .still)
     }
 
+    /// Unsynced lyrics scrolling through the song moved in steps of most
+    /// of a pixel at 24 fps: while they scroll they get every frame. Under
+    /// Reduce Motion they stand still, and paused they only wait.
+    func testScrollingUnsyncedLyricsGetEveryFrame() {
+        func plain(playing: Bool, scrolls: Bool) -> LyricPace.Level? {
+            LyricPace.quietLevel(.init(kind: .plain, shown: 1, target: 1, playing: playing, colourMoves: false,
+                                       noLyrics: .notice, noticeAge: nil, scrolls: scrolls), timing: timing)
+        }
+        XCTAssertEqual(plain(playing: true, scrolls: true), .active)
+        XCTAssertEqual(plain(playing: true, scrolls: false), .ambient)
+        XCTAssertEqual(plain(playing: false, scrolls: true), .waiting)
+    }
+
+    /// An action word on a held line's last word runs on past the usual
+    /// tail after its end: the stage keeps every frame until it is done.
+    func testAnActionWordsWholeRunGetsEveryFrame() {
+        var longest: Double = 0
+        for action in WordAction.allCases { longest = max(longest, LivelyAction.duration(action, hold: 0.2)) }
+        XCTAssertGreaterThan(longest - 0.2, LyricLayer.wordActiveTail, "an action outlasts the word's own tail")
+        XCTAssertGreaterThanOrEqual(LyricLayer.actionWordSpan, longest)
+        XCTAssertLessThan(LyricLayer.actionWordSpan, longest + 0.1)
+    }
+
     func testARestingClockStopsAndDrawsAtTheRealTime() {
         let pace = LyricPace()
         pace.report(.waiting)

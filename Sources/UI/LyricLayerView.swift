@@ -84,6 +84,17 @@ struct LyricLayer: View {
     /// fade after a word, a rolling word's (`vc_rolling_pose` releases it
     /// from 0.45 s to 1.45 s after its end), with a frame to spare.
     static let wordActiveTail = 1.5
+    /// How long after its onset a word may still move as an action word:
+    /// the longest action (`LivelyAction.duration`) on the shortest word,
+    /// with a frame to spare.
+    static let actionWordSpan: Double = {
+        var longest: Double = 0
+        for action in WordAction.allCases {
+            let run: Double = LivelyAction.duration(action, hold: 0.2)
+            longest = max(longest, run)
+        }
+        return longest + 0.05
+    }()
 
     /// What the stage shows on this frame. Looking the lyrics up again for
     /// a song already showing "no lyrics" (a reconnect, a change of source
@@ -367,7 +378,8 @@ struct LyricLayer: View {
         }
         if let quiet = LyricPace.quietLevel(.init(kind: key.kind, shown: shown, target: target,
                                                   playing: nowPlaying.isPlaying, colourMoves: drifting,
-                                                  noLyrics: appSettings.noLyrics, noticeAge: noticeAge),
+                                                  noLyrics: appSettings.noLyrics, noticeAge: noticeAge,
+                                                  scrolls: !reduceMotion),
                                             timing: Self.noticeTiming) {
             return quiet
         }
@@ -391,13 +403,19 @@ struct LyricLayer: View {
                 // A rolling word fades out until 1.45 s after its end
                 // (`vc_rolling_pose`): its last quarter second ran at 12 or
                 // 24 fps when nothing else on the stage needed frames.
-                for word in line.words where time >= word.start - lead && time <= word.end + Self.wordActiveTail {
+                // An action word (`LivelyAction`) runs on up to about 2.2 s
+                // after a short word's end: its tail ran at 12 or 24 fps
+                // as the last word of a held line.
+                for word in line.words where time >= word.start - lead
+                    && time <= max(word.end + Self.wordActiveTail, word.start + Self.actionWordSpan) {
                     return .active
                 }
             }
             if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
-                return .ambient
+                // The orb answers the music within 60 ms while audio is
+                // captured: at 24 fps it stepped.
+                return AudioReactiveController.shared.running ? .active : .ambient
             }
             return drifting ? .ambient : .still
         }
@@ -1955,6 +1973,8 @@ final class LyricPace: ObservableObject {
         var noLyrics: Settings.NoLyricsBehaviour
         /// Seconds since the idle or "lyrics unavailable" notice went up.
         var noticeAge: TimeInterval?
+        /// Unsynced lyrics scroll through the song (not with Reduce Motion).
+        var scrolls = false
     }
 
     /// The level for a quiet frame, or nil while a song is being sung: its
@@ -1986,6 +2006,9 @@ final class LyricPace: ObservableObject {
         case .loading:
             return .still
         case .plain:
+            // The block scrolls about a pixel a second: at 24 fps it moved
+            // in visible steps of most of a pixel, so it gets every frame.
+            if quiet.playing && quiet.scrolls { return .active }
             return quiet.playing || quiet.colourMoves ? .ambient : .waiting
         case .synced:
             guard !quiet.playing else { return nil }
