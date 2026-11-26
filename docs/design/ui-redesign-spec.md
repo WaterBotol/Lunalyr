@@ -215,7 +215,7 @@ Order:
    Click applies the Look (same action as Settings). Saved Looks: not in the row; a seventh "More"
    isn't shown; they are reached in Settings (keeps the panel within its width).
 4. Lyric timing: Earlier · 0.00 s · Later (mini buttons 20 high, radius 5, fill black 7 % / white 10 %);
-   Tap to sync…; Wallpaper › (submenu of the 8 types); Player › (submenu).
+   Tap to sync lyrics…; Wallpaper › (submenu of the 8 types); Player › (submenu).
 5. Pause, Hide lyrics, Floating: switches.
 6. **Open Lyric Card…** with its shortcut ⌃⌥⌘C at right: an action that opens the lyric-card window,
    not a toggle (same name as in Settings).
@@ -223,7 +223,7 @@ Order:
 
 **Nothing playing**: cover → music-note glyph in a 40 × 40 fill; "Nothing playing" + "Following Music
 and Spotify" (the players followed); transport at 35 %; no progress; "Play a song and its lyrics show
-here and on your desktop." in place of the line; Lyric timing, Tap to sync… and Open Lyric Card…
+here and on your desktop." in place of the line; Lyric timing, Tap to sync lyrics… and Open Lyric Card…
 disabled (ink 40 %). Looks, Wallpaper, Player and the switches stay live. Height barely changes, so
 the panel never jumps.
 
@@ -233,13 +233,13 @@ Title 17 semibold in a 56-high band, 40 from the sidebar; one column 600 wide; s
 Pages scroll; window stays 1100 × 720 (the tall PNGs show the full scroll).
 
 - **Timing & sources**: split by scope. Left 360 on the canvas fill = **This song** (padding 24):
-  song (44 cover, title, artist · album); Lyric timing (Earlier · 0.00 s · Later, Tap to Sync…), Song
-  offset slider (Later…Earlier) + caption; Lyrics: From, Timing (provenance; mixed-timing, refining,
-  saved-choice + Return to Automatic as today); Find lyrics: labelled Title and Artist fields (white
-  fill on the canvas), Search, Use Playing Song, Import LRC or TTML…, candidates (Use for This Song),
+  song (44 cover, title, artist · album); Lyric timing (Earlier · 0.00 s · Later, Tap to sync lyrics…), Song
+  offset slider (Earlier…Later) + caption; Lyrics: From, Timing (provenance; mixed-timing, refining,
+  saved-choice + Back to automatic as today); Find lyrics: labelled Title and Artist fields (white
+  fill on the canvas), Search, Use playing song, Import LRC or TTML…, candidates (Use for this song),
   close matches. Right on white = **Every song**: Without synced lyrics (When none are found);
   Sources (Choose by + its caption, ranking caption + More, the 10 sources as checkbox rows with name,
-  timing caption, state line, up/down buttons 24 × 20; Restore Recommended Order; Search under other
+  timing caption, state line, up/down buttons 24 × 20; Restore recommended order; Search under other
   names; Online sources… More); Local exports (folder path, Use Default Lyrimuse Folder, Choose…,
   warning banner); Advanced timing (Global offset, caption, Treat long pauses as instrumental).
   Nothing playing: "Play a song to adjust its timing or find lyrics." and the left side disabled.
