@@ -46,9 +46,9 @@ struct TimingPage: View {
             sources
             ThemedSection("Advanced timing") {
                 MoreOptions {
-                    ValueSlider("Global offset", value: $settings.lyricOffset, in: -3...3, step: 0.05,
-                                minimumLabel: "Later", maximumLabel: "Earlier",
-                                format: TimingNudge.format, spoken: TimingNudge.spoken)
+                    ValueSlider("Global offset", value: Self.earlierToLater($settings.lyricOffset), in: -3...3, step: 0.05,
+                                minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                                format: OffsetSlider.format, spoken: OffsetSlider.spoken)
                     InspectorCaption("Moves every song’s lyrics; the song offset adds to it.")
                     CheckboxList {
                         Toggle(isOn: $options.repairQQGaps) {
@@ -127,13 +127,15 @@ struct TimingPage: View {
             }
             if let query {
                 let offset = offsets.offset(for: query)
-                ValueSlider("Song offset", value: Binding(get: { offsets.offset(for: query) },
-                                                          set: { offsets.set($0, for: query) }),
-                            in: Self.offsetRange(for: offset), step: 0.05, minimumLabel: "Later", maximumLabel: "Earlier",
-                            format: TimingNudge.format, spoken: TimingNudge.spoken)
+                let stored = Binding(get: { offsets.offset(for: query) }, set: { offsets.set($0, for: query) })
+                ValueSlider("Song offset", value: Self.earlierToLater(stored),
+                            in: Self.offsetRange(for: offset), step: 0.05,
+                            minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                            format: OffsetSlider.format, spoken: OffsetSlider.spoken)
             } else {
-                ValueSlider("Song offset", value: .constant(0), in: -10...10, minimumLabel: "Later", maximumLabel: "Earlier",
-                            format: TimingNudge.format, spoken: TimingNudge.spoken)
+                ValueSlider("Song offset", value: .constant(0), in: -10...10,
+                            minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                            format: OffsetSlider.format, spoken: OffsetSlider.spoken)
                     .disabled(true)
             }
             InspectorCaption("Positive offsets bring lyrics in earlier.", more: "Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier.")
@@ -300,6 +302,16 @@ struct TimingPage: View {
         abs(offset) > 10 ? -30...30 : -10...10
     }
 
+    /// An offset as its slider draws it: Earlier on the left and Later on
+    /// the right, as the Earlier and Later buttons above sit. The slider
+    /// holds the offset negated; what is stored keeps its sense (positive
+    /// brings the lyrics in earlier), and a drag to the middle stores 0,
+    /// not -0.
+    static func earlierToLater(_ offset: Binding<Double>) -> Binding<Double> {
+        Binding(get: { OffsetSlider.drawn(offset.wrappedValue) },
+                set: { offset.wrappedValue = OffsetSlider.stored($0) })
+    }
+
     private var motion: Animation {
         LunalyrDesign.Motion.animation(LunalyrDesign.Motion.standard, reduceMotion: reduceMotion)
     }
@@ -413,6 +425,23 @@ struct TimingPage: View {
         title = query.title
         artist = query.artist
     }
+}
+
+/// The Global and Song offset sliders, drawn Earlier to Later left to right
+/// like the buttons beside them: the slider's value is the offset negated,
+/// and its readout and VoiceOver value are the real offset.
+enum OffsetSlider {
+    static let leftLabel = "Earlier"
+    static let rightLabel = "Later"
+
+    /// Where the thumb sits for a stored offset (positive is earlier).
+    static func drawn(_ offset: Double) -> Double { offset == 0 ? 0 : -offset }
+    /// The offset stored for a thumb position.
+    static func stored(_ drawn: Double) -> Double { drawn == 0 ? 0 : -drawn }
+    /// "+0.25 s" for a thumb left of the middle.
+    static func format(_ drawn: Double) -> String { TimingNudge.format(stored(drawn)) }
+    /// "Lyrics 0.25 seconds earlier".
+    static func spoken(_ drawn: Double) -> String { TimingNudge.spoken(stored(drawn)) }
 }
 
 /// A lyric source: on or off, what timing it gives, what it said about the

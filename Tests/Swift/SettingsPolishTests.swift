@@ -202,6 +202,25 @@ final class SettingsPolishTests: XCTestCase {
         XCTAssertTrue(TimingPage.offsetRange(for: 30).contains(30))
     }
 
+    /// 22 Nov #6: the offset sliders run Earlier (left) to Later (right), as
+    /// the Earlier and Later buttons beside them do, and the stored offset
+    /// keeps its sense: positive brings the lyrics in earlier.
+    func testTheOffsetSlidersRunEarlierToLaterLikeTheButtons() {
+        XCTAssertEqual(OffsetSlider.leftLabel, "Earlier")
+        XCTAssertEqual(OffsetSlider.rightLabel, "Later")
+        var stored = 0.25 // a quarter of a second earlier
+        let drawn = TimingPage.earlierToLater(Binding(get: { stored }, set: { stored = $0 }))
+        XCTAssertLessThan(drawn.wrappedValue, 0, "an earlier offset sits left of the middle")
+        XCTAssertEqual(OffsetSlider.format(drawn.wrappedValue), "+0.25 s", "the readout is the real offset")
+        XCTAssertEqual(OffsetSlider.spoken(drawn.wrappedValue), "Lyrics 0.25 seconds earlier")
+        drawn.wrappedValue = 1.5 // dragged right, towards Later
+        XCTAssertEqual(stored, -1.5)
+        XCTAssertEqual(OffsetSlider.spoken(drawn.wrappedValue), "Lyrics 1.50 seconds later")
+        drawn.wrappedValue = 0
+        XCTAssertEqual(stored, 0)
+        XCTAssertEqual(stored.sign, .plus, "the middle stores 0, not -0")
+    }
+
     /// ↑ and ↓ walk the pages the search leaves, holding at either end.
     func testSidebarArrowsWalkTheShownPages() {
         let all = SettingsSidebar.visiblePages(matching: "")
