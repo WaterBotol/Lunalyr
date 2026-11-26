@@ -655,3 +655,14 @@ final class PlayerSearchAnnouncementTests: XCTestCase {
     }
 }
 
+/// 22 Nov #18: the scrubber moves on the motion tokens.
+@MainActor
+final class ScrubMotionTokenTests: XCTestCase {
+    func testTheScrubberMovesOnTheMotionTokens() {
+        XCTAssertEqual(ScrubController.jump(reduceMotion: false), LunalyrDesign.Motion.quick)
+        XCTAssertEqual(ScrubController.jump(reduceMotion: true), LunalyrDesign.Motion.reduced)
+        XCTAssertEqual(ScrubController.settle(reduceMotion: false), LunalyrDesign.Motion.standard)
+        XCTAssertNil(ScrubController.settle(reduceMotion: true))
+    }
+}
+

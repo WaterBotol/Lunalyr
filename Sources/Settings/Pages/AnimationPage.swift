@@ -106,16 +106,20 @@ struct AnimationPage: View {
                             else { s.wordEntranceMix.removeAll { $0 == option.rawValue } }
                         }
                     ))
+                    .toggleStyle(StudioCheckboxStyle())
                 }
             }
+            // Checkboxes, as every other on/off row on this page (22 Nov #18).
             Toggle("Reveal sung words", isOn: Binding(get: { s.revealsWords(in: style) },
                                                        set: { s.wordRevealByStyle[s.wordControlsKey] = $0 }))
+                .toggleStyle(StudioCheckboxStyle())
                 .disabled(s.requiresWordEntrances(in: style))
             if let reason = WorkspaceCopy.revealLockReason(s.wordRevealLock(in: style)) {
                 DisabledReason(reason)
             }
             Toggle("Faint next-word preview", isOn: Binding(get: { s.previewsNextWord(in: style) },
                                                              set: { s.nextWordPreviewByStyle[s.wordControlsKey] = $0 }))
+                .toggleStyle(StudioCheckboxStyle())
             InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
                                        : "Reveal and preview apply to this layout only; each layout keeps its own.")
             if s.previewsNextWord(in: style) || showsConstellation || showsEcho {

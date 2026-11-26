@@ -227,6 +227,19 @@ final class ScrubController: ObservableObject {
         if hover != nil { hover = nil }
     }
 
+    /// The knob jumping to a click or a snap point, or catching up with the
+    /// pointer: the quick token, which settles without `.snappy`'s overshoot
+    /// on a control used constantly (22 Nov #18); Reduce Motion's dissolve.
+    static func jump(reduceMotion: Bool) -> Animation {
+        LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion)
+    }
+
+    /// The knob going back to the song after a drag: the standard token;
+    /// none under Reduce Motion, which drops the movement.
+    static func settle(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : LunalyrDesign.Motion.standard
+    }
+
     func mouseDown(x: Double, y: Double, option: Bool = false, command: Bool = false) {
         guard context.canSeek, context.duration > 0 else { return }
         let t = now()
@@ -237,7 +250,7 @@ final class ScrubController: ObservableObject {
         hover = nil
         PlayerInteraction.shared.dragging = true
         PlayerInteraction.shared.noteClick()
-        set(next, animation: next.grabbedKnob ? nil : .snappy(duration: 0.14))
+        set(next, animation: next.grabbedKnob ? nil : Self.jump(reduceMotion: reduceMotion()))
         preview()
         installMonitor()
     }
@@ -247,8 +260,8 @@ final class ScrubController: ObservableObject {
         let before = next.snapped
         let events = next.move(x: x, y: y, now: now(), option: option, command: command)
         feel(events)
-        let animation: Animation? = next.snapped != before && next.snapped != nil
-            ? .snappy(duration: 0.14) : next.caughtUp ? .smooth(duration: 0.15) : nil
+        let snapped = next.snapped != before && next.snapped != nil
+        let animation: Animation? = snapped || next.caughtUp ? Self.jump(reduceMotion: reduceMotion()) : nil
         set(next, animation: animation)
         preview()
     }
@@ -257,7 +270,7 @@ final class ScrubController: ObservableObject {
         guard var next = session else { return }
         let before = next.snapped
         feel(next.modifiersChanged(option: option, command: command, now: now()))
-        set(next, animation: next.snapped != before ? .snappy(duration: 0.14) : next.caughtUp ? .smooth(duration: 0.15) : nil)
+        set(next, animation: next.snapped != before || next.caughtUp ? Self.jump(reduceMotion: reduceMotion()) : nil)
         preview()
     }
 
@@ -284,7 +297,7 @@ final class ScrubController: ObservableObject {
             hold(target, for: 0.6)
             seek(target)
         }
-        let animation: Animation? = animated ? (reduceMotion() ? nil : .spring(duration: 0.3, bounce: 0)) : nil
+        let animation: Animation? = animated ? Self.settle(reduceMotion: reduceMotion()) : nil
         if let animation { withAnimation(animation) { session = nil } } else { session = nil }
         PlayerInteraction.shared.noteClick()
     }
