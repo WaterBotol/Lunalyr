@@ -1141,7 +1141,8 @@ struct LyricLayer: View {
                                                                  byPart: composition.fillsStage, scene: scene, live: live) : [:]
                         // Reduce Motion: the line fades; it does not slide or swell.
                         let still = rolls || reduceMotion
-                        let lineBase: CGFloat = rolls ? baseSize * 0.75 * userScale
+                        let rollingShare: CGFloat = composition.rollingSizeShare
+                        let lineBase: CGFloat = rolls ? baseSize * rollingShare * userScale
                             : composition.fillsStage ? baseSize * 0.8 * userScale : baseSize
                         let lineSeed = rolls ? trackSeed : index
                         let lineExit: Double = rolls || previewing ? .infinity

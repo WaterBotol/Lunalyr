@@ -151,6 +151,12 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     }
     var arrivalOnly: Bool { self == .spoken || self == .cutout }
 
+    /// A rolling layout's words, as a share of the stage's base size (before
+    /// the size slider). Cutout's cards set short words in a narrow column,
+    /// so at Spoken's 0.75 they read small on a 14" display; it has its own,
+    /// larger share (27 Nov 2026, owner's pick D2).
+    var rollingSizeShare: CGFloat { self == .cutout ? 0.95 : 0.75 }
+
     /// A remembered "automatic" choice takes precedence over a global layout.
     /// While the layout is Custom Mix with its rotation on, a remembered
     /// layout taken out of the mix (count 0) is passed over for the

@@ -60,6 +60,14 @@ final class RollingStackTests: XCTestCase {
         return wide > 0 ? fit / wide : 0
     }
 
+    /// D2 (27 Nov 2026): Cutout sets its words at its own, larger share of
+    /// the base size; Spoken keeps 0.75. The stacking tests below run each
+    /// layout at its own share.
+    func testCutoutHasItsOwnSizeShare() {
+        XCTAssertEqual(LyricComposition.cutout.rollingSizeShare, 0.95)
+        XCTAssertEqual(LyricComposition.spoken.rollingSizeShare, 0.75)
+    }
+
     /// The real stage, rendered: what the layout placed is what is checked.
     @MainActor
     func testPreviewCurrentAndFadingWordsNeverOverlapOnTheRealStage() throws {
@@ -72,7 +80,7 @@ final class RollingStackTests: XCTestCase {
             for userScale in [0.7, 1.0, 1.5] {
                 for lyric in lyrics {
                     let (words, readings) = timed(lyric)
-                    let baseSize = 70 * 0.75 * CGFloat(userScale)
+                    let baseSize = 70 * composition.rollingSizeShare * CGFloat(userScale)
                     for step in 0...44 {
                         let time = 9.4 + Double(step) * 0.11
                         placed = []
@@ -126,7 +134,7 @@ final class RollingStackTests: XCTestCase {
                 for userScale in [0.7, 1.0, 1.5] {
                     for lyric in lyrics {
                         let (words, readings) = timed(lyric)
-                        let baseSize = 70 * 0.75 * CGFloat(userScale)
+                        let baseSize = 70 * composition.rollingSizeShare * CGFloat(userScale)
                         let prepared = SpokenTypography.prepare(.init(words: words, baseSize: baseSize, mood: .neutral,
                             composition: composition, fontIdentity: LyricFontIdentity(settings: .shared), readings: readings),
                             settings: .shared).map { token in
@@ -247,7 +255,7 @@ final class RollingStackTests: XCTestCase {
                 for userScale in [0.7, 1.5] {
                     for lyric in [phrases, runs, lyrics[0]] {
                         let (words, readings) = timed(lyric)
-                        let baseSize = 70 * 0.75 * CGFloat(userScale)
+                        let baseSize = 70 * composition.rollingSizeShare * CGFloat(userScale)
                         let prepared = SpokenTypography.prepare(.init(words: words, baseSize: baseSize, mood: .neutral,
                             composition: composition, fontIdentity: LyricFontIdentity(settings: .shared), readings: readings),
                             settings: .shared)
@@ -328,7 +336,7 @@ final class RollingStackTests: XCTestCase {
               for lyric in [lyrics[0], phrases] {
                 let (words, readings) = timed(lyric)
                 let base = 88.3 * CGFloat(userScale)
-                let baseSize = base * 0.75
+                let baseSize = base * composition.rollingSizeShare
                 let band = base * 0.30 * 2.7 + 88.3 * 0.3
                 for step in 0...44 {
                     let time = 9.4 + Double(step) * 0.11
@@ -610,7 +618,7 @@ final class RollingStackTests: XCTestCase {
         ]
         for item in cases {
             let (words, readings) = timed(phrases)
-            let baseSize = item.base * 0.75
+            let baseSize = item.base * item.composition.rollingSizeShare
             let prepared = SpokenTypography.prepare(.init(words: words, baseSize: baseSize, mood: .neutral,
                 composition: item.composition, fontIdentity: LyricFontIdentity(settings: .shared), readings: readings),
                 settings: .shared)
