@@ -300,6 +300,8 @@ struct SpokenTypographyView: View {
             // An action word's motion: outside the stage fit, which measures
             // where the stack placed the word, never where it moves to.
             .wordAction(wordAccent, start: token.source.start, end: token.source.end, time: time, size: token.pointSize, glow: colours.glow)
+            // Dark leaves the word's label or highlight tile clean.
+            .environment(\.lyricActionOnCard, tile != nil)
             .blur(radius: state.pose.blur)
             .lyricShadow(0.25, radius: 7, y: 2)
             .layoutValue(key: RollingSlotKey.self, value: state.slot)

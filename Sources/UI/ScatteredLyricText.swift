@@ -564,14 +564,18 @@ private struct HeldWordText: View {
             // While an action moves the letters, its renderer (nearer the
             // text) takes over from the held swell.
             ZStack {
+                // The action's renderer carries the held swell on, so the
+                // word doesn't change size where the action starts or ends.
                 Text(label).font(font).foregroundStyle(ink.rest)
-                    .livelyLetters()
+                    .livelyLetters(held: LivelyHeldSwell(progress: progress, sustain: reduceMotion ? 0 : sustain, glow: glow,
+                        rightToLeft: rightToLeft, glowColour: ink.glow, dim: ink.sweeps ? 1 : ink.dim, scale: Self.glyphScale))
                     .textRenderer(HeldGlyphRenderer(progress: progress, sustain: reduceMotion ? 0 : sustain,
                         glow: glow, rightToLeft: rightToLeft, pointSize: pointSize, glowColour: ink.glow,
                         dim: ink.sweeps ? 1 : ink.dim))
                 if ink.sweeps && tint > 0 {
                     Text(label).font(font).foregroundStyle(ink.sung)
-                        .livelyLetters(particles: false)
+                        .livelyLetters(particles: false, held: LivelyHeldSwell(progress: progress, sustain: reduceMotion ? 0 : sustain,
+                            glow: 0, rightToLeft: rightToLeft, glowColour: ink.glow, dim: 1, scale: Self.glyphScale))
                         .textRenderer(HeldGlyphRenderer(progress: progress, sustain: reduceMotion ? 0 : sustain,
                             glow: 0, rightToLeft: rightToLeft, pointSize: pointSize, glowColour: ink.glow, dim: 1))
                         .livelySweepMask(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
