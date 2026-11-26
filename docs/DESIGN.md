@@ -1,7 +1,7 @@
 ---
 version: 1
 name: Lunalyr
-description: A Mac lyric wallpaper whose interface stays out of the music's way. Lyrics and the album own the colour; the chrome is quiet system type, one violet accent in windows, white ink on a flat album tint on the desktop, no borders, one shadow, and bounce-free motion on a single timing scale.
+description: A Mac lyric wallpaper whose interface stays out of the music's way. Lyrics and the album own the colour; the chrome is quiet system type, one accent per window (studio blue, violet in the two small windows), white ink on a flat album tint on the desktop, no borders, one shadow, and bounce-free motion on a single timing scale.
 
 colors:
   accent-fill-light: "#5B48D9"        # LunalyrAccent.fill, white text on it ≥ 4.5:1
@@ -99,7 +99,8 @@ soft shadow. Edges appear only under Increase Contrast.
 There are two families of surface, with one rule set:
 
 - **Windows** (Settings, onboarding, the menu-bar panel, the music-video search window): native
-  macOS, light and dark, the violet accent for selection and the default action. The Calm and
+  macOS, light and dark, the studio blue accent for selection and the default action (violet in
+  the lyric card and music-video search windows). The Calm and
   Bold Settings themes are specified in `design/spec.md`; this file is the layer above it.
 - **On the wallpaper** (the desktop player, floating lyrics, the opening title, capsules and
   notes): always dark, white ink on the album's own deep shade, frosted where the system allows.
@@ -112,7 +113,9 @@ first.
 **Key characteristics**
 
 - Colour comes from the album and the lyrics. Chrome is 90 % neutral.
-- One accent per surface: violet in windows, the album's accent on the desktop, never both.
+- One accent per surface: the studio blue in Settings, onboarding and the menu-bar panel; violet in
+  the lyric card and music-video search windows; the album's accent on the desktop. Never two in
+  one window.
 - Three type weights (regular, medium, semibold). Sentence case everywhere; no tracked capitals.
 - A fixed ladder of ink (four levels of white on the desktop) instead of ad-hoc opacities.
 - No borders on containers, one shadow per surface; no gradients, rims, sheens or glows in chrome.
@@ -335,8 +338,9 @@ keyboard and labelled for VoiceOver. Two deliberate departures:
 - **Fixed point sizes in the desktop player.** It sits on the wallpaper at a fixed geometry the
   hit mask is built from, so `PlayerTokens.TypeScale` names sizes instead of using text styles.
   Windows use `LunalyrTextStyle`.
-- **The violet accent** instead of the system accent in windows, chosen and contrast-tested for
-  white text; standard controls take it through `.tint`, never a fixed fill.
+- **The studio accent** (blue; violet in the lyric card and music-video search windows) instead of
+  the system accent in windows, chosen and contrast-tested for white text; standard controls take
+  it through `.tint`, never a fixed fill.
 
 ## Accessibility
 

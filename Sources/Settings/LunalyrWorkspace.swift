@@ -31,7 +31,10 @@ struct SettingsWindowView: View {
         }
         .background(Color.studio(.window))
         .ignoresSafeArea(.container, edges: .top)
-        .lunalyrTint()
+        // The studio accent, as every Settings control draws it, so standard
+        // popups and links agree with them (22 Nov #4); the violet stays in
+        // the lyric card and music-video search windows.
+        .tint(Color.studio(.accentText))
         .frame(minWidth: SettingsWindowController.minimumWidth, minHeight: SettingsWindowController.minimumHeight)
         .onAppear {
             if LookObject(page: page) != nil { lastLook = page }
