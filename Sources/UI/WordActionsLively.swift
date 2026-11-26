@@ -44,6 +44,7 @@ private struct EdgeTranslationKey: EnvironmentKey { static let defaultValue: Ver
 private struct LineExitKey: EnvironmentKey { static let defaultValue = Double.infinity }
 private struct LivelyGlyphsKey: EnvironmentKey { static let defaultValue: LivelyGlyphs? = nil }
 private struct LivelyParticlesKey: EnvironmentKey { static let defaultValue = true }
+private struct ActionOnCardKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     /// When the line a word belongs to starts to leave: an action still
@@ -73,6 +74,13 @@ extension EnvironmentValues {
     var lyricLivelyParticles: Bool {
         get { self[LivelyParticlesKey.self] }
         set { self[LivelyParticlesKey.self] = newValue }
+    }
+    /// True while the word sits on a card of its own (a Cutout label, a
+    /// "Cutout · Highlight" tile): Dark then leaves the card clean, its ink
+    /// and dimming kept behind it. Set by the layout, outside `wordAction`.
+    var lyricActionOnCard: Bool {
+        get { self[ActionOnCardKey.self] }
+        set { self[ActionOnCardKey.self] = newValue }
     }
 }
 
@@ -675,6 +683,8 @@ struct LivelyGlyphs: Equatable {
     var steadyIntensity: Double? = nil
     /// The word reads right to left (Rush dashes that way).
     var rightToLeft = false
+    /// The word sits on a card (`lyricActionOnCard`): Dark draws no ink over it.
+    var onCard = false
 }
 
 /// The lively style around a word: the whole-word pose, and the per-letter
@@ -697,6 +707,7 @@ struct LivelyActionEffect: ViewModifier {
     /// The word reads right to left (Rush dashes that way).
     var rightToLeft = false
     @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricActionOnCard) private var onCard
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
@@ -719,7 +730,7 @@ struct LivelyActionEffect: ViewModifier {
                                                    steady: steady, rightToLeft: rightToLeft))
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                       size: size, glow: glow, seed: 11, lift: pose.dy, steadyIntensity: steady,
-                                      rightToLeft: rightToLeft)
+                                      rightToLeft: rightToLeft, onCard: onCard)
             let twister = pose.twister > 0.005
                 ? LivelyTwister(t: elapsed, turn: pose.turn, strength: pose.twister, size: size, glow: glow) : nil
             content
@@ -753,10 +764,11 @@ struct LivelyActionEffect: ViewModifier {
 extension LivelyActionEffect {
     /// Dark: the vignette only where the backdrop is dark enough for it to
     /// read as the dark closing in (over a bright one it showed as a grey
-    /// box).
+    /// box); on a card, the card is left clean (not dimmed).
     func backdropped(_ pose: LivelyPose) -> LivelyPose {
         var pose = pose
         pose.vignette *= LivelyAction.vignetteShare(backdrop: ink.backdrop, darkText: ink.dark)
+        if onCard { pose.dim = 0 }
         return pose
     }
 }
@@ -1224,6 +1236,9 @@ struct LivelyGlyphRenderer: TextRenderer {
                 sheen.addFilter(.colorMatrix(matrix))
                 sheen.draw(g.slice)
             }
+        case .dark where state.onCard:
+            // On a card the letters keep the card's text colour.
+            plain()
         case .dark:
             // Where the ink has reached, the letter shows pale against it,
             // like a word just made out in the dark.
@@ -1585,7 +1600,8 @@ struct LivelyGlyphRenderer: TextRenderer {
             // blurred blob with a sagging top and a wavering front, which
             // read as an oval; the owner asked for a rectangle.)
             let dark = L.darkness(t, duration: D)
-            guard dark > 0.005 else { break }
+            // On a card the ink would sit over the card: it is left clean.
+            guard dark > 0.005, !state.onCard else { break }
             let front = L.inkFront(t, duration: D)
             let edge = word.minX + word.width * CGFloat(front)
             let feather = size * 0.4
