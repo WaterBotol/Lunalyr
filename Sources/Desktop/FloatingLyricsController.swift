@@ -177,6 +177,72 @@ final class FloatingLyricsController {
 
     func toggleEditing() { setEditing(!state.editing) }
 
+    /// A step of the keyboard's placing (22 Nov #14: placing needed a mouse).
+    enum Nudge: CaseIterable {
+        case left, right, up, down, smaller, larger
+
+        /// Points, as a drag would move the pointer: screen y grows upward,
+        /// and a resize drags the bottom-right corner (down and right grows).
+        var delta: CGSize {
+            let step = FloatingLyricsController.nudgeStep
+            switch self {
+            case .left: return CGSize(width: -step, height: 0)
+            case .right: return CGSize(width: step, height: 0)
+            case .up: return CGSize(width: 0, height: step)
+            case .down: return CGSize(width: 0, height: -step)
+            case .smaller: return CGSize(width: -2 * step, height: step)
+            case .larger: return CGSize(width: 2 * step, height: -step)
+            }
+        }
+        var resizes: Bool { self == .smaller || self == .larger }
+
+        var title: String {
+            switch self {
+            case .left: return "Move left"
+            case .right: return "Move right"
+            case .up: return "Move up"
+            case .down: return "Move down"
+            case .smaller: return "Smaller"
+            case .larger: return "Larger"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .left: return "arrow.left"
+            case .right: return "arrow.right"
+            case .up: return "arrow.up"
+            case .down: return "arrow.down"
+            case .smaller: return "minus.magnifyingglass"
+            case .larger: return "plus.magnifyingglass"
+            }
+        }
+    }
+
+    /// How far one keyboard step moves the box.
+    static let nudgeStep: CGFloat = 12
+
+    /// Where a box goes for one step, kept on the display's usable area as a
+    /// drag is.
+    static func nudged(_ box: CGRect, _ nudge: Nudge, in area: CGRect, minimum: CGSize) -> CGRect {
+        FloatingFrame.dragged(box, by: nudge.delta, resizing: nudge.resizes, in: area, minimum: minimum)
+    }
+
+    /// Moves or resizes every floating lyrics box on screen by one step
+    /// while editing, and keeps the result as a drag's release does: from
+    /// buttons Settings shows beside Done, so placing needs no pointer.
+    func nudge(_ nudge: Nudge) {
+        guard state.editing else { return }
+        for window in windows.values {
+            let slot = window.lyrics
+            guard slot.shown, slot.drag == nil, let panel = slot.panel, let placed = window.placedOn,
+                  let box = slot.box else { continue }
+            let frame = Self.nudged(box, nudge, in: placed.area, minimum: slot.minimumSize)
+            setBox(frame, of: slot, on: panel)
+            options.storeCustomFrame(FloatingFrame.relative(frame, to: placed.screenFrame), for: window.key)
+        }
+        updateMouseTaking()
+    }
+
     /// Follows the pointer from where the drag began; on release, keeps the
     /// frame for this display: the lyrics' as Custom, the card's as its own.
     func dragged(_ slot: FloatingPanelSlot, of window: FloatingLyricsWindow, resizing: Bool, ended: Bool) {
