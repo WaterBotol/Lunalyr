@@ -107,7 +107,7 @@ struct MenuBarListenAlong: View {
                     if copiedAt != nil {
                         Label("Copied", systemImage: "checkmark")
                     } else {
-                        Text("Copy Link")
+                        Text("Copy link")
                     }
                 }
                 .buttonStyle(.menuPanelMini)

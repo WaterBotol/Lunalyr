@@ -231,8 +231,9 @@ squircle-shaped badges or icon tiles as ornament).
   as rows with a 36 pt thumb, a tertiary plain-text label ("Library", "Album", never a pill)
   and a bare return glyph on the selected one.
 - **Queue**: a "Queue" heading in row-title type, the shuffle note in tertiary tags, sections
-  "Earlier" and "Up next" in tags aligned with the rows, earlier rows at 55 % (75 % under Increase
-  Contrast), the playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
+  "Earlier" and "Up next" in tags aligned with the rows; earlier rows recede by their cover at 55 %
+  (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
+  playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows

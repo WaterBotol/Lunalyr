@@ -13,17 +13,9 @@ enum OnboardingTypefaces {
         return [.appleMusic] + (manrope ? [.manrope] : []) + [.sans, .serif, .slab, .soft]
     }
 
-    /// The tile's name, shorter than `FontChoice.title`.
+    /// The tile's name: the one under the same tile in Settings › Text.
     static func name(_ choice: Settings.FontChoice) -> String {
-        switch choice {
-        case .appleMusic: return "SF Pro"
-        case .manrope: return "Manrope"
-        case .sans: return "Avenir Next Condensed"
-        case .serif: return "Charter"
-        case .slab: return "Rockwell"
-        case .soft: return "SF Rounded"
-        default: return choice.title
-        }
+        LookChoices.shortName(choice)
     }
 
     /// The sung word's face, as the lyrics draw it (`Settings.lyricFont`, hero).

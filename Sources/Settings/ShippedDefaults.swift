@@ -61,7 +61,6 @@ enum ShippedDefaults {
     static let lyricCardFormats: Set<CardFormat> = [.gif]
     static let lyricCardTextScale = 1.1
     static let lyricCardComposition = LyricComposition.fable
-    static let lyricCardLines = 1
 
     /// Songs in a row per layout in the rotation; a layout missing gets 1.
     static let rotateLayoutCounts: [String: Int] = [
@@ -186,8 +185,6 @@ enum DefaultsMigration {
         LyricCardPopoutModel.Keys.formats: ["mp4", "png"],
         LyricCardPopoutModel.Keys.textScale: 0.85,
         LunalyrExtras.Keys.lyricCardComposition: ShippedDefaults.automatic,
-        LunalyrExtras.Keys.lyricCardLinesBefore: 0,
-        LunalyrExtras.Keys.lyricCardLinesAfter: 0,
         LyricLayoutRotation.countsKey: [String: Int](),
     ].merging(legacyStyle) { general, _ in general }
 

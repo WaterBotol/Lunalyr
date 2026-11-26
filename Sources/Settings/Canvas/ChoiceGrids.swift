@@ -71,8 +71,8 @@ struct WallpaperTypeChoices: View {
 }
 
 /// Layout: Custom Mix and every layout as the app's own thumbnails, six
-/// to a row; the names are VoiceOver labels and help tags, the header names
-/// the chosen one.
+/// to a row, each named under it like the wallpaper types above; the header
+/// names the chosen one.
 @MainActor
 struct LayoutTileChoices: View {
     let width: CGFloat
@@ -100,10 +100,10 @@ struct LayoutTileChoices: View {
             }
             VStack(alignment: .leading, spacing: ChoiceGridMetrics.gap) {
                 ForEach(Array(ChoiceGridMetrics.rows(LookChoices.layouts, count: 6).enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: ChoiceGridMetrics.gap) {
+                    HStack(alignment: .top, spacing: ChoiceGridMetrics.gap) {
                         ForEach(row, id: \.self) { layout in
                             ChoiceTile(name: LookChoices.layoutTitle(layout), chosen: settings.lyricComposition == layout,
-                                       size: tile, showsName: false,
+                                       size: tile,
                                        action: { settings.lyricComposition = layout }) {
                                 LayoutPicture(composition: layout, palette: palette)
                             }

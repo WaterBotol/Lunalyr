@@ -28,8 +28,6 @@ struct SettingsCatalogueEntry: Hashable, Identifiable {
     let store: String?
     /// Other words a person might type for it.
     let keywords: [String]
-    /// Also reachable from the menu-bar panel.
-    let inMenuBar: Bool
     /// The label is a name (a lyric source, an entrance), not a sentence.
     let labelIsName: Bool
 
@@ -37,7 +35,7 @@ struct SettingsCatalogueEntry: Hashable, Identifiable {
 
     init(_ page: SettingsPage, _ section: String, _ label: String, _ kind: Kind,
          keys: [String] = [], store: String? = nil, keywords: [String] = [],
-         menuBar: Bool = false, name: Bool = false) {
+         name: Bool = false) {
         self.page = page
         self.section = section
         self.label = label
@@ -45,7 +43,6 @@ struct SettingsCatalogueEntry: Hashable, Identifiable {
         self.keys = keys
         self.store = store
         self.keywords = keywords
-        self.inMenuBar = menuBar
         self.labelIsName = name
         let parts: [String] = [label, section] + keywords
         self.searchText = SettingsCatalogue.fold(parts.joined(separator: " "))
@@ -143,8 +140,9 @@ enum SettingsCatalogue {
         "custom.lyricCardFormats": "Set in the lyric card window.",
         "custom.lyricCardTextScale": "Set in the lyric card window.",
         "custom.lyricCardUseSong": "Set in the lyric card window.",
-        "custom.lyricCardLinesBefore": "Stored by LunalyrExtras; no control sets it.",
-        "custom.lyricCardLinesAfter": "Stored by LunalyrExtras; no control sets it.",
+        "custom.wallpaperPaused": "Where Pause was kept before it lasted one session; removed at launch.",
+        "custom.lyricCardLinesBefore": "Retired lyric card line count; removed at launch.",
+        "custom.lyricCardLinesAfter": "Retired lyric card line count; removed at launch.",
         "custom.lyricSourcesSeen": "One-time migration that offers lyric sources added later.",
         "custom.lyricSourcesSeenAMLL": "One-time migration that offered AMLL.",
         "custom.lyricSourcesSeenMusixmatch": "One-time migration that offered Musixmatch.",
@@ -181,8 +179,7 @@ enum SettingsCatalogue {
               keywords: ["display", "screen", "all monitors", "one look", "mirror look"]),
         .init(.wallpaper, "Picture", "Wallpaper type", .choice, keys: ["backgroundMode"],
               keywords: ["background", "mode", "custom mix", "match the music", "gpu effects", "line patterns", "visualiser",
-                         "visualizer", "colour only", "your wallpaper", "image or video", "music video"],
-              menuBar: true),
+                         "visualizer", "colour only", "your wallpaper", "image or video", "music video"]),
         .init(.wallpaper, "Custom Mix", "GPU effect", .choice, keys: ["shaderStyle"],
               keywords: ["shader", "gpu effects", "plasma", "aurora", "nebula"]),
         .init(.wallpaper, "Custom Mix", "Pattern", .choice, keys: ["patternStyle"],
@@ -190,8 +187,7 @@ enum SettingsCatalogue {
         .init(.wallpaper, "Colour only", "Album gradient", .toggle, keys: ["custom.albumGradientWallpaper"],
               keywords: ["colour only", "color", "cover colours"]),
         .init(.wallpaper, "Visualiser", "Scene", .choice, keys: ["custom.visualizerStyle"],
-              keywords: ["visualiser", "visualizer", "silk", "wavefield", "wavecore", "star trails", "light 3d"],
-              menuBar: true),
+              keywords: ["visualiser", "visualizer", "silk", "wavefield", "wavecore", "star trails", "light 3d"]),
         .init(.wallpaper, "Visualiser", "Wavefield preset", .choice, keys: ["custom.wavefieldPreset"],
               keywords: ["visualiser", "visualizer"]),
         .init(.wallpaper, "Visualiser", "Projection", .choice, keys: ["custom.wavefieldProjection"],
@@ -216,15 +212,15 @@ enum SettingsCatalogue {
         .init(.wallpaper, "Music video", "YouTube link", .textField, keys: ["custom.musicVideoLinks"],
               keywords: ["music video", "paste", "url", "use", "clear"]),
         .init(.wallpaper, "Music video", "Search YouTube…", .action,
-              keywords: ["music video", "find video", "pick video"], menuBar: true),
+              keywords: ["music video", "find video", "pick video"]),
         .init(.wallpaper, "Music video", "Open video on YouTube", .action,
-              keywords: ["music video", "browser"], menuBar: true),
+              keywords: ["music video", "browser"]),
         .init(.wallpaper, "Music video", "Video timing", .action,
               keys: ["custom.musicVideoOffsets", "custom.musicVideoOffsetVideos"],
               keywords: ["music video", "offset", "nudge", "earlier", "later", "intro", "reset", "sync"]),
         .init(.wallpaper, "Music video", "Tap to sync", .action,
               keys: ["custom.musicVideoOffsets", "custom.musicVideoOffsetVideos"],
-              keywords: ["music video", "video timing", "tap now", "tap again"], menuBar: true),
+              keywords: ["music video", "video timing", "tap now", "tap again"]),
         .init(.wallpaper, "Music video", "Show the video on", .choice, keys: ["custom.musicVideoDisplays"],
               keywords: ["music video", "displays", "monitors", "screens"]),
         .init(.wallpaper, "Music video", "YouTube videos", .choice, keys: ["custom.musicVideoFraming"],
@@ -261,7 +257,7 @@ enum SettingsCatalogue {
               keywords: ["floating style", "desktop style", "style", "edit"]),
         .init(.typography, "Displays", "This display", .choice, keys: ["custom.displayLyrics"],
               keywords: ["floating", "desktop", "over apps", "show lyrics", "monitor", "screen", "both", "none",
-                         "wallpaper only", "surface", "window"], menuBar: true),
+                         "wallpaper only", "surface", "window"]),
         .init(.typography, "Picture", "Layout", .choice, keys: ["lyricComposition"],
               keywords: ["composition", "custom mix", "match the music", "scattered", "echo", "cascade", "editorial",
                          "constellation", "spoken", "cutout"]),
@@ -296,7 +292,7 @@ enum SettingsCatalogue {
               keywords: ["floating", "position", "placement", "corner", "custom"]),
         .init(.typography, "Size and place", "Edit position…", .action,
               keys: ["custom.floating.frames", "custom.floating.placements"],
-              keywords: ["floating", "move", "drag", "resize", "done"], menuBar: true),
+              keywords: ["floating", "move", "drag", "resize", "done"]),
         .init(.typography, "Size and place", "Reset size", .action,
               keys: ["custom.floating.frames", "custom.floating.sizes"], keywords: ["floating", "forget size"]),
         .init(.typography, "Typeface", "Typeface", .choice, keys: ["fontChoice"],
@@ -342,7 +338,7 @@ enum SettingsCatalogue {
                          "keep on screen"]),
         .init(.typography, "Shown with the lyrics", "Title strength", .slider, keys: ["custom.openingTitleStrength"],
               keywords: ["opening title", "song title", "opacity", "fade", "dim", "solid", "kept"]),
-        .init(.typography, "Shown with the lyrics", "Reset Title Position", .action,
+        .init(.typography, "Shown with the lyrics", "Reset title position", .action,
               keys: ["custom.openingTitleLeft", "custom.openingTitleLift", "custom.openingTitleScale",
                      "custom.floating.titleFrames", "custom.floating.titleStart"],
               keywords: ["opening title", "move", "resize", "position", "size", "drag", "title card"]),
@@ -432,26 +428,26 @@ enum SettingsCatalogue {
                   keywords: ["earlier", "later", "nudge", "reset song offset"]),
             // `LyricTapSyncController.menuTitle`, main-actor isolated; the tests
             // check the two agree.
-            .init(.lyrics, "Lyric timing", "Tap to Sync Lyrics…", .action, keys: ["custom.songOffsets"],
-                  keywords: ["tap to sync", "timing", "keys"], menuBar: true),
-            .init(.lyrics, "Lyric timing", "Undo Tap to Sync", .action, keys: ["custom.songOffsets"],
-                  keywords: ["tap to sync", "undo"], menuBar: true),
+            .init(.lyrics, "Lyric timing", "Tap to sync lyrics…", .action, keys: ["custom.songOffsets"],
+                  keywords: ["tap to sync", "timing", "keys"]),
+            .init(.lyrics, "Lyric timing", "Undo tap to sync", .action, keys: ["custom.songOffsets"],
+                  keywords: ["tap to sync", "undo"]),
             .init(.lyrics, "Lyric timing", "Song offset", .slider, keys: ["custom.songOffsets"],
                   keywords: ["timing", "offset", "earlier", "later", "this song"]),
-            .init(.lyrics, "Lyrics", "Return to Automatic", .action,
+            .init(.lyrics, "Lyrics", "Back to automatic", .action,
                   keywords: ["saved choice", "pinned", "automatic selection"]),
             .init(.lyrics, "Find lyrics", "Song title", .textField, keywords: ["search", "title"]),
             .init(.lyrics, "Find lyrics", "Artist", .textField, keywords: ["search"]),
             .init(.lyrics, "Find lyrics", "Search", .action, keywords: ["find lyrics", "every source"]),
-            .init(.lyrics, "Find lyrics", "Use Playing Song", .action, keywords: ["find lyrics", "fill"]),
+            .init(.lyrics, "Find lyrics", "Use playing song", .action, keywords: ["find lyrics", "fill"]),
             .init(.lyrics, "Find lyrics", "Import LRC or TTML…", .action, keywords: ["file", "own lyrics", "import"]),
-            .init(.lyrics, "Find lyrics", "Use for This Song", .action,
+            .init(.lyrics, "Find lyrics", "Use for this song", .action,
                   keywords: ["candidate", "match", "close matches", "choose lyrics"]),
             .init(.lyrics, "Sources", "When none are found", .choice, keys: ["noLyrics"],
                   keywords: ["no lyrics", "missing lyrics", "notice"]),
             .init(.lyrics, "Sources", "Choose by", .choice, keys: ["custom.lyricMatchMode"],
                   keywords: ["match mode", "smart", "priority", "selection"]),
-            .init(.lyrics, "Sources", "Restore Recommended Order", .action,
+            .init(.lyrics, "Sources", "Restore recommended order", .action,
                   keys: ["custom.lyricSourceOrder", "custom.lyricMatchMode"],
                   keywords: ["source order", "reset", "defaults"]),
         ]
@@ -517,7 +513,7 @@ enum SettingsCatalogue {
         }
         let players: [SettingsCatalogueEntry] = [
             .init(.general, "Music players", "Player", .choice, keys: ["custom.player"],
-                  keywords: ["automatic", "spotify", "apple music", "music app", "follow"], menuBar: true),
+                  keywords: ["automatic", "spotify", "apple music", "music app", "follow"]),
             .init(.general, "Music players", "Follow web players in browsers", .toggle, keys: ["custom.player.webPlayers"],
                   keywords: ["browser", "youtube music", "soundcloud", "amazon music", "safari", "chrome", "web"]),
             .init(.general, "Music players", localPlayersTitle, .toggle, keys: ["custom.player.localPlayers"],
@@ -531,15 +527,17 @@ enum SettingsCatalogue {
         ]
         let onScreen: [SettingsCatalogueEntry] = [
             .init(.general, "On screen", "Hide lyrics", .toggle, keys: ["custom.lyricsHidden"],
-                  keywords: ["show lyrics", "hidden"], menuBar: true),
-            .init(.general, "On screen", "Pause wallpaper", .toggle, keys: ["custom.wallpaperPaused"],
-                  keywords: ["freeze", "resume", "pause"], menuBar: true),
+                  keywords: ["show lyrics", "hidden"]),
+            // Pause lasts this session only: nothing is stored
+            // (`custom.wallpaperPaused` is only ever removed, at launch).
+            .init(.general, "On screen", "Pause wallpaper", .toggle, store: "LunalyrExtras.wallpaperPaused (this session only, not stored)",
+                  keywords: ["freeze", "resume", "pause"]),
             .init(.general, "On screen", "Show the current line in the menu bar", .toggle, keys: ["custom.menuBarLyric"],
                   keywords: ["menu bar lyric", "status bar"]),
             .init(.general, "On screen", "Hide lyrics while a display is mirrored", .toggle,
                   keys: ["custom.hideLyricsWhileMirroring"], keywords: ["mirroring", "presenting", "projector", "tv"]),
             .init(.general, "On screen", LunalyrExtras.Titles.showLyricsAnyway, .action,
-                  keywords: ["mirroring", "show anyway"], menuBar: true),
+                  keywords: ["mirroring", "show anyway"]),
             .init(.general, "On screen", "Longest line", .slider, keys: ["custom.menuBarLyricLength"],
                   keywords: ["menu bar", "characters", "length"]),
             .init(.general, "On screen", "Show player on hover", .toggle, keys: ["custom.showControlsOnHover"],
@@ -557,7 +555,7 @@ enum SettingsCatalogue {
             .init(.general, "App", "Window style", .choice, keys: ["custom.settingsStyle"],
                   keywords: ["calm", "bold", "standard", "look", "theme", "appearance", "style", "windows"]),
             .init(.general, "App", "Check for Updates…", .action,
-                  keywords: ["updates", "update", "version"], menuBar: true),
+                  keywords: ["updates", "update", "version"]),
             .init(.general, "App", "Show Welcome Again…", .action,
                   keywords: ["welcome", "onboarding", "setup"]),
             .init(.general, "App", "About Lunalyr…", .action,
@@ -591,7 +589,7 @@ enum SettingsCatalogue {
               keywords: ["discord", "earlier", "ahead"]),
         .init(.share, "Listen along", "Let friends listen along", .toggle, keys: ["custom.listenSharing"],
               keywords: ["listen along", "share", "friends", "relay"]),
-        .init(.share, "Listen along", "Copy Link", .action,
+        .init(.share, "Listen along", "Copy link", .action,
               keywords: ["listen along", "share link"]),
         .init(.share, "Listen along", "Share lyrics with listeners", .toggle, keys: ["custom.listenSharesLyrics"],
               keywords: ["listen along", "lyrics"]),
@@ -602,7 +600,7 @@ enum SettingsCatalogue {
         .init(.share, "Lyric card", "Card layout", .choice, keys: ["custom.lyricCardComposition"],
               keywords: ["lyric card", "follow wallpaper", "layout"]),
         .init(.share, "Lyric card", "Open Lyric Card…", .action,
-              keywords: ["lyric card", "gif", "mp4", "png", "share", "copy"], menuBar: true),
+              keywords: ["lyric card", "gif", "mp4", "png", "share", "copy"]),
     ]
 
     private static let performance: [SettingsCatalogueEntry] = [

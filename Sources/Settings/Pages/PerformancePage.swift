@@ -7,6 +7,12 @@ import SwiftUI
 struct PerformancePage: View {
     @Model(\.settings) private var s
 
+    /// What Low power visuals does (22 Nov #12): it swaps the wallpaper,
+    /// whatever its type, for Line patterns at 30 fps, as macOS Low Power
+    /// Mode does when followed (`Settings.PowerConstraint.lowPowerVisuals`).
+    static let lowPowerVisualsCaption = "Shows Line patterns at 30 fps instead of your wallpaper."
+    static let lowPowerVisualsMore = "Shows Line patterns at no more than 30 fps in place of your wallpaper, whatever its type, as Low Power Mode does. Your full wallpaper returns when this is switched off."
+
     var body: some View {
         ThemedForm {
             ThemedSection("Power") {
@@ -24,7 +30,7 @@ struct PerformancePage: View {
                 }
                 MoreOptions {
                     Toggle("Low power visuals", isOn: $s.lowPowerVisuals)
-                    InspectorCaption("Caps Line patterns at 30 fps while on.", more: "Shows Line patterns at no more than 30 fps. Your full wallpaper returns when this is switched off.")
+                    InspectorCaption(Self.lowPowerVisualsCaption, more: Self.lowPowerVisualsMore)
                     Toggle("Pause fully covered wallpapers", isOn: $s.pauseWhenCovered)
                     if s.pauseWhenCovered {
                         // What "Pause fully covered wallpapers" can and cannot see.

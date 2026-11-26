@@ -446,6 +446,27 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertEqual(sized.size, CGSize(width: 520, height: 130))
     }
 
+    /// 22 Nov #14: placing works a step at a time without a pointer, kept
+    /// on the display as a drag is, and only while editing.
+    func testKeyboardNudgesMoveAndResizeLikeADrag() {
+        typealias C = FloatingLyricsController
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let start = CGRect(x: 100, y: 100, width: 400, height: 150)
+        let step = C.nudgeStep
+        XCTAssertEqual(C.nudged(start, .right, in: area, minimum: FloatingFrame.minimumSize).minX, 100 + step)
+        XCTAssertEqual(C.nudged(start, .up, in: area, minimum: FloatingFrame.minimumSize).minY, 100 + step, "up is up on screen")
+        XCTAssertEqual(C.nudged(start, .down, in: area, minimum: FloatingFrame.minimumSize).minY, 100 - step)
+        let larger = C.nudged(start, .larger, in: area, minimum: FloatingFrame.minimumSize)
+        XCTAssertGreaterThan(larger.width, start.width)
+        XCTAssertGreaterThan(larger.height, start.height)
+        XCTAssertEqual(larger.maxY, start.maxY, "grows from its top-left corner, as the corner drag does")
+        let smaller = C.nudged(start, .smaller, in: area, minimum: FloatingFrame.minimumSize)
+        XCTAssertLessThan(smaller.width, start.width)
+        let corner = CGRect(x: 0, y: 0, width: 400, height: 150)
+        XCTAssertEqual(C.nudged(corner, .left, in: area, minimum: FloatingFrame.minimumSize).minX, 0, "stays on the display")
+        XCTAssertEqual(Set(C.Nudge.allCases.map(\.title)).count, C.Nudge.allCases.count)
+    }
+
     func testDraggingMovesWithinTheAreaAndResizesFromTheCorner() {
         let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let start = CGRect(x: 100, y: 100, width: 400, height: 150)

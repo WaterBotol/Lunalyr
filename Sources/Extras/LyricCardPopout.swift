@@ -431,13 +431,24 @@ final class LyricCardPopoutModel: ObservableObject {
         show("")
     }
 
-    /// Sets the status line, dropping the last card's details.
+    /// Sets the status line, dropping the last card's details. A result
+    /// (Copied, Saved, Couldn't…) is also read out by VoiceOver, which
+    /// doesn't notice the line change on its own (22 Nov #15).
     func show(_ text: String, tone: StatusTone = .plain) {
         status = text
         statusTone = tone
         warnings = []
         madeFiles = []
+        if Self.announces(text, tone: tone) { announce(text) }
     }
+
+    /// Results are announced; progress and clearing are not.
+    nonisolated static func announces(_ text: String, tone: StatusTone) -> Bool {
+        tone != .plain && !text.isEmpty
+    }
+
+    /// VoiceOver's announcement; tests replace it.
+    var announce: @MainActor (String) -> Void = { LunalyrExtras.announceToVoiceOver($0) }
 
     private var staleTask: Task<Void, Never>?
 
@@ -575,25 +586,37 @@ struct LyricCardPopoutView: View {
     private typealias Spacing = LunalyrDesign.Spacing
     private typealias Radius = LunalyrDesign.Radius
 
-    private func levelRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double> = 0...1.5) -> some View {
-        HStack(spacing: Spacing.small) {
+    private func levelRow(_ title: String, spoken: String? = nil, value: Binding<Double>,
+                          range: ClosedRange<Double> = 0...1.5) -> some View {
+        let percent = "\(Int((value.wrappedValue * 100).rounded()))%"
+        return HStack(spacing: Spacing.small) {
             Text(title).frame(width: 110, alignment: .leading)
+                .accessibilityHidden(true)
             Slider(value: value, in: range)
-            Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                .accessibilityLabel(spoken ?? title)
+                .accessibilityValue(percent)
+            Text(percent)
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                .accessibilityHidden(true)
         }
         .controlSize(.small)
     }
 
     /// A sound's level: the slider runs 0 to 150% and shows the gain in dB
     /// (0 dB is level with the other sounds; 150% is +12 dB).
-    private func soundLevelRow<Title: View>(value: Binding<Double>, @ViewBuilder title: () -> Title) -> some View {
-        HStack(spacing: Spacing.small) {
+    private func soundLevelRow<Title: View>(_ spoken: String, value: Binding<Double>,
+                                            @ViewBuilder title: () -> Title) -> some View {
+        let level = LyricCardMix.label(forLevel: value.wrappedValue)
+        return HStack(spacing: Spacing.small) {
             title().frame(width: 110, alignment: .leading)
+                .accessibilityHidden(true)
             Slider(value: value, in: 0...LyricCardMix.maximumLevel)
-            Text(LyricCardMix.label(forLevel: value.wrappedValue))
+                .accessibilityLabel(spoken)
+                .accessibilityValue(level)
+            Text(level)
                 .monospacedDigit().foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
                 .help("\(Int((value.wrappedValue * 100).rounded()))%")
+                .accessibilityHidden(true)
         }
         .controlSize(.small)
     }
@@ -787,7 +810,7 @@ struct LyricCardPopoutView: View {
         if model.useSong {
             songRow.transition(reveal)
             Group {
-                soundLevelRow(value: $model.soundVolume) { Text("Song level") }
+                soundLevelRow("Song level", value: $model.soundVolume) { Text("Song level") }
                 if model.background?.hasAudio == true {
                     Toggle("Duck the song under the video’s sound", isOn: $model.duckSong).toggleStyle(.checkbox)
                 }
@@ -802,11 +825,11 @@ struct LyricCardPopoutView: View {
         }
         Group {
             if model.background?.hasAudio == true {
-                soundLevelRow(value: $model.backgroundVolume) { Text("Background video") }.transition(reveal)
+                soundLevelRow("Background video level", value: $model.backgroundVolume) { Text("Background video") }.transition(reveal)
             }
             ForEach($model.soundFiles) { $file in
                 HStack(spacing: Spacing.small) {
-                    soundLevelRow(value: $file.volume) {
+                    soundLevelRow("\(file.url.lastPathComponent) level", value: $file.volume) {
                         Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     }
                     Button { model.removeSound(file.id) } label: { Image(systemName: "minus.circle") }
@@ -822,7 +845,7 @@ struct LyricCardPopoutView: View {
             Text("You can also drop audio files on the preview.").lunalyrText(.caption)
 
             Text("Text size").lunalyrText(.groupTitle)
-            levelRow("Lyrics", value: $model.textScale, range: 0.5...1.1)
+            levelRow("Lyrics", spoken: "Lyrics text size", value: $model.textScale, range: 0.5...1.1)
             Text("Applies to every layout.").lunalyrText(.caption)
 
             Text("Shape").lunalyrText(.groupTitle)

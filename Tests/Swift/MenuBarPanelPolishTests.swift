@@ -36,7 +36,8 @@ final class MenuBarPanelPolishTests: XCTestCase {
     func testSwitchRowsSayTheirStateLikeTheTilesDid() {
         XCTAssertEqual(QuickToggle.spokenValue(isOn: true, state: "Wallpaper paused"), "Wallpaper paused")
         XCTAssertEqual(QuickToggle.spokenValue(isOn: true, state: nil), "On")
-        XCTAssertEqual(QuickToggle.spokenValue(isOn: false, state: "Wallpaper paused"), "")
+        XCTAssertEqual(QuickToggle.spokenValue(isOn: false, state: "Wallpaper paused"), "Off")
+        XCTAssertEqual(QuickToggle.spokenValue(isOn: false, state: nil), "Off")
         XCTAssertEqual(QuickToggle.help(title: "Pause Wallpaper", shortcut: "⌃⌥⌘P"), "Pause Wallpaper (⌃⌥⌘P)")
         XCTAssertEqual(QuickToggle.help(title: "Floating lyrics", shortcut: nil), "Floating lyrics")
     }

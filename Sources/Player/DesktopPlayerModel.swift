@@ -142,6 +142,12 @@ final class DesktopPlayerModel: ObservableObject {
             ControlPanelController.shared.releaseKeyboard()
             return
         }
+        // With the hover player off there is no player to open: say how to
+        // get one, in the HUD and to VoiceOver, rather than doing nothing (N6).
+        if let refusal = Self.keyboardRefusal(showsOnHover: DesktopOptions.shared.showsControlsOnHover) {
+            LunalyrExtras.shared.post(refusal, symbol: "magnifyingglass")
+            return
+        }
         openedFromKeyboard = true
         guard let display = HoverState.shared.pinForKeyboard(),
               ControlPanelController.shared.giveKeyboard(to: display) else {
@@ -150,6 +156,11 @@ final class DesktopPlayerModel: ObservableObject {
         }
         pane = .search
         searchFocusRequest += 1
+    }
+
+    /// Why the shortcut can't open the player, or nil when it can.
+    nonisolated static func keyboardRefusal(showsOnHover: Bool) -> String? {
+        showsOnHover ? nil : "Turn on Show player on hover in Settings › General to use this shortcut"
     }
 
     func endKeyboardOpen() {

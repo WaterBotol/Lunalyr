@@ -49,6 +49,14 @@ struct AnimationPage: View {
         .lunalyrReveal(EntranceSupport.note(selected: s.arrival(in: style), layout: s.lyricComposition, mix: chosenMix))
     }
 
+    /// What Word entrances' More options is called while it holds
+    /// Constellation's or Echo's sliders, which are layout settings, not
+    /// entrances (N10): it says so rather than "More options".
+    static func tuningTitle(preview: Bool, layouts: Bool) -> String? {
+        guard layouts else { return nil }
+        return preview ? "Preview and layout fine-tuning" : "Layout fine-tuning"
+    }
+
     /// Constellation's and Echo's own fine-tuning, under Word entrances'
     /// More options (they were sections of their own until 26 Nov 2026).
     /// Custom Mix can pick either, so both stay reachable there.
@@ -106,20 +114,25 @@ struct AnimationPage: View {
                             else { s.wordEntranceMix.removeAll { $0 == option.rawValue } }
                         }
                     ))
+                    .toggleStyle(StudioCheckboxStyle())
                 }
             }
+            // Checkboxes, as every other on/off row on this page (22 Nov #18).
             Toggle("Reveal sung words", isOn: Binding(get: { s.revealsWords(in: style) },
                                                        set: { s.wordRevealByStyle[s.wordControlsKey] = $0 }))
+                .toggleStyle(StudioCheckboxStyle())
                 .disabled(s.requiresWordEntrances(in: style))
             if let reason = WorkspaceCopy.revealLockReason(s.wordRevealLock(in: style)) {
                 DisabledReason(reason)
             }
             Toggle("Faint next-word preview", isOn: Binding(get: { s.previewsNextWord(in: style) },
                                                              set: { s.nextWordPreviewByStyle[s.wordControlsKey] = $0 }))
-            InspectorCaption(automatic ? "These controls apply to layouts picked by Custom Mix."
-                                       : "These controls apply to the selected layout.")
+                .toggleStyle(StudioCheckboxStyle())
+            InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
+                                       : "Reveal and preview apply to this layout only; each layout keeps its own.")
             if s.previewsNextWord(in: style) || showsConstellation || showsEcho {
-                MoreOptions {
+                MoreOptions(Self.tuningTitle(preview: s.previewsNextWord(in: style),
+                                             layouts: showsConstellation || showsEcho)) {
                     if s.previewsNextWord(in: style) {
                         ValueSlider("Preview lead", value: $s.nextWordPreviewLead, in: 0.15...1.25, step: 0.05,
                                     format: SettingsFormat.seconds,

@@ -122,7 +122,9 @@ struct SettingsDetail: View {
             // The window draws the page's title in its band; Timing & sources,
             // split into "This song" and "Every song", has none (SPEC §8).
             // `ThemedForm` lays out its own 600 pt column 40 from the sidebar;
-            // only the split page needs the margins here.
+            // only the split page needs the leading margin here. It sizes its
+            // own trailing column (up to 480 wide, 24 from the edge), so no
+            // trailing margin: one for a 600 pt column squeezed it to ~200.
             let showsTitle = page != .lyrics
             let drawsOwnColumn = page != .lyrics
             VStack(alignment: .leading, spacing: 0) {
@@ -138,7 +140,6 @@ struct SettingsDetail: View {
                 SettingsStatusHeader()
                 pageContent
                     .contentMargins(.leading, drawsOwnColumn ? 0 : margins.leading, for: .scrollContent)
-                    .contentMargins(.trailing, drawsOwnColumn ? 0 : margins.trailing, for: .scrollContent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)

@@ -53,8 +53,9 @@ struct QuickToggle: View {
         shortcut.map { "\(title) (\($0))" } ?? title
     }
 
-    /// The state while on, nothing while off (as the tiles said it).
+    /// The state while on, "Off" while off, so VoiceOver says which
+    /// (22 Nov #13: "Floating, toggle" said nothing when off).
     static func spokenValue(isOn: Bool, state: String?) -> String {
-        isOn ? (state ?? "On") : ""
+        isOn ? (state ?? "On") : "Off"
     }
 }

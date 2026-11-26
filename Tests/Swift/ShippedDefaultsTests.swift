@@ -131,8 +131,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(floating.backdrop, 0.0)
 
         let extras = LunalyrExtras(defaults: d)
-        XCTAssertEqual(extras.lyricCardLinesBefore, 1)
-        XCTAssertEqual(extras.lyricCardLinesAfter, 1)
         XCTAssertEqual(extras.lyricCardComposition, .fable)
         XCTAssertFalse(extras.showsMenuBarLine)
         XCTAssertTrue(extras.hidesWhileMirroring)
@@ -273,8 +271,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(floating.textSize, 44)
         XCTAssertEqual(floating.backdrop, 0.6)
         let extras = LunalyrExtras(defaults: d)
-        XCTAssertEqual(extras.lyricCardLinesBefore, 0)
-        XCTAssertEqual(extras.lyricCardLinesAfter, 0)
         XCTAssertNil(extras.lyricCardComposition)
         XCTAssertFalse(MachineTranslationOptions(defaults: d).enabled)
         let rotation = LyricLayoutRotation(defaults: d)

@@ -278,8 +278,10 @@ struct ScrubRow: View {
             }
         }
         .frame(width: Self.barWidth, height: Self.barHeight, alignment: .leading)
-        .animation(look.reduceMotion ? nil : .spring(duration: 0.18, bounce: 0), value: thickness)
-        .animation(look.reduceMotion ? .linear(duration: 0.1) : .spring(duration: 0.18, bounce: 0), value: active)
+        // The track thickening under the pointer: the quick token, and Reduce
+        // Motion's 0.18 s dissolve rather than a linear 0.1 s (22 Nov #18).
+        .animation(look.reduceMotion ? nil : LunalyrDesign.Motion.quick, value: thickness)
+        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: look.reduceMotion), value: active)
         .overlay(alignment: .top) { capsules(elapsed: elapsed) }
         .accessibilityElement(children: .ignore)
         .modifier(ScrubAccessibility(controller: controller, kind: kind, elapsed: elapsed))

@@ -45,6 +45,24 @@ final class LyricCardPopoutTests: XCTestCase {
         for _ in 0..<5 { await Task.yield() }
     }
 
+    // MARK: 22 Nov #15: results reach VoiceOver
+
+    func testCopyAndSaveResultsAreAnnounced() async {
+        let song = Song()
+        let model = makeModel(song)
+        var heard: [String] = []
+        model.announce = { heard.append($0) }
+        model.prepareToShow()
+        model.copy()
+        await model.waitForExport()
+        await settle()
+        XCTAssertEqual(model.statusTone, .failure)
+        XCTAssertEqual(heard, [model.status], "the result is read out, not only shown")
+        XCTAssertTrue(LyricCardPopoutModel.announces("Copied PNG", tone: .success))
+        XCTAssertFalse(LyricCardPopoutModel.announces("Making your card…", tone: .plain), "progress isn't")
+        XCTAssertFalse(LyricCardPopoutModel.announces("", tone: .success))
+    }
+
     // MARK: C1: the progress bar after the export
 
     func testAFinishedExportLeavesNoProgressBarBehind() async {

@@ -14,6 +14,9 @@ struct MoreOptions<Content: View>: View {
     /// The row's height: a comfortable target for the whole row.
     static var rowHeight: CGFloat { 28 }
 
+    /// A name for what it holds, said in place of "More options" when the
+    /// rows aren't more of the section's own (Word entrances' layout sliders).
+    let label: String?
     let content: Content
     @State private var expanded = false
     @State private var hovering = false
@@ -21,7 +24,8 @@ struct MoreOptions<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.moreOptionsOpen) private var forcedOpen
 
-    init(@ViewBuilder content: () -> Content) {
+    init(_ label: String? = nil, @ViewBuilder content: () -> Content) {
+        self.label = label
         self.content = content()
     }
 
@@ -50,7 +54,7 @@ struct MoreOptions<Content: View>: View {
                     .font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
                     .accessibilityHidden(true)
-                Text(expanded ? Self.hideTitle : Self.title)
+                Text(label ?? (expanded ? Self.hideTitle : Self.title))
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.secondary)
@@ -63,7 +67,7 @@ struct MoreOptions<Content: View>: View {
         .buttonStyle(.plain)
         .padding(.horizontal, -6)
         .onHover { hovering = $0 }
-        .accessibilityLabel(Self.title)
+        .accessibilityLabel(label ?? Self.title)
         .accessibilityValue(expanded ? "Shown" : "Hidden")
         .accessibilityAddTraits(.isButton)
     }

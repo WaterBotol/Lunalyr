@@ -261,7 +261,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertTrue(OnboardingCopy.discordPrivacy.contains("clears when playback stops"))
         XCTAssertTrue(OnboardingCopy.discordPrivacy.contains("Apple"), "the cover lookup is named")
         XCTAssertEqual(MusicVideoFraming.allCases.map(\.title), ["Fill the screen", "Show the whole video", "Whole video, ambient glow"])
-        XCTAssertEqual(OnboardingCopy.layoutCaption(nil), "Automatic picks a layout to suit each song.")
+        XCTAssertEqual(OnboardingCopy.layoutCaption(nil), "Custom Mix picks a layout to suit each song.")
         XCTAssertEqual(OnboardingCopy.layoutCaption(.hinge), LyricComposition.hinge.detail)
         // Sentence case, no periods in titles.
         for step in OnboardingFlow.Step.allCases {
@@ -419,7 +419,7 @@ final class WelcomeTests: XCTestCase {
         let rig = OnboardingRig()
         defer { rig.tearDown() }
         XCTAssertEqual(rig.models.settings.fontChoice, .appleMusic, "the default is preselected")
-        XCTAssertEqual(OnboardingCopy.typefaceLater, "You can change this later in Settings › Look › Text.")
+        XCTAssertEqual(OnboardingCopy.typefaceLater, "You can change this later in Settings › Text.")
         XCTAssertEqual(OnboardingFlow.Step.typeface.title, "Pick a typeface")
     }
 

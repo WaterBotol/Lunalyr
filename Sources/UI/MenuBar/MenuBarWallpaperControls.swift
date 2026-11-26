@@ -60,11 +60,11 @@ struct MenuBarLyricTiming: View {
             .accessibilityLabel("Lyric timing for this song")
             .accessibilityValue(TimingNudge.spoken(offset))
             // Tap to sync: a key pressed as each line starts sets the timing.
-            MenuPanelRow(tapSync.isListening ? "Stop tap to sync" : "Tap to sync…") { tapSync.toggle() }
+            MenuPanelRow(tapSync.actionTitle) { tapSync.toggle() }
                 .help("Press any key each time a lyric line starts; Lunalyr sets this song’s timing from the taps")
                 .disabled(!hasSong && !tapSync.isListening)
             if tapSync.canUndo {
-                MenuPanelRow("Undo tap sync") { tapSync.undo() }
+                MenuPanelRow("Undo tap to sync") { tapSync.undo() }
                     .help("Back to the timing from before the last tap to sync")
             }
         }

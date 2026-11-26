@@ -32,7 +32,38 @@ struct FloatingSizeAndPlace: View {
                     .help("Forgets sizes and places set by hand; the window follows the text size again")
             }
             .controlSize(.small)
+            if editing.editing {
+                FloatingNudgeButtons()
+                    .revealRow()
+            }
         }
+    }
+}
+
+/// While placing the floating lyrics: move and resize them a step at a
+/// time, from the keyboard or VoiceOver as well as the pointer (22 Nov #14).
+@MainActor
+struct FloatingNudgeButtons: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Nudge")
+                .foregroundStyle(Color.studio(.ink2))
+                .fixedSize()
+                .accessibilityHidden(true)
+            Spacer(minLength: 4)
+            ForEach(FloatingLyricsController.Nudge.allCases, id: \.self) { nudge in
+                Button {
+                    FloatingLyricsController.shared.nudge(nudge)
+                } label: {
+                    Image(systemName: nudge.symbol)
+                }
+                .help("\(nudge.title): the floating lyrics, a step at a time")
+                .accessibilityLabel("\(nudge.title), floating lyrics")
+            }
+        }
+        .controlSize(.small)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Nudge the floating lyrics")
     }
 }
 
@@ -53,7 +84,7 @@ struct DisplayLyricsSection: View {
                 .help("What \(screen.name) shows: lyrics on its desktop, floating over its apps, both, or the wallpaper alone")
             }
             InspectorCaption("Each monitor has its own look: pick one at the top of the picture. Its desktop lyrics use its Desktop style and its floating lyrics its Floating style.",
-                             more: "Each display can show either, both, or no lyrics at all. A display you plug in for the first time shows Desktop lyrics and starts with the main display's look.")
+                             more: "Each monitor can show either, both, or no lyrics at all. A monitor you plug in for the first time shows Desktop lyrics and starts with the main monitor’s look.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = FloatingDisplayChoice.connected()

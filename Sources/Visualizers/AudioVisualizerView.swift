@@ -35,7 +35,7 @@ enum AudioVisualizerStyle: String, CaseIterable, Identifiable {
         case .wavefieldOriginal: return "Wavefield’s original engine and presets, driven by system audio. Some presets flash with the beat; Reduce Motion or Dim Flashing Lights calms them."
         case .wavecore: return "The original Wavecore scene with a luminous core and spectral particles."
         case .light3D: return "Cymatic’s original rotating cloud of light, with bass-driven expansion and treble-driven spin."
-        case .starTrails: return "Two craft weave contrasting neon trails through a nebula. Album colours can tint the sky and pick a vivid pair for the trails. Kicks, snares, hi-hats, bass, voice and pads each light their own stars."
+        case .starTrails: return "Two neon light trails weave through a nebula. Album colours can tint the sky and pick the trails’ two colours. Kicks, snares, hi-hats, bass, voice and pads each light their own stars."
         case .colourStrata: return "Soft album-coloured layers. Bass widens the lower field, mids bend the middle, and highs soften the upper edge."
         case .overprint: return "Overlapping matte ink in album colours. Bass swells a plate, mids shift the overlap, and highs bring out fine dots."
         }
@@ -377,11 +377,22 @@ struct AudioVisualizerView: NSViewRepresentable {
                 // A calm frame is never shown without its limiter: while the
                 // kernel builds (once per GPU) the surface keeps what it
                 // shows rather than drawing the scene at full brightness.
-                guard let limiter = gpu.exposureLimiter, let probe = probe(on: gpu.device, at: now) else { return nil }
-                if !limiting, hasDrawn { probe.adoptCurrentBrightness() }
-                guard probe.encode(into: command, pipeline: pipeline, limiter: limiter, at: now,
-                                   bind: { Self.bind(inputs, to: $0) }) else { return nil }
-                exposure = probe.state
+                // If the kernel can't be built at all, the scene is drawn
+                // calm without it (no beat flashes, slowed changes) rather
+                // than staying black for good (22 Nov #19).
+                let limiter = gpu.exposureLimiter
+                switch VisualizerResponse.calmFrame(limiterReady: limiter != nil, limiterFailed: gpu.limiterFailed) {
+                case .limited:
+                    guard let limiter, let probe = probe(on: gpu.device, at: now) else { return nil }
+                    if !limiting, hasDrawn { probe.adoptCurrentBrightness() }
+                    guard probe.encode(into: command, pipeline: pipeline, limiter: limiter, at: now,
+                                       bind: { Self.bind(inputs, to: $0) }) else { return nil }
+                    exposure = probe.state
+                case .wait:
+                    return nil
+                case .unlimited:
+                    break
+                }
             }
             limiting = exposure != nil
             limitedStyle = limiting ? style : nil

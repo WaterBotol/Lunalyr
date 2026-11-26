@@ -46,9 +46,9 @@ struct TimingPage: View {
             sources
             ThemedSection("Advanced timing") {
                 MoreOptions {
-                    ValueSlider("Global offset", value: $settings.lyricOffset, in: -3...3, step: 0.05,
-                                minimumLabel: "Later", maximumLabel: "Earlier",
-                                format: TimingNudge.format, spoken: TimingNudge.spoken)
+                    ValueSlider("Global offset", value: Self.earlierToLater($settings.lyricOffset), in: -3...3, step: 0.05,
+                                minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                                format: OffsetSlider.format, spoken: OffsetSlider.spoken)
                     InspectorCaption("Moves every song’s lyrics; the song offset adds to it.")
                     CheckboxList {
                         Toggle(isOn: $options.repairQQGaps) {
@@ -120,20 +120,22 @@ struct TimingPage: View {
             }
             if tapSync.canUndo {
                 // Tap to sync's own Undo, as in the menu-bar panel.
-                Button("Undo Tap to Sync") { tapSync.undo() }
+                Button("Undo tap to sync") { tapSync.undo() }
                     .controlSize(.small)
                     .help("Back to the timing from before the last tap to sync")
                     .revealRow()
             }
             if let query {
                 let offset = offsets.offset(for: query)
-                ValueSlider("Song offset", value: Binding(get: { offsets.offset(for: query) },
-                                                          set: { offsets.set($0, for: query) }),
-                            in: Self.offsetRange(for: offset), step: 0.05, minimumLabel: "Later", maximumLabel: "Earlier",
-                            format: TimingNudge.format, spoken: TimingNudge.spoken)
+                let stored = Binding(get: { offsets.offset(for: query) }, set: { offsets.set($0, for: query) })
+                ValueSlider("Song offset", value: Self.earlierToLater(stored),
+                            in: Self.offsetRange(for: offset), step: 0.05,
+                            minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                            format: OffsetSlider.format, spoken: OffsetSlider.spoken)
             } else {
-                ValueSlider("Song offset", value: .constant(0), in: -10...10, minimumLabel: "Later", maximumLabel: "Earlier",
-                            format: TimingNudge.format, spoken: TimingNudge.spoken)
+                ValueSlider("Song offset", value: .constant(0), in: -10...10,
+                            minimumLabel: OffsetSlider.leftLabel, maximumLabel: OffsetSlider.rightLabel,
+                            format: OffsetSlider.format, spoken: OffsetSlider.spoken)
                     .disabled(true)
             }
             InspectorCaption("Positive offsets bring lyrics in earlier.", more: "Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier.")
@@ -167,7 +169,7 @@ struct TimingPage: View {
             if model.pinnedMatch {
                 Label("Using your saved choice", systemImage: "pin.fill")
                 MoreOptions {
-                    Button("Return to Automatic") { model.forgetSelection() }
+                    Button("Back to automatic") { model.forgetSelection() }
                         .controlSize(.small)
                         .accessibilityLabel("Return to automatic selection")
                         .help("Let Lunalyr choose this song’s lyrics again")
@@ -187,7 +189,7 @@ struct TimingPage: View {
                 Button("Search", action: search)
                     .disabled(!canSearch)
                     .help("Ask every enabled source for these words")
-                Button("Use Playing Song") { fillTrack(force: true) }
+                Button("Use playing song") { fillTrack(force: true) }
                     .disabled(query == nil)
                     .help("Put the playing song’s title and artist back")
                 Spacer(minLength: 0)
@@ -262,7 +264,7 @@ struct TimingPage: View {
             .padding(.top, 2)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Sources in priority order")
-            Button("Restore Recommended Order", action: restoreRecommendedOrder)
+            Button("Restore recommended order", action: restoreRecommendedOrder)
                 .controlSize(.small)
                 .accessibilityLabel("Restore recommended source order")
                 .help("Put the sources back in the order Lunalyr recommends")
@@ -287,7 +289,7 @@ struct TimingPage: View {
     }
 
     /// The ranking in one line; `LyricSourceOptions.ranking` behind "More".
-    static let rankingCaption = "Word-by-word lyrics come first, then line-synced; Music\u{2019}s own and LRCLIB lead each."
+    static let rankingCaption = "Word-by-word timing wins over line timing. Within each, Music\u{2019}s own lyrics and LRCLIB come first."
 
     static let aliasesDetail = "When NetEase, QQ, Kugou or Kuwo find nothing under a name like “Kenshi Yonezu”, they search again as “米津玄師”. The other names come from MusicBrainz, which receives the artist’s name. A song listed under an English title, like “Racing into the Night”, is searched again under its Japanese title, “夜に駆ける”, from Apple’s catalogue, which receives the title and artist."
 
@@ -298,6 +300,16 @@ struct TimingPage: View {
     /// it and a drag can't snap it back.
     static func offsetRange(for offset: Double) -> ClosedRange<Double> {
         abs(offset) > 10 ? -30...30 : -10...10
+    }
+
+    /// An offset as its slider draws it: Earlier on the left and Later on
+    /// the right, as the Earlier and Later buttons above sit. The slider
+    /// holds the offset negated; what is stored keeps its sense (positive
+    /// brings the lyrics in earlier), and a drag to the middle stores 0,
+    /// not -0.
+    static func earlierToLater(_ offset: Binding<Double>) -> Binding<Double> {
+        Binding(get: { OffsetSlider.drawn(offset.wrappedValue) },
+                set: { offset.wrappedValue = OffsetSlider.stored($0) })
     }
 
     private var motion: Animation {
@@ -313,7 +325,7 @@ struct TimingPage: View {
         let after = (order: options.order, mode: options.mode)
         guard before.order != after.order || before.mode != after.mode else { return }
         let animation = motion
-        undoManager?.registerSettingsChange("Restore Recommended Order", undo: {
+        undoManager?.registerSettingsChange("Restore recommended order", undo: {
             withAnimation(animation) { options.order = before.order; options.mode = before.mode }
         }, redo: {
             withAnimation(animation) { options.order = after.order; options.mode = after.mode }
@@ -415,6 +427,23 @@ struct TimingPage: View {
     }
 }
 
+/// The Global and Song offset sliders, drawn Earlier to Later left to right
+/// like the buttons beside them: the slider's value is the offset negated,
+/// and its readout and VoiceOver value are the real offset.
+enum OffsetSlider {
+    static let leftLabel = "Earlier"
+    static let rightLabel = "Later"
+
+    /// Where the thumb sits for a stored offset (positive is earlier).
+    static func drawn(_ offset: Double) -> Double { offset == 0 ? 0 : -offset }
+    /// The offset stored for a thumb position.
+    static func stored(_ drawn: Double) -> Double { drawn == 0 ? 0 : -drawn }
+    /// "+0.25 s" for a thumb left of the middle.
+    static func format(_ drawn: Double) -> String { TimingNudge.format(stored(drawn)) }
+    /// "Lyrics 0.25 seconds earlier".
+    static func spoken(_ drawn: Double) -> String { TimingNudge.spoken(stored(drawn)) }
+}
+
 /// A lyric source: on or off, what timing it gives, what it said about the
 /// song playing, and buttons to move it up or down the priority order.
 @MainActor
@@ -487,7 +516,7 @@ private struct CandidateCard: View {
                         .foregroundStyle(Color.studio(.ink2))
                 }
                 Spacer(minLength: LunalyrDesign.Spacing.small)
-                Button("Use for This Song", action: use)
+                Button("Use for this song", action: use)
                     .controlSize(.small)
                     .fixedSize()
                     .accessibilityLabel("Use \(candidate.source.title) for this song")

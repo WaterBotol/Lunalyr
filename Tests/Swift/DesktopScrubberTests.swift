@@ -645,3 +645,32 @@ final class ScrubControllerTests: XCTestCase {
         XCTAssertNil(preview.songTime(on: 7))
     }
 }
+
+/// 22 Nov #15: a player search's outcome is read out.
+final class PlayerSearchAnnouncementTests: XCTestCase {
+    func testASearchOutcomeIsReadOut() {
+        XCTAssertEqual(PlayerResultsList.announcement(for: .message("No results")), "No results")
+        XCTAssertNil(PlayerResultsList.announcement(for: .searching))
+        XCTAssertNil(PlayerResultsList.announcement(for: .idle))
+    }
+}
+
+/// 22 Nov #18: the scrubber moves on the motion tokens.
+@MainActor
+final class ScrubMotionTokenTests: XCTestCase {
+    func testTheScrubberMovesOnTheMotionTokens() {
+        XCTAssertEqual(ScrubController.jump(reduceMotion: false), LunalyrDesign.Motion.quick)
+        XCTAssertEqual(ScrubController.jump(reduceMotion: true), LunalyrDesign.Motion.reduced)
+        XCTAssertEqual(ScrubController.settle(reduceMotion: false), LunalyrDesign.Motion.standard)
+        XCTAssertNil(ScrubController.settle(reduceMotion: true))
+    }
+}
+
+/// N6: the Search and Queue shortcut with the hover player off.
+final class PlayerKeyboardRefusalTests: XCTestCase {
+    func testTheShortcutSaysWhyWhenTheHoverPlayerIsOff() {
+        XCTAssertNil(DesktopPlayerModel.keyboardRefusal(showsOnHover: true))
+        let note = DesktopPlayerModel.keyboardRefusal(showsOnHover: false)
+        XCTAssertEqual(note?.contains("Show player on hover"), true, "names the switch to turn on")
+    }
+}

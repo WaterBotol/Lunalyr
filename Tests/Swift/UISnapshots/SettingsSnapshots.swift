@@ -14,6 +14,10 @@ extension UISnapshotCatalogue {
         SettingsPage.Group.allCases.flatMap(\.pages).map(\.rawValue)
     }
 
+    /// Timing & sources' split page at the 13-inch window's detail width
+    /// (its 1102-point window less the sidebar), tall enough for both columns.
+    static let splitPageSize = CGSize(width: 900, height: 1500)
+
     static var settings: [UISnapshotCase] {
         var cases: [UISnapshotCase] = []
         for page in settingsPages {
@@ -28,9 +32,14 @@ extension UISnapshotCatalogue {
             // The picture pages' inspector is 286 wide; the others' pages 600.
             let width = LookObject(page: page) == nil ? SettingsDetail.columnWidth + 2 * SettingsDetail.formPadding
                 : LunalyrDesign.Studio.Layout.inspectorWidth
+            // Timing & sources scrolls inside its own split (GeometryReader
+            // and ScrollView), so it has no height of its own to fit: it is
+            // drawn at a fixed size wide enough to split, as in the window.
+            let size: UISnapshotCase.Size = page == .lyrics ? .frame(Self.splitPageSize) : .fitting(width: width)
+            let points = page == .lyrics ? Int(Self.splitPageSize.width) : Int(width)
             cases.append(UISnapshotCase("settings/\(page.rawValue)-inspector",
-                                        note: "the whole inspector at its \(Int(width))-point width, a song playing",
-                                        chrome: .plain, size: .fitting(width: width),
+                                        note: "the whole inspector at its \(points)-point width, a song playing",
+                                        chrome: .plain, size: size,
                                         player: .playing, view: { _ in SettingsInspectorProbe(page: page) }))
         }
         cases.append(UISnapshotCase("settings/typography-inspector-kept-title",
@@ -63,6 +72,12 @@ extension UISnapshotCatalogue {
                  prepare: { $0.settings.backgroundMode = .musicVideo }),
             open("wallpaper-patterns", "Wallpaper, Line patterns", .wallpaper,
                  prepare: { $0.settings.backgroundMode = .pattern }),
+            open("performance", "Performance", .performance),
+            // Text › Size and place's Nudge row, shown only while placing
+            // the floating lyrics (22 Nov #14).
+            UISnapshotCase("settings/floating-nudge", note: "the Nudge row shown while placing floating lyrics",
+                           chrome: .plain, size: .fitting(width: width),
+                           view: { _ in VStack(alignment: .leading) { FloatingNudgeButtons() }.padding(20).lunalyrTint() }),
         ]
     }
 

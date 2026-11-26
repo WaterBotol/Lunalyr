@@ -26,13 +26,14 @@ extension Settings.BackgroundMode {
         }
     }
 
-    /// The tile's label in onboarding's wallpaper tiles; `title` everywhere else.
+    /// The tile's label in onboarding's wallpaper tiles: Settings' name
+    /// (`title`), except where that is too long for a 73 pt tile.
     var shortTitle: String {
         switch self {
-        case .auto: return "Match"
-        case .pattern: return "Patterns"
-        case .shader: return "Effects"
-        case .colourOnly: return "Colour"
+        case .auto: return "Custom Mix"
+        case .pattern: return "Line patterns"
+        case .shader: return "GPU effects"
+        case .colourOnly: return "Colour only"
         case .visualizer: return "Visualiser"
         case .desktop: return "Your wallpaper"
         case .custom: return "Image or video"
@@ -52,7 +53,7 @@ extension Settings.BackgroundMode {
         case .pattern: return "Line patterns in the album’s colours, the gentlest on power after Colour only."
         case .shader: return "Plasma, aurora, nebulae and more, drawn on the GPU in the album’s colours."
         case .colourOnly: return "The album’s colours alone, the lightest on power."
-        case .visualizer: return "Scenes that move with the music itself, with System audio on."
+        case .visualizer: return "Scenes that move with the music, heard through System audio."
         case .desktop: return "Keep your own wallpaper and show lyrics and instrumental cues over it."
         case .custom: return "A picture or video of your own behind the lyrics."
         case .musicVideo: return "The song’s music video behind the lyrics, muted and in time with the song."
