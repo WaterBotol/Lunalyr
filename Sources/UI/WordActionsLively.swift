@@ -646,6 +646,9 @@ struct LivelyActionEffect: ViewModifier {
     let reduceMotion: Bool
     /// A chorus repeat: under Reduce Motion its glow is fainter too.
     var gentle = false
+    /// 1 until the word's line starts to leave, then down to 0
+    /// (`WordActionEffect.settling`); `amount` already includes it.
+    var settling = 1.0
     /// `amount` before the settle (Spin keeps the turns it started with).
     var steadyAmount: Double? = nil
 
@@ -691,7 +694,9 @@ struct LivelyActionEffect: ViewModifier {
                 .modifier(LivelyWaterline(depth: action == .sink ? LivelyAction.clamp01(pose.dy / max(0.01, 0.62 * intensity)) : nil,
                                           size: size))
                 // Hide: the hole in the ground, fixed where the word stands.
-                .modifier(LivelyHole(open: action == .hide ? LivelyAction.hideHole(elapsed, duration: duration) : nil, size: size))
+                // (It closes as the line leaves, with the word coming back up.)
+                .modifier(LivelyHole(open: action == .hide ? LivelyAction.hideHole(elapsed, duration: duration) * settling : nil,
+                                     size: size))
                 .opacity(pose.opacity)
         }
     }

@@ -614,7 +614,7 @@ struct WordActionEffect: ViewModifier {
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
                                             amount: steady * settling,
                                             size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
-                                            steadyAmount: steady))
+                                            settling: settling, steadyAmount: steady))
     }
 }
 

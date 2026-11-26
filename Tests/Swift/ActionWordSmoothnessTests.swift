@@ -125,4 +125,20 @@ final class ActionWordSmoothnessTests: XCTestCase {
         XCTAssertEqual(Double(bursts[0].first) / L.glitchSteps, 0.2, accuracy: 0.01)
         XCTAssertEqual(L.glitchBursts(duration: 0.9).count, 2)
     }
+
+    // MARK: Hide (N1)
+
+    /// Hide's drop follows the strength with no floor, and as its line
+    /// leaves the word comes back up.
+    func testHideFollowsStrengthAndTheSettle() {
+        let hold = 1.2, D = L.duration(.hide, hold: hold)
+        let wild = L.hideDepth(1.0, duration: D, intensity: L.intensity(amount: L.wild, hold: hold))
+        let subtle = L.hideDepth(1.0, duration: D, intensity: L.intensity(amount: L.subtle, hold: hold))
+        XCTAssertEqual(subtle / wild, L.subtle, accuracy: 0.001)
+        XCTAssertEqual(L.hideDepth(1.0, duration: D, intensity: 0), 0)
+        let exit = 0.6
+        let after = L.hideDepth(exit + 0.4, duration: D,
+                                intensity: L.intensity(amount: WordActionEffect.settling(at: exit + 0.4, lineExit: exit), hold: hold))
+        XCTAssertEqual(after, 0, accuracy: 0.001, "back up as the line leaves (was 1.05 em down)")
+    }
 }
