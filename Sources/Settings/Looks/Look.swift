@@ -132,9 +132,11 @@ extension Look {
         Look(id: "builtin.nightDrive", name: "Night drive", isBuiltIn: true,
              values: LookValues(wallpaper: .visualizer, layout: .spoken, typeface: .sans,
                                 entrance: .glide, highlight: .album)),
+        // Match the style: Hinge lists only the entrances it shows on sung
+        // words, and Pop wasn't one of them (27 Nov 2026).
         Look(id: "builtin.poster", name: "Poster", isBuiltIn: true,
              values: LookValues(wallpaper: .colourOnly, layout: .hinge, typeface: .manrope,
-                                entrance: .pop, highlight: .complement)),
+                                entrance: .automatic, highlight: .complement)),
         Look(id: "builtin.starChart", name: "Star chart", isBuiltIn: true,
              values: LookValues(wallpaper: .pattern, layout: .scattered, typeface: .serif,
                                 entrance: .lift, highlight: .complement)),

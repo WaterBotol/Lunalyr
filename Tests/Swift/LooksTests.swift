@@ -66,6 +66,7 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(builtIn("Collage").entrance, .cutoutHighlight)
         XCTAssertEqual(builtIn("Star chart").layout, .scattered)
         XCTAssertEqual(builtIn("Poster").layout, .hinge)
+        XCTAssertEqual(builtIn("Poster").entrance, .automatic, "Hinge's own entrance, not a whole-lines-only one")
         XCTAssertEqual(builtIn("Quiet").wallpaper, .desktop)
     }
 
