@@ -33,8 +33,9 @@ final class LunalyrExtras: ObservableObject {
         static let hideWhileMirroring = "custom.hideLyricsWhileMirroring"
         static let translations = "custom.showTranslations"
         static let translationPlacement = "custom.translationPlacement"
-        static let lyricCardLinesBefore = "custom.lyricCardLinesBefore"
-        static let lyricCardLinesAfter = "custom.lyricCardLinesAfter"
+        /// How many lines a lyric card took before and after the current
+        /// one; never read since the card window picks its own lines (N12).
+        static let retiredCardLines = ["custom.lyricCardLinesBefore", "custom.lyricCardLinesAfter"]
         static let lyricCardComposition = "custom.lyricCardComposition"
     }
 
@@ -73,12 +74,6 @@ final class LunalyrExtras: ObservableObject {
     static let menuBarLengthRange: ClosedRange<Double> = 16...64
     static let lyricCardLineRange = 0...5
 
-    @Published var lyricCardLinesBefore: Int {
-        didSet { defaults.set(lyricCardLinesBefore, forKey: Keys.lyricCardLinesBefore) }
-    }
-    @Published var lyricCardLinesAfter: Int {
-        didSet { defaults.set(lyricCardLinesAfter, forKey: Keys.lyricCardLinesAfter) }
-    }
     @Published var lyricCardComposition: LyricComposition? {
         didSet { defaults.set(lyricCardComposition?.rawValue ?? ShippedDefaults.automatic, forKey: Keys.lyricCardComposition) }
     }
@@ -276,10 +271,6 @@ final class LunalyrExtras: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        lyricCardLinesBefore = Self.clampedCardLineCount(defaults.object(forKey: Keys.lyricCardLinesBefore) as? Int
-            ?? ShippedDefaults.lyricCardLines)
-        lyricCardLinesAfter = Self.clampedCardLineCount(defaults.object(forKey: Keys.lyricCardLinesAfter) as? Int
-            ?? ShippedDefaults.lyricCardLines)
         // "automatic" stores "follow the lyrics", now that a missing key is Fable.
         lyricCardComposition = defaults.string(forKey: Keys.lyricCardComposition).map(LyricComposition.saved)
             ?? ShippedDefaults.lyricCardComposition
@@ -336,8 +327,10 @@ final class LunalyrExtras: ObservableObject {
     }
 
     /// Earlier builds kept a pause across launches; it is no longer read.
+    /// Nor are the lyric card's retired line counts.
     static func forgetSavedPause(in defaults: UserDefaults) {
         defaults.removeObject(forKey: Keys.wallpaperPaused)
+        for key in Keys.retiredCardLines { defaults.removeObject(forKey: key) }
     }
 
     private func applyServices() {

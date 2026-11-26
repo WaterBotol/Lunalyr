@@ -501,8 +501,12 @@ final class LyricExtrasTests: XCTestCase {
         XCTAssertFalse(extras.wallpaperPaused)
         XCTAssertEqual(defaults.object(forKey: LunalyrExtras.Keys.wallpaperPaused) as? Bool, true,
                        "creating it writes nothing")
+        for key in LunalyrExtras.Keys.retiredCardLines { defaults.set(1, forKey: key) }
         LunalyrExtras.forgetSavedPause(in: defaults)
         XCTAssertNil(defaults.object(forKey: LunalyrExtras.Keys.wallpaperPaused), "starting clears it away")
+        for key in LunalyrExtras.Keys.retiredCardLines {
+            XCTAssertNil(defaults.object(forKey: key), "and the lyric card's retired line counts (N12)")
+        }
         var spoken: [String] = []
         extras.announce = { spoken.append($0) }
         XCTAssertEqual(extras.pauseActionTitle, "Pause Wallpaper")
@@ -614,15 +618,9 @@ final class LyricExtrasTests: XCTestCase {
         defer { cleanUp() }
         let extras = LunalyrExtras(defaults: defaults)
         // The November 2026 defaults.
-        XCTAssertEqual(extras.lyricCardLinesBefore, 1)
-        XCTAssertEqual(extras.lyricCardLinesAfter, 1)
         XCTAssertEqual(extras.lyricCardComposition, .fable)
-        extras.lyricCardLinesBefore = 1
-        extras.lyricCardLinesAfter = 2
         extras.lyricCardComposition = .cutout
         let reloaded = LunalyrExtras(defaults: defaults)
-        XCTAssertEqual(reloaded.lyricCardLinesBefore, 1)
-        XCTAssertEqual(reloaded.lyricCardLinesAfter, 2)
         XCTAssertEqual(reloaded.lyricCardComposition, .cutout)
         let vocalRows = [1, 3, 5, 8, 9]
         XCTAssertEqual(LyricCard.selectedRows(vocalRows, active: 5, before: 1, after: 2), [3, 5, 8, 9])
