@@ -613,12 +613,16 @@ struct LyricLayer: View {
     private func openingTitle(_ content: LyricSceneContent, key: LyricSceneKey, time: Double,
                               staying: Bool = true, coverFade: (track: Int, value: Double)? = nil) -> some View {
         if titleMode != .none, let phase = OpeningTitle.phase(openingSchedule(content, key: key, staying: staying), at: time) {
+            // A kept card stops waiting for a cover that never comes
+            // (`OpeningTitle.keptCoverWait`), and a later one stays off it.
+            let gaveUp = opening.coverGivenUp(track: key.track, waiting: content.coverPending && content.artwork == nil,
+                                              kept: phase.kept, wall: wall)
             OpeningTitleCard(phase: phase, title: content.title, artist: content.artist,
                              album: OpeningTitle.albumLine(album: content.album, title: content.title),
                              reading: opening.reading(of: content.title, options: style.readingSnapshot(readingOptions.snapshot)),
-                             cover: OpeningTitle.cover(content.artwork, enabled: style.openingTitleCover),
-                             motionCover: content.motionCover, paused: !animating,
-                             coverPending: content.coverPending && style.openingTitleCover,
+                             cover: gaveUp ? nil : OpeningTitle.cover(content.artwork, enabled: style.openingTitleCover),
+                             motionCover: gaveUp ? nil : content.motionCover, paused: !animating,
+                             coverPending: !gaveUp && content.coverPending && style.openingTitleCover,
                              coverFade: coverFade.map { key.track == $0.track ? $0.value : 1 } ?? 1,
                              baseSize: baseSize, mood: mood,
                              floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only)

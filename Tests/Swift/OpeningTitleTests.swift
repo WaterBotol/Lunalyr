@@ -603,10 +603,35 @@ final class OpeningTitleTests: XCTestCase {
         XCTAssertTrue(OpeningTitle.reservesCover(age: 0))
         XCTAssertTrue(OpeningTitle.reservesCover(age: OpeningTitle.coverWait - 0.1))
         XCTAssertFalse(OpeningTitle.reservesCover(age: OpeningTitle.coverWait + 0.1))
-        // A kept card holds it until the lookup answers: never moving the
-        // words left at `coverWait` and back when a slow cover comes.
+        // A kept card holds it while the lookup runs: never moving the
+        // words left at `coverWait` and back when a slow cover comes. It
+        // gives up on the wall clock instead (`coverGivenUp`, below).
         XCTAssertTrue(OpeningTitle.reservesCover(age: OpeningTitle.coverWait + 0.1, kept: true))
         XCTAssertTrue(OpeningTitle.reservesCover(age: 600, kept: true))
+        XCTAssertEqual(OpeningTitle.keptCoverWait, 30)
+    }
+
+    /// D7: once a kept card has given up on its cover, a cover that comes
+    /// later stays off it for the rest of the song; a new song starts over.
+    @MainActor
+    func testAKeptCardThatGaveUpOnItsCoverDoesNotTakeALateOne() {
+        let memory = OpeningTitleMemory()
+        let wait = OpeningTitle.keptCoverWait
+        XCTAssertFalse(memory.coverGivenUp(track: 1, waiting: true, kept: false, wall: 100), "only a kept card")
+        XCTAssertFalse(memory.coverGivenUp(track: 1, waiting: true, kept: true, wall: 100))
+        XCTAssertFalse(memory.coverGivenUp(track: 1, waiting: true, kept: true, wall: 100 + wait - 1))
+        XCTAssertTrue(memory.coverGivenUp(track: 1, waiting: true, kept: true, wall: 100 + wait + 0.1))
+        XCTAssertTrue(memory.coverGivenUp(track: 1, waiting: false, kept: true, wall: 100 + wait + 5), "the late cover stays off")
+        XCTAssertFalse(memory.coverGivenUp(track: 2, waiting: true, kept: true, wall: 200), "a new song")
+        // A cover that came in time is never given up.
+        let inTime = OpeningTitleMemory()
+        XCTAssertFalse(inTime.coverGivenUp(track: 3, waiting: true, kept: true, wall: 10))
+        XCTAssertFalse(inTime.coverGivenUp(track: 3, waiting: false, kept: true, wall: 10 + wait + 10))
+        // Joined (or seeked) far into a song: the wait counts from when the
+        // card was first seen waiting, not from the card's start.
+        let joined = OpeningTitleMemory()
+        XCTAssertFalse(joined.coverGivenUp(track: 4, waiting: true, kept: true, wall: 500))
+        XCTAssertFalse(joined.coverGivenUp(track: 4, waiting: false, kept: true, wall: 501), "the cover a second later shows")
     }
 
     // MARK: The floating title card, in a window of its own

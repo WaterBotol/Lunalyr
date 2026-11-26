@@ -244,8 +244,13 @@ enum OpeningTitle {
     /// fetched; after that, the words take the room.
     static let coverWait = 8.0
     /// A kept card (`Schedule.kept`), on screen all song, keeps the place
-    /// until the lookup answers: given up at `coverWait`, a slow cover's
-    /// words moved left in one frame and back right when it came.
+    /// while the lookup runs: given up at `coverWait`, a slow cover's words
+    /// moved left in one frame and back right when it came. It still gives
+    /// up after `keptCoverWait` seconds of waiting, on the wall clock, so a
+    /// lookup that never answers doesn't leave the place empty all song;
+    /// a cover that comes after that stays off the card
+    /// (`OpeningTitleMemory.coverGivenUp`), so the words move once.
+    static let keptCoverWait = 30.0
     static func reservesCover(age: Double, kept: Bool = false) -> Bool { kept || age < coverWait }
 
     /// The title face's cap height, as a share of its size, for lining the
@@ -841,6 +846,33 @@ final class OpeningTitleMemory: ObservableObject {
     }
 
     static let coverFadeIn = 0.45
+
+    private var coverWaitTrack: Int?
+    private var coverWaitSince: Double?
+    private var coverGivenUp = false
+
+    /// Whether `track`'s kept card has given up on its cover: `waiting` for
+    /// it for `OpeningTitle.keptCoverWait` seconds of wall time, counted
+    /// from when this card was first seen waiting (so a seek or a join
+    /// mid-song doesn't count as waiting). Once given up, a cover that
+    /// arrives later stays off the card for the rest of the song, so the
+    /// words move left once and never back. A new song forgets it.
+    func coverGivenUp(track: Int, waiting: Bool, kept: Bool, wall: Double) -> Bool {
+        if track != coverWaitTrack {
+            coverWaitTrack = track
+            coverWaitSince = nil
+            coverGivenUp = false
+        }
+        guard !coverGivenUp else { return true }
+        guard kept, waiting else {
+            coverWaitSince = nil
+            return false
+        }
+        let since: Double = coverWaitSince ?? wall
+        coverWaitSince = since
+        if wall - since >= OpeningTitle.keptCoverWait { coverGivenUp = true }
+        return coverGivenUp
+    }
 
     /// The title's romanisation when readings are shown and it needs one.
     func reading(of title: String, options: RomanizationOptions.Snapshot) -> String? {
