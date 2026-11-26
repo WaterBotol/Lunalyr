@@ -634,8 +634,8 @@ final class StarTrailsSimulation {
     /// `time` seconds (at most 24) at 30 fps with `frame`'s sound held constant, under the
     /// sky of `palette` (nil: the original).
     static func snapshot(frame: AudioSnapshot, time: Double, sensitivity: Double, calm: Bool, aspect: Double,
-                         palette: AlbumWallpaperPalette? = nil) -> [SIMD4<Float>] {
-        let simulation = StarTrailsSimulation(calm: calm, sky: palette.map(StarTrailsSky.album) ?? .original)
+                         palette: AlbumWallpaperPalette? = nil, albumWeight: Double = 1) -> [SIMD4<Float>] {
+        let simulation = StarTrailsSimulation(calm: calm, sky: StarTrailsSky.album(palette, weight: albumWeight))
         let frames = Int((min(24, max(0, time.isFinite ? time : 0)) * 30).rounded())
         for i in 0..<frames {
             let sound = StarTrailsSound.from(frame, sensitivity: sensitivity, wallNow: Double(i + 1) / 30)
@@ -652,14 +652,15 @@ final class StarTrailsSimulation {
 final class StarTrailsSimulations {
     private(set) var simulation: StarTrailsSimulation?
     private var lastSceneTime = 0.0, lastClock = 0.0
-    private var palette: AlbumWallpaperPalette?, sky = StarTrailsSky.original
+    private var palette: AlbumWallpaperPalette?, albumWeight = 1.0, sky = StarTrailsSky.original
 
     /// Advances to `sceneTime` (the shared timeline's value; the wallpaper's flow clock runs at
     /// 0.70 × wall × Speed) at `clock` seconds, and returns the simulation. `palette`: the cover
-    /// whose colours the sky takes (nil: the original violet sky).
+    /// whose colours the sky takes (nil: the original violet sky), `albumWeight` of the way
+    /// (the wallpaper's palette fade).
     @discardableResult
     func advance(sceneTime: Double, clock: Double, frame: AudioSnapshot, response: VisualizerResponse,
-                 sensitivity: Double, palette: AlbumWallpaperPalette? = nil,
+                 sensitivity: Double, palette: AlbumWallpaperPalette? = nil, albumWeight: Double = 1,
                  word: StarTrailsLyricWord? = nil) -> StarTrailsSimulation {
         func sound(wallNow: Double) -> StarTrailsSound {
             var sound = StarTrailsSound.from(frame, sensitivity: sensitivity, wallNow: wallNow)
@@ -669,9 +670,10 @@ final class StarTrailsSimulations {
             }
             return sound
         }
-        if palette != self.palette {
+        if palette != self.palette || albumWeight != self.albumWeight {
             self.palette = palette
-            sky = palette.map(StarTrailsSky.album) ?? .original
+            self.albumWeight = albumWeight
+            sky = StarTrailsSky.album(palette, weight: albumWeight)
         }
         simulation?.skyTarget = sky
         guard let simulation else {

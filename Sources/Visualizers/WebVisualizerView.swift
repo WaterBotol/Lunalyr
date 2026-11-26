@@ -123,6 +123,9 @@ struct WebVisualizerView: View {
     let paused: Bool
     var preview = false
     var palette: AlbumWallpaperPalette?
+    /// How much of the album colours is drawn, 0 to 1 (see
+    /// `AudioVisualizerView.albumWeight`): the page's colour blend fades by it.
+    var albumWeight: Double = 1
     /// The display this desktop surface covers; nil in the settings preview.
     var displayID: CGDirectDisplayID?
     /// What this surface shows, when the wallpaper has already decided it.
@@ -147,15 +150,16 @@ struct WebVisualizerView: View {
                                            display: displayID, mainDisplay: mainDisplay.id) {
         case .preview:
             WebVisualizerPreview(engine: engine, standIn: standIn, paused: paused, tick: tick, palette: colours,
-                                 onFirstFrame: onFirstFrame)
+                                 albumWeight: albumWeight, onFirstFrame: onFirstFrame)
         case .standIn:
             // NowPlayingView applies Colour richness to the whole web layer,
             // so the stand-in's shader leaves it at 1.
-            AudioVisualizerView(style: standIn, time: tick, paused: paused, palette: colours, vividness: 1,
-                                onFirstFrame: onFirstFrame, onStageMeasured: onStageMeasured)
+            AudioVisualizerView(style: standIn, time: tick, paused: paused, palette: colours, albumWeight: albumWeight,
+                                vividness: 1, onFirstFrame: onFirstFrame, onStageMeasured: onStageMeasured)
         case .live:
             WebVisualizerSurface(engine: engine, preset: preset, projection: projection, sensitivity: sensitivity,
-                motion: motion, tick: tick, paused: paused, palette: colours, onFirstFrame: onFirstFrame,
+                motion: motion, tick: tick, paused: paused, palette: colours, albumWeight: albumWeight,
+                onFirstFrame: onFirstFrame,
                 onStageMeasured: onStageMeasured)
         }
     }
@@ -224,7 +228,7 @@ struct WebVisualizerView: View {
         album.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;mix-blend-mode:color';
         album.setAttribute('aria-hidden', 'true');
         document.body.append(album);
-        let gradient = '';
+        let gradient = '', albumOpacity = '';
         const probe = document.createElement('canvas');
         probe.width = 64;
         probe.height = 36;
@@ -286,6 +290,13 @@ struct WebVisualizerView: View {
                 gradient = next;
                 album.style.backgroundImage = gradient;
             }
+            // The blend fades with the wallpaper's palette (frame.albumWeight).
+            const weight = typeof frame.albumWeight === 'number' ? Math.min(1, Math.max(0, frame.albumWeight)) : 1;
+            const opacity = weight >= 0.999 ? '' : weight.toFixed(3);
+            if (albumOpacity !== opacity) {
+                albumOpacity = opacity;
+                album.style.opacity = opacity;
+            }
             const state = window['lunalyr' + engine].draw(frame);
             return state && typeof state.then === 'function'
                 ? state.then(value => limit(frame, value)) : limit(frame, state);
@@ -309,6 +320,8 @@ struct WebVisualizerView: View {
         var calm = false
         /// The Punch control (transient strength), 1 being the shipped look.
         var punch = 1.0
+        /// How much of the album blend is drawn (`WebVisualizerView.albumWeight`).
+        var albumWeight = 1.0
 
         func arguments(clock: Double, pcm: WavefieldPCMWindow?, audio: AudioSnapshot? = nil,
                        sound: SoundTypeFeatures? = nil) -> [String: Any] {
@@ -324,7 +337,10 @@ struct WebVisualizerView: View {
                 "reduced": reduced, "paused": paused, "preview": preview,
                 "calm": calm, "punch": punch,
             ]
-            if let palette { arguments["albumGradient"] = palette.cssGradient }
+            if let palette {
+                arguments["albumGradient"] = palette.cssGradient
+                arguments["albumWeight"] = min(1, max(0, albumWeight.isFinite ? albumWeight : 1))
+            }
             if let payload {
                 arguments["sampleRate"] = payload.sampleRate
                 arguments["pcm"] = payload.encoded
@@ -373,6 +389,7 @@ private struct WebVisualizerSurface: NSViewRepresentable {
     let tick: Double
     let paused: Bool
     let palette: AlbumWallpaperPalette?
+    var albumWeight: Double = 1
     var onFirstFrame: (() -> Void)?
     var onStageMeasured: ((Double) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -399,7 +416,7 @@ private struct WebVisualizerSurface: NSViewRepresentable {
             width: Int(view.bounds.width), height: Int(view.bounds.height),
             preset: preset, projection: projection, sensitivity: sensitivity, motion: motion,
             reduced: reduced, paused: paused, preview: false, palette: palette,
-            calm: response.calm, punch: response.punch))
+            calm: response.calm, punch: response.punch, albumWeight: albumWeight))
     }
 
     static func dismantleNSView(_ view: WKWebView, coordinator: WebVisualizerCoordinator) {
@@ -562,6 +579,7 @@ private struct WebVisualizerPreview: View {
     let paused: Bool
     let tick: Double
     let palette: AlbumWallpaperPalette?
+    var albumWeight: Double = 1
     var onFirstFrame: (() -> Void)?
     @ObservedObject private var snapshots = WebVisualizerSnapshots.shared
 
@@ -572,7 +590,7 @@ private struct WebVisualizerPreview: View {
                     .onAppear { onFirstFrame?() }
             } else {
                 AudioVisualizerView(style: standIn, time: tick, paused: paused, preview: true, palette: palette,
-                    vividness: 1, onFirstFrame: onFirstFrame)
+                    albumWeight: albumWeight, vividness: 1, onFirstFrame: onFirstFrame)
             }
         }
         .clipped()

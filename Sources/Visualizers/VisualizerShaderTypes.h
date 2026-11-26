@@ -76,10 +76,26 @@ static inline float3 richness(float3 colour, float amount) {
     return max(mix(float3(luma), colour, amount), 0.0);
 }
 
+// Buffer 4 holds the five album stops (rgb). stops[0].w is the tint's
+// strength (Colour richness; 0 means no artwork), and stops[1].w how much of
+// the album colours is drawn, 0 to 1: it follows the wallpaper's palette fade,
+// so a scene eases between the album's colours and its own instead of
+// switching in one frame (AudioVisualizerView.albumWeight).
+static inline float albumWeight(constant float4* stops) {
+    return stops[0].w == 0.0 ? 0.0 : clamp(stops[1].w, 0.0, 1.0);
+}
+
+// `own` at weight 0, `album` at weight 1 (exactly, so a full album frame is
+// drawn as it was before there was a weight).
+static inline float3 albumBlend(float3 own, float3 album, float weight) {
+    return weight >= 1.0 ? album : (weight <= 0.0 ? own : mix(own, album, weight));
+}
+
 // Recolour the surface while keeping the shader's light and shadow. The
 // spatial ramp gives separate parts of each ribbon, field or sphere their own ink.
 static inline float3 albumTint(float3 scene, float2 uv, constant float4* stops) {
-    if (stops[0].w == 0.0) return scene;
+    float weight = albumWeight(stops);
+    if (weight <= 0.0) return scene;
     const float3 weights = float3(0.30, 0.59, 0.11);
     float luma = dot(clamp(scene, 0.0, 1.0), weights);
     float position = clamp(0.66 * uv.x + 0.34 * (1.0 - uv.y), 0.0, 1.0) * 4.0;
@@ -89,5 +105,5 @@ static inline float3 albumTint(float3 scene, float2 uv, constant float4* stops) 
     float low = min(chroma.r, min(chroma.g, chroma.b));
     float high = max(chroma.r, max(chroma.g, chroma.b));
     float scale = min(1.0, min(luma / max(0.0001, -low), (1.0 - luma) / max(0.0001, high)));
-    return clamp(luma + chroma * scale, 0.0, 1.0);
+    return albumBlend(scene, clamp(luma + chroma * scale, 0.0, 1.0), weight);
 }

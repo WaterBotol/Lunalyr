@@ -33,6 +33,17 @@ struct StarTrailsSky: Equatable {
         })
     }
 
+    /// The album sky `weight` of the way from the original (0) to the
+    /// cover's (1), as the three lags of `StarTrailsSkyFade` blend them:
+    /// the wallpaper's palette fade passes its album weight here.
+    static func album(_ palette: AlbumWallpaperPalette?, weight: Double) -> StarTrailsSky {
+        let clamped = min(1, max(0, weight.isFinite ? weight : 1))
+        guard let palette, clamped > 0 else { return .original }
+        let full = album(palette)
+        guard clamped < 1 else { return full }
+        return StarTrailsSky(tints: zip(original.tints, full.tints).map { from, to in from + (to - from) * clamped })
+    }
+
     static let packedOriginal = originalColours.map { colour in
         SIMD4<Float>(Float(colour.x), Float(colour.y), Float(colour.z), 0)
     }
