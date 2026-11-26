@@ -42,6 +42,10 @@ struct NowPlayingView: View {
     /// What the layer on screen measured of the frame it drew behind the
     /// lyrics (`StageMeter`): GPU effects and visualisers only.
     @State private var drawnStage: DrawnStage?
+    /// How bright the music video on screen is behind the lyrics, before
+    /// its dimming and the scrim (`MusicVideoStageMeter`), and which video
+    /// layer measured it.
+    @State private var videoStage: DrawnStage?
     @State private var palette = ColorExtractor.fallbackHSBPalette
     @State private var wallpaperPalette = AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette)
     @State private var previousWallpaperPalette: AlbumWallpaperPalette?
@@ -371,6 +375,26 @@ struct NowPlayingView: View {
     private func drawnBackdrop(for layer: BackgroundLayer) -> Double? {
         guard let drawnStage, drawnStage.layer == layer else { return nil }
         return drawnStage.value
+    }
+
+    /// Keeps a music video layer's readings while it is the layer on screen
+    /// (checked as each reading comes: the meter is told once).
+    private func videoMeasured(_ layer: BackgroundLayer) -> (Double) -> Void {
+        { value in
+            guard layer == currentLayer else { return }
+            let reading = DrawnStage(layer: layer, value: value)
+            if videoStage != reading {
+                videoStage = reading
+                BackdropLog.drawn(value, layer: layer.traceName)
+            }
+        }
+    }
+
+    /// The footage `layer` measured behind the lyrics, if it is the video
+    /// layer that did; nil for any other layer and until a reading is in.
+    private func videoBackdrop(for layer: BackgroundLayer) -> Double? {
+        guard case .musicVideo = layer, let videoStage, videoStage.layer == layer else { return nil }
+        return videoStage.value
     }
 
     /// Records that `layer`'s view has drawn, outside the view update that
@@ -766,7 +790,8 @@ struct NowPlayingView: View {
                                      youTubeFraming: wall.musicVideoFraming,
                                      libraryFraming: wall.musicVideoFraming,
                                      artwork: videoCovers[source] ?? nowPlaying.artwork,
-                                     revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer))
+                                     revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer),
+                                     onStageLight: videoMeasured(layer))
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
@@ -930,6 +955,9 @@ struct NowPlayingView: View {
         switch currentLayer {
         case .albumGradient: return cover.gradientLuminance(vividness: wall.vividness)
         case .generated(pattern: nil, seed: _): return nil
+        // The footage as measured, before the dimming and scrim that
+        // `LyricBackdrop` lays over it; nil until read (a dark guess).
+        case .musicVideo: return videoBackdrop(for: currentLayer)
         default: return backdrop.luminance
         }
     }
@@ -959,8 +987,9 @@ struct NowPlayingView: View {
             luminance = backdrop.luminance ?? LyricLegibility.unknownBackdropLuminance
             existing = scrim
         case .musicVideo, .musicVideoPending:
-            // Footage is unmeasured; the dimming is laid over it before the scrim.
-            luminance = LyricLegibility.unknownBackdropLuminance
+            // The footage as measured, or a mid tone until it is; the
+            // dimming is laid over it before the scrim.
+            luminance = videoBackdrop(for: layer) ?? LyricLegibility.unknownBackdropLuminance
             existing = 1 - (1 - min(1, max(0, wall.musicVideoDim))) * (1 - scrim)
         case .motion:
             // From the interpolated colours, so it follows the palette fade.
