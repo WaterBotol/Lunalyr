@@ -80,6 +80,47 @@ final class WallpaperSurfaceMotionTests: XCTestCase {
         XCTAssertEqual(fade.entries.map(\.layer), ["C", "D"])
     }
 
+    /// A to B and back to A within the fade stacked A, B, A: the
+    /// wallpaper's views, keyed by layer, got the same key twice, and a
+    /// third change let go of a layer still about a tenth visible. A
+    /// layer still in the stack now fades back from what it shows.
+    func testGoingBackWithinTheFadeBringsTheLayerBack() {
+        var fade = Fade("A")
+        fade.change(to: "B", ready: true, at: start, duration: duration)
+        for back in [0.1, 0.3, 0.6] {
+            var copy = fade
+            let date = at(back)
+            let before = weights(copy.layers(at: date, duration: duration))
+            copy.change(to: "A", ready: true, at: date, duration: duration)
+            XCTAssertEqual(copy.entries.map(\.layer), ["B", "A"], "back at \(back) s")
+            let after = weights(copy.layers(at: date, duration: duration))
+            for (key, weight) in before {
+                XCTAssertEqual(after[key] ?? 0, weight, accuracy: 1e-6, "\(key) when A came back at \(back) s")
+            }
+            // A then carries on to full, with no step, and B goes.
+            var previous = after["A"] ?? 0
+            for step in stride(from: back, through: back + duration, by: 1.0 / 120) {
+                let drawn = copy.layers(at: at(step), duration: duration)
+                XCTAssertEqual(Set(drawn.map(\.layer)).count, drawn.count, "a layer drawn twice")
+                let shown = weights(drawn)
+                XCTAssertEqual(shown.values.reduce(0, +), 1, accuracy: 1e-9)
+                let a = shown["A"] ?? 0
+                XCTAssertGreaterThanOrEqual(a, previous - 1e-9)
+                XCTAssertLessThan(a - previous, 0.05, "A stepped at \(step) s")
+                previous = a
+            }
+            XCTAssertEqual(previous, 1, accuracy: 1e-9)
+            // A third change keeps every layer that shows.
+            var third = copy
+            let late = at(back + 0.1)
+            let shown = weights(third.layers(at: late, duration: duration))
+            third.change(to: "C", ready: true, at: late, duration: duration)
+            let kept = weights(third.layers(at: late, duration: duration))
+            for (key, weight) in shown { XCTAssertEqual(kept[key] ?? 0, weight, accuracy: 1e-6, key) }
+        }
+        XCTAssertEqual(Fade.inverseSmoothstep(Easing.smoothstep(0.3)), 0.3, accuracy: 1e-9)
+    }
+
     /// Two changes in the same instant -- a song change, then its effect
     /// clock renewing -- are one crossfade: the first was never seen.
     func testAChangeReplacedBeforeItShowedIsSkipped() {
