@@ -623,4 +623,39 @@ final class LyricMotionPolishTests: XCTestCase {
                 && LyricLayer.leavingDrawsCard($0.scene, ownCard: true) })
         }
     }
+
+    /// A scene of every kind leaves in the mood and layout it had on its
+    /// last frame, not its first: a plain, missing or loading scene was
+    /// redrawn, as it left, in the mood it had before the artwork's
+    /// palette arrived.
+    func testALeavingSceneOfEveryKindKeepsItsLatestMood() {
+        var later = TrackMood.neutral
+        later.energy = 0.9
+        later.face = later.face == .serif ? .slab : .serif
+        XCTAssertNotEqual(later, .neutral)
+        let kinds: [LyricSceneKey.Kind] = [.plain, .missing, .loading, .idle, .synced]
+        for kind in kinds {
+            let memory = LyricSceneMemory()
+            let key = LyricSceneKey(kind: kind, track: 1, fingerprint: 3)
+            var content = LyricSceneContent(lines: kind == .synced ? sheet : [])
+            content.plainLines = kind == .plain ? ["one", "two"] : []
+            content.layout = .torque
+            content.mood = .neutral
+            var wall = 900.0
+            _ = memory.observe(key: key, content: content, time: 10, wall: wall, jump: nil)
+            // The artwork's palette arrives: a new mood (and layout), same scene.
+            content.mood = later
+            if kind != .synced { content.layout = .hinge }
+            for _ in 0..<3 {
+                wall += 1.0 / 60
+                _ = memory.observe(key: key, content: content, time: 10, wall: wall, jump: nil)
+            }
+            // A skip.
+            let t = memory.observe(key: LyricSceneKey(kind: .synced, track: 2, fingerprint: 4),
+                                   content: LyricSceneContent(lines: sheet), time: 0, wall: wall + 1.0 / 60, jump: nil)
+            let leaving = t.leaving.first { $0.scene.key == key }?.scene.content
+            XCTAssertEqual(leaving?.mood, later, "\(kind) left in its first frame's mood")
+            XCTAssertEqual(leaving?.layout, kind == .synced ? .torque : .hinge, "\(kind)")
+        }
+    }
 }

@@ -423,8 +423,12 @@ final class LyricSceneMemory: ObservableObject {
             last = (key, content(), time)
         } else {
             last?.time = time
-            // Readings arrive after the lines; keep the newest copy.
-            if key.kind == .synced { last?.content = content() }
+            // Keep the newest copy, of every kind: readings arrive after
+            // the lines, and the mood and layout (with the artwork's
+            // palette) after the scene first shows. A plain, missing or
+            // loading scene kept its first frame's, so it left in a mood,
+            // and perhaps a typeface, it no longer had.
+            last?.content = content()
         }
         leaving.removeAll { $0.presence(at: wall) <= 0.001 }
         let incoming = incomingPresence(at: wall)
