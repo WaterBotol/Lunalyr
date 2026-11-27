@@ -203,6 +203,108 @@ final class ExposureProbe {
     }
 }
 
+/// The limiter for a GPU whose kernel can't be built (`limiterFailed`).
+///
+/// A calm frame used to be drawn with no limit at all then (22 Nov #19
+/// chose that over black), so a new surface came on at full brightness in
+/// one frame and the level and bass still pumped the mean at kick rate
+/// (review 2, #1). This renders the frame at probe size, reads it back and
+/// runs `ExposureLimiter`, the kernel's model, on the CPU; the full-size
+/// pass multiplies its output by the gain, as it does the kernel's.
+///
+/// The probe has its own command buffer, which the main thread waits for,
+/// so the gain belongs to the frame it limits: a gain from the frame
+/// before would let a jump to a bright frame through at full brightness.
+/// The wait (the GPU's work already queued plus a 64 × 36 pass) costs
+/// frame rate, but only on this fallback.
+@MainActor
+final class CPUExposureProbe {
+    let device: MTLDevice
+    private let texture: MTLTexture
+    private let readback: MTLBuffer
+    private var limiter: ExposureLimiter
+    private var lastTime: Double?
+    private var lastMean: Float?
+    /// Tests: every reading fails.
+    var failReadingsForTesting = false
+
+    /// `shown` is the mean luminance already on screen, as for `ExposureProbe`.
+    init?(device: MTLDevice, shown: Float = 0) {
+        let width = ExposureProbe.width, height = ExposureProbe.height
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+            width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget]
+        descriptor.storageMode = .private
+        guard let texture = device.makeTexture(descriptor: descriptor),
+              let readback = device.makeBuffer(length: width * height * 4, options: .storageModeShared) else { return nil }
+        self.device = device
+        self.texture = texture
+        self.readback = readback
+        limiter = ExposureLimiter(shown: shown.isFinite ? max(0, shown) : 0)
+    }
+
+    /// The limiter just turned on: keep what is already on screen.
+    func adoptCurrentBrightness() { limiter.adopt() }
+
+    /// The displayed mean luminance the limiter last allowed.
+    var shownLuminance: Float { limiter.shown ?? 0 }
+
+    /// Renders the frame at probe size, measures it and returns the gain
+    /// for the full-size pass. `bind` binds exactly what that pass will,
+    /// except exposure. A reading that fails is taken as the last frame
+    /// measured, or as white before any, so the surface still fades in at
+    /// the capped rate and is never held black.
+    func gain(on queue: MTLCommandQueue, pipeline: MTLRenderPipelineState, at time: Double,
+              bind: (MTLRenderCommandEncoder) -> Void) -> Float {
+        let elapsed: Double = lastTime.map { max(0, time - $0) } ?? 0
+        lastTime = time
+        let mean = measure(on: queue, pipeline: pipeline, bind: bind) ?? lastMean ?? 1
+        lastMean = mean
+        return limiter.gain(forMean: mean, dt: min(ExposureLimiter.maxStep, Float(elapsed)))
+    }
+
+    private func measure(on queue: MTLCommandQueue, pipeline: MTLRenderPipelineState,
+                         bind: (MTLRenderCommandEncoder) -> Void) -> Float? {
+        guard !failReadingsForTesting, let command = queue.makeCommandBuffer() else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let render = command.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        render.setRenderPipelineState(pipeline)
+        bind(render)
+        var unity: Float = 1
+        render.setFragmentBytes(&unity, length: MemoryLayout<Float>.stride, index: 5)
+        render.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        render.endEncoding()
+        let width = texture.width, height = texture.height
+        guard let blit = command.makeBlitCommandEncoder() else { return nil }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: width, height: height, depth: 1), to: readback, destinationOffset: 0,
+                  destinationBytesPerRow: width * 4, destinationBytesPerImage: width * height * 4)
+        blit.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        guard command.status == .completed else { return nil }
+        let bytes = UnsafeRawBufferPointer(start: readback.contents(), count: width * height * 4)
+        return Self.meanLuminance(bgra: bytes, count: width * height)
+    }
+
+    /// The mean linear luminance of `count` BGRA pixels, as the kernel measures it.
+    nonisolated static func meanLuminance(bgra bytes: UnsafeRawBufferPointer, count: Int) -> Float? {
+        guard count > 0, bytes.count >= count * 4 else { return nil }
+        var total: Float = 0
+        for pixel in 0..<count {
+            let i = pixel * 4
+            let blue: Float = Float(bytes[i]) / 255
+            let green: Float = Float(bytes[i + 1]) / 255
+            let red: Float = Float(bytes[i + 2]) / 255
+            total += ExposureLimiter.luminance(red: red, green: green, blue: blue)
+        }
+        return total / Float(count)
+    }
+}
+
 /// The brightness each native scene was last shown at through the limiter,
 /// per display.
 ///

@@ -203,6 +203,29 @@ final class VisualizerSafetyTests: XCTestCase {
                 function: XCTUnwrap(context.library.makeFunction(name: "exposureLimiter")))
         }
 
+        /// The scene's inputs for one frame at a flat level.
+        func inputs(level: Float, at time: Double) -> AudioVisualizerView.SceneInputs {
+            let response = VisualizerResponse(dimFlashingLights: true)
+            var sound = AudioSnapshot()
+            sound.level = level; sound.bass = level; sound.mid = level; sound.treble = level
+            sound.bands = [Float](repeating: level, count: AudioSnapshot.bandCount)
+            sound.components = [Float](repeating: level, count: AudioSnapshot.componentCount)
+            let uniforms = AudioVisualizerView.Coordinator.uniforms(style: .tunnel,
+                size: CGSize(width: width, height: height), time: 12, frame: sound,
+                sensitivity: 3, speed: 1, reduced: response.calm)
+            var modes = WavefieldModes()
+            return AudioVisualizerView.Coordinator.sceneInputs(sound, style: .tunnel, uniforms: uniforms,
+                wavefield: &modes, at: time, response: response, palette: nil)
+        }
+
+        /// The CPU limiter's gain for one frame at a flat level.
+        func cpuGain(_ probe: CPUExposureProbe, level: Float, at time: Double) -> Float {
+            let inputs = inputs(level: level, at: time)
+            return probe.gain(on: context.queue, pipeline: pipeline, at: time) {
+                AudioVisualizerView.Coordinator.bind(inputs, to: $0)
+            }
+        }
+
         func draw(_ probe: ExposureProbe, level: Float, at time: Double) throws -> (shown: Float, displayed: Float) {
             let response = VisualizerResponse(dimFlashingLights: true)
             var sound = AudioSnapshot()
@@ -374,12 +397,13 @@ final class VisualizerSafetyTests: XCTestCase {
 
     /// 22 Nov #19: if the limiter's kernel can't be built, a calm surface
     /// used to wait for it for ever and stay black under Reduce Motion or
-    /// Dim Flashing Lights. It now draws the calm scene without it.
+    /// Dim Flashing Lights. It now draws the calm scene through the
+    /// limiter's CPU copy (review 2, #1).
     @MainActor
     func testACalmSurfaceDrawsWhenItsLimiterCannotBeBuilt() async throws {
         XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: true, limiterFailed: false), .limited)
         XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: false, limiterFailed: false), .wait)
-        XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: false, limiterFailed: true), .unlimited)
+        XCTAssertEqual(VisualizerResponse.calmFrame(limiterReady: false, limiterFailed: true), .limitedOnCPU)
         let device = try GPUTestSupport.device()
         let gpu = try XCTUnwrap(VisualizerGPU.Context(device: device))
         gpu.failLimiterForTesting()
@@ -462,6 +486,89 @@ final class VisualizerSafetyTests: XCTestCase {
         // 0.005 in a 60 fps frame), below what the scene alone would show.
         XCTAssertLessThan(cappedJump, freeJump, "the jump is held back")
         XCTAssertLessThanOrEqual(cappedJump, ExposureLimiter.everydayMaxRisePerSecond / 60 + 0.002)
+    }
+
+    /// Review 2, #1: without its kernel a calm surface was drawn with no
+    /// limit at all, so a new surface came on at full brightness in one
+    /// frame and the level and bass still pumped the mean at kick rate. The
+    /// CPU copy of the limiter now measures each frame and holds the same
+    /// rise cap, from black for a new surface, and never stays black.
+    @MainActor
+    func testACalmSurfaceWithoutItsKernelStillCapsTheRise() async throws {
+        let device = try GPUTestSupport.device()
+        let gpu = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        gpu.failLimiterForTesting()
+        let built = try await GPUTestSupport.eventually(timeout: 60, { gpu.pipeline("tunnelFragment") },
+                                                        until: { $0 != nil })
+        let pipeline = try XCTUnwrap(built)
+        let coordinator = AudioVisualizerView.Coordinator()
+        let timelines = VisualizerTimelines()
+        let response = VisualizerResponse(reduceMotion: true)
+        let start = 90_000.0
+        var means: [Float] = []
+        // Two quiet seconds, then the music comes in loud (a kick-rate pump
+        // at its most extreme: one step from rest to full level).
+        for frame in 0..<480 {
+            let time = start + Double(frame) / 60
+            let sound = frame < 120 ? AudioSnapshot() : Self.loud()
+            coordinator.prepare(style: .tunnel, time: Double(frame) / 60, response: response, palette: nil,
+                                vividness: nil, sound: sound, at: time, timelines: timelines)
+            means.append(try XCTUnwrap(drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: time),
+                                       "A calm frame is always drawn (22 Nov #19)"))
+        }
+        XCTAssertNil(gpu.exposureLimiter)
+        XCTAssertLessThan(means[0], 0.002, "A new surface fades in from black")
+        let cap = ExposureLimiter.maxRisePerSecond / 60
+        var steepest: Float = 0
+        for k in 1..<means.count { steepest = max(steepest, means[k] - means[k - 1]) }
+        XCTAssertLessThanOrEqual(steepest, cap + 0.002, "No frame brightens faster than the limiter allows")
+        XCTAssertGreaterThan(means[means.count - 1], 0.02, "The scene arrives: never black")
+        // The step the cap held back: the same loud frame drawn unlimited.
+        let time = start + 480.0 / 60
+        coordinator.prepare(style: .tunnel, time: 480.0 / 60, response: VisualizerResponse(), palette: nil,
+                            vividness: nil, sound: Self.loud(), at: time, timelines: timelines)
+        let unlimited = try XCTUnwrap(drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: time))
+        XCTAssertGreaterThan(unlimited, means[121] + 0.02, "The loud scene is far brighter than the first limited frame")
+    }
+
+    /// The CPU copy of the limiter (used when the kernel can't be built)
+    /// gives the kernel's gains, from black and from a level on screen.
+    @MainActor
+    func testTheCPULimiterMatchesTheKernel() throws {
+        let rig = try LimiterRig()
+        for start: Float in [0, 0.05] {
+            let gpu = try XCTUnwrap(ExposureProbe(device: rig.device, shown: start))
+            let cpu = try XCTUnwrap(CPUExposureProbe(device: rig.device, shown: start))
+            for frame in 0..<200 {
+                let level: Float = frame < 100 ? 0.3 : (frame % 30 < 15 ? 1 : 0.1)
+                let time = Double(frame) / 60
+                _ = try rig.draw(gpu, level: level, at: time)
+                let gain = rig.cpuGain(cpu, level: level, at: time)
+                XCTAssertEqual(gain, gpu.lastGain, accuracy: 0.01, "start \(start), frame \(frame)")
+                XCTAssertEqual(cpu.shownLuminance, gpu.shownLuminance, accuracy: 0.002, "start \(start), frame \(frame)")
+            }
+        }
+    }
+
+    /// The CPU limiter's reading can fail (no command buffer, a GPU error):
+    /// it then assumes the brightest frame it last measured, or white, so
+    /// the surface still fades in and is never held black.
+    @MainActor
+    func testTheCPULimiterFadesInWhenItsReadingFails() async throws {
+        let device = try GPUTestSupport.device()
+        let gpu = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        let built = try await GPUTestSupport.eventually(timeout: 60, { gpu.pipeline("tunnelFragment") },
+                                                        until: { $0 != nil })
+        let pipeline = try XCTUnwrap(built)
+        let probe = try XCTUnwrap(CPUExposureProbe(device: device))
+        probe.failReadingsForTesting = true
+        var gains: [Float] = []
+        for frame in 0..<300 {
+            gains.append(probe.gain(on: gpu.queue, pipeline: pipeline, at: Double(frame) / 60) { _ in })
+        }
+        XCTAssertEqual(gains[0], 0, accuracy: 0.001, "A new surface starts from black")
+        XCTAssertEqual(gains[gains.count - 1], 1, accuracy: 0.001, "and is never held there")
+        for k in 1..<gains.count { XCTAssertGreaterThanOrEqual(gains[k], gains[k - 1] - 0.0001) }
     }
 
     /// A display moving to another GPU (automatic graphics switching, or a

@@ -139,6 +139,9 @@ struct AudioVisualizerView: NSViewRepresentable {
         /// The shared device, queue and pipelines for this surface's GPU.
         private var gpu: VisualizerGPU.Context?
         private var probe: ExposureProbe?
+        /// The limiter's CPU copy, for a GPU whose kernel can't be built.
+        /// A surface holds this or `probe`, never both.
+        private var cpuProbe: CPUExposureProbe?
         private var displayID: CGDirectDisplayID?
         private let preview: Bool
         private let inFlight = DispatchSemaphore(value: 2)
@@ -293,11 +296,10 @@ struct AudioVisualizerView: NSViewRepresentable {
         /// used to make the next frame adopt the scene's full brightness at
         /// once, a jump of up to the whole limited rise.
         func move(to context: VisualizerGPU.Context, at now: Double) {
-            if limiting, let probe, let limitedStyle {
-                Self.remember(probe, as: memoryKey(for: limitedStyle), in: .shared, at: now)
-            }
+            rememberLimitedLevel(at: now)
             gpu = context
             probe = nil
+            cpuProbe = nil
             restartScaleLadder()
         }
         private func restartScaleLadder() {
@@ -374,26 +376,27 @@ struct AudioVisualizerView: NSViewRepresentable {
                 starTrails: style == .starTrails ? starTrailsState(on: gpu.device, size: size, sensitivity: sensitivity, at: now) : nil)
             // File the level the limiter last showed, under the scene it
             // measured, for a surface that takes the scene over.
-            if limiting, let probe, let limitedStyle {
-                Self.remember(probe, as: memoryKey(for: limitedStyle), in: .shared, at: now)
-            }
+            rememberLimitedLevel(at: now)
             // Every frame's mean brightness may rise only so fast (G1): about
             // three flashes a second at most for everyone, and slower with
             // Reduce Motion or Dim Flashing Lights, which also remove beat
             // flashes. The GPU measures this frame first.
             var exposure: MTLBuffer?
+            var cpuGain: Float?
             let limiter = gpu.exposureLimiter
             // A calm frame is never shown without its limiter: while the
             // kernel builds (once per GPU) the surface keeps what it shows
             // rather than drawing the scene at full brightness. If the kernel
-            // can't be built at all, the scene is drawn calm without it (no
-            // beat flashes, slowed changes) rather than staying black for
-            // good (22 Nov #19). Other frames never wait for it.
-            let plan = VisualizerResponse.frame(calm: response.calm, limiterReady: limiter != nil,
-                                                limiterFailed: gpu.limiterFailed)
-            if plan == .wait { return nil }
-            if plan == .limited, let limiter {
-                if let probe = probe(on: gpu.device, at: now),
+            // can't be built at all, the CPU copy of the limiter holds the
+            // calm cap rather than the surface staying black for good
+            // (22 Nov #19) or going unlimited (review 2, #1). Other frames
+            // never wait for it.
+            switch VisualizerResponse.frame(calm: response.calm, limiterReady: limiter != nil,
+                                            limiterFailed: gpu.limiterFailed) {
+            case .wait:
+                return nil
+            case .limited:
+                if let limiter, let probe = probe(on: gpu.device, at: now),
                    probe.encode(into: command, pipeline: pipeline, limiter: limiter, at: now,
                                 maxRise: ExposureLimiter.maxRise(calm: response.calm),
                                 // A surface already drawing keeps its brightness as the
@@ -405,13 +408,28 @@ struct AudioVisualizerView: NSViewRepresentable {
                 } else if response.calm {
                     return nil
                 }
+            case .limitedOnCPU:
+                // Only if even the probe's small target can't be made is
+                // the frame drawn unlimited (still calm), never black.
+                if let cpu = cpuProbe(on: gpu.device, at: now) {
+                    if !limiting, hasDrawn { cpu.adoptCurrentBrightness() }
+                    cpuGain = cpu.gain(on: gpu.queue, pipeline: pipeline, at: now,
+                                       bind: { Self.bind(inputs, to: $0) })
+                }
+            case .unlimited:
+                // An everyday frame while (or if) the kernel isn't there.
+                break
             }
-            limiting = exposure != nil
+            limiting = exposure != nil || cpuGain != nil
             limitedStyle = limiting ? style : nil
             guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return nil }
             encoder.setRenderPipelineState(pipeline)
             Self.bind(inputs, to: encoder)
-            Self.bindExposure(exposure, to: encoder)
+            if let cpuGain {
+                Self.bindExposure(gain: cpuGain, to: encoder)
+            } else {
+                Self.bindExposure(exposure, to: encoder)
+            }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
             hasDrawn = true
@@ -444,8 +462,21 @@ struct AudioVisualizerView: NSViewRepresentable {
         }
         private func probe(on device: MTLDevice, at now: Double) -> ExposureProbe? {
             if let probe, probe.device.registryID == device.registryID { return probe }
+            cpuProbe = nil
             probe = Self.makeProbe(on: device, for: memoryKey(for: style), in: .shared, at: now)
             return probe
+        }
+        private func cpuProbe(on device: MTLDevice, at now: Double) -> CPUExposureProbe? {
+            if let cpuProbe, cpuProbe.device.registryID == device.registryID { return cpuProbe }
+            probe = nil
+            cpuProbe = CPUExposureProbe(device: device, shown: ExposureMemory.shared.shown(for: memoryKey(for: style), at: now) ?? 0)
+            return cpuProbe
+        }
+        /// The level the limiter last showed (on the GPU or its CPU copy),
+        /// filed under the scene it measured for a surface that takes it over.
+        private func rememberLimitedLevel(at now: Double) {
+            guard limiting, let limitedStyle, let level = probe?.shownLuminance ?? cpuProbe?.shownLuminance else { return }
+            ExposureMemory.shared.record(level, for: memoryKey(for: limitedStyle), at: now)
         }
         private func memoryKey(for style: AudioVisualizerStyle) -> ExposureMemory.Key {
             .init(style: style, display: displayID, preview: preview)
@@ -523,6 +554,11 @@ struct AudioVisualizerView: NSViewRepresentable {
             case nil:
                 break
             }
+        }
+        /// A gain worked out on the CPU (`CPUExposureProbe`).
+        static func bindExposure(gain: Float, to encoder: MTLRenderCommandEncoder) {
+            var gain = gain.isFinite ? min(1, max(0, gain)) : 1
+            encoder.setFragmentBytes(&gain, length: MemoryLayout<Float>.stride, index: 5)
         }
         /// The limiter's gain buffer, or a unit gain when it is off.
         static func bindExposure(_ buffer: MTLBuffer?, to encoder: MTLRenderCommandEncoder) {

@@ -38,14 +38,18 @@ struct VisualizerResponse: Equatable, Sendable {
         case limited
         /// Not yet: the limiter is building, so the surface keeps its frame.
         case wait
-        /// Without the limiter, which can't be built: still calm (no beat
-        /// flashes, `patternRate`), so Reduce Motion never means black.
+        /// The limiter's kernel can't be built: through its CPU copy
+        /// (`CPUExposureProbe`), with the same rise cap, so Reduce Motion
+        /// never means black (22 Nov #19) nor an unlimited frame (review 2, #1).
+        case limitedOnCPU
+        /// An everyday (not calm) frame while the kernel builds or if it
+        /// can't be built: drawn as it is (G1 is best effort there).
         case unlimited
     }
 
     static func calmFrame(limiterReady: Bool, limiterFailed: Bool) -> CalmFrame {
         if limiterReady { return .limited }
-        return limiterFailed ? .unlimited : .wait
+        return limiterFailed ? .limitedOnCPU : .wait
     }
 
     /// Any frame (G1): every frame goes through the limiter once it is
@@ -154,6 +158,9 @@ struct ExposureLimiter: Sendable {
     /// The displayed mean. A new surface starts from black and fades in;
     /// nil adopts the next measurement as-is.
     private(set) var shown: Float? = 0
+
+    /// `shown`: the mean already on screen (0, a new surface, fades in).
+    init(shown: Float? = 0) { self.shown = shown }
 
     /// Returns the gain to multiply sRGB-encoded output by so the displayed
     /// mean follows the rate-limited target. `mean` is linear luminance.
