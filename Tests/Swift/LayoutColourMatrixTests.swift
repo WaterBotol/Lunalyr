@@ -14,10 +14,15 @@ final class LayoutColourMatrixTests: XCTestCase {
                                         SIMD3(0.1, 0.7, 0.4)]
     static let custom = [OKLab(l: 0.8, chroma: 0.16, hue: 2.4), OKLab(l: 0.7, chroma: 0.18, hue: 5.6)]
 
-    static func ink(_ mode: LyricColourMode, backdrop: Double = 0.05) -> LyricInk {
+    /// Deep colours the user picked: blue and magenta, average OKLab L 0.41.
+    static let ownDark = [OKLab(l: 0.40, chroma: 0.15, hue: 4.6), OKLab(l: 0.42, chroma: 0.16, hue: 5.6)]
+
+    static func ink(_ mode: LyricColourMode, backdrop: Double = 0.05, custom picked: [OKLab]? = nil,
+                    pastel: Bool = true) -> LyricInk {
         let director = LyricInkDirector()
-        let inputs = LyricInkDirector.Inputs(mode: mode, custom: mode == .customGradient ? custom : [],
+        var inputs = LyricInkDirector.Inputs(mode: mode, custom: mode == .customGradient ? picked ?? custom : [],
                                              album: album, backdrop: backdrop)
+        inputs.pastel = pastel
         var ink = director.ink(inputs, wall: 0)
         for frame in 1...300 { ink = director.ink(inputs, wall: Double(frame) / 60) }
         return ink
@@ -110,20 +115,43 @@ final class LayoutColourMatrixTests: XCTestCase {
         print("LAYOUT-COLOUR-MATRIX\n" + table)
     }
 
-    /// The same on light wallpapers: the lyrics turn dark (deep colours,
-    /// a deep neutral for Static), every layout and every mode, at 3:1 or
-    /// better. With LUNALYR_DARK_LYRICS_DIR set (TEST_RUNNER_…), writes
-    /// stills of four layouts there.
-    func testEveryLayoutTurnsDarkOnALightWallpaper() throws {
+    /// Automatic colours never turn dark, however light the wallpaper (the
+    /// owner, 27 Nov 2026): their shadow and the text backing carry them.
+    func testAutomaticColoursStayLightOnALightWallpaper() {
+        for wallpaper in [0.5, 0.7, 0.95, 1.0] {
+            let inks: [(String, LyricInk)] = [
+                ("Static white", Self.ink(.standard, backdrop: wallpaper)),
+                ("Album drift", Self.ink(.albumDrift, backdrop: wallpaper)),
+                ("Sung sweep", Self.ink(.sungSweep, backdrop: wallpaper)),
+                ("Custom gradient, pastel", Self.ink(.customGradient, backdrop: wallpaper, custom: Self.ownDark)),
+                ("Album drift, pastel off", Self.ink(.albumDrift, backdrop: wallpaper, pastel: false)),
+            ]
+            for (name, ink) in inks {
+                XCTAssertEqual(ink.dark, 0, "\(name) on \(wallpaper)")
+                let rest = NSColor(ink.sample(slot: 0.5).rest).usingColorSpace(.sRGB)!
+                let l = Perceptual.oklab(sRGB: SIMD3(Double(rest.redComponent), Double(rest.greenComponent),
+                                                     Double(rest.blueComponent))).l
+                XCTAssertGreaterThan(l, 0.8, "\(name) on \(wallpaper): light text")
+            }
+        }
+    }
+
+    /// The user's own dark colours (Custom gradient, Pastel off) are the one
+    /// way to dark lyrics: on light wallpapers they stay deep, every layout,
+    /// at 3:1 or better. With LUNALYR_DARK_LYRICS_DIR set (TEST_RUNNER_…),
+    /// writes stills of five layouts there.
+    func testOwnDarkColoursStayDarkOnALightWallpaper() throws {
         let folder = ProcessInfo.processInfo.environment["LUNALYR_DARK_LYRICS_DIR"]
             ?? ProcessInfo.processInfo.environment["TEST_RUNNER_LUNALYR_DARK_LYRICS_DIR"]
         if let folder, !folder.isEmpty {
             try FileManager.default.createDirectory(at: URL(fileURLWithPath: folder), withIntermediateDirectories: true)
         }
-        let modes: [LyricColourMode] = [.standard, .albumDrift, .customGradient, .sungSweep]
+        let modes: [LyricColourMode] = [.customGradient]
         for wallpaper in [0.5, 0.7] {
             var table = "LIGHT-WALLPAPER \(wallpaper)\nlayout | " + modes.map(\.title).joined(separator: " | ") + "\n"
-            let inks = Dictionary(uniqueKeysWithValues: modes.map { ($0, Self.ink($0, backdrop: wallpaper)) })
+            let inks = Dictionary(uniqueKeysWithValues: modes.map {
+                ($0, Self.ink($0, backdrop: wallpaper, custom: Self.ownDark, pastel: false))
+            })
             for mode in modes { XCTAssertEqual(inks[mode]!.dark, 1, "dark text on \(wallpaper)") }
             for composition in LyricComposition.allCases {
                 var row: [String] = []
@@ -141,7 +169,9 @@ final class LayoutColourMatrixTests: XCTestCase {
                     // the rolling layouts' and the tile layouts' plain words have
                     // stepped back to part opacity by now, and their sung word
                     // sits on a tile, so less is measured there.
-                    let floor = [LyricComposition.spoken, .cutout, .portal].contains(composition) ? 2.5 : 2.95
+                    // Own colours with Pastel off are held to 1.5:1 (kept nearer
+                    // what was picked); these deep picks go well past it.
+                    let floor = [LyricComposition.spoken, .cutout, .portal].contains(composition) ? 2.0 : 2.95
                     XCTAssertGreaterThanOrEqual(result.contrast, floor, "\(composition.title) · \(mode.title) on \(wallpaper)")
                     if mode != .standard {
                         XCTAssertGreaterThan(share, 0.4, "\(composition.title) · \(mode.title): deep colour, not grey")
@@ -153,23 +183,62 @@ final class LayoutColourMatrixTests: XCTestCase {
         }
     }
 
-    /// Light text below the switch, dark above it, with hysteresis, easing
-    /// over `toneEase`.
-    func testTheSwitchToDarkTextHasHysteresisAndEases() {
-        let director = LyricInkDirector()
-        func step(_ backdrop: Double, at wall: Double) -> LyricInk {
-            director.ink(.init(mode: .albumDrift, album: Self.album, backdrop: backdrop), wall: wall)
+    /// The user's own colours (Custom gradient, Pastel off) are drawn exactly
+    /// as picked on any wallpaper, at any strength (the owner, 27 Nov 2026):
+    /// dark picks are dark text (light halo) whatever is behind them.
+    func testOwnColoursAreDrawnExactlyAsPicked() {
+        func rgb(_ colour: Color) -> SIMD3<Double> {
+            let c = NSColor(colour).usingColorSpace(.sRGB)!
+            return SIMD3(Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent))
         }
-        XCTAssertEqual(step(0.30, at: 0).dark, 0, "between the thresholds, light stays light")
-        XCTAssertEqual(step(0.36, at: 0.1).dark, 0.1 / LyricInkDirector.toneEase, accuracy: 0.01, "eases, not snaps")
-        var ink = step(0.36, at: 0.2)
-        for frame in 3...12 { ink = step(0.36, at: Double(frame) / 10) }
-        XCTAssertEqual(ink.dark, 1)
-        // Hovering back between the thresholds keeps it dark.
-        for frame in 13...30 { ink = step(0.28, at: Double(frame) / 10) }
-        XCTAssertEqual(ink.dark, 1)
-        for frame in 31...45 { ink = step(0.2, at: Double(frame) / 10) }
-        XCTAssertEqual(ink.dark, 0)
+        let red = [OKLab(l: 0.628, chroma: 0.258, hue: 0.511)].map(Perceptual.clipped)
+        for (picked, dark) in [(Self.ownDark, true), (Self.custom, false), (red, false)] {
+            for backdrop in [0.02, 0.3, 0.7, 0.95] {
+                for strength in [1.0, 2.0] {
+                    let director = LyricInkDirector()
+                    var inputs = LyricInkDirector.Inputs(mode: .customGradient, strength: strength, custom: picked,
+                                                         album: Self.album, backdrop: backdrop)
+                    inputs.pastel = false
+                    var ink = director.ink(inputs, wall: 0)
+                    for frame in 1...300 { ink = director.ink(inputs, wall: Double(frame) / 60) }
+                    XCTAssertTrue(ink.asPicked)
+                    XCTAssertEqual(ink.dark, dark ? 1 : 0, "on \(backdrop)")
+                    for slot in [0.0, 0.3, 0.5, 0.8] {
+                        let drawn = rgb(ink.sample(slot: slot).rest)
+                        let expected = rgb(Perceptual.color(ink.gradient(slot: slot)))
+                        XCTAssertEqual(drawn.x, expected.x, accuracy: 0.004)
+                        XCTAssertEqual(drawn.y, expected.y, accuracy: 0.004)
+                        XCTAssertEqual(drawn.z, expected.z, accuracy: 0.004)
+                    }
+                    // The gradient runs through the picks themselves.
+                    let first = rgb(Perceptual.color(ink.stops.0)), pick = rgb(Perceptual.color(picked[0]))
+                    XCTAssertEqual(first.x, pick.x, accuracy: 0.01, "strength \(strength) leaves the pick alone")
+                    XCTAssertEqual(first.y, pick.y, accuracy: 0.01)
+                    XCTAssertEqual(first.z, pick.z, accuracy: 0.01)
+                }
+            }
+        }
+    }
+
+    /// The user's own highlight colour is the tile, exactly as picked, on
+    /// any wallpaper; Cutout and Portal draw it without calming it.
+    func testOwnHighlightColourIsTheTileAsPicked() {
+        for hex in ["#2B6CB0", "#F5E663"] {
+            let picked = try! XCTUnwrap(LyricColourOptions.oklab(hex: hex))
+            for backdrop in [0.02, 0.5, 0.95] {
+                let director = LyricInkDirector()
+                var inputs = LyricInkDirector.Inputs(mode: .albumDrift, album: Self.album, backdrop: backdrop)
+                inputs.highlight = .custom
+                inputs.highlightCustom = picked
+                var ink = director.ink(inputs, wall: 0)
+                for frame in 1...300 { ink = director.ink(inputs, wall: Double(frame) / 60) }
+                XCTAssertTrue(ink.highlightAsPicked)
+                let tile = try! XCTUnwrap(ink.highlight?.tile)
+                XCTAssertEqual(tile.l, picked.l, accuracy: 0.01, "\(hex) on \(backdrop)")
+                XCTAssertEqual(tile.a, picked.a, accuracy: 0.01)
+                XCTAssertEqual(tile.b, picked.b, accuracy: 0.01)
+            }
+        }
     }
 
     /// How much colour the custom gradient's words keep as the wallpaper

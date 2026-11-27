@@ -326,6 +326,14 @@ struct LyricInk {
     /// False while the colours are still easing towards new ones (a new
     /// cover, mode or backdrop): the frame clock must keep running for it.
     var settled = true
+    /// The user's own colours drawn exactly as picked (Custom gradient,
+    /// Pastel off): no contrast lift, no darkening, no strength. The owner,
+    /// 27 Nov 2026: "when you pick a custom colour it should not be altered
+    /// in any way".
+    var asPicked = false
+    /// The highlight tile is the user's own colour, drawn exactly as picked:
+    /// no layout calms or shifts it (Cutout's labels included).
+    var highlightAsPicked = false
 
     private func stop(_ index: Int) -> OKLab {
         switch index % max(1, stopCount) {
@@ -357,7 +365,13 @@ struct LyricInk {
         case .albumDrift, .customGradient:
             // Lifted like the line's base colour and Sung sweep: 3:1, or
             // where that would wash the colour out, a tint kept at 2.5:1.
+            // The user's own colours are drawn as picked.
             let source = gradient(slot: slot, seed: seed)
+            if asPicked {
+                var sample = Self.sample(source, halo: dark)
+                sample.dim = dim
+                return sample
+            }
             let colour = toned(Perceptual.readable(source, background: backdrop, ratio: contrast, keepingColour: true),
                                source: source)
             var sample = Self.sample(colour, halo: dark)
@@ -631,15 +645,40 @@ final class LyricInkDirector {
     private var backdrop = VCFollower()
     private var phase = 0.0
     /// Dark text on a light wallpaper: the decision (with hysteresis) and
-    /// how far the colours have eased towards it.
+    /// how far the colours have eased towards it. Only the user's own dark
+    /// colours are dark (`ownColoursAreDark`), on any wallpaper; every
+    /// automatic colour stays light, with its shadow and the text backing
+    /// (the owner, 27 Nov 2026: automatic dark lyrics always looked bad).
     private(set) var darkText = false
     private(set) var darkAmount = 0.0
     private var lightBehind = VCFollower()
-    /// Dark text from above this luminance behind the lyrics (before the
-    /// automatic backing); light again below `lightBelow`. White reaches
-    /// 3:1 on its own up to 0.30, so the switch straddles it.
+    /// Where dark text used to start (above this luminance behind the
+    /// lyrics, before the automatic backing) and end (below `lightBelow`).
+    /// Since 27 Nov 2026 the wallpaper no longer turns lyrics dark; these
+    /// remain the reference for "a light backdrop". White reaches 3:1 on
+    /// its own up to 0.30.
     static let darkAbove = 0.34
     static let lightBelow = 0.26
+    /// The user's own colours count as dark when they are no lighter than
+    /// this on average (OKLab L): the same "deep" every dark colour is held to.
+    static let ownDarkLightness = Perceptual.deepLightness
+
+    /// The user's own colours, drawn exactly as picked: a Custom gradient
+    /// with Pastel off.
+    static func asPicked(_ inputs: Inputs) -> Bool {
+        inputs.mode == .customGradient && !inputs.pastel && !inputs.custom.isEmpty
+    }
+
+    /// Whether the lyrics are dark: only the user's own colours, as picked,
+    /// when they are dark (whatever the wallpaper). They then get a light
+    /// halo and no dark backing. Pastel lifts every colour to L 0.76 or
+    /// more, so it never counts.
+    static func ownColoursAreDark(_ inputs: Inputs) -> Bool {
+        guard asPicked(inputs) else { return false }
+        let picked = inputs.custom.prefix(4)
+        let lightness = picked.reduce(0.0) { (total: Double, colour: OKLab) -> Double in total + colour.l }
+        return lightness / Double(picked.count) <= ownDarkLightness
+    }
     /// Seconds for the colours to cross over.
     static let toneEase = 0.6
     private var lastWall: Double?
@@ -689,9 +728,10 @@ final class LyricInkDirector {
         let dt = lastWall.map { min(0.25, max(0, wall - $0)) } ?? 0
         if lastWall != nil, dt == 0, let last { return last }
         lastWall = wall
-        // Light or dark text, from the wallpaper behind the lyrics.
+        // Light or dark text. Automatic colours are always light; the user's
+        // own colours are as dark as they were picked, on any wallpaper.
         let toneBehind = min(1, max(0, inputs.toneBackdrop ?? inputs.backdrop))
-        if darkText ? toneBehind < Self.lightBelow : toneBehind > Self.darkAbove { darkText.toggle() }
+        darkText = Self.ownColoursAreDark(inputs)
         let toneGoal = darkText ? 1.0 : 0.0
         darkAmount = first ? toneGoal
             : darkAmount + max(-dt / Self.toneEase, min(dt / Self.toneEase, toneGoal - darkAmount))
@@ -724,6 +764,7 @@ final class LyricInkDirector {
                 whiteInk = white
             }
             var ink = whiteInk
+            ink.highlightAsPicked = inputs.highlight == .custom
             // The orb keeps the album accent white type has always had.
             if let accent = inputs.accent {
                 let primary = Perceptual.readable(accent, background: backdrop, ratio: ink.contrast)
@@ -745,15 +786,21 @@ final class LyricInkDirector {
         }
         let targets = targetStops(inputs, dt: dt)
         let strength = LyricColourOptions.clampedStrength(inputs.strength)
-        let goals = (LyricInk.applyingStrength(strength, to: targets.stops.0),
-                     LyricInk.applyingStrength(strength, to: targets.stops.1),
-                     LyricInk.applyingStrength(strength, to: targets.stops.2),
-                     LyricInk.applyingStrength(strength, to: targets.stops.3))
+        let asPicked = Self.asPicked(inputs)
+        let goals = asPicked ? targets.stops
+            : (LyricInk.applyingStrength(strength, to: targets.stops.0),
+               LyricInk.applyingStrength(strength, to: targets.stops.1),
+               LyricInk.applyingStrength(strength, to: targets.stops.2),
+               LyricInk.applyingStrength(strength, to: targets.stops.3))
         let lTau = calm ? 0.7 : 0.35, abTau = calm ? 0.5 : 0.25
         func follow(_ index: Int, _ target: OKLab) -> OKLab {
             let l = vc_follow(&channels[index * 3], target.l, dt, lTau, Self.lightnessRate)
             let a = vc_follow(&channels[index * 3 + 1], target.a, dt, abTau, Self.chromaRate)
             let b = vc_follow(&channels[index * 3 + 2], target.b, dt, abTau, Self.chromaRate)
+            // Once there, the user's own colours are exactly the ones picked,
+            // not rounded to the 1/512 steps the eased colours take.
+            let near = abs(l - target.l) < 1.0 / 512 && abs(a - target.a) < 1.0 / 512 && abs(b - target.b) < 1.0 / 512
+            if asPicked, near { return target }
             return OKLab(l: Self.quantised(l), a: Self.quantised(a), b: Self.quantised(b))
         }
         let followed: Stops = (follow(0, goals.0), follow(1, goals.1), follow(2, goals.2), follow(3, goals.3))
@@ -795,6 +842,9 @@ final class LyricInkDirector {
                                  source: middle)
             ink.base = LyricInk.sample(rest, sung: sung, halo: darkAmount)
             // No underline under sung words (the user, 14 Nov 2026).
+        case .customGradient where asPicked:
+            ink.asPicked = true
+            ink.base = LyricInk.sample(ink.gradient(slot: 0.5), halo: darkAmount)
         default:
             let middle = ink.gradient(slot: 0.5)
             ink.base = LyricInk.sample(ink.toned(Perceptual.readable(middle, background: behind, ratio: ratio,
@@ -837,6 +887,7 @@ final class LyricInkDirector {
         let tile = followHighlight(goal, dt: dt, calm: calm)
         Self.highlight(&ink, tile: tile, backdrop: behind, textRatio: textRatio, ratio: ratio,
                        lyric: Perceptual.luminance(highlight))
+        ink.highlightAsPicked = inputs.highlight == .custom
         // Held words are type, not tiles: deep on a light wallpaper.
         // From the tile's colour: the held type, lifted for light text,
         // is too pale to keep its hue once darkened.
@@ -891,7 +942,9 @@ final class LyricInkDirector {
         }
         switch inputs.highlight {
         case .custom:
-            goalTile = LyricHighlight.custom(inputs.highlightCustom ?? LyricHighlight.coral, backdrop: shade, ratio: ratio)
+            // The user's own highlight colour, exactly as picked (the owner,
+            // 27 Nov 2026); only the text set on it is chosen to read.
+            goalTile = Perceptual.clipped(inputs.highlightCustom ?? LyricHighlight.coral)
         case .album:
             goalTile = album()
         case .complement:

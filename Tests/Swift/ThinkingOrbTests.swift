@@ -289,20 +289,28 @@ final class ThinkingOrbTests: XCTestCase {
     // MARK: Colour
 
     @MainActor
-    private func ink(backdrop: Double, mode: LyricColourMode = .albumDrift, increaseContrast: Bool = false) -> LyricInk {
+    private func ink(backdrop: Double, mode: LyricColourMode = .albumDrift, increaseContrast: Bool = false,
+                     ownDark: Bool = false) -> LyricInk {
         let director = LyricInkDirector()
         var ink = LyricInk.white
+        // The user's own dark colours (Pastel off): the only way to dark lyrics.
+        let picked = [OKLab(l: 0.40, chroma: 0.15, hue: 4.6), OKLab(l: 0.42, chroma: 0.16, hue: 5.6),
+                      OKLab(l: 0.38, chroma: 0.14, hue: 2.4)]
         for frame in 0..<300 {
-            ink = director.ink(.init(mode: mode, album: album, backdrop: backdrop, increaseContrast: increaseContrast,
-                                     accent: Perceptual.oklab(sRGB: SIMD3(0.95, 0.6, 0.2))),
-                               wall: Double(frame) / 60)
+            var inputs = LyricInkDirector.Inputs(mode: ownDark ? .customGradient : mode, custom: ownDark ? picked : [],
+                                                 album: album, backdrop: backdrop, increaseContrast: increaseContrast,
+                                                 accent: Perceptual.oklab(sRGB: SIMD3(0.95, 0.6, 0.2)))
+            inputs.pastel = !ownDark
+            ink = director.ink(inputs, wall: Double(frame) / 60)
         }
         return ink
     }
 
     @MainActor
     func testDarkLyricsGiveADeepOrbWithALightHalo() {
-        let light = ink(backdrop: 0.85)
+        // Automatic colours stay light on a light wallpaper, orb included.
+        XCTAssertEqual(ink(backdrop: 0.85).dark, 0)
+        let light = ink(backdrop: 0.85, ownDark: true)
         XCTAssertEqual(light.dark, 1)
         XCTAssertEqual(light.orb.count, 3)
         let deep = ThinkingOrb.palette(light.orb, dark: light.dark)

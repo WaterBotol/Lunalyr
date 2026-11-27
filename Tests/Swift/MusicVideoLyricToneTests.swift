@@ -61,13 +61,17 @@ final class MusicVideoLyricToneTests: XCTestCase {
         }
     }
 
-    /// The text colours themselves: the ink turns dark over an unknown app
-    /// with no shade, never over a music video.
+    /// The text colours themselves: automatic colours never turn dark, over
+    /// a music video or a light app; the user's own dark colours are dark
+    /// over both, as picked.
     @MainActor func testFloatingInkOverAMusicVideoIsNotDark() {
-        func darkText(behind: Double) -> Bool {
+        func darkText(behind: Double, own: Bool = false) -> Bool {
             let director = LyricInkDirector()
             let backdrop = FloatingBackdrop.luminance(strength: 0, reduceTransparency: false, behind: behind)
-            var inputs = LyricInkDirector.Inputs(mode: .albumDrift, album: palette, backdrop: backdrop)
+            var inputs = LyricInkDirector.Inputs(mode: own ? .customGradient : .albumDrift,
+                                                 custom: own ? [OKLab(l: 0.35, chroma: 0.1, hue: 4.5)] : [],
+                                                 album: palette, backdrop: backdrop)
+            inputs.pastel = !own
             inputs.toneBackdrop = backdrop
             inputs.publishesTone = false
             _ = director.ink(inputs, wall: 100)
@@ -75,6 +79,9 @@ final class MusicVideoLyricToneTests: XCTestCase {
             return director.darkText
         }
         XCTAssertFalse(darkText(behind: FloatingBackdrop.behind(mode: .musicVideo, scrim: 0, videoDim: 0)))
-        XCTAssertTrue(darkText(behind: 0.6), "a light app with no shade still gets dark text")
+        XCTAssertFalse(darkText(behind: 0.6), "automatic colours stay light over a light app")
+        XCTAssertTrue(darkText(behind: FloatingBackdrop.behind(mode: .musicVideo, scrim: 0, videoDim: 0), own: true),
+                      "the user's own dark colour is drawn as picked, over a video too")
+        XCTAssertTrue(darkText(behind: 0.6, own: true), "the user's own dark colour stays dark over a light app")
     }
 }

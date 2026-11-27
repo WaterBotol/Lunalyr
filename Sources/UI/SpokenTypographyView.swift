@@ -202,7 +202,10 @@ struct SpokenTypographyView: View {
     }
 
     private var labelColour: Color {
-        if let tone = ink.highlight { return Perceptual.color(Self.calmLabel(tone.tile)) }
+        // The user's own highlight colour is drawn as picked, not calmed.
+        if let tone = ink.highlight {
+            return Perceptual.color(ink.highlightAsPicked ? tone.tile : Self.calmLabel(tone.tile))
+        }
         // A tile set without its tone is drawn as given.
         return ink.tile == nil ? Perceptual.color(Self.calmLabel(LyricHighlight.fallback.tile)) : ink.tileColour
     }

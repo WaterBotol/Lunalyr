@@ -530,8 +530,9 @@ extension StageLyricView {
                     pill.strokeBorder(ink.tileColour, lineWidth: max(2, size * 0.07)).opacity(live)
                 } else {
                     // A little less saturated than the ink's tile colour,
-                    // so the large live pill is calmer on a dark stage.
-                    pill.fill(ink.tileColour).saturation(0.78).opacity(live)
+                    // so the large live pill is calmer on a dark stage; the
+                    // user's own highlight colour is drawn as picked.
+                    pill.fill(ink.tileColour).saturation(ink.highlightAsPicked ? 1 : 0.78).opacity(live)
                 }
             }
         }
