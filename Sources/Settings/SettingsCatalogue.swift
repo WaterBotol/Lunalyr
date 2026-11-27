@@ -146,7 +146,7 @@ enum SettingsCatalogue {
         "custom.lyricCardTextScale": "Set in the lyric card window.",
         "custom.lyricCardUseSong": "Set in the lyric card window.",
         "custom.wallpaperPaused": "Where Pause was kept before it lasted one session; removed at launch.",
-        "custom.lowPowerVisuals": "Retired Low power visuals (27 Nov 2026); read once at launch to keep its Line patterns at 30 fps, then removed.",
+        "custom.lowPowerVisuals": "Retired Low power visuals (27 Nov 2026); removed once at launch, read as off, so every wallpaper stays as chosen.",
         "custom.lyricCardLinesBefore": "Retired lyric card line count; removed at launch.",
         "custom.lyricCardLinesAfter": "Retired lyric card line count; removed at launch.",
         "custom.lyricSourcesSeen": "One-time migration that offers lyric sources added later.",

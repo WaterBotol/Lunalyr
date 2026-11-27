@@ -296,47 +296,26 @@ final class PowerSavingTests: XCTestCase {
         return UserDefaults(suiteName: name)!
     }
 
-    func testRetiredLowPowerVisualsKeepsWhatItDrew() {
-        let held = LowPowerVisualsRetirement.held
-        XCTAssertEqual(held("visualizer"), "pattern")
-        XCTAssertEqual(held("shader"), "pattern")
-        XCTAssertEqual(held("auto"), "pattern")
-        XCTAssertEqual(held("musicVideo"), "pattern")
-        XCTAssertEqual(held("custom"), "pattern")
-        XCTAssertEqual(held("pattern"), "pattern")
-        XCTAssertEqual(held("colourOnly"), "colourOnly", "already lighter than patterns")
-        XCTAssertEqual(held("desktop"), "desktop", "your own wallpaper is never replaced")
-        XCTAssertEqual(held(nil), "pattern", "the shipped Visualisers")
-
+    func testRetiredLowPowerVisualsGivesTheFullWallpaperBack() {
         let defaults = suite()
         defaults.set(true, forKey: "custom.lowPowerVisuals")
         defaults.set("shader", forKey: "backgroundMode")
         defaults.set(60, forKey: "custom.animationRate")
         defaults.set(["backgroundMode": "visualizer", "scrimStrength": 1.2], forKey: "custom.look.B.desktop")
-        defaults.set(["backgroundMode": "desktop"], forKey: "custom.look.C.desktop")
-        defaults.set(["scrimStrength": 0.5], forKey: "custom.look.D.desktop")
-        defaults.set(["fontChoice": "serif"], forKey: "custom.look.B.floating")
         XCTAssertTrue(LowPowerVisualsRetirement.run(defaults))
         XCTAssertNil(defaults.object(forKey: "custom.lowPowerVisuals"))
-        XCTAssertEqual(defaults.string(forKey: "backgroundMode"), "pattern")
-        XCTAssertEqual(defaults.integer(forKey: "custom.animationRate"), 30)
-        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.B.desktop")?["backgroundMode"] as? String, "pattern")
-        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.B.desktop")?["scrimStrength"] as? Double, 1.2)
-        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.C.desktop")?["backgroundMode"] as? String, "desktop")
-        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.D.desktop")?["backgroundMode"] as? String, "pattern",
-                       "a kept look with the shipped type")
-        XCTAssertNil(defaults.dictionary(forKey: "custom.look.B.floating")?["backgroundMode"], "styles have no wallpaper")
+        // Read as off: every wallpaper and the frame rate stay as chosen.
+        XCTAssertEqual(defaults.string(forKey: "backgroundMode"), "shader")
+        XCTAssertEqual(defaults.integer(forKey: "custom.animationRate"), 60)
+        XCTAssertEqual(defaults.dictionary(forKey: "custom.look.B.desktop")?["backgroundMode"] as? String, "visualizer")
 
-        // What it drew before is what Settings now draws, with no switch.
         let settings = Settings(defaults: defaults, notifications: NotificationCenter())
         settings.respectLowPower = false
         settings.onBattery = .full
         XCTAssertNil(settings.powerConstraint)
-        XCTAssertEqual(settings.effectiveBackgroundMode, .pattern)
-        XCTAssertEqual(settings.effectiveAnimationRate, .balanced)
+        XCTAssertEqual(settings.effectiveBackgroundMode, .shader)
 
         XCTAssertFalse(LowPowerVisualsRetirement.run(defaults), "once only")
-        XCTAssertEqual(defaults.string(forKey: "backgroundMode"), "pattern")
     }
 
     func testRetiredLowPowerVisualsOffChangesNothing() {
@@ -353,7 +332,7 @@ final class PowerSavingTests: XCTestCase {
         on.set(true, forKey: "custom.lowPowerVisuals")
         on.set(15, forKey: "custom.animationRate")
         XCTAssertTrue(LowPowerVisualsRetirement.run(on))
-        XCTAssertEqual(on.integer(forKey: "custom.animationRate"), 15, "a slower rate is never raised")
+        XCTAssertEqual(on.integer(forKey: "custom.animationRate"), 15, "a chosen rate is kept")
         XCTAssertFalse(LowPowerVisualsRetirement.run(suite()), "never stored: nothing to do")
     }
 }

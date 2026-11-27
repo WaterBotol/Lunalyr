@@ -28,6 +28,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- Lyrics no longer turn dark by themselves on light wallpapers: automatic colours (Static white, Album drift, Sung sweep) stay light everywhere. Only colours you pick are ever dark.
+- Colours you pick are drawn exactly as you picked them: a Custom gradient with Pastel off (no lightening, darkening or Colour strength) and a custom highlight colour, Cutout's and Portal's tiles included.
+- With the text backing off, a light shade comes in only where the lyrics would be really hard to read (white on a near-white wallpaper), just enough to read them.
 - Hinge: readings (romaji and the like) are set smaller and lighter under the words, as Fable sets them.
 - The action word list marks Hide as a candidate.
 - Desktop player with Music: picking a song in the search now adds it to the start of Up Next, as Music's Play Next does, and skips to it, so the rest of your Up Next stays queued. Library and Apple Music songs both work; albums still open as before. If Music won't take it, the song plays as it used to.
@@ -59,6 +62,7 @@ When merging, keep every entry and combine duplicate headings.
 
 - Music video: the desktop player no longer lines up the video. Its film button, the video bar it opened, the arrow keys for it and Align… in the menu bar are gone. Video earlier / later and Tap to sync in the menu bar (and Settings) still set a video's timing, and a timing set before is kept.
 - The separate "Library videos" framing: one Framing menu now covers YouTube and library videos. A library-only choice is carried over.
+- Performance › "Low power visuals". Follow macOS Low Power Mode does the same job. If you had it on, your own wallpaper and frame rate come back as you chose them.
 
 ### Fixed
 
@@ -107,7 +111,6 @@ When merging, keep every entry and combine duplicate headings.
 - Layout tiles under the picture show their names, and long tile names wrap instead of being cut short.
 - The welcome uses the same names as Settings (Custom Mix, GPU effects, Line patterns, Colour only, Avenir, Rounded), and says where floating lyrics are turned on.
 - Earlier songs in the desktop player's queue are easier to read.
-- "Low power visuals" now says what it does: Line patterns at 30 fps instead of your wallpaper.
 - VoiceOver: menu-bar switches say Off; the lyric card's sliders are named; Copy and Save results, the player's notes and search results are read out.
 - One spelling for each action, in sentence case (Tap to sync lyrics…, Back to automatic, Copy link…).
 - Shorter, clearer captions for music video timing, lyric sources, Reveal and preview, Star Trails and Visualisers.
