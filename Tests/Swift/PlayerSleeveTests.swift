@@ -18,6 +18,56 @@ final class PlayerSleeveTests: XCTestCase {
         DesktopPlayerModel(defaults: UserDefaults(suiteName: Self.suite)!, preview: true)
     }
 
+    /// Review 2, #3: every display draws its own player on the one model,
+    /// and each read the note and the search's outcome to VoiceOver, so it
+    /// heard them once per display. The model now reads each once.
+    func testVoiceOverHearsEachNoteAndSearchOutcomeOnce() {
+        let model = model()
+        var heard: [String] = []
+        model.announce = { heard.append($0) }
+        // Two displays' toasts react to the same note.
+        model.speak("Plays on its own", for: .note(1), at: 10)
+        model.speak("Plays on its own", for: .note(1), at: 10)
+        // Two displays' lists react to the same search outcome.
+        model.speak("Nothing found for \u{201C}zz\u{201D}", for: .status(4), at: 11)
+        model.speak("Nothing found for \u{201C}zz\u{201D}", for: .status(4), at: 11)
+        XCTAssertEqual(heard, ["Plays on its own", "Nothing found for \u{201C}zz\u{201D}"])
+        // A new note with the same words, later, is read again.
+        model.speak("Plays on its own", for: .note(2), at: 20)
+        XCTAssertEqual(heard.count, 3)
+        // A failed play puts the same words in the status line and the note: once.
+        model.speak("Couldn\u{2019}t play it", for: .status(5), at: 30)
+        model.speak("Couldn\u{2019}t play it", for: .note(3), at: 30.1)
+        XCTAssertEqual(heard.count, 4)
+    }
+
+    /// The same, through the lists two displays draw: one reading.
+    func testTwoDisplaysResultsListsReadTheOutcomeOnce() throws {
+        let model = model()
+        var heard: [String] = []
+        model.announce = { heard.append($0) }
+        func list(_ status: DesktopPlayerModel.Status, revision: Int) -> some View {
+            PlayerResultsList(results: [], status: status, selection: 0, player: .appleMusic,
+                              announce: { model.speak($0, for: .status(revision)) }) { _ in }
+                .frame(width: 400, height: 300)
+        }
+        let hosts = (0..<2).map { _ in NSHostingView(rootView: AnyView(list(.searching, revision: 1))) }
+        let windows = hosts.map { host -> NSWindow in
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless],
+                                  backing: .buffered, defer: true)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            return window
+        }
+        for host in hosts {
+            host.rootView = AnyView(list(.message("No results"), revision: 2))
+            host.layoutSubtreeIfNeeded()
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(heard, ["No results"])
+        windows.forEach { $0.contentView = nil }
+    }
+
     func testSearchAndQueueButtonsOpenAndClose() {
         let model = model()
         XCTAssertEqual(model.pane, .song)

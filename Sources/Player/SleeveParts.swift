@@ -95,6 +95,9 @@ struct PlayerNoteToast: View {
     let trigger: Int
     /// Previews: shown whenever there is a note.
     var alwaysShown = false
+    /// Reads the note to VoiceOver: once for all displays
+    /// (`DesktopPlayerModel.speak`), as each draws this toast.
+    var announce: (String) -> Void = { _ in }
     @Environment(\.playerLook) private var look
     @State private var shown = false
     @State private var shownFor = 0
@@ -122,8 +125,8 @@ struct PlayerNoteToast: View {
             shown = true
             shownFor = trigger
             // The capsule isn't in VoiceOver's way; its words are read out
-            // (22 Nov #15).
-            if let note, !alwaysShown { LunalyrExtras.announceToVoiceOver(note) }
+            // (22 Nov #15), once however many displays show it (review 2, #3).
+            if let note, !alwaysShown { announce(note) }
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(Self.noteSeconds(note) * 1_000_000_000))
                 // A newer note keeps its own time on screen.
@@ -242,6 +245,9 @@ struct PlayerResultsList: View {
     let status: DesktopPlayerModel.Status
     let selection: Int
     let player: PlayerKind
+    /// Reads a search's outcome to VoiceOver: once for all displays
+    /// (`DesktopPlayerModel.speak`), as each draws this list.
+    var announce: (String) -> Void = { _ in }
     let onPlay: (PlayerSearchResult) -> Void
     @Environment(\.playerPreview) private var preview
     @Environment(\.playerMaskRender) private var maskRender
@@ -272,7 +278,7 @@ struct PlayerResultsList: View {
     private var rows: some View {
         statusLine
             .onChange(of: status) { _, status in
-                if preview == nil, let text = Self.announcement(for: status) { LunalyrExtras.announceToVoiceOver(text) }
+                if preview == nil, let text = Self.announcement(for: status) { announce(text) }
             }
         ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
             row(result, selected: index == selection).id(result.id)

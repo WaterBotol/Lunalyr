@@ -71,13 +71,30 @@ final class DesktopPlayerModel: ObservableObject {
     private var lastUpNext: [QueuedTrack] = []
     private var lastTrack: NowPlayingMonitor.Track?
     private var historyCount = 0
-    @Published private(set) var status: Status = .idle
+    @Published private(set) var status: Status = .idle {
+        didSet { statusRevision &+= 1 }
+    }
+    /// Moves on with every change of `status`, so each is read out once.
+    private(set) var statusRevision = 0
     /// A short note over the strip about the song just picked: that it
     /// plays alone and why, or that it could not be played. Shown once per
     /// `playNoteToken`; the status line under a search is not on screen
     /// once a song is picked.
     @Published private(set) var playNote: String?
     @Published private(set) var playNoteToken = 0
+    /// Speaks to VoiceOver; tests listen in.
+    var announce: (String) -> Void = LunalyrExtras.announceToVoiceOver
+    /// Something the player reads out: a note (by `playNoteToken`) or a
+    /// search's outcome (by `statusRevision`).
+    enum Spoken: Equatable {
+        case note(Int)
+        case status(Int)
+    }
+    private var lastNoteSpoken: Int?
+    private var lastStatusSpoken: Int?
+    private var lastWords: (text: String, at: Double)?
+    /// The same words again within this many seconds are not read twice.
+    static let repeatWindow = 2.0
     private let defaults: UserDefaults
     private var searchTask: Task<Void, Never>?
     private var queueTask: Task<Void, Never>?
@@ -454,6 +471,26 @@ final class DesktopPlayerModel: ObservableObject {
                 self?.showPlayNote(words)
             }
         }
+    }
+
+    /// Reads `text` to VoiceOver once for `event`. Every display draws its
+    /// own player on this one model, and each used to read the note and the
+    /// search's outcome out, so VoiceOver said them once per display
+    /// (review 2, #3). The same words within `repeatWindow` are read once
+    /// too: a song that can't be played puts them in both the status line
+    /// and the note.
+    func speak(_ text: String, for event: Spoken, at now: Double = CACurrentMediaTime()) {
+        switch event {
+        case .note(let token):
+            guard lastNoteSpoken != token else { return }
+            lastNoteSpoken = token
+        case .status(let revision):
+            guard lastStatusSpoken != revision else { return }
+            lastStatusSpoken = revision
+        }
+        if let last = lastWords, last.text == text, now - last.at >= 0, now - last.at < Self.repeatWindow { return }
+        lastWords = (text, now)
+        announce(text)
     }
 
     /// Seconds a play note stays on record: longer than the strip shows it.

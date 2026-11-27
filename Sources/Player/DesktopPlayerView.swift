@@ -301,7 +301,8 @@ struct DesktopPlayerView: View {
         .frame(width: Self.width, alignment: .topLeading)
         .background(SleeveCardBackground(palette: palette, hasSong: now.track != nil))
         .overlay(alignment: .top) {
-            PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil)
+            PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil,
+                            announce: { model.speak($0, for: .note(model.playNoteToken)) })
                 .alignmentGuide(.top) { $0[.bottom] + 12 }
         }
         .accessibilityElement(children: .contain)
@@ -586,7 +587,8 @@ struct DesktopPlayerView: View {
             PlayerSearchField(query: $model.query, focused: $searchFocused, player: model.player,
                               shownFocused: preview?.searchFocused ?? searchFocused) { model.playSelection() }
             PlayerResultsList(results: model.results, status: model.status, selection: model.selection,
-                              player: model.player) { model.play($0) }
+                              player: model.player,
+                              announce: { model.speak($0, for: .status(model.statusRevision)) }) { model.play($0) }
         }
         .onAppear { if !maskRender && preview == nil { searchFocused = true } }
     }
