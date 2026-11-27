@@ -157,7 +157,7 @@ extension LivelyGlyphRenderer {
         let ghostAlpha: Double = 0.16 * f.away * A
         if ghostAlpha > 0.004 {
             var ghost = context
-            ghost.opacity = ghostAlpha
+            ghost.opacity *= ghostAlpha
             ghost.draw(g.slice)
         }
         let mid = CGPoint(x: g.rect.midX, y: g.rect.midY)
@@ -167,7 +167,7 @@ extension LivelyGlyphRenderer {
         /// The letter drawn where flight `p` puts it.
         func place(_ p: L.FreeFlight, opacity: Double) {
             var c = context
-            c.opacity = opacity
+            c.opacity *= opacity
             let shrink: Double = 1 - (1 - p.scale) * A
             let offsetX: Double = outward * p.dx * A * span * size
             let offsetY: Double = p.dy * A * span * size

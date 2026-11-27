@@ -1190,9 +1190,15 @@ struct LivelyGlyphRenderer: TextRenderer {
         if particles { behind(word: word, baseline: baseline, in: &context) }
         for (glyph, read) in zip(glyphs, reading) {
             if let held {
+                // The held swell's dim and glow go on the letter as a
+                // whole, once: drawn straight onto each of the action's
+                // draws, an action that sets its own opacity (Dissolve's
+                // ghost, Sink's part under the water) brought an unswept
+                // letter from its dim to full in one frame, and each of
+                // Dissolve's dust cells took its own glow (review 2, #2).
                 var swollen = context
                 held.apply(along: glyph.along, count: count, rect: glyph.rect, baseline: glyph.baseline, to: &swollen)
-                draw(read, count: count, word: word, in: swollen)
+                swollen.drawLayer { layer in draw(read, count: count, word: word, in: layer) }
             } else {
                 draw(read, count: count, word: word, in: context)
             }
@@ -1323,7 +1329,7 @@ struct LivelyGlyphRenderer: TextRenderer {
             for k in stride(from: 3, through: 1, by: -1) {
                 let kd = Double(k)
                 var copy = c
-                copy.opacity = [0, 0.6, 0.38, 0.2][k] * e
+                copy.opacity *= [0, 0.6, 0.38, 0.2][k] * e
                 let dx = (L.echoSway(t - kd * 0.12, A: A) - L.echoSway(t, A: A) - kd * 0.18 * A) * e
                 transform(dx: dx * size, dy: -kd * 0.035 * A * e * size, sx: 1 + 0.07 * kd * e, sy: 1 + 0.07 * kd * e,
                           anchor: CGPoint(x: word.midX, y: word.midY), into: &copy)
@@ -1383,7 +1389,7 @@ struct LivelyGlyphRenderer: TextRenderer {
         for layer in 1...4 {
             let h = CGFloat(lit) * CGFloat(layer) / 4
             var ember = c
-            ember.opacity = 0.24 * e
+            ember.opacity *= 0.24 * e
             ember.clip(to: Path(CGRect(x: g.rect.minX - 4, y: g.baseline + CGFloat(size * 0.2) - h - CGFloat(size * 0.2),
                                       width: g.rect.width + 8, height: h + CGFloat(size * 0.2))))
             ember.addFilter(.colorMatrix(matrix))
@@ -1409,7 +1415,7 @@ struct LivelyGlyphRenderer: TextRenderer {
         for layer in 1...4 {
             let h = height * CGFloat(soak) * (0.55 + 0.15 * CGFloat(layer))
             var stain = context
-            stain.opacity = 0.3
+            stain.opacity *= 0.3
             stain.clip(to: Path(CGRect(x: g.rect.minX - 4, y: top - 4, width: g.rect.width + 8, height: h + 4)))
             stain.addFilter(.shadow(color: Color(red: 0.25, green: 0, blue: 0.03).opacity(0.7), radius: CGFloat(size * 0.025)))
             stain.addFilter(.colorMatrix(matrix))
@@ -1436,7 +1442,7 @@ struct LivelyGlyphRenderer: TextRenderer {
         // A ghost of the letter stays, so the word still reads while most
         // of its ink drifts off as dust.
         var base = context
-        base.opacity = 1 - 0.62 * A * L.ss(d / 0.6)
+        base.opacity *= 1 - 0.62 * A * L.ss(d / 0.6)
         base.draw(g.slice)
         // The dust is drawn once, by the word's first layer: a copy of the
         // word (a label's overlay, a sweep) keeps only its faint ghost.
@@ -1458,7 +1464,7 @@ struct LivelyGlyphRenderer: TextRenderer {
                 let ox = ((0.3 + 1.0 * r2) * A + 0.12 * sin(swirl)) * size * dd
                 let oy = (-(0.2 + 0.9 * r3) * A + 0.1 * cos(swirl)) * size * dd
                 let s = 1 - 0.35 * dd
-                c.opacity = 1 - 0.45 * dd
+                c.opacity *= 1 - 0.45 * dd
                 if dd > 0.02 {
                     // The dust takes the word's glow ink, so it shows on a label and off it.
                     let k = Float(0.75 * dd)
@@ -1563,7 +1569,7 @@ struct LivelyGlyphRenderer: TextRenderer {
             let reach = CGFloat(size * 2.5)
             for (n, shape) in shapes.enumerated() {
                 var ink = context
-                ink.opacity = fade * (n == shapes.count - 1 && drip.dropAlpha > 0.01 ? drip.dropAlpha : 1)
+                ink.opacity *= fade * (n == shapes.count - 1 && drip.dropAlpha > 0.01 ? drip.dropAlpha : 1)
                 ink.clip(to: shape)
                 ink.translateBy(x: x0, y: stripTop)
                 ink.scaleBy(x: 3, y: (stripH + reach) / stripH)
@@ -1637,7 +1643,7 @@ struct LivelyGlyphRenderer: TextRenderer {
         aboveMoved.draw(g.slice)
         var below = context
         below.clip(to: Path(CGRect(x: -huge, y: line, width: 2 * huge, height: huge)))
-        below.opacity = 1 - 0.3 * LivelyAction.clamp01(d)
+        below.opacity *= 1 - 0.3 * LivelyAction.clamp01(d)
         below.addFilter(.colorMultiply(Color(red: 0.5, green: 0.78, blue: 1)))
         below.translateBy(x: g.rect.midX, y: g.rect.midY + CGFloat(own * size))
         below.rotate(by: .degrees(wobble))
