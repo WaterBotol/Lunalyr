@@ -21,34 +21,55 @@ When merging, keep every entry and combine duplicate headings.
 - Action words: "let it go" now floats and "glass" shatters ("a glass of" and "raise a glass" stay still).
 - Lyric cards show the line's translation under it, as the wallpaper does (from the lyric source, or translated on this Mac), when Show translations is on, and a whole-line reading where the wallpaper shows one: on the still card and in animated GIFs and videos.
 - Desktop player without hovering: **Search and Queue…** in the menu bar opens the player on the display with the pointer, its search ready to type in, and keeps it up with the keyboard until Esc, a song is picked or another window is used. A shortcut does the same (⌃⌥⌘S, or ⌃⇧⌘S), off until switched on in Settings › General › Shortcuts.
+- Looks: share a Look. Right-click a Look in Settings to export it as a small file or copy it as a code; import a file, paste a code, or drop either on the Looks. A Look carries its wallpaper type, layout, typeface, entrance and highlight colour, nothing else. An imported Look is added to your Looks and changes nothing until you choose it. A file from a newer or older Lunalyr still comes in, with anything this version doesn't know set to a safe choice.
+- What's new: after an update, a small card at the top of the menu-bar panel names a few of the release's new things, and stays there until you close it. About Lunalyr keeps the list under the version. A new install doesn't show it.
+- Menu bar: a lyric sheet. The button at the end of the song's progress row lists every line of the song, the one being sung marked; click a line to play from there. It's also a way to read the lyrics with VoiceOver. It never shows while the lyrics are hidden.
+- Menu bar: "Wrong lyrics?" beside where the lyrics came from (in the lyric sheet, and on the line's right-click menu) lists the other lyrics found for the song; pick one to use it for this recording, as Settings › Timing & sources › Find lyrics does.
 
 ### Changed
 
 - Hinge: readings (romaji and the like) are set smaller and lighter under the words, as Fable sets them.
 - The action word list marks Hide as a candidate.
 - Desktop player with Music: picking a song in the search now adds it to the start of Up Next, as Music's Play Next does, and skips to it, so the rest of your Up Next stays queued. Library and Apple Music songs both work; albums still open as before. If Music won't take it, the song plays as it used to.
-- Settings: fine-tuning moved under More options. Motion speed (Wallpaper), Video dimming (Music video; Darkening, shown for every wallpaper, darkens the video too), Sensitivity (Music response), Title strength (Text) and Constellation's Spread and Links and Echo's Repeats (Animation, now under Word entrances, no longer sections of their own). Nothing changes what they do or how they're set.
+- Settings: fine-tuning moved under More options. Motion speed (Wallpaper), Video dimming (Music video; Darkening, shown for every wallpaper, darkens the video too), Sensitivity (Music response), Title strength (Text) and Echo's Repeats (Animation, now under Word entrances, no longer a section of its own). Nothing changes what they do or how they're set.
 - Settings › Text › Shown with the lyrics: "Show the song title at the start" and "Keep the song title on screen" are one choice, Song title: Off, At the start or Whole song.
 - Cutout: a word's label now turns over onto it like a flap, a little past flat and back, and carries on over as the next word's label turns on. It used to press in from the word's leading edge. The turn is measured on each label, so a label with a reading under its word, or a script that reaches high and low, turns as a taller card, and the word and its reading change colour only where the label covers them. With Reduce Motion the label still simply fades in.
 - Torque with "Cutout · Highlight": a highlighted word's thick edge is now its card's, a darker shade of the card that grows in after the word lands, so the letters' own dark edge no longer shows below the card. A card also leaves room above it, so it no longer covers the reading of the row above.
 - Action words: Freeze no longer draws rows of thin spikes along the top and foot of the word; the frost sheet, crystals and glint stay. Dark's shadow is a soft rectangle round the word instead of an oval, and its ink sweeps on as a smooth rectangle with a straight soft front instead of a wavering blob.
-- Lyrics: translations are one size in every layout (Spoken, Cascade and Cutout drew them a little smaller).
+- Lyrics: translations are one size in every layout (Spoken and Cutout drew them a little smaller).
 - Settings › Romanisation & translation: readings' Display choices are named as translations' places are (Off, Under the line, In place of the line, were Below lyrics and Replace lyrics), and "Import Reading LRC…" is "Import Readings from LRC…".
 - Lyrics: translations lean like italics (in Latin, Cyrillic and Greek; Chinese, Japanese and Korean stay upright), so with a whole-line reading on as well, the reading and the translation no longer look like two translations. On cards too.
 - Desktop player: the queue lists Music's real Up Next after the playing song, in the order it will play (shuffle and Play Next / Play Later included), instead of the playlist's order. Clicking a song there skips forward to it, so the songs after it stay queued. It is read while the queue is open, even with Look ahead in the queue off; when it can't be read (another player, Low Power Mode), the queue shows the playlist as before.
+- Cascade is merged into Spoken: the two drew the same rolling column of words. Anything set to Cascade (your layout, Looks, remembered styles, lyric cards, Custom Mix's rotation) now uses Spoken, with the same word entrance. Night drive uses Spoken, and the welcome shows Torque in Cascade's place.
+- Constellation is merged into Scattered: with its links off it was a sparser Scattered. Anything set to Constellation now uses Scattered, with the same word entrance. Its Spread and Links sliders are gone. Star chart uses Scattered.
+- Custom Mix's rotation gives Spoken and Scattered the songs Cascade and Constellation had.
+- Cutout's words are about a quarter larger, so it no longer reads small on a laptop display. Spoken is unchanged.
+- Mosaic: only words sung for half a second or more are set letter by letter.
+- Visualisers flash at most three times a second for everyone; Reduce Motion and Dim Flashing Lights still calm them further.
+- Beat punch now starts at the middle of its range. If you never moved the slider, the visualiser's beat flashes are half as strong; drag it right for the old strength.
+- Echo's Repeats now start at 120% instead of the slider's top, 180%. If you never moved the slider, Echo's repeats are a little quieter.
+- In Hinge, Portal and Mosaic, the Entrance menu lists only the entrances those layouts show on sung words. An entrance you already chose there stays listed. The built-in Poster Look (Hinge) now uses Match the style.
+- Text › Typeface: "Font variety" (Off, Editorial, Random) replaces Randomise lyric fonts, Add Editorial typography and Editorial amount.
+- Text › Displays shows only when more than one display is connected.
+- Settings uses one accent colour (blue) throughout.
+- Discord's status is one choice: Lyric line, Song and lyric, Song or Artist.
+- Discord & sharing: with no relay set, Listen along's Relay field is under More options.
+- Over a music video, the lyrics now judge how bright the video really is behind them, from the picture playing, instead of assuming a dark video: they turn dark over bright footage when the video is not dimmed much, and their colours read better over bright footage at any dimming. Cuts and flashes do not flip them.
 
 ### Removed
 
 - Music video: the desktop player no longer lines up the video. Its film button, the video bar it opened, the arrow keys for it and Align… in the menu bar are gone. Video earlier / later and Tap to sync in the menu bar (and Settings) still set a video's timing, and a timing set before is kept.
+- The separate "Library videos" framing: one Framing menu now covers YouTube and library videos. A library-only choice is carried over.
 
 ### Fixed
 
 - Visualisers: album colours now fade out with the wallpaper when the artwork goes (and fade in when it comes), instead of switching in one frame. A cover that changes again mid-fade carries on from the colours on screen.
+- Looks: a saved Look is no longer lost when its word entrance isn't one this version knows; it comes back with Match the style.
 - VoiceOver can move and resize the floating lyrics while you place them (Move left, right, up, down, Smaller, Larger).
 - Search YouTube: VoiceOver reads out each search result ("12 videos found", no videos, too many searches, couldn't search). "Playing now" and "Same length as the song" are plain text under a result instead of badges.
-- Scattered, Constellation and Echo: a sung word's swell eases into its size limit instead of stopping dead at it.
-- Scattered and Constellation: words land softly instead of stopping dead as they arrive, at the same pace as before.
-- Spoken and Cascade: the column no longer jolts just after each word lands on fast lines.
+- Scattered and Echo: a sung word's swell eases into its size limit instead of stopping dead at it.
+- Scattered: words land softly instead of stopping dead as they arrive, at the same pace as before.
+- Spoken: the column no longer jolts just after each word lands on fast lines.
 - The faint next-word preview no longer steps up as a word starts, when words are sung less than 0.15 s apart.
 - Cutout: the label no longer stutters as it starts to leave, or stops dead as it swings just past flat.
 - Cutout no longer fills the log with "ignoring singular matrix" warnings.
@@ -57,10 +78,10 @@ When merging, keep every entry and combine duplicate headings.
 - After a stalled frame (0.3–0.5 s), the lyrics land on the right time at once, instead of falling behind and racing to catch up.
 - A short ad-lib at the end of a line no longer drops in brightness in one frame.
 - The short-break cue no longer blinks at its peak, and a leaving scene fades all the way out instead of vanishing at 5 %.
-- A kept title card keeps the cover's place until the cover lookup answers, so its words no longer jump left and back right when the cover is slow.
+- A kept title card keeps the cover's place while the cover is looked up, so its words no longer jump left and back right when the cover is slow. If no cover has come after 30 seconds, the words take its place, and a cover that comes later stays off the card for that song.
 - Switching background and back within its fade no longer draws it twice or drops a layer that is still visible.
 - The interlude orb's beat response, the scrolling unsynced lyrics and the end of long action words now run at the full frame rate.
-- Translations are the same size in every layout. Scattered, Constellation and Echo drew them about half as big again.
+- Translations are the same size in every layout. Scattered and Echo drew them about half as big again.
 - Echo's repeats stay on screen on long lines, quiet down where a translation sits next to the line, and keep clear of a kept title card.
 - Translations in mixed scripts lean (or don't) the same way every time.
 - Mosaic: the huge word now eases into place instead of stopping dead and twitching back.
@@ -73,13 +94,13 @@ When merging, keep every entry and combine duplicate headings.
 - Torque: the focal word lands with one clean punch; a second, competing entrance no longer pulls its size back and forth. Hinge and Fable landings are cleaner too.
 - Hinge: a swinging word's ink eases into full strength.
 - Portal: older pills ease onto their smallest size instead of stopping at it.
-- An action word no longer shrinks slightly while it moves and jumps back to size as it ends (Scattered, Constellation and Echo).
+- An action word no longer shrinks slightly while it moves and jumps back to size as it ends (Scattered and Echo).
 - Spin no longer snaps part-way through when its line leaves mid-spin, and the word settles after the turn instead of bobbing.
 - Shatter's flash fades in, Dip's squash no longer jerks, and word symbols settle in with one soft give instead of wobbling.
 - Glitch's cuts hold evenly on a 60 Hz display.
 - Hide follows the Action word strength and comes back up as its line leaves.
 - Action-word phrases in other languages ("déjame ir") now move.
-- Rush dashes in the reading direction for Hebrew and Arabic words.
+- Rush, Dark, Freeze, Sunlight, Moonlight and Free run in the reading direction for Hebrew and Arabic words.
 - With Reduce Motion, Sunlight, Moonlight, Sparkle, Rush, Glitch, Free and Stretch each have a glow of their own.
 - Dark no longer draws a grey box over bright pictures and wallpapers, and leaves a word's label or highlight card clean.
 - Timing & sources: the source list uses the window's width instead of wrapping into a narrow column.
@@ -95,7 +116,7 @@ When merging, keep every entry and combine duplicate headings.
 - A visualiser no longer stays black under Reduce Motion if its brightness limiter can't start.
 - The Search and Queue shortcut explains why it does nothing while Show player on hover is off.
 - Floating lyrics can be moved and resized from the keyboard while placing them (Nudge buttons).
-- Constellation and Echo's sliders sit under "Layout fine-tuning".
+- Echo's Repeats slider sits under "Layout fine-tuning".
 - Settings › Music video no longer mentions Align, which was removed: timing is set with Tap to sync or the nudges. Found by the Windows port.
 - Mandarin readings no longer put a space before punctuation ("nǐ, nǐ", not "nǐ , nǐ"; "nǐ hǎo, Baby", not "nǐ hǎo ,Baby"). Found by the Windows port.
 - Action words: an action still moving when its line starts to leave (a spin or a float on the last word) settles over a third of a second as the line goes, instead of being cut off mid-motion.
