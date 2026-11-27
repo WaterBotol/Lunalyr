@@ -320,15 +320,16 @@ struct LyricLayer: View {
                             let ownCard = !Self.yieldsToStaying(leaving.scene.key, ownStart: openingSchedule(
                                 leaving.scene.content, key: leaving.scene.key, staying: false)?.start,
                                                                staying: staying, track: key.track)
-                            // A change of layout keeps the song's card: it
-                            // stays whole under the arriving scene's copy,
-                            // rather than two copies cross-fading dimmer.
-                            let restyled = leaving.scene.fade == .restyle
+                            // A change of layout leaves the song's card
+                            // to the arriving scene (`liveCardLevel`): a
+                            // second copy here stacked on it, on its own
+                            // clock, and snapped off at the fade's end.
+                            let drawsCard = Self.leavingDrawsCard(leaving.scene, ownCard: ownCard)
                             ZStack {
                                 drawer.scene(leaving.scene.content, key: leaving.scene.key,
                                              time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
                                              energy: energy, ink: ink, layer: layer)
-                                if ownCard && !restyled {
+                                if drawsCard {
                                     drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
                                                         time: leaving.scene.renderTime(at: wall), staying: false)
                                 }
@@ -336,18 +337,15 @@ struct LyricLayer: View {
                                 .opacity(leaving.presence)
                                 .blur(radius: dissolve * 5)
                                 .scaleEffect(1 - 0.012 * dissolve)
-                            if ownCard && restyled {
-                                drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
-                                                    time: leaving.scene.renderTime(at: wall), staying: false)
-                            }
                         }
                     }
-                    ZStack {
-                        scene(content, key: key, time: time, wall: wall, live: true, energy: energy, ink: ink, layer: layer)
-                        if staying == nil { openingTitle(content, key: key, time: time, coverFade: coverFade) }
-                    }
+                    scene(content, key: key, time: time, wall: wall, live: true, energy: energy, ink: ink, layer: layer)
                         .opacity(transition.incomingPresence)
-                    if staying != nil { openingTitle(content, key: key, time: time, coverFade: coverFade) }
+                    // The song's card, at one place in the view tree whether
+                    // it stays or not, so a fade never builds it (or its
+                    // moving cover) afresh.
+                    openingTitle(content, key: key, time: time, coverFade: coverFade)
+                        .opacity(Self.liveCardLevel(staying: staying != nil, key: key, transition: transition))
                 }
                 // Hiding the lyrics dissolves them softly rather than cutting.
                 .opacity(shown)
@@ -607,6 +605,29 @@ struct LyricLayer: View {
                                 track: Int) -> Bool {
         guard let staying, key.track == track else { return false }
         return ownStart.map { abs($0 - staying.start) < 1e-6 } ?? true
+    }
+
+    /// Whether a leaving scene draws its own card (`ownCard`: one the
+    /// staying card does not stand for): not when it leaves for a change of
+    /// layout, whose arriving scene owns the card (`liveCardLevel`).
+    static func leavingDrawsCard(_ scene: LyricSceneMemory.Outgoing, ownCard: Bool) -> Bool {
+        ownCard && scene.fade != .restyle
+    }
+
+    /// How strong the arriving scene's card is drawn, 0...1: whole for a
+    /// staying card; otherwise the scene's own presence, plus what the
+    /// same scene leaving in its old layout (`.restyle`) still holds. A
+    /// change of layout leaves the card to the arriving scene, so it holds
+    /// the level it had through the cross-fade, rather than fading in again
+    /// or being doubled by the leaving copy.
+    static func liveCardLevel(staying: Bool, key: LyricSceneKey,
+                              transition: LyricSceneMemory.Transition) -> Double {
+        if staying { return 1 }
+        var level: Double = transition.incomingPresence
+        for leaving in transition.leaving where leaving.scene.fade == .restyle && leaving.scene.key == key {
+            level += leaving.presence
+        }
+        return min(1, max(0, level))
     }
 
     @ViewBuilder

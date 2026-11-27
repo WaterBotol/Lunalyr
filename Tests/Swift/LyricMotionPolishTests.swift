@@ -565,4 +565,62 @@ final class LyricMotionPolishTests: XCTestCase {
         XCTAssertTrue(after.leaving.isEmpty)
         XCTAssertEqual(after.incomingPresence, 1)
     }
+
+    /// A change of layout while the song's ordinary card is up draws the
+    /// card once: the leaving scene draws none, and the arriving scene's
+    /// copy holds the level the card had, from the frame before the change
+    /// to the end of the fade. It drew a second copy at full strength over
+    /// the arriving one, then snapped it off.
+    func testAChangeOfLayoutDrawsTheTitleCardOnce() {
+        // Settled, and part-way through the song's own arrival.
+        for settleFrames in [120, 20] {
+            let memory = LyricSceneMemory()
+            let key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 3)
+            var content = LyricSceneContent(lines: sheet)
+            content.layout = .torque
+            var wall = 1_000.0, time = 1.0
+            // The song arrives (from a loading scene).
+            _ = memory.observe(key: LyricSceneKey(kind: .loading, track: 1, fingerprint: 0), content: content,
+                               time: time, wall: wall, jump: nil)
+            func cardStrength(_ t: LyricSceneMemory.Transition) -> Double {
+                var total: Double = LyricLayer.liveCardLevel(staying: false, key: key, transition: t)
+                for leaving in t.leaving where leaving.scene.key == key
+                    && LyricLayer.leavingDrawsCard(leaving.scene, ownCard: true) {
+                    total += leaving.presence
+                }
+                return total
+            }
+            var previous = 0.0
+            for _ in 0..<settleFrames {
+                wall += 1.0 / 120; time += 1.0 / 120
+                previous = cardStrength(memory.observe(key: key, content: content, time: time, wall: wall, jump: nil))
+            }
+            let before = previous
+            content.layout = .hinge
+            var frames = 0
+            var restyling = true
+            while restyling && frames < 200 {
+                wall += 1.0 / 120; time += 1.0 / 120
+                let t = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
+                restyling = t.leaving.contains { $0.scene.fade == .restyle }
+                let strength = cardStrength(t)
+                if frames == 0 {
+                    XCTAssertTrue(restyling, "the change of layout cross-fades")
+                    XCTAssertEqual(strength, before, accuracy: 0.03, "the card changed as the layout did")
+                }
+                XCTAssertLessThanOrEqual(strength, 1.0001, "the card was drawn twice")
+                // (A leaving scene goes at `LyricSceneMemory.gone`.)
+                XCTAssertGreaterThanOrEqual(strength, previous - 0.002, "the card dimmed")
+                XCTAssertLessThan(strength - previous, 0.05, "the card stepped")
+                previous = strength
+                frames += 1
+            }
+            XCTAssertEqual(previous, 1, accuracy: 0.002)
+            // A song change still takes its card with the leaving scene.
+            let skip = memory.observe(key: LyricSceneKey(kind: .synced, track: 2, fingerprint: 4), content: content,
+                                      time: 0, wall: wall + 0.01, jump: nil)
+            XCTAssertTrue(skip.leaving.contains { $0.scene.fade == .song
+                && LyricLayer.leavingDrawsCard($0.scene, ownCard: true) })
+        }
+    }
 }
