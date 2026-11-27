@@ -916,7 +916,7 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func textBacking(_ amount: Double, presence: Double, size: CGSize) -> some View {
         if amount > WallpaperShade.minimumBacking {
-            TextBackingShade(amount: amount, manual: desktopOptions.manualTextBacking != nil, size: size)
+            TextBackingShade(amount: amount, manual: backingIsManual(amount), size: size)
             // Notices fade it frame by frame on the running clock; a stage
             // that fills or empties at once (a track starting, lyrics turning
             // out to be missing) eases it in or out.
@@ -935,10 +935,28 @@ struct NowPlayingView: View {
     }
 
     private func textBackingAmount(for layer: BackgroundLayer, cover: AlbumWallpaperPalette, size: CGSize) -> Double {
-        if let manual = desktopOptions.manualTextBacking { return manual }
-        // Dark lyrics on a light wallpaper need the light behind them: the
-        // automatic backing fades out as they turn dark (`LyricTone`).
-        return automaticTextBacking(for: layer, cover: cover, size: size) * (1 - tone.dark)
+        // Dark lyrics (only the user's own dark colours) need the light behind
+        // them: no shade of the app's own as they turn dark (`LyricTone`).
+        let light = 1 - tone.dark
+        // The user's own amount, or off (0): no more shade than that, unless
+        // light lyrics would be really hard to read.
+        if let manual = desktopOptions.manualTextBacking { return max(manual, hardToReadBacking(for: layer, cover: cover) * light) }
+        return automaticTextBacking(for: layer, cover: cover, size: size) * light
+    }
+
+    /// Whether the shade drawn is the user's own amount (their ellipse) rather
+    /// than one the app worked out.
+    private func backingIsManual(_ amount: Double) -> Bool {
+        guard let manual = desktopOptions.manualTextBacking else { return false }
+        return amount <= manual
+    }
+
+    /// The least shade that takes white lyrics to `hardToReadTarget`: 0 unless
+    /// the backdrop is near white.
+    private func hardToReadBacking(for layer: BackgroundLayer, cover: AlbumWallpaperPalette) -> Double {
+        let behind = backingBackdrop(for: layer, cover: cover)
+        return LyricLegibility.backing(forLuminance: behind.luminance, existingDarkening: behind.existing,
+                                       target: LyricLegibility.hardToReadTarget)
     }
 
     private func automaticTextBacking(for layer: BackgroundLayer, cover: AlbumWallpaperPalette, size: CGSize) -> Double {
@@ -947,6 +965,14 @@ struct NowPlayingView: View {
         let hasLyrics = nowPlaying.current != nil || !lyricsVM.lines.isEmpty || !lyricsVM.plainLines.isEmpty
         let target = hasLyrics ? LyricLegibility.pastelBackingTarget(increaseContrast: wall.increaseContrast)
             : LyricLegibility.targetContrast(baseSize: LyricViewportMetrics(size: size).baseSize)
+        let behind = backingBackdrop(for: layer, cover: cover)
+        return LyricLegibility.stageBacking(forLuminance: behind.luminance, existingDarkening: behind.existing,
+                                            target: target)
+    }
+
+    /// The luminance behind the lyrics, and the darkening already over it.
+    private func backingBackdrop(for layer: BackgroundLayer, cover: AlbumWallpaperPalette)
+        -> (luminance: Double, existing: Double) {
         let strength = max(0, wall.scrimStrength)
         // The shared scrim is lightest exactly where the lyrics sit.
         let scrim = WallpaperShade.scrimAtStage(strength: strength)
@@ -979,7 +1005,7 @@ struct NowPlayingView: View {
             luminance = LyricLegibility.colourFieldLuminance(cover, patternOpacity: pattern == nil ? nil : wall.patternOpacity)
             existing = scrim
         }
-        return LyricLegibility.stageBacking(forLuminance: luminance, existingDarkening: existing, target: target)
+        return (luminance, existing)
     }
 
     /// The line being sung, for VoiceOver.

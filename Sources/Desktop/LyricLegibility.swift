@@ -111,6 +111,13 @@ enum LyricLegibility {
     /// pastels to keep their hue instead of being lifted nearly to white.
     static func pastelBackingTarget(increaseContrast: Bool) -> Double { increaseContrast ? 8 : 6.5 }
 
+    /// With the text backing off: white lyrics below this contrast count as
+    /// really hard to read (a backdrop brighter than about 0.61, near-white),
+    /// and only then does a shade come in, just enough to reach it. The
+    /// owner, 27 Nov 2026: "I don't want shade unless it's really really
+    /// really hard to read".
+    static let hardToReadTarget = 1.6
+
     /// Luminance after a black layer of `darkening` opacity. Desktop
     /// compositing blends gamma-encoded values, so the backdrop is treated as
     /// the grey of the same luminance and scaled in that space.

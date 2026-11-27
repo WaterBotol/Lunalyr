@@ -4,6 +4,32 @@ import XCTest
 @testable import VersoCustom
 
 final class LyricLegibilityTests: XCTestCase {
+    /// With the backing off, a shade comes in only where white lyrics would
+    /// be really hard to read (below 1.6:1), and only as much as that needs.
+    func testTheHardToReadShadeComesInOnlyNearWhite() {
+        func shade(_ luminance: Double) -> Double {
+            LyricLegibility.backing(forLuminance: luminance, existingDarkening: 0,
+                                    target: LyricLegibility.hardToReadTarget)
+        }
+        for luminance in [0.0, 0.1, LyricLegibility.unknownBackdropLuminance, 0.5, 0.6] {
+            XCTAssertEqual(shade(luminance), 0, "no shade over \(luminance)")
+        }
+        XCTAssertGreaterThan(shade(0.7), 0)
+        let white = shade(0.95)
+        XCTAssertGreaterThan(white, 0.1)
+        XCTAssertLessThan(white, 0.25, "light: far less than the automatic backing's 0.6")
+        let shaded = LyricLegibility.darkened(0.95, by: white)
+        XCTAssertEqual(LyricLegibility.contrast(ofWhiteAt: 1, over: shaded), LyricLegibility.hardToReadTarget, accuracy: 0.02)
+        // It grows smoothly with the backdrop: no step where it starts.
+        var previous = 0.0
+        for step in 50...100 {
+            let next = shade(Double(step) / 100)
+            XCTAssertGreaterThanOrEqual(next, previous)
+            XCTAssertLessThan(next - previous, 0.03)
+            previous = next
+        }
+    }
+
     /// A palette whose every stop is one colour, as a plain sleeve gives.
     private func sleeve(_ rgb: SIMD3<Double>) -> AlbumWallpaperPalette {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
