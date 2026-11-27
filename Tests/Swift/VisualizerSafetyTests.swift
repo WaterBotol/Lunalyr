@@ -529,6 +529,26 @@ final class VisualizerSafetyTests: XCTestCase {
                             vividness: nil, sound: Self.loud(), at: time, timelines: timelines)
         let unlimited = try XCTUnwrap(drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: time))
         XCTAssertGreaterThan(unlimited, means[121] + 0.02, "The loud scene is far brighter than the first limited frame")
+
+        // Calm turning on over that unlimited frame keeps what is on screen.
+        let calmTime = time + 1.0 / 60
+        coordinator.prepare(style: .tunnel, time: 481.0 / 60, response: response, palette: nil,
+                            vividness: nil, sound: Self.loud(), at: calmTime, timelines: timelines)
+        let calm = try XCTUnwrap(drawCoordinator(coordinator, on: gpu, pipeline: pipeline, at: calmTime))
+        XCTAssertEqual(calm, unlimited, accuracy: 0.01, "Not dimmed (or blacked out) as calm turns on")
+
+        // A move to another GPU (also without the kernel) carries the level over.
+        let other = try XCTUnwrap(VisualizerGPU.Context(device: device))
+        other.failLimiterForTesting()
+        let otherBuilt = try await GPUTestSupport.eventually(timeout: 60, { other.pipeline("tunnelFragment") },
+                                                             until: { $0 != nil })
+        let otherPipeline = try XCTUnwrap(otherBuilt)
+        let moveTime = calmTime + 1.0 / 60
+        coordinator.move(to: other, at: moveTime)
+        coordinator.prepare(style: .tunnel, time: 482.0 / 60, response: response, palette: nil,
+                            vividness: nil, sound: Self.loud(), at: moveTime, timelines: timelines)
+        let moved = try XCTUnwrap(drawCoordinator(coordinator, on: other, pipeline: otherPipeline, at: moveTime))
+        XCTAssertEqual(moved, calm, accuracy: 0.01, "The move neither drops to black nor releases the cap")
     }
 
     /// The CPU copy of the limiter (used when the kernel can't be built)
