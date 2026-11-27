@@ -500,6 +500,11 @@ struct LivelyPose: Equatable {
             pose = sparkle(t: t, duration: D, intensity: A, hold: hold)
         case .free:
             pose = free(t: t, duration: D, intensity: A, hold: hold)
+            // Toward the word's end: the left in a right-to-left word.
+            if rightToLeft {
+                pose.dx = -pose.dx
+                pose.tilt = -pose.tilt
+            }
         case .stretch:
             pose = stretch(t: t, duration: D, intensity: A, hold: hold)
         case .hide:
@@ -1029,6 +1034,19 @@ final class LivelyGlyphFrame {
     var drawn: CGSize?
 }
 
+extension WordAction {
+    /// Drawn in a direction (Dark's ink, Freeze's frost and Sunlight's and
+    /// Moonlight's sheen come in from the leading side; Free's letters fly
+    /// off its end), so a right-to-left word runs them from the right
+    /// (27 Nov 2026, owner's pick D11). Rush mirrors itself.
+    var followsReadingDirection: Bool {
+        switch self {
+        case .dark, .frost, .sunlight, .moonlight, .free: return true
+        default: return false
+        }
+    }
+}
+
 @available(macOS 15.0, *)
 struct LivelyGlyphRenderer: TextRenderer {
     var state: LivelyGlyphs
@@ -1037,6 +1055,37 @@ struct LivelyGlyphRenderer: TextRenderer {
     var frame = LivelyGlyphFrame()
     /// The layout's own letter swell, drawn under the action's.
     var held: LivelyHeldSwell? = nil
+
+    /// The action runs the other way: a right-to-left word, and an action
+    /// with a direction (`WordAction.followsReadingDirection`). Not for a
+    /// word set one `Text` per letter (`slot`, Mosaic): its letters' places
+    /// are counted in reading order already.
+    var readsBackwards: Bool { slot == nil && state.rightToLeft && state.action.followsReadingDirection }
+
+    /// The letters as the action reads them, in a right-to-left word: the
+    /// first letter read (the rightmost) is index 0 and `along` 0. Each
+    /// stays in its place in the array; only its index and `along` change.
+    static func readingOrder(_ glyphs: [Glyph]) -> [Glyph] {
+        var out: [Glyph] = []
+        out.reserveCapacity(glyphs.count)
+        let ranked: [Int] = glyphs.indices.sorted { (a: Int, b: Int) -> Bool in glyphs[a].rect.midX > glyphs[b].rect.midX }
+        var rank = [Int](repeating: 0, count: glyphs.count)
+        for (position, k) in ranked.enumerated() { rank[k] = position }
+        for (k, g) in glyphs.enumerated() {
+            let along: Double = 1 - g.along
+            out.append(Glyph(slice: g.slice, rect: g.rect, baseline: g.baseline, index: rank[k], along: along))
+        }
+        return out
+    }
+
+    /// `context` mirrored across the word's middle, for a fill drawn from
+    /// the leading side (Dark's ink, the frost sheet, Sunlight's rays).
+    static func mirrored(_ context: GraphicsContext, across word: CGRect) -> GraphicsContext {
+        var c = context
+        c.translateBy(x: 2 * word.midX, y: 0)
+        c.scaleBy(x: -1, y: 1)
+        return c
+    }
 
     var displayPadding: EdgeInsets {
         let room = state.size * 2.2 + 20
@@ -1135,17 +1184,20 @@ struct LivelyGlyphRenderer: TextRenderer {
         let bottom = glyphs.map(\.rect.maxY).max() ?? 0
         let word = CGRect(x: minX, y: top, width: width, height: bottom - top)
         let baseline = glyphs[0].baseline
+        // A right-to-left word: Dark, Freeze, Sunlight and Free run from its
+        // right (27 Nov 2026, D11); the held swell keeps its own direction.
+        let reading: [Glyph] = readsBackwards ? Self.readingOrder(glyphs) : glyphs
         if particles { behind(word: word, baseline: baseline, in: &context) }
-        for glyph in glyphs {
+        for (glyph, read) in zip(glyphs, reading) {
             if let held {
                 var swollen = context
                 held.apply(along: glyph.along, count: count, rect: glyph.rect, baseline: glyph.baseline, to: &swollen)
-                draw(glyph, count: count, word: word, in: swollen)
+                draw(read, count: count, word: word, in: swollen)
             } else {
-                draw(glyph, count: count, word: word, in: context)
+                draw(read, count: count, word: word, in: context)
             }
         }
-        if particles { front(glyphs: glyphs, word: word, baseline: baseline, in: &context) }
+        if particles { front(glyphs: reading, word: word, baseline: baseline, in: &context) }
     }
 
     // MARK: Per letter
@@ -1618,7 +1670,8 @@ struct LivelyGlyphRenderer: TextRenderer {
             let alpha = 0.82 * A * dark
             let solidTo = (edge - feather / 2 - box.minX) / box.width
             let clearAt = (edge + feather / 2 - box.minX) / box.width
-            var ink = context
+            // From the right in a right-to-left word (the box is centred).
+            var ink = readsBackwards ? Self.mirrored(context, across: word) : context
             ink.addFilter(.blur(radius: size * 0.035))
             ink.fill(Path(roundedRect: CGRect(x: box.minX, y: box.minY, width: right - box.minX, height: box.height),
                           cornerRadius: size * 0.1),
@@ -1723,7 +1776,8 @@ struct LivelyGlyphRenderer: TextRenderer {
             if reach + feather > sheet.minX {
                 let stopAt = min(1, max(0.001, (reach + feather - sheet.minX) / sheet.width))
                 let solid = max(0, (reach - sheet.minX) / sheet.width)
-                var frosted = context
+                // From the right in a right-to-left word (the sheet is centred).
+                var frosted = readsBackwards ? Self.mirrored(context, across: word) : context
                 frosted.addFilter(.blur(radius: size * 0.05))
                 frosted.clip(to: Path(roundedRect: sheet.insetBy(dx: -size * 0.1, dy: -size * 0.1), cornerRadius: size * 0.1))
                 frosted.fill(Path(roundedRect: sheet, cornerRadius: size * 0.12), with: .linearGradient(
@@ -1736,7 +1790,8 @@ struct LivelyGlyphRenderer: TextRenderer {
                 for k in 0..<6 {
                     let px = g.rect.minX + g.rect.width * CGFloat(0.05 + 0.9 * L.rnd(seed, g.index, 30 + k))
                     let p = CGPoint(x: px, y: g.baseline - size * CGFloat(0.7 * L.rnd(seed, g.index, 40 + k)))
-                    let along = Double((px - word.minX) / max(1, word.width))
+                    let across = Double((px - word.minX) / max(1, word.width))
+                    let along: Double = readsBackwards ? 1 - across : across
                     let grow = L.ss5((front - along - 0.1 * L.rnd(seed, g.index, 50 + k)) / 0.3)
                         * (1 - L.ss5((thaw - 0.4 * L.rnd(seed, g.index, 55 + k)) / 0.6))
                     let r = size * CGFloat(0.07 + 0.12 * L.rnd(seed, g.index, 60 + k)) * CGFloat(grow) * CGFloat(0.5 + 0.5 * A)

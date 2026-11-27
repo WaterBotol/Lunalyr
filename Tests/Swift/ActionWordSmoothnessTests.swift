@@ -227,6 +227,34 @@ final class ActionWordSmoothnessTests: XCTestCase {
         XCTAssertEqual(plan2[fast[1].presentationID]?.rightToLeft, true)
     }
 
+    // MARK: Right to left for the other directed actions (D11)
+
+    /// Dark, Freeze, Sunlight (and Moonlight, its pair) and Free run from a
+    /// right-to-left word's right; Free's whole word leans the other way.
+    /// Nothing changes for a left-to-right word.
+    func testDirectedActionsFollowTheReadingDirection() {
+        XCTAssertEqual(WordAction.allCases.filter(\.followsReadingDirection), [.frost, .dark, .sunlight, .moonlight, .free])
+        let D = L.duration(.free, hold: 1.2), A = L.intensity(amount: 1, hold: 1.2)
+        for t in stride(from: 0.05, to: D, by: 0.05) {
+            let ltr = LivelyPose.make(.free, t: t, duration: D, intensity: A, hold: 1.2)
+            let rtl = LivelyPose.make(.free, t: t, duration: D, intensity: A, hold: 1.2, rightToLeft: true)
+            XCTAssertEqual(rtl.dx, -ltr.dx, accuracy: 1e-12)
+            XCTAssertEqual(rtl.tilt, -ltr.tilt, accuracy: 1e-12)
+            XCTAssertEqual(rtl.dy, ltr.dy); XCTAssertEqual(rtl.sx, ltr.sx); XCTAssertEqual(rtl.sy, ltr.sy)
+            XCTAssertEqual(LivelyPose.make(.free, t: t, duration: D, intensity: A, hold: 1.2, rightToLeft: false).dx, ltr.dx)
+        }
+        if #available(macOS 15.0, *) {
+            func renderer(_ action: WordAction, rtl: Bool) -> LivelyGlyphRenderer {
+                LivelyGlyphRenderer(state: LivelyGlyphs(action: action, t: 0.5, duration: 2, intensity: 1, hold: 1.2, size: 40,
+                                                        glow: .white, seed: 11, lift: 0, rightToLeft: rtl), particles: true)
+            }
+            for action in WordAction.allCases {
+                XCTAssertFalse(renderer(action, rtl: false).readsBackwards, "\(action) left to right is unchanged")
+                XCTAssertEqual(renderer(action, rtl: true).readsBackwards, action.followsReadingDirection)
+            }
+        }
+    }
+
     // MARK: Reduce Motion cues (N9)
 
     /// Each of the seven actions of 23 Nov has a cue of its own: it differs

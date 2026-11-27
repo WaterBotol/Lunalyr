@@ -67,12 +67,15 @@ extension LivelyGlyphRenderer {
             tinted.addFilter(.colorMatrix(Self.flat(ink.tint, alpha: wash)))
             tinted.draw(g.slice)
         }
-        // The sheen: a soft slanted band, brightest at its centre.
-        let x = word.minX + word.width * CGFloat(sweep)
+        // The sheen: a soft slanted band, brightest at its centre. In a
+        // right-to-left word it crosses from the right, slanted the other way.
+        let backwards: Bool = readsBackwards
+        let across: CGFloat = word.width * CGFloat(sweep)
+        let x: CGFloat = backwards ? word.maxX - across : word.minX + across
         let band = max(size * 0.45, word.width * 0.16)
         guard x + band > g.rect.minX, x - band < g.rect.maxX else { return }
         var sheen = context
-        let slant = band * 0.45
+        let slant: CGFloat = band * 0.45 * (backwards ? -1 : 1)
         let core = Color.white
         sheen.clipToLayer { layer in
             layer.fill(Path(g.rect.insetBy(dx: -size * 0.2, dy: -size * 0.3)), with: .linearGradient(
@@ -101,7 +104,8 @@ extension LivelyGlyphRenderer {
         let centre = CGPoint(x: word.midX, y: word.midY + word.height * 0.2)
         let sweep = L.sunSweep(t)
         let gold = Color(red: 1, green: 0.8, blue: 0.42)
-        var rays = context
+        // Up from the right first in a right-to-left word (centred on it).
+        var rays = readsBackwards ? Self.mirrored(context, across: word) : context
         rays.addFilter(.blur(radius: size * 0.06))
         let count = 7
         let halfWidth = Double(word.width) * 0.5, halfHeight = Double(word.height) * 0.5
