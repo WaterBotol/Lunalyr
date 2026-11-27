@@ -34,13 +34,8 @@ struct MusicVideoBackground: View {
     /// Told once a picture is up: the player's first frame, or the video's
     /// still where no player runs (Reduce Motion, the Settings preview).
     var onFirstFrame: (() -> Void)?
-    /// Told how bright the footage is behind the lyrics, smoothed
-    /// (`MusicVideoStageMeter`): before the dimming and scrim.
-    var onStageLight: ((Double) -> Void)?
     /// The glow around a video shown whole with an ambient glow.
     @State private var ambience = MusicVideoAmbience()
-    /// Measures the picture behind the lyrics.
-    @State private var meter = MusicVideoStageMeter()
 
     /// The framing for this source.
     var framing: MusicVideoFraming {
@@ -69,43 +64,14 @@ struct MusicVideoBackground: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .background {
-            // The size the picture is drawn at, for where the stage falls on it.
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { meter.screen = proxy.size }
-                    .onChange(of: proxy.size) { meter.screen = proxy.size }
-            }
-        }
         .onAppear {
             updateAmbience()
-            meter.onReading = onStageLight
-            updateMeter()
             // No player in the unit-test host: nothing would ever report.
             if AppRuntime.isUnitTesting { onFirstFrame?() }
         }
         .onChange(of: ambienceActive) { updateAmbience() }
-        .onChange(of: meterActive) { updateMeter() }
-        .onChange(of: framing) { updateMeter() }
-        .onChange(of: source) {
-            ambience.reset()
-            meter.reset()
-        }
-        .onDisappear {
-            ambience.stop()
-            meter.stop()
-        }
-    }
-
-    /// The footage is measured only while the video moves on a drawn wallpaper.
-    private var meterActive: Bool {
-        MusicVideoStageMeter.measures(paused: paused, still: still, preview: preview,
-                                      testing: AppRuntime.isUnitTesting)
-    }
-
-    private func updateMeter() {
-        meter.framing = framing
-        meter.setActive(meterActive)
+        .onChange(of: source) { ambience.reset() }
+        .onDisappear { ambience.stop() }
     }
 
     /// The glow samples the picture only while it shows and the video moves.
@@ -128,14 +94,14 @@ struct MusicVideoBackground: View {
                 switch source {
                 case .local(let url):
                     LocalMusicVideoView(url: url, paused: paused || still, framing: libraryFraming, ambience: glow,
-                                        meter: meter, revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
+                                        revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
                         // Softened like the animated covers; the overscan
                         // keeps the blur from showing the frame's edge.
                         .blur(radius: blur)
                         .scaleEffect((blur > 0 ? 1.04 : 1) * libraryFraming.bleedScale)
                 case .youTube(let id) where youTubeFraming.isWhole:
                     WholeYouTubeVideo(videoID: id, paused: paused, blur: blur, playing: !(preview || still),
-                                      large: !preview, framing: youTubeFraming, ambience: glow, meter: meter,
+                                      large: !preview, framing: youTubeFraming, ambience: glow,
                                       revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
                 case .youTube(let id):
                     if preview || still {
@@ -146,7 +112,7 @@ struct MusicVideoBackground: View {
                         YouTubeThumbnail(videoID: id, large: !preview, onLoaded: onFirstFrame)
                             .blur(radius: blur).scaleEffect(blur > 0 ? 1.04 : 1)
                     } else {
-                        YouTubeMusicVideoView(videoID: id, paused: paused, blur: blur, meter: meter,
+                        YouTubeMusicVideoView(videoID: id, paused: paused, blur: blur,
                                               revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame)
                     }
                 }
@@ -170,8 +136,6 @@ struct WholeYouTubeVideo: View {
     var large = true
     var framing: MusicVideoFraming = .whole
     var ambience: MusicVideoAmbience?
-    /// Measures the picture behind the lyrics (`MusicVideoStageMeter`).
-    var meter: MusicVideoStageMeter?
     /// See `MusicVideoBackground`. The still counts as the first picture.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
@@ -200,7 +164,7 @@ struct WholeYouTubeVideo: View {
                     // Never larger than the screen: the page draws the player
                     // at `box` inside it, so YouTube's own bars fall outside.
                     YouTubeMusicVideoView(videoID: videoID, paused: paused, blur: blur, framing: framing,
-                                          box: layout.box, ambience: ambience, meter: meter,
+                                          box: layout.box, ambience: ambience,
                                           revealsAtOnce: revealsAtOnce, onFirstFrame: onFirstFrame,
                                           onCoverOverlays: cover)
                         .frame(width: layout.visible.width, height: layout.visible.height)
@@ -589,8 +553,6 @@ struct LocalMusicVideoView: NSViewRepresentable {
     let paused: Bool
     var framing: MusicVideoFraming = .fill
     var ambience: MusicVideoAmbience?
-    /// Measures the picture behind the lyrics (`MusicVideoStageMeter`).
-    var meter: MusicVideoStageMeter?
     /// See `MusicVideoBackground`.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
@@ -601,7 +563,6 @@ struct LocalMusicVideoView: NSViewRepresentable {
         view.onFirstFrame = onFirstFrame
         view.setFraming(framing)
         view.setAmbience(ambience)
-        view.setMeter(meter)
         view.load(url)
         view.loop.setSurfacePaused(paused)
         view.loop.start()
@@ -613,7 +574,6 @@ struct LocalMusicVideoView: NSViewRepresentable {
         view.onFirstFrame = onFirstFrame
         view.setFraming(framing)
         view.setAmbience(ambience)
-        view.setMeter(meter)
         view.load(url)
         view.loop.setSurfacePaused(paused)
     }
@@ -685,8 +645,7 @@ final class LocalMusicVideoNSView: NSView, MusicVideoPlaybackSurface {
 
     private var framing: MusicVideoFraming = .fill
     private var sizeObservation: NSKeyValueObservation?
-    /// Small frames for the ambient glow, read about once a second, and
-    /// for the stage meter, twice a second.
+    /// Small frames for the ambient glow, read about once a second.
     private let ambientOutput = AVPlayerItemVideoOutput(pixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
     ])
@@ -696,16 +655,6 @@ final class LocalMusicVideoNSView: NSView, MusicVideoPlaybackSurface {
         guard value !== ambience else { return }
         ambience?.capture = nil
         ambience = value
-        value?.capture = { [weak self] done in done(self?.ambientFrame()) }
-    }
-
-    private weak var meter: MusicVideoStageMeter?
-
-    /// The stage meter reads the same small frames as the glow.
-    func setMeter(_ value: MusicVideoStageMeter?) {
-        guard value !== meter else { return }
-        meter?.capture = nil
-        meter = value
         value?.capture = { [weak self] done in done(self?.ambientFrame()) }
     }
 
@@ -827,7 +776,6 @@ final class LocalMusicVideoNSView: NSView, MusicVideoPlaybackSurface {
         player.currentItem?.remove(ambientOutput)
         player.replaceCurrentItem(with: nil)
         ambience?.capture = nil
-        meter?.capture = nil
         statusObservation = nil
         readyObservation = nil
         sizeObservation = nil
@@ -849,8 +797,6 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
     var box: YouTubeEmbed.Box?
     /// The ambient glow, sampled from this player.
     var ambience: MusicVideoAmbience?
-    /// Measures the picture behind the lyrics (`MusicVideoStageMeter`).
-    var meter: MusicVideoStageMeter?
     /// See `MusicVideoBackground`.
     var revealsAtOnce = false
     var onFirstFrame: (() -> Void)?
@@ -869,7 +815,6 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
         coordinator.setFraming(framing)
         coordinator.setBox(box)
         coordinator.setAmbience(ambience)
-        coordinator.setMeter(meter)
         coordinator.attach(videoID: videoID)
         coordinator.loop.setSurfacePaused(paused)
         coordinator.loop.start()
@@ -885,7 +830,6 @@ struct YouTubeMusicVideoView: NSViewRepresentable {
         coordinator.setFraming(framing)
         coordinator.setBox(box)
         coordinator.setAmbience(ambience)
-        coordinator.setMeter(meter)
         if coordinator.videoID != videoID { coordinator.attach(videoID: videoID) }
         coordinator.loop.setSurfacePaused(paused)
         coordinator.setBlur(blur)
@@ -1718,7 +1662,6 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         session.stop()
         freeze.reset()
         ambience?.capture = nil
-        meter?.capture = nil
         onCoverOverlays = nil
         if park { parkWebView() } else {
             run("window.lunalyrPause && window.lunalyrPause()")
@@ -1747,13 +1690,10 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         }
     }
 
-    /// A small copy of the picture for the ambient glow and the stage
-    /// meter (`MusicVideoStageMeter`): only while the player shows and
-    /// YouTube's controls are not drawn over it, so they and a blank page
-    /// never tint it. The meter keeps a black picture (`keepingBlank`): a
-    /// black scene is dark, and a snapshot black for any other reason
-    /// leaves the text light, as an unmeasured video did.
-    func captureAmbient(keepingBlank: Bool = false, _ done: @escaping @MainActor (CGImage?) -> Void) {
+    /// A small copy of the picture for the ambient glow: only while the
+    /// player shows and YouTube's controls are not drawn over it, so they
+    /// and a blank page never tint it.
+    func captureAmbient(_ done: @escaping @MainActor (CGImage?) -> Void) {
         guard playerVisible,
               MusicVideoOverlayMask.capturable(now: ProcessInfo.processInfo.systemUptime, coveredAt: coveredAt),
               let view, view.alphaValue > 0.5, view.bounds.width > 0, view.bounds.height > 0 else {
@@ -1766,7 +1706,7 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         view.takeSnapshot(with: configuration) { image, _ in
             MainActor.assumeIsolated {
                 let picture = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                done(picture.flatMap { !keepingBlank && MusicVideoFrozenFrame.looksBlank($0) ? nil : $0 })
+                done(picture.flatMap { MusicVideoFrozenFrame.looksBlank($0) ? nil : $0 })
             }
         }
     }
@@ -1780,19 +1720,6 @@ final class YouTubeMusicVideoCoordinator: NSObject, WKNavigationDelegate, WKScri
         value?.capture = { [weak self] done in
             guard let self else { done(nil); return }
             self.captureAmbient(done)
-        }
-    }
-
-    private weak var meter: MusicVideoStageMeter?
-
-    /// The stage meter reads the same small snapshots as the glow.
-    func setMeter(_ value: MusicVideoStageMeter?) {
-        guard value !== meter else { return }
-        meter?.capture = nil
-        meter = value
-        value?.capture = { [weak self] done in
-            guard let self else { done(nil); return }
-            self.captureAmbient(keepingBlank: true, done)
         }
     }
 

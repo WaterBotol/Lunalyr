@@ -54,7 +54,6 @@ When merging, keep every entry and combine duplicate headings.
 - Settings uses one accent colour (blue) throughout.
 - Discord's status is one choice: Lyric line, Song and lyric, Song or Artist.
 - Discord & sharing: with no relay set, Listen along's Relay field is under More options.
-- Over a music video, the lyrics now judge how bright the video really is behind them, from the picture playing, instead of assuming a dark video: they turn dark over bright footage when the video is not dimmed much, and their colours read better over bright footage at any dimming. Cuts and flashes do not flip them.
 
 ### Removed
 
