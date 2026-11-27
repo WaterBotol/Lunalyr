@@ -616,15 +616,16 @@ struct LyricLayer: View {
 
     /// How strong the arriving scene's card is drawn, 0...1: whole for a
     /// staying card; otherwise the scene's own presence, plus what the
-    /// same scene leaving in its old layout (`.restyle`) still holds. A
+    /// same song leaving in its old layout (`.restyle`) still holds. A
     /// change of layout leaves the card to the arriving scene, so it holds
     /// the level it had through the cross-fade, rather than fading in again
-    /// or being doubled by the leaving copy.
+    /// or being doubled by the leaving copy. By song, not by key: a better
+    /// lyric source taking over in place during the fade changes the key.
     static func liveCardLevel(staying: Bool, key: LyricSceneKey,
                               transition: LyricSceneMemory.Transition) -> Double {
         if staying { return 1 }
         var level: Double = transition.incomingPresence
-        for leaving in transition.leaving where leaving.scene.fade == .restyle && leaving.scene.key == key {
+        for leaving in transition.leaving where leaving.scene.fade == .restyle && leaving.scene.key.track == key.track {
             level += leaving.presence
         }
         return min(1, max(0, level))

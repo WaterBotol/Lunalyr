@@ -575,7 +575,7 @@ final class LyricMotionPolishTests: XCTestCase {
         // Settled, and part-way through the song's own arrival.
         for settleFrames in [120, 20] {
             let memory = LyricSceneMemory()
-            let key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 3)
+            var key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 3)
             var content = LyricSceneContent(lines: sheet)
             content.layout = .torque
             var wall = 1_000.0, time = 1.0
@@ -584,7 +584,9 @@ final class LyricMotionPolishTests: XCTestCase {
                                time: time, wall: wall, jump: nil)
             func cardStrength(_ t: LyricSceneMemory.Transition) -> Double {
                 var total: Double = LyricLayer.liveCardLevel(staying: false, key: key, transition: t)
-                for leaving in t.leaving where leaving.scene.key == key
+                // This song's lyric scenes (the loading scene's card is
+                // another matter: `OpeningTitleMemory.hold`).
+                for leaving in t.leaving where leaving.scene.key.kind == .synced && leaving.scene.key.track == key.track
                     && LyricLayer.leavingDrawsCard(leaving.scene, ownCard: true) {
                     total += leaving.presence
                 }
@@ -596,11 +598,15 @@ final class LyricMotionPolishTests: XCTestCase {
                 previous = cardStrength(memory.observe(key: key, content: content, time: time, wall: wall, jump: nil))
             }
             let before = previous
+            if settleFrames < 100 { XCTAssertLessThan(before, 0.99, "the song was still arriving") }
             content.layout = .hinge
             var frames = 0
             var restyling = true
             while restyling && frames < 200 {
                 wall += 1.0 / 120; time += 1.0 / 120
+                // A better lyric source for the song takes over in place
+                // during the fade: the key changes, the card must not.
+                if frames == 6 { key = LyricSceneKey(kind: .synced, track: 1, fingerprint: 9) }
                 let t = memory.observe(key: key, content: content, time: time, wall: wall, jump: nil)
                 restyling = t.leaving.contains { $0.scene.fade == .restyle }
                 let strength = cardStrength(t)
