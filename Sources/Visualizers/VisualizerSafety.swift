@@ -149,9 +149,6 @@ struct ExposureLimiter: Sendable {
 
     let maxRise: Float
 
-    init(maxRise: Float = ExposureLimiter.maxRisePerSecond) {
-        self.maxRise = maxRise
-    }
     /// Longest step one frame may claim, so a stall cannot release a flash.
     static let maxStep: Float = 0.1
 
@@ -159,8 +156,12 @@ struct ExposureLimiter: Sendable {
     /// nil adopts the next measurement as-is.
     private(set) var shown: Float? = 0
 
-    /// `shown`: the mean already on screen (0, a new surface, fades in).
-    init(shown: Float? = 0) { self.shown = shown }
+    /// `maxRise`: the rise cap (`maxRise(calm:)`); `shown`: the mean
+    /// already on screen (0, a new surface, fades in).
+    init(maxRise: Float = ExposureLimiter.maxRisePerSecond, shown: Float? = 0) {
+        self.maxRise = maxRise
+        self.shown = shown
+    }
 
     /// Returns the gain to multiply sRGB-encoded output by so the displayed
     /// mean follows the rate-limited target. `mean` is linear luminance.
