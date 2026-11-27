@@ -73,9 +73,29 @@ extension StageMotion {
     /// the bar's start, `lead` before the onset. The word fades in over
     /// `mosaicBarWord` (it waited for +0.1 s and took 0.2 s, so the card was
     /// a blank orange slab while the word was sung); the pale panel over
-    /// `mosaicBarPanel` (a beat late, it read as a grey box while it faded).
+    /// `mosaicBarPanel` at the most (a beat late, it read as a grey box while
+    /// it faded), held back by `mosaicBarPanelClear`.
     static let mosaicBarWord = 0.1
     static let mosaicBarPanel = 0.16
+
+    /// The settles of the word before over which the pale panel is let in:
+    /// none of it until that word is half way to the stack, all of it once
+    /// it is nine tenths there. The panel is drawn over the words before it,
+    /// so let in with the bar it laid a pale grey card over the last big
+    /// word (white on light grey) and then hid it on its way up.
+    static let mosaicBarPanelClear: ClosedRange<Double> = 0.5...0.9
+
+    /// How strongly the colour bar's pale panel is drawn at `time`: its own
+    /// fade from the bar's start, held until the word before it
+    /// (`previousSettle`, nil for a line's first word) has left the card's
+    /// place. The bar and its word are not held: they arrive with the bar.
+    static func mosaicBarPanelOpacity(at time: Double, barStart: Double, previousSettle: Double?) -> Double {
+        let own: Double = StageLyricView.glide((time - barStart) / mosaicBarPanel)
+        guard let settle = previousSettle else { return own }
+        let span: Double = mosaicBarPanelClear.upperBound - mosaicBarPanelClear.lowerBound
+        let clear: Double = Easing.smoothstep((settle - mosaicBarPanelClear.lowerBound) / span)
+        return own * clear
+    }
 
     /// Mosaic's letter-by-letter reveal for a word of `count` letters sung
     /// for `duration`: each letter's delay after the one before and its own
@@ -275,13 +295,18 @@ extension StageLyricView {
                                 .font(font(size, hero: true, id: run.id))
                                 .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                             let tilt = (chance(run.id, 28) - 0.5) * 5
+                            // The word before, still big where the panel goes, until it has moved off.
+                            let previousSettle: Double? = run.id > 0 && !reduceMotion
+                                ? Self.glide(min(ranks[run.id - 1], 1.2) / 1.2) : nil
                             ZStack {
-                                // The pale panel behind, a little off-square, arriving with the bar.
+                                // The pale panel behind, a little off-square, arriving with the
+                                // bar once the word before has cleared its place.
                                 RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.9))
                                     .padding(.horizontal, -size * 0.55).padding(.vertical, -size * 0.34)
                                     .rotationEffect(.degrees(-tilt * 0.8))
                                     .offset(x: size * 0.12, y: size * 0.1)
-                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarPanel))
+                                    .opacity(StageMotion.mosaicBarPanelOpacity(at: time, barStart: barStart,
+                                                                               previousSettle: previousSettle))
                                     .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - barStart) / 0.3), y: 1)
                                 // The bar wipes across, the word riding in with it; a
                                 // reading is printed on the bar under its word.
