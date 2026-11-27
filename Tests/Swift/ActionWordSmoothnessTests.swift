@@ -144,6 +144,49 @@ final class ActionWordSmoothnessTests: XCTestCase {
         XCTAssertEqual(after, 0, accuracy: 0.001, "back up as the line leaves (was 1.05 em down)")
     }
 
+    /// Review 2, #4: as its line left, the hole shrank with the settle
+    /// while the word was still down in it, and the mask (everything above
+    /// the ground, plus the hole) cut the word's sides off along a straight,
+    /// invisible ground line. Whenever any of the word is below the ground,
+    /// the hole now spans the whole word; and it is shut once the line has gone.
+    func testHidesWordIsNeverCutOutsideItsHole() {
+        let size: CGFloat = 40
+        for hold in [0.3, 1.2, 2.5] {
+            let D = L.duration(.hide, hold: hold)
+            for strength in [L.subtle, L.middle, L.wild] {
+                for exit in [Double.infinity, 0.2, 0.45, 0.6, 0.8, 1.0, D - 0.9, D - 0.5] {
+                    for letters in [1, 4, 12] {
+                        // A word `letters` wide (about 0.55 em a letter).
+                        let frame = CGRect(x: 0, y: 0, width: size * 0.55 * CGFloat(letters), height: size * 1.2)
+                        for step in 0...Int(D * 240) {
+                            let t = Double(step) / 240
+                            let settling = WordActionEffect.settling(at: t, lineExit: exit)
+                            let hide = LivelyActionEffect.hideFrame(elapsed: t, duration: D, hold: hold, steady: strength,
+                                                                    settling: settling)
+                            // The word's foot (anchored at its bottom) against the ground.
+                            let below = CGFloat(hide.depth) * size - LivelyHole.ground * size
+                            guard below > 0.5 else { continue }
+                            let rim = LivelyHole.rim(frame: frame, open: hide.open, size: size)
+                            XCTAssertGreaterThanOrEqual(rim.width, frame.width,
+                                "hold \(hold), strength \(strength), exit \(exit), \(letters) letters, t \(t): "
+                                + "\(below) pt under the ground, the hole \(rim.width) wide")
+                            if rim.width < frame.width { return }
+                        }
+                        if exit.isFinite {
+                            let gone = exit + WordActionEffect.settle
+                            if gone < D {
+                                let hide = LivelyActionEffect.hideFrame(elapsed: gone, duration: D, hold: hold,
+                                    steady: strength, settling: WordActionEffect.settling(at: gone, lineExit: exit))
+                                XCTAssertEqual(hide.open, 0, accuracy: 0.0001, "The hole is shut once the line has gone")
+                                XCTAssertEqual(hide.depth, 0, accuracy: 0.0001, "and the word is back")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Picker (N2)
 
     func testCandidatesAreMarkedInThePicker() {

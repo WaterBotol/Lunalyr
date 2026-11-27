@@ -34,6 +34,37 @@ extension LivelyAction {
     }
 }
 
+extension LivelyAction {
+    /// The settle's share where Hide's word comes back up (from 1 down to
+    /// here) before the hole closes (from here to 0).
+    static let hideSettleSplit = 0.4
+
+    /// As its line leaves (`settling` 1 → 0), Hide's word comes back up
+    /// first and only then does the hole close, so the word is never below
+    /// the ground outside a shrunken hole: the hole's mask cut it there
+    /// along a straight ground line (review 2, #4). `word` scales the
+    /// strength, `hole` the hole's opening; both are 1 until the line leaves.
+    static func hideSettle(_ settling: Double) -> (word: Double, hole: Double) {
+        let s: Double = clamp01(settling)
+        let split: Double = hideSettleSplit
+        return (word: ss((s - split) / (1 - split)), hole: ss(s / split))
+    }
+}
+
+extension LivelyActionEffect {
+    /// Hide at `elapsed`: the word's depth (ems, its pose's `dy`), how open
+    /// the hole is, and the strength its pose takes (`steady` is the
+    /// strength before the line's settle).
+    static func hideFrame(elapsed: Double, duration: Double, hold: Double, steady: Double,
+                          settling: Double) -> (depth: Double, open: Double, intensity: Double) {
+        let share = LivelyAction.hideSettle(settling)
+        let intensity: Double = LivelyAction.intensity(amount: steady * share.word, hold: hold)
+        let depth: Double = LivelyAction.hideDepth(elapsed, duration: duration, intensity: intensity)
+        let open: Double = LivelyAction.hideHole(elapsed, duration: duration) * share.hole
+        return (depth, open, intensity)
+    }
+}
+
 extension LivelyPose {
     /// Hide's whole-word part (all of it; macOS 14 draws the same).
     static func hide(t: Double, duration D: Double, intensity A: Double, hold: Double) -> LivelyPose {

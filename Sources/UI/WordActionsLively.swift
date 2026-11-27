@@ -735,7 +735,11 @@ struct LivelyActionEffect: ViewModifier {
                 .shadow(color: glow.opacity(min(0.9, 0.75 * cue.glow)), radius: max(1, size * 0.22 * CGFloat(cue.glow)))
                 .shadow(color: glow.opacity(0.55 * cue.bloom), radius: max(1, size * 0.8 * CGFloat(cue.bloom)))
         } else {
-            let intensity = LivelyAction.intensity(amount: amount, hold: hold)
+            // Hide comes back up before its hole closes (`hideSettle`).
+            let hide = action == .hide
+                ? Self.hideFrame(elapsed: elapsed, duration: duration, hold: hold, steady: steadyAmount ?? amount,
+                                 settling: settling) : nil
+            let intensity = hide?.intensity ?? LivelyAction.intensity(amount: amount, hold: hold)
             let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
             let pose = backdropped(LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                                    steady: steady, rightToLeft: rightToLeft))
@@ -764,9 +768,8 @@ struct LivelyActionEffect: ViewModifier {
                 .modifier(LivelyWaterline(depth: action == .sink ? LivelyAction.clamp01(pose.dy / max(0.01, 0.62 * intensity)) : nil,
                                           size: size))
                 // Hide: the hole in the ground, fixed where the word stands.
-                // (It closes as the line leaves, with the word coming back up.)
-                .modifier(LivelyHole(open: action == .hide ? LivelyAction.hideHole(elapsed, duration: duration) * settling : nil,
-                                     size: size))
+                // (As the line leaves, it closes once the word is back up.)
+                .modifier(LivelyHole(open: hide?.open, size: size))
                 .opacity(pose.opacity)
         }
     }
