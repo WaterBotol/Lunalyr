@@ -28,6 +28,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- Action words: Heartbeat no longer sends rings out around the word. The word still thumps twice on each beat, glowing and warming a little, and its symbol still beats in.
 - Lyrics no longer turn dark by themselves on light wallpapers: automatic colours (Static white, Album drift, Sung sweep) stay light everywhere. Only colours you pick are ever dark.
 - Colours you pick are drawn exactly as you picked them: a Custom gradient with Pastel off (no lightening, darkening or Colour strength) and a custom highlight colour, Cutout's and Portal's tiles included.
 - With the text backing off, a light shade comes in only where the lyrics would be really hard to read (white on a near-white wallpaper), just enough to read them.

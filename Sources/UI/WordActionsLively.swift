@@ -1909,36 +1909,10 @@ struct LivelyGlyphRenderer: TextRenderer {
                 context.stroke(path, with: .color(.white.opacity(0.9 * (1 - u / 0.3))), lineWidth: max(1, size * 0.02))
             }
         case .pulse:
-            // Each beat sends out a soft shockwave: it bursts out fast and
-            // slows, thins and fades, its outline a little uneven; the
-            // second beat's wave is smaller.
-            var beat = 0.0
-            let last = max(0.01, state.hold - 0.3)
-            var n = 0
-            while beat <= last {
-                for (k, delay, strength) in [(0, 0.0, 1.0), (1, 0.24, 0.55)] {
-                    let a = (t - beat - delay) / 0.95
-                    guard a > 0, a < 1 else { continue }
-                    let grow = CGFloat(L.easeOutCubic(a)) * size * CGFloat(0.12 + 1.05 * A)
-                    let alpha = pow(1 - a, 1.6) * strength * A * L.ss(a / 0.06)
-                    let lineWidth = size * CGFloat(0.07 * (1 - a) + 0.008)
-                    let p1 = L.rnd(seed, n * 2 + k, 1) * 6.3, p2 = L.rnd(seed, n * 2 + k, 2) * 6.3
-                    var ring = Path()
-                    for step in 0...64 {
-                        let th = Double(step) / 64 * 2 * .pi
-                        let wobble = 1 + 0.035 * sin(3 * th + p1 + a * 2) + 0.025 * sin(5 * th + p2 - a * 3)
-                        let rx = (word.width / 2 + grow) * CGFloat(wobble)
-                        let ry = (word.height / 2 + grow * 0.75) * CGFloat(wobble)
-                        let pt = CGPoint(x: word.midX + rx * CGFloat(cos(th)), y: word.midY + ry * CGFloat(sin(th)))
-                        if step == 0 { ring.move(to: pt) } else { ring.addLine(to: pt) }
-                    }
-                    ring.closeSubpath()
-                    context.stroke(ring, with: .color(state.glow.opacity(0.16 * alpha)), lineWidth: lineWidth * 3.5)
-                    context.stroke(ring, with: .color(state.glow.opacity(0.6 * alpha)), lineWidth: max(0.8, lineWidth))
-                }
-                beat += 0.8
-                n += 1
-            }
+            // Heartbeat draws nothing around the word (owner, 27 Nov: the
+            // shockwave rings are gone); the beat is the word's own thump,
+            // glow and warmth in `LivelyPose.make`.
+            break
         case .sink:
             let d = sinkDepth()
             guard d > 0.02 else { break }
