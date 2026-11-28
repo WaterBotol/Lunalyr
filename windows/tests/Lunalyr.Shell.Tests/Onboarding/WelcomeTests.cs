@@ -271,6 +271,20 @@ public sealed class WelcomeTests
         Assert.Empty(spotify.Commands);
     }
 
+    [Fact]
+    public void UnderAutomaticThePlayersStepMarksTheSessionTheAppFollows()
+    {
+        var time = new ManualTimeProvider();
+        using var sessions = new FakeMediaSessionSource();
+        var spotify = sessions.Add(new FakeMediaSession("Spotify.exe", time).SetPlayback(PlaybackStatus.Playing));
+        sessions.Add(new FakeMediaSession("MSEdge", time).SetPlayback(PlaybackStatus.Paused)); // Windows calls Edge current
+        var rows = OnboardingPlayers.Rows(sessions, "automatic", followed: spotify);
+        Assert.Equal([true, false], rows.Select(r => r.Followed));
+        Assert.Equal(["Spotify"], OnboardingPlayers.Rows(sessions, "automatic", followed: spotify).Where(r => r.Followed).Select(r => r.Name));
+        Assert.Equal(["Microsoft Edge"], OnboardingPlayers.Rows(sessions, "automatic").Where(r => r.Followed).Select(r => r.Name));
+        Assert.Empty(spotify.Commands);
+    }
+
     // ---- When it shows ----
 
     [Fact]

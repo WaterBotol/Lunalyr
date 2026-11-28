@@ -67,9 +67,12 @@ public sealed class AppControllerTests : IAsyncDisposable
         Assert.Equal("Line from A", Assert.IsType<LyricResult.Synced>(_renderer.Last!.Lyrics).Lines[0].Text);
         Assert.Equal(0, other.Reads);
 
+        // Spotify pauses; under Automatic the player playing a song is followed (the Mac's System Now Playing ranking,
+        // TB179). With both playing and seen at once, Spotify would win the tie as a player Lunalyr reads itself.
+        spotify.SetPlayback(PlaybackStatus.Paused);
         controller.ApplySettings(controller.Settings with { Player = "automatic" });
         await controller.WhenIdleAsync();
-        Assert.Same(other, controller.Monitor.Session); // Windows calls foobar2000 current
+        Assert.Same(other, controller.Monitor.Session);
         Assert.Equal("Line from B", Assert.IsType<LyricResult.Synced>(_renderer.Last!.Lyrics).Lines[0].Text);
     }
 

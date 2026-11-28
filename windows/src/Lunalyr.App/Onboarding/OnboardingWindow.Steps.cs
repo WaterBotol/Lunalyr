@@ -121,7 +121,8 @@ internal sealed partial class OnboardingWindow
             WatchPlayers();
             rows.Children.Clear();
             var sessions = _host.MediaSessions;
-            var found = OnboardingPlayers.Rows(sessions, s.Player);
+            // Under Automatic the row marked is the session the app follows (its ranking), not only Windows' current one.
+            var found = OnboardingPlayers.Rows(sessions, s.Player, _host.Controller?.Monitor.Session);
             if (found.Count == 0)
             {
                 rows.Children.Add(Caption(sessions is null ? OnboardingCopy.StartingPlayers : OnboardingCopy.NoPlayers));

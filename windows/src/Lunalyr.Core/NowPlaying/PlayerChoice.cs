@@ -1,7 +1,8 @@
 // Which player Lunalyr follows: the Mac's PlayerOptions.Choice (PlayerOptions.swift, Lunalyr's own lines, blame-clean),
 // in Windows' terms. The Mac's players are installed apps it asks through AppleScript; Windows' are the apps that share
 // what they play with its media controls (GSMTC sessions), told apart by their SourceAppUserModelId. Automatic follows
-// the session Windows calls current; a choice follows that one player's session and no other. The Mac's
+// the session NowPlayingRanking picks (the Mac's System Now Playing rules, TB179: the song started last, playing before
+// paused); a choice follows that one player's session and no other. The Mac's
 // webPlayers/localPlayers switches exist because macOS asks permission per app; Windows asks nothing, so Automatic
 // already follows every app that shares, and those switches have no Windows counterpart.
 
@@ -63,7 +64,7 @@ public static class PlayerChoice
 
     /// <summary>
     /// Whether a session of <paramref name="app"/> is followed under <paramref name="choice"/>: Automatic follows every
-    /// player (the one Windows calls current); a choice only its own.
+    /// player (the one <see cref="NowPlayingRanking"/> picks); a choice only its own.
     /// </summary>
     public static bool Follows(string? choice, MediaSourceApp app)
     {

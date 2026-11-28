@@ -253,7 +253,7 @@ public sealed partial class AppController : IAsyncDisposable
         _status = new AppStatus { WallpaperPaused = _settings.WallpaperPaused, PlaybackCommandsBlocked = guard.Reason };
         // The scrub preview stands in for the player's clock on the wallpaper only (LineBeingSung keeps ReadClock).
         _clockReader = ReadRendererClock;
-        _followed = new FollowedSessionSource(source, _settings.Player, log: message => _player.Info(message));
+        _followed = new FollowedSessionSource(source, _settings.Player, log: message => _player.Info(message), time: _options.TimeProvider);
         Monitor = new NowPlayingMonitor(_followed, _options.TimeProvider, _options.Clock, message => _player.Debug(message));
     }
 
