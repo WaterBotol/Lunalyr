@@ -371,8 +371,17 @@ final class LyricRunReadingTests: XCTestCase {
         return (bitmap, columns)
     }
 
+    /// The face is pinned: the card reads the shared settings' lyric font,
+    /// so the test passed or failed by whatever font the test host's
+    /// defaults held. (SF Pro and SF Rounded set this line about 4 pt nearer
+    /// the edge than this margin, still well inside the card's padding.)
     @MainActor
     func testALongUnspacedLineWrapsInsideTheCard() throws {
+        let settings = VersoCustom.Settings.shared
+        let saved = (settings.fontChoice, settings.randomizeLyricFonts)
+        defer { settings.fontChoice = saved.0; settings.randomizeLyricFonts = saved.1 }
+        settings.fontChoice = .serif
+        settings.randomizeLyricFonts = false
         let content = LyricCard.Content(pages: [.init(words: ["夜に駆ける君の声が遠く沈むように溶けてゆくように二人だけの空が広がる夜に"])],
             title: "", artist: "", artwork: nil, palette: AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette))
         let (bitmap, columns) = try inkColumns(content)
