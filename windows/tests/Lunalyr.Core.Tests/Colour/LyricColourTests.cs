@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lunalyr.Core.Colour;
+using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Tests.Colour;
 
@@ -433,6 +434,42 @@ public class LyricColourTests
         foreach (var mode in LyricColourModes.All.Where(mode => mode != LyricColourMode.SungSweep))
             Assert.Equal(mode, mode.ForUntimed());
         Assert.Equal(SrgbColour.White, LyricInk.White.Sample(0.5).Rest);
+    }
+
+    // The Mac's Test Build 177 (SungLift): under Sung sweep a word rises −0.06 em × smoothstep((time − start) /
+    // max(0.15, end − start)) as it is sung and stays up; none under Reduce Motion, none in any other colour mode.
+    [Fact]
+    public void SungLiftRisesAsTheWordIsSungAndStaysUp()
+    {
+        static double Lift(double time, double start = 10, double end = 11, LyricColourMode mode = LyricColourMode.SungSweep,
+                           bool reduce = false) => SungSweep.Lift(mode, reduce, start, end, time);
+        Assert.Equal(0, Lift(9.9));
+        Assert.Equal(0, Lift(10));
+        Assert.Equal(-0.06 * Easing.Smoothstep(0.25), Lift(10.25), 9);
+        Assert.Equal(-0.03, Lift(10.5), 9);
+        Assert.Equal(-0.06, Lift(11), 9);
+        Assert.Equal(-0.06, Lift(30), 9);
+        // A quick word still rises over 0.15 s.
+        Assert.Equal(-0.03, Lift(10.075, end: 10.05), 9);
+        Assert.Equal(-0.06, Lift(10.15, end: 10.05), 9);
+        foreach (var time in new[] { 9.0, 10.5, 11.0, 30.0 })
+        {
+            Assert.Equal(0, Lift(time, reduce: true));
+            foreach (var mode in LyricColourModes.All.Where(mode => mode != LyricColourMode.SungSweep))
+                Assert.Equal(0, Lift(time, mode: mode));
+        }
+    }
+
+    // The Mac's Test Build 177: a stage word's white wipes across it over max(0.12, its length).
+    [Fact]
+    public void StageWipeProgressesOverTheWord()
+    {
+        Assert.Equal(0, SungSweep.StageProgress(10, 11, 9));
+        Assert.Equal(0.5, SungSweep.StageProgress(10, 11, 10.5), 9);
+        Assert.Equal(1, SungSweep.StageProgress(10, 11, 11));
+        Assert.Equal(1, SungSweep.StageProgress(10, 11, 40));
+        Assert.Equal(0.5, SungSweep.StageProgress(10, 10.02, 10.06), 9);
+        Assert.Equal(0, SungSweep.StageProgress(double.NaN, 11, 10));
     }
 
     // Other modes are untouched by Test Build 177: Album drift still colours each word from the cover, word by word.

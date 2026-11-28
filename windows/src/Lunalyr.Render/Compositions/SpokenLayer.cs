@@ -257,9 +257,11 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                                                   token.Direction, reduce, token.TurnLimit).Fold;
                 if (fold != 0) entrance *= Fold(fold, unit.Size.Height);
             }
+            // Sung sweep: the word rises a little as it is sung, and stays up (drawn only: its slot never moves).
+            var lift = SungLift(token.Source.Start, token.Source.End, time) * token.PointSize;
             var world =
                 entrance
-                * Matrix3x2.CreateTranslation((float)slot.EntranceX, (float)slot.EntranceY)
+                * Matrix3x2.CreateTranslation((float)slot.EntranceX, (float)(slot.EntranceY + lift))
                 * Matrix3x2.CreateScale((float)(fit * stateScale))
                 * Matrix3x2.CreateRotation(Radians(stateAngle))
                 * Matrix3x2.CreateTranslation(origin.X + (float)centre.X, origin.Y + (float)centre.Y);

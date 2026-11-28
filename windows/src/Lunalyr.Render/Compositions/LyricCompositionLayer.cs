@@ -137,6 +137,14 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     protected LyricStyle StyleShown => SceneShown?.Style ?? LyricStyle.Default;
 
     /// <summary>
+    /// How far a word sung from <paramref name="start"/> to <paramref name="end"/> has risen, in ems (negative is up): Sung
+    /// sweep's lift (<see cref="SungSweep.Lift"/>, the Mac's Test Build 177), none in other colour modes or under Reduce
+    /// Motion. Drawn only: the layout never moves for it.
+    /// </summary>
+    protected double SungLift(double start, double end, double time) =>
+        SungSweep.Lift(StyleShown.ColourMode, ReduceMotion, start, end, time);
+
+    /// <summary>
     /// Whether line <paramref name="row"/>'s action word is a chorus repeat that moves gently (the Mac's
     /// <c>gentleLines</c>): worked out from the whole song, the same for every layout.
     /// </summary>
@@ -1353,6 +1361,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 : LivelyPose.Identity;
             var lively = action.IsIdentity ? Matrix4x4.Identity : LivelyWord.Transform(action, size, Vector2.Zero, ink.Unit);
             var turning = !Homography.IsAffine(lively);
+            // Sung sweep: the word rises a little as it is sung, and stays up (drawn only: its slot never moves).
+            var lift = SungLift(tokens[run.TokenStart].Source.Start, tokens[run.TokenStart + Math.Max(0, run.TokenCount - 1)].Source.End, time) * size;
             var restLocal =
                 Matrix3x2.CreateRotation(Radians(run.Metrics.Rotation))
                 * (ink.Symbol is null ? Matrix3x2.CreateScale((float)swellCap)
@@ -1363,7 +1373,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 * Matrix3x2.CreateScale((float)floatScale)
                 * Matrix3x2.CreateRotation(Radians(drift.Angle + LyricMotion.Jitter(run.Seed, 13) * 3 * travel * presence.Out))
                 * Matrix3x2.CreateTranslation((float)((drift.X + lateral * travel * presence.Out) * size), (float)((drift.Y - 0.26 * travel * presence.Out) * size))
-                * Matrix3x2.CreateTranslation((float)(origin.X + ink.Centre.X), (float)(origin.Y + ink.Centre.Y + run.Metrics.WaveOffset))
+                * Matrix3x2.CreateTranslation((float)(origin.X + ink.Centre.X), (float)(origin.Y + ink.Centre.Y + run.Metrics.WaveOffset + lift))
                 * block;
             var local = turning ? restLocal : Homography.Flat(lively) * restLocal;
             var onset = tokens[run.TokenStart].Source.Start;

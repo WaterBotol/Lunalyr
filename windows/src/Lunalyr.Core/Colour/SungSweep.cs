@@ -7,6 +7,7 @@
 
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Colour;
 
@@ -57,5 +58,38 @@ public static class SungSweep
         var t = Math.Min(Math.Max(tint, 0), 1);
         if (t >= 1) return (double.NegativeInfinity, double.PositiveInfinity);
         return rightToLeft ? (width / 2 - width * t, double.PositiveInfinity) : (double.NegativeInfinity, -width / 2 + width * t);
+    }
+
+    // ---- The Mac's Test Build 177 (the owner: "apple music also does a thing where the bit thats being sung is risen a
+    // little"; "grey to white as in the word is grey until its swept white") ----
+
+    /// <summary>How far a word sung in Sung sweep rises, in ems of its size.</summary>
+    public const double LiftEms = 0.06;
+
+    /// <summary>The shortest time a word's rise takes, seconds: a quick word still rises smoothly.</summary>
+    public const double LiftMinimumDuration = 0.15;
+
+    /// <summary>
+    /// A sung word's rise (the Mac's <c>SungLift</c>), as a y offset in ems (negative is up): −0.06 em ×
+    /// smoothstep((time − start) / max(0.15, end − start)). It rises as the word is sung and stays up. Only in Sung
+    /// sweep, and none under Reduce Motion. Drawn only: the layout never moves for it.
+    /// </summary>
+    public static double Lift(LyricColourMode mode, bool reduceMotion, double start, double end, double time)
+    {
+        if (mode != LyricColourMode.SungSweep || reduceMotion) return 0;
+        return -LiftEms * Easing.Smoothstep((time - start) / Math.Max(LiftMinimumDuration, end - start));
+    }
+
+    /// <summary>The shortest time a stage word's wipe takes, seconds.</summary>
+    public const double StageMinimumDuration = 0.12;
+
+    /// <summary>
+    /// How far the white has wiped across a stage word (Torque, Fable, Hinge, Mosaic's big word, Portal): clamp((time −
+    /// start) / max(0.12, end − start)). Its grey stays under the white until it is 1.
+    /// </summary>
+    public static double StageProgress(double start, double end, double time)
+    {
+        var progress = (time - start) / Math.Max(StageMinimumDuration, end - start);
+        return double.IsNaN(progress) ? 0 : Math.Clamp(progress, 0, 1);
     }
 }

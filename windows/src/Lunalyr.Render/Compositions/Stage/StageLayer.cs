@@ -887,8 +887,8 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         var parts = word.Boundaries is null ? default : line.PartOpacities(run, time);
         if (word.Action is null && word.Symbols.Length == 0 && (ReduceMotion || !(StyleShown.WordPresence > 1)))
         {
-            DrawInk(dc, word.Labels[colour], unit, word.LabelOffset + nudge, opacity, blur, shadow, word.Boundaries, parts,
-                    word.RightToLeft);
+            DrawInk(dc, word.Labels[colour], Lifted(word, run, time, unit), word.LabelOffset + nudge, opacity, blur, shadow,
+                    word.Boundaries, parts, word.RightToLeft);
             return;
         }
         // An action word's motion about the word's centre (scale with the spin's turn, then the offset in ems), and
@@ -966,13 +966,14 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
                              out Matrix4x4 rest, bool poseInUnit = false)
     {
         pose = word.Action is { } action ? ActionPose(new RunAccent(null, action, word.Gentle), run.Start, run.End, time) : LivelyPose.Identity;
-        rest = unit;
+        var lifted = Lifted(word, run, time, unit);
+        rest = lifted;
         // A layout that moves the word's whole piece itself (Portal's pill) has the pose in the unit already.
-        if (poseInUnit) return unit;
+        if (poseInUnit) return lifted;
         // Word presence (Mac queue item 5): a rise and grow as the word arrives, a swell while it is sung, a drift up
         // as the line leaves. None under Reduce Motion.
         var (presenceDy, presenceScale, _) = ReduceMotion ? (0.0, 1.0, 0.0) : PresenceOf(run, time);
-        if (pose.IsIdentity && presenceDy == 0 && presenceScale == 1) return unit;
+        if (pose.IsIdentity && presenceDy == 0 && presenceScale == 1) return lifted;
         var size = word.FontSize;
         var centre = (word.Symbols.Length > 0 ? word.Pivot : word.LabelOffset) + nudge;
         var box = word.Labels.Length > 0 ? word.Labels[0].Box : new Vector2((float)size, (float)size);
@@ -980,8 +981,19 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         var presence = presenceDy == 0 && presenceScale == 1 ? Matrix4x4.Identity
             : Matrix4x4.CreateTranslation(-centre.X, -centre.Y, 0) * Matrix4x4.CreateScale((float)presenceScale, (float)presenceScale, 1)
               * Matrix4x4.CreateTranslation(centre.X, centre.Y + (float)(presenceDy * size), 0);
-        rest = presence * unit;
+        rest = presence * lifted;
         return lively * rest;
+    }
+
+    /// <summary>
+    /// <paramref name="unit"/> with Sung sweep's lift for <paramref name="word"/> sung as <paramref name="run"/>
+    /// (<see cref="LyricCompositionLayer.SungLift"/>, in ems of its size): it rises as it is sung and stays up. Drawn
+    /// only: the stage's layout never moves for it.
+    /// </summary>
+    private Matrix4x4 Lifted(StageWord word, StageRun run, double time, in Matrix4x4 unit)
+    {
+        var lift = SungLift(run.Start, run.End, time) * word.FontSize;
+        return lift == 0 ? unit : Matrix4x4.CreateTranslation(0, (float)lift, 0) * unit;
     }
 
     /// <summary>The line being drawn: how far it has left (0 while it stays).</summary>
@@ -1011,12 +1023,14 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
     /// Draws a stage word's reading (colour <paramref name="colour"/>), each part's share showing as that part is sung
     /// (the Mac's <c>revealedReading</c>): a share not yet sung is not drawn but keeps its room.
     /// </summary>
-    protected static void DrawReading(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int colour, double time,
-                                      in Matrix4x4 unit, double opacity, float blur = 0, float shadow = 1)
+    protected void DrawReading(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int colour, double time,
+                               in Matrix4x4 unit, double opacity, float blur = 0, float shadow = 1)
     {
         if (word.Readings.Length == 0) return;
         var shares = line.ReadingOpacities(word, run, time);
-        DrawInk(dc, word.Readings[Math.Min(colour, word.Readings.Length - 1)], unit, word.ReadingOffset, opacity, blur, shadow,
+        // It rises with its word in Sung sweep.
+        DrawInk(dc, word.Readings[Math.Min(colour, word.Readings.Length - 1)], Lifted(word, run, time, unit), word.ReadingOffset,
+                opacity, blur, shadow,
                 shares.IsEmpty ? default : word.ReadingSlices!.Boundaries, shares);
     }
 
