@@ -1,0 +1,251 @@
+import AppKit
+import CoreText
+import SwiftUI
+import XCTest
+@testable import VersoCustom
+
+/// Karaoke mode's other looks (Neon, Band, Scroll): the verse and focus
+/// times they roll by, when they move, Reduce Motion, and that each draws.
+final class KaraokeLooksTests: XCTestCase {
+    private func line(_ text: String, _ start: Double, _ end: Double, tokens: [String]? = nil) -> LyricsFetcher.Line {
+        let tokens = tokens ?? text.split(separator: " ").map(String.init)
+        let step = (end - start) / Double(tokens.count)
+        let words = tokens.enumerated().map { index, token in
+            LyricsFetcher.Word(text: token, start: start + Double(index) * step,
+                               end: start + Double(index + 1) * step - 0.02)
+        }
+        return LyricsFetcher.Line(start: start, end: end + 0.3, text: text, words: words, isInstrumental: false,
+                                  wordTimed: true)
+    }
+
+    /// Four English lines, a 5 s break, two Japanese lines with romaji.
+    private var song: [LyricsFetcher.Line] {
+        [line("City lights are calling", 4, 6.6), line("Every window burning gold", 7, 9.6),
+         line("I can hear the train", 10, 12.6), line("Running through the night", 13, 15.6),
+         LyricsFetcher.Line(start: 15.9, end: 21, text: "", words: [], isInstrumental: true),
+         line("夜空に光る星", 21, 23.6, tokens: ["夜空", "に", "光る", "星"]),
+         line("君の名前", 24, 26.6, tokens: ["君", "の", "名前"])]
+    }
+
+    private var readings: [Int: [LyricsFetcher.Word]] {
+        func romaji(_ index: Int, _ texts: [String]) -> [LyricsFetcher.Word] {
+            zip(song[index].words, texts).map { LyricsFetcher.Word(text: $1, start: $0.start, end: $0.end) }
+        }
+        return [5: romaji(5, ["yozora", "ni", "hikaru", "hoshi"]), 6: romaji(6, ["kimi", "no", "namae"])]
+    }
+
+    // MARK: Schedule extras
+
+    func testEachLineKnowsWhenItsVerseComesInAndHasGone() {
+        let entries = KaraokeSchedule(lines: song).entries
+        for ordinal in 0..<4 {
+            XCTAssertEqual(entries[ordinal].verseAppear, entries[0].appear, accuracy: 1e-9)
+            XCTAssertEqual(entries[ordinal].verseLeave, entries[3].end + KaraokeSchedule.linger, accuracy: 1e-9)
+        }
+        for ordinal in 4..<6 {
+            XCTAssertEqual(entries[ordinal].verseAppear, 21 - KaraokeSchedule.verseLead, accuracy: 1e-9)
+            XCTAssertEqual(entries[ordinal].verseLeave, entries[5].end + KaraokeSchedule.linger, accuracy: 1e-9)
+        }
+    }
+
+    func testTheExtrasLeaveStagesTimesAlone() {
+        // The same fields Stage reads, as KaraokeStageTests pins them.
+        let entries = KaraokeSchedule(lines: song).entries
+        XCTAssertEqual(entries.map(\.row), [0, 1, 0, 1, 0, 1])
+        XCTAssertEqual(entries[2].appear, 8.1, accuracy: 1e-9)
+        XCTAssertEqual(entries[3].leave, entries[3].end + KaraokeSchedule.linger, accuracy: 1e-9)
+    }
+
+    func testTheFocusMovesOnJustBeforeEachLineOnceTheOneBeforeIsSung() throws {
+        let schedule = KaraokeSchedule(lines: song)
+        let entries = schedule.entries
+        XCTAssertNil(KaraokeSchedule(lines: []).focus(at: 3))
+        XCTAssertEqual(schedule.focus(at: 0), 0, "the first line is in focus before it is sung")
+        // Line one is sung by 6.58; line two takes over 0.35 s before 7.
+        XCTAssertEqual(KaraokeSchedule.takesFocus(entries[1], previous: entries[0]), 6.65, accuracy: 1e-9)
+        XCTAssertEqual(schedule.focus(at: 6.6), 0)
+        XCTAssertEqual(schedule.focus(at: 6.7), 1)
+        // Through the break the last line keeps it; verse two's first line
+        // takes it as its verse comes in, in place.
+        XCTAssertEqual(schedule.focus(at: 18.0), 3)
+        XCTAssertTrue(KaraokeSchedule.arrivesInPlace(entries[4], previous: entries[3]))
+        XCTAssertEqual(KaraokeSchedule.takesFocus(entries[4], previous: entries[3]), 18.5, accuracy: 1e-9)
+        XCTAssertEqual(schedule.focus(at: 18.6), 4)
+    }
+
+    func testAFastLineWaitsForTheOneBeforeToBeSung() {
+        // Line one is sung by 1.78: line two takes over then, not at 1.65.
+        let fast = KaraokeSchedule(lines: [line("a b", 1, 1.8), line("c d", 2.0, 3.0)])
+        XCTAssertEqual(KaraokeSchedule.takesFocus(fast.entries[1], previous: fast.entries[0]), 1.78, accuracy: 1e-9)
+        // Sung right up to it: line two still takes over 0.05 s before it starts.
+        let tight = KaraokeSchedule(lines: [line("a b", 1, 2.0), line("c d", 2.0, 3.0)])
+        XCTAssertEqual(KaraokeSchedule.takesFocus(tight.entries[1], previous: tight.entries[0]), 1.95, accuracy: 1e-9)
+    }
+
+    func testTheRollRunsOverItsDurationAndAVersesFirstLineArrivesInPlace() {
+        let schedule = KaraokeSchedule(lines: song)
+        let band = KaraokeSchedule.rollDuration(.band), scroll = KaraokeSchedule.rollDuration(.scroll)
+        XCTAssertEqual(band, 0.38)
+        XCTAssertEqual(scroll, 0.45)
+        XCTAssertEqual(schedule.roll(onto: 1, at: 6.65, duration: band), 0, accuracy: 1e-9)
+        XCTAssertEqual(schedule.roll(onto: 1, at: 6.65 + band / 2, duration: band), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(schedule.roll(onto: 1, at: 6.65 + band, duration: band), 1, accuracy: 1e-9)
+        XCTAssertEqual(schedule.roll(onto: 0, at: 1, duration: band), 1, "the song's first line")
+        XCTAssertEqual(schedule.roll(onto: 4, at: 18.5, duration: band), 1, "after the break")
+    }
+
+    func testAVerseFadesInAndOut() {
+        let entry = KaraokeSchedule(lines: song).entries[0]
+        XCTAssertEqual(KaraokeSchedule.versePresence(entry, at: entry.verseAppear - 0.01), 0)
+        XCTAssertEqual(KaraokeSchedule.versePresence(entry, at: 8), 1)
+        XCTAssertEqual(KaraokeSchedule.versePresence(entry, at: entry.verseLeave + KaraokeSchedule.verseFadeOut), 0)
+    }
+
+    // MARK: Pace
+
+    func testRollsCountAsMovement() {
+        let schedule = KaraokeSchedule(lines: song)
+        // Between line one's wipe and line two's: Stage is still, Band and Scroll roll.
+        XCTAssertFalse(schedule.moves(at: 6.7))
+        XCTAssertFalse(schedule.moves(at: 6.7, look: .stage))
+        XCTAssertFalse(schedule.moves(at: 6.7, look: .neon))
+        XCTAssertTrue(schedule.moves(at: 6.7, look: .band))
+        XCTAssertTrue(schedule.moves(at: 6.7, look: .scroll))
+        // A verse fading out after its linger.
+        XCTAssertTrue(schedule.moves(at: schedule.entries[3].verseLeave + 0.2, look: .band))
+        // Scroll's last word still rising just after the wipe ends; Band is still.
+        XCTAssertTrue(schedule.moves(at: schedule.entries[3].end + 0.15, look: .scroll))
+        XCTAssertFalse(schedule.moves(at: schedule.entries[3].end + 0.15, look: .band))
+        // The empty break, and the old call unchanged for Stage and Neon.
+        for look in KaraokeLook.allCases {
+            XCTAssertFalse(schedule.moves(at: 18.0, look: look), "\(look) in the break")
+            XCTAssertTrue(schedule.moves(at: 5, look: look), "\(look) wiping")
+            XCTAssertTrue(schedule.moves(at: 19.5, look: look), "\(look) counting in")
+        }
+        for time in stride(from: 0.0, through: 28, by: 0.05) {
+            XCTAssertEqual(schedule.moves(at: time, look: .stage), schedule.moves(at: time))
+            XCTAssertEqual(schedule.moves(at: time, look: .neon), schedule.moves(at: time))
+        }
+    }
+
+    // MARK: Drawing
+
+    private static let font: (CGFloat) -> CTFont = { CTFontCreateWithName("Helvetica-Bold" as CFString, $0, nil) }
+    private static let readingFont: (CGFloat) -> CTFont = { CTFontCreateWithName("Helvetica" as CFString, $0, nil) }
+    private static let size = CGSize(width: 960, height: 540)
+
+    @MainActor
+    private func stage(_ look: KaraokeLook, at time: Double, lines: [LyricsFetcher.Line]? = nil,
+                       reduceMotion: Bool = false, colours: (rest: Color, sung: Color)? = nil) -> KaraokeStage {
+        let lines = lines ?? song
+        return KaraokeStage(lines: lines, readings: lines.count == song.count ? readings : [:],
+                            schedule: KaraokeSchedule(lines: lines), time: time, look: look, scrollColours: colours,
+                            reduceMotion: reduceMotion, font: Self.font, readingFont: Self.readingFont,
+                            cache: KaraokeTextCache())
+    }
+
+    @MainActor
+    private func render(_ stage: KaraokeStage) throws -> NSBitmapImageRep {
+        let view = stage.frame(width: Self.size.width, height: Self.size.height).background(Color.black)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { throw XCTSkip("no render") }
+        return NSBitmapImageRep(cgImage: image)
+    }
+
+    /// Pixels brighter than half, and the topmost row holding one.
+    private func bright(_ bitmap: NSBitmapImageRep) -> (count: Int, top: Int?) {
+        var count = 0, top: Int?
+        for y in 0..<bitmap.pixelsHigh {
+            for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+                guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      max(p.redComponent, p.greenComponent, p.blueComponent) > 0.5 else { continue }
+                count += 1
+                if top == nil { top = y }
+            }
+        }
+        return (count, top)
+    }
+
+    @MainActor
+    func testEveryLookDrawsAnEnglishAndAJapaneseLineWithRomaji() throws {
+        for look in KaraokeLook.allCases {
+            for time in [2.2, 6.8, 8.9, 19.4, 22.4] {
+                XCTAssertGreaterThan(bright(try render(stage(look, at: time))).count, 200, "\(look) at \(time)")
+            }
+            // Mid roll with Reduce Motion: drawn, cross-faded.
+            XCTAssertGreaterThan(bright(try render(stage(look, at: 6.8, reduceMotion: true))).count, 100, "\(look)")
+            XCTAssertEqual(bright(try render(stage(look, at: 18.0))).count, 0, "\(look) in the break")
+            XCTAssertEqual(bright(try render(stage(look, at: 5, lines: []))).count, 0, "\(look) with no lines")
+        }
+    }
+
+    @MainActor
+    func testReduceMotionCrossFadesTheRoll() {
+        let still = stage(.band, at: 6.65 + 0.19, reduceMotion: true)
+        let rolls = still.arrangements(1, look: .band)
+        XCTAssertEqual(rolls.count, 2)
+        XCTAssertEqual(rolls.map { $0.focus }, [0, 1])
+        XCTAssertEqual(rolls.map { $0.roll }, [1, 1], "nothing moves: both at rest")
+        XCTAssertEqual(rolls[0].weight + rolls[1].weight, 1, accuracy: 1e-9)
+        XCTAssertEqual(rolls[1].weight, 0.5, accuracy: 1e-9)
+        let moving = stage(.band, at: 6.65 + 0.19).arrangements(1, look: .band)
+        XCTAssertEqual(moving.count, 1)
+        XCTAssertEqual(moving[0].roll, 0.5, accuracy: 1e-9)
+        // After the roll, one arrangement either way.
+        XCTAssertEqual(stage(.scroll, at: 8, reduceMotion: true).arrangements(1, look: .scroll).count, 1)
+    }
+
+    @MainActor
+    func testReduceMotionKeepsScrollsWordsFromRising() throws {
+        // Line one half sung: its first words have risen, unless Reduce Motion.
+        let lifted = try XCTUnwrap(bright(try render(stage(.scroll, at: 5.3))).top)
+        let level = try XCTUnwrap(bright(try render(stage(.scroll, at: 5.3, reduceMotion: true))).top)
+        XCTAssertLessThan(lifted, level)
+    }
+
+    /// `colour` as the renderer draws a plain swatch of it, in sRGB.
+    @MainActor
+    private func swatch(_ colour: Color) throws -> NSColor {
+        let renderer = ImageRenderer(content: Rectangle().fill(colour).frame(width: 8, height: 8))
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { throw XCTSkip("no render") }
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB))
+    }
+
+    @MainActor
+    func testScrollDrawsTheGivenColoursAsPicked() throws {
+        let rest = Color(.sRGB, red: 0.85, green: 0.2, blue: 0.25), sung = Color(.sRGB, red: 0.2, green: 0.8, blue: 0.4)
+        let bitmap = try render(stage(.scroll, at: 5.3, colours: (rest: rest, sung: sung)))
+        // Whole letters' insides in exactly the swatch's colour: not darkened.
+        func count(_ reference: NSColor) -> Int {
+            var found = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if abs(p.redComponent - reference.redComponent) < 0.004,
+                       abs(p.greenComponent - reference.greenComponent) < 0.004,
+                       abs(p.blueComponent - reference.blueComponent) < 0.004 { found += 1 }
+                }
+            }
+            return found
+        }
+        XCTAssertGreaterThan(count(try swatch(rest)), 100, "the rest colour, as picked")
+        XCTAssertGreaterThan(count(try swatch(sung)), 100, "the sung colour, as picked")
+    }
+
+    func testScrollsDefaultIsTheSungSweepsGreyAndWhite() throws {
+        let rest = try XCTUnwrap(NSColor(KaraokeColours.scrollDefault.rest).usingColorSpace(.sRGB))
+        let lab = Perceptual.oklab(sRGB: SIMD3(Double(rest.redComponent), Double(rest.greenComponent),
+                                               Double(rest.blueComponent)))
+        XCTAssertEqual(lab.l, LyricInk.sweepGrey, accuracy: 0.01)
+        XCTAssertEqual(lab.chroma, 0, accuracy: 0.01)
+    }
+
+    func testEachLookSetsItsOwnTypeSize() {
+        XCTAssertEqual(KaraokeStage.typeSize(.stage, height: 1080, scale: 1), KaraokeStage.typeSize(height: 1080, scale: 1))
+        XCTAssertEqual(KaraokeStage.typeSize(.neon, height: 1080, scale: 1), 92)
+        XCTAssertEqual(KaraokeStage.typeSize(.band, height: 1080, scale: 1), 76)
+        XCTAssertEqual(KaraokeStage.typeSize(.scroll, height: 1080, scale: 1), 81)
+    }
+}

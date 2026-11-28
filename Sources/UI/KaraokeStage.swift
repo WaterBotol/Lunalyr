@@ -55,6 +55,10 @@ struct KaraokeSchedule: Equatable {
         /// The line two after it takes its row as it goes (a quick swap),
         /// rather than it fading out before a break.
         var replaced: Bool
+        /// When this line's verse comes in, and when its last line has gone
+        /// (Band and Scroll keep a verse's lines up, rolling, between them).
+        var verseAppear: Double = 0
+        var verseLeave: Double = 0
     }
 
     var entries: [Entry]
@@ -98,12 +102,14 @@ struct KaraokeSchedule: Equatable {
         let sung = Self.sung(lines)
         var entries: [Entry] = []
         var verseFirst = 0
+        var verseStarts: [Bool] = []
         for (ordinal, index) in sung.enumerated() {
             let line = lines[index]
             let end = Self.sungEnd(line)
             let previousEnd = ordinal > 0 ? entries[ordinal - 1].end : -Double.infinity
             let startsVerse = ordinal == 0 || line.start - previousEnd >= Self.verseGap
             if startsVerse { verseFirst = ordinal }
+            verseStarts.append(startsVerse)
             let row = (ordinal - verseFirst) % 2
             var appear: Double
             if startsVerse {
@@ -134,6 +140,19 @@ struct KaraokeSchedule: Equatable {
                 entries[ordinal].leave = entries[after].appear
                 entries[ordinal].replaced = true
             }
+        }
+        // Each verse's first line's arrival, and its last line's end and linger.
+        var verseAppear = 0.0
+        for ordinal in entries.indices {
+            if verseStarts[ordinal] { verseAppear = entries[ordinal].appear }
+            entries[ordinal].verseAppear = verseAppear
+        }
+        var verseLeave = 0.0
+        for ordinal in entries.indices.reversed() {
+            if ordinal + 1 == entries.count || verseStarts[ordinal + 1] {
+                verseLeave = entries[ordinal].end + Self.linger
+            }
+            entries[ordinal].verseLeave = verseLeave
         }
         self.entries = entries
     }
@@ -369,6 +388,13 @@ struct KaraokeStage: View {
     let schedule: KaraokeSchedule
     let time: Double
     var colours = KaraokeColours.stage()
+    /// How the lines are set (KaraokeLooks.swift has Neon, Band and Scroll).
+    var look: KaraokeLook = .stage
+    /// Scroll's colours: the layer's lyric colours, drawn as picked; nil
+    /// for the Sung sweep's grey and white.
+    var scrollColours: (rest: Color, sung: Color)?
+    /// Band's and Scroll's rolls and Scroll's word lift become cross-fades.
+    var reduceMotion = false
     /// The lyric face, heavy, at a size.
     let font: (CGFloat) -> CTFont
     /// The romanisation's face at a size.
@@ -389,7 +415,12 @@ struct KaraokeStage: View {
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
-            draw(context, size: size)
+            switch look {
+            case .stage: draw(context, size: size)
+            case .neon: drawNeon(context, size: size)
+            case .band: drawBand(context, size: size)
+            case .scroll: drawScroll(context, size: size)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
