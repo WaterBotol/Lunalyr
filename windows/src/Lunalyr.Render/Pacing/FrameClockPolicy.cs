@@ -27,4 +27,20 @@ public static class FrameClockPolicy
         backgroundAnimates || lyricsAdvance ? null : transitionEnd ?? double.NegativeInfinity;
 
     public static bool IsIdle(double? quietAfter, double now) => quietAfter is { } quiet && now >= quiet;
+
+    /// <summary>
+    /// Whether a lyric layer paced by the song clock (<see cref="Scene.ISongPacedLayer"/>: karaoke mode's stage, still
+    /// between its lines) moves again at <paramref name="song"/>: only while the song plays, once its clock reaches
+    /// <paramref name="nextMoveAt"/>. Its last frame is right until then, so the surface may idle.
+    /// </summary>
+    public static bool SongMoves(double nextMoveAt, double song, bool playing) =>
+        playing && double.IsFinite(song) && song >= nextMoveAt;
+
+    /// <summary>
+    /// How long an idle surface may wait before such a layer moves (wall seconds, the song playing at its own pace);
+    /// infinity while paused, with no clock, or when it never moves again.
+    /// </summary>
+    public static double UntilSongMoves(double nextMoveAt, double song, bool playing) =>
+        playing && double.IsFinite(song) && !double.IsNaN(nextMoveAt) && !double.IsPositiveInfinity(nextMoveAt)
+            ? Math.Max(0, nextMoveAt - song) : double.PositiveInfinity;
 }

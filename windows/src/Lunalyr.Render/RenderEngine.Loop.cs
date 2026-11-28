@@ -125,11 +125,15 @@ public sealed partial class RenderEngine
             int dueCount = 0;
             double earliest = double.PositiveInfinity;
             bool anyIdle = false;
+            // An idle surface whose lyrics move again with the song clock (karaoke's next line) wakes in time for it.
+            double songWake = double.PositiveInfinity;
             foreach (var s in _surfaces)
             {
-                if (!WantsFrame(s, now, out double at))
+                if (!WantsFrame(s, now, song, playing, out double at))
                 {
                     anyIdle |= s.Idle;
+                    if (s.Idle && s.Lyric is { Broken: false, Layer: Scene.ISongPacedLayer paced })
+                        songWake = Math.Min(songWake, FrameClockPolicy.UntilSongMoves(paced.NextMoveAt, song, playing));
                     if (FloatTrace && s.IsFloating && now - _traceIdleAt > 0.5)
                     {
                         _traceIdleAt = now;
@@ -144,6 +148,7 @@ public sealed partial class RenderEngine
             if (dueCount == 0)
             {
                 double wait = !double.IsPositiveInfinity(earliest) ? earliest - now : anyIdle ? IdlePollSeconds : AllPausedPollSeconds;
+                wait = Math.Min(wait, songWake);
                 WaitQuietly(wake, Math.Min(wait, Math.Max(0, _nextHousekeeping - now) + 0.001));
                 if (double.IsPositiveInfinity(earliest)) _lastFrameAt = double.NaN; // idle or paused: a gap, not a slow frame
                 continue;
@@ -292,7 +297,7 @@ public sealed partial class RenderEngine
         if (changed) PublishStatus();
     }
 
-    private bool WantsFrame(RenderSurface s, double now, out double at)
+    private bool WantsFrame(RenderSurface s, double now, double song, bool playing, out double at)
     {
         at = now;
         s.Idle = false;
@@ -310,7 +315,7 @@ public sealed partial class RenderEngine
             default:
                 // The dimming behind the lyrics is easing: frames until it settles.
                 if (s.NeedsFrame || s.LimitMoving) return true;
-                if (IsIdle(s, now))
+                if (IsIdle(s, now, song, playing))
                 {
                     s.Idle = true;
                     return false;
@@ -345,13 +350,15 @@ public sealed partial class RenderEngine
         }
     }
 
-    private bool IsIdle(RenderSurface s, double now)
+    private bool IsIdle(RenderSurface s, double now, double song, bool playing)
     {
         bool backgroundAnimates = false;
         if (s.Backgrounds is not null)
             foreach (var e in s.Backgrounds.Entries)
                 backgroundAnimates |= !e.Layer.Broken && e.Layer.Layer.IsAnimating;
-        bool lyricsAdvance = s.Lyric is { Broken: false } lyric && (lyric.Layer.IsAnimating || s.SceneFader.Fading);
+        // A layer still between song-timed moves (karaoke) advances again once the song reaches its next one.
+        bool lyricsAdvance = s.Lyric is { Broken: false } lyric && (lyric.Layer.IsAnimating || s.SceneFader.Fading
+            || (lyric.Layer is Scene.ISongPacedLayer paced && FrameClockPolicy.SongMoves(paced.NextMoveAt, song, playing)));
         var quiet = FrameClockPolicy.QuietAfter(backgroundAnimates, lyricsAdvance, s.Backgrounds?.FadesEnd(_options.BackgroundFadeSeconds));
         return FrameClockPolicy.IsIdle(quiet, now);
     }
