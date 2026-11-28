@@ -214,9 +214,9 @@ struct LyricLayer: View {
         let backdropSettings = wallpaper.settings
         let mode = backdropSettings.effectiveBackgroundMode
         let chosenColour = memory.remembered(for: nowPlaying.current)?.style.colourMode ?? colours.mode
-        // Without any timestamps there is nothing to sweep along. Keep the
-        // text coloured with an ambient drift until a timed source is available.
-        let colour: LyricColourMode = chosenColour == .sungSweep && !lyricsVM.plainLines.isEmpty ? .albumDrift : chosenColour
+        // Without any timestamps there is nothing to sweep along: the
+        // lyrics are white until a timed source is available.
+        let colour: LyricColourMode = chosenColour == .sungSweep && !lyricsVM.plainLines.isEmpty ? .standard : chosenColour
         // The same backdrop the wallpaper's text backing is worked out for:
         // the picture's measured luminance, the album tint and scrim laid
         // over it, and that backing.

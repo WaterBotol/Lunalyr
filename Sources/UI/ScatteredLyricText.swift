@@ -1121,8 +1121,10 @@ private struct ScatteredRunInk: View, Equatable {
                 // On a tile the word takes the colour set on it, as
                 // far as the tile has pressed in.
                 if let highlight = frame.highlight {
-                    label(LyricInkSample(rest: highlight.text, sung: highlight.text, glow: .clear,
-                                         reading: highlight.text, sweeps: false, dim: frame.ink.dim), glow: 0)
+                    // Sung sweep: faint on the tile until the sweep crosses it.
+                    label(LyricInkSample(rest: frame.ink.sweeps ? highlight.text.opacity(LyricHighlight.unsweptText) : highlight.text,
+                                         sung: highlight.text, glow: .clear,
+                                         reading: highlight.text, sweeps: frame.ink.sweeps, dim: frame.ink.dim), glow: 0)
                         .environment(\.lyricLivelyParticles, false)
                         .mask {
                             LyricHighlightMask(marks: highlight.marks, pointSize: size, rightToLeft: run.rightToLeft,

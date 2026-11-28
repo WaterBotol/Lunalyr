@@ -124,12 +124,19 @@ extension StageLyricView {
         let tight = LyricScript.keepsSyllables(run.text)
         let reading = Self.revealedReading(of: run, in: readings, at: time, colour: sample.rest.opacity(0.9))
         let face = font(size, hero: true, id: run.id)
-        let rest = tile ? ink.tileText : settled(run, sample).opacity(0.86)
+        let rest = tile ? tileRest(run, sample, ink.tileText) : settled(run, sample).opacity(0.86)
         let lit = tile ? ink.tileText : sample.sung
         let word = ZStack {
             // The action's letters on both layers; its particles once.
-            if live < 0.999 { self.word(run, rest, size: size).font(face).livelyLetters() }
-            if live > 0.001 { self.word(run, lit, size: size).font(face).livelyLetters(particles: live >= 0.999).opacity(live) }
+            // Sung sweep keeps the grey word under its sweep.
+            if live < 0.999 || sweep(run, sample, tile: tile).map({ $0 < 1 }) == true {
+                self.word(run, rest, size: size).font(face).livelyLetters()
+            }
+            if live > 0.001 {
+                self.word(run, lit, size: size).font(face).livelyLetters(particles: live >= 0.999)
+                    .stageSweep(sweep(run, sample, tile: tile), text: run.text, moving: moves(run), size: size)
+                    .opacity(live)
+            }
         }
         .lineLimit(1).fixedSize()
         .background { tileBackground(tile, size: size, run: run) }

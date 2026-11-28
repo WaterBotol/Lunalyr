@@ -249,6 +249,8 @@ enum LyricHighlight {
 
     /// Readings on a tile are its text at this opacity.
     static let readingOpacity = 0.85
+    /// Sung sweep: a tile's text before the sweep crosses its word.
+    static let unsweptText = 0.4
 
     /// `colour` drawn at `opacity` over `background`, blended as the screen
     /// blends them: in gamma-encoded sRGB.

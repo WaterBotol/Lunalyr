@@ -214,7 +214,7 @@ enum LyricColourMode: String, CaseIterable, Identifiable {
         switch self {
         case .standard: return "White type, as before."
         case .albumDrift: return "Colours from the cover drift slowly through the words."
-        case .sungSweep: return "White lyrics fill with Album Drift’s colours as each word or line is sung. Unsynced lyrics use Album Drift."
+        case .sungSweep: return "Grey lyrics turn white as each word or line is sung. Unsynced lyrics are white."
         case .customGradient: return "Your own two to four colours, drifting through the line."
         }
     }
@@ -260,6 +260,14 @@ struct LyricInk {
     /// With Increase Contrast: WCAG AA for normal text.
     static let increasedContrast = 4.5
     static let unsungDim = 0.28
+    /// Sung sweep: the OKLab lightness of words before the sweep reaches
+    /// them (a soft grey; lifted further where the wallpaper needs it).
+    static let sweepGrey = 0.68
+    static let sweepGreyIncreased = 0.8
+    /// The lightest the grey is lifted to on a bright wallpaper: as light
+    /// as reading needs (near white counts as readable), yet still a step
+    /// below the white it is swept to.
+    static let sweepGreyCeiling = 0.97
     static let increasedUnsungDim = 0.55
 
     var mode: LyricColourMode = .standard
@@ -350,18 +358,8 @@ struct LyricInk {
         case .standard:
             return base
         case .sungSweep:
-            // One colour (a single custom colour, or ink made by hand)
-            // fills every word as before.
-            guard stopCount > 1 else { return base }
-            // Each word fills with its own colour: its place on the line
-            // through the palette, so neighbours step smoothly and the
-            // palette moves on slowly from line to line (`phase`).
-            let source = gradient(slot: slot, seed: seed)
-            let sung = toned(Perceptual.readable(source, background: backdrop, ratio: contrast, keepingColour: true),
-                             source: source)
-            var sample = Self.sample(sweepRest, sung: sung, halo: dark)
-            sample.dim = dim
-            return sample
+            // Every word: grey, swept white as it is sung.
+            return base
         case .albumDrift, .customGradient:
             // Lifted like the line's base colour and Sung sweep: 3:1, or
             // where that would wash the colour out, a tint kept at 2.5:1.
@@ -834,12 +832,16 @@ final class LyricInkDirector {
                 ink.base = LyricInk.sample(Perceptual.readable(followed.0, background: behind, ratio: ratio))
             }
         case .sungSweep:
-            let rest = ink.toned(Perceptual.readable(.white, background: behind, ratio: ratio, keepingColour: true),
-                                 source: neutral)
+            // Grey until the sweep reaches it, then white (the owner, 29 Nov,
+            // after Apple Music's lyrics): no album colours in the words.
+            let grey = OKLab(l: inputs.increaseContrast ? LyricInk.sweepGreyIncreased : LyricInk.sweepGrey, a: 0, b: 0)
+            // Lifted to read where the wallpaper needs it, but always a step
+            // below white, so the sweep never vanishes on a bright wallpaper.
+            var lifted = Perceptual.readable(grey, background: behind, ratio: ratio)
+            lifted.l = min(lifted.l, LyricInk.sweepGreyCeiling)
+            let rest = ink.toned(lifted, source: neutral)
             ink.sweepRest = rest
-            let middle = ink.gradient(slot: 0.5)
-            let sung = ink.toned(Perceptual.readable(middle, background: behind, ratio: ratio, keepingColour: true),
-                                 source: middle)
+            let sung = ink.toned(Perceptual.readable(.white, background: behind, ratio: ratio), source: neutral)
             ink.base = LyricInk.sample(rest, sung: sung, halo: darkAmount)
             // No underline under sung words (the user, 14 Nov 2026).
         case .customGradient where asPicked:

@@ -147,7 +147,7 @@ extension StageLyricView {
         let live = Self.torqueLive(run, runs: runs, at: time)
         let sample = sample(run, of: runs.count)
         let tile = tiled(run)
-        let restColour = tile ? ink.tileText : settled(run, sample).opacity(0.86)
+        let restColour = tile ? tileRest(run, sample, ink.tileText) : settled(run, sample).opacity(0.86)
         let liveColour = tile ? ink.tileText : sample.sung
         let steps = Self.torqueSteps(role)
         let depth = size * Self.torqueDepth(role) * CGFloat(pose.depth)
@@ -190,8 +190,15 @@ extension StageLyricView {
                     }
                 }
                 ZStack {
-                    if live < 0.999 { word(run, restColour, size: size).livelyLetters() }
-                    if live > 0.001 { word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999).opacity(live) }
+                    // Sung sweep keeps the grey word under its sweep.
+                    if live < 0.999 || sweep(run, sample, tile: tile).map({ $0 < 1 }) == true {
+                        word(run, restColour, size: size).livelyLetters()
+                    }
+                    if live > 0.001 {
+                        word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999)
+                            .stageSweep(sweep(run, sample, tile: tile), text: run.text, moving: moves(run), size: size)
+                            .opacity(live)
+                    }
                 }
                 .background { tileBackground(tile, size: size, overhang: overhang) }
             }

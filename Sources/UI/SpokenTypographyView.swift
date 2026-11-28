@@ -251,7 +251,7 @@ struct SpokenTypographyView: View {
         let wordAccent = accents[token.source.presentationID]
         return RollingUnit(token: token,
                            colour: colours.rest,
-                           sung: colours.sung, tint: colours.sweeps ? sung : 0,
+                           sung: colours.sung, tint: colours.sweeps ? sung : 0, sweeps: colours.sweeps,
                            sweepUnderline: colours.sweepUnderline,
                            readingColour: colours.reading,
                            readingOpacity: presentation.preview ? 0 : 1,
@@ -530,6 +530,8 @@ struct RollingUnit: View {
     var colour: Color = .white
     var sung: Color = .white
     var tint: Double = 0
+    /// Sung sweep: the word's label text fills in with `tint` too.
+    var sweeps = false
     var sweepUnderline: Color?
     var readingColour: Color = .white.opacity(0.7)
     var readingOpacity = 1.0
@@ -606,7 +608,9 @@ struct RollingUnit: View {
             // ink past its edge.
             content(colour: colour, sung: sung, tint: tint, reading: readingColour)
                 .overlay {
-                    content(colour: tileText, sung: tileText, tint: 0,
+                    // Sung sweep: faint on the label until the sweep crosses it.
+                    content(colour: sweeps ? tileText.opacity(LyricHighlight.unsweptText) : tileText,
+                            sung: tileText, tint: sweeps ? tint : 0,
                             reading: tileText.opacity(LyricHighlight.readingOpacity))
                         .environment(\.lyricLivelyParticles, false)
                         .mask { TileMask(tile: tile, rightToLeft: token.rightToLeft) }

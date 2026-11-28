@@ -657,8 +657,9 @@ extension View {
             modifier(WordActionEffect(action: action, elapsed: time - start, size: size, glow: glow,
                                       hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start,
                                       rightToLeft: accent?.rightToLeft ?? false))
+                .modifier(SungLift(start: start, end: end, time: time, size: size))
         } else {
-            self
+            modifier(SungLift(start: start, end: end, time: time, size: size))
         }
     }
 }
@@ -762,5 +763,36 @@ extension EnvironmentValues {
     var lyricWordAccents: WordAccentPlan {
         get { self[LyricWordAccentsKey.self] }
         set { self[LyricWordAccentsKey.self] = newValue }
+    }
+}
+
+
+/// Sung sweep: a word rises a little as the sweep crosses it and stays up
+/// once sung (the owner, 29 Nov, after Apple Music's lyrics). Render-only,
+/// like the actions: the line's layout never changes. None under Reduce
+/// Motion, or with any other lyric colour.
+struct SungLift: ViewModifier {
+    let start: Double
+    let end: Double?
+    let time: Double
+    let size: CGFloat
+    @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    /// How far a sung word sits above the line, in ems of its size.
+    static let rise = 0.06
+
+    /// 0 before the word, easing to 1 as it is sung (at least 0.15 s).
+    static func amount(start: Double, end: Double?, time: Double) -> Double {
+        let span = max(0.15, (end ?? start + 0.3) - start)
+        return Easing.smoothstep((time - start) / span)
+    }
+
+    func body(content: Content) -> some View {
+        if ink.mode == .sungSweep && !reduceMotion {
+            content.offset(y: -CGFloat(Self.rise * Self.amount(start: start, end: end, time: time)) * size)
+        } else {
+            content
+        }
     }
 }

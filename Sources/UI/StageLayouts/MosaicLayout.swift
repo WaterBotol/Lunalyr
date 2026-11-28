@@ -272,9 +272,17 @@ extension StageLyricView {
                             let room = stage.width * Self.mosaicHugeWidth(run.text, sway: chance(run.id, 21))
                             ZStack(alignment: .topTrailing) {
                                 withReading(run, size: size, colour: sample.reading, maxWidth: room) {
-                                    word(run, tile ? ink.tileText : sample.sung, size: size)
+                                    ZStack {
+                                        // Sung sweep: grey, swept white as it is sung.
+                                        if let swept = sweep(run, sample, tile: tile), swept < 1 {
+                                            word(run, tile ? tileRest(run, sample, ink.tileText) : sample.rest, size: size).livelyLetters()
+                                            word(run, tile ? ink.tileText : sample.sung, size: size).livelyLetters(particles: false)
+                                                .stageSweep(swept, text: run.text, moving: moves(run), size: size)
+                                        } else {
+                                            word(run, tile ? ink.tileText : sample.sung, size: size).livelyLetters()
+                                        }
+                                    }
                                         .font(font(size, hero: true, id: run.id))
-                                        .livelyLetters()
                                         .lineLimit(1).minimumScaleFactor(Self.mosaicSetsLetters(run.text) ? 0.5 : StageWordFit.floor)
                                         .frame(maxWidth: room)
                                         .background { tileBackground(tile, size: size, run: run) }
@@ -322,9 +330,17 @@ extension StageLyricView {
                                     }
                                     .rotationEffect(.degrees(tilt))
                                 withReading(run, size: size, colour: readingInk, maxWidth: stage.width * 0.7, shadow: false) {
-                                    word(run, ink.tileText, size: size)
+                                    ZStack {
+                                        // Sung sweep: faint on the bar until swept.
+                                        if let swept = sweep(run, sample), swept < 1 {
+                                            word(run, tileRest(run, sample, ink.tileText), size: size).livelyLetters()
+                                            word(run, ink.tileText, size: size).livelyLetters(particles: false)
+                                                .stageSweep(swept, text: run.text, moving: moves(run), size: size)
+                                        } else {
+                                            word(run, ink.tileText, size: size).livelyLetters()
+                                        }
+                                    }
                                         .font(font(size, hero: true, id: run.id))
-                                        .livelyLetters()
                                         .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
                                 }
                                     // Printed on the bar as it wipes across, never off it;

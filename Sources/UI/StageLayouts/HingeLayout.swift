@@ -440,9 +440,17 @@ extension StageLyricView {
         return HingeCap(limit: room) {
             withReading(run, size: size, colour: sample.reading, alignment: side == .right ? .leading : .trailing,
                         maxWidth: room, ratio: Self.hingeReadingRatio) {
-                word(run, tile ? ink.tileText : sample.sung, uppercase: true, size: size)
+                ZStack {
+                    // Sung sweep: grey, swept white as it is sung.
+                    if let swept = sweep(run, sample, tile: tile), swept < 1 {
+                        word(run, tile ? tileRest(run, sample, ink.tileText) : sample.rest, uppercase: true, size: size).livelyLetters()
+                        word(run, tile ? ink.tileText : sample.sung, uppercase: true, size: size).livelyLetters(particles: false)
+                            .stageSweep(swept, text: run.text, moving: moves(run), size: size)
+                    } else {
+                        word(run, tile ? ink.tileText : sample.sung, uppercase: true, size: size).livelyLetters()
+                    }
+                }
                     .font(font(size, hero: true, id: run.id))
-                    .livelyLetters()
                     .lineLimit(1).minimumScaleFactor(shrink)
                     .background { tileBackground(tile, size: size, run: run) }
                     .highlightLayer(tile)

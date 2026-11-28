@@ -496,12 +496,30 @@ struct StageLyricView: View {
     }
 
     /// The colour a word settles in once it is no longer the one being
-    /// sung. Sung sweep keeps a word's fill once it has been reached, as
-    /// the flowing and rolling layouts do; before then, and in every other
-    /// mode, it is the word's resting colour.
+    /// sung. Sung sweep keeps a word's fill once the sweep has crossed it
+    /// (before then it is grey: the sweep itself is `sweep`'s layer); in
+    /// every other mode it is the word's resting colour.
     func settled(_ run: StageRun, _ sample: LyricInkSample) -> Color {
-        sample.sweeps && time >= run.start - StageMotion.lead ? sample.sung : sample.rest
+        sample.sweeps && time >= run.end ? sample.sung : sample.rest
     }
+
+    /// Sung sweep: how far the sweep has crossed `run`, 0...1, for the
+    /// word's sung layer (`stageSweep`). Nil in every other mode and on a
+    /// highlight tile, whose text sweeps from faint (`tileRest`).
+    func sweep(_ run: StageRun, _ sample: LyricInkSample, tile: Bool = false) -> Double? {
+        guard sample.sweeps else { return nil }
+        return min(1, max(0, (time - run.start) / max(0.12, run.end - run.start)))
+    }
+
+    /// Text on a highlight tile or pill (`ink`): with Sung sweep, faint until
+    /// the sweep has crossed the word (the tile keeps its own colour).
+    func tileRest(_ run: StageRun, _ sample: LyricInkSample, _ ink: Color) -> Color {
+        sample.sweeps && time < run.end ? ink.opacity(LyricHighlight.unsweptText) : ink
+    }
+
+    /// Whether `run`'s letters may move past its box (an action word), so
+    /// its sweep mask reaches past the word.
+    func moves(_ run: StageRun) -> Bool { accent(run)?.action != nil }
 
     /// "Cutout · Highlight" chosen as the entrance: each sung word sits on a tile.
     func tiled(_ run: StageRun) -> Bool {
@@ -695,5 +713,41 @@ struct Star4: Shape {
         }
         path.closeSubpath()
         return path
+    }
+}
+
+
+/// Sung sweep in the stage layouts: a word's sung layer shown only as far
+/// as the sweep has crossed it (`StageLyricView.sweep`); `progress` nil
+/// leaves it whole. A modifier, not a `some View` helper with branches: the
+/// Release compiler crashed lowering `StageLyricView.body` with the latter.
+struct StageSweep: ViewModifier {
+    let progress: Double?
+    let rightToLeft: Bool
+    let moving: Bool
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        content.mask {
+            if let progress {
+                LyricSweepMask(progress: progress, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather)
+                    .padding(.vertical, moving ? -size * 2.5 : 0)
+                    .overlay(alignment: rightToLeft ? .trailing : .leading) {
+                        // While an action moves the letters, the sung side
+                        // reaches past the word.
+                        Color.black.frame(width: moving ? size * 2.5 : 0)
+                            .padding(.vertical, moving ? -size * 2.5 : 0)
+                            .offset(x: rightToLeft ? size * 2.5 : -size * 2.5)
+                    }
+            } else {
+                Color.black.padding(-size * 3)
+            }
+        }
+    }
+}
+
+extension View {
+    func stageSweep(_ progress: Double?, text: String, moving: Bool, size: CGFloat) -> some View {
+        modifier(StageSweep(progress: progress, rightToLeft: LyricScript.isRightToLeft(text), moving: moving, size: size))
     }
 }

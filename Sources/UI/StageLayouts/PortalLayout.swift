@@ -416,7 +416,7 @@ extension StageLyricView {
         let outlined = chance(index, 12) < 0.25 && !tile
         let iconSide = chance(index, 13)
         let tiltSign: Double = chance(index, 15) < 0.5 ? 1 : -1
-        let restColour = tile ? ink.tileText : settled(run, sample).opacity(0.85)
+        let restColour = tile ? tileRest(run, sample, ink.tileText) : settled(run, sample).opacity(0.85)
         let liveColour = outlined ? ink.tileColour : ink.tileText
         HStack(spacing: size * 0.3) {
             if let icon, iconSide < 0.6 { portalIcon(icon, size: size, live: live, eased: eased, tiltSign: tiltSign, outlined: outlined) }
@@ -428,7 +428,19 @@ extension StageLyricView {
                         maxWidth: stageSize.width * 0.7 / scale, shadow: false) {
                 ZStack {
                     if live < 0.999 { word(run, restColour).livelyLetters() }
-                    if live > 0.001 { word(run, liveColour).livelyLetters(particles: live >= 0.999).opacity(live) }
+                    if live > 0.001 {
+                        ZStack {
+                            // Sung sweep: faint on the pill until swept.
+                            if let swept = sweep(run, sample), swept < 1 {
+                                word(run, tileRest(run, sample, liveColour)).livelyLetters(particles: live >= 0.999)
+                                word(run, liveColour).livelyLetters(particles: false)
+                                    .stageSweep(swept, text: run.text, moving: moves(run), size: size)
+                            } else {
+                                word(run, liveColour).livelyLetters(particles: live >= 0.999)
+                            }
+                        }
+                        .opacity(live)
+                    }
                 }
                 .font(font(size, hero: true, id: index))
                 .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stageSize.width * 0.7 / scale)

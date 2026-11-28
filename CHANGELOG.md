@@ -28,6 +28,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- Sung sweep, the default lyric colour, works like Apple Music's lyrics: words are grey until the sweep reaches them, turn white as they're sung and stay white, and each word rises a little as it's sung (not with Reduce Motion). The cover's colours no longer fill the words. Every layout sweeps across the word, Torque, Fable, Hinge and Mosaic included, and a word on its highlight card (Cutout, Portal, Mosaic) fills in from faint to full ink on the card. Lyrics without timing are white.
 - Menu bar: the Look pictures are gone from the panel (Looks stay in Settings). In their place, a Lyrics section while a song plays: Source shows where the lyrics came from ("LRCLIB · Word by word") and opens a list of the other lyrics found to pick from, saved for this recording; and Search every source again.
 - Layout picker: Scattered is "Words of every size along the line."
 - Scattered reads as a line: every word sits on one level baseline, upright, and a line takes one or two centred rows. Its held words are still bigger, some in capitals.

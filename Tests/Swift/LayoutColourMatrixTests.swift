@@ -106,7 +106,12 @@ final class LayoutColourMatrixTests: XCTestCase {
                 if mode == .standard, ![.cutout, .portal].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
-                if mode != .standard {
+                // Sung sweep is grey, swept white (the owner, 29 Nov 2026):
+                // no colour in the words either.
+                if mode == .sungSweep, ![.cutout, .portal, .mosaic].contains(composition) {
+                    XCTAssertLessThan(share, 0.05, "\(composition.title) · Sung sweep stays grey and white")
+                }
+                if mode != .standard, mode != .sungSweep {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }
