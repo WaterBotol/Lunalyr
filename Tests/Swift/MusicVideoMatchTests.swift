@@ -27,6 +27,29 @@ final class MusicVideoMatchTests: XCTestCase {
         XCTAssertTrue(MusicVideoTitleMatch.isLiveOrFanUpload(fan.title, songTitle: "Dig What You Dug"))
     }
 
+    /// The user's report (29 Nov 2026): "Ke$ha - We R Who We R (Official
+    /// Video)" was never picked for Kesha's song: "$" was dropped as
+    /// punctuation, so "Ke$ha" read "keha" and the title kept it.
+    func testASymbolWrittenForALetterStillNamesTheArtist() {
+        let kesha = Result(videoID: "BBBBBBBBBBB", title: "Ke$ha - We R Who We R (Official Video)", channel: "kesha")
+        XCTAssertEqual(pick([kesha], title: "We R Who We R", artist: "Kesha"), "BBBBBBBBBBB")
+        XCTAssertEqual(pick([kesha], title: "We R Who We R", artist: "Ke$ha"), "BBBBBBBBBBB", "either spelling")
+        var vevo = kesha
+        vevo.channel = "KeshaVEVO"
+        XCTAssertEqual(pick([vevo], title: "We R Who We R", artist: "Kesha"), "BBBBBBBBBBB")
+        let pink = Result(videoID: "CCCCCCCCCCC", title: "P!nk - So What (Official Video)", channel: "PinkVEVO")
+        XCTAssertEqual(pick([pink], title: "So What", artist: "P!nk"), "CCCCCCCCCCC")
+        XCTAssertEqual(pick([pink], title: "So What", artist: "Pink"), "CCCCCCCCCCC")
+        let asap = Result(videoID: "DDDDDDDDDDD", title: "A$AP Rocky - Praise The Lord (Da Shine) (Official Video)",
+                          channel: "ASAPROCKYUPTOWNVEVO")
+        XCTAssertEqual(pick([asap], title: "Praise The Lord (Da Shine)", artist: "A$AP Rocky"), "DDDDDDDDDDD")
+        XCTAssertEqual(MusicVideoTitleMatch.lettersForSymbols("$uicideboy$"), "suicideboys")
+        XCTAssertEqual(MusicVideoTitleMatch.lettersForSymbols("Ty Dolla $ign"), "Ty Dolla sign")
+        // Not a letter: "Mamma Mia!" still equals "Mamma Mia", and "$5" stays.
+        XCTAssertEqual(MusicVideoTitleMatch.songKey("Mamma Mia!"), MusicVideoTitleMatch.songKey("Mamma Mia"))
+        XCTAssertEqual(MusicVideoTitleMatch.lettersForSymbols("$5 Shake"), "$5 Shake")
+    }
+
     func testLoveIsNotCherryFlavoredLove() {
         let results = [
             Result(videoID: "BBBBBBBBBBB", title: "Wallows – Cherry Flavored Love (Official Video)", channel: "Wallows",

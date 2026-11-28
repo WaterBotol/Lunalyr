@@ -71,6 +71,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- Music videos: an artist whose name writes a symbol for a letter (Ke$ha, P!nk, A$AP Rocky) is matched with its plain spelling, so "Ke$ha - We R Who We R (Official Video)" is found for Kesha's song without picking it by hand.
 - Visualisers: album colours now fade out with the wallpaper when the artwork goes (and fade in when it comes), instead of switching in one frame. A cover that changes again mid-fade carries on from the colours on screen.
 - Looks: a saved Look is no longer lost when its word entrance isn't one this version knows; it comes back with Match the style.
 - VoiceOver can move and resize the floating lyrics while you place them (Move left, right, up, down, Smaller, Larger).

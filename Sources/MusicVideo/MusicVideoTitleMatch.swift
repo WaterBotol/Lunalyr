@@ -67,9 +67,36 @@ enum MusicVideoTitleMatch {
     /// "告白氣球" → "告白气球"), so a video in one script is the song in the
     /// other. Titles, artists and channels are all compared this way; text
     /// without Han characters is returned as it is.
+    /// Symbols standing for letters inside a name are read as the letters
+    /// first (`lettersForSymbols`): "Ke$ha" is Kesha.
     static func fold(_ text: String) -> String {
+        let text = lettersForSymbols(text)
         guard text.unicodeScalars.contains(where: \.properties.isIdeographic) else { return text }
         return text.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? text
+    }
+
+    /// "Ke$ha", "A$AP Rocky", "$uicideboy$", "Ty Dolla $ign", "P!nk": a
+    /// symbol written for a letter, read as that letter, so the name equals
+    /// the plain spelling a player or a video uses ("Kesha - We R Who We R"
+    /// and "Ke$ha - We R Who We R (Official Video)"; the user's report,
+    /// 29 Nov 2026). `$` next to a letter is s; `!` and `@` between letters
+    /// are i and a. Elsewhere they stay, and go with the other punctuation:
+    /// "Mamma Mia!" still equals "Mamma Mia".
+    static func lettersForSymbols(_ text: String) -> String {
+        guard text.contains(where: { $0 == "$" || $0 == "!" || $0 == "@" }) else { return text }
+        let characters = Array(text)
+        var result = ""
+        for (index, character) in characters.enumerated() {
+            let before = index > 0 && characters[index - 1].isLetter
+            let after = index + 1 < characters.count && characters[index + 1].isLetter
+            switch character {
+            case "$" where before || after: result.append("s")
+            case "!" where before && after: result.append("i")
+            case "@" where before && after: result.append("a")
+            default: result.append(character)
+            }
+        }
+        return result
     }
 
     /// The song and the video name the same song. Also tried with segments
