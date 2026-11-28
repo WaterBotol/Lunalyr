@@ -341,22 +341,14 @@ enum ScatteredTypography {
         var alternate = false
         // A held word is set in capitals where the line's style asks for it.
         var uppercased = isHero && style.uppercaseHeroes
-        var rotation = 0.0
-        var offset: CGFloat = 0
         switch composition {
         case .echo:
             // One calm level line: the repeats behind it carry the idea.
             alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
         default:
-            // Scattered: words set loose -- each tilted and lifted a little
-            // off the baseline by its own hash. The focal word stays level,
-            // the anchor the loose words gather round.
-            if !isFocal {
-                let lift = CGFloat(Int(value / 13) % 100) / 100.0 - 0.5
-                offset = lift * 0.52 * baseSize * CGFloat(0.5 + 0.5 * mood.intensity)
-                    + CGFloat(sin(Double(index) * 0.85)) * style.wave * baseSize
-                rotation = Double(Int(value / 1000) % 9 - 4) * 0.7 * max(0.6, style.rotationSpread) * mood.intensity
-            }
+            // Scattered: every word on one level, upright baseline (owner,
+            // 29 Nov: "more linear"); the line keeps its character in the
+            // size contrast and the capitals of its held words.
             uppercased = (isHero || isFocal) && style.uppercaseHeroes
             alternate = editorialAmount > 0 && !isFocal && (value / 10_000) % 3 == 0 && takesAlternate
         }
@@ -364,8 +356,8 @@ enum ScatteredTypography {
         return WordMetrics(
             size: max(size, 11),
             isHero: isHero,
-            rotation: rotation,
-            waveOffset: offset,
+            rotation: 0,
+            waveOffset: 0,
             uppercased: uppercased,
             alternateFace: alternate,
             isFocal: isFocal

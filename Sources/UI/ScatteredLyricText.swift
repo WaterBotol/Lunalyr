@@ -651,30 +651,20 @@ private struct HeldGlyphRenderer: TextRenderer {
     }
 }
 
-/// How a single lyric line is set. Cycling these between lines gives the
-/// restless, re-composing quality of the Lyric Speaker display rather than a
-/// fixed centred block.
+/// How a single lyric line is set. Cycling these between lines varies the
+/// weight from line to line; every line is centred on one level baseline.
 struct LyricLineStyle: Equatable {
-    var rowAlignment: FlowLayout.RowAlignment
-    /// Amplitude of the undulating baseline, as a fraction of base size.
-    var wave: CGFloat
-    var rotationSpread: Double
     /// 0 = every word the same size, 1 = strong large/small contrast.
     var sizeContrast: CGFloat
     var uppercaseHeroes: Bool
 
     static func forLine(_ index: Int) -> LyricLineStyle {
         switch abs(index) % 5 {
-        case 0:
-            return .init(rowAlignment: .center, wave: 0.00, rotationSpread: 1.3, sizeContrast: 0.9, uppercaseHeroes: true)
-        case 1:
-            return .init(rowAlignment: .leading, wave: 0.09, rotationSpread: 0.5, sizeContrast: 0.45, uppercaseHeroes: false)
-        case 2:
-            return .init(rowAlignment: .center, wave: 0.15, rotationSpread: 2.1, sizeContrast: 1.0, uppercaseHeroes: true)
-        case 3:
-            return .init(rowAlignment: .trailing, wave: -0.10, rotationSpread: 0.9, sizeContrast: 0.6, uppercaseHeroes: false)
-        default:
-            return .init(rowAlignment: .center, wave: 0.06, rotationSpread: 0.0, sizeContrast: 0.25, uppercaseHeroes: true)
+        case 0: return .init(sizeContrast: 0.9, uppercaseHeroes: true)
+        case 1: return .init(sizeContrast: 0.45, uppercaseHeroes: false)
+        case 2: return .init(sizeContrast: 1.0, uppercaseHeroes: true)
+        case 3: return .init(sizeContrast: 0.6, uppercaseHeroes: false)
+        default: return .init(sizeContrast: 0.25, uppercaseHeroes: true)
         }
     }
 }
@@ -873,15 +863,10 @@ struct FlowPlan: Equatable {
         case .echo:
             return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 13, balanced: true)
         default:
-            // Scattered: a compact block whose rows step left and right of
-            // each other, so the line breaks loose of a single baseline.
-            let shifts: [CGFloat]
-            switch style.rowAlignment {
-            case .leading: shifts = [-9 * unit, 7 * unit, -2 * unit]
-            case .trailing: shifts = [9 * unit, -7 * unit, 2 * unit]
-            case .center: shifts = [-5 * unit, 9 * unit, -9 * unit]
-            }
-            return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 9, balanced: true, rowShifts: shifts)
+            // Scattered: a centred block of one or two level rows (owner,
+            // 29 Nov: "more linear"; it was a 9-em block whose rows stepped
+            // left and right of each other).
+            return FlowPlan(spacing: 0.02, lineSpacing: 0, measure: 16, balanced: true)
         }
     }
 }

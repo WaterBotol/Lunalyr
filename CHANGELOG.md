@@ -28,6 +28,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- Scattered reads as a line: every word sits on one level baseline, upright, and a line takes one or two centred rows. Its held words are still bigger, some in capitals.
 - Action words: Heartbeat no longer sends rings out around the word. The word still thumps twice on each beat, glowing and warming a little, and its symbol still beats in.
 - Lyrics no longer turn dark by themselves on light wallpapers: automatic colours (Static white, Album drift, Sung sweep) stay light everywhere. Only colours you pick are ever dark.
 - Colours you pick are drawn exactly as you picked them: a Custom gradient with Pastel off (no lightening, darkening or Colour strength) and a custom highlight colour, Cutout's and Portal's tiles included.
