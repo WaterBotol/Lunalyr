@@ -126,4 +126,25 @@ public sealed class WordAccentRenderTests : IDisposable
         var done = Differing(ActionFrame(id, true, after), ActionFrame(id, false, after));
         Assert.True(done < 20, $"{id} {action}: {done} pixels still differ once it is over");
     }
+
+    // Freeze's pale coat shows (it was drawn with no opacity, so nothing of it showed). Mid-frost the letters are tinted
+    // blue and the coat, with its cold glint, lays a pale ice colour over them: in Torque the frozen word has many pale
+    // pixels (bright in blue and red), the plain word (lavender in this palette) none. Without the coat it had none either.
+    [Fact]
+    public void Freezes_pale_coat_shows()
+    {
+        var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(WordAction.Frost) + 0.8;
+        var frozen = Pale(ActionFrame("torque", true, onset + 1.2));
+        var plain = Pale(ActionFrame("torque", false, onset + 1.2));
+        Assert.True(frozen > plain + 500, $"{frozen} pale pixels mid-frost, {plain} in the plain word");
+    }
+
+    /// <summary>The pixels (BGRA) bright in both blue and red: white, or a pale ice colour.</summary>
+    private static int Pale(byte[] pixels)
+    {
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (pixels[i] > 200 && pixels[i + 2] > 185) count++;
+        return count;
+    }
 }

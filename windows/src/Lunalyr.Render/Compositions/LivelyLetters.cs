@@ -258,6 +258,18 @@ internal sealed partial class LivelyLetters : IDisposable
         if (tint.W > 0.004f) _ink.DrawRegion(_dc!, m, l, top, r, bottom, 0, 0, tint with { W = tint.W * a });
     }
 
+    /// <summary>The letter again in one flat colour over what is drawn (the Mac's flattened copy), without its ink:
+    /// Frost's pale coat. <see cref="Slice"/> with an alpha of 0 drew nothing, so the coat never showed.</summary>
+    private void Coat(in Glyph g, Vector4 colour)
+    {
+        var a = colour.W * _opacity;
+        if (!(a > 0.004f)) return;
+        var l = Math.Max(g.SliceLeft, _clipLeft);
+        var r = Math.Min(g.SliceRight, _clipRight);
+        if (!(r > l)) return;
+        _ink.DrawRegion(_dc!, _world, l, float.NegativeInfinity, r, float.PositiveInfinity, 0, 0, colour with { W = a });
+    }
+
     private void DrawGlyph(ID2D1DeviceContext dc, ref Glyph g, Rect word)
     {
         var s = _s;
@@ -335,7 +347,7 @@ internal sealed partial class LivelyLetters : IDisposable
                     var sweep = -0.3 + 1.6 * LivelyAction.Ss5((t - 0.8) / 0.65);
                     var glint = Math.Exp(-Math.Pow((g.Along - sweep) / 0.14, 2)) * (1 - LivelyAction.FrostThaw(t, d));
                     var alpha = Math.Min(0.85, (0.32 * fr + 0.5 * glint) * a);
-                    Slice(g, Matrix3x2.Identity, 0, new Vector4(0.88f, 0.96f, 1, (float)alpha));
+                    Coat(g, new Vector4(0.88f, 0.96f, 1, (float)alpha));
                 }
                 break;
             }
