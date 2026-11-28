@@ -194,7 +194,12 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
             if (_controller is null && !_opening)
             {
                 _opening = true;
-                var options = new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--mute-audio" };
+                // Muted, and kept out of Windows' media sessions (and media keys): Automatic follows the session that
+                // started last, and the wallpaper's video starts with every song, so it must never be one.
+                var options = new CoreWebView2EnvironmentOptions
+                {
+                    AdditionalBrowserArguments = "--mute-audio --disable-features=HardwareMediaKeyHandling",
+                };
                 _environment ??= await CoreWebView2Environment.CreateWithOptionsAsync("", _userData, options);
                 var controllerOptions = _environment.CreateCoreWebView2ControllerOptions();
                 controllerOptions.IsInPrivateModeEnabled = true;
