@@ -348,6 +348,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         Invalidate();
         ReleaseOpening();
         ReleaseOrb();
+        ReleaseKaraoke();
         _paint?.Dispose();
         _paint = null;
         _lively.Dispose();
@@ -379,6 +380,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         Sheet = null;
         InvalidateExtras();
         InvalidateTranslations();
+        InvalidateKaraoke();
     }
 
     public void Render(in FrameContext frame)
@@ -402,11 +404,17 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         {
             Sync(Measured(frame.Scene, frame.StageUnbacked));
             IsAnimating = false;
+            NextMoveAt = double.PositiveInfinity;
             TitlePresence = 0;
             var opening = PrepareOpening(frame);
             var time = frame.SongSeconds;
             // The floating song title card's own window draws only the card.
             if (frame.Scene.Style.FloatingTitleOnly) { }
+            // Karaoke mode draws its stage over the whole lyric layer in the layout's place (the layout is left as it is).
+            else if (Sheet is { Count: > 0 } && double.IsFinite(time) && frame.Scene.Karaoke)
+            {
+                DrawKaraoke(dc, frame);
+            }
             else if (Sheet is { Count: > 0 } && double.IsFinite(time))
             {
                 DrawSynced(dc, time, frame.WallSeconds);

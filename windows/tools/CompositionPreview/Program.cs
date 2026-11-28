@@ -3,7 +3,7 @@
 //   CompositionPreview [-out DIR] [-width 1920] [-height 1080] [-scale 1.25] [-only editorial|spoken|scattered|...]
 //                      [-reveal automatic|fade|lift|pop|orbit|glide|unfold|cutoutFold|cutoutSlide|cutoutHighlight|satinRibbon|splitInk|mix]
 //                      [-shot fixture@seconds ...] [-reduce] [-bench] [-warp] [-floating [-screen 2560|3200]]
-//                      [-style name=value ...] [-tag text] [-cover picture]
+//                      [-style name=value ...] [-tag text] [-cover picture] [-karaoke]
 //   CompositionPreview -setup [-runs 5] [-surfaces 1|2] [-only id] [-width 2560 -height 1440 -scale 1.25]
 //   CompositionPreview -hashes FILE [-only id] [-width 1280 -height 720 -scale 1]
 //
@@ -20,12 +20,16 @@
 // fonts=random, colour=sungSweep|musicReactive|customGradient|albumDrift, strength=1.6, speed=2, custom=#RRGGBB,#RRGGBB,
 // reveal=off, preview=off, lead=1.0); -tag adds a word to the file names so the variants sit side by side.
 //
+// With -karaoke, every scene asks for Karaoke mode (SceneSnapshot.Karaoke, the Mac's Test Build 178): synced lyrics are
+// drawn as the karaoke stage instead of the layout, and the file names carry "-karaoke" after the composition.
+//
 // With -cover, every scene takes the album colours of the picture given (decoded as the app decodes artwork) and the
 // lyrics are drawn over the album colour background ("gradient", with its scrim and text backing), as on the desktop,
 // so the lyrics can be judged over light and dark albums; the file names carry the picture's name.
 //
 // Fixtures: english, japanese, arabic, emoji, linetimed, plain, nolyrics; extras: japanesewords, japaneseinstead,
-// japanesesyllables, credits, highlight; stage review lines: fast, long.
+// japanesesyllables, credits, highlight; stage review lines: fast, long; karaoke: karaokegap (two verses with a gap and
+// a countdown).
 
 using System.Diagnostics;
 using System.Globalization;
@@ -55,6 +59,7 @@ var shots = new List<(string Fixture, double Time)>();
 var extras = new List<(string Name, string Value)>();
 string? tag = null;
 string? cover = null;
+var karaoke = false;
 for (var i = 0; i < args.Length; i++)
 {
     string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -78,6 +83,7 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "tag": tag = Next(); break;
         case "cover": cover = Next(); break;
+        case "karaoke": karaoke = true; break;
         case "dump":
             foreach (var line in ((Lunalyr.Core.Lyrics.LyricResult.Synced)Fixtures.English().Lyrics!).Lines)
                 Console.WriteLine($"{line.Start:0.00}-{line.End:0.00} wt={line.WordTimed} [{line.Text}] " + string.Join(" | ", line.Words.Select(w => $"{w.Text}@{w.Start:0.00}")));
@@ -126,6 +132,8 @@ var fixtures = new Dictionary<string, Func<SceneSnapshot>>
     // The stage layouts' review lines (StageFixtures.cs): fast word runs, and long lines with a pause and pictures.
     ["fast"] = () => StageFixtures.Fast(style),
     ["long"] = () => StageFixtures.Long(style),
+    // Karaoke mode's verses: a gap of more than 5 s, then the countdown before the second verse.
+    ["karaokegap"] = () => ExtrasFixtures.KaraokeGap(style),
 };
 if (shots.Count == 0)
 {
@@ -153,6 +161,9 @@ if (floating)
     if (extras.Count > 0)
         foreach (var (name, make) in floatingFixtures.ToList())
             floatingFixtures[name] = () => make() is var scene ? scene with { Style = StyleExtras.Apply(scene.Style, extras) } : scene;
+    if (karaoke)
+        foreach (var (name, make) in floatingFixtures.ToList())
+            floatingFixtures[name] = () => make() with { Karaoke = true };
     if (tag is not null) output = Path.Combine(output, tag);
     FloatingShots.Run(output, lyricFactory, floatingFixtures, warp, screenFilter);
     return;
@@ -231,6 +242,7 @@ foreach (var factory in factories)
             scene = make();
             if (reveal is not null) scene = scene with { Style = scene.Style with { Reveal = reveal } };
             if (reduce) scene = scene with { ReduceMotion = true };
+            if (karaoke) scene = scene with { Karaoke = true };
             if (extras.Count > 0) scene = scene with { Style = StyleExtras.Apply(scene.Style, extras) };
             if (coverPalette is not null) scene = scene with { Palette = coverPalette };
             scenes[name] = scene;
@@ -247,7 +259,7 @@ foreach (var factory in factories)
             for (var t = time - 0.2; t < time; t += 1.0 / 60) stage.Render(layer, scene, t, 10 + t, scale, background);
             stage.Render(layer, scene, time, 10 + time, scale, background);
         }
-        var path = Path.Combine(output, $"{factory.Id}{(reveal is null ? "" : "-" + reveal)}{(reduce ? "-reduced" : "")}{(tag is null ? "" : "-" + tag)}{(cover is null ? "" : "-" + Path.GetFileNameWithoutExtension(cover))}-{name}-{time.ToString("00.00", CultureInfo.InvariantCulture)}.png");
+        var path = Path.Combine(output, $"{factory.Id}{(karaoke ? "-karaoke" : "")}{(reveal is null ? "" : "-" + reveal)}{(reduce ? "-reduced" : "")}{(tag is null ? "" : "-" + tag)}{(cover is null ? "" : "-" + Path.GetFileNameWithoutExtension(cover))}-{name}-{time.ToString("00.00", CultureInfo.InvariantCulture)}.png");
         stage.SavePng(path);
         Console.WriteLine(path);
     }

@@ -103,6 +103,14 @@ public sealed record SceneSnapshot
     public bool ReduceMotion { get; init; }
 
     /// <summary>
+    /// Karaoke mode (the Mac's <c>custom.karaoke</c>, Test Build 178), app-wide: a synced-lyrics scene is drawn as the
+    /// karaoke stage over the whole lyric layer, on the wallpaper and the floating lyrics, in place of the layout (which
+    /// is left as it is and comes back when this is off). Plain, missing, loading and idle scenes and the title card are
+    /// drawn as ever. Off by default.
+    /// </summary>
+    public bool Karaoke { get; init; }
+
+    /// <summary>
     /// The Wallpaper page's adjustments (motion speed, colour richness, darkening, text backing, pattern visibility),
     /// read by the backgrounds every frame so a slider applies at once. Neutral by default.
     /// </summary>

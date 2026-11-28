@@ -19,6 +19,8 @@ internal enum Face
     Contrast,
     /// <summary>Readings and notices: the lyric family, lighter.</summary>
     Quiet,
+    /// <summary>Karaoke mode's lines: the lyric family at the heaviest weight it has (the Mac's hero weight).</summary>
+    Hero,
 }
 
 /// <summary>
@@ -126,6 +128,37 @@ internal sealed class TextKit : IDisposable
     private LyricGlyphSwap? MakeGlyphSwap(string resolved) =>
         LyricGlyphSwap.Make([code => Covers(resolved, code, FontWeight.Medium), code => Covers(resolved, code, FontWeight.Bold)]);
 
+    private readonly Dictionary<string, FontWeight> _heaviest = [];
+
+    /// <summary>The heaviest weight <paramref name="family"/> has (Bold when it can't be told), worked out once per family.</summary>
+    private FontWeight Heaviest(string family)
+    {
+        if (_heaviest.TryGetValue(family, out var known)) return known;
+        var heaviest = FontWeight.Bold;
+        try
+        {
+            if (_fonts.FindFamilyName(family, out var index))
+            {
+                using var fontFamily = _fonts.GetFontFamily(index);
+                var count = fontFamily.FontCount;
+                var found = 0;
+                for (var i = 0u; i < count; i++)
+                {
+                    using var font = fontFamily.GetFont(i);
+                    // Oblique and italic cuts are not the lyric face.
+                    if (font.Style == Vortice.DirectWrite.FontStyle.Normal) found = Math.Max(found, (int)font.Weight);
+                }
+                if (found > 0) heaviest = (FontWeight)found;
+            }
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            // Can't tell: the heavy cut the lyrics already use.
+        }
+        _heaviest[family] = heaviest;
+        return heaviest;
+    }
+
     private bool Installed(string family)
     {
         return !string.IsNullOrWhiteSpace(family) && _fonts.FindFamilyName(family, out _);
@@ -226,6 +259,7 @@ internal sealed class TextKit : IDisposable
             Face.Heavy => (_resolvedFamily, FontWeight.Bold),
             Face.Contrast => (_contrastFamily, FontWeight.Normal),
             Face.Quiet => (_resolvedFamily, FontWeight.Normal),
+            Face.Hero => (_resolvedFamily, Heaviest(_resolvedFamily)),
             _ => (_resolvedFamily, FontWeight.Medium),
         };
         if (mix >= 0) family = MixFamily(mix);

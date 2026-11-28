@@ -102,6 +102,22 @@ public static class ExtrasFixtures
         return english with { Lyrics = lyrics, Style = (style ?? english.Style) with { Credits = true } };
     }
 
+    /// <summary>
+    /// Karaoke mode's verses (the Mac's Test Build 178): two lines from 3 s (room for the first countdown), a gap of 8 s,
+    /// then a verse of three lines from 18.5 s, its countdown from 16.5 s, the third coming into the top row as the first
+    /// makes way (replaced).
+    /// </summary>
+    public static SceneSnapshot KaraokeGap(LyricStyle? style = null)
+    {
+        Sung[] first = Even(3.0, 0.5, 0.45, "Lanterns", "drifting", "on", "the", "water");
+        Sung[] second = Even(6.0, 0.5, 0.45, "Carry", "every", "wish", "we", "made");
+        Sung[] third = Even(18.5, 0.45, 0.4, "Count", "it", "in", "and", "sing", "along");
+        Sung[] fourth = Even(21.5, 0.45, 0.4, "Every", "word", "turns", "into", "blue");
+        Sung[] fifth = Even(23.8, 0.5, 0.45, "Hold", "the", "last", "note", "long");
+        var lyrics = Parse(LyricFormat.Ttml, Ttml("en", first, second, third, fourth, fifth), 40);
+        return Scene("Paper Lanterns", lyrics, style);
+    }
+
     /// <summary>The English fixture with "Cutout · Highlight": a tile pressed behind each sung word.</summary>
     public static SceneSnapshot Highlight(LyricStyle? style = null) =>
         Fixtures.English((style ?? LyricStyle.Default) with { Reveal = "cutoutHighlight", HighlightMode = "custom", HighlightCustom = "#2BD96B" });
