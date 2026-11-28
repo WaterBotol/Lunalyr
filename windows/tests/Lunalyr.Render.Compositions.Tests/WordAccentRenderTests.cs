@@ -1,4 +1,5 @@
 using System.Numerics;
+using Lunalyr.Core.Colour;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
@@ -96,11 +97,12 @@ public sealed class WordAccentRenderTests : IDisposable
         }
     }
 
-    private byte[] ActionFrame(string id, bool actions, double time)
+    private byte[] ActionFrame(string id, bool actions, double time, LyricColourMode? colour = null)
     {
         using var layer = Factory(id).Create();
         layer.CreateResources(_stage.Dc, _stage.DWrite, new Vector2(Width, Height), 1);
-        var scene = Fixtures.Actions(LyricStyle.Default with { WordSymbols = false, ActionWords = actions });
+        var style = LyricStyle.Default with { WordSymbols = false, ActionWords = actions };
+        var scene = Fixtures.Actions(colour is { } mode ? style with { ColourMode = mode } : style);
         for (var t = Math.Max(0, time - 1.5); t < time; t += 0.25) _stage.Render(layer, scene, t, 100 + t, 1, Background);
         _stage.Render(layer, scene, time, 100 + time, 1, Background);
         return _stage.Pixels();
@@ -144,14 +146,61 @@ public sealed class WordAccentRenderTests : IDisposable
 
     // Freeze's pale coat shows (it was drawn with no opacity, so nothing of it showed). Mid-frost the letters are tinted
     // blue and the coat, with its cold glint, lays a pale ice colour over them: in Torque the frozen word has many pale
-    // pixels (bright in blue and red), the plain word (lavender in this palette) none. Without the coat it had none either.
+    // pixels (bright in blue and red) inside its letters, the plain word (lavender in this palette) none. Without the coat
+    // it had none either. Only pixels inside a pale area count: Frost's crystals are pale too, but thin lines, and Torque
+    // now draws them round its sung word, which it lost before (see An_action_word_in_Torque_draws_its_effects_once_sung).
     [Fact]
     public void Freezes_pale_coat_shows()
     {
         var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(WordAction.Frost) + 0.8;
-        var frozen = Pale(ActionFrame("torque", true, onset + 1.2));
-        var plain = Pale(ActionFrame("torque", false, onset + 1.2));
-        Assert.True(frozen > plain + 500, $"{frozen} pale pixels mid-frost, {plain} in the plain word");
+        var frozen = PaleInside(ActionFrame("torque", true, onset + 1.2));
+        var plain = PaleInside(ActionFrame("torque", false, onset + 1.2));
+        Assert.True(frozen > plain + 1000, $"{frozen} pale pixels inside letters mid-frost, {plain} in the plain word");
+    }
+
+    /// <summary>Actions that draw round their word, in Album drift and in Sung sweep.</summary>
+    public static readonly TheoryData<LyricColourMode, WordAction> DrawnRound = new()
+    {
+        { LyricColourMode.AlbumDrift, WordAction.Dark }, { LyricColourMode.AlbumDrift, WordAction.Hide },
+        { LyricColourMode.AlbumDrift, WordAction.Frost },
+        { LyricColourMode.SungSweep, WordAction.Dark }, { LyricColourMode.SungSweep, WordAction.Hide },
+        { LyricColourMode.SungSweep, WordAction.Frost },
+    };
+
+    // Torque drew an action's effects round its word (Dark's ink, Hide's hole, Frost's crystals) only with the word's rest
+    // colour, so once the word was sung (wholly its sung colour: the live word in Album drift, a word that has ended in
+    // Sung sweep) they were gone. They are drawn once whichever colour the word is in: 0.3 s after the word ends, its
+    // action still running, Dark's ink and Hide's hole darken far more pixels than the plain word's shadow does, and
+    // Frost's crystals far more thin pale lines.
+    [Theory]
+    [MemberData(nameof(DrawnRound))]
+    public void An_action_word_in_Torque_draws_its_effects_once_sung(LyricColourMode colour, WordAction action)
+    {
+        var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(action) + 0.8;
+        var time = onset + 1.5;
+        Assert.True(time < onset + LivelyAction.Duration(action, 1.2), "still running");
+        Func<byte[], int> measure = action == WordAction.Frost ? PaleLines : Darkened;
+        var acting = measure(ActionFrame("torque", true, time, colour));
+        var plain = measure(ActionFrame("torque", false, time, colour));
+        Assert.True(acting > plain + 400, $"{colour} {action}: {acting} with the action, {plain} without");
+    }
+
+    /// <summary>The pixels (BGRA) darker than the night background (67 in all): an action's ink and its vignette, or a hole.</summary>
+    private static int Darkened(byte[] pixels)
+    {
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 61) count++;
+        return count;
+    }
+
+    /// <summary>The pale pixels (<see cref="IsPale"/>) not inside a pale area: thin pale lines, such as frost crystals.</summary>
+    private static int PaleLines(byte[] pixels)
+    {
+        var pale = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (IsPale(pixels, i)) pale++;
+        return pale - PaleInside(pixels);
     }
 
     /// <summary>The candidate Hide (the Mac's a512435), listed in the fixture's own lists, with a moment mid-fall.</summary>
@@ -186,12 +235,23 @@ public sealed class WordAccentRenderTests : IDisposable
         return count;
     }
 
-    /// <summary>The pixels (BGRA) bright in both blue and red: white, or a pale ice colour.</summary>
-    private static int Pale(byte[] pixels)
+    /// <summary>Whether the pixel (BGRA) at <paramref name="i"/> is bright in both blue and red: white, or a pale ice colour.</summary>
+    private static bool IsPale(byte[] pixels, int i) => pixels[i] > 200 && pixels[i + 2] > 185;
+
+    /// <summary>
+    /// The pale pixels (<see cref="IsPale"/>) inside a pale area: those whose neighbours two pixels away on every side are
+    /// pale too. A filled letter has many; a thin line (a frost crystal's arm) next to none.
+    /// </summary>
+    private static int PaleInside(byte[] pixels)
     {
         var count = 0;
-        for (var i = 0; i < pixels.Length; i += 4)
-            if (pixels[i] > 200 && pixels[i + 2] > 185) count++;
+        for (var y = 2; y < Height - 2; y++)
+        for (var x = 2; x < Width - 2; x++)
+        {
+            var i = (y * Width + x) * 4;
+            if (IsPale(pixels, i) && IsPale(pixels, i - 8) && IsPale(pixels, i + 8) && IsPale(pixels, i - Width * 8)
+                && IsPale(pixels, i + Width * 8)) count++;
+        }
         return count;
     }
 }

@@ -565,12 +565,39 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         InkSample(inkTime, count > 1 ? (double)run.Id / (count - 1) : 0.5, (ulong)Math.Abs(seed + run.Id));
 
     /// <summary>
-    /// How much of the sung colour a word shows: <paramref name="live"/> while it is the word being sung, and in Sung sweep
-    /// all of it once reached, so a sung word keeps its colour when the next begins (the Mac's next/tester-fixes, 15 Nov
-    /// 2026: Torque, Fable and Portal turned it back to white).
+    /// Whether <paramref name="line"/>'s words are grey swept white (Sung sweep): drawn with <see cref="DrawSwept"/>, the
+    /// white wiping across each word as it is sung, rather than switching whole.
     /// </summary>
-    protected double SungTint(StageLine line, StageRun run, double time, double live) =>
-        InkAt(line.InkTime).Mode == LyricColourMode.SungSweep && time >= run.Start ? 1 : live;
+    protected bool Sweeps(StageLine line) => InkAt(line.InkTime).Mode == LyricColourMode.SungSweep;
+
+    /// <summary>
+    /// A stage word in Sung sweep (the Mac's Test Build 177): its <paramref name="sung"/> colour wipes across it from its
+    /// leading edge (by its script's direction) as it is sung, over max(0.12 s, its length)
+    /// (<see cref="SungSweep.StageProgress"/>), cut as the flow layouts cut it; the <paramref name="rest"/> colour stays
+    /// under it until the wipe is done. A word is wholly the sung colour only once it has ended. The action's effects
+    /// round the word (its particles, Dark's ink, Hide's hole, Frost's crystals) are drawn once: with the rest colour while
+    /// it shows, then with the sung colour.
+    /// </summary>
+    protected void DrawSwept(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int rest, int sung, double time,
+                             in Matrix4x4 unit, double opacity, float blur = 0, float shadow = 1, Vector2 nudge = default,
+                             bool poseInUnit = false)
+    {
+        var progress = SungSweep.StageProgress(run.Start, run.End, time);
+        if (progress < 1)
+            DrawLabel(dc, line, word, run, rest, time, unit, opacity, blur, shadow, nudge, poseInUnit, particles: true);
+        if (progress > 0)
+            DrawLabel(dc, line, word, run, sung, time, unit, opacity, blur, progress < 1 ? 0 : shadow, nudge, poseInUnit,
+                      particles: progress >= 1, sweep: progress);
+    }
+
+    /// <summary>A stage word's reading in Sung sweep: its <paramref name="rest"/> colour, turning to its <paramref name="sung"/> one as the word is sung.</summary>
+    protected void DrawSweptReading(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int rest, int sung,
+                                    double time, in Matrix4x4 unit, double opacity, float blur = 0)
+    {
+        var progress = SungSweep.StageProgress(run.Start, run.End, time);
+        if (progress < 1) DrawReading(dc, line, word, run, rest, time, unit, opacity, blur);
+        if (progress > 0) DrawReading(dc, line, word, run, sung, time, unit, opacity * progress, blur);
+    }
 
     protected Vector4 Tile(double inkTime) => LyricInks.Vector(InkAt(inkTime).TileColour);
     protected Vector4 TileText(double inkTime) => LyricInks.Vector(InkAt(inkTime).TileText);
@@ -879,21 +906,50 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
     /// letters and their particles still move, the word is not moved again.</param>
     /// <param name="particles">Whether this layer draws the action's particles and whirlwind (one layer of a word drawn
     /// in several); by default every colour but the live overlay (1).</param>
+    /// <param name="sweep">Below 1, only the part of the word the sung colour has wiped across so far is drawn (Sung
+    /// sweep, <see cref="DrawSwept"/>).</param>
     protected void DrawLabel(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int colour, double time,
                              in Matrix4x4 unit, double opacity, float blur = 0, float shadow = 1, Vector2 nudge = default,
-                             bool poseInUnit = false, bool? particles = null)
+                             bool poseInUnit = false, bool? particles = null, double sweep = 1)
     {
         var particleLayer = particles ?? colour != 1;
         var parts = word.Boundaries is null ? default : line.PartOpacities(run, time);
         if (word.Action is null && word.Symbols.Length == 0 && (ReduceMotion || !(StyleShown.WordPresence > 1)))
         {
-            DrawInk(dc, word.Labels[colour], Lifted(word, run, time, unit), word.LabelOffset + nudge, opacity, blur, shadow,
-                    word.Boundaries, parts, word.RightToLeft);
+            var lifted = Lifted(word, run, time, unit);
+            var frame = Matrix4x4.CreateTranslation(word.LabelOffset.X + nudge.X, word.LabelOffset.Y + nudge.Y, 0) * lifted;
+            if (!PushSweep(dc, word, colour, frame, sweep, out var mask)) return;
+            try
+            {
+                DrawInk(dc, word.Labels[colour], lifted, word.LabelOffset + nudge, opacity, blur, shadow, word.Boundaries, parts,
+                        word.RightToLeft);
+            }
+            finally
+            {
+                PopSweep(dc, sweep, mask);
+            }
             return;
         }
         // An action word's motion about the word's centre (scale with the spin's turn, then the offset in ems), and
         // its colour cue laid over it; the symbol beside it moves with it and fades in from the word's onset.
         var moved = Acting(word, run, time, unit, nudge, out var pose, out var rest, poseInUnit);
+        var labelWorld = Matrix4x4.CreateTranslation(word.LabelOffset.X + nudge.X, word.LabelOffset.Y + nudge.Y, 0) * moved;
+        if (!PushSweep(dc, word, colour, labelWorld, sweep, out var swept)) return;
+        try
+        {
+            DrawActing(dc, word, run, colour, time, opacity, blur, shadow, nudge, particleLayer, parts, moved, pose, rest, labelWorld);
+        }
+        finally
+        {
+            PopSweep(dc, sweep, swept);
+        }
+    }
+
+    /// <summary>The rest of <see cref="DrawLabel"/> for a word that acts, carries a symbol or has word presence.</summary>
+    private void DrawActing(ID2D1DeviceContext dc, StageWord word, StageRun run, int colour, double time,
+                            double opacity, float blur, float shadow, Vector2 nudge, bool particleLayer, ReadOnlySpan<double> parts,
+                            in Matrix4x4 moved, LivelyPose pose, in Matrix4x4 rest, in Matrix4x4 labelWorld)
+    {
         var shown = opacity * pose.Opacity;
         if (!ReduceMotion && StyleShown.WordPresence > 1) blur = Math.Max(blur, Points(PresenceOf(run, time).Blur));
         // An action's glow (and Reduce Motion's cue): a shadow in the word's own colour.
@@ -908,7 +964,6 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         // The action's own time (elapsed × its pace, the Mac's Test Build 177), for its whirlwind.
         var actionElapsed = ActionElapsed(word.Action, run.Start, run.End, time);
         if (around) DrawLivelyAround(dc, Homography.Flat(rest), wordCentre, wordBox, pose, actionElapsed, word.FontSize, tone, (float)shown, front: false);
-        var labelWorld = Matrix4x4.CreateTranslation(word.LabelOffset.X + nudge.X, word.LabelOffset.Y + nudge.Y, 0) * moved;
         if (word.Action is { } livelyAction && Homography.IsAffine(labelWorld) && Revealed(parts))
         {
             var flat = Homography.Flat(labelWorld);
@@ -983,6 +1038,66 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
               * Matrix4x4.CreateTranslation(centre.X, centre.Y + (float)(presenceDy * size), 0);
         rest = presence * lifted;
         return lively * rest;
+    }
+
+    /// <summary>
+    /// How far past a word Sung sweep's cut reaches (in ems of its size) on every side but the one it is wiping towards:
+    /// far enough for the letters an action moves about (the Mac's 2.5 em), and a little for any other word's glyphs.
+    /// </summary>
+    private const double SweepReachActing = 2.5, SweepReach = 0.25;
+
+    /// <summary>
+    /// For <paramref name="sweep"/> below 1, pushes a layer that keeps only the part of <paramref name="word"/>'s label
+    /// (placed by <paramref name="frame"/>, centred on its origin; turned in depth too) the sung colour has wiped across,
+    /// from its leading edge in its script's direction: the cut the flow layouts make (<see cref="SungSweep.Span"/>).
+    /// False, with nothing pushed, when there is nothing to draw (the word is turned away); else pop it with
+    /// <see cref="PopSweep"/>.
+    /// </summary>
+    private bool PushSweep(ID2D1DeviceContext dc, StageWord word, int colour, in Matrix4x4 frame, double sweep,
+                           out ID2D1PathGeometry? geometry)
+    {
+        geometry = null;
+        if (!(sweep < 1)) return true;
+        var box = word.Labels[Math.Min(colour, word.Labels.Length - 1)].Box;
+        var reach = (float)(word.FontSize * (word.Action is null ? SweepReach : SweepReachActing));
+        var (from, to) = SungSweep.Span(box.X, sweep, word.RightToLeft);
+        var rect = new RawRectF((float)Math.Max(from, -box.X / 2 - reach), -box.Y / 2 - reach,
+                                (float)Math.Min(to, box.X / 2 + reach), box.Y / 2 + reach);
+        if (!(rect.Right > rect.Left)) return false;
+        if (Homography.IsAffine(frame)) return PushRectLayer(dc, Homography.Flat(frame), rect);
+        // Turned in depth (a Hinge page): the cut is the rectangle as the turn projects it, a quadrilateral on the screen.
+        Span<Vector2> corners = stackalloc Vector2[4];
+        ReadOnlySpan<Vector2> local = [new(rect.Left, rect.Top), new(rect.Right, rect.Top), new(rect.Right, rect.Bottom), new(rect.Left, rect.Bottom)];
+        for (var i = 0; i < 4; i++)
+        {
+            var projected = Vector4.Transform(new Vector4(local[i], 0, 1), frame);
+            if (!(projected.W > 1e-4f)) return false;
+            corners[i] = new Vector2(projected.X / projected.W, projected.Y / projected.W);
+        }
+        using (var factory = dc.Factory)
+            geometry = factory.CreatePathGeometry();
+        using (var sink = geometry.Open())
+        {
+            sink.BeginFigure(corners[0], FigureBegin.Filled);
+            for (var i = 1; i < 4; i++) sink.AddLine(corners[i]);
+            sink.EndFigure(FigureEnd.Closed);
+            sink.Close();
+        }
+        dc.Transform = Matrix3x2.Identity;
+        dc.PushLayer(new LayerParameters1
+        {
+            ContentBounds = new RawRectF(float.NegativeInfinity, float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity),
+            GeometricMask = geometry, MaskTransform = Matrix3x2.Identity, MaskAntialiasMode = AntialiasMode.PerPrimitive,
+            Opacity = 1, LayerOptions = LayerOptions1.None,
+        }, null!);
+        return true;
+    }
+
+    private static void PopSweep(ID2D1DeviceContext dc, double sweep, ID2D1PathGeometry? geometry)
+    {
+        if (!(sweep < 1)) return;
+        dc.PopLayer();
+        geometry?.Dispose();
     }
 
     /// <summary>

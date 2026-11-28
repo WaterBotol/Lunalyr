@@ -368,9 +368,9 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
         var unit = Homography.Of(Matrix3x2.CreateTranslation((float)wordX, 0) * pill);
         if (live < 0.999)
         {
-            // In Sung sweep a reached word off the pill keeps its sung colour (the Mac's next/tester-fixes).
-            DrawLabel(dc, line, word, run, SungTint(line, run, time, 0) > 0.5 ? 2 : 0, time, unit, opacity, blur,
-                      poseInUnit: true, particles: true);
+            // In Sung sweep a word off the pill is grey, wiped white across as it is sung (the Mac's Test Build 177).
+            if (Sweeps(line)) DrawSwept(dc, line, word, run, 0, 2, time, unit, opacity, blur, poseInUnit: true);
+            else DrawLabel(dc, line, word, run, 0, time, unit, opacity, blur, poseInUnit: true, particles: true);
             DrawReading(dc, line, word, run, 0, time, unit, opacity, blur);
         }
         if (live > 0.001)

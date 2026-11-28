@@ -80,7 +80,9 @@ internal sealed class HingeLayer(IWordBreaker breaker, Logger? logger) : StageLa
                 var sample = Sample(line, run);
                 // A word at its own width, never wider than its page: too wide, it shrinks to it, as small as it must be (a long
                 // compound or a link used to be cut short).
-                var spec = WithReading(new WordSpec(size, [Colour(sample.Sung)])
+                // In Sung sweep its grey too, which the white wipes across as it is sung (the Mac's Test Build 177).
+                Vector4[] colours = sample.Sweeps ? [Colour(sample.Rest), Colour(sample.Sung)] : [Colour(sample.Sung)];
+                var spec = WithReading(new WordSpec(size, colours)
                 {
                     Uppercase = true, MaxWidth = room, MinimumScale = StageWordFit.Floor, Accent = Accent(source, id),
                     Shadow = Shadow(0.3, Math.Max(2, size * 0.06 / Pt), 2), Raster = focal ? 1.6f : 1.4f,
@@ -241,7 +243,8 @@ internal sealed class HingeLayer(IWordBreaker breaker, Logger? logger) : StageLa
             * Homography.TurnY((right ? -1 : 1) * swing, spineAnchor, box, 0.5)
             * Matrix4x4.CreateTranslation((float)at.X, (float)at.Y, 0) * page;
         var wordBlur = blur + (float)(blurAmount > 0.01 ? Points(size * 0.07 * blurAmount / Pt) : 0);
-        DrawLabel(dc, line, word, run, 0, time, unit, alpha, wordBlur);
+        if (word.Labels.Length > 1) DrawSwept(dc, line, word, run, 0, 1, time, unit, alpha, wordBlur);
+        else DrawLabel(dc, line, word, run, 0, time, unit, alpha, wordBlur);
         DrawReading(dc, line, word, run, 0, time, unit, alpha, wordBlur);
     }
 }

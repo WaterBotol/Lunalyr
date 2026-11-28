@@ -60,7 +60,9 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             {
                 // Huge, running off the edge, with a star beside it; a word that isn't of the alphabets stays in the frame.
                 var room = Stage.Width * MosaicGeometry.HugeWidth(run.Text, StageShared.Chance(line.Seed, run.Id, 21));
-                var spec = WithReading(new WordSpec(size, [Colour(sample.Sung)])
+                // In Sung sweep its grey too, which the white wipes across as it is sung (the Mac's Test Build 177).
+                Vector4[] colours = sample.Sweeps ? [Colour(sample.Rest), Colour(sample.Sung)] : [Colour(sample.Sung)];
+                var spec = WithReading(new WordSpec(size, colours)
                 {
                     MaxWidth = room, MinimumScale = MosaicGeometry.HugeMinimumScale(run.Text), Shadow = Shadow(0.28, 8, 3), Raster = 1.1f,
                     Accent = Accent(source, i),
@@ -83,9 +85,11 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                 words[i] = Bake(run, run.Text, new WordSpec(size, []) { MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Accent = Accent(source, i) with { Symbol = null } });
                 BakeLetters(line, i, run, size, Colour(sample.Sung), reading, Colour(sample.Reading));
             }
-            // The small version it becomes, taking over once the big one has shrunk to its size.
+            // The small version it becomes, taking over once the big one has shrunk to its size (in Sung sweep, white once
+            // its word has been sung).
             var small = MosaicGeometry.SmallSize(u);
-            line.Small[i] = Bake(run, run.Text, WithReading(new WordSpec(small, [Colour(sample.Rest, 0.75)])
+            Vector4[] smallColours = sample.Sweeps ? [Colour(sample.Rest, 0.75), Colour(sample.Sung, 0.75)] : [Colour(sample.Rest, 0.75)];
+            line.Small[i] = Bake(run, run.Text, WithReading(new WordSpec(small, smallColours)
             {
                 MaxWidth = Stage.Width * 0.4, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.2, 6, 2),
             }, reading, small, [Colour(sample.Reading)], maxWidth: Stage.Width * 0.4));
@@ -181,7 +185,8 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                 if (kind == 0)
                 {
                     var unit = Matrix3x2.CreateTranslation(reduce ? 0 : (float)((1 - Math.Min(a, 1)) * Stage.Width * 0.35 * side), 0) * big;
-                    DrawLabel(dc, line, word, run, 0, time, Homography.Of(unit), bigOpacity, blur);
+                    if (word.Labels.Length > 1) DrawSwept(dc, line, word, run, 0, 1, time, Homography.Of(unit), bigOpacity, blur);
+                    else DrawLabel(dc, line, word, run, 0, time, Homography.Of(unit), bigOpacity, blur);
                     DrawReading(dc, line, word, run, 0, time, Homography.Of(unit), bigOpacity, blur);
                     var star = Matrix3x2.CreateRotation(Radians(reduce ? 0 : time * 40))
                         * Matrix3x2.CreateTranslation((float)(word.Size.Width / 2 - size * 0.16 + size * 0.1),
@@ -261,7 +266,8 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             {
                 var fade = Math.Max(0, 1 - (rank - 1.5) * 0.6);
                 var o = morph.SmallOpacity * fade * whole;
-                DrawLabel(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
+                if (small.Labels.Length > 1) DrawSwept(dc, line, small, run, 0, 1, time, Homography.Of(at), o, blur);
+                else DrawLabel(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
                 DrawReading(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
             }
         }

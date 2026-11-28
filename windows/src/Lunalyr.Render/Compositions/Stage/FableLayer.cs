@@ -208,10 +208,18 @@ internal sealed class FableLayer(IWordBreaker breaker, Logger? logger) : StageLa
         }
         try
         {
-            // In Sung sweep a reached word keeps its sung colour.
-            var tint = SungTint(line, run, time, live);
-            if (tint < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur);
-            if (tint > 0.001) DrawLabel(dc, line, word, run, 1, time, unit, tint * alpha, blur, tint < 0.999 ? 0 : 1);
+            if (Sweeps(line))
+            {
+                // Sung sweep (the Mac's Test Build 177): grey, wiped white across the word as it is sung.
+                DrawSwept(dc, line, word, run, 0, 1, time, unit, alpha, blur);
+            }
+            else
+            {
+                // The live word takes the sung colour whole; wholly that colour, that layer draws the action's effects
+                // round the word.
+                if (live < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur);
+                if (live > 0.001) DrawLabel(dc, line, word, run, 1, time, unit, live * alpha, blur, live < 0.999 ? 0 : 1, particles: live >= 0.999);
+            }
             DrawReading(dc, line, word, run, 0, time, unit, alpha, blur);
         }
         finally

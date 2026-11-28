@@ -209,15 +209,25 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
             }
         }
         var labelNudge = line.LabelAt[id] - word.LabelOffset;
-        var tint = SungTint(line, run, time, live);
-        if (tint < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur, 1, labelNudge);
-        if (tint > 0.001) DrawLabel(dc, line, word, run, 1, time, unit, tint * alpha, blur, tint < 0.999 ? 0 : 1, labelNudge);
+        var readingUnit = Matrix4x4.CreateTranslation(0, line.ReadingAt[id].Y - word.ReadingOffset.Y, 0) * unit;
+        if (Sweeps(line))
+        {
+            // Sung sweep (the Mac's Test Build 177): grey, wiped white across the word as it is sung.
+            DrawSwept(dc, line, word, run, 0, 1, time, unit, alpha, blur, 1, labelNudge);
+            if (word.HasReading) DrawSweptReading(dc, line, word, run, 0, 1, time, readingUnit, alpha, blur);
+            return;
+        }
+        // The live word takes the sung colour whole. Once it is wholly that colour, that layer draws the action's effects
+        // round the word, which came only with the rest colour (so Dark's ink, Hide's hole and Frost's crystals went
+        // missing once the word was sung).
+        if (live < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur, 1, labelNudge);
+        if (live > 0.001)
+            DrawLabel(dc, line, word, run, 1, time, unit, live * alpha, blur, live < 0.999 ? 0 : 1, labelNudge, particles: live >= 0.999);
         if (word.HasReading)
         {
-            // The reading takes the sung colour while its word is being sung (in Sung sweep, from then on).
-            var readingUnit = Matrix4x4.CreateTranslation(0, line.ReadingAt[id].Y - word.ReadingOffset.Y, 0) * unit;
-            if (tint < 0.999) DrawReading(dc, line, word, run, 0, time, readingUnit, alpha, blur);
-            if (tint > 0.001) DrawReading(dc, line, word, run, 1, time, readingUnit, tint * alpha, blur);
+            // The reading takes the sung colour while its word is being sung.
+            if (live < 0.999) DrawReading(dc, line, word, run, 0, time, readingUnit, alpha, blur);
+            if (live > 0.001) DrawReading(dc, line, word, run, 1, time, readingUnit, live * alpha, blur);
         }
     }
 }
