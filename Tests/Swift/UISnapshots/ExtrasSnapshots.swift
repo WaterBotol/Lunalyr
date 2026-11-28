@@ -7,7 +7,39 @@ import SwiftUI
 @MainActor
 extension UISnapshotCatalogue {
     static var extras: [UISnapshotCase] {
-        lookSharing + whatsNew + lyricSheet + lyricChoices
+        lookSharing + whatsNew + lyricSheet + lyricChoices + karaoke
+    }
+
+    // MARK: Karaoke follows AirPlay
+
+    private static var karaoke: [UISnapshotCase] {
+        [
+            UISnapshotCase("extras/karaoke-guide", note: "the how-to shown when Karaoke is turned on",
+                           chrome: .window(styleMask: [.titled, .closable, .fullSizeContentView],
+                                           configure: { KaraokeGuideWindowController.configure($0) }),
+                           size: .fitting(width: KaraokeGuideView.width),
+                           view: { _ in KaraokeGuideView() }),
+            UISnapshotCase("extras/karaoke-panel", note: "Karaoke on: Player is AirPlay, an iPhone AirPlaying, How to Sing Along…",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .paused,
+                           prepare: { scene in
+                               scene.extras.karaoke = true
+                               scene.players.choice = .airPlay
+                               scene.harness.scheduler.drain()
+                               scene.harness.monitor.receiveSystem(SystemNowPlaying(
+                                   title: "Encore", artist: "YOASOBI", album: "THE BOOK", duration: 271.44, elapsed: 63,
+                                   timestamp: Date().timeIntervalSince1970, rate: 1, playing: true,
+                                   client: SystemNowPlaying.airPlayReceiver, parent: nil, name: "Music",
+                                   identifier: "776", artworkKey: nil), artwork: nil)
+                               scene.lyricNow = menuBarSinging
+                           }, view: menuBarPanel),
+            UISnapshotCase("extras/karaoke-settings", note: "General › On screen with Karaoke on: the caption and How to Sing Along…",
+                           chrome: .settingsWindow, size: .settingsPage, player: .paused,
+                           prepare: { scene in
+                               scene.extras.karaoke = true
+                               scene.players.choice = .airPlay
+                               scene.showSettingsPage("general", preview: false)
+                           }, view: settingsWindow),
+        ]
     }
 
     // MARK: Wrong lyrics?

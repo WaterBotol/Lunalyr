@@ -62,13 +62,22 @@ struct MenuBarNowPlaying: View {
         guard track != nil else {
             let installed = Set(models.resolved.installedPlayers)
             let followed = playing.followedPlayers.filter { installed.contains($0) }
+            if playing.followedPlayers.isEmpty && playing.followsSystem { return "Following AirPlay" }
             return Self.followingLine(followed.isEmpty ? playing.followedPlayers : followed)
         }
-        return TrackSummary<EmptyView>.subtitle(for: track, idlePrompt: playing.idlePrompt)
+        return Self.withSource(TrackSummary<EmptyView>.subtitle(for: track, idlePrompt: playing.idlePrompt),
+                               playing.systemSource)
+    }
+
+    /// "YOASOBI · AirPlay": the artist, and where a song Lunalyr can't
+    /// control comes from.
+    static func withSource(_ subtitle: String, _ source: String?) -> String {
+        guard let source else { return subtitle }
+        return subtitle.isEmpty ? source : "\(subtitle) · \(source)"
     }
 
     /// "Following Music and Spotify": the players Lunalyr follows, browsers
-    /// as "web players".
+    /// as "web players". AirPlay isn't named: the line has no room for it.
     static func followingLine(_ kinds: [PlayerKind]) -> String {
         var names = kinds.filter { !$0.isBrowser }.map(\.displayName)
         if kinds.contains(where: \.isBrowser) { names.append("web players") }

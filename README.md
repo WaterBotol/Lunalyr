@@ -270,7 +270,7 @@ defaults delete local.verso.custom
 ## Requirements
 
 - macOS 14 Sonoma or later.
-- A music app Lunalyr can follow: Music, Spotify, a supported web player, VLC, Swinsian or VOX.
+- A music app Lunalyr can follow: Music, Spotify, a supported web player, VLC, Swinsian or VOX, or music AirPlayed to the Mac (and other apps that show what they play in Control Center).
 - Visualisers use system-audio capture on macOS 14.2 or later, with a screen-recording fallback on earlier versions.
 - Translating lyrics on your Mac needs macOS 15 or later.
 - Discord status needs the Discord desktop app. Listen-along needs a small server you set up yourself (see [Discord and listening along](#discord-and-listening-along)).

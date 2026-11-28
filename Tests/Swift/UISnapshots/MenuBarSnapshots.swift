@@ -34,6 +34,16 @@ extension UISnapshotCatalogue {
                                scene.lyricNow = menuBarSinging
                                scene.extras.wallpaperPaused = true
                            }, view: menuBarPanel),
+            UISnapshotCase("menu-bar/airplay", note: "an iPhone AirPlaying to the Mac while Music is paused: the source named, the transport off",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .paused,
+                           prepare: { scene in
+                               scene.harness.monitor.receiveSystem(SystemNowPlaying(
+                                   title: "Encore", artist: "YOASOBI", album: "THE BOOK", duration: 271.44, elapsed: 63,
+                                   timestamp: Date().timeIntervalSince1970, rate: 1, playing: true,
+                                   client: SystemNowPlaying.airPlayReceiver, parent: nil, name: "Music",
+                                   identifier: "776", artworkKey: nil), artwork: nil)
+                               scene.lyricNow = menuBarSinging
+                           }, view: menuBarPanel),
             UISnapshotCase("menu-bar/denied", note: "Music refused in Automation", chrome: .menuBarPanel, size: .menuBarPanel,
                            player: .denied, view: menuBarPanel),
             UISnapshotCase("menu-bar/needs-consent", note: "macOS hasn't asked about Music yet", chrome: .menuBarPanel,

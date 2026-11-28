@@ -75,8 +75,13 @@ final class NowPlayingMonitor: ObservableObject {
     /// Apple Music's animated cover, for the minority of albums that have one.
     @Published private(set) var motionArtwork: MotionArtworkProvider.Motion?
     @Published private(set) var isLookingUpMotion = false
-    /// The player `current` comes from.
+    /// The player `current` comes from; nil while nothing plays, or while
+    /// it comes from the system Now Playing (`systemSource`).
     @Published private(set) var activePlayer: PlayerKind?
+    /// "AirPlay", or the app's name, while `current` comes from the Mac's
+    /// system Now Playing rather than a player Lunalyr reads itself.
+    /// Lunalyr can't control it: the transport is off (`transportTarget`).
+    @Published private(set) var systemSource: String?
     /// What macOS Automation allows, per player, once known.
     @Published private(set) var automation: [PlayerKind: AutomationAccess] = [:]
     @Published private(set) var runningPlayers: Set<PlayerKind> = []
@@ -156,6 +161,8 @@ final class NowPlayingMonitor: ObservableObject {
     /// The player the transport buttons control: the one on screen, else
     /// the most recently used player that is running and readable.
     var transportTarget: PlayerKind? {
+        // AirPlay or another app: Lunalyr's buttons must not start a player here.
+        if shownSource == .system { return nil }
         if let activePlayer, isPollable(activePlayer) { return activePlayer }
         return pollablePlayers.max { (activity[$0] ?? -.infinity) < (activity[$1] ?? -.infinity) }
     }
@@ -169,6 +176,8 @@ final class NowPlayingMonitor: ObservableObject {
     /// "Play a song in Music", naming the players Lunalyr follows that are
     /// installed (all of them followed if none is).
     var idlePrompt: String {
+        // Player: AirPlay follows no player of its own.
+        if followedPlayers.isEmpty && followsSystem { return "AirPlay a song to this Mac" }
         let installed = followedPlayers.filter { environment.isInstalled($0.bundleID) }
         return "Play a song in \(PlayerKind.names(installed.isEmpty ? followedPlayers : installed))"
     }
@@ -201,6 +210,17 @@ final class NowPlayingMonitor: ObservableObject {
 
     private var started = false
     private var snapshots: [PlayerKind: PlayerSnapshot] = [:]
+    /// Where `current` comes from, as `publish` last chose.
+    private var shownSource: ShownSource?
+    /// The system Now Playing (`PlayerOptions.followsSystemNowPlaying`):
+    /// whether it is followed, its last reading and cover, the song it
+    /// stands for when that is one to follow, and when it last started
+    /// playing or changed song.
+    @Published private(set) var followsSystem = false
+    private var systemReading: SystemNowPlaying?
+    private var systemCover: Data?
+    private var systemSnapshot: PlayerSnapshot?
+    private var systemActivity: TimeInterval?
     /// When each player last started playing, changed track or was commanded.
     private var activity: [PlayerKind: TimeInterval] = [:]
     /// Players Lunalyr may send Apple events to while they run: macOS has
@@ -322,6 +342,11 @@ final class NowPlayingMonitor: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] hidden in self?.setScreensHidden(hidden) }
             .store(in: &cancellables)
+        services.systemReader?.onChange = { [weak self] reading, cover in self?.receiveSystem(reading, artwork: cover) }
+        services.followsSystem
+            .removeDuplicates()
+            .sink { [weak self] follows in self?.setFollowsSystem(follows) }
+            .store(in: &cancellables)
         runningPlayers = Set(followedPlayers.filter { environment.isRunning($0.bundleID) })
         if runningPlayers.isEmpty { clearPlayback() }
         for kind in followedPlayers where runningPlayers.contains(kind) { prepare(kind) }
@@ -343,6 +368,7 @@ final class NowPlayingMonitor: ObservableObject {
     /// Re-reads every player Lunalyr may currently ask.
     func refresh() {
         for kind in pollablePlayers { requestRead(kind) }
+        if followsSystem { services.systemReader?.refresh() }
     }
 
     /// The monitor's own serial script queue, lent to the desktop player:
@@ -702,6 +728,8 @@ final class NowPlayingMonitor: ObservableObject {
         let running = Set(ordered.filter { environment.isRunning($0.bundleID) })
         if runningPlayers != running { runningPlayers = running }
         if droppedState { publish(fix: nil) }
+        // Which system songs count depends on the players followed.
+        applySystem(after: systemReading)
         for kind in ordered where running.contains(kind) { prepare(kind) }
         updatePolling()
     }
@@ -881,7 +909,7 @@ final class NowPlayingMonitor: ObservableObject {
             activity[kind] = uptime()
         }
         snapshots[kind] = snapshot
-        publish(fix: fix.map { (kind, $0) })
+        publish(fix: fix.map { (.player(kind), $0) })
     }
 
     private func forget(_ kind: PlayerKind) {
@@ -895,43 +923,52 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     /// The one place published playback state changes.
-    private func publish(fix: (kind: PlayerKind, fix: PositionFix)?) {
-        let previousPlayer = activePlayer
+    private func publish(fix: (source: ShownSource, fix: PositionFix)?) {
+        let previousSource = shownSource
         let previousTrack = current
         let wasRunning = clock.isRunning
-        guard let kind = Self.choosePlayer(from: snapshots, activity: activity, among: followedPlayers),
-              let snapshot = snapshots[kind], let track = snapshot.track else {
+        guard let source = Self.chooseSource(from: snapshots, activity: activity, among: followedPlayers,
+                                             system: systemSnapshot, systemActivity: systemActivity),
+              let snapshot = source == .system ? systemSnapshot : source.player.flatMap({ snapshots[$0] }),
+              let track = snapshot.track else {
+            shownSource = nil
             if activePlayer != nil { activePlayer = nil }
+            if systemSource != nil { systemSource = nil }
             clearPlayback()
             return
         }
+        shownSource = source
+        let kind = source.player
         if activePlayer != kind { activePlayer = kind }
-        let isNewTrack = previousPlayer != kind || !(previousTrack.map { track.isSameTrack(as: $0) } ?? false)
+        let sourceName = kind == nil ? systemReading?.sourceName : nil
+        if systemSource != sourceName { systemSource = sourceName }
+        let isNewTrack = previousSource != source || !(previousTrack.map { track.isSameTrack(as: $0) } ?? false)
         if !Self.identical(current, track) { current = track }
         let running = snapshot.state == .playing
         let now = uptime()
-        if let fix, fix.kind == kind {
+        if let fix, fix.source == source {
             let shown = isNewTrack || !(wasRunning && running) ? nil : clock.position(at: now)
             let continuous = !isNewTrack && wasRunning && running && !anchorIsEstimate && !fix.fix.estimate
             clock.sync(to: fix.fix.position, sampledAt: fix.fix.time, running: running, now: now,
                        continuous: continuous)
-            SyncLog.clockMoved(from: shown, to: fix.fix.position + max(0, now - fix.fix.time), player: kind.rawValue,
-                               track: track.title, continuous: continuous, estimate: fix.fix.estimate)
+            SyncLog.clockMoved(from: shown, to: fix.fix.position + max(0, now - fix.fix.time),
+                               player: kind?.rawValue ?? "system", track: track.title, continuous: continuous,
+                               estimate: fix.fix.estimate)
             anchorIsEstimate = fix.fix.estimate
         } else if isNewTrack {
             // A new track starts at its beginning; the sample confirms where.
             clock.sync(to: 0, sampledAt: now, running: running, now: now, continuous: false)
             anchorIsEstimate = true
-            requestPosition(kind)
+            if let kind { requestPosition(kind) }
         } else if running != wasRunning {
             // Pause or resume from what is on screen; the sample corrects it.
             clock.setRunning(running, now: now)
-            requestPosition(kind)
+            if let kind { requestPosition(kind) }
         }
         if isPlaying != running { isPlaying = running }
         if running || isNewTrack { pausedSince = running ? nil : now } else if pausedSince == nil { pausedSince = now }
         if isNewTrack {
-            loadArtwork(for: track, from: kind)
+            if let kind { loadArtwork(for: track, from: kind) } else { loadSystemArtwork(for: track) }
             updateMotionArtwork()
         }
     }
@@ -953,17 +990,109 @@ final class NowPlayingMonitor: ObservableObject {
         if motionArtwork != nil { motionArtwork = nil }
     }
 
+    /// Where the song shown comes from: a player Lunalyr reads, or the
+    /// Mac's system Now Playing (AirPlay, other apps).
+    enum ShownSource: Equatable, Sendable {
+        case player(PlayerKind)
+        case system
+
+        var player: PlayerKind? {
+            if case .player(let kind) = self { return kind }
+            return nil
+        }
+    }
+
     /// The player shown: the one playing (the most recently started, if
     /// several are), else the most recently active one with a track loaded.
     nonisolated static func choosePlayer(from snapshots: [PlayerKind: PlayerSnapshot],
                                          activity: [PlayerKind: TimeInterval],
                                          among eligible: [PlayerKind]) -> PlayerKind? {
-        let loaded = eligible.filter { snapshots[$0]?.track != nil }
-        let playing = loaded.filter { snapshots[$0]?.state == .playing }
-        func mostRecent(_ kinds: [PlayerKind]) -> PlayerKind? {
-            kinds.max { (activity[$0] ?? -.infinity) < (activity[$1] ?? -.infinity) }
+        chooseSource(from: snapshots, activity: activity, among: eligible, system: nil, systemActivity: nil)?.player
+    }
+
+    /// The same, with the system Now Playing as one more source: a song
+    /// playing anywhere beats a paused one (a paused Music never hides an
+    /// AirPlay song that plays), the most recently started wins among those
+    /// playing, and among paused ones the most recently active. On a tie,
+    /// a player Lunalyr reads itself goes first.
+    nonisolated static func chooseSource(from snapshots: [PlayerKind: PlayerSnapshot],
+                                         activity: [PlayerKind: TimeInterval],
+                                         among eligible: [PlayerKind],
+                                         system: PlayerSnapshot?, systemActivity: TimeInterval?) -> ShownSource? {
+        var loaded: [(source: ShownSource, at: TimeInterval, playing: Bool)] = eligible.compactMap { kind in
+            guard let snapshot = snapshots[kind], snapshot.track != nil else { return nil }
+            return (.player(kind), activity[kind] ?? -.infinity, snapshot.state == .playing)
         }
-        return mostRecent(playing) ?? mostRecent(loaded)
+        if let system, system.track != nil {
+            loaded.append((.system, systemActivity ?? -.infinity, system.state == .playing))
+        }
+        func mostRecent(_ list: [(source: ShownSource, at: TimeInterval, playing: Bool)]) -> ShownSource? {
+            list.max { $0.at < $1.at }?.source
+        }
+        return mostRecent(loaded.filter(\.playing)) ?? mostRecent(loaded)
+    }
+
+    // MARK: - System Now Playing
+
+    private func setFollowsSystem(_ follows: Bool) {
+        guard follows != followsSystem else { return }
+        followsSystem = follows
+        services.systemReader?.setActive(follows)
+        if !follows {
+            systemReading = nil
+            systemCover = nil
+        }
+        applySystem(after: systemReading)
+    }
+
+    /// A reading of the system Now Playing (nil: nothing reports a song),
+    /// with its cover. The helper sends one whenever it changes; tests call
+    /// this directly.
+    func receiveSystem(_ reading: SystemNowPlaying?, artwork: Data?) {
+        guard followsSystem else { return }
+        let previous = systemReading
+        systemReading = reading
+        if let artwork {
+            systemCover = artwork
+        } else if reading?.artworkKey == nil || reading?.artworkKey != previous?.artworkKey {
+            systemCover = nil
+        }
+        applySystem(after: previous)
+    }
+
+    /// Turns the reading into the system's snapshot and publishes it, with
+    /// a position fix whenever the song, its state or its stamped position
+    /// moved since `previous`.
+    private func applySystem(after previous: SystemNowPlaying?) {
+        guard followsSystem, let reading = systemReading,
+              let track = SystemNowPlayingFilter.song(from: reading, followed: followedPlayers) else {
+            guard systemSnapshot != nil else { return }
+            systemSnapshot = nil
+            systemActivity = nil
+            publish(fix: nil)
+            return
+        }
+        let state: PlayerSnapshot.State = reading.playing ? .playing : .paused
+        let old = systemSnapshot
+        let sameSong = old?.track.map { track.isSameTrack(as: $0) } ?? false
+        if state == .playing, old?.state != .playing || !sameSong { systemActivity = uptime() }
+        systemSnapshot = PlayerSnapshot(state: state, track: track)
+        let moved = !sameSong || old?.state != state || previous?.elapsed != reading.elapsed
+            || previous?.timestamp != reading.timestamp || previous?.rate != reading.rate
+        let fix = moved ? SystemNowPlayingFilter.sample(of: reading, now: uptime(), nowDate: Date()).map {
+            PositionFix(position: $0.position, time: $0.time, estimate: $0.estimate)
+        } : nil
+        publish(fix: fix.map { (.system, $0) })
+        // A cover that arrived after its song.
+        if sameSong, shownSource == .system, let current, reading.artworkKey != previous?.artworkKey {
+            loadSystemArtwork(for: current)
+        }
+    }
+
+    private func loadSystemArtwork(for track: Track) {
+        artworkGeneration.advance()
+        let image = systemCover.flatMap { ArtworkImage.decode($0) }.map { ArtworkImage.image($0) }
+        setArtwork(image, for: track)
     }
 
     private static func identical(_ old: Track?, _ new: Track) -> Bool {

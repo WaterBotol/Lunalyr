@@ -131,6 +131,8 @@ enum SettingsCatalogue {
         "custom.whatsNew.seen": "The release whose What's new card was closed or skipped (WhatsNew.swift).",
         "custom.whatsNew.announced": "The release whose What's new note under the menu bar was shown (WhatsNew.swift).",
         "custom.audioCaptureConfirmed": "Remembers that system audio capture worked once.",
+        "custom.karaoke.guideHidden": "Don't show this again, ticked in the Karaoke how-to; How to Sing Along… still shows it.",
+        "custom.karaoke.playerBefore": "The player chosen before Karaoke switched to AirPlay, put back when it goes off (KaraokeGuide.swift).",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",
         "custom.defaults.layoutCuts": "One-time migration that moved each cut layout's settings to the layout it became.",
@@ -518,6 +520,8 @@ enum SettingsCatalogue {
                   keywords: ["automatic", "spotify", "apple music", "music app", "follow"]),
             .init(.general, "Music players", "Follow web players in browsers", .toggle, keys: ["custom.player.webPlayers"],
                   keywords: ["browser", "youtube music", "soundcloud", "amazon music", "safari", "chrome", "web"]),
+            .init(.general, "Music players", MusicPlayersSection.systemTitle, .toggle, keys: ["custom.player.systemNowPlaying"],
+                  keywords: ["airplay", "iphone", "ipad", "now playing", "control center", "other apps", "sing"]),
             .init(.general, "Music players", localPlayersTitle, .toggle, keys: ["custom.player.localPlayers"],
                   keywords: ["local players", "local files", "vlc", "swinsian", "vox"]),
             .init(.general, "Music players", "Allow Access…", .action,
@@ -532,6 +536,8 @@ enum SettingsCatalogue {
                   keywords: ["show lyrics", "hidden"]),
             .init(.general, "On screen", "Karaoke", .toggle, keys: ["custom.karaoke"],
                   keywords: ["karaoke", "sing along", "sing-along", "wipe", "countdown", "noraebang", "ktv"]),
+            .init(.general, "On screen", KaraokeGuideCopy.reopen, .action,
+                  keywords: ["karaoke", "sing", "vocals", "airplay", "iphone", "how to", "instrumental"]),
             // Pause lasts this session only: nothing is stored
             // (`custom.wallpaperPaused` is only ever removed, at launch).
             .init(.general, "On screen", "Pause wallpaper", .toggle, store: "LunalyrExtras.wallpaperPaused (this session only, not stored)",

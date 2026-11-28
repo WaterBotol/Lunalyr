@@ -26,6 +26,12 @@ struct MusicPlayersSection: View {
             InspectorCaption("Automatic follows whichever player is playing.", more: "Automatic follows whichever player is playing. Choosing one means Lunalyr never sends the others anything.")
             Toggle("Follow web players in browsers", isOn: $players.followsWebPlayers)
             InspectorCaption(Self.webCaption, more: Self.webDetail(browsers))
+            Toggle(Self.systemTitle, isOn: Binding(get: { players.followsSystemNowPlaying || players.choice == .airPlay },
+                                                   set: { players.followsSystemNowPlaying = $0 }))
+                .disabled(players.choice != .automatic)
+            InspectorCaption(players.choice == .automatic ? Self.systemCaption
+                             : players.choice == .airPlay ? Self.systemCaptionAirPlay : Self.systemCaptionChosen,
+                             more: Self.systemDetail)
             if !localPlayers.isEmpty || players.followsLocalPlayers {
                 Toggle(Self.localTitle(localPlayers), isOn: $players.followsLocalPlayers)
                 InspectorCaption(Self.localCaption, more: Self.localDetail)
@@ -52,6 +58,12 @@ struct MusicPlayersSection: View {
     static let lookAheadTitle = "Look ahead in the queue"
     static let lookAheadCaption = "Lyrics and videos for the next songs in Music are ready when they start."
     static let lookAheadDetail = "Lunalyr reads Music’s Up Next on your Mac and looks up the next few songs before they play, the way it looks up the playing one: lyric services (and, with the music-video wallpaper’s online search on, YouTube) receive their titles and artists a few minutes early, including songs you may skip. It eases off on battery and stops in Low Power Mode or offline. Turn it off to look up only the song that is playing."
+
+    static let systemTitle = "Follow AirPlay and other apps"
+    static let systemCaption = "Songs AirPlayed to this Mac from an iPhone or iPad, and apps that show what they play in Control Center."
+    static let systemCaptionChosen = "Only with Player set to Automatic."
+    static let systemCaptionAirPlay = "Player is set to AirPlay: Lunalyr follows only AirPlay and other apps."
+    static let systemDetail = "Lunalyr reads the song and its position from what Control Center shows as Now Playing: music AirPlayed to this Mac from an iPhone or iPad, and other apps that report what they play. It sends nothing to them, and its playback buttons are off for these songs: control them where they play. The title and artist are looked up with lyric services, as for any player. Podcasts, TV and anything without an artist are left out. Choose AirPlay as the Player to follow only these, as Karaoke mode does while it is on."
 
     static let webCaption = "YouTube Music, SoundCloud and Amazon Music in Safari, Chrome, Arc, Brave or Edge."
 

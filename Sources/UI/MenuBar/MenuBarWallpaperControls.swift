@@ -205,8 +205,12 @@ struct MenuBarToggles: View {
                         state: "Karaoke mode on") {
                 extras.toggleKaraoke()
             }
-            .accessibilityHint(extras.karaoke ? "Returns the lyrics to their layout"
-                               : "Shows the lyrics as karaoke: two lines at the foot, each word wiped as it is sung")
+            .accessibilityHint(extras.karaoke ? "Returns the lyrics to their layout and the player you had"
+                               : "Shows the lyrics as karaoke, two lines at the foot, and follows AirPlay")
+            .help(extras.karaoke ? "" : "Player switches to AirPlay while Karaoke is on")
+            if extras.karaoke {
+                MenuPanelRow(KaraokeGuideCopy.reopen) { KaraokeGuideWindowController.shared.show() }
+            }
             // Lyrics over the apps, on this display or wherever they float.
             let floats = FloatingLyricsController.shared.floatsAnywhere
             QuickToggle("Floating", isOn: floats, accessibilityTitle: "Floating lyrics",

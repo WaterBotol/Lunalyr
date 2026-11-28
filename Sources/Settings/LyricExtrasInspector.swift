@@ -564,7 +564,11 @@ struct ExtrasInspector: View {
                     .revealRow()
             }
             Toggle("Karaoke", isOn: $extras.karaoke)
-            InspectorCaption("Lyrics as karaoke rooms show them, over any wallpaper.", more: "Two lines at the foot of the screen, each word wiped from white to blue as it is sung, with a countdown into every verse. It replaces the layout while it is on, on the wallpaper and in floating lyrics; your layout comes back when it is off.")
+            InspectorCaption("Lyrics as karaoke rooms show them, over any wallpaper. Player switches to AirPlay while it’s on.", more: "Two lines at the foot of the screen, each word wiped from white to blue as it is sung, with a countdown into every verse. It replaces the layout while it is on, on the wallpaper and in floating lyrics; your layout comes back when it is off. Your Mac can’t lower a song’s vocals itself, so Player is set to AirPlay while Karaoke is on: play the song on an iPhone or iPad with Apple Music’s Sing and AirPlay it here, or play a karaoke video in a browser. The player you had comes back when Karaoke is off, unless you pick another one meanwhile.")
+            Button(KaraokeGuideCopy.reopen) { KaraokeGuideWindowController.shared.show() }
+                .controlSize(.small)
+                .help("Shows how to sing over a song with its vocals turned down")
+                .revealRow()
             Toggle("Pause wallpaper", isOn: $extras.wallpaperPaused)
             InspectorCaption("Freezes every wallpaper until you resume.", more: "Freezes every desktop wallpaper, lyrics included, until you resume it or Lunalyr next starts. The preview here keeps moving, so changes can still be judged.")
             Toggle("Show the current line in the menu bar", isOn: $extras.showsMenuBarLine)

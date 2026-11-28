@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AudioReactiveController.shared.resumeIfEnabled()
         }
         LunalyrExtras.shared.start()
+        KaraokePlayerSwap.shared.start()
         MusicVideoController.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()

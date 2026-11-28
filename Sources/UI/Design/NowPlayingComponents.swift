@@ -196,7 +196,7 @@ struct TransportControls: View {
         // Primary, not the accent; dimmed as AppKit dims a disabled control.
         .foregroundStyle(foreground(enabled: enabled))
         .disabled(!enabled)
-        .help(waiting ? Self.consentHelp : "")
+        .help(waiting ? Self.consentHelp : playing.systemSource.map(Self.systemHelp) ?? "")
         .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion),
                    value: shownPlaying)
         .onChange(of: playing.isPlaying) { _, _ in pending = nil }
@@ -208,6 +208,12 @@ struct TransportControls: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Music playback")
+    }
+
+    /// Why the buttons are off for a song from AirPlay or another app.
+    static func systemHelp(_ source: String) -> String {
+        source == "AirPlay" ? "Control AirPlay on the iPhone or iPad playing it"
+            : "Control it in \(source)"
     }
 
     /// "Play music" / "Pause music".

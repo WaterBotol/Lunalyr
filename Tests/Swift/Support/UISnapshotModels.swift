@@ -70,6 +70,7 @@ final class UISnapshotScene {
         music.state = player == .paused ? .paused : player == .playing ? .playing : .stopped
         var services = NowPlayingServices.offline
         services.followedPlayers = players.playersPublisher
+        services.followsSystem = players.systemPublisher
         let running: Set<String> = player == .notRunning ? [] : ["com.apple.Music"]
         harness = PlayerHarness(music: music, running: running, services: services)
         switch player {

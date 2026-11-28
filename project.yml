@@ -60,7 +60,8 @@ targets:
       - package: Sparkle
         product: Sparkle
       # Copied into Contents/Frameworks and signed with the app, never
-      # linked: perl loads it to read Music's queue (MusicQueueReader).
+      # linked: perl loads it to read Music's queue (MusicQueueReader) and
+      # the system Now Playing (SystemNowPlayingReader).
       - target: LunalyrQueue
         embed: true
         link: false
@@ -88,8 +89,9 @@ targets:
           # local.verso.custom, which existing installs and updates rely on.
           PRODUCT_BUNDLE_IDENTIFIER: local.verso.custom.debug
 
-  # Reads Apple Music's Up Next for the queue look-ahead. Loaded into
-  # /usr/bin/perl, never into Lunalyr itself (MusicQueueReader.swift).
+  # Reads Apple Music's Up Next for the queue look-ahead, and the system Now
+  # Playing (AirPlay, other apps). Loaded into /usr/bin/perl, never into
+  # Lunalyr itself (MusicQueueReader.swift, SystemNowPlaying.swift).
   LunalyrQueue:
     type: library.dynamic
     platform: macOS

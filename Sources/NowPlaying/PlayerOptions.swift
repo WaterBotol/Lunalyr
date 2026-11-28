@@ -11,16 +11,21 @@ final class PlayerOptions: ObservableObject {
     static let webKey = "custom.player.webPlayers"
     static let localKey = "custom.player.localPlayers"
     static let lookAheadKey = "custom.player.lookAhead"
+    static let systemKey = "custom.player.systemNowPlaying"
 
     enum Choice: String, CaseIterable, Identifiable {
         case automatic, appleMusic, spotify, vlc, swinsian, vox, safari, chrome, arc, brave, edge
+        /// The Mac's system Now Playing alone: AirPlay from an iPhone or
+        /// iPad, and other apps that report what they play. Karaoke mode
+        /// switches to it (`KaraokePlayerSwap`).
+        case airPlay
 
         var id: String { rawValue }
 
-        /// The one player this choice follows; nil for Automatic.
+        /// The one player this choice follows; nil for Automatic and AirPlay.
         var kind: PlayerKind? {
             switch self {
-            case .automatic: return nil
+            case .automatic, .airPlay: return nil
             case .appleMusic: return .appleMusic
             case .spotify: return .spotify
             case .vlc: return .vlc
@@ -35,6 +40,7 @@ final class PlayerOptions: ObservableObject {
         }
 
         var title: String {
+            if self == .airPlay { return "AirPlay" }
             guard let kind else { return "Automatic" }
             switch kind {
             case .appleMusic: return "Apple Music"
@@ -50,7 +56,8 @@ final class PlayerOptions: ObservableObject {
         /// here; its local-file players and browsers depend on
         /// `followsLocalPlayers` and `followsWebPlayers` (`PlayerOptions.players`).
         var players: [PlayerKind] {
-            kind.map { [$0] } ?? PlayerKind.musicApps
+            if self == .airPlay { return [] }
+            return kind.map { [$0] } ?? PlayerKind.musicApps
         }
 
         /// The choice that follows `kind` and nothing else.
@@ -103,6 +110,14 @@ final class PlayerOptions: ObservableObject {
         didSet { defaults.set(looksAhead, forKey: Self.lookAheadKey) }
     }
 
+    /// Whether Automatic also follows the Mac's system Now Playing: songs
+    /// AirPlayed here from an iPhone or iPad (Control Center receives them),
+    /// and other apps that tell macOS what they play. Nothing is sent to
+    /// those apps; only the song and its position are read. On by default.
+    @Published var followsSystemNowPlaying: Bool {
+        didSet { defaults.set(followsSystemNowPlaying, forKey: Self.systemKey) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -111,6 +126,7 @@ final class PlayerOptions: ObservableObject {
         followsWebPlayers = defaults.bool(forKey: Self.webKey)
         followsLocalPlayers = defaults.bool(forKey: Self.localKey)
         looksAhead = defaults.object(forKey: Self.lookAheadKey) as? Bool ?? true
+        followsSystemNowPlaying = defaults.object(forKey: Self.systemKey) as? Bool ?? true
     }
 
     /// The players a choice follows. Automatic: Music and Spotify, plus the
@@ -129,6 +145,20 @@ final class PlayerOptions: ObservableObject {
     /// The players followed now.
     var followedPlayers: [PlayerKind] {
         Self.players(for: choice, webPlayers: followsWebPlayers, localPlayers: followsLocalPlayers)
+    }
+
+    /// Whether the system Now Playing is followed: under Automatic when
+    /// turned on, and always with AirPlay chosen.
+    nonisolated static func followsSystem(choice: Choice, enabled: Bool) -> Bool {
+        choice == .airPlay || (choice == .automatic && enabled)
+    }
+
+    /// `followsSystem`, as it changes.
+    var systemPublisher: AnyPublisher<Bool, Never> {
+        $choice.combineLatest($followsSystemNowPlaying)
+            .map { Self.followsSystem(choice: $0, enabled: $1) }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 
     /// The players to follow, as they change.

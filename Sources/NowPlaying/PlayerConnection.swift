@@ -595,6 +595,12 @@ struct NowPlayingServices {
     /// Whether every display is asleep, locked or showing the screen saver:
     /// the current value first, then each change.
     var screensHidden: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
+    /// Whether the system Now Playing (AirPlay, other apps) is followed:
+    /// the current value first, then each change.
+    var followsSystem: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
+    /// Reads the system Now Playing; nil in tests, which hand readings to
+    /// `NowPlayingMonitor.receiveSystem` themselves.
+    var systemReader: SystemNowPlayingReader? = nil
 
     @MainActor static var live: NowPlayingServices {
         NowPlayingServices(
@@ -621,7 +627,9 @@ struct NowPlayingServices {
                 .map { _ in () }
                 .eraseToAnyPublisher(),
             followedPlayers: PlayerOptions.shared.playersPublisher,
-            screensHidden: DesktopCoverageMonitor.shared.$systemHidden.eraseToAnyPublisher()
+            screensHidden: DesktopCoverageMonitor.shared.$systemHidden.eraseToAnyPublisher(),
+            followsSystem: PlayerOptions.shared.systemPublisher,
+            systemReader: .shared
         )
     }
 

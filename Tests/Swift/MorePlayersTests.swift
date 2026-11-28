@@ -561,11 +561,11 @@ final class PlayerSourceChoiceTests: XCTestCase {
     func testPickersOfferOnlyWhatIsInstalled() {
         let installed: Set<PlayerKind> = [.appleMusic, .vlc, .safari, .chrome]
         let offered = PlayerOptions.Choice.offered(installed: installed, current: .automatic, webPlayers: false, localPlayers: true)
-        XCTAssertEqual(offered, [.automatic, .appleMusic, .spotify, .vlc])
+        XCTAssertEqual(offered, [.automatic, .appleMusic, .spotify, .vlc, .airPlay])
         let web = PlayerOptions.Choice.offered(installed: installed, current: .automatic, webPlayers: true, localPlayers: true)
-        XCTAssertEqual(web, [.automatic, .appleMusic, .spotify, .vlc, .safari, .chrome])
+        XCTAssertEqual(web, [.automatic, .appleMusic, .spotify, .vlc, .safari, .chrome, .airPlay])
         let neither = PlayerOptions.Choice.offered(installed: installed, current: .automatic, webPlayers: false, localPlayers: false)
-        XCTAssertEqual(neither, [.automatic, .appleMusic, .spotify], "VLC is offered once local players are on")
+        XCTAssertEqual(neither, [.automatic, .appleMusic, .spotify, .airPlay], "VLC is offered once local players are on")
         XCTAssertTrue(PlayerOptions.Choice.offered(installed: [], current: .vox, webPlayers: false, localPlayers: false).contains(.vox),
                       "The current choice stays offered")
     }
