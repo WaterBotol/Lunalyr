@@ -313,15 +313,14 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                     var hold = RollingLabel.Hold(state.Slot.Rank);
                     if (member + 1 < prepared.Length)
                         hold = Math.Max(hold, 1 - LyricHighlightTiming.ExitProgress(time - prepared[member + 1].Source.Start));
-                    if (hold > 0.001)
+                    var label = RollingLabel.Label(state.Presentation.Arrival, 1 - hold, reduce);
+                    if (label.Opacity > 0.001)
                     {
-                        var width = (float)unit.Size.Width;
-                        var pressed = (float)RollingLabel.TileWidth(state.Presentation.Arrival, reduce);
-                        var edge = token.RightToLeft ? width / 2 : -width / 2;
-                        var tileLocal = Matrix3x2.CreateTranslation(-edge, 0) * Matrix3x2.CreateScale(pressed, 1)
-                            * Matrix3x2.CreateTranslation(edge, 0) * Matrix3x2.CreateRotation(Radians(reduce ? 0 : RollingLabel.DrawnTilt));
-                        StageLayer.DrawInk(dc, unit.Tile, Homography.Of(tileLocal) * depth, Vector2.Zero, opacity * hold);
-                        onLabel = pressed > 0.5 && hold > 0.4 && unit.LabelOnTile is not null;
+                        // Turned over onto its word like a flap (the Mac's 8d24cad), inside the spin.
+                        var tileLocal = Homography.Of(Matrix3x2.CreateRotation(Radians(reduce ? 0 : RollingLabel.DrawnTilt)))
+                            * LabelFlip(label.Flip, Vector2.Zero, unit.Size.Height);
+                        StageLayer.DrawInk(dc, unit.Tile, tileLocal * depth, Vector2.Zero, opacity * label.Opacity);
+                        onLabel = label.Opacity > 0.4 && unit.LabelOnTile is not null;
                     }
                 }
                 // Its letters twist inside the turn (the inner ones lead, the outer ones trail): drawn flat, then turned.
@@ -405,10 +404,11 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
     }
 
     /// <summary>
-    /// A word on Cutout's label. The tile is pressed on from the word's leading edge by its spring (a sliver under the
-    /// faint preview), tilted a little; where it has pressed in, the word and its reading take the colour set on it.
-    /// The unit's shadow lies under the tile, as the Mac shadows the label and its word as one. A cutout entrance
-    /// unmasks the whole label (tile, word, reading and shadow) from its leading edge (<paramref name="clip"/>).
+    /// A word on Cutout's label. The tile, the word's full width and tilted a little, turns over onto its word like a
+    /// flap with the word's spring, a little past flat and back, and carries on over as it leaves (the Mac's 8d24cad;
+    /// it used to be pressed on from the leading edge); where it covers the word and its reading they take the colour
+    /// set on it. The unit's shadow lies under the tile, as the Mac shadows the label and its word as one. A cutout
+    /// entrance unmasks the whole label (tile, word, reading and shadow) from its leading edge (<paramref name="clip"/>).
     /// </summary>
     private void DrawLabelled(ID2D1DeviceContext dc, RollingWord token, SpokenUnit unit, in RollingTokenState state,
                               in Matrix3x2 world, float scale, float opacity, float blur, ReadOnlySpan<double> reveal,
@@ -424,11 +424,13 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         var hold = RollingLabel.Hold(state.Slot.Rank);
         if (nextOnset is { } after && double.IsFinite(time))
             hold = Math.Max(hold, 1 - LyricHighlightTiming.ExitProgress(time - after));
+        var label = RollingLabel.Label(state.Presentation.Arrival, 1 - hold, ReduceMotion);
         // The label fades as one piece (its word stays dark on a fading tile, as on the Mac), so a label that is not
         // fully there is drawn in a layer at its opacity; a cutout's label is drawn in a layer cut to its unmasked part.
         if (clip.IsSet && !(clip.Right > clip.Left)) return;
-        // Once its label has lifted away the word is plain type, drawn at its own opacity without a layer.
-        var layered = (opacity < 0.995f && hold > 0.001) || clip.IsSet;
+        // Once its label has lifted away (or while it is edge on) the word is plain type, drawn at its own opacity
+        // without a layer.
+        var layered = (opacity < 0.995f && label.Opacity > 0.001) || clip.IsSet;
         if (layered)
         {
             var margin = (float)(unit.Size.Height + unit.Size.Width * 0.1);
@@ -440,7 +442,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         try
         {
             DrawLabelParts(dc, token, unit, state, world, labelWorld, readingWorld, reading, scale, opacity, blur, boundaries, reveal,
-                           readingBoundaries, readingShares, ReduceMotion, hold, time, action);
+                           readingBoundaries, readingShares, ReduceMotion, label, time, action);
         }
         finally
         {
@@ -452,10 +454,10 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                                 in Matrix3x2 world, in Matrix3x2 labelWorld, in Matrix3x2 readingWorld, Ink? reading,
                                 float scale, float opacity, float blur, ReadOnlySpan<double> boundaries,
                                 ReadOnlySpan<double> reveal, ReadOnlySpan<double> readingBoundaries,
-                                ReadOnlySpan<double> readingShares, bool reduce, double hold = 1, double time = double.NaN,
+                                ReadOnlySpan<double> readingShares, bool reduce, LabelPose label = default, double time = double.NaN,
                                 LivelyPose? action = null)
     {
-        // Under Reduce Motion the label is simply there (no press, no tilt) and fades in with its word.
+        // Under Reduce Motion the label is simply there (no turn, no tilt) and fades in with its word.
         var rightToLeft = token.RightToLeft;
         unit.Label.DrawShadow(dc, labelWorld, opacity, 1, boundaries, reveal, rightToLeft);
         reading?.DrawShadow(dc, readingWorld, opacity, 1, readingBoundaries, readingShares);
@@ -470,49 +472,92 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         bool Letters(Ink ink, float alpha, Vector4 cue, bool particles, float from, float to) =>
             lively && DrawLively(dc, ink, letterWorld, scale, livelyAccent, token.Source.Start, token.Source.End, time, token.PointSize,
                                  unit.RestColour, unit.RestColour, action!.Value, alpha, 0, GlowSpec.None, cue, particles, from, to);
-        if (!(hold > 0.001))
+        if (!(label.Opacity > 0.001))
         {
-            // The label has lifted away: plain type again.
+            // The label has lifted away (or is edge on): plain type.
             if (!Letters(unit.Label, opacity, livelyCue, true, float.NegativeInfinity, float.PositiveInfinity))
                 unit.Label.Draw(dc, labelWorld, scale, opacity, blur, GlowSpec.None, 0, boundaries, reveal, rightToLeft);
             reading?.Draw(dc, readingWorld, scale, opacity, blur, GlowSpec.None, 0, readingBoundaries, readingShares);
             return;
         }
 
-        var width = (float)unit.Size.Width;
-        var pressed = (float)RollingLabel.TileWidth(state.Presentation.Arrival, reduce);
-        var edge = rightToLeft ? width / 2 : -width / 2;
-        var tileWorld =
-            Matrix3x2.CreateTranslation(-edge, 0) * Matrix3x2.CreateScale(pressed, 1) * Matrix3x2.CreateTranslation(edge, 0)
-            * Matrix3x2.CreateRotation(Radians(reduce ? 0 : RollingLabel.DrawnTilt)) * world;
-        unit.Tile!.Draw(dc, tileWorld, scale, opacity * (float)hold, blur, GlowSpec.None, 1);
+        // The tile turns over about the line across its middle, after its own tilt, its perspective measured on its own
+        // height (the Mac's LabelFlip). Turned, it is drawn through Direct2D's perspective transform (without blur).
+        var tileLocal = Matrix3x2.CreateRotation(Radians(reduce ? 0 : RollingLabel.DrawnTilt));
+        if (label.Turned)
+            StageLayer.DrawInk(dc, unit.Tile!, Homography.Of(tileLocal) * LabelFlip(label.Flip, Vector2.Zero, unit.Size.Height)
+                                               * Homography.Of(world), Vector2.Zero, opacity * label.Opacity);
+        else
+            unit.Tile!.Draw(dc, tileLocal * world, scale, opacity * (float)label.Opacity, blur, GlowSpec.None, 1);
 
-        // Where the tile has pressed in (from the leading edge; the word and reading are centred on the unit) they take
-        // the colour set on it, and their own colour beyond. Each colour is drawn only on its side of the edge, so no
-        // glyph is drawn twice and the tile's text has no fringe of the other colour.
+        // A label is always its word's full width (the word and reading are centred on the unit), so their own colour
+        // falls beyond its trailing edge only where an action's particles go. Each colour is drawn only on its side, so
+        // no glyph is drawn twice and the tile's text has no fringe of the other colour.
+        var width = (float)unit.Size.Width;
+        var pressed = (float)label.Width;
         var seam = rightToLeft ? width / 2 - width * pressed : -width / 2 + width * pressed;
         float onFrom = rightToLeft ? seam : float.NegativeInfinity, onTo = rightToLeft ? float.PositiveInfinity : seam;
         float offFrom = rightToLeft ? float.NegativeInfinity : seam, offTo = rightToLeft ? seam : float.PositiveInfinity;
-        // As the label lifts away, the word on it changes back to its own colour (the Mac's tile-text switch, at 0.4).
-        var on = (float)LyricHighlightTiming.TextOpacity(hold, 0.4, hold < 0.999 ? LyricHighlightTiming.ExitTextBand : LyricHighlightTiming.SwitchWidth);
-        if (Letters(unit.Label, opacity, livelyCue, true, offFrom, offTo))
-        {
-            if (on < 0.999f) Letters(unit.Label, opacity, livelyCue, false, onFrom, onTo);
-            Letters(unit.LabelOnTile!, opacity * on, default, false, onFrom, onTo);
-        }
-        else
-        {
+        // As the label turns on, the word on it takes the colour set on it in about a frame; as it lifts away and turns
+        // on over, it changes back to its own (the Mac's tile-text switch, at 0.4).
+        var on = (float)label.TextOpacity(0.4);
+        if (!Letters(unit.Label, opacity, livelyCue, true, offFrom, offTo))
             unit.Label.DrawBetween(dc, labelWorld, scale, opacity, blur, offFrom, offTo, boundaries, reveal, rightToLeft);
-            // Mid-switch the word is whole in its own colour under the tile's text colour, as the Mac draws it.
-            if (on < 0.999f) unit.Label.DrawBetween(dc, labelWorld, scale, opacity, blur, onFrom, onTo, boundaries, reveal, rightToLeft);
-            unit.LabelOnTile!.DrawBetween(dc, labelWorld, scale, opacity * on, blur, onFrom, onTo, boundaries, reveal, rightToLeft);
-        }
-        if (reading is not null)
+        reading?.DrawBetween(dc, readingWorld, scale, opacity, blur, offFrom, offTo, readingBoundaries, readingShares);
+        // Turned, the label covers a band across the unit (its top and bottom edges stay level as it turns): the word
+        // and its reading take its text colour only within the band and keep their own above and below it (the Mac masks
+        // them by the same turn). Pass 0 is their own colour (above the band, or whole mid-switch), pass 1 their own
+        // below the band, pass 2 the tile's text colour.
+        var (top, bottom) = label.Turned ? LabelBand(label.Flip, unit.Size.Height) : (float.NegativeInfinity, float.PositiveInfinity);
+        var far = (float)(2 * unit.Size.Height + unit.Size.Width);
+        var split = label.Turned && on >= 0.999f;
+        for (var pass = 0; pass < 3; pass++)
         {
-            reading.DrawBetween(dc, readingWorld, scale, opacity, blur, offFrom, offTo, readingBoundaries, readingShares);
-            if (on < 0.999f) reading.DrawBetween(dc, readingWorld, scale, opacity, blur, onFrom, onTo, readingBoundaries, readingShares);
-            unit.ReadingOnTile?.DrawBetween(dc, readingWorld, scale, opacity * on, blur, onFrom, onTo, readingBoundaries, readingShares);
+            var onTile = pass == 2;
+            if (pass == 1 && !split) continue;
+            // Mid-switch the word is whole in its own colour under the tile's text colour, as the Mac draws it.
+            if (pass == 0 && !split && on >= 0.999f) continue;
+            Vortice.RawRectF? region = !label.Turned || (!onTile && !split) ? null
+                : pass == 0 ? new Vortice.RawRectF(-far, -far, far, top)
+                : pass == 1 ? new Vortice.RawRectF(-far, bottom, far, far)
+                : new Vortice.RawRectF(-far, top, far, bottom);
+            if (region is { } cut && !PushRectLayer(dc, world, cut)) continue;
+            var ink = onTile ? unit.LabelOnTile! : unit.Label;
+            var alpha = onTile ? opacity * on : opacity;
+            if (!Letters(ink, alpha, onTile ? default : livelyCue, false, onFrom, onTo))
+                ink.DrawBetween(dc, labelWorld, scale, alpha, blur, onFrom, onTo, boundaries, reveal, rightToLeft);
+            if (reading is not null)
+                (onTile ? unit.ReadingOnTile : reading)?.DrawBetween(dc, readingWorld, scale, alpha, blur, onFrom, onTo,
+                                                                     readingBoundaries, readingShares);
+            if (region is not null) dc.PopLayer();
         }
+    }
+
+    /// <summary>
+    /// Cutout's label turning over like a flap, <paramref name="degrees"/> from flat about the level line through
+    /// <paramref name="middle"/> (the Mac's <c>LabelFlip</c>). Its perspective is measured on its own
+    /// <paramref name="height"/> (the eye <see cref="RollingLabel.FlipDistance"/> label heights away), so a label with a
+    /// reading under its word, or a script that reaches high and low, turns as a taller card whose near edge swells as
+    /// much as a short one's, and a long word's label does not flatten out. Flat under 0.01°.
+    /// </summary>
+    internal static Matrix4x4 LabelFlip(double degrees, Vector2 middle, double height) =>
+        Math.Abs(degrees) > 0.01 && height > 0
+            ? Homography.TurnX(degrees, middle, new SizeD(0, height), 1 / RollingLabel.FlipDistance)
+            : Matrix4x4.Identity;
+
+    /// <summary>
+    /// Where a label <paramref name="height"/> tall, centred on the origin and turned <paramref name="degrees"/>
+    /// (<see cref="LabelFlip"/>), covers across its word: its top and bottom edges stay level as it turns, so the band
+    /// between them.
+    /// </summary>
+    internal static (float Top, float Bottom) LabelBand(double degrees, double height)
+    {
+        var turn = LabelFlip(degrees, Vector2.Zero, height);
+        var h = (float)(height / 2);
+        var a = Vector4.Transform(new Vector4(0, -h, 0, 1), turn);
+        var b = Vector4.Transform(new Vector4(0, h, 0, 1), turn);
+        float top = a.Y / a.W, bottom = b.Y / b.W;
+        return (MathF.Min(top, bottom), MathF.Max(top, bottom));
     }
 
     /// <summary>

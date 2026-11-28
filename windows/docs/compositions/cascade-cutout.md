@@ -43,11 +43,17 @@ Checked with `git blame -w -M -C` at `d63068a`:
 - **The column** (`RollingTokenState.Make`): Cascade's and Cutout's words sit 13% of the stage's width left of centre.
   A label keeps room on the stack for its 1.2° tilt (none under Reduce Motion).
 - **The tile** (`RollingLabel`, `SpokenLayer.DrawLabelled`): a rounded rectangle (3-point corners) filling the padded
-  unit in the ink's tile colour, tilted −1.2°. It presses in from the word's leading edge (the right for right-to-left
-  words) by the word's spring: its width is `clamp(arrival, 0.05, 1.06)` of the unit, so a faint preview shows a sliver
-  and the label lands with a little give; with Reduce Motion it is simply there. Where it has pressed in, the word takes
-  the ink's text-on-tile colour and its reading the same at 85%; beyond, they keep their own colours. The label, its
-  word and their shadow fade and blur as one piece, inside the word's entrance.
+  unit in the ink's tile colour, tilted −1.2°, always the word's full width. It turns over onto its word like a flap
+  (the Mac's 8d24cad, 26 Nov 2026; it used to be pressed in from the leading edge), about the level line across its
+  middle: `RollingLabel.Flip` is `−90 × (1 − clamp(arrival, 0, 1.06)) + 90 × smoothstep(leaving)` degrees, so it is
+  edge on (and unseen) under the faint preview, lands with the word's spring a little past flat and back, and carries
+  on over as it lifts away (`leaving` is `1 − RollingLabel.Hold`, held up by the exit from the next word's onset). Its
+  strength is its hold times `smoothstep((cos θ − 0.2) / 0.6)` (whole from about 37° off flat). The perspective is
+  measured on the label's own height, the eye 2.4 label heights away (`SpokenLayer.LabelFlip`, through
+  `Homography.TurnX`), so a label with a reading or a tall script turns as a taller card and a long word's does not
+  flatten out. With Reduce Motion it does not turn: it is simply there and fades in with its word. Where it covers the
+  word, the word takes the ink's text-on-tile colour and its reading the same at 85%; elsewhere they keep their own
+  colours. The label, its word and their shadow fade and blur as one piece, inside the word's entrance.
 - **Cascade's held words**: a hero takes the ink's accent (the highlight's held colour) unless the ink sweeps.
 - **Automatic entrance**: Cutout's is Cutout · Fold, as on the Mac (Lunalyr's: a cutout growing from 76% and folding up
   from −30°, unmasked from its leading edge; see [scattered.md](scattered.md)). A label is unmasked as one piece: tile,
@@ -60,7 +66,14 @@ Checked with `git blame -w -M -C` at `d63068a`:
 - Colours are baked when a word is first set, at the ink of its onset: a tile does not ease to a new highlight while it
   is on stage, and a word's colour does not drift while it is shown (as for Spoken).
 - The label's shadow is drawn under the tile from the tile's own shadow and the word's, not computed from the flattened
-  label, and the press-in clips the word sharply at the tile's edge (the Mac masks it).
+  label.
+- **The turning label.** While it turns, the tile is drawn through Direct2D's perspective transform, so it is not
+  blurred with an entrance's blur and its shadow is its own tile's, turned. The word and its reading take the tile's
+  text colour within the level band between the turned tile's top and bottom edges (`SpokenLayer.LabelBand`, cut
+  sharply by layer masks) rather than within the turned tile's own outline: the band leaves out its slanting sides,
+  so near the far edge's corners a long word's letters can take the tile's colour just past it for a frame or two (the
+  Mac masks them by the same turn). A leaving label only fades and turns over: the Mac's leaving highlight pose also
+  shrinks and softens it a little.
 - Editorial typography's alternate face (the Mac's "editorial" font identity) is not in the snapshot, so it never
   applies.
 - "Cutout · Highlight" tiles Cascade's rolling words as Spoken's (see [README.md](README.md)); Cutout's labels take no

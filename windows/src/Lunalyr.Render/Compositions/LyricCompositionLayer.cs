@@ -1651,6 +1651,29 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     }
 
     /// <summary>
+    /// Pushes a layer that keeps only what is drawn within <paramref name="rect"/> (in <paramref name="world"/>'s units,
+    /// so it turns and scales with them): where a turning Cutout label covers its word. False, with nothing pushed, for
+    /// an empty rectangle; otherwise pop it with <c>PopLayer</c>.
+    /// </summary>
+    protected bool PushRectLayer(ID2D1DeviceContext dc, in Matrix3x2 world, Vortice.RawRectF rect)
+    {
+        if (_unitSquare is null || !(rect.Right > rect.Left) || !(rect.Bottom > rect.Top)) return false;
+        dc.Transform = world;
+        var layer = new LayerParameters1
+        {
+            ContentBounds = rect,
+            GeometricMask = _unitSquare,
+            MaskAntialiasMode = AntialiasMode.PerPrimitive,
+            MaskTransform = Matrix3x2.CreateScale(rect.Right - rect.Left, rect.Bottom - rect.Top)
+                * Matrix3x2.CreateTranslation(rect.Left, rect.Top),
+            Opacity = 1,
+            LayerOptions = LayerOptions1.None,
+        };
+        dc.PushLayer(ref layer, null);
+        return true;
+    }
+
+    /// <summary>
     /// Satin Ribbon or Split Ink over a word (or a phrase) while it arrives, clipped to its box of size
     /// <paramref name="box"/> centred on the origin of <paramref name="boxWorld"/>.
     /// </summary>

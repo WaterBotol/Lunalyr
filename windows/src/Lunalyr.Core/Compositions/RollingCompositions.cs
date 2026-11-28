@@ -1,6 +1,6 @@
 // The arrival-only compositions (Spoken, Cascade, Cutout) and Cutout's labels. Which compositions roll and which
 // curves each takes are described in docs/compositions/shared.md and spoken.md (re-implemented from behaviour); the
-// label's width rule, padding, hold and calm colour and its tile (RollingUnit.tileWidth, tilePadding, labelHold,
+// label's turn, padding, hold and calm colour and its tile (RollingUnit.labelFlip, label, tilePadding, labelHold,
 // SpokenTypographyView.calmLabel, CutoutTile in the Mac app) are Lunalyr's own and ported.
 
 using Lunalyr.Core.Colour;
@@ -91,11 +91,52 @@ public static class RollingLabel
         return rightToLeft ? rect with { X = rect.X + rect.Width - width, Width = width } : rect with { Width = width };
     }
 
+    /// <summary>The eye's distance from a turning label, in label heights (the Mac's <c>LabelFlip.distance</c>).</summary>
+    public const double FlipDistance = 2.4;
+
     /// <summary>
-    /// How far a label has pressed in, as a share of its word: one rule before and after the onset. A sliver under
-    /// the faint preview, then pressed on with the word's spring (<paramref name="arrival"/>), so it lands with a
-    /// little give. With Reduce Motion the label is simply there and fades in with its word.
+    /// How far a label has turned, in degrees about the line across its middle (the Mac's <c>RollingUnit.labelFlip</c>):
+    /// edge on (−90) before its word's onset, turned over onto the word with its spring (<paramref name="arrival"/> up to
+    /// 1.06: a little past, then back), and on over to +90 as it leaves (<paramref name="leaving"/>, 0…1). With Reduce
+    /// Motion it is simply there and fades in with its word.
     /// </summary>
-    public static double TileWidth(double arrival, bool reduceMotion) =>
-        reduceMotion ? 1 : Math.Min(1.06, Math.Max(0.05, arrival));
+    public static double Flip(double arrival, double leaving, bool reduceMotion)
+    {
+        if (reduceMotion) return 0;
+        var arrived = Math.Min(1.06, Math.Max(0, arrival));
+        return -90 * (1 - arrived) + 90 * Easing.Smoothstep(leaving);
+    }
+
+    /// <summary>A turning label's strength (the Mac's <c>labelFlipOpacity</c>): gone while it is edge on, whole from
+    /// about 37° off flat.</summary>
+    public static double FlipOpacity(double degrees) => Easing.Smoothstep((Math.Cos(degrees * Math.PI / 180) - 0.2) / 0.6);
+
+    /// <summary>
+    /// A label at <paramref name="arrival"/> and <paramref name="leaving"/> (the Mac's <c>RollingUnit.label</c>): always
+    /// the word's full width, turned by <see cref="Flip"/>, at a leaving highlight's strength times its turn's.
+    /// <paramref name="leaving"/> is how far it has lifted away as its word steps back (<c>1 −</c> <see cref="Hold"/>,
+    /// held up by the exit from the next word's onset: the Mac's <c>labelLeaving</c>).
+    /// </summary>
+    public static LabelPose Label(double arrival, double leaving, bool reduceMotion)
+    {
+        var e = Math.Min(1, Math.Max(0, leaving));
+        var flip = Flip(arrival, leaving, reduceMotion);
+        return new LabelPose(1, (1 - e) * FlipOpacity(flip), flip, e);
+    }
+}
+
+/// <summary>Cutout's label on one frame (the Mac's <c>RollingUnit.Tile</c> for a label).</summary>
+/// <param name="Width">Its width as a share of its word: always whole (labels are not pressed on).</param>
+/// <param name="Opacity">Its strength: its hold times its turn's.</param>
+/// <param name="Flip">Its turn about its middle, degrees (<see cref="RollingLabel.Flip"/>).</param>
+/// <param name="Leaving">How far it has lifted away, 0…1.</param>
+public readonly record struct LabelPose(double Width, double Opacity, double Flip, double Leaving)
+{
+    /// <summary>Whether it is turned at all (the Mac leaves a turn under 0.01° flat).</summary>
+    public bool Turned => Math.Abs(Flip) > 0.01;
+
+    /// <summary>How much of the colour set on the label the word shows, with the ink's switch at
+    /// <paramref name="switchAt"/>: switched in about a frame, eased back over the exit's band as it leaves.</summary>
+    public double TextOpacity(double switchAt) =>
+        LyricHighlightTiming.TextOpacity(Opacity, switchAt, Leaving > 0 ? LyricHighlightTiming.ExitTextBand : LyricHighlightTiming.SwitchWidth);
 }

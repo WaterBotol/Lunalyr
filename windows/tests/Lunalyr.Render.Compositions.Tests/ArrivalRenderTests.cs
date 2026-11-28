@@ -198,27 +198,90 @@ public sealed class ArrivalRenderTests : IDisposable
         Assert.Empty(_sink.Entries);
     }
 
-    [Fact]
-    public void ALabelPressesInBehindItsWord()
+    /// <summary>The label's colour: strongly warm, unlike the words' pastels or the night background.</summary>
+    private static int Tile(byte[] pixels)
     {
-        // "dreaming" (a hero, so on a label) starts at 10.84: a sliver before, the whole label once it has landed.
-        using var layer = Layer("cutout");
-        var scene = Fixtures.English();
-        static int Tile(byte[] pixels)
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (pixels[i + 2] > 200 && pixels[i + 1] < 160 && pixels[i] < 120) count++;
+        return count;
+    }
+
+    /// <summary>
+    /// How tall and how wide the label stands on the stage (rows and columns with a few of its pixels), its colour
+    /// taken loosely (warm, well above the night background) so a label still turning on, not fully there, counts.
+    /// </summary>
+    private static (int Rows, int Columns) TileExtent(byte[] pixels)
+    {
+        var rows = new int[Height];
+        var columns = new int[Width];
+        for (var i = 0; i < pixels.Length; i += 4)
         {
-            // The label's colour: strongly warm, unlike the words' pastels or the night background.
-            var count = 0;
-            for (var i = 0; i < pixels.Length; i += 4)
-                if (pixels[i + 2] > 200 && pixels[i + 1] < 160 && pixels[i] < 120) count++;
-            return count;
+            int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
+            if (r > 45 && r > g + 12 && r > b + 12) { rows[i / 4 / Width]++; columns[i / 4 % Width]++; }
         }
+        // The longest unbroken run, so a faint second label elsewhere does not stretch it.
+        static int Span(int[] counts)
+        {
+            int best = 0, run = 0;
+            foreach (var count in counts)
+            {
+                run = count >= 3 ? run + 1 : 0;
+                best = Math.Max(best, run);
+            }
+            return best;
+        }
+        return (Span(rows), Span(columns));
+    }
+
+    // Windows' own check of the Mac's 8d24cad (the Mac's CutoutLabelFlipPreviewTests only writes preview frames):
+    // "dreaming" (a hero, so on a label) starts at 10.84. Its label turns over onto it like a flap, so while it turns on
+    // it is thin but already the word's full width (it used to be pressed on from the leading edge, as wide as it had
+    // got); landed, it is whole.
+    [Fact]
+    public void ALabelTurnsOverOntoItsWord()
+    {
+        using var layer = Layer("cutout");
+        var scene = Fixture("english", "fade");
         var before = Tile(Frame(layer, scene, 10.6));
-        var landed = Tile(Frame(layer, scene, 11.15));
+        var landedPixels = Frame(layer, scene, 11.15);
+        var landed = Tile(landedPixels);
+        var flat = TileExtent(landedPixels);
         Assert.True(landed > 4000, $"{landed}");
-        Assert.True(before < landed / 4, $"{before} before, {landed} landed");
+        Assert.True(before < landed / 20, $"{before} before, {landed} landed");
+        // The first frame it is seen across at least half the word's width: still turning on, so much thinner for its
+        // width than the landed label (a label pressed on from the leading edge was already whole in height by then).
+        (int Rows, int Columns)? early = null;
+        for (var t = 10.84; t < 11.1 && early is null; t += 1.0 / 60)
+            if (TileExtent(Frame(layer, scene, t)) is var extent && extent.Columns > flat.Columns * 0.5) early = extent;
+        Assert.True(early is { } e && (double)e.Rows / e.Columns < 0.75 * flat.Rows / flat.Columns,
+                    $"first shown {early}, landed {flat}");
         // Cascade has no labels.
         using var cascade = Layer("cascade");
         Assert.True(Tile(Frame(cascade, scene, 11.15)) < landed / 10);
+        Assert.Empty(_sink.Entries);
+    }
+
+    // Windows' own, drawn (the Mac checks the numbers only, in LyricReviewFixesTests.swift's
+    // testReduceMotionKeepsCutoutLabelsAndSungWordsStill): with Reduce Motion the label does not turn; it is whole (never
+    // thin) from its first frame and fades in with its word.
+    [Fact]
+    public void UnderReduceMotionALabelDoesNotTurn()
+    {
+        using var layer = Layer("cutout");
+        var scene = Fixture("english", "fade") with { ReduceMotion = true };
+        var flat = TileExtent(Frame(layer, scene, 11.15));
+        Assert.True(flat.Rows > 20, $"{flat}");
+        var shown = 0;
+        for (var t = 10.84; t < 11.0; t += 1.0 / 60)
+        {
+            var extent = TileExtent(Frame(layer, scene, t));
+            if (!(extent.Columns > flat.Columns * 0.5)) continue;
+            shown++;
+            Assert.True((double)extent.Rows / extent.Columns >= 0.85 * flat.Rows / flat.Columns, $"at {t:0.000}: {extent}, landed {flat}");
+        }
+        Assert.True(shown > 0);
+        Assert.Empty(_sink.Entries);
     }
 
     [Theory]
