@@ -14,8 +14,9 @@ public class EditorialSettingTests
     {
         Assert.Equal(LineSetting.ForLine(0), LineSetting.ForLine(5));
         Assert.Equal(LineSetting.ForLine(3), LineSetting.ForLine(-3));
-        Assert.Equal(RowAlignment.Leading, LineSetting.ForLine(1).Rows);
-        Assert.Equal(RowAlignment.Trailing, LineSetting.ForLine(3).Rows);
+        // The Mac's Test Build 176: a setting is only its size contrast and capital heroes.
+        Assert.Equal([new(0.9, true), new(0.45, false), new(1.0, true), new(0.6, false), new(0.25, true)],
+                     Enumerable.Range(0, 5).Select(LineSetting.ForLine));
         Assert.Equal(5, Enumerable.Range(0, 5).Select(LineSetting.ForLine).Distinct().Count());
         _ = LineSetting.ForLine(int.MinValue);
     }
@@ -84,46 +85,82 @@ public class EditorialSettingTests
     }
 
     [Fact]
-    public void ScatteredTiltsAndLiftsItsLooseWordsAndKeepsTheFocalWordLevel()
+    public void ScatteredSetsItsWordsLevelAndKeepsTheirSizes()
     {
         LyricWord[] words = [new("keep", 10, 10.3), new("dreaming", 10.3, 12.4), new("under", 12.4, 12.7), new("neon", 12.7, 13)];
         var line = EditorialSetting.Layout(words, new bool[words.Length], 100, 11, 0, wordTimed: true, editorial: false,
                                            composition: CompositionKind.Scattered);
         var focal = line.Runs[1].Metrics;
         Assert.True(focal.IsFocal);
-        Assert.Equal(0, focal.Rotation);
-        Assert.Equal(0, focal.WaveOffset);
         Assert.Equal("DREAMING", line.Runs[1].Label);
         Assert.Equal(104, focal.Size, 9);
-        foreach (var run in line.Runs.Where(run => !run.Metrics.IsFocal))
+        foreach (var run in line.Runs)
         {
-            // Turns of up to four steps of 0.7 × the setting's spread (1.3), lifts within ±0.26 em (setting 0 has no wave).
-            Assert.InRange(run.Metrics.Rotation, -4 * 0.7 * 1.3 - 1e-9, 4 * 0.7 * 1.3 + 1e-9);
-            Assert.InRange(run.Metrics.WaveOffset, -26 - 1e-9, 26 + 1e-9);
-            Assert.InRange(run.Metrics.Size, 72, 75);
+            // The Mac's Test Build 176: no lift, wave or tilt for any word (the size tiers stay).
+            Assert.Equal(0, run.Metrics.Rotation);
+            Assert.Equal(0, run.Metrics.WaveOffset);
+            if (!run.Metrics.IsFocal) Assert.InRange(run.Metrics.Size, 72, 75);
+        }
+    }
+
+    // The Mac's Test Build 176 (from its handoff notes): Scattered is more linear. Every word is level and upright on
+    // every one of the five line settings, and a line that wraps at the 16 em measure has every row centred.
+    [Fact]
+    public void EveryScatteredWordIsLevelAndEveryRowCentred()
+    {
+        var words = Words(["Every", "little", "window", "on", "the", "boulevard", "is", "singing", "back", "the", "colours",
+                           "of", "the", "morning", "light"], 33, step: 0.36, length: 0.34);
+        const double em = 44;
+        for (var index = 0; index < 5; index++)
+        {
+            var line = EditorialSetting.Layout(words, new bool[words.Length], em, 11, index, wordTimed: true, editorial: false,
+                                               composition: CompositionKind.Scattered);
+            Assert.All(line.Runs, run =>
+            {
+                Assert.Equal(0, run.Metrics.Rotation);
+                Assert.Equal(0, run.Metrics.WaveOffset);
+            });
+            var plan = FlowPlan.Make(CompositionKind.Scattered, true, line.Fullness);
+            Assert.Equal(16, plan.Measure);
+            Assert.True(plan.Balanced);
+            Assert.Null(plan.RowShifts);
+            Assert.Equal(RowAlignment.Center, plan.Alignment);
+            // Ink about half an em per letter: the whole line is far wider than 16 em, so it wraps.
+            var slots = line.Runs.Select(run => EditorialFlow.Slot(new SizeD(run.Metrics.Size * 0.5 * run.Label.Length, run.Metrics.Size),
+                                                                   run.Metrics.Rotation, run.Inset, run.Metrics.WaveOffset)).ToArray();
+            var centres = new PointD[slots.Length];
+            var breaks = line.Runs.Select(run => run.Metrics.BreakBefore).ToArray();
+            var block = EditorialFlow.Place(slots, plan.Measure!.Value * em, plan.Spacing * em, plan.LineSpacing * em,
+                                            plan.Alignment, line.RightToLeft, centres, breaks, plan.Balanced,
+                                            plan.RowShifts, plan.Field * em);
+            var rows = Enumerable.Range(0, slots.Length).GroupBy(r => Math.Round(centres[r].Y, 6)).ToArray();
+            Assert.True(rows.Length >= 2, $"setting {index}: {rows.Length} row");
+            foreach (var row in rows)
+            {
+                var left = row.Min(r => centres[r].X - slots[r].Width / 2);
+                var right = row.Max(r => centres[r].X + slots[r].Width / 2);
+                Assert.Equal(block.Width / 2, (left + right) / 2, 6);
+            }
         }
     }
 
     [Fact]
     public void EachFlowLayoutUsesTheStageItsOwnWay()
     {
-        var editorial = FlowPlan.Make(CompositionKind.Editorial, RowAlignment.Trailing, true, 1);
+        var editorial = FlowPlan.Make(CompositionKind.Editorial, true, 1);
         Assert.Equal(new FlowPlan(0.02, 0, RowAlignment.Leading, 10, true, null, 10), editorial);
-        var constellation = FlowPlan.Make(CompositionKind.Constellation, RowAlignment.Center, true, 0.5);
+        var constellation = FlowPlan.Make(CompositionKind.Constellation, true, 0.5);
         Assert.Equal(4 * FlowPlan.Unit, constellation.Spacing, 9);
         Assert.Equal(2 * FlowPlan.Unit, constellation.LineSpacing, 9);
         Assert.Equal([-6 * FlowPlan.Unit, 6 * FlowPlan.Unit], constellation.RowShifts!);
-        Assert.Equal([6 * FlowPlan.Unit, -6 * FlowPlan.Unit],
-                     FlowPlan.Make(CompositionKind.Constellation, RowAlignment.Trailing, true, 1).RowShifts!);
-        Assert.Equal(FlowPlan.Unit, FlowPlan.Make(CompositionKind.Constellation, RowAlignment.Center, true, 1).LineSpacing, 9);
-        Assert.Equal(13, FlowPlan.Make(CompositionKind.ConstellationEditorial, RowAlignment.Center, true, 1).Measure);
-        Assert.Equal(13, FlowPlan.Make(CompositionKind.Echo, RowAlignment.Center, true, 1).Measure);
-        var scattered = FlowPlan.Make(CompositionKind.Scattered, RowAlignment.Leading, true, 1);
-        Assert.Equal(9, scattered.Measure);
-        Assert.Equal([-9 * FlowPlan.Unit, 7 * FlowPlan.Unit, -2 * FlowPlan.Unit], scattered.RowShifts!);
+        Assert.Equal(FlowPlan.Unit, FlowPlan.Make(CompositionKind.Constellation, true, 1).LineSpacing, 9);
+        Assert.Equal(13, FlowPlan.Make(CompositionKind.ConstellationEditorial, true, 1).Measure);
+        Assert.Equal(13, FlowPlan.Make(CompositionKind.Echo, true, 1).Measure);
+        // Scattered (the Mac's Test Build 176): a 16 em balanced measure, every row centred, no steps.
+        Assert.Equal(new FlowPlan(0.02, 0, RowAlignment.Center, 16, true), FlowPlan.Make(CompositionKind.Scattered, true, 1));
         // A line sung as one phrase is one level sentence.
-        Assert.Equal(new FlowPlan(0.06), FlowPlan.Make(CompositionKind.Constellation, RowAlignment.Leading, false, 1));
-        Assert.Equal(new FlowPlan(0.02), FlowPlan.Make(CompositionKind.Editorial, RowAlignment.Leading, false, 1));
+        Assert.Equal(new FlowPlan(0.06), FlowPlan.Make(CompositionKind.Constellation, false, 1));
+        Assert.Equal(new FlowPlan(0.02), FlowPlan.Make(CompositionKind.Editorial, false, 1));
     }
 
     [Fact]

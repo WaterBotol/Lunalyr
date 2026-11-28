@@ -20,7 +20,7 @@ public abstract class LineSetFactory(CompositionKind kind, IWordBreaker? breaker
     public IRenderLayer Create() => new LineSetLayer(Kind, breaker ?? SimpleWordBreaker.Instance, logger);
 }
 
-/// <summary>Creates Scattered layers ("scattered"): words set loose across the line.</summary>
+/// <summary>Creates Scattered layers ("scattered"): words of every size along the line.</summary>
 public sealed class ScatteredFactory(IWordBreaker? breaker = null, Logger? logger = null)
     : LineSetFactory(CompositionKind.Scattered, breaker, logger)
 {

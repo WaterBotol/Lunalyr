@@ -35,7 +35,7 @@ No Verso line was translated: the parts marked "described" are written in C# fro
 
 | Id | Title | Detail | Connections | Editorial typography | "Match the style" entrance |
 |---|---|---|---|---|---|
-| `scattered` | Scattered | Words set loose across the line. | no | no | Pop |
+| `scattered` | Scattered | Words of every size along the line. | no | no | Pop |
 | `constellation` | Constellation | Fragments linked by hairlines, like a star chart. | yes | no | Orbit |
 | `constellationEditorial` | Constellation + Editorial | Connected fragments with Editorial's contrasting typefaces. | yes | yes | Float up |
 | `echo` | Echo | The phrase repeated at many sizes, some inverted. | no | no | Float up |

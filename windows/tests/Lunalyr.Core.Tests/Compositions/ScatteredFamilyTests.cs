@@ -34,7 +34,7 @@ public class ScatteredFamilyTests
         Assert.Equal("scattered", CompositionKind.Scattered.Id());
         Assert.Equal("constellationEditorial", CompositionKind.ConstellationEditorial.Id());
         Assert.Equal("Constellation + Editorial", CompositionKind.ConstellationEditorial.Title());
-        Assert.Equal("Words set loose across the line.", CompositionKind.Scattered.Detail());
+        Assert.Equal("Words of every size along the line.", CompositionKind.Scattered.Detail()); // the Mac's Test Build 176
         Assert.Equal("Fragments linked by hairlines, like a star chart.", CompositionKind.Constellation.Detail());
         Assert.Equal("The phrase repeated at many sizes, some inverted.", CompositionKind.Echo.Detail());
         Assert.True(CompositionKind.Constellation.HasConnections());

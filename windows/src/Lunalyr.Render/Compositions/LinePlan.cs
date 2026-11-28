@@ -148,7 +148,7 @@ internal static class LinePlans
                                  IReadOnlyList<ReadingShares?>? runShares = null, string? translation = null)
     {
         var typography = EditorialSetting.Layout(words, glue, spec.BaseSize, spec.MinimumSize, spec.LineIndex, spec.WordTimed,
-                                                 spec.Editorial, runReadings, 1, spec.Kind, spec.Spread, spec.EditorialAmount);
+                                                 spec.Editorial, runReadings, spec.Kind, spec.Spread, spec.EditorialAmount);
         var locale = TextKit.LocaleFor(string.Concat(words.Select(word => word.Text)));
         var count = typography.Runs.Count;
         // Word symbols and action words: English words of a word-timed line, planned once for the whole line.
@@ -204,7 +204,7 @@ internal static class LinePlans
             }
             var centres = new PointD[count];
             // How the layout uses the stage (the Mac's FlowPlan): its measure, gaps, rows, steps and field, in ems.
-            var flow = FlowPlan.Make(spec.Kind, typography.Setting.Rows, spec.WordTimed, typography.Fullness);
+            var flow = FlowPlan.Make(spec.Kind, spec.WordTimed, typography.Fullness);
             var em = spec.BaseSize;
             var breaks = new bool[count];
             for (var r = 0; r < count; r++) breaks[r] = typography.Runs[r].Metrics.BreakBefore;

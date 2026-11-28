@@ -57,7 +57,7 @@ public static class CompositionTraits
         CompositionKind.Mosaic => "A collage: each word set huge, on a colour bar, or letter by letter.",
         CompositionKind.Torque => "Words wrung into place with a thick edge, stacking upwards.",
         CompositionKind.Fable => "A new shape and accent every line; each word lands its own way.",
-        CompositionKind.Scattered => "Words set loose across the line.",
+        CompositionKind.Scattered => "Words of every size along the line.",
         CompositionKind.Constellation => "Fragments linked by hairlines, like a star chart.",
         CompositionKind.ConstellationEditorial => "Connected fragments with Editorial’s contrasting typefaces.",
         CompositionKind.Echo => "The phrase repeated at many sizes, some inverted.",

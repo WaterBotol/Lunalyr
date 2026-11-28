@@ -9,17 +9,17 @@ line-timed phrases, exits, previews) are ported as they are.
 ## The line's setting (`LyricLineStyle`)
 
 A line is not set the same way as its neighbours: one of five settings is chosen by the line's index (its absolute
-value, modulo five). Each setting has a row alignment, a wave (an undulating baseline, as a fraction of the base
-size), a rotation spread, a size contrast (0 = all one size, 1 = strong contrast) and whether held words are set in
-capitals:
+value, modulo five). Each setting has a size contrast (0 = all one size, 1 = strong contrast) and whether held words
+are set in capitals (since the Mac's Test Build 176; before, a setting also had a row alignment, a wave and a rotation
+spread, which only Scattered used):
 
-| Index mod 5 | Rows | Wave | Rotation spread | Size contrast | Capital heroes |
-|---|---|---|---|---|---|
-| 0 | centred | 0 | 1.3 | 0.9 | yes |
-| 1 | leading | 0.09 | 0.5 | 0.45 | no |
-| 2 | centred | 0.15 | 2.1 | 1.0 | yes |
-| 3 | trailing | −0.10 | 0.9 | 0.6 | no |
-| 4 | centred | 0.06 | 0 | 0.25 | yes |
+| Index mod 5 | Size contrast | Capital heroes |
+|---|---|---|
+| 0 | 0.9 | yes |
+| 1 | 0.45 | no |
+| 2 | 1.0 | yes |
+| 3 | 0.6 | no |
+| 4 | 0.25 | yes |
 
 Line-timed lines always use centred rows.
 
@@ -44,9 +44,8 @@ so a line always sets the same way:
   serif).
 - **Line-timed lines** are read as one phrase: every word at `max(base × 0.68, 11 pt)`, level, upright, never in
   capitals.
-- **Baseline wave:** `sin(index × 0.85) × wave × base × mood intensity` (the neutral mood's intensity is 1).
-- **Rotation:** `((hash / 1000) mod 9 − 4) × 0.35 × rotation spread × mood intensity` degrees, so −1.4° to 1.4° per
-  unit of spread.
+- **Baseline wave** and **rotation**: none since the Mac's Test Build 176 (they were `sin(index × 0.85) × wave × base
+  × mood intensity` and `((hash / 1000) mod 9 − 4) × 0.35 × rotation spread × mood intensity` degrees).
 - **Capitals:** a hero in a setting that capitalises heroes.
 - No word is smaller than 11 points.
 
@@ -98,9 +97,9 @@ range, turn and connection rules above for word-timed lines; the hash, "drag", h
 - **Editorial**: the words before the focal one are its kicker, at the small tier; the focal word starts a row of its
   own and the next word starts the row after it. Level and upright. The second face goes to the focal word and to
   roughly every third word after it (hash), by the editorial amount.
-- **Scattered**: words other than the focal one tilt by `((hash / 1000) mod 9 − 4) × 0.7 × max(0.6, spread) × mood`
-  degrees and lift by `(((hash / 13) mod 100) / 100 − 0.5) × 0.52 × base × (0.5 + 0.5 × mood) + sin(0.85 i) × wave ×
-  base`; the focal word and heroes take capitals where the setting asks.
+- **Scattered**: words of every size along one level line (the Mac's Test Build 176: no word lifts, waves or tilts;
+  before, words other than the focal one tilted and lifted by their hash); the focal word and heroes take capitals
+  where the setting asks.
 - **Constellation**: stars at deliberate heights, `[−0.55, 0.40, −0.20, 0.62, −0.42, 0.18, 0.52, −0.30]` em by index,
   plus `0.18 × wobble` (hash / 7), times `(0.45 + 0.55 × fullness) × Spread`; the focal word holds its row's line.
   **Constellation + Editorial**: the heights shifted by three, × 0.45 × Spread; the focal word on a row of its own;
@@ -109,7 +108,7 @@ range, turn and connection rules above for word-timed lines; the hash, "drag", h
 - **Rows** (`FlowPlan`, ems of the line's base size): Editorial a flush-left column, measure 10, no line gap, field 10
   (every line hangs from the same left edge); Constellation spacing 4 units, rows 2 units apart (1 on lines past 60%
   fullness), measure 12, rows stepped ∓6 units; Constellation + Editorial spacing 5 units, rows 1 unit, measure 13;
-  Echo measure 13; Scattered measure 9 with rows stepped by three amounts that follow the setting's alignment. One
+  Echo measure 13; Scattered measure 16 with no steps (Test Build 176; it was 9, stepped by the setting's alignment). One
   unit is 8/46 em. Rows are balanced (the narrowest measure that still takes no more rows), centred except
   Editorial's. A line-timed line stays one level sentence (gaps 0.02, or 0.06 for the constellations; rows 0.30).
 - **Stillness**: settled words no longer float; and every flow layout but Echo lands its words without overshoot.

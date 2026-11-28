@@ -17,17 +17,20 @@ namespace Lunalyr.Core.Compositions;
 
 public enum RowAlignment { Leading, Center, Trailing }
 
-/// <summary>How one line is set: rows, an undulating baseline, turns, size contrast and capital heroes.</summary>
-public readonly record struct LineSetting(RowAlignment Rows, double Wave, double RotationSpread, double SizeContrast,
-                                          bool CapitalHeroes)
+/// <summary>
+/// How one line is set: its size contrast and whether held words are set in capitals. (Until the Mac's Test Build 176 a
+/// setting also aligned and stepped the rows, waved the baseline and spread the turns; Scattered now sets every line
+/// level, its rows centred.)
+/// </summary>
+public readonly record struct LineSetting(double SizeContrast, bool CapitalHeroes)
 {
     private static readonly LineSetting[] Cycle =
     [
-        new(RowAlignment.Center, 0.00, 1.3, 0.90, true),
-        new(RowAlignment.Leading, 0.09, 0.5, 0.45, false),
-        new(RowAlignment.Center, 0.15, 2.1, 1.00, true),
-        new(RowAlignment.Trailing, -0.10, 0.9, 0.60, false),
-        new(RowAlignment.Center, 0.06, 0.0, 0.25, true),
+        new(0.90, true),
+        new(0.45, false),
+        new(1.00, true),
+        new(0.60, false),
+        new(0.25, true),
     ];
 
     /// <summary>The setting for line <paramref name="index"/>: five settings in turn, so neighbouring lines sit differently.</summary>
@@ -105,13 +108,12 @@ public static class EditorialSetting
     /// <param name="wordTimed">Word timing: line-timed lines are read as one level phrase.</param>
     /// <param name="editorial">The editorial range and second face (Editorial itself; not a line-timed phrase).</param>
     /// <param name="readings">A reading per run, by run index; null for none.</param>
-    /// <param name="moodIntensity">The track mood's intensity (1 for the neutral mood).</param>
-    /// <param name="composition">The layout the line is set in: its size tiers, heights, turns and second face.</param>
+    /// <param name="composition">The layout the line is set in: its size tiers, heights and second face.</param>
     /// <param name="spread">The constellations' Spread setting (1 by default).</param>
     /// <param name="editorialAmount">How much of the second face ("Editorial amount", 0–1), with <paramref name="editorial"/>.</param>
     public static EditorialLine Layout(IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue, double baseSize,
                                        double minimumSize, int lineIndex, bool wordTimed, bool editorial,
-                                       IReadOnlyList<string?>? readings = null, double moodIntensity = 1,
+                                       IReadOnlyList<string?>? readings = null,
                                        CompositionKind composition = CompositionKind.Editorial, double spread = 1,
                                        double editorialAmount = 1)
     {
@@ -148,7 +150,7 @@ public static class EditorialSetting
         {
             var (start, end) = ranges[r];
             var source = sources[r];
-            var metrics = Metrics(r, source, average, setting, baseSize, minimumSize, wordTimed, editorial, moodIntensity,
+            var metrics = Metrics(r, source, average, setting, baseSize, minimumSize, wordTimed, editorial,
                                   composition, spread, fullness, editorialAmount, focal, ranges.Count);
             var order = ranges.Count > 1 ? r / span : 0.5;
             var runCadence = r + 1 < ranges.Count ? Math.Max(0.05, sources[r + 1].Start - source.Start)
@@ -270,12 +272,13 @@ public static class EditorialSetting
     /// word-timed line has three size tiers: the focal word (<paramref name="focal"/>), ordinary words and function
     /// words. Editorial sets the words before the focal one small (its kicker) and the focal word on a row of its own,
     /// level and upright; the constellations lift their stars to deliberate heights around the focal word; Echo is one
-    /// calm level line; Scattered tilts and lifts each word a little by its hash and keeps the focal word level.
+    /// calm level line; Scattered sets words of every size along one level line (the Mac's Test Build 176: no lift, wave
+    /// or tilt). Every run is upright.
     /// </summary>
     /// <param name="fullness">The line's run count over seven, at most 1: short constellation lines reach less.</param>
     /// <param name="count">How many runs the line has (a one-run line never breaks).</param>
     public static RunMetrics Metrics(int index, LyricWord word, double averageDuration, LineSetting setting, double baseSize,
-                                     double minimumSize, bool wordTimed, bool editorial, double moodIntensity = 1,
+                                     double minimumSize, bool wordTimed, bool editorial,
                                      CompositionKind composition = CompositionKind.Editorial, double spread = 1,
                                      double fullness = 1, double editorialAmount = 1, int? focal = null, int count = 1)
     {
@@ -305,7 +308,7 @@ public static class EditorialSetting
 
         bool alternate;
         var uppercased = hero && setting.CapitalHeroes;
-        double rotation = 0, offset = 0;
+        double offset = 0;
         var breakBefore = false;
         switch (composition)
         {
@@ -336,19 +339,13 @@ public static class EditorialSetting
                 alternate = amount > 0 && !isFocal && everyThird && takesAlternate;
                 break;
             default:
-                // Scattered: words set loose, each tilted and lifted a little off the baseline by its own hash. The
-                // focal word stays level, the anchor the loose words gather round.
-                if (!isFocal)
-                {
-                    var lift = (double)((hash / 13) % 100) / 100 - 0.5;
-                    offset = lift * 0.52 * baseSize * (0.5 + 0.5 * moodIntensity) + Math.Sin(index * 0.85) * setting.Wave * baseSize;
-                    rotation = ((long)((hash / 1000) % 9) - 4) * 0.7 * Math.Max(0.6, setting.RotationSpread) * moodIntensity;
-                }
+                // Scattered: words of every size along one level line (the Mac's Test Build 176; before, each word but
+                // the focal one was lifted, waved and tilted a little by its hash).
                 uppercased = (hero || isFocal) && setting.CapitalHeroes;
                 alternate = amount > 0 && !isFocal && everyThird && takesAlternate;
                 break;
         }
-        return new RunMetrics(Math.Max(size, minimumSize), hero, rotation, offset, uppercased, alternate, isFocal,
+        return new RunMetrics(Math.Max(size, minimumSize), hero, 0, offset, uppercased, alternate, isFocal,
                               breakBefore && count > 1);
     }
 }
@@ -369,8 +366,8 @@ public readonly record struct FlowPlan(double Spacing = 0.02, double LineSpacing
     /// <summary>The spacing unit: 8 points at the gallery's 46-point base size.</summary>
     public const double Unit = 8.0 / 46.0;
 
-    /// <summary>The plan for a line in <paramref name="composition"/> whose setting aligns its rows <paramref name="rows"/>.</summary>
-    public static FlowPlan Make(CompositionKind composition, RowAlignment rows, bool wordTimed, double fullness)
+    /// <summary>The plan for a line in <paramref name="composition"/>.</summary>
+    public static FlowPlan Make(CompositionKind composition, bool wordTimed, double fullness)
     {
         // A line sung as one phrase is set as one level sentence.
         if (!wordTimed) return new FlowPlan(Spacing: composition.HasConnections() ? 0.06 : 0.02);
@@ -381,10 +378,11 @@ public readonly record struct FlowPlan(double Spacing = 0.02, double LineSpacing
                 return new FlowPlan(0.02, 0, RowAlignment.Leading, 10, true, null, 10);
             case CompositionKind.Constellation:
             {
-                // A wide field, rows stepping against each other, with real gaps so the hairlines can be seen.
+                // A wide field, rows stepping against each other, with real gaps so the hairlines can be seen. (Until
+                // the Mac's Test Build 176 took the line settings' row alignment away, every fifth line stepped right
+                // first.)
                 var step = 6 * Unit;
-                double[] shifts = rows == RowAlignment.Trailing ? [step, -step] : [-step, step];
-                return new FlowPlan(4 * Unit, (fullness < 0.6 ? 2 : 1) * Unit, RowAlignment.Center, 12, true, shifts);
+                return new FlowPlan(4 * Unit, (fullness < 0.6 ? 2 : 1) * Unit, RowAlignment.Center, 12, true, [-step, step]);
             }
             case CompositionKind.ConstellationEditorial:
                 // Satellites spread wide above and below the focal star.
@@ -392,17 +390,9 @@ public readonly record struct FlowPlan(double Spacing = 0.02, double LineSpacing
             case CompositionKind.Echo:
                 return new FlowPlan(0.02, 0, RowAlignment.Center, 13, true);
             default:
-            {
-                // Scattered: a compact block whose rows step left and right of each other, so the line breaks loose
-                // of a single baseline.
-                double[] shifts = rows switch
-                {
-                    RowAlignment.Leading => [-9 * Unit, 7 * Unit, -2 * Unit],
-                    RowAlignment.Trailing => [9 * Unit, -7 * Unit, 2 * Unit],
-                    _ => [-5 * Unit, 9 * Unit, -9 * Unit],
-                };
-                return new FlowPlan(0.02, 0, RowAlignment.Center, 9, true, shifts);
-            }
+                // Scattered: a wide balanced measure, every row centred (the Mac's Test Build 176; before, a 9 em
+                // block whose rows stepped left and right of each other).
+                return new FlowPlan(0.02, 0, RowAlignment.Center, 16, true);
         }
     }
 }

@@ -9,7 +9,7 @@ The lyric layer draws the current line(s) of a `SceneSnapshot` at `FrameContext.
 | `spoken` | Spoken: each sung word takes focus; recent words settle around it | `SpokenTypographyView` | `SpokenLayer`, `Lunalyr.Core.Compositions.RollingStage` |
 | `cascade` | Cascade: a moving column of words, arriving with the voice | `SpokenTypographyView` | `SpokenLayer` (Cascade), see [cascade-cutout.md](cascade-cutout.md) |
 | `cutout` | Cutout: uneven type and album-colour labels, built word by word | `SpokenTypographyView` | `SpokenLayer` (Cutout), `Lunalyr.Core.Compositions.RollingLabel`, see [cascade-cutout.md](cascade-cutout.md) |
-| `scattered` | Scattered: words set loose across the line | `ScatteredLyricText` | `LineSetLayer` (`ScatteredFactory`), see [scattered.md](scattered.md) |
+| `scattered` | Scattered: words of every size along the line | `ScatteredLyricText` | `LineSetLayer` (`ScatteredFactory`), see [scattered.md](scattered.md) |
 | `constellation` | Constellation: fragments linked by hairlines, like a star chart | `ScatteredLyricText` + `ConstellationLines` | `LineSetLayer` (`ConstellationFactory`), `ConstellationLayout`, `Lunalyr.Core.Motion.ConstellationGeometry` |
 | `constellationEditorial` | Constellation + Editorial: connected fragments with Editorial's contrasting typefaces | as Constellation | `LineSetLayer` (`ConstellationEditorialFactory`) |
 | `echo` | Echo: the phrase repeated at many sizes, some inverted | `ScatteredLyricText` + `EchoBackdrop` | `LineSetLayer` (`EchoFactory`), `Lunalyr.Core.Compositions.EchoBackdrop` |
