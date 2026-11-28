@@ -1,9 +1,9 @@
 // The redone action words' motion (the Mac's WordActionsLively.swift, 16 Nov 2026, Lunalyr's own lines, ported
 // exactly): a whole-word pose (turn, scale, tilt, travel, tint, glow) and the curves the per-letter pass and its
 // particles share. Every effect is identity before the onset and from its duration on; the duration grows with how
-// long the word is held and may outlast the word by up to about a second. "Action word strength" (Subtle, Middle,
-// Wild) and the hold scale the size of every motion (Intensity). Under Reduce Motion a word only glows
-// (ReduceMotionCue). The seven actions added on 23 Nov 2026 (the Mac's WordActions/*.swift, 6679e45 and a247717) have
+// long the word is held and may outlast the word by up to about a second; a quickly sung word's action runs faster to
+// fit the time it has (Pace, the Mac's Test Build 177). "Action word strength" (Subtle, Middle, Wild) and the hold
+// scale the size of every motion (Intensity). Under Reduce Motion a word only glows (ReduceMotionCue). The seven actions added on 23 Nov 2026 (the Mac's WordActions/*.swift, 6679e45 and a247717) have
 // their curves and whole-word poses in LivelyActionsAdded.cs, and the candidate Hide (a512435) in LivelyActionHide.cs.
 
 using Lunalyr.Core.Compositions;
@@ -58,6 +58,33 @@ public static partial class LivelyAction
             WordAction.Hide => Math.Max(1.9, h + 1.0),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
+    }
+
+    /// <summary>
+    /// How much faster the action runs so it fits the time its word has (the Mac's <c>LivelyAction.pace</c>, Test Build
+    /// 177; the owner picked "speed up"): at least 1, and exactly 1 for a word held 1.1 s or more. Every curve of the
+    /// action runs on elapsed × pace against the unchanged <see cref="Duration"/> and hold, so the action is over at
+    /// duration / pace. A quick word aims to be done about 0.35 + 1.6 × hold seconds after its onset (at least 0.7 s),
+    /// sped up by at most a cap per action: Shake, Heartbeat (pulse) and Glitch are never sped up, Shatter by 1.2,
+    /// Burn (flicker) by 1.4, Spin by 1.5 and every other action by 2.2; the speed-up fades out between 0.6 and 1.1 s.
+    /// </summary>
+    /// <param name="rawHold">The word's end minus its onset, held to 0.2…2.5 s as in <see cref="Duration"/>.</param>
+    public static double Pace(WordAction action, double rawHold)
+    {
+        if (double.IsNaN(rawHold)) return 1;
+        var h = Math.Min(2.5, Math.Max(0.2, rawHold));
+        var target = Math.Max(0.7, 0.35 + 1.6 * h);
+        var raw = Math.Max(1, Duration(action, h) / target);
+        var cap = action switch
+        {
+            WordAction.Shake or WordAction.Pulse or WordAction.Glitch => 1.0,
+            WordAction.Shatter => 1.2,
+            WordAction.Flicker => 1.4,
+            WordAction.Spin => 1.5,
+            _ => 2.2,
+        };
+        var fade = 1 - Ss((h - 0.6) / 0.5);
+        return 1 + (Math.Min(cap, raw) - 1) * fade;
     }
 
     // ---- Curves: damped springs, sin² bumps and smoothsteps, continuous in value and speed ----

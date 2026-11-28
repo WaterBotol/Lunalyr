@@ -39,8 +39,10 @@ internal readonly record struct LivelyState(WordAction Action, double T, double 
                                    double size, Vector4 glow, double lift)
     {
         if (reduceMotion || accent.Action is not { } action) return null;
-        if (!double.IsFinite(hold) || hold <= 0) hold = LivelyWord.UnknownHold;
+        hold = LivelyWord.Held(hold);
         var duration = LivelyAction.Duration(action, hold);
+        // The action's own time: elapsed × its pace (the Mac's Test Build 177), so its letters and particles keep up.
+        elapsed = LivelyWord.Paced(action, elapsed, hold);
         if (!(elapsed > 0) || !(elapsed < duration)) return null;
         var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * (accent.Gentle ? LivelyAction.GentleShare : 1);
         return new LivelyState(action, elapsed, duration, LivelyAction.Intensity(amount, hold), hold, size, glow, DefaultSeed, lift);

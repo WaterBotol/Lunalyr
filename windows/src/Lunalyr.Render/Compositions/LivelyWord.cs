@@ -17,22 +17,35 @@ internal static class LivelyWord
     /// <summary>
     /// The pose of <paramref name="accent"/>'s action <paramref name="elapsed"/> seconds after the word's onset, for a word
     /// held <paramref name="hold"/> seconds, at "Action word strength" <paramref name="strength"/> (0.2, 0.5 or 1).
-    /// Identity before the onset and once the motion is over.
+    /// Identity before the onset and once the motion is over (at its duration over its pace).
     /// </summary>
     public static LivelyPose Pose(in RunAccent accent, double elapsed, double hold, double strength, bool reduceMotion)
     {
         if (accent.Action is not { } action) return LivelyPose.Identity;
-        if (!double.IsFinite(hold) || hold <= 0) hold = UnknownHold;
+        hold = Held(hold);
         var duration = LivelyAction.Duration(action, hold);
+        elapsed = Paced(action, elapsed, hold);
         if (!(elapsed > 0) || !(elapsed < duration)) return LivelyPose.Identity;
         if (reduceMotion) return LivelyAction.ReduceMotionCue(action, elapsed, duration, accent.Gentle);
         var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * (accent.Gentle ? LivelyAction.GentleShare : 1);
         return LivelyPose.Make(action, elapsed, duration, LivelyAction.Intensity(amount, hold), hold);
     }
 
-    /// <summary>How long <paramref name="accent"/>'s motion runs from the onset (0 for none).</summary>
+    /// <summary>How long <paramref name="accent"/>'s motion runs from the onset (0 for none), before its pace.</summary>
     public static double Duration(in RunAccent accent, double hold) =>
-        accent.Action is { } action ? LivelyAction.Duration(action, double.IsFinite(hold) && hold > 0 ? hold : UnknownHold) : 0;
+        accent.Action is { } action ? LivelyAction.Duration(action, Held(hold)) : 0;
+
+    /// <summary>A word's hold as the actions read it: <see cref="UnknownHold"/> when its end is not known.</summary>
+    public static double Held(double hold) => double.IsFinite(hold) && hold > 0 ? hold : UnknownHold;
+
+    /// <summary>
+    /// The time <paramref name="action"/>'s curves have run <paramref name="elapsed"/> seconds after the onset of a word
+    /// held <paramref name="hold"/> seconds: elapsed × its pace (the Mac's Test Build 177), so a quick word's action fits
+    /// the time it has; unchanged for none. The pose, the letters and particles, the whirlwind and Reduce Motion's cue
+    /// all run on it; the line-exit settle and a word symbol's pop-in stay on real time.
+    /// </summary>
+    public static double Paced(WordAction? action, double elapsed, double hold) =>
+        action is { } a ? elapsed * LivelyAction.Pace(a, Held(hold)) : elapsed;
 
     /// <summary>
     /// The pose as a transform of the word's own space (layout pixels), about the word's box: <paramref name="centre"/>

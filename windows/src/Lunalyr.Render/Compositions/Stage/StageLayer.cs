@@ -905,7 +905,9 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         var around = Homography.IsAffine(rest) && particleLayer;
         var wordCentre = (word.Symbols.Length > 0 ? word.Pivot : word.LabelOffset) + nudge;
         var wordBox = word.Labels[colour].Box;
-        if (around) DrawLivelyAround(dc, Homography.Flat(rest), wordCentre, wordBox, pose, time - run.Start, word.FontSize, tone, (float)shown, front: false);
+        // The action's own time (elapsed × its pace, the Mac's Test Build 177), for its whirlwind.
+        var actionElapsed = ActionElapsed(word.Action, run.Start, run.End, time);
+        if (around) DrawLivelyAround(dc, Homography.Flat(rest), wordCentre, wordBox, pose, actionElapsed, word.FontSize, tone, (float)shown, front: false);
         var labelWorld = Matrix4x4.CreateTranslation(word.LabelOffset.X + nudge.X, word.LabelOffset.Y + nudge.Y, 0) * moved;
         if (word.Action is { } livelyAction && Homography.IsAffine(labelWorld) && Revealed(parts))
         {
@@ -921,7 +923,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
             // A word on a page turned in depth (Hinge): its letters move flat, then the whole is turned with the page.
             var cue = pose.Tints ? LivelyWord.Tinted(pose, tone with { W = 1 }, 1) : default;
             var aroundInImage = !around && particleLayer
-                ? LivelyAround(dc, word.LabelOffset + nudge, wordCentre, wordBox, pose, time - run.Start, word.FontSize, tone)
+                ? LivelyAround(dc, word.LabelOffset + nudge, wordCentre, wordBox, pose, actionElapsed, word.FontSize, tone)
                 : null;
             lettersDrawn = DrawLivelyProjected(dc, word.Labels[colour], labelWorld, new RunAccent(null, turnedAction, word.Gentle),
                                                run.Start, run.End, time, word.FontSize, tone, tone, pose, (float)shown, shadow, glow,
@@ -946,7 +948,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
                 DrawCue(dc, word.Symbols[colour], word.Colours[Math.Min(colour, word.Colours.Length - 1)],
                         LivelyPose.Identity with { Cool = cool }, symbolUnit, Vector2.Zero, symbol);
         }
-        if (around) DrawLivelyAround(dc, Homography.Flat(rest), wordCentre, wordBox, pose, time - run.Start, word.FontSize, tone, (float)shown, front: true);
+        if (around) DrawLivelyAround(dc, Homography.Flat(rest), wordCentre, wordBox, pose, actionElapsed, word.FontSize, tone, (float)shown, front: true);
     }
 
     /// <summary>

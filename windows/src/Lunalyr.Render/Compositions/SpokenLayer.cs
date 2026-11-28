@@ -300,7 +300,8 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
             var readingShares = unit.ReadingSlices is { } slices && !(reveal.IsEmpty && token.Parts.Count > 1)
                 ? slices.Opacities(time, reveal, reduce) : default;
             var readingBoundaries = readingShares.IsEmpty ? default : unit.ReadingSlices!.Boundaries.AsSpan();
-            var actionElapsed = time - token.Source.Start;
+            // The action's own time (elapsed × its pace, the Mac's Test Build 177), for its whirlwind.
+            var actionElapsed = ActionElapsed(unit.Action, token.Source.Start, token.Source.End, time);
             DrawLivelyAround(dc, restWorld, Vector2.Zero, unitBox, action, actionElapsed, token.PointSize, unit.RestColour, (float)opacity, front: false);
             if (turned is { } depth)
             {

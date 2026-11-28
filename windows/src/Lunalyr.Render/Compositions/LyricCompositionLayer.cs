@@ -228,6 +228,14 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         accent.Action is null ? LivelyPose.Identity
             : LivelyWord.Pose(accent, time - onset, end - onset, ActionStrength(time), ReduceMotion);
 
+    /// <summary>
+    /// The time <paramref name="action"/>'s curves have run at <paramref name="time"/> for a word sung from
+    /// <paramref name="onset"/> to <paramref name="end"/>: elapsed × its pace (the Mac's Test Build 177), as
+    /// <see cref="DrawLivelyAround"/>'s whirlwind needs it. A symbol's pop-in and fade stay on real time.
+    /// </summary>
+    protected static double ActionElapsed(WordAction? action, double onset, double end, double time) =>
+        LivelyWord.Paced(action, time - onset, end - onset);
+
     /// <summary>The colours of a word at <paramref name="slot"/> along its line, sung around <paramref name="songSeconds"/>.</summary>
     protected LyricInkSample InkSample(double songSeconds, double slot, ulong seed) => InkAt(songSeconds).Sample(slot, seed);
 
@@ -1357,12 +1365,14 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 * block;
             var local = turning ? restLocal : Homography.Flat(lively) * restLocal;
             var onset = tokens[run.TokenStart].Source.Start;
+            // The action's own time (elapsed × its pace, the Mac's Test Build 177), for its whirlwind.
+            var actionElapsed = ActionElapsed(ink.Action, onset, tokens[run.TokenStart + Math.Max(0, run.TokenCount - 1)].Source.End, time);
             var unitBox = new Vector2((float)ink.Unit.Width, (float)ink.Unit.Height);
             var glowInk = new Vector4(ink.Glow.X, ink.Glow.Y, ink.Glow.Z, 1);
             var heldUp = 1 + plan.HeldY[r] * holding;
             var scale = contentScale * swell * swellCap * heldUp * transform.Scale * floatScale * Math.Sqrt(Math.Abs(action.Sx * action.Sy));
             visibility *= action.Opacity;
-            DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, time - onset, size, glowInk, (float)visibility, front: false);
+            DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, actionElapsed, size, glowInk, (float)visibility, front: false);
             if (turning)
             {
                 // Mid-spin: the word, its symbol and its reading turn as one, in perspective (no tile, sweep or blur).
@@ -1384,7 +1394,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 if (ink.Reading is { } spunReading)
                     StageLayer.DrawInk(dc, spunReading, depth, ink.ReadingOffset,
                                        visibility * frame.ReadingOpacity(plan.TokenOpacities.AsSpan(run.TokenStart, run.TokenCount)));
-                DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, time - onset, size, glowInk, (float)visibility, front: true);
+                DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, actionElapsed, size, glowInk, (float)visibility, front: true);
                 continue;
             }
             var blur = Combine(Points(motion.Blur(presentation.Progress, reduce) * presence.In), Points(2.4 * travel * presence.Out)) * (float)scale;
@@ -1468,7 +1478,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             }
             if (ink.HasAccent)
                 DrawAccent(dc, run, tokens, ink, labelWorld, local, scale, visibility, blur, glow, shadow, action, time, clip, lettersDrawn, reduce);
-            DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, time - onset, size, glowInk, (float)visibility, front: true);
+            DrawLivelyAround(dc, restLocal, Vector2.Zero, unitBox, action, actionElapsed, size, glowInk, (float)visibility, front: true);
             if (ink.Reading is { } reading)
             {
                 var runTokens = plan.TokenOpacities.AsSpan(run.TokenStart, run.TokenCount);
