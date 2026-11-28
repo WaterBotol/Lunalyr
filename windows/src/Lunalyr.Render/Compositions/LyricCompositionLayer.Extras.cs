@@ -73,11 +73,13 @@ internal abstract partial class LyricCompositionLayer
     /// The tiles of one run's sung words (<paramref name="segments"/>) on its <paramref name="label"/>: behind it, or
     /// (with <paramref name="overlay"/>) the label's ink in the tile's text colour where the tiles have pressed in.
     /// </summary>
+    /// <param name="sweep">In Sung sweep, how far the run has been sung (the text on its tiles sweeps to full with it).</param>
     private void DrawRunTiles(ID2D1DeviceContext dc, ReadOnlySpan<HighlightSegment> segments, Ink label, in Matrix3x2 labelWorld,
-                              double pointSize, bool rightToLeft, double time, double visibility, bool overlay, bool carried = false)
+                              double pointSize, bool rightToLeft, double time, double visibility, bool overlay, bool carried = false,
+                              double? sweep = null)
     {
         var count = HighlightSegment.Marks(segments, time, ReduceMotion, _marks, carried);
-        for (var k = 0; k < count; k++) DrawTile(dc, label, labelWorld, pointSize, rightToLeft, _marks[k], visibility, overlay);
+        for (var k = 0; k < count; k++) DrawTile(dc, label, labelWorld, pointSize, rightToLeft, _marks[k], visibility, overlay, sweep);
     }
 
     /// <summary>
@@ -88,7 +90,7 @@ internal abstract partial class LyricCompositionLayer
     /// word in the colour set on the tile where the press has reached, while the tile is strong enough to carry it.
     /// </summary>
     protected void DrawTile(ID2D1DeviceContext dc, Ink label, in Matrix3x2 labelWorld, double pointSize, bool rightToLeft,
-                            HighlightMark mark, double visibility, bool overlay)
+                            HighlightMark mark, double visibility, bool overlay, double? sweep = null)
     {
         if (_paint is null || !mark.Pose.IsVisible || !(visibility > 0.002)) return;
         double width = label.Box.X, height = label.Box.Y;
@@ -110,9 +112,38 @@ internal abstract partial class LyricCompositionLayer
         var shown = LyricHighlightTiming.TextOpacity(mark.Pose, SettledInk.TileTextSwitch) * visibility;
         if (!(shown > 0.002)) return;
         var pressed = mark.Pressed(width, height, pointSize, rightToLeft);
-        var colour = SettledInk.TileText;
-        label.DrawTinted(dc, labelWorld, new Vector4((float)colour.R, (float)colour.G, (float)colour.B, (float)(colour.A * shown)),
-                         new InkClip((float)(pressed.X - width / 2), (float)(pressed.X + pressed.Width - width / 2)));
+        DrawTileText(dc, label, labelWorld, new InkClip((float)(pressed.X - width / 2), (float)(pressed.X + pressed.Width - width / 2)),
+                     mark.Pose, visibility, sweep, rightToLeft);
+    }
+
+    /// <summary>
+    /// <paramref name="label"/> in the colour set on a highlight tile at <paramref name="pose"/> (<see cref="TileTextColour"/>),
+    /// within <paramref name="on"/>, where the tile has pressed in. In Sung sweep (<paramref name="sweep"/>, how far the word
+    /// has been sung) the text on the card is <see cref="Core.Colour.LyricHighlight.UnsweptText"/> of that colour until it is swept to
+    /// full from the word's leading edge (the Mac's Test Build 177); under the unswept part the card's own colour covers the
+    /// word's letters first, so the word's own colour does not show through. The card keeps its colour.
+    /// </summary>
+    protected void DrawTileText(ID2D1DeviceContext dc, Ink label, in Matrix3x2 world, InkClip on, HighlightPose pose, double visibility,
+                                double? sweep, bool rightToLeft, double share = 1, ReadOnlySpan<double> boundaries = default,
+                                ReadOnlySpan<double> opacities = default)
+    {
+        var text = TileTextColour(pose, visibility, share);
+        if (sweep is not { } progress || !(progress < 1))
+        {
+            label.DrawTinted(dc, world, text, on, boundaries, opacities);
+            return;
+        }
+        float left = on.IsSet ? on.Left : float.NegativeInfinity, right = on.IsSet ? on.Right : float.PositiveInfinity;
+        var (from, to) = Core.Colour.SungSweep.Span(label.Box.X, progress, rightToLeft);
+        var swept = new InkClip(MathF.Max(left, (float)from), MathF.Min(right, (float)to));
+        if (swept.Right > swept.Left) label.DrawTinted(dc, world, text, swept, boundaries, opacities);
+        var unswept = rightToLeft ? new InkClip(left, MathF.Min(right, (float)from)) : new InkClip(MathF.Max(left, (float)to), right);
+        if (!(unswept.Right > unswept.Left)) return;
+        var tile = SettledInk.TileColour;
+        var cover = TileTextColour(pose, visibility).W;
+        label.DrawTinted(dc, world, new Vector4((float)tile.R, (float)tile.G, (float)tile.B, (float)tile.A * cover), unswept,
+                         boundaries, opacities);
+        label.DrawTinted(dc, world, text with { W = text.W * (float)Core.Colour.LyricHighlight.UnsweptText }, unswept, boundaries, opacities);
     }
 
     /// <summary>

@@ -396,9 +396,12 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                     var pressed = RollingLabel.Pressed(tileRect, tile.Width, token.RightToLeft);
                     var on = new InkClip((float)pressed.X, (float)(pressed.X + pressed.Width));
                     if (clip.IsSet) on = new InkClip(MathF.Max(on.Left, clip.Left), MathF.Min(on.Right, clip.Right));
-                    unit.Label.DrawTinted(dc, labelWorld, TileTextColour(tile, opacity), on);
-                    reading?.DrawTinted(dc, readingWorld, TileTextColour(tile, opacity, Core.Colour.LyricHighlight.ReadingOpacity), on,
-                                         readingBoundaries, readingShares);
+                    // In Sung sweep the text on the card sweeps from 0.4 of the tile's text to full as the word is sung.
+                    double? sweep = unit.Sung is not null ? SungSweep.Progress(token, time) : null;
+                    DrawTileText(dc, unit.Label, labelWorld, on, tile, opacity, sweep, token.RightToLeft);
+                    if (reading is not null)
+                        DrawTileText(dc, reading, readingWorld, on, tile, opacity, sweep, token.RightToLeft,
+                                     Core.Colour.LyricHighlight.ReadingOpacity, readingBoundaries, readingShares);
                 }
             }
             DrawLivelyAround(dc, restWorld, Vector2.Zero, unitBox, action, actionElapsed, token.PointSize, unit.RestColour, (float)opacity, front: true);
@@ -475,11 +478,26 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         bool Letters(Ink ink, float alpha, Vector4 cue, bool particles, float from, float to) =>
             lively && DrawLively(dc, ink, letterWorld, scale, livelyAccent, token.Source.Start, token.Source.End, time, token.PointSize,
                                  unit.RestColour, unit.RestColour, action!.Value, alpha, 0, GlowSpec.None, cue, particles, from, to);
+        // "Sung sweep" (the Mac's Test Build 177): off its label the word's own colour fills with the sung colour from its
+        // leading edge as it is sung; on it, the label's text sweeps from 0.4 of its colour to full.
+        var sweeps = unit.Sung is not null && double.IsFinite(time) && !state.Presentation.Preview;
+        var progress = sweeps ? SungSweep.Progress(token, time) : 0;
+        var labelSwept = SungSweep.Span(unit.Label.Box.X, progress, rightToLeft);
+        void SungBetween(float from, float to, ReadOnlySpan<double> parts, ReadOnlySpan<double> shown)
+        {
+            if (!(progress > 0) || unit.Sung is not { } sung) return;
+            var a = MathF.Max(from, (float)labelSwept.From);
+            var b = MathF.Min(to, (float)labelSwept.To);
+            if (b > a) sung.DrawBetween(dc, letterWorld, scale, opacity, blur, a, b, parts, shown, rightToLeft);
+        }
         if (!(label.Opacity > 0.001))
         {
             // The label has lifted away (or is edge on): plain type.
             if (!Letters(unit.Label, opacity, livelyCue, true, float.NegativeInfinity, float.PositiveInfinity))
+            {
                 unit.Label.Draw(dc, labelWorld, scale, opacity, blur, GlowSpec.None, 0, boundaries, reveal, rightToLeft);
+                SungBetween(float.NegativeInfinity, float.PositiveInfinity, boundaries, reveal);
+            }
             reading?.Draw(dc, readingWorld, scale, opacity, blur, GlowSpec.None, 0, readingBoundaries, readingShares);
             return;
         }
@@ -505,7 +523,10 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         // on over, it changes back to its own (the Mac's tile-text switch, at 0.4).
         var on = (float)label.TextOpacity(0.4);
         if (!Letters(unit.Label, opacity, livelyCue, true, offFrom, offTo))
+        {
             unit.Label.DrawBetween(dc, labelWorld, scale, opacity, blur, offFrom, offTo, boundaries, reveal, rightToLeft);
+            SungBetween(offFrom, offTo, boundaries, reveal);
+        }
         reading?.DrawBetween(dc, readingWorld, scale, opacity, blur, offFrom, offTo, readingBoundaries, readingShares);
         // Turned, the label covers a band across the unit (its top and bottom edges stay level as it turns): the word
         // and its reading take its text colour only within the band and keep their own above and below it (the Mac masks
@@ -527,11 +548,33 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
             if (region is { } cut && !PushRectLayer(dc, world, cut)) continue;
             var ink = onTile ? unit.LabelOnTile! : unit.Label;
             var alpha = onTile ? opacity * on : opacity;
-            if (!Letters(ink, alpha, onTile ? default : livelyCue, false, onFrom, onTo))
-                ink.DrawBetween(dc, labelWorld, scale, alpha, blur, onFrom, onTo, boundaries, reveal, rightToLeft);
-            if (reading is not null)
-                (onTile ? unit.ReadingOnTile : reading)?.DrawBetween(dc, readingWorld, scale, alpha, blur, onFrom, onTo,
-                                                                     readingBoundaries, readingShares);
+            var readingInk = onTile ? unit.ReadingOnTile : reading;
+            if (onTile && sweeps && progress < 1)
+            {
+                // The text on the card: full where the word has been sung, 0.4 of it where it has not.
+                var (from, to) = labelSwept;
+                float sungFrom = MathF.Max(onFrom, (float)from), sungTo = MathF.Min(onTo, (float)to);
+                float restFrom = rightToLeft ? onFrom : MathF.Max(onFrom, (float)to);
+                float restTo = rightToLeft ? MathF.Min(onTo, (float)from) : onTo;
+                var unswept = alpha * (float)Core.Colour.LyricHighlight.UnsweptText;
+                foreach (var (a, b, shown) in (ReadOnlySpan<(float, float, float)>)[(sungFrom, sungTo, alpha), (restFrom, restTo, unswept)])
+                {
+                    if (!(b > a)) continue;
+                    if (!Letters(ink, shown, default, false, a, b))
+                        ink.DrawBetween(dc, labelWorld, scale, shown, blur, a, b, boundaries, reveal, rightToLeft);
+                    readingInk?.DrawBetween(dc, readingWorld, scale, shown, blur, a, b, readingBoundaries, readingShares);
+                }
+            }
+            else
+            {
+                if (!Letters(ink, alpha, onTile ? default : livelyCue, false, onFrom, onTo))
+                {
+                    ink.DrawBetween(dc, labelWorld, scale, alpha, blur, onFrom, onTo, boundaries, reveal, rightToLeft);
+                    if (!onTile) SungBetween(onFrom, onTo, boundaries, reveal);
+                }
+                if (reading is not null)
+                    readingInk?.DrawBetween(dc, readingWorld, scale, alpha, blur, onFrom, onTo, readingBoundaries, readingShares);
+            }
             if (region is not null) dc.PopLayer();
         }
     }
@@ -680,9 +723,10 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         // Cascade's held words take the highlight's hue as type of their own.
         if (Kind == CompositionKind.Cascade && token.Hero && !colours.Sweeps && ink.Accent is { } accent) rest = accent;
         var labelInk = kit.Bake(label, LyricInks.Vector(rest), raster, shadow);
-        // "Sung sweep" (not on Cascade's held words, which keep the highlight's hue, nor on Cutout's labels).
-        var sungInk = colours.Sweeps && !token.Tile && !(Kind == CompositionKind.Cascade && token.Hero)
-            ? kit.Bake(label, LyricInks.Vector(colours.Sung), raster, ShadowSpec.None) : null;
+        // "Sung sweep", on every word: grey swept white (the Mac's Test Build 177). Cascade's held words take the highlight's
+        // hue only in the other modes, and a Cutout label's word takes it off its label, so a word sung on its label is
+        // white once the label lifts away (both stayed in their unsung colour, white until Test Build 177's grey).
+        var sungInk = colours.Sweeps ? kit.Bake(label, LyricInks.Vector(colours.Sung), raster, ShadowSpec.None) : null;
         var readingInk = reading is null ? null : kit.Bake(reading, LyricInks.Vector(colours.Reading), raster, shadow);
         var slices = reading is null ? null : ReadingSlices.Measure(reading, token.Reading, token.Shares);
         Ink? tile = null, labelOnTile = null, readingOnTile = null;

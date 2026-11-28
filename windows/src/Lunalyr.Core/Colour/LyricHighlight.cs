@@ -165,6 +165,12 @@ public static class LyricHighlight
     /// <summary>Readings on a tile are its text at this opacity.</summary>
     public const double ReadingOpacity = 0.85;
 
+    /// <summary>
+    /// In Sung sweep, the text on a highlight card before its word is sung is the tile's text at this opacity, sweeping to
+    /// full as the word is sung (the Mac's <c>LyricHighlight.unsweptText</c>, Test Build 177). The card keeps its colour.
+    /// </summary>
+    public const double UnsweptText = 0.4;
+
     /// <summary><paramref name="colour"/> drawn at <paramref name="opacity"/> over <paramref name="background"/>, blended in gamma-encoded sRGB.</summary>
     public static OkLab Blend(OkLab colour, OkLab background, double opacity)
     {

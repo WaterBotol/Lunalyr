@@ -1482,7 +1482,9 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                                      run.Boundaries, tokenOpacities, run.RightToLeft);
                 }
             }
-            if (tiles) DrawRunTiles(dc, segments!, ink.Label, labelWorld, size, run.RightToLeft, time, visibility, overlay: true, carried);
+            if (tiles)
+                DrawRunTiles(dc, segments!, ink.Label, labelWorld, size, run.RightToLeft, time, visibility, overlay: true, carried,
+                             ink.Sung is not null ? SungSweep.Progress(run, tokens, time) : null);
             if (composited)
             {
                 dc.PopLayer();

@@ -1318,17 +1318,22 @@ remembered styles, which belong to the music.
   repeats.
 - **Colour** (`lyricColourMode`, `lyricColourStrength`, `lyricColourSpeed`, `lyricColourCustom`): the settled ink is
   worked out in the mode, strength and custom colours (`LyricInks.Settled`), settled again when any of them or the
-  cover changes; the speed scales the drift. Album drift is as before. **Sung sweep**: white words fill with the
-  cover's contrasting colour from their leading edge as they are sung (a second label in the sung colour drawn over
-  the sung part, `SungSweep`); a line sung as one fills over its estimated words' time; the stage layouts draw their
-  sung words in it. Not drawn yet: the Mac's underline for a sweep washed out to white on a bright wallpaper.
+  cover changes; the speed scales the drift. Album drift is as before. **Sung sweep** (the Mac's Test Build 177):
+  grey words (OKLab L 0.68, 0.8 with Increase Contrast, made readable and capped at L 0.97, `LyricInk.SweepRest`) are
+  swept white from their leading edge as they are sung (a second label in white drawn over the sung part,
+  `SungSweep`), every word the same, and rise 0.06 em as they are sung and stay up (`SungSweep.Lift`; none under
+  Reduce Motion, drawn only); a line sung as one fills over its estimated words' time. The stage layouts (Torque,
+  Fable, Hinge, Mosaic's big word, Portal off its pill) wipe the white across each word over max(0.12 s, its length),
+  the grey under it until the wipe is done (`StageLayer.DrawSwept`). The text on Cutout's labels and on the Cutout ·
+  Highlight tiles sweeps from 0.4 of the tile's text to full. Unsynced lyrics are white. The highlight, orb and dots
+  keep the cover's colours; there is no underline under sung words.
   **Music reactive**: a line takes the cover's colours brighter and deeper by its loudest moment
   (`OrganicMotion.VocalIntensity`), from six settled inks; the Mac follows the voice frame by frame (or live audio),
   Windows bakes a line's colours when it is set, so they hold for the line. Reduce Motion holds the rest level.
   **Custom gradient**: two to four colours (swatches with Windows' colour picker, a remove button while there are more
   than two, Add colour up to four), drifting through each line.
   Lyric cards take the text colour too (`LyricCardPainter` settles its ink from the style): a still card is drawn in
-  the sung colour under Sung sweep (`tools/LyricCardPreview <folder> -colour <mode>` draws one still).
+  the sung colour (white) under Sung sweep (`tools/LyricCardPreview <folder> -colour <mode>` draws one still).
 - **Reveal sung words**, **Faint next-word preview** and **Preview lead** (`wordRevealByStyle`,
   `nextWordPreviewByStyle`, `nextWordPreviewLead`): per layout, for the layout chosen or every one Match the music
   picks; they reach the renderer as `LyricStyle.NoWordReveal`, `NoNextWordPreview` and `PreviewLead`
