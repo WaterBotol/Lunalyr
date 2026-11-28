@@ -92,7 +92,7 @@ internal static class LyricStylePage
             Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
         // How strong the kept title stays once it rests (the Mac's e30fbb2): fine-tuning, here since the Mac's 20ceaec
         // moved it under More options. Only while the title is kept for the whole song.
-        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
+        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
                 Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
                     s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
             .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
