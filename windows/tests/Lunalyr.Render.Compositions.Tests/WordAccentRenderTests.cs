@@ -80,15 +80,18 @@ public sealed class WordAccentRenderTests : IDisposable
         Assert.True(done < 20, $"{id}: {done} pixels still differ after the spin");
     }
 
-    // The actions fixture: one line per action, in the order of WordAction, and only its last word moves.
+    // The actions fixture: one line per action, in the order of WordAction, and only its last word moves (a candidate's
+    // word, such as Hide's, through the fixture's lists, which take the candidates' words too).
     [Fact]
     public void The_actions_fixture_moves_each_action_on_its_own_line()
     {
-        var lines = ((LyricResult.Synced)Fixtures.Actions().Lyrics!).Lines;
+        var scene = Fixtures.Actions();
+        var lines = ((LyricResult.Synced)scene.Lyrics!).Lines;
         Assert.Equal(WordAccents.AllActions.Count, lines.Count);
+        Assert.Equal(Fixtures.WithCandidates(WordAccentLists.Defaults), scene.Style.WordLists);
         for (var k = 0; k < lines.Count; k++)
         {
-            var plan = WordAccents.Plan([.. lines[k].Words.Select(word => word.Text)], false, true, WordAccentLists.Defaults);
+            var plan = WordAccents.Plan([.. lines[k].Words.Select(word => word.Text)], false, true, scene.Style.WordLists);
             Assert.Equal([null, null, WordAccents.AllActions[k]], plan.Select(accent => accent.Action));
         }
     }

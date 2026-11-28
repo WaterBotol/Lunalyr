@@ -92,6 +92,15 @@ public static class ActionLexicon
         var folded = Fold(text);
         if (folded.Length == 0) return null;
         if (user.TryGetValue(folded, out var own)) return (folded, own);
+        if (BuiltIn(text, folded, user, script) is not { } found) return null;
+        // A candidate action (WordAccents.Candidates) moves only the user's own words.
+        return WordAccents.Candidates.Contains(found.Action) && !user.ContainsKey(found.Key) ? null : found;
+    }
+
+    /// <summary>What <see cref="Match"/> finds past the user's whole words: their own CJK words, then the built-in lists.</summary>
+    private static (string Key, WordAction Action)? BuiltIn(string text, string folded, IReadOnlyDictionary<string, WordAction> user,
+                                                           Script script)
+    {
         if (script.Cjk)
         {
             // The user's own CJK words: contained in the run, longest first.

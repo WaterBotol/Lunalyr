@@ -36,7 +36,8 @@ public class WordActionsLivelyTests
         Assert.Equal(WordAction.Dissolve, Action("vanished"));
     }
 
-    // Ported from WordAccentsTests.swift: testDefaultListsAreTheDecidedOnes (the action half)
+    // Ported from WordAccentsTests.swift: testDefaultListsAreTheDecidedOnes (the action half), and testPluralsAndIngForms'
+    // checks of the default and candidate lists
     [Fact]
     public void The_default_action_list_is_the_decided_one()
     {
@@ -44,14 +45,38 @@ public class WordActionsLivelyTests
         Assert.Equal(keys.Count, keys.Distinct().Count());
         Assert.Equal(WordAction.Spin, WordAccentLists.Defaults.Actions["spin"]);
         Assert.Equal(WordAction.Frost, WordAccentLists.Defaults.Actions["cold"]);
-        Assert.Equal(WordAccents.AllActions.ToHashSet(), WordAccents.DefaultActions.Select(pair => pair.Value).ToHashSet());
-        Assert.Equal(25, WordAccents.AllActions.Count);
+        // Every action is used, or waits for the owner's yes.
+        var listed = WordAccents.DefaultActions.Select(pair => pair.Value).ToHashSet();
+        Assert.Equal(WordAccents.AllActions.ToHashSet(), listed.Union(WordAccents.Candidates).ToHashSet());
+        Assert.False(WordAccents.Candidates.Overlaps(listed));
+        Assert.Equal(26, WordAccents.AllActions.Count);
+        // No word in both lists, or twice.
+        var all = keys.Concat(WordAccents.CandidateActions.Select(pair => pair.Key)).ToList();
+        Assert.Equal(all.Count, all.Distinct().Count());
         // Listed as it is matched.
-        Assert.All(keys, key => Assert.Equal(key, ActionPhrases.Key(key) ?? WordAccents.EnglishKey(key)));
+        Assert.All(all, key => Assert.Equal(key, ActionPhrases.Key(key) ?? WordAccents.EnglishKey(key)));
+    }
+
+    // Ported from WordAccentsTests.swift: testHideIsACandidateOnly, and testTheNewActionsAreInTheDefaultList's check that
+    // only Hide waits for the owner's yes
+    [Fact]
+    public void Hide_is_a_candidate_only()
+    {
+        foreach (var (word, _) in WordAccents.CandidateActions) Assert.False(WordAccentLists.Defaults.Actions.ContainsKey(word), word);
+        Assert.Equal(WordAction.Hide, WordAccents.ParseAction("hide"));
+        Assert.Equal(WordAction.Hide, WordAccents.ParseAction("Hide"));
+        string[] words = ["I", "want", "to", "hide"];
+        var mine = new WordAccentLists([], [new("hide", WordAction.Hide)]);
+        Assert.Equal(WordAction.Hide, WordAccents.Plan(words, symbols: false, actions: true, mine)[3].Action); // a listed word hides
+        Assert.Null(WordAccents.Plan(words, symbols: false, actions: true, WordAccentLists.Defaults)[3].Action); // not with the default list
+        Assert.Equal(0, LivelyAction.HideDepth(0, 2, 1));
+        Assert.Equal(0, LivelyAction.HideDepth(2, 2, 1));
+        Assert.True(LivelyAction.HideDepth(1.0, 2, 1) > 1.5, "under the ground while hidden");
+        Assert.Equal(WordAction.Hide, Assert.Single(WordAccents.Candidates));
     }
 
     // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (the seven actions added on 23 Nov 2026,
-    // from their default words; Windows has no candidate list, empty on the Mac since a247717)
+    // from their default words)
     [Theory]
     [InlineData("here comes the sun", WordAction.Sunlight)]
     [InlineData("under the moonlight", WordAction.Moonlight)]
@@ -165,10 +190,10 @@ public class WordActionsLivelyTests
     {
         string[] names = ["spin", "float", "dip", "shake", "hop", "grow", "shrink", "dissolve", "flicker", "frost", "bleed", "dark",
                           "shatter", "melt", "echo", "pulse", "wave", "sink", "sunlight", "moonlight", "rush", "glitch", "sparkle",
-                          "free", "stretch"];
+                          "free", "stretch", "hide"];
         string[] titles = ["Spin", "Float", "Dip", "Shake", "Hop", "Grow", "Shrink", "Dissolve", "Burn", "Freeze", "Bleed", "Dark",
                            "Shatter", "Melt", "Echo", "Heartbeat", "Wave", "Sink", "Sunlight", "Moonlight", "Rush", "Glitch",
-                           "Sparkle", "Free", "Stretch"];
+                           "Sparkle", "Free", "Stretch", "Hide"];
         Assert.Equal(names, WordAccents.AllActions.Select(a => a.Name()));
         Assert.Equal(titles, WordAccents.AllActions.Select(a => a.Title()));
     }

@@ -27,6 +27,9 @@ public enum WordAction
     Free,
     /// <summary>The word is pulled long on an elastic spring and snaps back.</summary>
     Stretch,
+    // A candidate (WordAccents.CandidateActions), 26 Nov 2026, the owner's idea (the Mac's a512435).
+    /// <summary>Drops into a hole that opens in the ground, then pops back up.</summary>
+    Hide,
 }
 
 /// <summary>
@@ -177,6 +180,19 @@ public static class WordAccents
         ("stretch", WordAction.Stretch), ("reach", WordAction.Stretch), ("distance", WordAction.Stretch),
         ("endless", WordAction.Stretch), ("far away", WordAction.Stretch), ("miles away", WordAction.Stretch));
 
+    /// <summary>
+    /// New actions and their words, shown to the owner as renders before they join <see cref="DefaultActions"/> (the Mac's
+    /// <c>WordAction.candidateList</c>): the other languages' built-in lists leave them out, and they move only the user's
+    /// own words. A word here is in no other list. The seven before were approved on 23 Nov 2026; Hide is the owner's idea
+    /// of 25 Nov ("disappear", "vanish" and "gone" stay Dissolve).
+    /// </summary>
+    public static readonly IReadOnlyList<KeyValuePair<string, WordAction>> CandidateActions = Pairs(
+        ("hide", WordAction.Hide), ("hidden", WordAction.Hide), ("burrow", WordAction.Hide), ("underground", WordAction.Hide));
+
+    /// <summary>The actions still waiting for the owner's yes (the Mac's <c>WordAction.candidates</c>).</summary>
+    public static readonly IReadOnlySet<WordAction> Candidates =
+        CandidateActions.Select(pair => pair.Value).Except(DefaultActions.Select(pair => pair.Value)).ToHashSet();
+
     /// <summary>The stored name of an action (its raw value: "spin", "float", …).</summary>
     public static string Name(this WordAction action) => action switch
     {
@@ -186,7 +202,7 @@ public static class WordAccents
         WordAction.Shatter => "shatter", WordAction.Melt => "melt", WordAction.Echo => "echo", WordAction.Pulse => "pulse",
         WordAction.Wave => "wave", WordAction.Sink => "sink", WordAction.Sunlight => "sunlight", WordAction.Moonlight => "moonlight",
         WordAction.Rush => "rush", WordAction.Glitch => "glitch", WordAction.Sparkle => "sparkle", WordAction.Free => "free",
-        WordAction.Stretch => "stretch",
+        WordAction.Stretch => "stretch", WordAction.Hide => "hide",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
@@ -199,7 +215,7 @@ public static class WordAccents
         WordAction.Shatter => "Shatter", WordAction.Melt => "Melt", WordAction.Echo => "Echo", WordAction.Pulse => "Heartbeat",
         WordAction.Wave => "Wave", WordAction.Sink => "Sink", WordAction.Sunlight => "Sunlight", WordAction.Moonlight => "Moonlight",
         WordAction.Rush => "Rush", WordAction.Glitch => "Glitch", WordAction.Sparkle => "Sparkle", WordAction.Free => "Free",
-        WordAction.Stretch => "Stretch",
+        WordAction.Stretch => "Stretch", WordAction.Hide => "Hide",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 

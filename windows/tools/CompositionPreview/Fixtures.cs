@@ -3,6 +3,7 @@
 // builders are the app's own (Lunalyr.Shell.Demo.LyricBuilder, which --demo uses too).
 
 using System.Numerics;
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Render.Scene;
@@ -85,9 +86,10 @@ public static class Fixtures
     }
 
     /// <summary>
-    /// One line per action word (the Mac's 16 Nov 2026 eighteen, then the seven of 23 Nov 2026 with its preview's words),
-    /// every 4 s from 10 s: two short words, then the action word at +0.8 s, held 1.2 s. Mid-action shots:
-    /// <c>actions@&lt;10 + 4·k + 0.8 + t&gt;</c> for action k ("I break free" moves "free" as the phrase "break free").
+    /// One line per action word (the Mac's 16 Nov 2026 eighteen, then the seven of 23 Nov 2026 with its preview's words,
+    /// then the candidate Hide), every 4 s from 10 s: two short words, then the action word at +0.8 s, held 1.2 s.
+    /// Mid-action shots: <c>actions@&lt;10 + 4·k + 0.8 + t&gt;</c> for action k ("I break free" moves "free" as the phrase
+    /// "break free"). The style's word lists take the candidates' words too (<see cref="WithCandidates"/>).
     /// </summary>
     public static SceneSnapshot Actions(LyricStyle? style = null)
     {
@@ -99,6 +101,7 @@ public static class Fixtures
             ("feel my", "heartbeat"), ("ride the", "wave"), ("I will", "sink"),
             ("into the", "sunshine"), ("at the", "moon"), ("we will", "chase"), ("lost in", "static"), ("watch the", "diamonds"),
             ("I break", "free"), ("across the", "distance"),
+            ("want to", "hide"),
         ];
         var sung = new List<Sung[]>();
         for (var k = 0; k < lines.Length; k++)
@@ -108,8 +111,16 @@ public static class Fixtures
             sung.Add([new(lead[0], start, start + 0.35), new(lead[1], start + 0.4, start + 0.75), new(lines[k].Word, start + 0.8, start + 2.0)]);
         }
         var payload = Ttml("en", [.. sung]);
-        return Scene("Action Words", Parse(LyricFormat.Ttml, payload, 120), style: style);
+        var shown = style ?? LyricStyle.Default;
+        return Scene("Action Words", Parse(LyricFormat.Ttml, payload, 120), style: shown with { WordLists = WithCandidates(shown.WordLists) });
     }
+
+    /// <summary>
+    /// <paramref name="lists"/> with the candidate actions' words added (the Mac preview's <c>actionList</c>), so a
+    /// candidate such as Hide moves in the actions fixture as it would for a user who listed its words.
+    /// </summary>
+    public static WordAccentLists WithCandidates(WordAccentLists lists) =>
+        new(lists.SymbolOrder, [.. lists.ActionOrder, .. WordAccents.CandidateActions]);
 
     /// <summary>Two unspaced Japanese lines timed by word, with readings.</summary>
     public static SceneSnapshot Japanese(LyricStyle? style = null)

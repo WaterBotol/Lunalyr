@@ -4,7 +4,7 @@
 // long the word is held and may outlast the word by up to about a second. "Action word strength" (Subtle, Middle,
 // Wild) and the hold scale the size of every motion (Intensity). Under Reduce Motion a word only glows
 // (ReduceMotionCue). The seven actions added on 23 Nov 2026 (the Mac's WordActions/*.swift, 6679e45 and a247717) have
-// their curves and whole-word poses in LivelyActionsAdded.cs.
+// their curves and whole-word poses in LivelyActionsAdded.cs, and the candidate Hide (a512435) in LivelyActionHide.cs.
 
 using Lunalyr.Core.Compositions;
 
@@ -55,6 +55,7 @@ public static partial class LivelyAction
             WordAction.Sparkle => Math.Max(1.6, h + 0.8),
             WordAction.Free => Math.Max(2.1, h + 1.1),
             WordAction.Stretch => Math.Max(1.8, h + 0.9),
+            WordAction.Hide => Math.Max(1.9, h + 1.0),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         };
     }
@@ -558,6 +559,8 @@ public readonly partial record struct LivelyPose
                 return Free(t, d, a);
             case WordAction.Stretch:
                 return Stretch(t, d, a);
+            case WordAction.Hide:
+                return Hide(t, d, a);
             default: // sink
             {
                 var s = LivelyAction.Sink(t, delay: 0.15, d);
