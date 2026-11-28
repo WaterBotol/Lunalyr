@@ -263,8 +263,9 @@ internal sealed class GsmtcMediaSession : IMediaSession
         {
             var p = await Raw.TryGetMediaPropertiesAsync().AsTask(cancellationToken).ConfigureAwait(false);
             if (p is null) return null;
-            // Apple Music for Windows joins "Artist — Album" in the artist field: split it back.
-            return AppleMusicWindowsMetadata.Normalize(new MediaTrackInfo(
+            // Apple Music for Windows joins "Artist — Album" in the artist field: split it back. A video in a browser is read
+            // as "Artist - Title" without its notes ("(Official Video)"), as the Mac's System Now Playing reads one.
+            var track = AppleMusicWindowsMetadata.Normalize(new MediaTrackInfo(
                 p.Title ?? "",
                 p.Artist ?? "",
                 p.AlbumTitle ?? "",
@@ -275,6 +276,7 @@ internal sealed class GsmtcMediaSession : IMediaSession
                 p.Thumbnail is not null,
                 p.PlaybackType is { } type ? (CorePlaybackType)(int)type : CorePlaybackType.Unknown,
                 p.Genres?.FirstOrDefault(genre => !string.IsNullOrWhiteSpace(genre))?.Trim() ?? ""), SourceApp.Kind);
+            return BrowserMediaTitle.Normalize(track, SourceApp.Kind);
         }
         catch (OperationCanceledException)
         {
