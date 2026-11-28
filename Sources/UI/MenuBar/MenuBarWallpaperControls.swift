@@ -77,8 +77,6 @@ struct MenuBarLyricTiming: View {
 @MainActor
 struct MenuBarWallpaperControls: View {
     @Model(\.settings) private var settings
-    @Model(\.players) private var options
-    @Environment(\.lunalyrModels) private var models
     @ObservedObject private var musicVideo = MusicVideoController.shared
     @ObservedObject private var showing = ShowingLayout.shared
 
@@ -87,16 +85,7 @@ struct MenuBarWallpaperControls: View {
             if settings.backgroundMode == .musicVideo {
                 MenuBarMusicVideoRows(musicVideo: musicVideo)
             }
-            MenuPanelSubmenuRow("Player", value: options.choice.title) {
-                PlayerOptions.Choice.offered(installed: Set(models.resolved.installedPlayers), current: options.choice,
-                                             webPlayers: options.followsWebPlayers,
-                                             localPlayers: options.followsLocalPlayers).map { choice in
-                    MenuPanelMenuItem(id: "\(choice)", title: choice.title, checked: options.choice == choice) {
-                        options.choice = choice
-                    }
-                }
-            }
-            .help("Which music player Lunalyr follows")
+            MenuBarPlayerChoiceRow()
             MenuPanelSubmenuRow("Layout", value: ShowingLayout.title(chosen: settings.lyricComposition,
                                                                      showing: showing.layout(for: LyricStyles.shared.editingSlot))) {
                 [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.lyricComposition == nil) {
@@ -110,6 +99,25 @@ struct MenuBarWallpaperControls: View {
             }
             .help("The layout the lyrics are in now; under Custom Mix, the one this song took")
         }
+    }
+}
+
+/// Player ›: which music player Lunalyr follows.
+struct MenuBarPlayerChoiceRow: View {
+    @Model(\.players) private var options
+    @Environment(\.lunalyrModels) private var models
+
+    var body: some View {
+        MenuPanelSubmenuRow("Player", value: options.choice.title) {
+            PlayerOptions.Choice.offered(installed: Set(models.resolved.installedPlayers), current: options.choice,
+                                         webPlayers: options.followsWebPlayers,
+                                         localPlayers: options.followsLocalPlayers).map { choice in
+                MenuPanelMenuItem(id: "\(choice)", title: choice.title, checked: options.choice == choice) {
+                    options.choice = choice
+                }
+            }
+        }
+        .help("Which music player Lunalyr follows")
     }
 }
 
@@ -174,6 +182,8 @@ struct MenuBarMusicVideoRows: View {
 /// wallpaper is paused.
 @MainActor
 struct MenuBarToggles: View {
+    /// In the karaoke panel: the Karaoke switch and its how-to are above.
+    var karaokePanel = false
     @Model(\.extras) private var extras
     @Model(\.hotkeys) private var hotkeys
     @ObservedObject private var floating = FloatingLyricsOptions.shared
@@ -200,16 +210,8 @@ struct MenuBarToggles: View {
             .accessibilityHint(extras.lyricsVisible ? "Hides the lyrics on every wallpaper"
                                : extras.hiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
                                : "Shows the lyrics again")
-            // Lyrics set as karaoke rooms set them, in place of the layout.
-            QuickToggle("Karaoke", isOn: extras.karaoke, accessibilityTitle: "Karaoke mode",
-                        state: "Karaoke mode on") {
-                extras.toggleKaraoke()
-            }
-            .accessibilityHint(extras.karaoke ? "Returns the lyrics to their layout and the player you had"
-                               : "Shows the lyrics as karaoke, two lines at the foot, and follows AirPlay")
-            .help(extras.karaoke ? "" : "Player switches to AirPlay while Karaoke is on")
-            if extras.karaoke {
-                MenuPanelRow(KaraokeGuideCopy.reopen) { KaraokeGuideWindowController.shared.show() }
+            if !karaokePanel {
+                MenuBarKaraokeSwitch()
             }
             // Lyrics over the apps, on this display or wherever they float.
             let floats = FloatingLyricsController.shared.floatsAnywhere

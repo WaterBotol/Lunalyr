@@ -7,7 +7,8 @@ import SwiftUI
 /// sung; anything that needs the person's attention, with its fix; the Look
 /// switcher; Lyric timing, Tap to sync…, the music video's rows, Player ›;
 /// the Pause, Hide lyrics, Floating and Discord status switches; Open Lyric Card…; listen-along once a
-/// relay is set; then Settings…, Check for Updates… and Quit, like a menu.
+/// relay is set; then Settings…, Check for Updates… and Quit, like a menu. With Karaoke on, the
+/// middle is karaoke's own settings instead (`MenuBarKaraokePanel`).
 /// Rows 24 high on frosted glass (opaque under Reduce Transparency), height
 /// to content, scrolling only past the screen. Esc closes it; ⌘, opens
 /// Settings. The pieces live in Sources/UI/MenuBar.
@@ -89,24 +90,29 @@ struct MenuBarView: View {
                     .focusSection()
             }
             MenuPanelSeparator()
-            VStack(alignment: .leading, spacing: 0) {
-                MenuBarLyricTiming()
-                MenuBarWallpaperControls()
-            }
-            .focusSection()
-            MenuPanelSeparator()
-            MenuBarToggles()
+            if extras.karaoke {
+                // Karaoke's own settings in place of the usual middle.
+                MenuBarKaraokePanel()
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    MenuBarLyricTiming()
+                    MenuBarWallpaperControls()
+                }
                 .focusSection()
-            MenuBarDiscordToggle()
-            MenuPanelSeparator()
-            MenuBarPlayerRow()
-            MenuBarLyricCardRow()
-            if extras.listenAlongAvailable {
                 MenuPanelSeparator()
-                MenuBarListenAlong(listen: .shared)
-                    .padding(.horizontal, MenuPanel.inset)
-                    .padding(.vertical, 2)
+                MenuBarToggles()
                     .focusSection()
+                MenuBarDiscordToggle()
+                MenuPanelSeparator()
+                MenuBarPlayerRow()
+                MenuBarLyricCardRow()
+                if extras.listenAlongAvailable {
+                    MenuPanelSeparator()
+                    MenuBarListenAlong(listen: .shared)
+                        .padding(.horizontal, MenuPanel.inset)
+                        .padding(.vertical, 2)
+                        .focusSection()
+                }
             }
             MenuPanelSeparator()
             MenuBarFooter()

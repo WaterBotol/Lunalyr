@@ -16,6 +16,7 @@ final class DesktopWallpaperController {
     private var screenObserver: NSObjectProtocol?
     private var modeCancellable: AnyCancellable?
     private var pauseCancellable: AnyCancellable?
+    private var karaokeCancellables: Set<AnyCancellable> = []
     var windowIDs: Set<CGWindowID> {
         Set(wallpaperWindows.values)
     }
@@ -48,6 +49,15 @@ final class DesktopWallpaperController {
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in self?.applyOpacity() }
             }
+        // Karaoke's backgrounds cover the desktop, and its screen is raised
+        // above the menu bar and Dock (`KaraokeScreen`).
+        LunalyrExtras.shared.$karaoke.removeDuplicates().dropFirst().map { _ in () }
+            .merge(with: KaraokeOptions.shared.$background.removeDuplicates().dropFirst().map { _ in () })
+            .sink { [weak self] in Task { @MainActor [weak self] in self?.applyOpacity() } }
+            .store(in: &karaokeCancellables)
+        KaraokeScreen.shared.$raised.removeDuplicates()
+            .sink { [weak self] raised in Task { @MainActor [weak self] in self?.applyKaraokeScreen(raised) } }
+            .store(in: &karaokeCancellables)
         // A paused wallpaper cannot run its fade; resuming lets it finish.
         pauseCancellable = LunalyrExtras.shared.$wallpaperPaused.removeDuplicates().dropFirst().sink { [weak self] paused in
             guard !paused else { return }
@@ -76,7 +86,7 @@ final class DesktopWallpaperController {
     private func transparencyNeeds() -> [CGDirectDisplayID: Bool] {
         Dictionary(uniqueKeysWithValues: surfaces.keys.map { id in
             let settings = Self.wallpaper(for: id)
-            return (id, Self.needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback))
+            return (id, Self.transparent(settings, display: id))
         })
     }
 
@@ -87,10 +97,10 @@ final class DesktopWallpaperController {
         var waits = false
         for (id, surface) in surfaces {
             let settings = Self.wallpaper(for: id)
-            if Self.needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback) {
+            if Self.transparent(settings, display: id) {
                 // Transparent at once, so the outgoing wallpaper can fade
                 // away over the desktop instead of cutting to black.
-                Self.configureOpacity(surface.window, settings: settings)
+                Self.configureOpacity(surface.window, settings: settings, display: id)
             } else if !surface.window.isOpaque {
                 waits = true
             }
@@ -126,7 +136,7 @@ final class DesktopWallpaperController {
                                            paused: LunalyrExtras.shared.wallpaperPaused, resumedAt: change.resumedAt) {
         case .opaque:
             opacityChange = nil
-            for (id, surface) in surfaces { Self.configureOpacity(surface.window, settings: Self.wallpaper(for: id)) }
+            for (id, surface) in surfaces { Self.configureOpacity(surface.window, settings: Self.wallpaper(for: id), display: id) }
         case .wait(let seconds):
             scheduleOpacityCheck(after: seconds)
         case .hold:
@@ -134,8 +144,44 @@ final class DesktopWallpaperController {
         }
     }
 
-    private static func configureOpacity(_ window: NSWindow, settings: Settings) {
-        let opaque = !needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback)
+    /// Whether a display's wallpaper lets the desktop show through: Your
+    /// wallpaper, unless Karaoke draws its own background over it or has
+    /// raised this display as its screen.
+    private static func transparent(_ settings: Settings, display: CGDirectDisplayID) -> Bool {
+        guard needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback) else { return false }
+        if KaraokeScreen.shared.raised == display { return false }
+        return !(LunalyrExtras.shared.karaoke && KaraokeOptions.shared.background != .wallpaper)
+    }
+
+    /// Raises `raised`'s wallpaper as the karaoke screen, over the menu bar
+    /// and the Dock, taking clicks (so Esc can leave it); every other one
+    /// stays under the desktop icons.
+    private func applyKaraokeScreen(_ raised: CGDirectDisplayID?) {
+        for (id, surface) in surfaces {
+            let window = surface.window
+            if id == raised {
+                window.level = .screenSaver
+                window.ignoresMouseEvents = false
+                window.isOpaque = true
+                window.backgroundColor = .black
+                if let screen = NSScreen.screens.first(where: { $0.versoDisplayID == id }), window.frame != screen.frame {
+                    window.setFrame(screen.frame, display: true)
+                }
+                window.orderFrontRegardless()
+            } else {
+                window.level = Self.wallpaperLevel
+                window.ignoresMouseEvents = true
+                Self.configureOpacity(window, settings: Self.wallpaper(for: id), display: id)
+            }
+        }
+        DesktopCoverageMonitor.shared.setNeedsUpdate()
+    }
+
+    /// Just below the desktop icons.
+    static let wallpaperLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
+
+    private static func configureOpacity(_ window: NSWindow, settings: Settings, display: CGDirectDisplayID) {
+        let opaque = !transparent(settings, display: display)
         guard window.isOpaque != opaque else { return }
         window.isOpaque = opaque
         window.backgroundColor = opaque ? .black : .clear
@@ -166,7 +212,7 @@ final class DesktopWallpaperController {
                 if !surface.window.isVisible { surface.window.orderFrontRegardless() }
                 continue
             }
-            let window = NSWindow(
+            let window = WallpaperWindow(
                 contentRect: NSRect(origin: .zero, size: screen.frame.size), styleMask: .borderless,
                 backing: .buffered, defer: false, screen: screen
             )
@@ -175,12 +221,12 @@ final class DesktopWallpaperController {
             window.setFrame(screen.frame, display: false)
             // Keep the wallpaper above other desktop-picture surfaces and just
             // below Finder icons, without repeatedly competing for front order.
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
+            window.level = Self.wallpaperLevel
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
             window.ignoresMouseEvents = true
             window.isOpaque = true
             window.backgroundColor = .black
-            Self.configureOpacity(window, settings: Self.wallpaper(for: displayID))
+            Self.configureOpacity(window, settings: Self.wallpaper(for: displayID), display: displayID)
             window.hasShadow = false
             window.canHide = false
             window.isReleasedWhenClosed = false
@@ -192,10 +238,14 @@ final class DesktopWallpaperController {
             let activity = WindowRenderActivity()
             let shade = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
             // Drawn in this display's look (`LyricStyles`).
-            let hosting = NSHostingView(rootView: ZStack(alignment: .top) {
-                NowPlayingView(displayID: displayID, renderActivity: activity)
-                    .environmentObject(NowPlayingMonitor.shared)
-                MenuBarShade(menuBarHeight: shade)
+            // On the raised karaoke screen there is no menu bar to shade.
+            let hosting = NSHostingView(rootView: KaraokeAwareTop(displayID: displayID, menuBarHeight: shade) { top in
+                ZStack(alignment: .top) {
+                    NowPlayingView(displayID: displayID, renderActivity: activity)
+                        .environmentObject(NowPlayingMonitor.shared)
+                        .environment(\.karaokeTopInset, top)
+                    MenuBarShade(menuBarHeight: top)
+                }
             }
             .environment(\.lyricDisplay, FloatingFrame.cachedKey(displayID)))
             hosting.frame = NSRect(origin: .zero, size: screen.frame.size)
@@ -207,7 +257,7 @@ final class DesktopWallpaperController {
             surfaces[displayID] = (window, activity)
             SongStartLog.note("display \(displayID): wallpaper window created")
         }
-        DesktopCoverageMonitor.shared.setNeedsUpdate()
+        applyKaraokeScreen(KaraokeScreen.shared.raised)
     }
 }
 

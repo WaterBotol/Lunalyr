@@ -38,6 +38,8 @@ struct NowPlayingView: View {
     @StateObject private var backdrop = BackdropLuminance()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var extras = LunalyrExtras.shared
+    @ObservedObject private var karaokeOptions = KaraokeOptions.shared
+    @ObservedObject private var karaokeScreen = KaraokeScreen.shared
     @State private var paletteGeneration = UUID()
     /// What the layer on screen measured of the frame it drew behind the
     /// lyrics (`StageMeter`): GPU effects and visualisers only.
@@ -137,6 +139,10 @@ struct NowPlayingView: View {
         /// on another display); nil for the native scenes.
         case visualizer(AudioVisualizerStyle, web: WebVisualizerPlacement? = nil)
         case albumGradient
+        /// Karaoke mode's scene drawn in code (`KaraokeSceneView`).
+        case karaokeScene(KaraokeScene)
+        /// Karaoke mode's videos from the owner's folder, muted.
+        case karaokeVideos(URL)
         /// `nil` pattern means colour field only. Each layer keeps its own
         /// seed, so the outgoing pattern keeps its geometry while it fades.
         case generated(pattern: BackgroundStyle?, seed: Int)
@@ -145,8 +151,8 @@ struct NowPlayingView: View {
         /// still pictures draw themselves.
         var animatesWithClock: Bool {
             switch self {
-            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending: return false
-            case .shader, .visualizer, .generated, .albumGradient: return true
+            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos: return false
+            case .shader, .visualizer, .generated, .albumGradient, .karaokeScene: return true
             }
         }
 
@@ -166,6 +172,8 @@ struct NowPlayingView: View {
             case .shader(let style, let epoch): return "effect \(style.rawValue) #\(epoch)"
             case .visualizer(let style, _): return "visualiser \(style.rawValue)"
             case .albumGradient: return "album gradient"
+            case .karaokeScene(let scene): return "karaoke scene \(scene.rawValue)"
+            case .karaokeVideos: return "karaoke videos"
             case .generated(let pattern, let seed): return "generated \(pattern.map { "\($0.rawValue)" } ?? "colour") \(seed)"
             }
         }
@@ -178,6 +186,7 @@ struct NowPlayingView: View {
     }
 
     private var desiredLayer: BackgroundLayer {
+        if let karaoke = karaokeLayer { return karaoke }
         // Read once: on battery each read asks IOKit for the power source.
         let mode = wall.effectiveBackgroundMode
         if mode == .musicVideo {
@@ -188,6 +197,34 @@ struct NowPlayingView: View {
             return layer(for: Settings.effectiveMode(wall.musicVideoFallback, under: wall.powerConstraint))
         }
         return layer(for: mode)
+    }
+
+    /// Karaoke mode's background in place of the wallpaper's own, or nil
+    /// for the wallpaper as chosen: the song's music video, else (or
+    /// always) the scene; or the owner's videos. Never in Settings' preview.
+    private var karaokeLayer: BackgroundLayer? {
+        guard extras.karaoke, !isSettingsPreview else { return nil }
+        switch karaokeOptions.background {
+        case .wallpaper:
+            return nil
+        case .musicVideo:
+            if let source = musicVideoHere { return .musicVideo(source) }
+            if awaitsMusicVideo { return .musicVideoPending }
+            return .karaokeScene(karaokeOptions.scene)
+        case .scene:
+            return .karaokeScene(karaokeOptions.scene)
+        case .myVideos:
+            guard let folder = karaokeOptions.videoFolder, KaraokeVideoFolder.isUsable(folder) else {
+                return .karaokeScene(karaokeOptions.scene)
+            }
+            return .karaokeVideos(folder)
+        }
+    }
+
+    /// The raised karaoke screen shows the video whatever "Show the video
+    /// on" says.
+    private var isKaraokeScreen: Bool {
+        extras.karaoke && karaokeScreen.raised == displayID
     }
 
     /// The playing song's video is still being looked for, for a surface
@@ -210,8 +247,9 @@ struct NowPlayingView: View {
 
     /// Whether this surface shows music videos at all (display choice).
     private var showsMusicVideoHere: Bool {
+        if isKaraokeScreen { return true }
         // Placement does not depend on the video, so any source asks it.
-        MusicVideoController.placement(source: .youTube(""), preview: isSettingsPreview,
+        return MusicVideoController.placement(source: .youTube(""), preview: isSettingsPreview,
                                        heavyScenesOnMainDisplayOnly: scenes.heavyScenesOnMainDisplayOnly,
                                        choice: wall.musicVideoDisplays, displays: mainDisplay.displays,
                                        display: effectDisplay, mainDisplay: mainDisplay.id) != nil
@@ -219,7 +257,8 @@ struct NowPlayingView: View {
 
     /// The song's video, when this surface shows it.
     private var musicVideoHere: MusicVideoSource? {
-        MusicVideoController.placement(source: musicVideo.source(for: nowPlaying.current), preview: isSettingsPreview,
+        if isKaraokeScreen { return musicVideo.source(for: nowPlaying.current) }
+        return MusicVideoController.placement(source: musicVideo.source(for: nowPlaying.current), preview: isSettingsPreview,
                                        heavyScenesOnMainDisplayOnly: scenes.heavyScenesOnMainDisplayOnly,
                                        choice: wall.musicVideoDisplays, displays: mainDisplay.displays,
                                        display: effectDisplay, mainDisplay: mainDisplay.id)
@@ -771,6 +810,25 @@ struct NowPlayingView: View {
                 textBacking(backing, presence: stage, size: size)
             }
 
+        case .karaokeScene(let scene):
+            ZStack {
+                // On the wallpaper's steady clock, which Reduce Motion
+                // already slows.
+                KaraokeSceneView(scene: scene, time: phases.colour)
+                    .ignoresSafeArea()
+                scrim
+                textBacking(backing, presence: stage, size: size)
+            }
+
+        case .karaokeVideos(let folder):
+            ZStack {
+                // Always muted; held while the wallpaper is paused or covered.
+                KaraokeVideoLoop(folder: folder, paused: renderingPaused || reduceMotion)
+                    .ignoresSafeArea()
+                scrim
+                textBacking(backing, presence: stage, size: size)
+            }
+
         case .musicVideoPending:
             ZStack {
                 // MusicVideoBackground's stand-in, as it looks before a
@@ -983,6 +1041,10 @@ struct NowPlayingView: View {
             existing = 0
         case .custom:
             luminance = backdrop.luminance ?? LyricLegibility.unknownBackdropLuminance
+            existing = scrim
+        case .karaokeScene, .karaokeVideos:
+            // Drawn scenes and the owner's videos are unmeasured.
+            luminance = LyricLegibility.unknownBackdropLuminance
             existing = scrim
         case .musicVideo, .musicVideoPending:
             // Footage is unmeasured; the dimming is laid over it before the scrim.

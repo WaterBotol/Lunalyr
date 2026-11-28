@@ -117,7 +117,7 @@ extension NowPlayingView.BackgroundLayer {
     /// What the fade into this layer waits for.
     var transitionGate: WallpaperTransition.Gate {
         switch self {
-        case .desktop, .albumGradient, .generated: return .none
+        case .desktop, .albumGradient, .generated, .karaokeScene, .karaokeVideos: return .none
         case .motion(_, let still, _): return still ? .none : .video
         case .custom, .visualizer: return .firstFrame
         case .shader: return .compile

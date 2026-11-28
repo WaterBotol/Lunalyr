@@ -123,6 +123,8 @@ final class KaraokeOptions: ObservableObject {
         static let screenDeclined = "custom.karaoke.screenDeclined"
         static let scoring = "custom.karaoke.scoring"
         static let microphone = "custom.karaoke.microphone"
+        /// The karaoke typeface (`KaraokeFont`), or the lyric font.
+        static let lyricFont = "custom.karaoke.lyricFont"
     }
 
     enum Corner: String, CaseIterable, Identifiable {
@@ -149,6 +151,8 @@ final class KaraokeOptions: ObservableObject {
     }
     @Published var screenDeclined: Bool { didSet { defaults.set(screenDeclined, forKey: Keys.screenDeclined) } }
     @Published var scoring: Bool { didSet { defaults.set(scoring, forKey: Keys.scoring) } }
+    /// The lyric font in place of karaoke's own (`KaraokeFont`).
+    @Published var usesLyricFont: Bool { didSet { defaults.set(usesLyricFont, forKey: Keys.lyricFont) } }
     /// The input device's unique ID, or nil for the system's input.
     @Published var microphone: String? { didSet { defaults.set(microphone, forKey: Keys.microphone) } }
 
@@ -164,5 +168,6 @@ final class KaraokeOptions: ObservableObject {
         screenDeclined = defaults.bool(forKey: Keys.screenDeclined)
         scoring = defaults.bool(forKey: Keys.scoring)
         microphone = defaults.string(forKey: Keys.microphone)
+        usesLyricFont = defaults.bool(forKey: Keys.lyricFont)
     }
 }

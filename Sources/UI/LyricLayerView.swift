@@ -58,6 +58,10 @@ struct LyricLayer: View {
     @Environment(\.lyricSurface) private var drawnSurface
     @ObservedObject private var readingOptions = RomanizationOptions.shared
     @ObservedObject private var extras = LunalyrExtras.shared
+    /// Karaoke mode's own choices: its look, title and corner.
+    @ObservedObject private var karaokeOptions = KaraokeOptions.shared
+    /// Room the karaoke corner title keeps clear at the top (the menu bar).
+    @Environment(\.karaokeTopInset) private var karaokeTopInset
     @ObservedObject private var memory = StyleMemory.shared
     @StateObject private var scenes = LyricSceneMemory()
     @StateObject private var cache = LyricLayerCache()
@@ -385,8 +389,10 @@ struct LyricLayer: View {
         case .idle, .missing, .loading, .plain:
             return .active
         case .synced where extras.karaoke:
-            return cache.karaokeSchedule(lyricsVM.lines, fingerprint: key.fingerprint).moves(at: time) ? .active
-                : drifting ? .ambient : .still
+            let schedule = cache.karaokeSchedule(lyricsVM.lines, fingerprint: key.fingerprint)
+            let titleMoves = showsKaraokeTitle && KaraokeTitle.moves(at: time, firstAppear: schedule.entries.first?.appear,
+                                                                     mode: karaokeOptions.title)
+            return schedule.moves(at: time) || titleMoves ? .active : drifting ? .ambient : .still
         case .synced:
             let lines = lyricsVM.lines
             let index = lyricsVM.activeLineIndex(at: time) ?? 0
@@ -570,14 +576,33 @@ struct LyricLayer: View {
     private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize) -> some View {
         let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
         let settings = self.settings, mood = self.mood
-        return KaraokeStage(lines: lines, readings: readings,
-                            schedule: cache.karaokeSchedule(lines, fingerprint: key.fingerprint), time: time,
-                            font: { settings.lyricFace(size: $0, hero: true, mood: mood) },
-                            readingFont: { settings.lyricFace(size: $0, hero: false, mood: mood) },
-                            scale: Self.karaokeScale(settings.lyricScale),
-                            footInset: titleFootInset(content, key: key, layer: layer, translations: false),
-                            cache: cache.karaokeTexts)
-            .frame(width: layer.width, height: layer.height)
+        let schedule = cache.karaokeSchedule(lines, fingerprint: key.fingerprint)
+        // Karaoke's own heavy face, or the lyric font (`KaraokeFont`).
+        let ownFace = !karaokeOptions.usesLyricFont
+        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: true)
+            : settings.lyricFace(size: $0, hero: true, mood: mood) }
+        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: false)
+            : settings.lyricFace(size: $0, hero: false, mood: mood) }
+        return ZStack {
+            KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
+                         font: font, readingFont: readingFont,
+                         scale: Self.karaokeScale(settings.lyricScale),
+                         cache: cache.karaokeTexts)
+            if showsKaraokeTitle {
+                KaraokeTitle(title: content.title, artist: content.artist, time: time,
+                             firstAppear: schedule.entries.first?.appear, mode: karaokeOptions.title,
+                             corner: karaokeOptions.corner, topInset: karaokeTopInset,
+                             font: font,
+                             cache: cache.karaokeTexts)
+            }
+        }
+        .frame(width: layer.width, height: layer.height)
+    }
+
+    /// The karaoke title is drawn on the wallpaper (and the karaoke screen),
+    /// not in the floating lyrics.
+    private var showsKaraokeTitle: Bool {
+        titleMode == .inline && backdropOverride == nil && karaokeOptions.title != .off
     }
 
     /// The user's lyric size against the shipped one, within reason.
@@ -623,6 +648,8 @@ struct LyricLayer: View {
     private func openingSchedule(_ content: LyricSceneContent, key: LyricSceneKey,
                                  staying: Bool = true) -> OpeningTitle.Schedule? {
         guard style.openingTitle, !content.title.isEmpty, key.kind != .idle else { return nil }
+        // Karaoke mode moves the title out of the rows' way (`KaraokeTitle`).
+        if extras.karaoke, key.kind == .synced { return nil }
         let keep = OpeningTitle.keeps
         // A kept card stays whatever the lookup finds.
         if staying, !keep, let stay = opening.currentStay(track: key.track) {
