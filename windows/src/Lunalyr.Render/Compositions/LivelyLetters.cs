@@ -1,7 +1,7 @@
 // An action word's per-letter pass and its particles (the Mac's LivelyGlyphRenderer and LivelyTwister, 16 Nov 2026,
 // Lunalyr's own lines, ported): each letter is its own slice of the word's baked text, drawn through its own transform
 // (hops, shivers, ripples, bands, wedges, cells), and the particles (dust, embers, sparkles, frost crystals, drips and
-// runs of blood, shockwaves, bubbles, ink, the whirlwind, Hide's hole) are drawn with the word, in its layout pixels.
+// runs of blood, bubbles, ink, the whirlwind, Hide's hole) are drawn with the word, in its layout pixels.
 //
 // Windows differences, all in how a frame is drawn rather than what moves:
 // - SwiftUI's colour matrices of the form (1 - k)·colour + k·c are drawn as the letter, then c laid over it at k.
@@ -1083,52 +1083,6 @@ internal sealed partial class LivelyLetters : IDisposable
                         dc.DrawLine(crack, crack + new Vector2(size * 0.45f * (float)Math.Cos(angle), size * 0.45f * (float)Math.Sin(angle)),
                                     _brush!, Math.Max(1, size * 0.02f));
                     }
-                }
-                break;
-            }
-            case WordAction.Pulse:
-            {
-                // Each beat sends out a soft shockwave; the second beat's wave is smaller.
-                var beat = 0.0;
-                var last = Math.Max(0.01, s.Hold - 0.3);
-                var n = 0;
-                using var factory = dc.Factory;
-                while (beat <= last)
-                {
-                    for (var k = 0; k < 2; k++)
-                    {
-                        var delay = k == 0 ? 0.0 : 0.24;
-                        var strength = k == 0 ? 1.0 : 0.55;
-                        var p = (t - beat - delay) / 0.95;
-                        if (!(p > 0) || !(p < 1)) continue;
-                        var grow = (float)LivelyAction.EaseOutCubic(p) * size * (float)(0.12 + 1.05 * a);
-                        var alpha = Math.Pow(1 - p, 1.6) * strength * a * LivelyAction.Ss(p / 0.06);
-                        var lineWidth = size * (float)(0.07 * (1 - p) + 0.008);
-                        var p1 = LivelyAction.Rnd(seed, n * 2 + k, 1) * 6.3;
-                        var p2 = LivelyAction.Rnd(seed, n * 2 + k, 2) * 6.3;
-                        using var ring = factory.CreatePathGeometry();
-                        using (var sink = ring.Open())
-                        {
-                            for (var step = 0; step <= 64; step++)
-                            {
-                                var th = step / 64.0 * 2 * Math.PI;
-                                var wobble = 1 + 0.035 * Math.Sin(3 * th + p1 + p * 2) + 0.025 * Math.Sin(5 * th + p2 - p * 3);
-                                var rx = (word.Width / 2 + grow) * (float)wobble;
-                                var ry = (word.Height / 2 + grow * 0.75f) * (float)wobble;
-                                var point = new Vector2(word.Left + word.Width / 2 + rx * (float)Math.Cos(th), word.Top + word.Height / 2 + ry * (float)Math.Sin(th));
-                                if (step == 0) sink.BeginFigure(point, FigureBegin.Hollow);
-                                else sink.AddLine(point);
-                            }
-                            sink.EndFigure(FigureEnd.Closed);
-                            sink.Close();
-                        }
-                        SetBrush(s.Glow with { W = (float)(0.16 * alpha) });
-                        dc.DrawGeometry(ring, _brush!, lineWidth * 3.5f);
-                        SetBrush(s.Glow with { W = (float)(0.6 * alpha) });
-                        dc.DrawGeometry(ring, _brush!, Math.Max(0.8f, lineWidth));
-                    }
-                    beat += 0.8;
-                    n++;
                 }
                 break;
             }
