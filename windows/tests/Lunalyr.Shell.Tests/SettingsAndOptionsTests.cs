@@ -75,7 +75,7 @@ public sealed class AppSettingsTests
             "lyricsSurface", "floatingTextSize", "floatingBackdrop", "floatingFadeUnderPointer", "floatingPlacement", "floatingDisplay",
             "floatingFrames", "floatingSizes", "floatingLayoutSizes", "lookSameEverywhere",
             // (hideLyricsWhileMirroring is written only once chosen; MirroringTests checks it)
-            "lyricsHidden",
+            "lyricsHidden", "karaoke",
             // Discord status and the tray lyric (discordSongButton is written only once it is set)
             "discordPresence", "discordStatusText", "discordLyric", "discordCover", "discordButton", "discordProgress", "discordPaused",
             "discordLyricLead", "translationPlacement", "trayLyric", "trayLyricLength",
