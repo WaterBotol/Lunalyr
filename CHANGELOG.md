@@ -31,6 +31,7 @@ When merging, keep every entry and combine duplicate headings.
 - Menu bar: the Look pictures are gone from the panel (Looks stay in Settings). In their place, a Lyrics section while a song plays: Source shows where the lyrics came from ("LRCLIB · Word by word") and opens a list of the other lyrics found to pick from, saved for this recording; and Search every source again.
 - Layout picker: Scattered is "Words of every size along the line."
 - Scattered reads as a line: every word sits on one level baseline, upright, and a line takes one or two centred rows. Its held words are still bigger, some in capitals.
+- Action words fit the time a word has: a quickly sung word plays its action faster, so it's over soon after the word instead of carrying on for up to two seconds. A word held about a second or longer moves exactly as before. Spin, Burn and Shatter speed up less, so nothing flickers, and Shake, Heartbeat and Glitch keep their pace.
 - Action words: Heartbeat no longer sends rings out around the word. The word still thumps twice on each beat, glowing and warming a little, and its symbol still beats in.
 - Lyrics no longer turn dark by themselves on light wallpapers: automatic colours (Static white, Album drift, Sung sweep) stay light everywhere. Only colours you pick are ever dark.
 - Colours you pick are drawn exactly as you picked them: a Custom gradient with Pastel off (no lightening, darkening or Colour strength) and a custom highlight colour, Cutout's and Portal's tiles included.

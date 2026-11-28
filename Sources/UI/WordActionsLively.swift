@@ -12,9 +12,10 @@ import SwiftUI
 //   real glyph bounds. macOS 14 draws the whole-word part only.
 //
 // Every effect is identity before the onset and from `duration` on. The
-// duration grows with how long the word is held, and so may outlast the
-// word's end by up to ~1 s; the strength ("Action word strength": Subtle,
-// Middle, Wild) and the hold scale the size of every motion
+// duration grows with how long the word is held; a quickly sung word plays
+// the same motion faster (`LivelyAction.pace`), so it ends about 0.5-0.9 s
+// after the word instead of up to ~2 s after it. The strength ("Action word
+// strength": Subtle, Middle, Wild) and the hold scale the size of every motion
 // (`LivelyAction.intensity`). Under Reduce Motion a word only glows
 // (`LivelyAction.reduceMotionCue`).
 
@@ -96,6 +97,29 @@ enum LivelyAction {
     static func intensity(amount: Double, hold: Double) -> Double {
         let held = 0.6 + 0.4 * Easing.smoothstep((hold - 0.25) / 0.95)
         return min(1, max(0, amount)) * held
+    }
+
+    /// How much faster an action plays for a quickly sung word, so the
+    /// motion fits the time the word has (owner, 27 Nov): the same motion,
+    /// sped up to about max(0.7 s, 0.35 s + 1.6 × hold). The speed-up fades
+    /// out between 0.6 s and 1.1 s of hold, so a held word moves exactly as
+    /// before. Capped where a rate would read badly at 60 Hz: Spin's turn
+    /// (~1,200°/s), Burn's breathing (under 3 Hz), Shatter's jolt; Shake,
+    /// Heartbeat and Glitch are already short and keep their pace.
+    static func pace(_ action: WordAction, hold: Double) -> Double {
+        let h = min(2.5, max(0.2, hold))
+        let full = duration(action, hold: hold)
+        let target = max(0.7, 0.35 + 1.6 * h)
+        let cap: Double
+        switch action {
+        case .shake, .pulse, .glitch: cap = 1
+        case .shatter: cap = 1.2
+        case .flicker: cap = 1.4
+        case .spin: cap = 1.5
+        default: cap = 2.2
+        }
+        let fade = 1 - Easing.smoothstep((h - 0.6) / 0.5)
+        return 1 + (min(cap, max(1, full / target)) - 1) * fade
     }
 
     /// Seconds from the onset; longer for a longer-held word. Every curve
@@ -722,6 +746,9 @@ struct LivelyActionEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         let duration = LivelyAction.duration(action, hold: hold)
+        // A quick word plays the same motion faster (`pace`): every curve
+        // below runs on this sped-up clock, against the unchanged `duration`.
+        let elapsed = self.elapsed * LivelyAction.pace(action, hold: hold)
         let active = elapsed > 0 && elapsed < duration
         if !active {
             content
