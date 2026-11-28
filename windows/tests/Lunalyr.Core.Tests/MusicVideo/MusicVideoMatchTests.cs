@@ -126,6 +126,40 @@ public sealed class MusicVideoMatchTests
         Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", title, "IU Official")], "Love Wins All", "IU"));
     }
 
+    // Ported from MusicVideoMatchTests.swift: testASymbolWrittenForALetterStillNamesTheArtist (from the Mac's handoff
+    // notes; the Mac test itself was not yet pushed). "Ke$ha" was read "keha", not "kesha".
+    [Fact]
+    public void ASymbolWrittenForALetterStillNamesTheArtist()
+    {
+        // Ke$ha against "kesha" and "KeshaVEVO", whichever side writes the $.
+        Assert.Equal("kesha", MusicVideoTitleMatch.Folded("Ke$ha"));
+        Assert.True(YouTubeSearch.Channel(MusicVideoTitleMatch.Folded("kesha"), MusicVideoTitleMatch.Folded("Ke$ha")));
+        Assert.True(YouTubeSearch.Channel(MusicVideoTitleMatch.Folded("KeshaVEVO"), MusicVideoTitleMatch.Folded("Ke$ha")));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", "Ke$ha - TiK ToK (Official Video)", "KeshaVEVO")], "TiK ToK", "Kesha"));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", "Kesha - TiK ToK (Official Video)", "kesha")], "TiK ToK", "Ke$ha"));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", "Ke$ha - TiK ToK (Official Video)", "KeshaVEVO")], "TiK ToK", "Ke$ha"));
+        Assert.True(MusicVideoTitleMatch.Matches("Ke$ha - TiK ToK (Official Video)", "TiK ToK", "Kesha"));
+        Assert.True(MusicVideoTitleMatch.NamesArtist("Ke$ha - TiK ToK (Official Video)", "Kesha"));
+        // P!nk and A$AP Rocky (and a $ inside the song title, on both sides).
+        Assert.Equal("pink", MusicVideoTitleMatch.Folded("P!nk"));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", "P!nk - Try (Official Video)", "PinkVEVO")], "Try", "P!nk"));
+        Assert.True(MusicVideoTitleMatch.Matches("P!nk - Try (Official Video)", "Try", "Pink"));
+        Assert.Equal("asaprocky", MusicVideoTitleMatch.Folded("A$AP Rocky"));
+        Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", "A$AP Rocky - L$D (Official Video)", "AsapRockyVEVO")], "L$D", "A$AP Rocky"));
+        Assert.True(MusicVideoTitleMatch.Matches("ASAP Rocky - LSD (Official Video)", "L$D", "A$AP Rocky"));
+        Assert.Equal("suicideboys", MusicVideoTitleMatch.Folded("$uicideboy$"));
+        Assert.Equal("tydollasign", MusicVideoTitleMatch.Folded("Ty Dolla $ign"));
+        // Anywhere else they are punctuation: "Mamma Mia!" is still "Mamma Mia", and "$5" stays as it is.
+        Assert.Equal(MusicVideoTitleMatch.Folded("Mamma Mia"), MusicVideoTitleMatch.Folded("Mamma Mia!"));
+        Assert.True(MusicVideoTitleMatch.Matches("ABBA - Mamma Mia! (Official Music Video)", "Mamma Mia", "ABBA"));
+        Assert.Equal("5", MusicVideoTitleMatch.Folded("$5"));
+        Assert.Equal("$5", MusicVideoTitleMatch.LettersForSymbols("$5"));
+        Assert.Equal("5 $", MusicVideoTitleMatch.LettersForSymbols("5 $"));
+        Assert.Equal("Wow! Yes @ home", MusicVideoTitleMatch.LettersForSymbols("Wow! Yes @ home"));
+        Assert.Equal("!nk P!", MusicVideoTitleMatch.LettersForSymbols("!nk P!"));
+        Assert.Equal("", MusicVideoTitleMatch.LettersForSymbols(""));
+    }
+
     // Ported from MusicVideoMatchTests.swift: testARadioEditFindsTheSongsOwnVideo (the owner, 20 Nov 2026: "Feel So Close -
     // Radio Edit" plays the song's video). It replaces Windows' own qualifier-word fix of the same day. The library part
     // isn't ported (Windows' library is the file the user chose).

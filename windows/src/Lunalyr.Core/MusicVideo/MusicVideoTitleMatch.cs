@@ -265,7 +265,7 @@ public static partial class MusicVideoTitleMatch
         var words = new List<string>();
         var word = new StringBuilder();
         bool? ascii = null;
-        foreach (var rune in LyricTextFolding.Fold(text ?? "").EnumerateRunes())
+        foreach (var rune in LyricTextFolding.Fold(LettersForSymbols(text ?? "")).EnumerateRunes())
         {
             if (!LyricTextFolding.IsAlphanumeric(rune) || (ascii is { } was && was != rune.IsAscii))
             {
@@ -311,9 +311,42 @@ public static partial class MusicVideoTitleMatch
 
     /// <summary>
     /// <see cref="Normal"/> with traditional Chinese written in simplified form, as titles and names are compared here:
-    /// "周杰倫【告白氣球】" names "告白气球" by "周杰伦" (<see cref="ChineseScripts"/>).
+    /// "周杰倫【告白氣球】" names "告白气球" by "周杰伦" (<see cref="ChineseScripts"/>); a symbol written for a letter is read
+    /// as that letter first (<see cref="LettersForSymbols"/>).
     /// </summary>
-    public static string Folded(string text) => ChineseScripts.ToSimplified(Normal(text));
+    public static string Folded(string text) => ChineseScripts.ToSimplified(Normal(LettersForSymbols(text)));
+
+    /// <summary>
+    /// A symbol written for a letter, read as that letter (the Mac's <c>lettersForSymbols</c>; "Ke$ha" was read "keha",
+    /// not "kesha"): a <c>$</c> next to a letter on either side is an s ("Ke$ha", "A$AP", "$uicideboy$", "Ty Dolla
+    /// $ign"), and a <c>!</c> or <c>@</c> with letters on both sides an i or an a ("P!nk"). Anywhere else they stay, and
+    /// go with the other punctuation: "Mamma Mia!" is still "Mamma Mia", and "$5" stays as it is.
+    /// </summary>
+    public static string LettersForSymbols(string text)
+    {
+        if (string.IsNullOrEmpty(text) || text.AsSpan().IndexOfAny("$!@") < 0) return text ?? "";
+        var builder = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is '$' or '!' or '@')
+            {
+                bool before = LetterBefore(text, i), after = LetterAfter(text, i);
+                if (c == '$' && (before || after)) { builder.Append('s'); continue; }
+                if (c != '$' && before && after) { builder.Append(c == '!' ? 'i' : 'a'); continue; }
+            }
+            builder.Append(c);
+        }
+        return builder.ToString();
+
+        static bool LetterBefore(string s, int i) =>
+            i > 0 && (char.IsLowSurrogate(s[i - 1])
+                ? i > 1 && Rune.TryCreate(s[i - 2], s[i - 1], out var rune) && Rune.IsLetter(rune)
+                : char.IsLetter(s[i - 1]));
+
+        static bool LetterAfter(string s, int i) =>
+            i + 1 < s.Length && Rune.TryGetRuneAt(s, i + 1, out var rune) && Rune.IsLetter(rune);
+    }
 
     // ---- Pieces ----
 
@@ -346,7 +379,7 @@ public static partial class MusicVideoTitleMatch
     /// script ("IVE 아이브", "周杰倫 Jay Chou").</summary>
     private static bool IsLooseArtistSegment(string segment, IReadOnlyList<string> artists)
     {
-        var words = LyricQuery.Normalize(segment).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = LyricQuery.Normalize(LettersForSymbols(segment)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var rest = ChineseScripts.ToSimplified(string.Concat(words.Where(w => !QualifierWords.Contains(w))));
         if (rest.Length == 0) return false;
         foreach (var artist in artists)
