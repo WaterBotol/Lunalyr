@@ -48,6 +48,15 @@ public sealed record FlyoutInputs
 
     /// <summary>A play/pause press the player hasn't confirmed yet (true: it was asked to play).</summary>
     public bool? PendingPlaying { get; init; }
+
+    /// <summary>The matches found for the song and its saved choice (<see cref="AppController.LyricTools"/>).</summary>
+    public LyricToolsState LyricTools { get; init; } = LyricToolsState.Empty;
+
+    /// <summary>The lyrics showing as found, before presentation (<see cref="AppController.ShowingLyrics"/>).</summary>
+    public Core.Lyrics.LyricResult? ShowingLyrics { get; init; }
+
+    /// <summary>Search every source again may run: the song's recording is known and lookups are on for this run.</summary>
+    public bool CanSearchLyrics { get; init; }
 }
 
 /// <summary>
@@ -108,6 +117,11 @@ public sealed record TrayFlyoutState
 
     /// <summary>Why Search YouTube can't be used now, or null.</summary>
     public string? SearchNote { get; init; }
+
+    // ---- Lyrics (the Mac's menu-bar Lyrics rows, TB177) ----
+
+    /// <summary>The Lyrics section: its status, the Source menu and Search every source again; hidden with nothing playing.</summary>
+    public FlyoutLyricSources LyricSources { get; init; } = FlyoutLyricSources.Hidden;
 
     // ---- Wallpaper ----
 
@@ -230,6 +244,7 @@ public sealed record TrayFlyoutState
             // then says YouTube is off for the run).
             SearchEnabled = hasTrack,
             SearchNote = hasTrack ? null : FlyoutText.SearchYouTubeNeedsSong,
+            LyricSources = FlyoutLyricSources.From(hasTrack, inputs.LyricTools, inputs.ShowingLyrics, inputs.Lyric, status?.Status, inputs.CanSearchLyrics),
             WallpaperPaused = settings.WallpaperPaused,
             PauseLabel = settings.WallpaperPaused ? FlyoutText.Resume : FlyoutText.Pause,
             PauseTitle = settings.WallpaperPaused ? FlyoutText.ResumeWallpaper : FlyoutText.PauseWallpaper,

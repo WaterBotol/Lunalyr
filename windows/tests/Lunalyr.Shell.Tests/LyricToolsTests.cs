@@ -227,6 +227,46 @@ public sealed class LyricToolsTests : IAsyncDisposable
         Assert.Equal("LRCLIB", controller.Scene.Lyrics!.Provenance.Source);
     }
 
+    // The tray flyout's Lyrics section (the Mac's menu-bar Lyrics rows, TB177, written from its 29 Nov handoff notes):
+    // picking a match there is Use for this song, a pin for the recording.
+    [Fact]
+    public async Task TheTrayFlyoutsSourceMenuUsesAMatchForThisSong()
+    {
+        var lrclib = Candidate(LyricSourceId.Lrclib, "LRCLIB");
+        var kugou = Candidate(LyricSourceId.Kugou, "Kugou", "Another title");
+        _lyrics.Answer("Song", new LyricLookupReport { Result = lrclib.Result, Candidates = [lrclib, kugou], Revision = 1 });
+        var controller = Controller();
+        controller.Start();
+        Play("Song");
+        await controller.WhenIdleAsync();
+
+        var section = Section(controller);
+        Assert.True(section.Visible);
+        Assert.Equal(LyricToolsText.SourceLine(lrclib), section.Value);
+        Assert.Equal("1 other found", section.Status);
+        Assert.True(section.SearchAgainEnabled);
+        var pick = Assert.Single(section.Items, i => i.Kind == Flyout.LyricSourceItemKind.Candidate && i.IsEnabled);
+        Assert.True(Assert.Single(section.Items, i => i.IsChecked).Candidate == lrclib);
+
+        Assert.True(controller.UseLyrics(pick.Candidate!));
+        Assert.Same(kugou.Result, Assert.Single(_lyrics.Pins).Result);
+        section = Section(controller);
+        Assert.Equal("Chosen for this song", section.Status);
+        Assert.Equal(LyricToolsText.SourceLine(kugou), section.Value);
+        Assert.Same(kugou, Assert.Single(section.Items, i => i.IsChecked).Candidate);
+        Assert.Contains(section.Items, i => i.Kind == Flyout.LyricSourceItemKind.ReturnToAutomatic);
+
+        // Search every source again: a forced search, and the button waits for it.
+        _lyrics.Searched = new LyricLookupReport { Result = lrclib.Result, Candidates = [lrclib, kugou], Revision = 1 };
+        Assert.True(controller.SearchLyrics());
+        await controller.WhenIdleAsync();
+        Assert.Equal("Song", Assert.Single(_lyrics.Searches).Title);
+    }
+
+    private static Flyout.FlyoutLyricSources Section(AppController controller) =>
+        Flyout.FlyoutLyricSources.From(controller.Status.Title is not null, controller.LyricTools, controller.ShowingLyrics, controller.CurrentLyric(),
+            controller.Status.Status, controller.CurrentQuery is not null && controller.SearchDisabledReason is null);
+
     [Fact]
     public async Task AChoiceThatCantBeSavedStillShowsAndSaysSo()
     {

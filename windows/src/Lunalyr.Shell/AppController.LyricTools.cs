@@ -67,6 +67,15 @@ public sealed partial class AppController
     /// <summary>Why searching can't run in this process (<c>--no-network</c>), or null when it can.</summary>
     public string? SearchDisabledReason => _lyrics.DisabledReason;
 
+    /// <summary>
+    /// The lyrics showing for the song playing as the lookup, a search or the user's choice gave them (before the
+    /// presentation steps), so the tray flyout can tell which match is showing; null while none show.
+    /// </summary>
+    public LyricResult? ShowingLyrics
+    {
+        get { lock (_gate) return _original; }
+    }
+
     // ---- Searching ----
 
     /// <summary>

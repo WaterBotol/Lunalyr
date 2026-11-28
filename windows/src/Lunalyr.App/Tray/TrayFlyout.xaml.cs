@@ -314,6 +314,15 @@ public sealed partial class TrayFlyout : Window
         AutomationProperties.SetHelpText(TapUndoButton, LyricToolsText.UndoTapToSyncHelp);
         ToolTipService.SetToolTip(TapUndoButton, LyricToolsText.UndoTapToSyncHelp);
 
+        LyricSourcesHeader.Text = LyricToolsText.FlyoutLyrics;
+        LyricSourceLabel.Text = LyricToolsText.FlyoutSource;
+        AutomationProperties.SetHelpText(LyricSourceButton, LyricToolsText.FlyoutSourceHelp);
+        ToolTipService.SetToolTip(LyricSourceButton, LyricToolsText.FlyoutSourceHelp);
+        SearchAgainButton.Content = LyricToolsText.SearchEverySourceAgain;
+        AutomationProperties.SetName(SearchAgainButton, LyricToolsText.SearchEverySourceAgain);
+        AutomationProperties.SetHelpText(SearchAgainButton, LyricToolsText.SearchEverySourceAgainHelp);
+        ToolTipService.SetToolTip(SearchAgainButton, LyricToolsText.SearchEverySourceAgainHelp);
+
         AutomationProperties.SetName(SearchButton, FlyoutText.SearchYouTube);
         AutomationProperties.SetHelpText(SearchButton, FlyoutText.SearchYouTubeHelp);
         ToolTipService.SetToolTip(SearchButton, FlyoutText.SearchYouTubeHelp);
@@ -360,6 +369,9 @@ public sealed partial class TrayFlyout : Window
             Lyric = controller?.CurrentLyric() ?? LyricNow.None,
             PendingPlaying = _pending,
             ShowingLayout = controller?.ShownComposition,
+            LyricTools = controller?.LyricTools ?? LyricToolsState.Empty,
+            ShowingLyrics = controller?.ShowingLyrics,
+            CanSearchLyrics = controller is { CurrentQuery: not null, SearchDisabledReason: null },
         });
     }
 
@@ -385,6 +397,7 @@ public sealed partial class TrayFlyout : Window
             EarlierButton.IsEnabled = LaterButton.IsEnabled = state.TimingEnabled;
             ResetButton.IsEnabled = state.ResetEnabled;
             ShowTapSync();
+            ShowLyricSources(state);
             OffsetText.Text = state.OffsetText;
             // No offset reads quieter, as the Mac's secondary style.
             OffsetText.Opacity = state.ResetEnabled ? 1 : 0.62;
@@ -435,6 +448,7 @@ public sealed partial class TrayFlyout : Window
         ShowLyric(state);
         ShowTransport(state);
         ShowCover();
+        ShowLyricSources(state);
     }
 
     private void ShowTransport(TrayFlyoutState state)
@@ -601,6 +615,78 @@ public sealed partial class TrayFlyout : Window
         TapSyncButton.IsEnabled = listening || _host.Controller?.CanAdjustSongOffset == true;
         TapUndoButton.Visibility = tapSync?.CanUndo == true ? Visibility.Visible : Visibility.Collapsed;
         TapSyncNote.Text = "";
+    }
+
+    // ---- Lyrics: the source showing, the others found, and searching again (the Mac's menu-bar Lyrics rows, TB177) ----
+
+    /// <summary>The Lyrics section, only while a song plays: its status, the source's value, and whether a search may start.</summary>
+    private void ShowLyricSources(TrayFlyoutState state)
+    {
+        var sources = state.LyricSources;
+        LyricSourcesPanel.Visibility = sources.Visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!sources.Visible) return;
+        var status = sources.Status ?? "";
+        if (LyricSourcesStatus.Text != status) LyricSourcesStatus.Text = status;
+        if (LyricSourceValue.Text != sources.Value) LyricSourceValue.Text = sources.Value;
+        AutomationProperties.SetName(LyricSourceButton, $"{LyricToolsText.FlyoutSource}: {sources.Value}");
+        AutomationProperties.SetItemStatus(LyricSourceButton, status);
+        SearchAgainButton.IsEnabled = sources.SearchAgainEnabled;
+    }
+
+    /// <summary>
+    /// The Source menu, built as it opens from the state then (so the live refresh never rebuilds it under the pointer):
+    /// every match with the one showing checked, the close matches with why, a note when there is no other, Return to
+    /// automatic while a choice is saved, and Find lyrics in Settings.
+    /// </summary>
+    private void LyricSourceMenu_Opening(object? sender, object e)
+    {
+        var state = BuildState();
+        _state = state;
+        LyricSourceMenu.Items.Clear();
+        foreach (var item in state.LyricSources.Items)
+        {
+            MenuFlyoutItemBase row = item.Kind switch
+            {
+                LyricSourceItemKind.Separator => new MenuFlyoutSeparator(),
+                LyricSourceItemKind.Candidate => new ToggleMenuFlyoutItem { Text = item.Title, IsChecked = item.IsChecked, IsEnabled = item.IsEnabled },
+                _ => new MenuFlyoutItem { Text = item.Title, IsEnabled = item.IsEnabled },
+            };
+            if (item.ToolTip is { } tip)
+            {
+                ToolTipService.SetToolTip(row, tip);
+                AutomationProperties.SetHelpText(row, tip);
+            }
+            if (row is MenuFlyoutItem menuItem) menuItem.Click += (_, _) => PickLyricSource(item);
+            LyricSourceMenu.Items.Add(row);
+        }
+    }
+
+    /// <summary>A row of the Source menu, picked: a match is used for this recording (Use for this song), as in Settings.</summary>
+    private void PickLyricSource(LyricSourceItem item)
+    {
+        var controller = _host.Controller;
+        switch (item.Kind)
+        {
+            case LyricSourceItemKind.Candidate or LyricSourceItemKind.CloseMatch when item.Candidate is { } candidate && controller is not null:
+                if (controller.UseLyrics(candidate) && controller.LyricTools.Note is { } note) Announce(LyricSourceButton, note);
+                Refresh();
+                break;
+            case LyricSourceItemKind.ReturnToAutomatic when controller is not null:
+                controller.ReturnToAutomatic();
+                Refresh();
+                break;
+            case LyricSourceItemKind.OpenSettings:
+                Hide();
+                _host.OpenSettingsPage("timing");
+                break;
+        }
+    }
+
+    /// <summary>Search every source again: a forced lookup for the song playing (Settings' Search with the song's own words).</summary>
+    private void SearchAgainButton_Click(object sender, RoutedEventArgs e)
+    {
+        _host.Controller?.SearchLyrics();
+        Refresh();
     }
 
     private void SearchButton_Click(object sender, RoutedEventArgs e)

@@ -206,4 +206,48 @@ public static class LyricToolsText
     public const string FlyoutStopTapToSync = "Stop tap to sync";
 
     public const string FlyoutUndoTapSync = "Undo tap sync";
+
+    // ---- Tray flyout: Lyrics (the Mac's menu-bar panel rows that replaced its Look tiles, Test Build 177) ----
+
+    public const string FlyoutLyrics = "Lyrics";
+
+    /// <summary>The section's status, and the source's value, while a lookup runs.</summary>
+    public const string FlyoutSearching = "Searching…";
+
+    public const string FlyoutChosen = "Chosen for this song";
+
+    /// <summary>"1 other found", "3 others found": choices not showing and close matches.</summary>
+    public static string OthersFound(int count) =>
+        count == 1 ? "1 other found" : string.Create(CultureInfo.InvariantCulture, $"{count} others found");
+
+    public const string FlyoutSource = "Source";
+
+    public const string FlyoutSourceHelp = "Choose the lyrics this song uses; your pick is saved for this recording";
+
+    public const string NoneFound = "None found";
+
+    public const string NoOtherLyricsYet = "No other lyrics found yet";
+
+    public const string StillLooking = "Still looking…";
+
+    /// <summary>Opens Settings › Lyrics &amp; timing (the Mac's "Find Lyrics in Settings…", in Windows' sentence case).</summary>
+    public const string FindLyricsInSettings = "Find lyrics in Settings…";
+
+    public const string SearchEverySourceAgain = "Search every source again";
+
+    public const string SearchEverySourceAgainHelp = "Ask every enabled source for this song’s lyrics again";
+
+    /// <summary>A close match in the source menu: "Midnight Rain — the length is 0:42 off".</summary>
+    public static string CloseMatchItem(LyricRejection miss)
+    {
+        ArgumentNullException.ThrowIfNull(miss);
+        return $"{miss.Candidate.Title} — {miss.Reason}";
+    }
+
+    /// <summary>A match's tooltip in the source menu: title · artist · length (the Mac's).</summary>
+    public static string MatchToolTip(LyricCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return $"{candidate.Title} · {Details(candidate)}";
+    }
 }

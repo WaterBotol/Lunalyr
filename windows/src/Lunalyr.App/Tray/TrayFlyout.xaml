@@ -164,6 +164,46 @@
                         </StackPanel>
                         </StackPanel>
 
+                        <!-- Lyrics: where this song's lyrics come from and the others found, only while a song plays (the
+                             Mac's menu-bar Lyrics rows, Test Build 177, which took its Look tiles' place; Windows' panel had
+                             none, so they sit under the lyric timing). Filled from TrayFlyoutState.LyricSources. -->
+                        <StackPanel x:Name="LyricSourcesPanel" Spacing="8" Visibility="Collapsed">
+                            <Border Height="1" Margin="0,2,0,2" Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                    AutomationProperties.AccessibilityView="Raw" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LyricSourcesHeader" Style="{StaticResource SectionHeader}" Text="Lyrics"
+                                           TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="LyricSourcesStatus" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LyricSourceLabel" Text="Source" VerticalAlignment="Center"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                <!-- The menu stays inside the panel's window, so opening it never takes the focus from the
+                                     panel (which would close it). -->
+                                <DropDownButton x:Name="LyricSourceButton" Grid.Column="1" MinWidth="190" MaxWidth="230"
+                                                HorizontalContentAlignment="Left">
+                                    <TextBlock x:Name="LyricSourceValue" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="LyricSourceMenu" Placement="BottomEdgeAlignedRight"
+                                                    ShouldConstrainToRootBounds="True" Opening="LyricSourceMenu_Opening" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </Grid>
+                            <Button x:Name="SearchAgainButton" Content="Search every source again" HorizontalAlignment="Right"
+                                    Padding="10,4,10,5" Click="SearchAgainButton_Click" />
+                        </StackPanel>
+
                         <!-- Search YouTube…: the Search YouTube window (the Mac's picker), never the browser. -->
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
