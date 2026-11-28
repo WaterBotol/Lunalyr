@@ -127,7 +127,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .scattered: return "Words set loose across the line."
+        case .scattered: return "Words of every size along the line."
         case .echo: return "The phrase repeated at many sizes, some inverted."
         case .spoken: return "Each sung word takes focus; recent words settle around it."
         case .cutout: return "Uneven type and album-colour labels, built word by word."

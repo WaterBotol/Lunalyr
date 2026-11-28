@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// The redesigned menu-bar panel (SPEC.md section 7): the Look switcher, the
+/// The redesigned menu-bar panel (SPEC.md section 7): the Lyrics section, the
 /// Wallpaper submenu, Open Lyric Card… and the panel's sizes. Every store
 /// reads and writes a throwaway suite.
 @MainActor
@@ -24,56 +24,45 @@ final class MenuBarPanelTests: XCTestCase {
         Look.builtIns.first { $0.name == name }!
     }
 
-    // MARK: Look switcher
+    // MARK: Lyrics (in the Look switcher's place)
 
-    func testATileAppliesItsLookAndUndoesAsOneStep() {
-        let s = stores()
-        let before = s.settings.backgroundMode
-        let undo = UndoManager()
-        undo.groupsByEvent = false
-        undo.beginUndoGrouping()
-        MenuBarLookSwitcher.apply(builtIn("Night drive"), in: s.looks, undoManager: undo)
-        undo.endUndoGrouping()
-        XCTAssertEqual(s.looks.current, "builtin.nightDrive")
-        XCTAssertEqual(s.settings.backgroundMode, .visualizer)
-        XCTAssertEqual(s.settings.lyricComposition, .spoken)
-        XCTAssertFalse(s.looks.isEdited)
-        undo.undo()
-        XCTAssertEqual(s.settings.backgroundMode, before)
-        XCTAssertNil(s.looks.current)
+    private static let found = LyricChoices(choices: [
+        .init(id: "lrclib", title: "LRCLIB · Word by word", detail: "Song · Artist · 3:34", isCurrent: true),
+        .init(id: "netease", title: "NetEase · Line by line", detail: "Song · Artist · 3:35", isCurrent: false),
+    ], closeMatches: [
+        .init(id: "musixmatch", title: "Musixmatch · Line by line", detail: "Song (Live) · Artist · 4:10", isCurrent: false,
+              reason: "a live version"),
+    ])
+
+    func testTheLyricsRowNamesWhereTheLyricsCameFrom() {
+        XCTAssertEqual(MenuBarLyricSource.source(Self.found), "LRCLIB · Word by word")
+        XCTAssertEqual(MenuBarLyricSource.status(Self.found), "2 others found")
+        var one = Self.found
+        one.closeMatches = []
+        XCTAssertEqual(MenuBarLyricSource.status(one), "1 other found")
+        XCTAssertEqual(MenuBarLyricSource.source(.none), "None found")
+        XCTAssertNil(MenuBarLyricSource.status(.none))
+        XCTAssertEqual(MenuBarLyricSource.status(LyricChoices(searching: true)), "Searching…")
+        XCTAssertEqual(MenuBarLyricSource.source(LyricChoices(searching: true)), "Searching…")
+        var pinned = Self.found
+        pinned.pinned = true
+        XCTAssertEqual(MenuBarLyricSource.status(pinned), "Chosen for this song")
     }
 
-    func testTheLabelNamesTheLookOnlyWhenTheRingDoesNot() {
-        let s = stores()
-        XCTAssertEqual(MenuBarLookSwitcher.headerValue(current: nil, isEdited: false), "Custom")
-        let matched = builtIn("Matched")
-        MenuBarLookSwitcher.apply(matched, in: s.looks, undoManager: nil)
-        XCTAssertNil(MenuBarLookSwitcher.headerValue(current: s.looks.currentLook, isEdited: s.looks.isEdited),
-                     "the ringed tile already says Matched")
-        XCTAssertEqual(MenuBarLookSwitcher.spokenName(matched, chosen: true, isEdited: s.looks.isEdited), "Matched")
-        // Any covered setting changed elsewhere: the Look is edited.
-        s.settings.backgroundMode = .pattern
-        XCTAssertTrue(s.looks.isEdited)
-        XCTAssertEqual(MenuBarLookSwitcher.headerValue(current: s.looks.currentLook, isEdited: s.looks.isEdited),
-                       "Matched, edited")
-        XCTAssertEqual(MenuBarLookSwitcher.spokenName(matched, chosen: true, isEdited: true), "Matched, edited")
-        XCTAssertEqual(MenuBarLookSwitcher.spokenName(builtIn("Quiet"), chosen: false, isEdited: true), "Quiet",
-                       "only the chosen tile says edited")
-        // Changing it back clears it.
-        s.settings.backgroundMode = matched.wallpaper
-        XCTAssertNil(MenuBarLookSwitcher.headerValue(current: s.looks.currentLook, isEdited: s.looks.isEdited))
-        // A saved Look: the Saved Looks row names it, and the label once edited.
-        let mine = s.looks.saveCurrent(as: "Late night")
-        XCTAssertNil(MenuBarLookSwitcher.headerValue(current: mine, isEdited: false))
-        XCTAssertEqual(MenuBarLookSwitcher.headerValue(current: mine, isEdited: true), "Late night, edited")
-    }
-
-    func testEveryBuiltInLookHasItsPicture() {
-        for look in Look.builtIns {
-            XCTAssertNotNil(MenuBarLookArt.art(for: look.id), look.name)
+    func testTheSourceMenuListsEveryLyricsFoundThenTheWaysOut() {
+        func menu(_ choices: LyricChoices) -> [MenuPanelMenuItem] {
+            MenuBarLyricSource.items(choices, use: { _ in }, automatic: {}, settings: {})
         }
-        XCTAssertEqual(Set(Look.builtIns.compactMap { MenuBarLookArt.art(for: $0.id) }).count, MenuBarLookArt.Art.allCases.count)
-        XCTAssertNil(MenuBarLookArt.art(for: "a-saved-look"))
+        let items = menu(Self.found)
+        let titles = items.filter { !$0.isSeparator }.map(\.title)
+        XCTAssertEqual(titles, ["LRCLIB · Word by word", "NetEase · Line by line",
+                                "Musixmatch · Line by line — a live version", "Find Lyrics in Settings…"])
+        XCTAssertEqual(items.first?.checked, true)
+        XCTAssertEqual(items.first?.enabled, false, "the lyrics showing can't be picked again")
+        var pinned = Self.found
+        pinned.pinned = true
+        XCTAssertTrue(menu(pinned).map(\.title).contains("Return to Automatic"))
+        XCTAssertEqual(menu(LyricChoices.none).first?.title, "No other lyrics found yet")
     }
 
     // MARK: Submenus

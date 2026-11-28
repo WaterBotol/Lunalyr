@@ -22,19 +22,6 @@ extension UISnapshotCatalogue {
                                chooseMatched(scene)
                                scene.lyricNow = menuBarSinging
                            }, view: menuBarPanel),
-            UISnapshotCase("menu-bar/look-edited", note: "Matched chosen, then the wallpaper changed: \"Matched, edited\"",
-                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
-                           prepare: { scene in
-                               chooseMatched(scene)
-                               scene.settings.backgroundMode = .pattern
-                               scene.lyricNow = menuBarSinging
-                           }, view: menuBarPanel),
-            UISnapshotCase("menu-bar/saved-looks", note: "a saved Look chosen: the Saved Looks row",
-                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
-                           prepare: { scene in
-                               looks(for: scene).saveCurrent(as: "Late night")
-                               scene.lyricNow = menuBarSinging
-                           }, view: menuBarPanel),
             UISnapshotCase("menu-bar/playing", note: "a song playing, a line being sung, the song 0.25 s earlier",
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
                            prepare: { scene in
@@ -158,7 +145,6 @@ extension UISnapshotCatalogue {
 
     static func menuBarPanel(_ scene: UISnapshotScene) -> some View {
         MenuBarView()
-            .environment(\.lunalyrLookStore, looks(for: scene))
     }
 
     /// The scene's Looks, over its own settings and suite.

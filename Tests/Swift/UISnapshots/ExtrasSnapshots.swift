@@ -19,6 +19,16 @@ extension UISnapshotCatalogue {
 
     private static var lyricChoices: [UISnapshotCase] {
         [
+            UISnapshotCase("extras/menu-bar-lyric-source", note: "the panel's Lyrics section: where the lyrics came from, one other found",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               chooseMatched(scene)
+                               scene.lyricNow = menuBarSinging
+                           },
+                           view: { scene in
+                               menuBarPanel(scene)
+                                   .environment(\.lunalyrLyricChoices, { _ in choicesSample })
+                           }),
             UISnapshotCase("extras/menu-bar-wrong-lyrics", note: "the lyric sheet's header: where the lyrics came from, and Wrong lyrics?",
                            chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
                            prepare: { scene in

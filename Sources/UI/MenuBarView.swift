@@ -17,7 +17,6 @@ struct MenuBarView: View {
     @Model(\.extras) private var extras
     @Model(\.updates) private var updates
     @Environment(\.lunalyrModels) private var models
-    @Environment(\.lunalyrLookStore) private var lookStore
     @Environment(\.lunalyrWhatsNew) private var whatsNew
     /// Where system-audio capture is in a failure and its recovery. Followed
     /// on its own: the capture controller also publishes meter levels many
@@ -83,9 +82,12 @@ struct MenuBarView: View {
                     .focusSection()
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-            MenuPanelSeparator()
-            MenuBarLookSwitcher(store: MenuBarLooks.store(injected: lookStore, models: models.resolved))
-                .focusSection()
+            if playing.current != nil {
+                // Where the lyrics came from (Looks are in Settings).
+                MenuPanelSeparator()
+                MenuBarLyricSource()
+                    .focusSection()
+            }
             MenuPanelSeparator()
             VStack(alignment: .leading, spacing: 0) {
                 MenuBarLyricTiming()
