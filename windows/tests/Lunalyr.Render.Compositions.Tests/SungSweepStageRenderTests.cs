@@ -1,5 +1,6 @@
 using System.Numerics;
 using Lunalyr.Core.Colour;
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Platform.Readings;
@@ -26,11 +27,12 @@ public sealed class SungSweepStageRenderTests : IDisposable
     public static readonly TheoryData<string> Stages = new() { "torque", "fable", "hinge" };
 
     /// <summary>White pixels, and grey ones inside a grey letter (their neighbours to the right and below grey too).</summary>
-    private (int White, int Grey) Frame(string id, double time)
+    private (int White, int Grey) Frame(string id, double time, bool actions = false)
     {
         using var layer = StageFactories.All(Breaker, Logger.Null).Single(f => f.Id == id).Create();
         layer.CreateResources(_stage.Dc, _stage.DWrite, new Vector2(Width, Height), 1);
-        var scene = Fixtures.English(LyricStyle.Default with { ColourMode = LyricColourMode.SungSweep, WordSymbols = false, ActionWords = false });
+        var style = LyricStyle.Default with { ColourMode = LyricColourMode.SungSweep, WordSymbols = false, ActionWords = actions };
+        var scene = actions ? Fixtures.Actions(style) : Fixtures.English(style);
         for (var t = Math.Max(0, time - 1.5); t < time; t += 0.1) _stage.Render(layer, scene, t, 100 + t, 1, Background);
         _stage.Render(layer, scene, time, 100 + time, 1, Background);
         var pixels = _stage.Pixels();
@@ -63,5 +65,28 @@ public sealed class SungSweepStageRenderTests : IDisposable
         Assert.True(late.White > early.White + 300, $"{id}: {early} then {late} (white, grey)");
         Assert.True(late.Grey < early.Grey - 300, $"{id}: {early} then {late} (white, grey)");
         Assert.True(late.Grey > 150, $"{id}: {late} (white, grey): no grey left mid-word");
+    }
+
+    /// <summary>
+    /// Action words, a third of the way through being sung (each is sung for 1.2 s). Actions that tint their word (Frost,
+    /// Dark) are left out: their colour cue takes the white off the white.
+    /// </summary>
+    public static readonly TheoryData<string, WordAction> Acting = new()
+    {
+        { "torque", WordAction.Spin }, { "torque", WordAction.Shake }, { "torque", WordAction.Hop },
+        { "fable", WordAction.Spin }, { "fable", WordAction.Float }, { "hinge", WordAction.Spin }, { "hinge", WordAction.Dip },
+    };
+
+    // While an action moves a word's letters (a spin turning it in depth among them), the white still wipes across it:
+    // part white, part grey, a third of the way through.
+    [Theory]
+    [MemberData(nameof(Acting))]
+    public void An_action_word_is_part_white_while_it_acts(string id, WordAction action)
+    {
+        var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(action) + 0.8;
+        var start = Frame(id, onset - 0.05, actions: true);
+        var mid = Frame(id, onset + 0.4, actions: true);
+        Assert.True(mid.White > start.White + 100, $"{id} {action}: {start} then {mid} (white, grey)");
+        Assert.True(mid.Grey > 100, $"{id} {action}: {mid} (white, grey): no grey left a third of the way through");
     }
 }
