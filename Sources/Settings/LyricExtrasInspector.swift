@@ -563,6 +563,8 @@ struct ExtrasInspector: View {
                     .help("Shows the lyrics on every display until mirroring ends")
                     .revealRow()
             }
+            Toggle("Karaoke", isOn: $extras.karaoke)
+            InspectorCaption("Lyrics as karaoke rooms show them, over any wallpaper.", more: "Two lines at the foot of the screen, each word wiped from white to blue as it is sung, with a countdown into every verse. It replaces the layout while it is on, on the wallpaper and in floating lyrics; your layout comes back when it is off.")
             Toggle("Pause wallpaper", isOn: $extras.wallpaperPaused)
             InspectorCaption("Freezes every wallpaper until you resume.", more: "Freezes every desktop wallpaper, lyrics included, until you resume it or Lunalyr next starts. The preview here keeps moving, so changes can still be judged.")
             Toggle("Show the current line in the menu bar", isOn: $extras.showsMenuBarLine)

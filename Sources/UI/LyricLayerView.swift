@@ -384,6 +384,9 @@ struct LyricLayer: View {
         switch key.kind {
         case .idle, .missing, .loading, .plain:
             return .active
+        case .synced where extras.karaoke:
+            return cache.karaokeSchedule(lyricsVM.lines, fingerprint: key.fingerprint).moves(at: time) ? .active
+                : drifting ? .ambient : .still
         case .synced:
             let lines = lyricsVM.lines
             let index = lyricsVM.activeLineIndex(at: time) ?? 0
@@ -521,6 +524,11 @@ struct LyricLayer: View {
                     }
                 }
             }
+        case .synced where extras.karaoke:
+            // Karaoke mode: the karaoke stage in place of the layout, over
+            // the whole layer. No interlude orb (its countdown says when the
+            // singing returns), no credits, action words or symbols.
+            karaoke(content, key: key, time: time, layer: layer)
         case .synced:
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
@@ -556,6 +564,43 @@ struct LyricLayer: View {
                                      : OpeningTitle.yields(to: card, at: time))
                     }
                 }
+        }
+    }
+
+    private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize) -> some View {
+        let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
+        let settings = self.settings, mood = self.mood
+        return KaraokeStage(lines: lines, readings: readings,
+                            schedule: cache.karaokeSchedule(lines, fingerprint: key.fingerprint), time: time,
+                            font: { settings.lyricFace(size: $0, hero: true, mood: mood) },
+                            readingFont: { settings.lyricFace(size: $0, hero: false, mood: mood) },
+                            scale: Self.karaokeScale(settings.lyricScale),
+                            footInset: titleFootInset(content, key: key, layer: layer, translations: false),
+                            cache: cache.karaokeTexts)
+            .frame(width: layer.width, height: layer.height)
+    }
+
+    /// The user's lyric size against the shipped one, within reason.
+    nonisolated static func karaokeScale(_ lyricScale: Double) -> CGFloat {
+        CGFloat(min(1.4, max(0.6, lyricScale / ShippedDefaults.lyricScale)))
+    }
+
+    /// The lines karaoke sets, and the romanisations under them: as they
+    /// are with readings off or under the line; with readings in place of
+    /// the line, each line that has one is set in its reading instead.
+    nonisolated static func karaokeLines(_ lines: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]],
+                             display: RomanizationOptions.Display)
+        -> (lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]]) {
+        switch display {
+        case .off: return (lines, [:])
+        case .below: return (lines, romanized)
+        case .replace:
+            var replaced = lines
+            for (index, words) in romanized where replaced.indices.contains(index) && !words.isEmpty {
+                replaced[index].text = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+                replaced[index].words = words
+            }
+            return (replaced, [:])
         }
     }
 
@@ -1497,6 +1542,19 @@ final class LyricLayerCache: ObservableObject {
     /// from the card's three stored values (`OpeningTitle.Placement.stored`)
     /// every frame, and again whenever a stored value changes (the card
     /// moved or resized in Settings).
+    /// Karaoke mode's lines already set, and its schedule for the lyrics
+    /// showing (by fingerprint and the lines' times).
+    let karaokeTexts = KaraokeTextCache()
+    private var karaoke: (key: [Double], schedule: KaraokeSchedule)?
+
+    func karaokeSchedule(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> KaraokeSchedule {
+        let key = [Double(fingerprint), Double(lines.count)] + [lines.first?.start, lines.last?.end].map { $0 ?? 0 }
+        if let karaoke, karaoke.key == key { return karaoke.schedule }
+        let schedule = KaraokeSchedule(lines: lines)
+        karaoke = (key, schedule)
+        return schedule
+    }
+
     func footInset(_ key: FootInsetKey, compute: () -> CGFloat) -> CGFloat {
         if defaultsObserver == nil {
             defaultsObserver = NotificationCenter.default.addObserver(

@@ -249,6 +249,7 @@ private enum SourceKeys {
         "custom.globalShortcutsOn",
         "custom.hideLyricsWhileMirroring",
         "custom.installedFontFamily",
+        "custom.karaoke",
         "custom.libraryVideoFraming",
         "custom.light3DColours",
         "custom.listenRelayURL",

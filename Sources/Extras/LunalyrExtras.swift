@@ -28,6 +28,8 @@ final class LunalyrExtras: ObservableObject {
         static let listenSharesLyrics = "custom.listenSharesLyrics"
         static let shortcuts = "custom.globalShortcuts"
         static let lyricsHidden = "custom.lyricsHidden"
+        /// Karaoke mode (`KaraokeStage`), on every display and surface.
+        static let karaoke = "custom.karaoke"
         /// Where earlier builds kept a pause across launches. Only cleared now.
         static let wallpaperPaused = "custom.wallpaperPaused"
         static let hideWhileMirroring = "custom.hideLyricsWhileMirroring"
@@ -145,6 +147,13 @@ final class LunalyrExtras: ObservableObject {
     @Published var shortcutsEnabled: Bool {
         didSet { defaults.set(shortcutsEnabled, forKey: Keys.shortcuts); applyServices() }
     }
+    /// Karaoke mode: the lyrics are set as karaoke rooms set them
+    /// (`KaraokeStage`) in place of the layout, on the wallpaper and in
+    /// Floating lyrics. The layout is kept for when it is turned off.
+    @Published var karaoke: Bool {
+        didSet { if karaoke != oldValue { defaults.set(karaoke, forKey: Keys.karaoke) } }
+    }
+    func toggleKaraoke() { karaoke.toggle() }
     @Published var lyricsHidden: Bool {
         didSet { defaults.set(lyricsHidden, forKey: Keys.lyricsHidden); updateVisibility() }
     }
@@ -293,6 +302,7 @@ final class LunalyrExtras: ObservableObject {
         menuBarLength = length.isFinite ? min(Self.menuBarLengthRange.upperBound, max(Self.menuBarLengthRange.lowerBound, length)) : 36
         shortcutsEnabled = defaults.bool(forKey: Keys.shortcuts)
         lyricsHidden = defaults.bool(forKey: Keys.lyricsHidden)
+        karaoke = defaults.bool(forKey: Keys.karaoke)
         // A pause saved by an earlier build is never read, so it cannot
         // freeze this launch; `start` clears it away.
         hidesWhileMirroring = defaults.object(forKey: Keys.hideWhileMirroring) as? Bool ?? true
