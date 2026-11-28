@@ -35,10 +35,10 @@ final class KaraokeStageTests: XCTestCase {
         let entries = KaraokeSchedule(lines: song).entries
         XCTAssertEqual(entries[0].appear, 4 - KaraokeSchedule.verseLead, accuracy: 1e-9)
         XCTAssertEqual(entries[1].appear, entries[0].appear, accuracy: 1e-9)
-        XCTAssertEqual(try XCTUnwrap(entries[0].countdown), 4 - 4 * 0.5, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(entries[0].countdown), 4 - 3, accuracy: 1e-9)
         XCTAssertNil(entries[1].countdown)
         // After the 5 s break, verse two counts in again.
-        XCTAssertEqual(try XCTUnwrap(entries[4].countdown), 19, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(entries[4].countdown), 18, accuracy: 1e-9)
         XCTAssertEqual(entries[4].appear, 21 - KaraokeSchedule.verseLead, accuracy: 1e-9)
     }
 
@@ -84,7 +84,7 @@ final class KaraokeStageTests: XCTestCase {
         XCTAssertTrue(schedule.moves(at: 5), "a wipe")
         XCTAssertTrue(schedule.moves(at: 2.5), "the countdown")
         XCTAssertTrue(schedule.moves(at: 8.1 - 0.1), "just before a line comes in")
-        XCTAssertFalse(schedule.moves(at: 18.0), "the empty break")
+        XCTAssertFalse(schedule.moves(at: 17.5), "the empty break, before the count in")
     }
 
     func testLineTimedLinesWipeToTheirEstimatedEnd() {
