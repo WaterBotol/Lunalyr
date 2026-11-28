@@ -349,6 +349,13 @@ extension KaraokeStage {
             var presence = position < 0 ? max(0, 1 + position * 2.2) : position > 1 ? max(0, 2 - position) : 1
             presence *= KaraokeSchedule.versePresence(entry, at: time) * weight
             guard presence > 0.002 else { continue }
+            if schedule.backing[entry.line]?.lead.words.isEmpty == true {
+                // A line of only backing words: set where the lead would be, sung or previewed.
+                drawBacking(entry, lead: text, at: CGPoint(x: 0, y: baseline), fit: fit, type: type, below: 0,
+                            margin: (stage.width - room) / 2, align: .centre, opacity: presence, lineScale: shrink,
+                            in: context, width: stage.width)
+                continue
+            }
             let upcoming = abs(position) >= 0.5 && position > 0
             let unsung = upcoming ? Color.white.opacity(0.62) : .white
             KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: CGPoint(x: (stage.width - text.width * fit) / 2,
@@ -426,6 +433,13 @@ extension KaraokeStage {
             presence *= position < 0 ? max(0, 1 - (-position) * 0.55) : position > 2 ? max(0, 3 - position) : 1
             presence *= position < -1 ? max(0, 2 + position) : 1
             guard presence > 0.002 else { continue }
+            if schedule.backing[entry.line]?.lead.words.isEmpty == true {
+                // A line of only backing words: set where the lead would be, sung or previewed.
+                drawBacking(entry, lead: text, at: CGPoint(x: margin, y: baseline), fit: fit, type: type, below: 0,
+                            margin: margin, align: .leading, opacity: presence, lineScale: shrink, in: context,
+                            width: stage.width)
+                continue
+            }
             let wipes = position < 0.5
             let sung = position < -0.5 ? colours.sung.opacity(0.55) : colours.sung
             let lifts = reduceMotion || !wipes ? [] : text.words.indices.map { text.lift($0, at: time) }

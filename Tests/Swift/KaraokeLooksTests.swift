@@ -350,6 +350,28 @@ final class KaraokeLooksTests: XCTestCase {
         XCTAssertEqual(KaraokeSchedule(lines: [over]).entries[0].end, over.words[2].end, accuracy: 1e-9)
     }
 
+    /// Pixels within 0.01 of `colour` in each channel.
+    private func count(_ colour: NSColor, in bitmap: NSBitmapImageRep) -> Int {
+        var found = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(p.redComponent - colour.redComponent) < 0.01, abs(p.greenComponent - colour.greenComponent) < 0.01,
+                   abs(p.blueComponent - colour.blueComponent) < 0.01 { found += 1 }
+            }
+        }
+        return found
+    }
+
+    @MainActor
+    func testTheCountdownsNumberFadesWithItsBadge() throws {
+        // 0.1 s after the line starts the badge is fading: no pure white ring or numeral left
+        // (Band: the sung line is gold).
+        let white = try swatch(.white)
+        XCTAssertGreaterThan(count(white, in: try render(stage(.band, at: 3.5, lines: [line("go", 4, 5)]))), 20)
+        XCTAssertEqual(count(white, in: try render(stage(.band, at: 4.1, lines: [line("go", 4.0, 4.05)]))), 0)
+    }
+
     @MainActor
     func testEveryLookDrawsTheBackingLineAndTheCountdown() throws {
         let backed = [line("City lights are calling (calling) out my name", 4, 6.6),
@@ -357,16 +379,16 @@ final class KaraokeLooksTests: XCTestCase {
         let aqua = try swatch(KaraokeColours.backingAqua)
         for look in KaraokeLook.allCases {
             // The backing "calling" is sung by 6.0.
-            let bitmap = try render(stage(look, at: 6.0, lines: backed))
-            var found = 0
-            for y in 0..<bitmap.pixelsHigh {
-                for x in 0..<bitmap.pixelsWide {
-                    guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                    if abs(p.redComponent - aqua.redComponent) < 0.01, abs(p.greenComponent - aqua.greenComponent) < 0.01,
-                       abs(p.blueComponent - aqua.blueComponent) < 0.01 { found += 1 }
-                }
-            }
-            XCTAssertGreaterThan(found, 20, "\(look): the sung backing in aqua")
+            XCTAssertGreaterThan(count(aqua, in: try render(stage(look, at: 6.0, lines: backed))), 20,
+                                 "\(look): the sung backing in aqua")
+            // A line of only backing words, in focus and partly sung.
+            let alone = [line("sing it now", 4, 6), line("(ooh ooh)", 6.5, 8)]
+            XCTAssertGreaterThan(count(aqua, in: try render(stage(look, at: 7.6, lines: alone))), 20,
+                                 "\(look): a line of only backing words")
+            // ...and before it, as the next line, it is up too (unsung grey).
+            XCTAssertGreaterThan(bright(try render(stage(look, at: 5.0, lines: alone))).count,
+                                 bright(try render(stage(look, at: 5.0, lines: [alone[0]]))).count + 50,
+                                 "\(look): the backing line waits like any other")
             // 1.2 s: the 3 is up, before any line has come in.
             XCTAssertGreaterThan(bright(try render(stage(look, at: 1.2))).count, 100, "\(look): the countdown")
         }

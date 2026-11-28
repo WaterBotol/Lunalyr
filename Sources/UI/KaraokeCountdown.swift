@@ -67,7 +67,7 @@ extension KaraokePainter {
         let bounds = numeral.words.first.map { $0.path.boundingBoxOfPath } ?? .zero
         let numeralScale = type / max(numeral.size, 1) * CGFloat(scale)
         draw(numeral, at: CGPoint(x: centre.x - bounds.midX * numeralScale, y: centre.y - bounds.midY * numeralScale),
-             scale: numeralScale, opacity: 1, wipe: numeral.x0 - numeral.size,
+             scale: numeralScale, opacity: opacity, wipe: numeral.x0 - numeral.size,
              colours: KaraokeColours(unsung: .white, unsungEdge: KaraokeColours.stage().unsungEdge, sung: .white,
                                      sungEdge: .white),
              in: context)
