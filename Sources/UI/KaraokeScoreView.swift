@@ -268,6 +268,7 @@ struct KaraokeScoreLayer: View {
     let song: String
     let time: Double
     let playing: Bool
+    var accent: Color = KaraokeColours.karaokeBlue
     let font: (CGFloat) -> CTFont
     let labelFont: (CGFloat) -> CTFont
     var topInset: CGFloat = 0
@@ -283,7 +284,7 @@ struct KaraokeScoreLayer: View {
 
     var body: some View {
         KaraokeScoreView(live: model.live, result: model.result, cardStart: model.cardStart, time: time,
-                         font: font, labelFont: labelFont, topInset: topInset, cache: cache)
+                         accent: accent, font: font, labelFont: labelFont, topInset: topInset, cache: cache)
             .onAppear { model.update(song: song, lines: lines, time: time, playing: playing) }
             .onChange(of: time) { _, now in model.update(song: song, lines: lines, time: now, playing: playing) }
             .onChange(of: playing) { _, now in model.update(song: song, lines: lines, time: time, playing: now) }

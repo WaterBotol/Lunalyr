@@ -154,3 +154,14 @@ extension EnvironmentValues {
         set { self[KaraokeTopInsetKey.self] = newValue }
     }
 }
+
+extension KaraokeLook {
+    /// The look's own colour, for the title's rule and the score.
+    var accent: Color {
+        switch self {
+        case .stage, .scroll: return KaraokeColours.karaokeBlue
+        case .neon: return KaraokeColours.neonGlow
+        case .band: return KaraokeColours.bandGold
+        }
+    }
+}

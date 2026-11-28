@@ -390,10 +390,11 @@ struct LyricLayer: View {
             return .active
         case .synced where extras.karaoke:
             let schedule = cache.karaokeSchedule(lyricsVM.lines, fingerprint: key.fingerprint)
+            let lookMoves = schedule.moves(at: time, look: karaokeOptions.look)
             let titleMoves = showsKaraokeTitle && KaraokeTitle.moves(at: time, firstAppear: schedule.entries.first?.appear,
                                                                      mode: karaokeOptions.title)
             let scoring = karaokeOptions.scoring && KaraokeScoreLayer.moves(at: time)
-            return schedule.moves(at: time) || titleMoves || scoring ? .active : drifting ? .ambient : .still
+            return lookMoves || titleMoves || scoring ? .active : drifting ? .ambient : .still
         case .synced:
             let lines = lyricsVM.lines
             let index = lyricsVM.activeLineIndex(at: time) ?? 0
@@ -578,6 +579,9 @@ struct LyricLayer: View {
         let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
         let settings = self.settings, mood = self.mood
         let schedule = cache.karaokeSchedule(lines, fingerprint: key.fingerprint)
+        // Scroll takes the lyrics' own colours, exactly as chosen.
+        let base = karaokeOptions.look == .scroll ? ink(wall: wall).base : nil
+        let scrollColours = base.map { (rest: $0.rest, sung: $0.sung) }
         // Karaoke's own heavy face, or the lyric font (`KaraokeFont`).
         let ownFace = !karaokeOptions.usesLyricFont
         let font: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: true)
@@ -586,6 +590,8 @@ struct LyricLayer: View {
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
         return ZStack {
             KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
+                         look: karaokeOptions.look, scrollColours: scrollColours,
+                         reduceMotion: reduceMotion,
                          font: font, readingFont: readingFont,
                          scale: Self.karaokeScale(settings.lyricScale),
                          cache: cache.karaokeTexts)
@@ -593,13 +599,14 @@ struct LyricLayer: View {
                 // Feeds the scorer the song's lines and time, and draws its
                 // live ribbon and end card (`KaraokeScoringModel`).
                 KaraokeScoreLayer(lines: lines, song: "\(key.track)-\(key.fingerprint)", time: time,
-                                  playing: nowPlaying.isPlaying, font: font, labelFont: readingFont,
+                                  playing: nowPlaying.isPlaying, accent: karaokeOptions.look.accent,
+                                  font: font, labelFont: readingFont,
                                   topInset: karaokeTopInset, cache: cache.karaokeTexts)
             }
             if showsKaraokeTitle {
                 KaraokeTitle(title: content.title, artist: content.artist, time: time,
                              firstAppear: schedule.entries.first?.appear, mode: karaokeOptions.title,
-                             corner: karaokeOptions.corner, topInset: karaokeTopInset,
+                             corner: karaokeOptions.corner, accent: karaokeOptions.look.accent, topInset: karaokeTopInset,
                              font: font,
                              cache: cache.karaokeTexts)
             }

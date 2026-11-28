@@ -391,8 +391,9 @@ extension KaraokeStage {
             drawScrollLines(context, stage: stage, type: type, focus: arrangement.focus, roll: arrangement.roll,
                             weight: arrangement.weight)
         }
-        let sung = (scrollColours ?? KaraokeColours.scrollDefault).sung
-        drawCountdowns(context, type: type, fill: sung) { _ in
+        // Scroll's sung colour is often white, which a badge can't show:
+        // its badge is karaoke blue.
+        drawCountdowns(context, type: type, fill: KaraokeColours.karaokeBlue) { _ in
             KaraokeStage.badgeCentre(x: stage.width * Self.scrollMargin, baseline: Self.scrollFocusBaseline(stage, footInset),
                                      type: type)
         }
