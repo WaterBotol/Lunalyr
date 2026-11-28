@@ -45,6 +45,8 @@ internal sealed class KaraokeStage : IDisposable
     private sealed class Piece : IDisposable
     {
         public required double Size { get; init; }
+        /// <summary>Set right to left (Arabic, Hebrew): wiped from the right, sung letters right of the wipe.</summary>
+        public required bool RightToLeft { get; init; }
         /// <summary>Its advance width (layout pixels, from its left at 0; the baseline at y 0).</summary>
         public required double Width { get; init; }
         public required KaraokeWordSpan[] Spans { get; init; }
@@ -209,23 +211,25 @@ internal sealed class KaraokeStage : IDisposable
             dc.DrawBitmap(shadow, null, ShadowAlpha, InterpolationMode.Linear, null, null);
         }
         dc.Transform = world;
-        var wipe = KaraokeWipe.X(piece.Spans, time, piece.Size);
+        var wipe = KaraokeWipe.X(piece.Spans, time, piece.Size, piece.RightToLeft);
+        // Left of the wipe is sung, or right of it for a right-to-left line.
+        var (leftEdge, left, rightEdge, right) = piece.RightToLeft ? (UnsungEdge, Unsung, SungEdge, Sung) : (SungEdge, Sung, UnsungEdge, Unsung);
         if (!(wipe > piece.InkLeft))
         {
-            Letters(piece, UnsungEdge, Unsung);
+            Letters(piece, rightEdge, right);
             return;
         }
         if (wipe >= piece.InkRight)
         {
-            Letters(piece, SungEdge, Sung);
+            Letters(piece, leftEdge, left);
             return;
         }
         // A hard vertical edge: the two halves clipped either side of it, without antialiasing, so they meet exactly.
         dc.PushAxisAlignedClip(new Vortice.RawRectF(piece.InkLeft - 4, -1e5f, (float)wipe, 1e5f), AntialiasMode.Aliased);
-        Letters(piece, SungEdge, Sung);
+        Letters(piece, leftEdge, left);
         dc.PopAxisAlignedClip();
         dc.PushAxisAlignedClip(new Vortice.RawRectF((float)wipe, -1e5f, piece.InkRight + 4, 1e5f), AntialiasMode.Aliased);
-        Letters(piece, UnsungEdge, Unsung);
+        Letters(piece, rightEdge, right);
         dc.PopAxisAlignedClip();
     }
 
@@ -272,7 +276,8 @@ internal sealed class KaraokeStage : IDisposable
     private Piece? Make(ID2D1DeviceContext dc, TextKit kit, string text, IReadOnlyList<LyricWord> words, float size, Face face)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        using var layout = kit.Layout(text, face, size, TextKit.LocaleFor(text), rightToLeft: false);
+        var rightToLeft = Lunalyr.Core.Motion.ScriptDirection.IsRightToLeft(text);
+        using var layout = kit.Layout(text, face, size, TextKit.LocaleFor(text), rightToLeft);
         var lineMetrics = new Vortice.DirectWrite.LineMetrics[1];
         layout.GetLineMetrics(lineMetrics, out var lineCount);
         var baseline = lineCount > 0 ? lineMetrics[0].Baseline : size;
@@ -302,6 +307,7 @@ internal sealed class KaraokeStage : IDisposable
         return new Piece
         {
             Size = size,
+            RightToLeft = rightToLeft,
             Width = layout.Metrics.Width,
             Spans = [.. spans],
             InkLeft = bounds.Left,

@@ -194,6 +194,35 @@ public sealed class KaraokeRenderTests : IDisposable
     }
 
     [Fact]
+    public void TheTitleCardKeepsTheClockRunningWhileTheStageRests()
+    {
+        using var layer = Layer();
+        var english = Fixtures.English();
+        var scene = Karaoke(english) with { Style = english.Style with { OpeningTitle = true } };
+        // The card enters and holds long before the first line comes in at 7.5 s: the stage is still, the card is not.
+        foreach (var time in new[] { 1.0, 3.0 })
+        {
+            Frame(layer, scene, time);
+            Assert.True(layer.IsAnimating, $"{time}");
+        }
+        Assert.Empty(_sink.Entries);
+    }
+
+    [Fact]
+    public void ATitleCardKeptAtTheFootLiftsTheRows()
+    {
+        using var layer = Layer();
+        var english = Fixtures.English();
+        var shown = Karaoke(english) with { Style = english.Style with { OpeningTitle = true } };
+        var kept = shown with { Style = shown.Style with { OpeningTitleKeep = true } };
+        // The bottom row (ending at the right margin) is clear of the card on the left: its lowest white pixel.
+        int Foot(SceneSnapshot scene) => Where(Frame(layer, scene, 11.0), White, fromX: Width / 2).Max(p => p.Y);
+        var lifted = Foot(shown) - Foot(kept);
+        Assert.True(lifted > 10, $"{lifted}");
+        Assert.Empty(_sink.Entries);
+    }
+
+    [Fact]
     public void TheFloatingLyricsDrawTheStageInTheirBox()
     {
         using var layer = Layer();

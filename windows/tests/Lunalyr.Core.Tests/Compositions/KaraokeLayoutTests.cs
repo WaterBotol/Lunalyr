@@ -106,6 +106,19 @@ public sealed class KaraokeLayoutTests
     }
 
     [Fact]
+    public void ARightToLeftLineIsWipedFromTheRight()
+    {
+        // Not in the Mac's notes: an Arabic or Hebrew line reads from the right, so its wipe does too.
+        KaraokeWordSpan[] spans = [new(10, 11, 100, 200), new(11.5, 12, 0, 70)];
+        Assert.Equal(260, KaraokeWipe.X(spans, 9, 60, rightToLeft: true));
+        Assert.Equal(150, KaraokeWipe.X(spans, 10.5, 60, rightToLeft: true), 9);
+        Assert.Equal(100, KaraokeWipe.X(spans, 11.2, 60, rightToLeft: true));
+        Assert.Equal(35, KaraokeWipe.X(spans, 11.75, 60, rightToLeft: true), 9);
+        Assert.Equal(-60, KaraokeWipe.X(spans, 12, 60, rightToLeft: true));
+        Assert.Equal(double.PositiveInfinity, KaraokeWipe.X([], 10, 60, rightToLeft: true));
+    }
+
+    [Fact]
     public void WordsAreFoundInTheLinesTextInOrder()
     {
         LyricWord[] words = [new("We ", 0, 1), new("keep", 1, 2), new(" ", 2, 2), new("missing", 2, 3), new("we", 3, 4)];

@@ -42,20 +42,28 @@ public static class KaraokeWipe
     /// word it stands <paramref name="typeSize"/> left of the first letter; after the last word, <paramref name="typeSize"/>
     /// right of the last, so no edge is left on a letter. Negative infinity for a line with no words.
     /// </summary>
-    public static double X(ReadOnlySpan<KaraokeWordSpan> spans, double time, double typeSize)
+    /// <param name="rightToLeft">
+    /// A line in a right-to-left script (Arabic, Hebrew; not in the Mac's notes): the wipe runs the other way, from each
+    /// word's right to its left, and what is sung is right of it. Mirrored, the rule is the same.
+    /// </param>
+    public static double X(ReadOnlySpan<KaraokeWordSpan> spans, double time, double typeSize, bool rightToLeft = false)
     {
-        if (spans.Length == 0) return double.NegativeInfinity;
-        if (double.IsNaN(time) || time < spans[0].Start) return spans[0].Left - typeSize;
+        if (spans.Length == 0) return rightToLeft ? double.PositiveInfinity : double.NegativeInfinity;
+        // Reading order: the leading edge and the trailing edge of a word, and the direction the wipe runs.
+        double Lead(in KaraokeWordSpan span) => rightToLeft ? span.Right : span.Left;
+        double Trail(in KaraokeWordSpan span) => rightToLeft ? span.Left : span.Right;
+        var ahead = rightToLeft ? -typeSize : typeSize;
+        if (double.IsNaN(time) || time < spans[0].Start) return Lead(spans[0]) - ahead;
         var last = spans[^1];
-        if (time >= last.End) return last.Right + typeSize;
+        if (time >= last.End) return Trail(last) + ahead;
         for (var i = spans.Length - 1; i >= 0; i--)
         {
             var span = spans[i];
             if (time < span.Start) continue;
-            if (time >= span.End || !(span.End > span.Start)) return span.Right;
-            return span.Left + (span.Right - span.Left) * ((time - span.Start) / (span.End - span.Start));
+            if (time >= span.End || !(span.End > span.Start)) return Trail(span);
+            return Lead(span) + (Trail(span) - Lead(span)) * ((time - span.Start) / (span.End - span.Start));
         }
-        return spans[0].Left - typeSize;
+        return Lead(spans[0]) - ahead;
     }
 }
 

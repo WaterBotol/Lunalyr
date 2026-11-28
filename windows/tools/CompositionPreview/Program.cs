@@ -194,6 +194,7 @@ if (opening)
     {
         // -style reaches the cards too (keep=on: the title kept all song).
         var song = extras.Count == 0 ? listed : listed with { Scene = listed.Scene with { Style = StyleExtras.Apply(listed.Scene.Style, extras) } };
+        if (karaoke) song = song with { Scene = song.Scene with { Karaoke = true } };
         using var gradient = new Lunalyr.Render.Backgrounds.GradientLayerFactory().Create();
         using var lyrics = lyricFactory.Create();
         IRenderLayer[] layers = [gradient, lyrics];
@@ -207,7 +208,7 @@ if (opening)
             var from = Math.Max(song.Joined, time - 3);
             for (var t = from; t < time; t += 1.0 / 30) stage.Render(layers, song.Scene, t, 10 + t, scale, song.Joined);
             stage.Render(layers, song.Scene, time, 10 + time, scale, song.Joined);
-            var path = Path.Combine(output, $"{song.Name}-{label}.png");
+            var path = Path.Combine(output, $"{song.Name}{(karaoke ? "-karaoke" : "")}-{label}.png");
             stage.SavePng(path);
             Console.WriteLine(path);
         }
