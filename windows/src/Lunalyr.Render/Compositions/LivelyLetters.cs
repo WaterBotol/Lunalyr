@@ -7,6 +7,7 @@
 // - SwiftUI's colour matrices of the form (1 - k)·colour + k·c are drawn as the letter, then c laid over it at k.
 // - A drip and a run of blood are filled in the word's own colour (the Mac stretches the letter's foot into them).
 // - Dark's ink and the frost sheet are drawn without their soft blur.
+// - A blurred shape (Dark's vignette) is drawn on a second device context into an image put through a shadow effect.
 // - Sink's water line is folded into each letter's fade below the line.
 // The seven actions added on 23 Nov 2026 are drawn in LivelyLetters.Added.cs.
 
@@ -212,6 +213,68 @@ internal sealed partial class LivelyLetters : IDisposable
         }
         var o = Project(Vector2.Zero, world);
         return MathF.Max(Vector2.Distance(Project(Vector2.UnitX, world), o), Vector2.Distance(Project(Vector2.UnitY, world), o));
+    }
+
+    /// <summary>A second device context on the same device, where a soft shape is drawn without touching the frame's.</summary>
+    private ID2D1DeviceContext? _bake;
+    private ID2D1SolidColorBrush? _bakeBrush;
+    private ID2D1Bitmap1? _shape;
+    private int _shapeWidth, _shapeHeight;
+    private Vortice.Direct2D1.Effects.Shadow? _soft;
+    private ID2D1Image? _softOut;
+
+    /// <summary>
+    /// <paramref name="shape"/> (within <paramref name="bounds"/>, mapped to the device by <paramref name="toDevice"/>)
+    /// filled in <paramref name="colour"/> and blurred by <paramref name="sigma"/> (the Mac's blur radius halved, as
+    /// <see cref="Ink"/> takes it): the shape is drawn on its own context into an image, then put through a shadow effect,
+    /// so the frame's own target, clips and layers are left alone.
+    /// </summary>
+    private void SoftFill(ID2D1DeviceContext dc, ID2D1Geometry shape, Rect bounds, in Matrix3x2 toDevice, float sigma, Vector4 colour)
+    {
+        var alpha = colour.W * _opacity;
+        if (!(alpha > 0.004f) || !(bounds.Width > 0) || !(bounds.Height > 0)) return;
+        var pad = sigma * 3 + 1;
+        float left = bounds.Left - pad, top = bounds.Top - pad, width = bounds.Width + 2 * pad, height = bounds.Height + 2 * pad;
+        // About one image pixel to a device pixel.
+        var s = Math.Clamp(MathF.Sqrt(MathF.Abs(toDevice.GetDeterminant())), 0.25f, 4f);
+        s = MathF.Min(s, 2048 / MathF.Max(width, height));
+        var w = Math.Max(1, (int)MathF.Ceiling(width * s));
+        var h = Math.Max(1, (int)MathF.Ceiling(height * s));
+        if (_bake is null)
+        {
+            using var device = dc.Device;
+            _bake = device.CreateDeviceContext(DeviceContextOptions.None);
+            _bake.SetDpi(96, 96);
+            _bakeBrush = _bake.CreateSolidColorBrush(new Color4(1, 1, 1, 1));
+        }
+        if (_shape is null || _shapeWidth < w || _shapeHeight < h)
+        {
+            _shape?.Dispose();
+            _shapeWidth = Math.Max(w, _shapeWidth);
+            _shapeHeight = Math.Max(h, _shapeHeight);
+            _shape = _bake.CreateBitmap(new Vortice.Mathematics.SizeI(_shapeWidth, _shapeHeight), IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                                      96, 96, BitmapOptions.Target));
+        }
+        _bake.Target = _shape;
+        _bake.BeginDraw();
+        _bake.Clear(new Color4(0, 0, 0, 0));
+        _bake.Transform = Matrix3x2.CreateTranslation(-left, -top) * Matrix3x2.CreateScale(s);
+        _bake.FillGeometry(shape, _bakeBrush!);
+        _bake.EndDraw();
+        _bake.Target = null;
+        if (_soft is null)
+        {
+            _soft = new Vortice.Direct2D1.Effects.Shadow(dc) { Optimization = ShadowOptimization.Balanced };
+            _softOut = _soft.Output;
+        }
+        _soft.SetInput(0, _shape, true);
+        _soft.BlurStandardDeviation = MathF.Max(0.1f, sigma * s);
+        _soft.Color = colour with { W = Math.Min(1, alpha) };
+        dc.Transform = Matrix3x2.CreateScale(1 / s) * Matrix3x2.CreateTranslation(left, top) * toDevice;
+        dc.DrawImage(_softOut!, Vector2.Zero, new Vortice.RawRectF(0, 0, w, h), InterpolationMode.Linear, CompositeMode.SourceOver);
+        // The image is drawn again for the next soft shape: this one must be drawn from it first.
+        dc.Flush(out _, out _);
     }
 
     private void Ensure(ID2D1DeviceContext dc)
@@ -674,44 +737,34 @@ internal sealed partial class LivelyLetters : IDisposable
         if (s.Action == WordAction.Sunlight) { SunRays(dc, word); return; }
         if (s.Action == WordAction.Rush) { SpeedLines(dc, word); return; }
         if (s.Action != WordAction.Dark) return;
-        // Ink creeping over the word from the leading side, its edge uneven, then drawing back.
+        // Ink sweeping over the word and its label from the leading side: a smooth, softly rounded rectangle whose front
+        // is a straight soft edge, then drawing back. (Until 26 Nov 2026 it was a blurred blob with a sagging top and a
+        // wavering front, which read as an oval; the owner asked for a rectangle.)
         var dark = LivelyAction.Darkness(s.T, s.Duration);
         if (!(dark > 0.005)) return;
         var size = (float)s.Size;
         var edge = word.Left + word.Width * (float)LivelyAction.InkFront(s.T, s.Duration);
-        float top = word.Top - size * 0.35f, bottom = word.Bottom + size * 0.3f, left = word.Left - size * 0.9f;
-        if (!(edge > left)) return;
-        using var factory = dc.Factory;
-        using var path = factory.CreatePathGeometry();
-        using (var sink = path.Open())
+        var feather = size * 0.4f;
+        var box = new Rect(word.Left - size * 0.3f, word.Top - size * 0.2f, word.Width + size * 0.6f, word.Height + size * 0.4f);
+        var right = Math.Min(box.Right, edge + feather / 2);
+        if (!(right > box.Left)) return;
+        var shade = new Color4(0.03f, 0.02f, 0.07f, (float)(0.82 * s.Intensity * dark) * _opacity);
+        // Solid up to half a feather short of the front, clear half a feather past it.
+        var solidTo = Math.Clamp((edge - feather / 2 - box.Left) / box.Width, 0, 1);
+        var clearAt = Math.Clamp((edge + feather / 2 - box.Left) / box.Width, 0.001f, 1);
+        var stops = new[]
         {
-            const int steps = 14;
-            sink.BeginFigure(new Vector2(left, top), FigureBegin.Filled);
-            for (var k = 1; k <= steps; k++)
-            {
-                var f = (float)k / steps;
-                sink.AddLine(new Vector2(left + (edge - left) * f, top + size * 0.08f * (float)Math.Sin(f * 3 + s.T * 1.4) * f));
-            }
-            for (var k = 1; k <= steps; k++)
-            {
-                var f = (double)k / steps;
-                var wobble = 0.16 * Math.Sin(f * 5.5 + s.T * 2.2) + 0.08 * Math.Sin(f * 11 - s.T * 3.1);
-                sink.AddLine(new Vector2(edge + size * (float)wobble, top + (bottom - top) * (float)f));
-            }
-            sink.AddLine(new Vector2(left, bottom));
-            sink.EndFigure(FigureEnd.Closed);
-            sink.Close();
-        }
+            new GradientStop { Position = 0, Color = shade },
+            new GradientStop { Position = solidTo, Color = shade },
+            new GradientStop { Position = clearAt, Color = new Color4(shade.R, shade.G, shade.B, 0) },
+        };
         dc.Transform = _world;
-        // The Mac blurs the ink by a tenth of the type size: here its body, then a soft fringe of widening strokes.
-        var ink = new Vector4(0.03f, 0.02f, 0.07f, (float)(0.82 * s.Intensity * dark));
-        SetBrush(ink with { W = ink.W * 0.7f });
-        dc.FillGeometry(path, _brush!);
-        foreach (var (width, share) in (ReadOnlySpan<(float, float)>)[(0.2f, 0.12f), (0.12f, 0.16f), (0.05f, 0.2f)])
+        using var collection = dc.CreateGradientStopCollection(stops);
+        using var gradient = dc.CreateLinearGradientBrush(new LinearGradientBrushProperties
         {
-            SetBrush(ink with { W = ink.W * share });
-            dc.DrawGeometry(path, _brush!, size * width, _round);
-        }
+            StartPoint = new Vector2(box.Left, box.Top + box.Height / 2), EndPoint = new Vector2(box.Right, box.Top + box.Height / 2),
+        }, collection);
+        dc.FillRoundedRectangle(new RoundedRectangle(new Vortice.RawRectF(box.Left, box.Top, right, box.Bottom), size * 0.1f, size * 0.1f), gradient);
     }
 
     /// <summary>
@@ -774,27 +827,29 @@ internal sealed partial class LivelyLetters : IDisposable
         }
     }
 
+    /// <summary>
+    /// Dark's closing vignette: a soft shadow round the word, its clear middle closing in towards the word as
+    /// <paramref name="amount"/> grows. A softly rounded rectangle that follows the word's shape (until 26 Nov 2026 an
+    /// ellipse, which the owner found read as an oval): a blurred band between an inner and an outer rounded rectangle.
+    /// </summary>
     private void Vignette(ID2D1DeviceContext dc, in Matrix3x2 frame, Vector2 centre, Vector2 box, double amount, float size)
     {
-        var inner = Math.Max(box.X, box.Y) * 0.5f + size * (float)(1.6 - 1.1 * amount);
-        var outer = inner + size * 1.8f;
-        var squash = Math.Max(0.35f, (box.Y + size * 2.2f) / (box.X + size * 2.2f));
-        var shade = new Color4(0.02f, 0.01f, 0.05f, 0);
-        var stops = new[]
+        float halfW = Math.Max(1, box.X) / 2, halfH = Math.Max(1, box.Y) / 2;
+        var clear = size * (float)(1.1 - 0.75 * amount);
+        var inner = new Vortice.RawRectF(centre.X - halfW - clear, centre.Y - halfH - clear * 0.7f,
+                                         centre.X + halfW + clear, centre.Y + halfH + clear * 0.7f);
+        var outer = new Vortice.RawRectF(inner.Left - size, inner.Top - size * 0.8f, inner.Right + size, inner.Bottom + size * 0.8f);
+        using var factory = dc.Factory;
+        using var outside = factory.CreateRoundedRectangleGeometry(new RoundedRectangle(outer, size * 0.9f, size * 0.9f));
+        using var inside = factory.CreateRoundedRectangleGeometry(new RoundedRectangle(inner, size * 0.35f, size * 0.35f));
+        using var band = factory.CreatePathGeometry();
+        using (var sink = band.Open())
         {
-            new GradientStop { Position = 0, Color = shade },
-            new GradientStop { Position = inner / outer * 0.75f, Color = shade },
-            new GradientStop { Position = inner / outer, Color = new Color4(0.02f, 0.01f, 0.05f, (float)(0.6 * amount) * _opacity) },
-            new GradientStop { Position = 1, Color = shade },
-        };
-        using var collection = dc.CreateGradientStopCollection(stops);
-        using var brush = dc.CreateRadialGradientBrush(new RadialGradientBrushProperties
-        {
-            Center = Vector2.Zero, GradientOriginOffset = Vector2.Zero, RadiusX = outer, RadiusY = outer,
-        }, collection);
-        // Squashed to the word's shape: wider than tall.
-        dc.Transform = Matrix3x2.CreateScale(1, squash) * Matrix3x2.CreateTranslation(centre) * frame;
-        dc.FillEllipse(new Ellipse(Vector2.Zero, outer, outer), brush);
+            outside.CombineWithGeometry(inside, CombineMode.Exclude, null, 0.25f, sink);
+            sink.Close();
+        }
+        SoftFill(dc, band, new Rect(outer.Left, outer.Top, outer.Right - outer.Left, outer.Bottom - outer.Top), frame,
+                 size * 0.42f / 2, new Vector4(0.02f, 0.01f, 0.05f, (float)(0.55 * amount)));
     }
 
     private void Front(ID2D1DeviceContext dc, int count, Rect word)
@@ -1193,6 +1248,17 @@ internal sealed partial class LivelyLetters : IDisposable
         _glint = null;
         _scratch = null;
         _scratchWidth = _scratchHeight = 0;
+        _softOut?.Dispose();
+        _soft?.Dispose();
+        _shape?.Dispose();
+        _bakeBrush?.Dispose();
+        _bake?.Dispose();
+        _softOut = null;
+        _soft = null;
+        _shape = null;
+        _bakeBrush = null;
+        _bake = null;
+        _shapeWidth = _shapeHeight = 0;
         _dc = null;
     }
 

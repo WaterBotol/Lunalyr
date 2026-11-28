@@ -130,6 +130,18 @@ public sealed class WordAccentRenderTests : IDisposable
         Assert.True(done < 20, $"{id} {action}: {done} pixels still differ once it is over");
     }
 
+    /// <summary>Actions redrawn since (the Mac's a512435: Dark's rectangular ink and vignette), with a moment inside each.</summary>
+    public static readonly TheoryData<string, WordAction, double> Redrawn = new()
+    {
+        { "scattered", WordAction.Dark, 0.6 }, { "hinge", WordAction.Dark, 0.6 }, { "torque", WordAction.Dark, 1.0 },
+    };
+
+    // A redrawn action (its ink and its blurred vignette) is drawn while it runs and leaves nothing once it is over.
+    [Theory]
+    [MemberData(nameof(Redrawn))]
+    public void A_redrawn_action_draws_only_while_it_runs(string id, WordAction action, double moment) =>
+        A_new_action_moves_its_word_only_while_it_runs(id, action, moment);
+
     // Freeze's pale coat shows (it was drawn with no opacity, so nothing of it showed). Mid-frost the letters are tinted
     // blue and the coat, with its cold glint, lays a pale ice colour over them: in Torque the frozen word has many pale
     // pixels (bright in blue and red), the plain word (lavender in this palette) none. Without the coat it had none either.
