@@ -11,8 +11,10 @@ import SwiftUI
 // sung colour with a white edge as a hard-edged wipe passes through them,
 // word by word as each is sung. A line comes in shortly before it is sung,
 // and the line two after it takes its row a second after it has been sung,
-// so the next line is always waiting. Four dots count down into each verse.
-// A romanisation is set under its line at half size and wiped with it.
+// so the next line is always waiting. A numbered badge counts 3, 2, 1 into
+// each verse. A romanisation is set under its line at half size and wiped
+// with it; backing words in brackets are lifted onto a small line of their
+// own under it (KaraokeBacking.swift).
 
 /// The colours the karaoke stage draws with.
 struct KaraokeColours: Equatable {
@@ -41,8 +43,9 @@ struct KaraokeSchedule: Equatable {
     struct Entry: Equatable {
         /// The line in the song's lines.
         var line: Int
+        /// When its lead's singing starts and ends (backing words lifted
+        /// out of it are not counted).
         var start: Double
-        /// When its singing ends.
         var end: Double
         /// When the line has come in, and when it has gone.
         var appear: Double
@@ -50,7 +53,7 @@ struct KaraokeSchedule: Equatable {
         /// 0 for the top row, 1 for the bottom.
         var row: Int
         /// When the countdown into this line starts (a verse's first line
-        /// after a gap, only).
+        /// after a gap, only): `countFrom` seconds before it.
         var countdown: Double?
         /// The line two after it takes its row as it goes (a quick swap),
         /// rather than it fading out before a break.
@@ -59,20 +62,26 @@ struct KaraokeSchedule: Equatable {
         /// (Band and Scroll keep a verse's lines up, rolling, between them).
         var verseAppear: Double = 0
         var verseLeave: Double = 0
+        /// When its singing ends, backing words included: what it lingers after.
+        var sungUntil: Double = 0
+        /// When its first wipe starts, backing words included.
+        var wipeFrom: Double = 0
     }
 
     var entries: [Entry]
+    /// The lines that had backing words, by line: their lead and the
+    /// backing lifted out of it (KaraokeBacking.swift).
+    var backing: [Int: KaraokeBacking] = [:]
 
     /// A gap at least this long between lines starts a new verse: the
     /// stage clears, and the verse comes back with a countdown (5 s in
     /// karaoke players that copy the machines; research [34]).
     static let verseGap = 5.0
-    /// How long before a verse's first line its first two lines come in:
-    /// the countdown's two seconds and half a second to read the line.
+    /// How long before a verse's first line its first two lines come in.
     static let verseLead = 2.5
-    /// The countdown: four dots, one going every `beat` (research [34]).
-    static let dots = 4
-    static let beat = 0.5
+    /// The countdown: a number a second, 3, 2, 1, into each verse
+    /// (KaraokeCountdown.swift).
+    static let countFrom = 3
     /// How long before its first word a line comes in: DAM's measured
     /// 1.87 s (JOYSOUND's is 1.37 s; research [3]).
     static let lead = 1.9
@@ -103,10 +112,17 @@ struct KaraokeSchedule: Equatable {
         var entries: [Entry] = []
         var verseFirst = 0
         var verseStarts: [Bool] = []
+        var backing: [Int: KaraokeBacking] = [:]
         for (ordinal, index) in sung.enumerated() {
-            let line = lines[index]
-            let end = Self.sungEnd(line)
-            let previousEnd = ordinal > 0 ? entries[ordinal - 1].end : -Double.infinity
+            // Backing words are lifted out: the lead's words time the line,
+            // and the line lingers after the last of either.
+            let lifted = KaraokeBacking.lift(lines[index])
+            if let lifted { backing[index] = lifted }
+            let line = lifted?.lead ?? lines[index]
+            let end = lifted.map { $0.lead.words.isEmpty ? $0.end : Self.sungEnd($0.lead) } ?? Self.sungEnd(line)
+            let sungUntil = max(end, lifted?.end ?? end)
+            let wipeFrom = min(line.start, lifted?.start ?? line.start)
+            let previousEnd = ordinal > 0 ? entries[ordinal - 1].sungUntil : -Double.infinity
             let startsVerse = ordinal == 0 || line.start - previousEnd >= Self.verseGap
             if startsVerse { verseFirst = ordinal }
             verseStarts.append(startsVerse)
@@ -121,22 +137,23 @@ struct KaraokeSchedule: Equatable {
                 // `lead` before it is sung, once the line two before (in the
                 // same row) has been sung and has lingered; sooner when that
                 // would leave too little notice, but never on top of it.
-                let free = entries[ordinal - 2].end
+                let free = entries[ordinal - 2].sungUntil
                 appear = min(max(line.start - Self.lead, free + Self.linger), line.start - Self.shortestLead)
                 appear = max(appear, free + Self.swap)
             }
             // The song's first line counts down only with room to (2.5 s).
             let countdown = startsVerse && line.start - max(previousEnd, 0) >= Self.verseLead
-                ? line.start - Double(Self.dots) * Self.beat : nil
-            entries.append(Entry(line: index, start: line.start, end: end, appear: appear, leave: end + Self.linger,
-                                 row: row, countdown: countdown, replaced: false))
+                ? line.start - Double(Self.countFrom) : nil
+            entries.append(Entry(line: index, start: line.start, end: end, appear: appear,
+                                 leave: sungUntil + Self.linger, row: row, countdown: countdown, replaced: false,
+                                 sungUntil: sungUntil, wipeFrom: wipeFrom))
         }
         // A line goes when the line two after it takes its row, if that is
         // before its linger is over.
         for ordinal in entries.indices {
             let after = ordinal + 2
             if after < entries.count, entries[after].row == entries[ordinal].row,
-               entries[after].appear <= entries[ordinal].end + Self.linger + 0.01 {
+               entries[after].appear <= entries[ordinal].sungUntil + Self.linger + 0.01 {
                 entries[ordinal].leave = entries[after].appear
                 entries[ordinal].replaced = true
             }
@@ -150,11 +167,17 @@ struct KaraokeSchedule: Equatable {
         var verseLeave = 0.0
         for ordinal in entries.indices.reversed() {
             if ordinal + 1 == entries.count || verseStarts[ordinal + 1] {
-                verseLeave = entries[ordinal].end + Self.linger
+                verseLeave = entries[ordinal].sungUntil + Self.linger
             }
             entries[ordinal].verseLeave = verseLeave
         }
         self.entries = entries
+        self.backing = backing
+    }
+
+    /// The line `entry` sets: its lead, without the backing words lifted out.
+    func lead(_ entry: Entry, in lines: [LyricsFetcher.Line]) -> LyricsFetcher.Line {
+        backing[entry.line]?.lead ?? lines[entry.line]
     }
 
     /// Where singing ends: the last word's end when the words are timed,
@@ -171,12 +194,13 @@ struct KaraokeSchedule: Equatable {
     }
 
     /// Whether anything on the stage moves at `time`: a line coming in or
-    /// going, a wipe, or a countdown. Between them the stage is still.
+    /// going, a wipe (backing words' included), or a countdown. Between
+    /// them the stage is still.
     func moves(at time: Double) -> Bool {
         entries.contains { entry in
             // From a little before, as a still stage ticks only 12 times a second.
             let early = 0.15
-            let wiping = time >= entry.start - early && time <= entry.end + 0.05
+            let wiping = time >= entry.wipeFrom - early && time <= entry.sungUntil + 0.05
             let arriving = time >= entry.appear - early && time <= entry.appear + Self.fadeIn + 0.05
             let going = time >= entry.leave - early && time <= entry.leave + Self.fadeOut + 0.05
             let counting = entry.countdown.map { time >= $0 - early && time <= entry.start + 0.25 } ?? false
@@ -355,26 +379,6 @@ enum KaraokePainter {
             pass(CGRect(x: -far, y: -far, width: wipe + far, height: 2 * far), fill: colours.sung, edgeColour: colours.sungEdge)
         }
     }
-
-    /// The countdown's dots, left to right from `origin` (their centre
-    /// line), the rightmost leaving first, one every beat, until the line is
-    /// sung at `remaining` 0.
-    static func countdown(at origin: CGPoint, size: CGFloat, remaining: Double, colours: KaraokeColours,
-                          opacity: Double, in context: GraphicsContext) {
-        guard opacity > 0.002 else { return }
-        let diameter = size * 0.3, pitch = size * 0.5
-        for dot in 0..<KaraokeSchedule.dots {
-            let shown = Easing.smoothstep((remaining - Double(dot) * KaraokeSchedule.beat) / 0.12)
-            guard shown > 0.001 else { continue }
-            let d = diameter * (0.4 + 0.6 * CGFloat(shown))
-            let centre = CGPoint(x: origin.x + CGFloat(dot) * pitch + diameter / 2, y: origin.y)
-            let rect = CGRect(x: centre.x - d / 2, y: centre.y - d / 2, width: d, height: d)
-            var dotContext = context
-            dotContext.opacity = opacity * shown
-            dotContext.fill(Path(ellipseIn: rect.insetBy(dx: -size * 0.05, dy: -size * 0.05)), with: .color(colours.sungEdge))
-            dotContext.fill(Path(ellipseIn: rect), with: .color(colours.sung))
-        }
-    }
 }
 
 // MARK: - The stage
@@ -441,22 +445,25 @@ struct KaraokeStage: View {
         let type = Self.typeSize(height: stage.height, scale: scale)
         let margin = stage.width * Self.margin
         let room = stage.width - 2 * margin
-        let hasReadings = schedule.entries.contains { readings[$0.line] != nil }
-        let baselines = Self.baselines(height: stage.height, type: type, readings: hasReadings, footInset: footInset)
+        // Readings and backing lines both take the wider row pitch.
+        let spaced = !schedule.backing.isEmpty || schedule.entries.contains { readings[$0.line] != nil }
+        let baselines = Self.baselines(height: stage.height, type: type, readings: spaced, footInset: footInset)
         for entry in schedule.entries where time >= entry.appear - 0.05
             && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
             let presence = KaraokeSchedule.presence(entry, at: time)
             guard presence > 0.002 else { continue }
-            let line = lines[entry.line]
+            let line = schedule.lead(entry, in: lines)
             let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
             let fit = min(1, room / max(text.width, 1))
             let x = entry.row == 0 ? margin : stage.width - margin - text.width * fit
             let baseline = baselines[entry.row]
             KaraokePainter.draw(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence,
                                 wipe: text.wipe(at: time), colours: colours, in: context)
+            var hasReading = false
             if let words = readings[entry.line] {
                 let joined = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
                 if LyricReadingPairs.isDistinct(joined, from: line.text) {
+                    hasReading = true
                     let reading = cache.text(joined, words: words, start: entry.start, end: entry.end,
                                              size: type * Self.readingShare, font: readingFont)
                     let readingFit = min(fit, room / max(reading.width, 1))
@@ -465,11 +472,13 @@ struct KaraokeStage: View {
                                         opacity: presence, wipe: reading.wipe(at: time), colours: colours, in: context)
                 }
             }
-            if entry.countdown != nil, time < entry.start + 0.2 {
-                KaraokePainter.countdown(at: CGPoint(x: x + type * 0.1, y: baseline - type * 1.05), size: type,
-                                         remaining: entry.start - time, colours: colours, opacity: presence,
-                                         in: context)
-            }
+            drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
+                        below: Self.backingDrop(type: type, reading: hasReading), margin: margin,
+                        align: entry.row == 0 ? .leading : .trailing, opacity: presence, in: context, width: stage.width)
+        }
+        // A verse's first line takes the top row, from the left margin.
+        drawCountdowns(context, type: type, fill: colours.sung) { entry in
+            KaraokeStage.badgeCentre(x: margin, baseline: baselines[entry.row], type: type)
         }
     }
 }

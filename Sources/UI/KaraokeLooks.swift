@@ -24,7 +24,7 @@ import SwiftUI
 extension KaraokeColours {
     /// Neon's sung glow.
     static let neonGlow = Color(red: 1.0, green: 0.22, blue: 0.62)
-    /// Neon's lit tube, and its countdown dots' cores.
+    /// Neon's lit tube.
     static let neonTube = Color(red: 1.0, green: 0.88, blue: 0.95)
     /// Band's sung colour.
     static let bandGold = Color(red: 1.0, green: 0.78, blue: 0.24)
@@ -106,7 +106,7 @@ extension KaraokeSchedule {
             return entries.indices.contains { ordinal in
                 let entry = entries[ordinal]
                 let previous = ordinal > 0 ? entries[ordinal - 1] : nil
-                let wiping = time >= entry.start - early && time <= entry.end + tail
+                let wiping = time >= entry.wipeFrom - early && time <= entry.sungUntil + tail
                 let arriving = time >= entry.verseAppear - early && time <= entry.verseAppear + Self.verseFadeIn + 0.05
                 let going = time >= entry.verseLeave - early && time <= entry.verseLeave + Self.verseFadeOut + 0.05
                 let counting = entry.countdown.map { time >= $0 - early && time <= entry.start + 0.25 } ?? false
@@ -185,26 +185,6 @@ extension KaraokePainter {
         }
     }
 
-    /// Band's and Scroll's countdown: Stage's four dots without their edge,
-    /// in `colour`, from `origin` (or centred on it), the rightmost leaving first.
-    static func plainCountdown(at origin: CGPoint, size: CGFloat, remaining: Double, colour: Color, opacity: Double,
-                               centred: Bool, in context: GraphicsContext) {
-        guard opacity > 0.002 else { return }
-        let dots = KaraokeSchedule.dots
-        let diameter = size * 0.3, pitch = size * 0.5
-        let left = centred ? origin.x - (pitch * CGFloat(dots - 1) + diameter) / 2 : origin.x
-        for dot in 0..<dots {
-            let shown = Easing.smoothstep((remaining - Double(dot) * KaraokeSchedule.beat) / 0.12)
-            guard shown > 0.001 else { continue }
-            let d = diameter * (0.4 + 0.6 * CGFloat(shown))
-            let centre = CGPoint(x: left + CGFloat(dot) * pitch + diameter / 2, y: origin.y)
-            var dotContext = context
-            dotContext.opacity = opacity * shown
-            dotContext.fill(Path(ellipseIn: CGRect(x: centre.x - d / 2, y: centre.y - d / 2, width: d, height: d)),
-                            with: .color(colour))
-        }
-    }
-
     /// `text` in Neon: a white tube round a dark core, lit in `glow` with a
     /// glow up to `wipe`, over a soft dark halo.
     static func drawNeon(_ text: KaraokeText, at origin: CGPoint, scale: CGFloat, opacity: Double, wipe: CGFloat,
@@ -245,30 +225,6 @@ extension KaraokePainter {
         for path in paths { sung.stroke(path, with: .color(KaraokeColours.neonTube), style: round(size * 0.05)) }
     }
 
-    /// Neon's countdown: four glowing dots centred on `centre`, the
-    /// leftmost leaving first, one every beat.
-    static func neonCountdown(centre: CGPoint, type: CGFloat, remaining: Double, glow: Color, opacity: Double,
-                              in context: GraphicsContext) {
-        guard opacity > 0.002 else { return }
-        let dots = KaraokeSchedule.dots
-        let pitch = type * 0.5, diameter = type * 0.26
-        let x0 = centre.x - pitch * CGFloat(dots - 1) / 2
-        for dot in 0..<dots {
-            let shown = Easing.smoothstep((remaining - Double(dots - 1 - dot) * KaraokeSchedule.beat) / 0.12)
-            guard shown > 0.001 else { continue }
-            let at = CGPoint(x: x0 + CGFloat(dot) * pitch, y: centre.y)
-            let r = diameter / 2 * (0.4 + 0.6 * CGFloat(shown))
-            var dotContext = context
-            dotContext.opacity = opacity * shown
-            dotContext.drawLayer { layer in
-                layer.addFilter(.blur(radius: type * 0.08))
-                layer.fill(Path(ellipseIn: CGRect(x: at.x - r * 1.6, y: at.y - r * 1.6, width: r * 3.2, height: r * 3.2)),
-                           with: .color(glow))
-            }
-            dotContext.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)),
-                            with: .color(KaraokeColours.neonTube))
-        }
-    }
 }
 
 // MARK: - The looks
@@ -292,7 +248,7 @@ extension KaraokeStage {
     /// `entry`'s line set at `size`, and its romanisation at half that when
     /// it reads differently.
     private func set(_ entry: KaraokeSchedule.Entry, size: CGFloat) -> (text: KaraokeText, reading: KaraokeText?) {
-        let line = lines[entry.line]
+        let line = schedule.lead(entry, in: lines)
         let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: size, font: font)
         let reading = readings[entry.line].flatMap { words -> KaraokeText? in
             let joined = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
@@ -316,9 +272,10 @@ extension KaraokeStage {
     func drawNeon(_ context: GraphicsContext, size stage: CGSize) {
         let glow = KaraokeColours.neonGlow
         let type = Self.typeSize(.neon, height: stage.height, scale: scale)
-        let room = stage.width * (1 - 2 * Self.margin)
-        let hasReadings = schedule.entries.contains { readings[$0.line] != nil }
-        let baselines = Self.baselines(height: stage.height, type: type, readings: hasReadings, footInset: footInset)
+        let margin = stage.width * Self.margin
+        let room = stage.width - 2 * margin
+        let spaced = !schedule.backing.isEmpty || schedule.entries.contains { readings[$0.line] != nil }
+        let baselines = Self.baselines(height: stage.height, type: type, readings: spaced, footInset: footInset)
         for entry in schedule.entries where time >= entry.appear - 0.05
             && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
             let presence = KaraokeSchedule.presence(entry, at: time)
@@ -326,7 +283,8 @@ extension KaraokeStage {
             let (text, reading) = set(entry, size: type)
             let fit = min(1, room / max(text.width, 1))
             let baseline = baselines[entry.row]
-            KaraokePainter.drawNeon(text, at: CGPoint(x: (stage.width - text.width * fit) / 2, y: baseline), scale: fit,
+            let x = (stage.width - text.width * fit) / 2
+            KaraokePainter.drawNeon(text, at: CGPoint(x: x, y: baseline), scale: fit,
                                     opacity: presence, wipe: text.wipe(at: time), glow: glow, in: context)
             if let reading {
                 let readingFit = min(fit, room / max(reading.width, 1))
@@ -335,10 +293,12 @@ extension KaraokeStage {
                                         scale: readingFit, opacity: presence, wipe: reading.wipe(at: time), glow: glow,
                                         in: context)
             }
-            if entry.countdown != nil, time < entry.start + 0.2 {
-                KaraokePainter.neonCountdown(centre: CGPoint(x: stage.width / 2, y: baseline - type * 1.1), type: type,
-                                             remaining: entry.start - time, glow: glow, opacity: presence, in: context)
-            }
+            drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
+                        below: Self.backingDrop(type: type, reading: reading != nil), margin: margin, align: .centre,
+                        opacity: presence, in: context, width: stage.width)
+        }
+        drawCountdowns(context, type: type, fill: glow, glow: glow) { entry in
+            KaraokeStage.badgeCentre(x: stage.width / 2 - type * 0.68, baseline: baselines[entry.row], type: type)
         }
     }
 
@@ -365,6 +325,9 @@ extension KaraokeStage {
         for arrangement in arrangements(focus, look: .band) {
             drawBandLines(context, stage: stage, type: type, focus: arrangement.focus, roll: arrangement.roll,
                           weight: arrangement.weight, main: main, next: next)
+        }
+        drawCountdowns(context, type: type, fill: KaraokeColours.bandGold) { _ in
+            KaraokeStage.badgeCentre(x: stage.width / 2 - type * 0.68, baseline: main, type: type)
         }
     }
 
@@ -393,20 +356,22 @@ extension KaraokeStage {
                                                       scale: fit, opacity: presence, wipe: text.wipe(at: time),
                                                       unsung: unsung, sung: gold, wipes: position <= 0.5),
                                      shadow: 0.25, in: context)
-            if let reading, position > -0.5, position < 0.5 {
+            guard position > -0.5, position < 0.5 else { continue }
+            let near = presence * (1 - abs(position) * 2)
+            if let reading {
                 let readingFit = min(fit, room / max(reading.width, 1))
                 KaraokePainter.drawPlain(KaraokePlainLine(text: reading,
                                                           origin: CGPoint(x: (stage.width - reading.width * readingFit) / 2,
                                                                           y: baseline + type * 0.6 * fit),
-                                                          scale: readingFit, opacity: presence * (1 - abs(position) * 2),
+                                                          scale: readingFit, opacity: near,
                                                           wipe: reading.wipe(at: time), unsung: unsung, sung: gold),
                                          shadow: 0.25, in: context)
             }
-            if ordinal == focus, let countdown = entry.countdown, time >= countdown - 1.5, time < entry.start + 0.2 {
-                KaraokePainter.plainCountdown(at: CGPoint(x: stage.width / 2, y: baseline - type), size: type * 0.9,
-                                              remaining: entry.start - time, colour: gold, opacity: presence,
-                                              centred: true, in: context)
-            }
+            let x = (stage.width - text.width * fit) / 2
+            drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
+                        below: reading != nil ? type * fit * (0.6 + Self.readingShare * 1.1) : type * 0.66 * fit,
+                        margin: (stage.width - room) / 2, align: .centre, opacity: near, lineScale: shrink,
+                        in: context, width: stage.width)
         }
     }
 
@@ -419,26 +384,40 @@ extension KaraokeStage {
             drawScrollLines(context, stage: stage, type: type, focus: arrangement.focus, roll: arrangement.roll,
                             weight: arrangement.weight)
         }
+        let sung = (scrollColours ?? KaraokeColours.scrollDefault).sung
+        drawCountdowns(context, type: type, fill: sung) { _ in
+            KaraokeStage.badgeCentre(x: stage.width * Self.scrollMargin, baseline: Self.scrollFocusBaseline(stage, footInset),
+                                     type: type)
+        }
+    }
+
+    static let scrollMargin: CGFloat = 0.075
+
+    /// Where Scroll sets the line in focus.
+    static func scrollFocusBaseline(_ stage: CGSize, _ footInset: CGFloat) -> CGFloat {
+        stage.height * 0.70 - footInset
     }
 
     private func drawScrollLines(_ context: GraphicsContext, stage: CGSize, type: CGFloat, focus: Int, roll: Double,
                                  weight: Double) {
         let entries = schedule.entries
         let colours = scrollColours ?? KaraokeColours.scrollDefault
-        let margin = stage.width * 0.075
+        let margin = stage.width * Self.scrollMargin
         let room = stage.width * 0.62
         let small: CGFloat = 0.6
         // The line in focus sits with its baseline here; the others step by a pitch.
-        let focusBaseline = stage.height * 0.70 - footInset
+        let focusBaseline = Self.scrollFocusBaseline(stage, footInset)
         let pitchBig = type * 1.55, pitchSmall = type * small * 1.6
-        let readingRoom = entries.contains { readings[$0.line] != nil } ? type * 0.55 : 0
+        let spaced = !schedule.backing.isEmpty || entries.contains { readings[$0.line] != nil }
+        let readingRoom = spaced ? type * 0.55 : 0
         for ordinal in max(0, focus - 2)...min(entries.count - 1, focus + 3) {
             let entry = entries[ordinal]
             let (text, reading) = set(entry, size: type)
             let position = Double(ordinal - focus) + (1 - roll)
             // Full size in focus, `small` a step away.
             let grow = max(0, 1 - abs(position))
-            let fit = min(1, room / max(text.width, 1)) * (small + (1 - small) * CGFloat(grow))
+            let shrink = small + (1 - small) * CGFloat(grow)
+            let fit = min(1, room / max(text.width, 1)) * shrink
             let offset: CGFloat = position >= 0
                 ? CGFloat(min(1, position)) * (pitchBig + readingRoom) + CGFloat(max(0, position - 1)) * pitchSmall
                 : -CGFloat(min(1, -position)) * pitchSmall * 1.15 - CGFloat(max(0, -position - 1)) * pitchSmall
@@ -454,19 +433,20 @@ extension KaraokeStage {
                                                       opacity: presence, wipe: text.wipe(at: time), lifts: lifts,
                                                       unsung: colours.rest, sung: sung, wipes: wipes),
                                      shadow: 0.65, in: context)
-            if let reading, abs(position) < 0.6 {
+            guard abs(position) < 0.6 else { continue }
+            let near = presence * (1 - abs(position) * 1.6)
+            if let reading {
                 let readingFit = min(fit, room / max(reading.width, 1))
                 KaraokePainter.drawPlain(KaraokePlainLine(text: reading,
                                                           origin: CGPoint(x: margin, y: baseline + type * 0.58 * fit),
-                                                          scale: readingFit, opacity: presence * (1 - abs(position) * 1.6),
+                                                          scale: readingFit, opacity: near,
                                                           wipe: reading.wipe(at: time), unsung: colours.rest, sung: sung),
                                          shadow: 0.65, in: context)
             }
-            if ordinal == focus, let countdown = entry.countdown, time >= countdown - 1.5, time < entry.start + 0.2 {
-                KaraokePainter.plainCountdown(at: CGPoint(x: margin + type * 0.12, y: baseline - type * 1.05),
-                                              size: type * 0.8, remaining: entry.start - time, colour: colours.sung,
-                                              opacity: presence, centred: false, in: context)
-            }
+            drawBacking(entry, lead: text, at: CGPoint(x: margin, y: baseline), fit: fit, type: type,
+                        below: reading != nil ? type * fit * (0.58 + Self.readingShare * 1.1) : type * 0.66 * fit,
+                        margin: margin, align: .leading, opacity: near, lineScale: shrink, in: context,
+                        width: stage.width)
         }
     }
 }

@@ -118,7 +118,7 @@ final class KaraokeLooksTests: XCTestCase {
         XCTAssertFalse(schedule.moves(at: schedule.entries[3].end + 0.15, look: .band))
         // The empty break, and the old call unchanged for Stage and Neon.
         for look in KaraokeLook.allCases {
-            XCTAssertFalse(schedule.moves(at: 18.0, look: look), "\(look) in the break")
+            XCTAssertFalse(schedule.moves(at: 17.5, look: look), "\(look) in the break")
             XCTAssertTrue(schedule.moves(at: 5, look: look), "\(look) wiping")
             XCTAssertTrue(schedule.moves(at: 19.5, look: look), "\(look) counting in")
         }
@@ -175,7 +175,7 @@ final class KaraokeLooksTests: XCTestCase {
             }
             // Mid roll with Reduce Motion: drawn, cross-faded.
             XCTAssertGreaterThan(bright(try render(stage(look, at: 6.8, reduceMotion: true))).count, 100, "\(look)")
-            XCTAssertEqual(bright(try render(stage(look, at: 18.0))).count, 0, "\(look) in the break")
+            XCTAssertEqual(bright(try render(stage(look, at: 17.5))).count, 0, "\(look) in the break")
             XCTAssertEqual(bright(try render(stage(look, at: 5, lines: []))).count, 0, "\(look) with no lines")
         }
     }
@@ -247,5 +247,128 @@ final class KaraokeLooksTests: XCTestCase {
         XCTAssertEqual(KaraokeStage.typeSize(.neon, height: 1080, scale: 1), 92)
         XCTAssertEqual(KaraokeStage.typeSize(.band, height: 1080, scale: 1), 76)
         XCTAssertEqual(KaraokeStage.typeSize(.scroll, height: 1080, scale: 1), 81)
+    }
+
+    // MARK: Countdown
+
+    func testTheCountdownShowsThreeTwoOneIntoAVerse() throws {
+        let schedule = KaraokeSchedule(lines: song)
+        XCTAssertNil(schedule.count(0, at: 0.9), "more than three seconds out")
+        let three = try XCTUnwrap(schedule.count(0, at: 1.0))
+        XCTAssertEqual(three.number, 3)
+        XCTAssertEqual(three.scale, 1.18, accuracy: 1e-9, "it pops in")
+        XCTAssertEqual(try XCTUnwrap(schedule.count(0, at: 1.5)).scale, 1, accuracy: 1e-9, "and settles")
+        XCTAssertEqual(schedule.count(0, at: 2.5)?.number, 2)
+        XCTAssertEqual(schedule.count(0, at: 3.5)?.number, 1)
+        XCTAssertEqual(schedule.count(0, at: 3.5)?.opacity, 1)
+        // After the line starts, the 1 fades over 0.15 s.
+        let fading = try XCTUnwrap(schedule.count(0, at: 4.07))
+        XCTAssertEqual(fading.number, 1)
+        XCTAssertLessThan(fading.opacity, 1)
+        XCTAssertGreaterThan(fading.opacity, 0)
+        XCTAssertNil(schedule.count(0, at: 4.2))
+        XCTAssertNil(schedule.count(1, at: 6.5), "only a verse's first line counts in")
+        XCTAssertEqual(schedule.count(4, at: 18.2)?.number, 3, "after the break")
+    }
+
+    func testWithLessRoomTheCountStartsFromTheLargestNumberThatFits() {
+        // The song starts singing at 2.6 s: no room for the 3.
+        let schedule = KaraokeSchedule(lines: [line("a b", 2.6, 4)])
+        XCTAssertNotNil(schedule.entries[0].countdown)
+        XCTAssertNil(schedule.count(0, at: 0.0))
+        XCTAssertEqual(schedule.count(0, at: 0.7)?.number, 2)
+        XCTAssertEqual(schedule.count(0, at: 1.7)?.number, 1)
+    }
+
+    func testTheCountdownSecondsCountAsMovement() {
+        let schedule = KaraokeSchedule(lines: song)
+        for look in KaraokeLook.allCases {
+            for time in [18.1, 18.9, 19.5, 20.5, 21.1] {
+                XCTAssertTrue(schedule.moves(at: time, look: look), "\(look) at \(time)")
+            }
+        }
+    }
+
+    // MARK: Backing vocals
+
+    func testBackingWordsAreLiftedOutOfTheLead() throws {
+        let lifted = try XCTUnwrap(KaraokeBacking.lift(line("City lights are calling (calling) out my name", 4, 6.6)))
+        XCTAssertEqual(lifted.lead.text, "City lights are calling out my name")
+        XCTAssertEqual(lifted.lead.words.map(\.text), ["City", "lights", "are", "calling", "out", "my", "name"])
+        XCTAssertEqual(lifted.groups.count, 1)
+        XCTAssertEqual(lifted.groups[0].text, "calling")
+        XCTAssertEqual(lifted.groups[0].anchor, 3, "under the lead word it follows")
+        XCTAssertNil(KaraokeBacking.lift(line("no backing here", 1, 2)))
+        XCTAssertNil(KaraokeBacking.lift(LyricsFetcher.makeLine(text: "line timed (oh)", start: 1, end: 3)),
+                     "a line-timed line has no word times to lift them by")
+    }
+
+    func testEachRunIsAnchoredToTheWordBeforeItOrTheFirst() throws {
+        let first = try XCTUnwrap(KaraokeBacking.lift(line("(oh) hold me", 1, 3)))
+        XCTAssertEqual(first.groups.map(\.anchor), [0])
+        XCTAssertEqual(first.lead.text, "hold me")
+        XCTAssertEqual(first.lead.start, first.lead.words[0].start, accuracy: 1e-9, "the lead starts with its words")
+        let two = try XCTUnwrap(KaraokeBacking.lift(line("run (oh, oh) through the night (yeah)", 1, 4)))
+        XCTAssertEqual(two.groups.map(\.text), ["oh, oh", "yeah"])
+        XCTAssertEqual(two.groups.map(\.anchor), [0, 3])
+        let wide = try XCTUnwrap(KaraokeBacking.lift(line("君の（名前）", 1, 3, tokens: ["君", "の", "（名前）"])))
+        XCTAssertEqual(wide.groups.map(\.text), ["名前"])
+        XCTAssertEqual(wide.groups.map(\.anchor), [1])
+        XCTAssertEqual(wide.lead.text, "君の")
+    }
+
+    func testALineOfOnlyBackingWordsHasAnEmptyLead() throws {
+        let only = try XCTUnwrap(KaraokeBacking.lift(line("(ooh ooh)", 5, 6)))
+        XCTAssertTrue(only.lead.words.isEmpty)
+        XCTAssertEqual(only.groups.map(\.text), ["ooh ooh"])
+        let schedule = KaraokeSchedule(lines: [line("sing it", 1, 2), line("(ooh ooh)", 2.5, 3.5)])
+        let entry = schedule.entries[1]
+        XCTAssertEqual(entry.start, 2.5, accuracy: 1e-9)
+        XCTAssertEqual(entry.end, only.groups[0].end - 5 + 2.5, accuracy: 1e-6, "its singing is the backing's")
+    }
+
+    func testTheLeadIsTimedByItsOwnWordsAndLingersAfterItsBacking() throws {
+        // The lead is sung 1-3, its backing 3.5-4.5 (overlapping nothing).
+        var held = line("hold me", 1, 3)
+        held.text = "hold me (oh oh)"
+        held.words += [LyricsFetcher.Word(text: "(oh", start: 3.5, end: 4.0), LyricsFetcher.Word(text: "oh)", start: 4.0, end: 4.5)]
+        let entry = try XCTUnwrap(KaraokeSchedule(lines: [held]).entries.first)
+        XCTAssertEqual(entry.end, held.words[1].end, accuracy: 1e-9, "the lead's wipe ends with its words")
+        XCTAssertEqual(entry.sungUntil, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(entry.leave, 4.5 + KaraokeSchedule.linger, accuracy: 1e-9)
+        let schedule = KaraokeSchedule(lines: [held])
+        for look in KaraokeLook.allCases {
+            XCTAssertTrue(schedule.moves(at: 4.1, look: look), "\(look): the backing's wipe")
+        }
+        // Backing sung over the lead keeps its own times.
+        var over = line("hold me", 1, 3)
+        over.text = "hold (hold) me"
+        over.words.insert(LyricsFetcher.Word(text: "(hold)", start: 1.1, end: 1.8), at: 1)
+        let overlap = try XCTUnwrap(KaraokeBacking.lift(over))
+        XCTAssertEqual(overlap.groups[0].start, 1.1, accuracy: 1e-9)
+        XCTAssertEqual(overlap.lead.words.map(\.text), ["hold", "me"])
+        XCTAssertEqual(KaraokeSchedule(lines: [over]).entries[0].end, over.words[2].end, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testEveryLookDrawsTheBackingLineAndTheCountdown() throws {
+        let backed = [line("City lights are calling (calling) out my name", 4, 6.6),
+                      line("Every window burning gold (gold)", 7, 9.6)]
+        let aqua = try swatch(KaraokeColours.backingAqua)
+        for look in KaraokeLook.allCases {
+            // The backing "calling" is sung by 6.0.
+            let bitmap = try render(stage(look, at: 6.0, lines: backed))
+            var found = 0
+            for y in 0..<bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if abs(p.redComponent - aqua.redComponent) < 0.01, abs(p.greenComponent - aqua.greenComponent) < 0.01,
+                       abs(p.blueComponent - aqua.blueComponent) < 0.01 { found += 1 }
+                }
+            }
+            XCTAssertGreaterThan(found, 20, "\(look): the sung backing in aqua")
+            // 1.2 s: the 3 is up, before any line has come in.
+            XCTAssertGreaterThan(bright(try render(stage(look, at: 1.2))).count, 100, "\(look): the countdown")
+        }
     }
 }
