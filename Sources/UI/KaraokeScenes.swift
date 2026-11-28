@@ -423,7 +423,7 @@ enum KaraokeScenePainter {
             let towards = lane >= 4
             for car in 0..<10 {
                 let start = hash(lane * 17 + car, 3)
-                let phase = towards ? frac(start + 11 * u) : frac(start - 7 * u)
+                let phase = towards ? frac(start + 11 * u) : frac(start + 7 * u)
                 let a = pow(phase, 2.2), b = pow(min(1, phase + 0.18), 2.2)
                 var path = Path()
                 path.move(to: at(spread, a))

@@ -71,7 +71,7 @@ final class KaraokeScreen: ObservableObject {
     }
 
     /// The chosen display's name, while it is connected.
-    func chosenName(in displays: [Display] = KaraokeScreen.displays()) -> String? {
+    func chosenName(in displays: [Display]) -> String? {
         guard let chosen = options.screen else { return nil }
         return displays.first { $0.uuid == chosen }?.name
     }

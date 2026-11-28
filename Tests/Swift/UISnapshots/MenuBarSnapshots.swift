@@ -11,6 +11,12 @@ extension UISnapshotCatalogue {
         let contrast: [UISnapshotRenderer.Look] = [.lightContrast, .darkContrast]
         return [
             // The states gui/spec.md §9 asks for.
+            UISnapshotCase("menu-bar/karaoke", note: "Karaoke on: its own settings in the middle of the panel",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               scene.lyricNow = menuBarSinging
+                               scene.extras.karaoke = true
+                           }, view: menuBarPanel),
             UISnapshotCase("menu-bar/idle", note: "Music open, nothing playing (SPEC 7: menu-panel-nothing-playing)",
                            chrome: .menuBarPanel, size: .menuBarPanel,
                            prepare: { chooseMatched($0) }, view: menuBarPanel),
