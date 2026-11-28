@@ -156,6 +156,23 @@ final class KaraokeScenesTests: XCTestCase {
         }
     }
 
+    /// Things that wrap inside the loop (trails, drops, street lights)
+    /// leave faded or off screen: no step between frames stands out.
+    func testNoStepBetweenFramesStandsOut() throws {
+        let tiny = CGSize(width: 192, height: 108)
+        for scene in KaraokeScene.allCases {
+            var steps: [Double] = []
+            var last = try Self.scene(scene, 30, size: tiny)
+            for f in 1...90 {
+                let next = try Self.scene(scene, 30 + Double(f) / 30, size: tiny)
+                steps.append(last.difference(next))
+                last = next
+            }
+            let median = steps.sorted()[steps.count / 2]
+            XCTAssertLessThan(steps.max() ?? 0, median * 4 + 0.002, "\(scene): steps \(median) … \(steps.max() ?? 0)")
+        }
+    }
+
     func testLoopPhaseStaysInItsRangeForAnyTime() {
         for t in [-90.0, -1e-9, 0, 59.999, 60, 1e7, .infinity, .nan] {
             let u = KaraokeSceneView.loopPhase(.rain, time: t)
@@ -168,12 +185,12 @@ final class KaraokeScenesTests: XCTestCase {
     /// Milliseconds to draw one frame offscreen at scale 1, the median of
     /// nine moments after a warm-up, with a plain colour's time (the
     /// renderer and the copy) taken off. Two renderers:
-    /// - `gpu`: `ImageRenderer.cgImage`, SwiftUI's own renderer, as a
-    ///   window draws a Canvas; its image is filled lazily, so its bytes are
-    ///   read to wait for it.
+    /// - `gpu`: `ImageRenderer.cgImage`, whose image is filled lazily (on
+    ///   the GPU, judging by its speed), so its bytes are read to wait for it.
     /// - `cpu`: `ImageRenderer.render` into a CoreGraphics bitmap, the
-    ///   software path, a worst case.
-    /// A proxy for the wallpaper's drawing work, not on-screen frame time.
+    ///   software path.
+    /// Which of the two a wallpaper window's Canvas takes is not settled
+    /// here. A proxy for the drawing work, not on-screen frame time.
     struct Timing { var gpu: Double; var cpu: Double }
 
     static func timing(_ make: (Double) -> some View, size: CGSize) throws -> Timing {

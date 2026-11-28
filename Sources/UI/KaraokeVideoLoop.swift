@@ -152,7 +152,11 @@ final class KaraokeVideoLoopView: NSView {
         CATransaction.commit()
     }
 
+    /// A new folder starts again (and is the only thing that restarts a
+    /// loop that stopped for want of playable videos).
     func update(folder: URL?, paused: Bool) {
+        let pauseChanged = paused != self.paused
+        self.paused = paused
         let standardized = folder?.standardizedFileURL
         if standardized != self.folder {
             self.folder = standardized
@@ -160,9 +164,7 @@ final class KaraokeVideoLoopView: NSView {
             current = nil
             failures = 0
             advance()
-        }
-        if paused != self.paused {
-            self.paused = paused
+        } else if pauseChanged {
             applyPause()
         }
     }
