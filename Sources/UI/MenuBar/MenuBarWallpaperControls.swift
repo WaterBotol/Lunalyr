@@ -200,6 +200,13 @@ struct MenuBarToggles: View {
             .accessibilityHint(extras.lyricsVisible ? "Hides the lyrics on every wallpaper"
                                : extras.hiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
                                : "Shows the lyrics again")
+            // Lyrics set as karaoke rooms set them, in place of the layout.
+            QuickToggle("Karaoke", isOn: extras.karaoke, accessibilityTitle: "Karaoke mode",
+                        state: "Karaoke mode on") {
+                extras.toggleKaraoke()
+            }
+            .accessibilityHint(extras.karaoke ? "Returns the lyrics to their layout"
+                               : "Shows the lyrics as karaoke: two lines at the foot, each word wiped as it is sung")
             // Lyrics over the apps, on this display or wherever they float.
             let floats = FloatingLyricsController.shared.floatsAnywhere
             QuickToggle("Floating", isOn: floats, accessibilityTitle: "Floating lyrics",

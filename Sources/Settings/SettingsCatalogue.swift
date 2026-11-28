@@ -530,6 +530,8 @@ enum SettingsCatalogue {
         let onScreen: [SettingsCatalogueEntry] = [
             .init(.general, "On screen", "Hide lyrics", .toggle, keys: ["custom.lyricsHidden"],
                   keywords: ["show lyrics", "hidden"]),
+            .init(.general, "On screen", "Karaoke", .toggle, keys: ["custom.karaoke"],
+                  keywords: ["karaoke", "sing along", "sing-along", "wipe", "countdown", "noraebang", "ktv"]),
             // Pause lasts this session only: nothing is stored
             // (`custom.wallpaperPaused` is only ever removed, at launch).
             .init(.general, "On screen", "Pause wallpaper", .toggle, store: "LunalyrExtras.wallpaperPaused (this session only, not stored)",

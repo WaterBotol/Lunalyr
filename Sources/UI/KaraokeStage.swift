@@ -1,0 +1,444 @@
+import CoreText
+import SwiftUI
+
+// MARK: - Karaoke mode
+//
+// Lyrics set the way karaoke rooms set them (research and sources:
+// work/karaoke-mode-research-2026-11-29.md; the owner picked this look,
+// "Stage", on 29 Nov 2026). Two rows in the lower third: the top row starts
+// at the left margin, the bottom row ends at the right one. A verse's first
+// line always takes the top row. White letters with a dark edge turn the
+// sung colour with a white edge as a hard-edged wipe passes through them,
+// word by word as each is sung. A line comes in shortly before it is sung,
+// and the line two after it takes its row a second after it has been sung,
+// so the next line is always waiting. Four dots count down into each verse.
+// A romanisation is set under its line at half size and wiped with it.
+
+/// The colours the karaoke stage draws with.
+struct KaraokeColours: Equatable {
+    /// Words before the wipe reaches them, and their edge.
+    var unsung: Color
+    var unsungEdge: Color
+    /// Words the wipe has passed, and their edge.
+    var sung: Color
+    var sungEdge: Color
+
+    /// The karaoke blue the owner picked from the renders.
+    static let karaokeBlue = Color(red: 0.16, green: 0.45, blue: 1.0)
+
+    /// White letters with a near-black edge, sung in `sung` with a white edge.
+    static func stage(sung: Color = karaokeBlue) -> KaraokeColours {
+        KaraokeColours(unsung: .white, unsungEdge: Color(red: 0.03, green: 0.04, blue: 0.10),
+                       sung: sung, sungEdge: .white)
+    }
+}
+
+// MARK: - When each line shows
+
+/// When each sung line comes on screen and goes, which row it takes, and
+/// where verses start. Pure arithmetic on the lines' times; one per song.
+struct KaraokeSchedule: Equatable {
+    struct Entry: Equatable {
+        /// The line in the song's lines.
+        var line: Int
+        var start: Double
+        /// When its singing ends.
+        var end: Double
+        /// When the line has come in, and when it has gone.
+        var appear: Double
+        var leave: Double
+        /// 0 for the top row, 1 for the bottom.
+        var row: Int
+        /// When the countdown into this line starts (a verse's first line
+        /// after a gap, only).
+        var countdown: Double?
+        /// The line two after it takes its row as it goes (a quick swap),
+        /// rather than it fading out before a break.
+        var replaced: Bool
+    }
+
+    var entries: [Entry]
+
+    /// A gap at least this long between lines starts a new verse: the
+    /// stage clears, and the verse comes back with a countdown (5 s in
+    /// karaoke players that copy the machines; research [34]).
+    static let verseGap = 5.0
+    /// How long before a verse's first line its first two lines come in:
+    /// the countdown's two seconds and half a second to read the line.
+    static let verseLead = 2.5
+    /// The countdown: four dots, one going every `beat` (research [34]).
+    static let dots = 4
+    static let beat = 0.5
+    /// How long before its first word a line comes in: DAM's measured
+    /// 1.87 s (JOYSOUND's is 1.37 s; research [3]).
+    static let lead = 1.9
+    /// The least notice a line gets when the line before it in its row
+    /// runs late.
+    static let shortestLead = 0.6
+    /// How long a sung line stays before the line after next replaces it,
+    /// or before a break: DAM's measured 1.0 s (JOYSOUND 0.87 s).
+    static let linger = 1.0
+    /// After its row is free, a line takes at least this long to come in.
+    static let swap = 0.12
+    /// Fades: in, out when replaced, out before a break.
+    static let fadeIn = 0.18
+    static let swapOut = 0.12
+    static let fadeOut = 0.35
+
+    /// Lines with words to sing: not breaks, credits or empty lines.
+    static func sung(_ lines: [LyricsFetcher.Line]) -> [Int] {
+        lines.indices.filter { index in
+            let line = lines[index]
+            return !line.isInstrumental && line.credit != true
+                && !line.text.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+
+    init(lines: [LyricsFetcher.Line]) {
+        let sung = Self.sung(lines)
+        var entries: [Entry] = []
+        var verseFirst = 0
+        for (ordinal, index) in sung.enumerated() {
+            let line = lines[index]
+            let end = Self.sungEnd(line)
+            let previousEnd = ordinal > 0 ? entries[ordinal - 1].end : -Double.infinity
+            let startsVerse = ordinal == 0 || line.start - previousEnd >= Self.verseGap
+            if startsVerse { verseFirst = ordinal }
+            let row = (ordinal - verseFirst) % 2
+            var appear: Double
+            if startsVerse {
+                appear = line.start - Self.verseLead
+            } else if ordinal - verseFirst == 1 {
+                // A verse's second line comes in with its first.
+                appear = entries[ordinal - 1].appear
+            } else {
+                // `lead` before it is sung, once the line two before (in the
+                // same row) has been sung and has lingered; sooner when that
+                // would leave too little notice, but never on top of it.
+                let free = entries[ordinal - 2].end
+                appear = min(max(line.start - Self.lead, free + Self.linger), line.start - Self.shortestLead)
+                appear = max(appear, free + Self.swap)
+            }
+            // The song's first line counts down only with room to (2.5 s).
+            let countdown = startsVerse && line.start - max(previousEnd, 0) >= Self.verseLead
+                ? line.start - Double(Self.dots) * Self.beat : nil
+            entries.append(Entry(line: index, start: line.start, end: end, appear: appear, leave: end + Self.linger,
+                                 row: row, countdown: countdown, replaced: false))
+        }
+        // A line goes when the line two after it takes its row, if that is
+        // before its linger is over.
+        for ordinal in entries.indices {
+            let after = ordinal + 2
+            if after < entries.count, entries[after].row == entries[ordinal].row,
+               entries[after].appear <= entries[ordinal].end + Self.linger + 0.01 {
+                entries[ordinal].leave = entries[after].appear
+                entries[ordinal].replaced = true
+            }
+        }
+        self.entries = entries
+    }
+
+    /// Where singing ends: the last word's end when the words are timed,
+    /// else the end of the line's estimated sweep.
+    static func sungEnd(_ line: LyricsFetcher.Line) -> Double {
+        if line.wordTimed, let last = line.words.last { return max(last.end, line.start + 0.1) }
+        return max(LyricsFetcher.estimatedSweepEnd(of: line), line.start + 0.1)
+    }
+
+    /// How present `entry` is at `time`, 0...1.
+    static func presence(_ entry: Entry, at time: Double) -> Double {
+        Easing.smoothstep((time - entry.appear) / fadeIn)
+            * (1 - Easing.smoothstep((time - entry.leave) / (entry.replaced ? swapOut : fadeOut)))
+    }
+
+    /// Whether anything on the stage moves at `time`: a line coming in or
+    /// going, a wipe, or a countdown. Between them the stage is still.
+    func moves(at time: Double) -> Bool {
+        entries.contains { entry in
+            // From a little before, as a still stage ticks only 12 times a second.
+            let early = 0.15
+            let wiping = time >= entry.start - early && time <= entry.end + 0.05
+            let arriving = time >= entry.appear - early && time <= entry.appear + Self.fadeIn + 0.05
+            let going = time >= entry.leave - early && time <= entry.leave + Self.fadeOut + 0.05
+            let counting = entry.countdown.map { time >= $0 - early && time <= entry.start + 0.25 } ?? false
+            return wiping || arriving || going || counting
+        }
+    }
+}
+
+// MARK: - A line set as paths
+
+/// One line of type as glyph outlines, grouped by word with each word's
+/// span along the line, so a wipe can be drawn at any point.
+final class KaraokeText {
+    struct Word {
+        var path: CGPath
+        var x0: CGFloat
+        var x1: CGFloat
+        var start: Double
+        var end: Double
+    }
+
+    let words: [Word]
+    let width: CGFloat
+    let size: CGFloat
+    /// Where the first word starts and the last ends.
+    let x0: CGFloat
+    let x1: CGFloat
+
+    /// `text` set in `font`, its `words` found in it in order (as
+    /// `LyricRuns.glue` finds them). Letters between words (punctuation) are
+    /// drawn with the word before, letters before the first word with the
+    /// first; each word's wipe span is its own letters. Without words found
+    /// the whole line is one word sung from `start` to `end`.
+    init(text: String, words timed: [LyricsFetcher.Word], start: Double, end: Double, font: CTFont) {
+        let attributed = NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+        ])
+        let line = CTLineCreateWithAttributedString(attributed)
+        width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        size = CTFontGetSize(font)
+
+        // Each word's range in UTF-16 offsets.
+        let ns = text as NSString
+        var spans: [(range: NSRange, start: Double, end: Double)] = []
+        var cursor = 0
+        for word in timed {
+            let token = word.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !token.isEmpty, cursor < ns.length else { continue }
+            let found = ns.range(of: token, options: [], range: NSRange(location: cursor, length: ns.length - cursor))
+            guard found.location != NSNotFound else { continue }
+            spans.append((found, word.start, word.end))
+            cursor = found.location + found.length
+        }
+        if spans.isEmpty { spans = [(NSRange(location: 0, length: ns.length), start, end)] }
+        // Each span owns up to the next one's start; the first from the line's.
+        var owned: [NSRange] = []
+        for (index, span) in spans.enumerated() {
+            let from = index == 0 ? 0 : span.range.location
+            let to = index + 1 < spans.count ? spans[index + 1].range.location : ns.length
+            owned.append(NSRange(location: from, length: to - from))
+        }
+
+        // Glyph outlines, flipped so y grows downward from the baseline.
+        let paths = spans.map { _ in CGMutablePath() }
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            guard count > 0 else { continue }
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            // A fallback face for letters the lyric face lacks (kana, Hangul).
+            let runFont = attributes[kCTFontAttributeName as String].map { $0 as! CTFont } ?? font
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+            for glyph in 0..<count {
+                guard let outline = CTFontCreatePathForGlyph(runFont, glyphs[glyph], nil) else { continue }
+                let owner = owned.lastIndex { $0.location <= indices[glyph] } ?? 0
+                let place = CGAffineTransform(translationX: positions[glyph].x, y: -positions[glyph].y)
+                    .scaledBy(x: 1, y: -1)
+                paths[owner].addPath(outline, transform: place)
+            }
+        }
+        func offset(_ index: Int) -> CGFloat { CTLineGetOffsetForStringIndex(line, index, nil) }
+        words = spans.indices.map { index in
+            let range = spans[index].range
+            return Word(path: paths[index], x0: offset(range.location), x1: offset(range.location + range.length),
+                        start: spans[index].start, end: max(spans[index].end, spans[index].start + 0.01))
+        }
+        x0 = words.first?.x0 ?? 0
+        x1 = words.last?.x1 ?? width
+    }
+
+    /// How far along the line the wipe has reached at `time`: steadily
+    /// through each word as it is sung, resting at its end until the next
+    /// begins. Before the first word it is a size short of the line (so no
+    /// edge is drawn sung), after the last a size past it.
+    func wipe(at time: Double) -> CGFloat {
+        guard let first = words.first else { return 0 }
+        if time <= first.start { return first.x0 - size }
+        var reached = first.x0
+        for word in words {
+            if time < word.start { return reached }
+            if time < word.end {
+                let share = CGFloat((time - word.start) / (word.end - word.start))
+                return word.x0 + (word.x1 - word.x0) * share
+            }
+            reached = word.x1
+        }
+        return x1 + size
+    }
+}
+
+/// Lines already set, by text, size, face and timing; emptied when it grows large.
+final class KaraokeTextCache {
+    private var texts: [Key: KaraokeText] = [:]
+    static let capacity = 96
+
+    struct Key: Hashable {
+        var text: String
+        var times: [Double]
+        var size: CGFloat
+        var face: String
+    }
+
+    func text(_ string: String, words: [LyricsFetcher.Word], start: Double, end: Double, size: CGFloat,
+              font: (CGFloat) -> CTFont) -> KaraokeText {
+        let face = font(size)
+        let key = Key(text: string, times: [start, end] + words.flatMap { [$0.start, $0.end] }, size: size,
+                      face: CTFontCopyPostScriptName(face) as String)
+        if let found = texts[key] { return found }
+        if texts.count >= Self.capacity { texts.removeAll() }
+        let made = KaraokeText(text: string, words: words, start: start, end: end, font: face)
+        texts[key] = made
+        return made
+    }
+}
+
+// MARK: - Drawing
+
+enum KaraokePainter {
+    /// The edge around each letter, on each side, as a share of the type
+    /// size (0.17 em in all; the re-creator in research [3] uses 0.19 em).
+    static let edge: CGFloat = 0.085
+
+    /// `text` with its baseline starting at `origin`, scaled by `scale`,
+    /// wiped up to `wipe` (in the text's own units).
+    static func draw(_ text: KaraokeText, at origin: CGPoint, scale: CGFloat, opacity: Double, wipe: CGFloat,
+                     colours: KaraokeColours, in context: GraphicsContext) {
+        guard opacity > 0.002 else { return }
+        var context = context
+        context.opacity = opacity
+        context.translateBy(x: origin.x, y: origin.y)
+        context.scaleBy(x: scale, y: scale)
+        let size = text.size
+        let edge = StrokeStyle(lineWidth: size * Self.edge * 2, lineCap: .round, lineJoin: .round)
+        let paths = text.words.map { Path($0.path) }
+        let far: CGFloat = 1e5
+        // A light shadow under the edged letters, to part them from a busy picture.
+        context.drawLayer { layer in
+            layer.addFilter(.shadow(color: .black.opacity(0.35), radius: size * 0.08, x: 0, y: size * 0.02))
+            for path in paths {
+                layer.stroke(path, with: .color(.black), style: edge)
+                layer.fill(path, with: .color(.black))
+            }
+        }
+        func pass(_ clip: CGRect, fill: Color, edgeColour: Color) {
+            var part = context
+            part.clip(to: Path(clip))
+            for path in paths { part.stroke(path, with: .color(edgeColour), style: edge) }
+            for path in paths { part.fill(path, with: .color(fill)) }
+        }
+        pass(CGRect(x: wipe, y: -far, width: 2 * far, height: 2 * far), fill: colours.unsung, edgeColour: colours.unsungEdge)
+        if wipe > text.x0 - size * 0.5 {
+            pass(CGRect(x: -far, y: -far, width: wipe + far, height: 2 * far), fill: colours.sung, edgeColour: colours.sungEdge)
+        }
+    }
+
+    /// The countdown's dots, left to right from `origin` (their centre
+    /// line), the rightmost leaving first, one every beat, until the line is
+    /// sung at `remaining` 0.
+    static func countdown(at origin: CGPoint, size: CGFloat, remaining: Double, colours: KaraokeColours,
+                          opacity: Double, in context: GraphicsContext) {
+        guard opacity > 0.002 else { return }
+        let diameter = size * 0.3, pitch = size * 0.5
+        for dot in 0..<KaraokeSchedule.dots {
+            let shown = Easing.smoothstep((remaining - Double(dot) * KaraokeSchedule.beat) / 0.12)
+            guard shown > 0.001 else { continue }
+            let d = diameter * (0.4 + 0.6 * CGFloat(shown))
+            let centre = CGPoint(x: origin.x + CGFloat(dot) * pitch + diameter / 2, y: origin.y)
+            let rect = CGRect(x: centre.x - d / 2, y: centre.y - d / 2, width: d, height: d)
+            var dotContext = context
+            dotContext.opacity = opacity * shown
+            dotContext.fill(Path(ellipseIn: rect.insetBy(dx: -size * 0.05, dy: -size * 0.05)), with: .color(colours.sungEdge))
+            dotContext.fill(Path(ellipseIn: rect), with: .color(colours.sung))
+        }
+    }
+}
+
+// MARK: - The stage
+
+/// The karaoke stage for one frame: the song's lines placed in the whole
+/// layer at song time `time`.
+struct KaraokeStage: View {
+    let lines: [LyricsFetcher.Line]
+    /// Per line, its romanisation's timed words, set under the line.
+    var readings: [Int: [LyricsFetcher.Word]] = [:]
+    let schedule: KaraokeSchedule
+    let time: Double
+    var colours = KaraokeColours.stage()
+    /// The lyric face, heavy, at a size.
+    let font: (CGFloat) -> CTFont
+    /// The romanisation's face at a size.
+    let readingFont: (CGFloat) -> CTFont
+    /// The user's lyric size against the shipped one (1 = shipped).
+    var scale: CGFloat = 1
+    /// Lifts the rows clear of a title card kept at the foot.
+    var footInset: CGFloat = 0
+    let cache: KaraokeTextCache
+
+    /// The type size, as a share of the layer's height (the machines use
+    /// about 10 % on a TV, research [3]; a desk is closer).
+    static let typeShare: CGFloat = 0.085
+    /// A romanisation's size against its line's (DAM ruby 0.45×, JOYSOUND 0.51×).
+    static let readingShare: CGFloat = 0.5
+    /// Each row's margin from its side, as a share of the width.
+    static let margin: CGFloat = 0.07
+
+    var body: some View {
+        Canvas(rendersAsynchronously: false) { context, size in
+            draw(context, size: size)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    static func typeSize(height: CGFloat, scale: CGFloat) -> CGFloat {
+        max(12, (height * typeShare * scale).rounded())
+    }
+
+    /// Where each row's baseline sits in a layer of `height`.
+    static func baselines(height: CGFloat, type: CGFloat, readings: Bool, footInset: CGFloat) -> [CGFloat] {
+        let pitch = type * (readings ? 1.85 : 1.42)
+        let bottom = height - height * 0.085 - (readings ? type * 0.62 : 0) - footInset
+        return [bottom - pitch, bottom]
+    }
+
+    private func draw(_ context: GraphicsContext, size stage: CGSize) {
+        let type = Self.typeSize(height: stage.height, scale: scale)
+        let margin = stage.width * Self.margin
+        let room = stage.width - 2 * margin
+        let hasReadings = schedule.entries.contains { readings[$0.line] != nil }
+        let baselines = Self.baselines(height: stage.height, type: type, readings: hasReadings, footInset: footInset)
+        for entry in schedule.entries where time >= entry.appear - 0.05
+            && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
+            let presence = KaraokeSchedule.presence(entry, at: time)
+            guard presence > 0.002 else { continue }
+            let line = lines[entry.line]
+            let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
+            let fit = min(1, room / max(text.width, 1))
+            let x = entry.row == 0 ? margin : stage.width - margin - text.width * fit
+            let baseline = baselines[entry.row]
+            KaraokePainter.draw(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence,
+                                wipe: text.wipe(at: time), colours: colours, in: context)
+            if let words = readings[entry.line] {
+                let joined = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+                if LyricReadingPairs.isDistinct(joined, from: line.text) {
+                    let reading = cache.text(joined, words: words, start: entry.start, end: entry.end,
+                                             size: type * Self.readingShare, font: readingFont)
+                    let readingFit = min(fit, room / max(reading.width, 1))
+                    let rx = entry.row == 0 ? x : stage.width - margin - reading.width * readingFit
+                    KaraokePainter.draw(reading, at: CGPoint(x: rx, y: baseline + type * 0.62), scale: readingFit,
+                                        opacity: presence, wipe: reading.wipe(at: time), colours: colours, in: context)
+                }
+            }
+            if entry.countdown != nil, time < entry.start + 0.2 {
+                KaraokePainter.countdown(at: CGPoint(x: x + type * 0.1, y: baseline - type * 1.05), size: type,
+                                         remaining: entry.start - time, colours: colours, opacity: presence,
+                                         in: context)
+            }
+        }
+    }
+}

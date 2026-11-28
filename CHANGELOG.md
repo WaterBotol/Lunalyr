@@ -14,6 +14,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
+- Karaoke mode: a **Karaoke** switch in the menu-bar panel (and in Settings › General › On screen) sets the lyrics the way karaoke rooms do, in place of the layout, on the wallpaper and in floating lyrics. Two lines sit in the lower third, the top one from the left and the bottom one to the right. White letters with a dark edge turn karaoke blue with a white edge as each word is sung. The next line is always waiting, and four dots count down into each verse after a break. Romanisation, when shown, sits under its line and is wiped with it. It works over any wallpaper, a music video included. The layout comes back when it is turned off.
 - Action words: a new candidate action, Hide (a hole opens under the word, which drops into it and pops back up). Like any candidate it moves only words you add to your own list (hide, hidden, burrow, underground are suggested) until it is approved for the default list.
 - Action words: phrases of two or three words. "fall apart" shatters on "apart" where "fall" alone would dip, "let go" floats and "turn around" spins; a phrase moves its last word. A few phrases keep their words still ("take a break", "out cold", "ice cream"). Phrases can be added to the action word list too.
 - Action words: more words for the existing actions: swirl and orbit (Spin), balloon, feather and hover (Float), collapse and crumble (Dip), expand and towering (Grow), blur, haze and mist (Dissolve), fracture and splinter (Shatter), hollow and canyon (Echo).
