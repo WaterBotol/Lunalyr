@@ -32,6 +32,9 @@ struct MenuBarKaraokeSwitch: View {
 struct MenuBarKaraokeSection: View {
     @ObservedObject private var options = KaraokeOptions.shared
     @ObservedObject private var screen = KaraokeScreen.shared
+    /// Scoring's status alone: the model also publishes its live trail
+    /// many times a second, which must not redraw the panel.
+    @State private var scoringStatus = KaraokeScoringModel.shared.status
 
     var body: some View {
         let displays = KaraokeScreen.displays()
@@ -84,9 +87,44 @@ struct MenuBarKaraokeSection: View {
             if screen.raised != nil {
                 MenuPanelCaption("Covers the whole screen, menu bar and Dock too. Click it and press Esc, or turn it off here.")
             }
+            // Scoring listens to the microphone, so it waits to be switched
+            // on; macOS asks for the microphone the first time.
+            QuickToggle("Scoring", isOn: options.scoring, accessibilityTitle: "Karaoke scoring", state: "Scoring on") {
+                options.scoring.toggle()
+            }
+            .help("Scores your singing from the microphone: on the lines, on time, steady and expressive (there is no melody to check the notes against)")
+            if options.scoring {
+                MenuPanelSubmenuRow("Microphone", value: microphoneName) {
+                    // Read when the menu opens: it only lists the devices.
+                    [MenuPanelMenuItem(id: "system", title: "System Input", checked: options.microphone == nil) {
+                        options.microphone = nil
+                    }, .separator("devices")] + KaraokeMicrophone.inputDevices().map { device in
+                        MenuPanelMenuItem(id: device.uid, title: device.name, checked: options.microphone == device.uid) {
+                            MenuBarKaraokeSection.names[device.uid] = device.name
+                            options.microphone = device.uid
+                        }
+                    }
+                }
+                .help("Use a feed of the mics alone, such as a mixer's AUX send into a USB interface")
+                if let caption = scoringStatus.caption { MenuPanelCaption(caption) }
+                MenuPanelCaption(Self.privacyLine)
+            }
             MenuPanelRow(KaraokeGuideCopy.reopen) { KaraokeGuideWindowController.shared.show() }
         }
+        .onReceive(KaraokeScoringModel.shared.$status.removeDuplicates()) { scoringStatus = $0 }
     }
+
+    static let privacyLine = "Listens only while Scoring is on. Nothing is recorded or leaves this Mac."
+
+    /// The chosen microphone's name, kept once seen; "System Input" for none.
+    private var microphoneName: String {
+        guard let uid = options.microphone else { return "System Input" }
+        return MenuBarKaraokeSection.names[uid] ?? "Chosen Mic"
+    }
+
+    /// Names of microphones seen in the menu, by UID (listing devices only
+    /// when the menu opens).
+    @MainActor static var names: [String: String] = [:]
 
     static func backgroundValue(_ options: KaraokeOptions) -> String {
         switch options.background {

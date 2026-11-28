@@ -259,3 +259,33 @@ struct KaraokeScoreView: View {
         c.stroke(outline, with: .color(.white.opacity(0.9)), lineWidth: r * 0.18)
     }
 }
+
+/// The score over the karaoke stage: feeds the scorer the stage's lines and
+/// song time each frame, and draws its live ribbon and end card. Observes
+/// the model on its own, so its many updates redraw only this view.
+struct KaraokeScoreLayer: View {
+    let lines: [LyricsFetcher.Line]
+    let song: String
+    let time: Double
+    let playing: Bool
+    let font: (CGFloat) -> CTFont
+    let labelFont: (CGFloat) -> CTFont
+    var topInset: CGFloat = 0
+    let cache: KaraokeTextCache
+    @ObservedObject private var model = KaraokeScoringModel.shared
+
+    /// Whether the score is moving at `time`: listening, or its card is up.
+    @MainActor static func moves(at time: Double) -> Bool {
+        let model = KaraokeScoringModel.shared
+        if case .listening = model.status { return true }
+        return KaraokeScoreView.cardOpacity(time: time, cardStart: model.cardStart, hasResult: model.result != nil) > 0
+    }
+
+    var body: some View {
+        KaraokeScoreView(live: model.live, result: model.result, cardStart: model.cardStart, time: time,
+                         font: font, labelFont: labelFont, topInset: topInset, cache: cache)
+            .onAppear { model.update(song: song, lines: lines, time: time, playing: playing) }
+            .onChange(of: time) { _, now in model.update(song: song, lines: lines, time: now, playing: playing) }
+            .onChange(of: playing) { _, now in model.update(song: song, lines: lines, time: time, playing: now) }
+    }
+}

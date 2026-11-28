@@ -367,7 +367,7 @@ Still stuck? [Open a bug report](https://github.com/WaterBotol/Lunalyr/issues/ne
 
 ## Privacy
 
-- Lunalyr has no accounts, and no tracking, analytics or ads. It never uses your microphone, and the sound it uses for visualisers is analysed on your Mac and never recorded.
+- Lunalyr has no accounts, and no tracking, analytics or ads. It uses a microphone only for Karaoke scoring, which is off until you turn it on; that sound, and the sound it uses for visualisers, is analysed on your Mac and never recorded.
 - To find lyrics, it sends the playing song's title, artist, album and length to the lyric services you have turned on. It also asks Apple's iTunes search for album covers, may ask MusicBrainz for an artist's name in Chinese, Japanese or Korean, and downloads typefaces from Google Fonts.
 - Once a day it asks GitHub whether a new version is out (turn this off in **Settings › General**). Updates are never installed without asking, and no information about your Mac is sent.
 - Everything else is off until you turn it on: Discord status, YouTube search for music videos, translation, listen-along and web players in browsers.

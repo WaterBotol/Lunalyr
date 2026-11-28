@@ -392,7 +392,8 @@ struct LyricLayer: View {
             let schedule = cache.karaokeSchedule(lyricsVM.lines, fingerprint: key.fingerprint)
             let titleMoves = showsKaraokeTitle && KaraokeTitle.moves(at: time, firstAppear: schedule.entries.first?.appear,
                                                                      mode: karaokeOptions.title)
-            return schedule.moves(at: time) || titleMoves ? .active : drifting ? .ambient : .still
+            let scoring = karaokeOptions.scoring && KaraokeScoreLayer.moves(at: time)
+            return schedule.moves(at: time) || titleMoves || scoring ? .active : drifting ? .ambient : .still
         case .synced:
             let lines = lyricsVM.lines
             let index = lyricsVM.activeLineIndex(at: time) ?? 0
@@ -588,6 +589,13 @@ struct LyricLayer: View {
                          font: font, readingFont: readingFont,
                          scale: Self.karaokeScale(settings.lyricScale),
                          cache: cache.karaokeTexts)
+            if showsKaraokeExtras, karaokeOptions.scoring {
+                // Feeds the scorer the song's lines and time, and draws its
+                // live ribbon and end card (`KaraokeScoringModel`).
+                KaraokeScoreLayer(lines: lines, song: "\(key.track)-\(key.fingerprint)", time: time,
+                                  playing: nowPlaying.isPlaying, font: font, labelFont: readingFont,
+                                  topInset: karaokeTopInset, cache: cache.karaokeTexts)
+            }
             if showsKaraokeTitle {
                 KaraokeTitle(title: content.title, artist: content.artist, time: time,
                              firstAppear: schedule.entries.first?.appear, mode: karaokeOptions.title,
@@ -602,7 +610,13 @@ struct LyricLayer: View {
     /// The karaoke title is drawn on the wallpaper (and the karaoke screen),
     /// not in the floating lyrics.
     private var showsKaraokeTitle: Bool {
-        titleMode == .inline && backdropOverride == nil && karaokeOptions.title != .off
+        showsKaraokeExtras && karaokeOptions.title != .off
+    }
+
+    /// The title and the score are drawn on the wallpaper (and the karaoke
+    /// screen), not in the floating lyrics.
+    private var showsKaraokeExtras: Bool {
+        titleMode == .inline && backdropOverride == nil
     }
 
     /// The user's lyric size against the shipped one, within reason.
