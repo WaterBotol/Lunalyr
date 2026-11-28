@@ -152,11 +152,14 @@ internal static partial class WallpaperPage
         sections.Children.Add(Advanced(tapNote));
         sections.Children.Add(Advanced(Caption(TimingDetail)));
 
-        // ---- Look: dimming, then fill or whole (the Mac's framingChoice) and blur ----
+        // ---- Look: dimming, then fill or whole (the Mac's framingChoice) and blur, all fine-tuning ----
+        // Video dimming joined the rest in Advanced with the Mac's 20ceaec (under its More options): Darkening, shown for
+        // every wallpaper type, darkens the video too, and this adds to it. With no row left out, "Look" is one closed
+        // expander of its own (SettingsGroups).
         Section(sections, "Look");
         var framings = MusicVideoFramings.All.Select(f => new SettingsChoice(f.Value(), f.Title())).ToList();
-        sections.Children.Add(Card("Video dimming", null, "\uE793",
-            Slider(ctx, 0, AppSettings.MusicVideoDimMax, 0.01, SettingsCopy.Percent, s => s.MusicVideoDim, (s, v) => s with { MusicVideoDim = v })));
+        sections.Children.Add(Advanced(Card("Video dimming", null, "\uE793",
+            Slider(ctx, 0, AppSettings.MusicVideoDimMax, 0.01, SettingsCopy.Percent, s => s.MusicVideoDim, (s, v) => s with { MusicVideoDim = v }))));
         // One menu for both sources (the Settings reorganisation): it shows the YouTube setting and sets both. Nothing is
         // written until it is changed, so different values kept from before stay as they are.
         sections.Children.Add(Advanced(Card("Video framing", "YouTube videos and your own video files.", "\uE740",

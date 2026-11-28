@@ -60,6 +60,30 @@ public class ExtrasSettingsTests
         Assert.False(LyricStyle.Default.OpeningTitle);
     }
 
+    // The Mac's 20ceaec: Song title is one choice over openingTitle and openingTitleAlways. It starts At the start; Off
+    // turns the title off and leaves "whole song" as it was, so choosing Off while it reads Off changes nothing.
+    [Fact]
+    public void SongTitleIsOneChoiceOverTheTwoSwitches()
+    {
+        var settings = new AppSettings();
+        Assert.Equal(Lunalyr.Core.Compositions.SongTitleShowing.AtStart, settings.SongTitle);
+        var whole = settings.WithSongTitle(Lunalyr.Core.Compositions.SongTitleShowing.WholeSong);
+        Assert.True(whole.OpeningTitle);
+        Assert.True(whole.OpeningTitleAlways);
+        Assert.True(whole.Style().OpeningTitleKeep);
+        var off = whole.WithSongTitle(Lunalyr.Core.Compositions.SongTitleShowing.Off);
+        Assert.False(off.OpeningTitle);
+        Assert.True(off.OpeningTitleAlways);
+        Assert.Equal(Lunalyr.Core.Compositions.SongTitleShowing.Off, off.SongTitle);
+        Assert.Equal(off, off.WithSongTitle(off.SongTitle));
+        var start = off.WithSongTitle(Lunalyr.Core.Compositions.SongTitleShowing.AtStart);
+        Assert.True(start.OpeningTitle);
+        Assert.False(start.OpeningTitleAlways);
+        // Nothing new is stored: the choice is read from the two keys.
+        var json = System.Text.Json.JsonSerializer.Serialize(whole, AppSettingsJsonContext.Default.AppSettings);
+        Assert.DoesNotContain("songTitle", json, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void TheOpeningTitleSettingsKeepTheirKeysInTheFile()
     {

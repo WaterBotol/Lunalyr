@@ -634,4 +634,34 @@ public class OpeningTitleTests
         Assert.Equal(LyricPace.Level.Waiting, T.Pace(LyricPace.Level.Resting, held, playing: true));
         Assert.Equal(LyricPace.Level.Active, T.Pace(LyricPace.Level.Resting, T.Phase(kept, kept.RestsFrom + 0.5), playing: true));
     }
+
+    // Ported from OpeningTitleTests.swift: testSongTitleChoiceReadsBothSwitches
+    [Fact]
+    public void SongTitleChoiceReadsBothSwitches()
+    {
+        // Settings › Lyric style › Song title: one choice over the two stored switches, reading every state they can be in.
+        Assert.Equal(SongTitleShowing.Off, SongTitleShowings.Of(shows: false, keeps: false));
+        Assert.Equal(SongTitleShowing.Off, SongTitleShowings.Of(shows: false, keeps: true));
+        Assert.Equal(SongTitleShowing.AtStart, SongTitleShowings.Of(shows: true, keeps: false));
+        Assert.Equal(SongTitleShowing.WholeSong, SongTitleShowings.Of(shows: true, keeps: true));
+        Assert.Equal(["Off", "At the start", "Whole song"], SongTitleShowings.All.Select(c => c.Title()));
+    }
+
+    // The Mac's songTitle binding (LyricStylePage.swift, 20ceaec): Off leaves "whole song" as it was; every choice reads
+    // back as itself, and the menu's tags round-trip.
+    [Fact]
+    public void SongTitleChoiceSetsBothSwitches()
+    {
+        Assert.Equal((false, true), SongTitleShowing.Off.Switches(keeps: true));
+        Assert.Equal((false, false), SongTitleShowing.Off.Switches(keeps: false));
+        Assert.Equal((true, false), SongTitleShowing.AtStart.Switches(keeps: true));
+        Assert.Equal((true, true), SongTitleShowing.WholeSong.Switches(keeps: false));
+        foreach (var choice in SongTitleShowings.All)
+        foreach (var keeps in new[] { false, true })
+        {
+            var (shows, kept) = choice.Switches(keeps);
+            Assert.Equal(choice, SongTitleShowings.Of(shows, kept));
+            Assert.Equal(choice, SongTitleShowings.Parse(choice.Value()));
+        }
+    }
 }

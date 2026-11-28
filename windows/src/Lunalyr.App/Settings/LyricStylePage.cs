@@ -62,19 +62,14 @@ internal static class LyricStylePage
         page.Children.Add(Card("Change layout every song", "Custom Mix takes the next layout for each new song.",
                 "", Toggle(ctx, s => s.RotateLayouts, (s, v) => s with { RotateLayouts = v }))
             .ShowWhen(ctx, s => s.LyricComposition == Automatic));
-        page.Children.Add(Card("Show the song title at the start", "Title, artist and album as a song begins.",
-            "", Toggle(ctx, s => s.OpeningTitle, (s, v) => s with { OpeningTitle = v })));
-        // The Mac's d849c49 and e30fbb2: kept for the whole song, and how strong it stays once it rests.
-        page.Children.Add(Indented(Card("Keep the song title on screen", LyricStyleCopy.KeepTitle, null,
-            Toggle(ctx, s => s.OpeningTitleAlways, (s, v) => s with { OpeningTitleAlways = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        // The Mac's 20ceaec: the song title's two switches (at the start, and d849c49's kept for the whole song) as one
+        // choice. Off leaves "whole song" as it was, so the menu's own refresh never changes what it read.
+        page.Children.Add(Card("Song title", LyricStyleCopy.SongTitle, "",
+            Combo(ctx, LyricStyleCopy.SongTitleChoices, s => s.SongTitle.Value(), (s, v) => s.WithSongTitle(SongTitleShowings.Parse(v)))));
         // The Mac's b11a1ab3: the floating lyrics' title floats in a small window of its own beside them.
         page.Children.Add(Indented(Card("Show the song title card", LyricStyleCopy.TitleCard, null,
                 Toggle(ctx, s => s.FloatingTitleCard, (s, v) => s with { FloatingTitleCard = v }).EnableWhen(ctx, s => s.OpeningTitle))
             .ShowWhen(ctx, s => controller()?.FloatsAnywhere(s) ?? s.IsFloating)));
-        page.Children.Add(Indented(Card("Title strength", LyricStyleCopy.TitleStrength, null,
-                Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
-                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
         // The Mac's 3276613 and dece022: the title is dragged on the picture above; this puts it back, on the surface shown.
         var resetTitle = Button("Reset Title Position", () => ctx.Update(s => s.IsFloating
             ? s.WithTitleFramesReset()
@@ -95,6 +90,12 @@ internal static class LyricStylePage
             .ShowWhen(ctx, s => s.LyricComposition == Automatic && s.RotateLayouts)));
         page.Children.Add(Advanced(Card("Album cover with the title", "The cover beside the song’s title at the start.", "",
             Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        // How strong the kept title stays once it rests (the Mac's e30fbb2): fine-tuning, here since the Mac's 20ceaec
+        // moved it under More options. Only while the title is kept for the whole song.
+        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
+                Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
+                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
+            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
         page.Children.Add(Advanced(Card("Credits in the background", "Lines like “Produced by: …” behind the lyrics, one at a time.",
             "", Toggle(ctx, s => s.CreditsLayer, (s, v) => s with { CreditsLayer = v }))));
         page.Children.Add(Advanced(Card("Backing vocals in the background", LyricStyleCopy.BackingVocals, "",

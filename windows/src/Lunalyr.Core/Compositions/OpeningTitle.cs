@@ -270,7 +270,7 @@ public static class OpeningTitle
 
     /// <summary>The card's timing for a song first seen at <paramref name="joined"/> seconds in, or null when there is no room for it.</summary>
     /// <param name="keep">
-    /// "Keep the song title on screen" (the Mac's <c>custom.openingTitleAlways</c>, d849c49): the full card, from the
+    /// Song title › Whole song (the Mac's <c>custom.openingTitleAlways</c>, d849c49): the full card, from the
     /// usual moment, for the whole song, whatever the lookup finds. It rests from where the ordinary card would have
     /// left, and what waits for the card (the credits) waits only as long as for the ordinary one.
     /// </param>

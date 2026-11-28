@@ -42,9 +42,16 @@ public static class LyricStyleCopy
     public const string BackingVocals =
         "Bracketed backing words like (oh oh) are animated word by word like the lyrics, but small and soft behind the lead, easing in and lingering. Layouts that can’t carry them (Spoken, Cascade, Cutout and the stage layouts) set them as Scattered.";
 
-    /// <summary>Under "Keep the song title on screen" (the Mac's help text, d849c49).</summary>
-    public const string KeepTitle =
-        "The title stays for the whole song, quieter once the singing starts, so you always know what’s playing. Low on the left beside the lyrics; in the floating lyrics, on its card beside them.";
+    /// <summary>
+    /// Under "Song title" (the Mac's help text, 20ceaec: "Show the song title at the start" and "Keep the song title on
+    /// screen", d849c49, as one choice).
+    /// </summary>
+    public const string SongTitle =
+        "At the start: the title and artist appear low on the left as the song begins, in the lyrics’ typeface, and leave before the first line is sung. Whole song: the title stays, quieter once the singing starts, so you always know what’s playing; with floating lyrics, in the song title card.";
+
+    /// <summary>"Song title": Off, At the start, Whole song.</summary>
+    public static IReadOnlyList<SettingsChoice> SongTitleChoices { get; } =
+        [.. SongTitleShowings.All.Select(choice => new SettingsChoice(choice.Value(), choice.Title()))];
 
     /// <summary>Under "Show the song title card" (the Mac's b11a1ab3).</summary>
     public const string TitleCard =

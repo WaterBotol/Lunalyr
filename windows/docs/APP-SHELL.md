@@ -383,10 +383,10 @@ counterpart of the Mac's `ownerDefaults2026` migration).
 | `lyrimuseFolder` | `""` | the local lyric folder | `custom.lyrimuseFolder` |
 | `artistAliases` | `true` | "Search under other names": artists' native names (MusicBrainz) and songs' original titles (Apple’s catalogue) when the listed names find nothing usable (Timing › Sources) | `custom.artistAliases` |
 | `creditsLayer` | `true` | the song's production credits on the wallpaper | `custom.creditsLayer` |
-| `openingTitle` | `true` | "Show the song title at the start": the opening title card | `custom.openingTitle` |
+| `openingTitle` | `true` | Song title › At the start or Whole song (until the Mac's 20ceaec, "Show the song title at the start"): the opening title card | `custom.openingTitle` |
 | `openingTitleCover` | `true` | "Show the album cover" beside the opening title | `custom.openingTitleCover` |
-| `openingTitleAlways` | `false` | "Keep the song title on screen": the card stays for the whole song (a row above the floating lyrics); shared by both surfaces | `custom.openingTitleAlways` |
-| `openingTitleStrength` | `0.55` | "Title strength": how strong the kept title stays once it rests, 0.3–1 | `custom.openingTitleStrength` |
+| `openingTitleAlways` | `false` | Song title › Whole song (until the Mac's 20ceaec, "Keep the song title on screen"; Off leaves it as it was): the card stays for the whole song (a row above the floating lyrics); shared by both surfaces | `custom.openingTitleAlways` |
+| `openingTitleStrength` | `0.55` | "Title strength" (Lyric style › Advanced layout): how strong the kept title stays once it rests, 0.3–1 | `custom.openingTitleStrength` |
 | `openingTitleLeft`, `openingTitleLift` | unset | the title card's lower-left corner as shares of the screen, dragged on the Settings picture (unset: low on the left; written only once moved) | `custom.openingTitleLeft`, `custom.openingTitleLift` |
 | `openingTitleScale` | `1` | the title card's scale, 0.6–1.6, dragged by its corner | `custom.openingTitleScale` |
 | `floatingTitleCentre` | `0.5` | the floating title row's centre across the window | `custom.floatingTitleCentre` |
@@ -1214,7 +1214,7 @@ privacy caption (the Mac's words), Search YouTube with ("Search YouTube’s site
 key") and what each does, the API key (optional; opened by itself only under "Use my API key" without a key), Without a
 video, this song's Video file / YouTube link with Use, Search… and Clear, Video timing (−5, −0.5, +0.5, +5,
 Reset, Tap to sync), YouTube videos and Video files ("Fill the screen" or "Show the whole video", with the Mac's caption
-and detail), Video dimming, Video blur. The Mac's "Show the video on" isn't offered: the renderer draws one
+and detail), Video dimming (in the Look expander with framing and blur since the Mac's 20ceaec), Video blur. The Mac's "Show the video on" isn't offered: the renderer draws one
 background on every display.
 
 **Search YouTube window** (`MusicVideo/MusicVideoSearchWindow.cs`, the Mac's `MusicVideoSearchWindow.swift`; its

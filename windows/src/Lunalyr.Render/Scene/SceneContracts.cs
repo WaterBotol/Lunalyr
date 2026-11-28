@@ -245,7 +245,7 @@ public sealed record LyricStyle
     public bool OpeningTitleCover { get; init; } = true;
 
     /// <summary>
-    /// "Keep the song title on screen" (the Mac's <c>custom.openingTitleAlways</c>): the card stays for the whole song,
+    /// Song title › Whole song (the Mac's <c>custom.openingTitleAlways</c>): the card stays for the whole song,
     /// resting at <see cref="OpeningTitleStrength"/> once the ordinary card would have left; in the floating window, a
     /// compact row above the lyrics, which make room for it.
     /// </summary>
