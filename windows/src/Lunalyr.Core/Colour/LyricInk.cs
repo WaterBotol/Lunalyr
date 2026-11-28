@@ -55,6 +55,13 @@ public static class LyricColourModes
         _ => "Custom gradient",
     };
 
+    /// <summary>
+    /// The mode lyrics without any timing (unsynced) are shown in: Sung sweep has nothing to sweep along, so they are
+    /// Static white (the Mac's Test Build 177; they used Album drift before). Every other mode is its own.
+    /// </summary>
+    public static LyricColourMode ForUntimed(this LyricColourMode mode) =>
+        mode == LyricColourMode.SungSweep ? LyricColourMode.Standard : mode;
+
     /// <summary>The modes whose gradient drifts along the line over time (Sung sweep's sung colours too, the Mac's 15 Nov 2026 rule).</summary>
     public static bool Drifts(this LyricColourMode mode) =>
         mode is LyricColourMode.AlbumDrift or LyricColourMode.CustomGradient or LyricColourMode.SungSweep;
@@ -138,6 +145,29 @@ public record struct LyricInk
 
     public const double UnsungDim = 0.28;
     public const double IncreasedUnsungDim = 0.55;
+
+    /// <summary>Sung sweep's unsung grey (OKLab L, no hue) before it is made readable (the Mac's Test Build 177).</summary>
+    public const double SweepGrey = 0.68;
+
+    /// <summary>The unsung grey with Increase Contrast.</summary>
+    public const double IncreasedSweepGrey = 0.8;
+
+    /// <summary>
+    /// The lightest the unsung grey is lifted to (the Mac's <c>sweepGreyCeiling</c>): where nothing reaches the contrast
+    /// ratio it stays near white (luminance above 0.9), but always a step below the white it is swept to.
+    /// </summary>
+    public const double SweepGreyCeiling = 0.97;
+
+    /// <summary>
+    /// Sung sweep's unsung grey against <paramref name="backdrop"/>: OKLab L <see cref="SweepGrey"/> (or
+    /// <see cref="IncreasedSweepGrey"/> with Increase Contrast), lifted to <paramref name="ratio"/> as every lyric colour
+    /// is, then capped at <see cref="SweepGreyCeiling"/>.
+    /// </summary>
+    public static OkLab SweepRest(double backdrop, double ratio, bool increaseContrast)
+    {
+        var lifted = Perceptual.Readable(new OkLab(increaseContrast ? IncreasedSweepGrey : SweepGrey, 0, 0), backdrop, ratio);
+        return lifted.L > SweepGreyCeiling ? new OkLab(SweepGreyCeiling, 0, 0) : lifted;
+    }
 
     public LyricInk() { }
 
@@ -230,15 +260,9 @@ public record struct LyricInk
             case LyricColourMode.Standard:
                 return Base;
             case LyricColourMode.SungSweep:
-            {
-                // Unsung words stay white; each word sweeps to its own colour on the drifting gradient (the Mac's
-                // next/tester-fixes, 15 Nov 2026: not one colour for every word).
-                var palette = Gradient(slot, seed);
-                var sung = Perceptual.Readable(palette, Backdrop, Contrast, keepingColour: true);
-                var swept = Toned(Perceptual.Readable(OkLab.White, Backdrop, Contrast), UnsungDeep, sung, palette);
-                swept.Dim = Dim;
-                return swept;
-            }
+                // Grey swept white (the Mac's Test Build 177): every word the same, worked out once by the director. The
+                // cover's colours go to the highlight, orb and dots, never into the words.
+                return Base;
             default:
             {
                 // Lifted keeping its colour (chroma kept at 2.5:1 where it can be), so a custom gradient doesn't turn

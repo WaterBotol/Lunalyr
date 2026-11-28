@@ -252,6 +252,8 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     private TranslationPlacement? _echoTranslationEdge;
     private readonly double[] _offsets = new double[9];
     private IReadOnlyList<string>? _plainLines;
+    /// <summary>The colour the plain lyrics were baked in.</summary>
+    private Vector4 _plainColour;
     private Ink?[] _plain = [];
     private double _plainFit = 1;
     private double _plainHeight;
@@ -1925,10 +1927,15 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
     /// <summary>Unsynced lyrics: the whole block, fitted to the stage and still.</summary>
     private void DrawPlain(ID2D1DeviceContext dc, IReadOnlyList<string> lines)
     {
-        if (!ReferenceEquals(lines, _plainLines))
+        // Sung sweep has nothing to sweep along in unsynced lyrics: they are Static white (LyricColourModes.ForUntimed).
+        // Otherwise they keep the palette's still text colour.
+        var chosen = StyleShown.ColourMode;
+        var still = chosen.ForUntimed() != chosen ? LyricInks.Vector(LyricInk.White.Base.Rest) : TextColour;
+        if (!ReferenceEquals(lines, _plainLines) || still != _plainColour)
         {
             foreach (var ink in _plain) ink?.Dispose();
             _plainLines = lines;
+            _plainColour = still;
             var size = BaseSize * Metrics.UserScale * 0.3;
             var spacing = size * 0.42;
             var layouts = new IDWriteTextLayout?[lines.Count];
@@ -1956,7 +1963,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 _plain = new Ink?[lines.Count];
                 _plainY = new double[lines.Count];
                 double y = 0;
-                var colour = new Vector4(TextColour.X, TextColour.Y, TextColour.Z, TextColour.W * 0.78f);
+                var colour = new Vector4(still.X, still.Y, still.Z, still.W * 0.78f);
                 for (var i = 0; i < lines.Count; i++)
                 {
                     _plainY[i] = y + heights[i] / 2;

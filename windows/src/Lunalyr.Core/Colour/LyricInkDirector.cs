@@ -208,11 +208,12 @@ public sealed class LyricInkDirector
                 break;
             case LyricColourMode.SungSweep:
             {
-                // Unsung white, sung the middle of the drifting palette; each word samples its own (LyricInk.Sample).
-                // No underline under sung words (the owner, 14 Nov 2026): SweepUnderline is never set.
-                var middle = ink.Gradient(0.5);
-                var sung = Perceptual.Readable(middle, behind, ratio, keepingColour: true);
-                ink.Base = ink.Toned(Perceptual.Readable(OkLab.White, behind, ratio), ink.UnsungDeep, sung, middle);
+                // Grey swept white (the Mac's Test Build 177; the owner: "grey to white as in the word is grey until its
+                // swept white"): every word samples this one (LyricInk.Sample), with none of the cover's colours in it.
+                // Both are light inks, as Windows' lyrics always are. No underline under sung words (the owner, 14 Nov
+                // 2026): SweepUnderline is never set.
+                var white = Perceptual.Readable(OkLab.White, behind, ratio);
+                ink.Base = ink.Toned(LyricInk.SweepRest(behind, ratio, inputs.IncreaseContrast), ink.UnsungDeep, white, OkLab.White);
                 break;
             }
             default:

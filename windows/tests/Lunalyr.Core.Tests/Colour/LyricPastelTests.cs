@@ -107,9 +107,10 @@ public sealed class LyricPastelTests
         OkLab[] green = [OkLab.FromLch(0.8, 0.15, 2.5)];
         var withCustom = Settled(new LyricInkInputs(LyricColourMode.SungSweep) { Custom = green, Album = Album, Backdrop = 0.05 });
         var without = Settled(new LyricInkInputs(LyricColourMode.SungSweep) { Album = Album, Backdrop = 0.05 });
-        foreach (var slot in new[] { 0.0, 0.5, 1.0 })
-        {
-            Assert.Equal(without.Sample(slot).Sung, withCustom.Sample(slot).Sung);
-        }
+        // Since the Mac's Test Build 177 the words are grey and white either way: the cover's colours are in the stops the
+        // highlight, orb and dots take.
+        for (var index = 0; index < 4; index++)
+            Assert.Equal(without.Stops[index], withCustom.Stops[index]);
+        Assert.Equal(without.Dot, withCustom.Dot);
     }
 }

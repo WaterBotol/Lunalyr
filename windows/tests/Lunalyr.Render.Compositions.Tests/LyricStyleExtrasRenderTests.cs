@@ -125,7 +125,8 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
     }
 
     // Ported from LyricColourTests.swift: testSungSweepTravelsFromWhiteAcrossAWholeLine. The Mac draws one line view with
-    // a coral sweep; here Editorial draws the line-timed fixture with the cover's sung colour, white before it.
+    // a coral sweep; here Editorial draws the line-timed fixture. Since the Mac's Test Build 177 the line is grey and is
+    // swept white (it was white swept to the cover's colour), so the white grows across it as the grey goes.
     [Fact]
     public void SungSweepTravelsFromWhiteAcrossAWholeLine()
     {
@@ -133,31 +134,39 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
         var line = Assert.IsType<LyricResult.Synced>(scene.Lyrics).Lines[0];
         var end = EstimatedWords.EstimatedSweepEnd(line);
         using var layer = Layer("editorial");
-        (int White, int Coloured) Pixels(double time)
+        (int White, int Grey) Pixels(double time)
         {
             var pixels = Frame(layer, scene, time);
-            int white = 0, coloured = 0;
-            for (var i = 0; i < pixels.Length; i += 4)
+            // The grey's level, with no hue (the white letters' antialiased edges pass through it too, so a grey pixel
+            // counts only with its neighbours to the right and below grey as well: inside a grey letter).
+            bool Grey(int i)
             {
                 int b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
-                if (Math.Max(r, Math.Max(g, b)) < 166) continue;
-                if (Math.Min(r, Math.Min(g, b)) > 225) white++;
-                else if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 50) coloured++;
+                int max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+                return max - min <= 24 && max is >= 144 and <= 166;
             }
-            return (white, coloured);
+            int white = 0, grey = 0;
+            for (var y = 0; y < Height - 1; y++)
+            for (var x = 0; x < Width - 1; x++)
+            {
+                var i = (y * Width + x) * 4;
+                if (Math.Min(pixels[i], Math.Min(pixels[i + 1], pixels[i + 2])) > 238) white++;
+                else if (Grey(i) && Grey(i + 4) && Grey(i + Width * 4)) grey++;
+            }
+            return (white, grey);
         }
         // Once the line has made its entrance (the Mac's test draws the line without one), the sweep has barely begun.
         var start = Pixels(line.Start + 0.6);
         var middle = Pixels((line.Start + end) / 2);
         // Near its end, before it hands over to the next line (its sweep ends as the next one starts).
         var done = Pixels(end - 0.4);
-        Assert.True(start.White > 150, $"{start}");
-        Assert.True(start.Coloured < middle.Coloured, $"{start} {middle}");
+        Assert.True(start.Grey > 150, $"{start}");
+        Assert.True(start.White < middle.White, $"{start} {middle}");
+        Assert.True(middle.Grey > 50, $"{middle}");
         Assert.True(middle.White > 50, $"{middle}");
-        Assert.True(middle.Coloured > 50, $"{middle}");
-        Assert.True(middle.White < start.White, $"{start} {middle}");
-        Assert.True(done.White < middle.White && done.White < start.White / 4, $"{done} {middle}");
-        Assert.True(done.Coloured > middle.Coloured, $"{done} {middle}");
+        Assert.True(middle.Grey < start.Grey, $"{start} {middle}");
+        Assert.True(done.Grey < middle.Grey && done.Grey < start.Grey / 4, $"{done} {middle}");
+        Assert.True(done.White > middle.White, $"{done} {middle}");
     }
 
     /// <summary>Windows' own: each colour mode, the custom colours and the strength change the words' colour.</summary>
