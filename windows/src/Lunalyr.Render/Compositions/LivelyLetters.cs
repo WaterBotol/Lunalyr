@@ -1,6 +1,6 @@
 // An action word's per-letter pass and its particles (the Mac's LivelyGlyphRenderer and LivelyTwister, 16 Nov 2026,
 // Lunalyr's own lines, ported): each letter is its own slice of the word's baked text, drawn through its own transform
-// (hops, shivers, ripples, bands, wedges, cells), and the particles (dust, embers, sparkles, crystals and rime, drips and
+// (hops, shivers, ripples, bands, wedges, cells), and the particles (dust, embers, sparkles, frost crystals, drips and
 // runs of blood, shockwaves, bubbles, ink, the whirlwind) are drawn with the word, in its layout pixels.
 //
 // Windows differences, all in how a frame is drawn rather than what moves:
@@ -1037,26 +1037,8 @@ internal sealed partial class LivelyLetters : IDisposable
             }
             dc.PopLayer();
         }
-        // Rime: short spikes along the top and the foot, up to the front.
-        SetBrush(ice with { W = (float)(0.7 * a) });
-        var step = size * 0.07f;
-        var x = sheet.Left;
-        var n = 0;
-        var stroke = Math.Max(1, size * 0.014f);
-        while (x < Math.Min(sheet.Right, reach))
-        {
-            var grow = (float)(LivelyAction.Ss5((reach - x) / (size * 0.4)) * (1 - LivelyAction.Ss((thaw - 0.4 * LivelyAction.Rnd(seed, n, 90)) / 0.6)));
-            var len = size * (float)(0.04 + 0.08 * LivelyAction.Rnd(seed, n, 91)) * grow;
-            var lean = size * (float)(0.03 * (LivelyAction.Rnd(seed, n, 92) - 0.5));
-            if (len > 0.05f)
-            {
-                dc.DrawLine(new Vector2(x, sheet.Top + size * 0.04f), new Vector2(x + lean, sheet.Top + size * 0.04f + len), _brush!, stroke);
-                dc.DrawLine(new Vector2(x, sheet.Bottom - size * 0.04f), new Vector2(x - lean, sheet.Bottom - size * 0.04f - len), _brush!, stroke);
-            }
-            x += step * (float)(0.7 + 0.6 * LivelyAction.Rnd(seed, n, 93));
-            n++;
-        }
-        // Crystals branching out on the letters as the front reaches them, shrinking one by one as it thaws.
+        // Crystals branching out on the letters as the front reaches them, shrinking one by one as it thaws. (The rime of
+        // short spikes along the top and foot was taken out on 26 Nov 2026: the owner found the many thin lines busy.)
         var crystalStroke = Math.Max(1, size * 0.02f);
         for (var i = 0; i < count; i++)
         {
