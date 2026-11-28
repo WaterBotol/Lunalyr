@@ -154,6 +154,38 @@ public sealed class WordAccentRenderTests : IDisposable
         Assert.True(frozen > plain + 500, $"{frozen} pale pixels mid-frost, {plain} in the plain word");
     }
 
+    /// <summary>The candidate Hide (the Mac's a512435), listed in the fixture's own lists, with a moment mid-fall.</summary>
+    public static readonly TheoryData<string, WordAction, double> Candidate = new()
+    {
+        { "scattered", WordAction.Hide, 0.5 }, { "hinge", WordAction.Hide, 0.5 },
+    };
+
+    // A candidate moves its word (here a listed one) while it runs and leaves nothing once it is over.
+    [Theory]
+    [MemberData(nameof(Candidate))]
+    public void A_candidate_action_moves_its_word_only_while_it_runs(string id, WordAction action, double moment) =>
+        A_new_action_moves_its_word_only_while_it_runs(id, action, moment);
+
+    // Hide: a second after its onset the word is down in its hole, cut off at the hole's near rim, so it is not seen at
+    // all (in Scattered it would still be on screen, 1.75 ems lower, were it not cut).
+    [Fact]
+    public void A_hidden_word_is_cut_off_at_its_hole()
+    {
+        var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(WordAction.Hide) + 0.8;
+        var hidden = Lit(ActionFrame("scattered", true, onset + 1.0));
+        var plain = Lit(ActionFrame("scattered", false, onset + 1.0));
+        Assert.True(hidden < plain * 0.7, $"{hidden} lit pixels with the word hidden, {plain} with it in place");
+    }
+
+    /// <summary>The pixels (BGRA) lit: brighter than mid-grey on the whole.</summary>
+    private static int Lit(byte[] pixels)
+    {
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 384) count++;
+        return count;
+    }
+
     /// <summary>The pixels (BGRA) bright in both blue and red: white, or a pale ice colour.</summary>
     private static int Pale(byte[] pixels)
     {

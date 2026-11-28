@@ -1,14 +1,18 @@
 // An action word's per-letter pass and its particles (the Mac's LivelyGlyphRenderer and LivelyTwister, 16 Nov 2026,
 // Lunalyr's own lines, ported): each letter is its own slice of the word's baked text, drawn through its own transform
 // (hops, shivers, ripples, bands, wedges, cells), and the particles (dust, embers, sparkles, frost crystals, drips and
-// runs of blood, shockwaves, bubbles, ink, the whirlwind) are drawn with the word, in its layout pixels.
+// runs of blood, shockwaves, bubbles, ink, the whirlwind, Hide's hole) are drawn with the word, in its layout pixels.
 //
 // Windows differences, all in how a frame is drawn rather than what moves:
 // - SwiftUI's colour matrices of the form (1 - k)·colour + k·c are drawn as the letter, then c laid over it at k.
 // - A drip and a run of blood are filled in the word's own colour (the Mac stretches the letter's foot into them).
 // - Dark's ink and the frost sheet are drawn without their soft blur.
-// - A blurred shape (Dark's vignette) is drawn on a second device context into an image put through a shadow effect.
+// - A blurred shape (Dark's vignette, Hide's shadow) is drawn on a second device context into an image put through a
+//   shadow effect.
 // - Sink's water line is folded into each letter's fade below the line.
+// - Hide's hole and its cut are placed in the label's space with the word's travel undone (as Sink's water line), not
+//   its squash; the cut takes the letters and their glow, not what the layout draws beside them (a symbol, a reading,
+//   Torque's thick edge), which travel down uncut.
 // The seven actions added on 23 Nov 2026 are drawn in LivelyLetters.Added.cs.
 
 using System.Numerics;
@@ -137,10 +141,25 @@ internal sealed partial class LivelyLetters : IDisposable
         _count = slotted ? slotCount : count;
         _particles = particles;
         var word = new Rect(minX, letters.Top, width, letters.Bottom - letters.Top);
-        if (glow.Visible) ink.DrawGlow(dc, world, worldScale, opacity, glow);
-        if (particles) Behind(dc, word);
-        for (var i = 0; i < count; i++) DrawGlyph(dc, ref _glyphs[i], word);
-        if (particles) Front(dc, count, word);
+        // Hide: the hole behind everything of the word (its glow too), and the word cut away at the hole's near rim.
+        var hide = state.Action == WordAction.Hide;
+        if (hide && particles) Hole(dc, word);
+        using var cut = hide ? PushHideCut(dc, word) : null;
+        try
+        {
+            if (glow.Visible) ink.DrawGlow(dc, world, worldScale, opacity, glow);
+            if (particles) Behind(dc, word);
+            for (var i = 0; i < count; i++) DrawGlyph(dc, ref _glyphs[i], word);
+            if (particles) Front(dc, count, word);
+        }
+        finally
+        {
+            if (cut is not null)
+            {
+                dc.Transform = Matrix3x2.Identity;
+                dc.PopLayer();
+            }
+        }
         return true;
     }
 
@@ -472,6 +491,7 @@ internal sealed partial class LivelyLetters : IDisposable
             case WordAction.Stretch:
                 StretchGlyph(g, word);
                 break;
+            case WordAction.Hide: // the whole word moves as one; its hole and cut are drawn round the letters
             default:
                 Slice(g, Matrix3x2.Identity);
                 break;
@@ -725,6 +745,110 @@ internal sealed partial class LivelyLetters : IDisposable
         var under = LivelyAction.Clamp01(depth);
         Slice(g, local, 1, default, bottom: lineInLetter);
         Slice(g, local, (float)((1 - 0.3 * under) * (1 - 0.5 * under)), Multiplied(0.5, 0.78, 1), top: lineInLetter);
+    }
+
+    // ---- Hide (the Mac's LivelyHole, a512435) ----
+
+    /// <summary>The hole's centre sits this far below the word's frame, in ems.</summary>
+    private const float HoleGround = 0.12f;
+    /// <summary>Its half-height when open, in ems.</summary>
+    private const float HoleDepth = 0.17f;
+    /// <summary>How far past the word it reaches on each side, in ems.</summary>
+    private const float HoleReach = 0.4f;
+
+    /// <summary>
+    /// The hole's centre line and its ellipse for <paramref name="word"/> (its line box), fixed where the word stands: the
+    /// word's travel is undone, as for Sink's water line.
+    /// </summary>
+    private (float Ground, Ellipse Rim, float Open) HoleAt(Rect word)
+    {
+        var size = (float)_s.Size;
+        var open = (float)LivelyAction.HideHole(_s.T, _s.Duration);
+        var ground = word.Bottom + size * HoleGround - (float)(_s.Lift * _s.Size);
+        var rx = (word.Width / 2 + size * HoleReach) * open;
+        return (ground, new Ellipse(new Vector2(word.Left + word.Width / 2, ground), rx, size * HoleDepth * open), open);
+    }
+
+    /// <summary>Hide's hole, drawn behind the word: a soft shadow, dark earth a little lighter at its rim, a pale near lip.</summary>
+    private void Hole(ID2D1DeviceContext dc, Rect word)
+    {
+        var (_, rim, open) = HoleAt(word);
+        if (!(rim.RadiusX * 2 > 1)) return;
+        var size = (float)_s.Size;
+        using var factory = dc.Factory;
+        var shadow = rim with { RadiusX = rim.RadiusX + size * 0.06f, RadiusY = rim.RadiusY + size * 0.03f };
+        using (var shape = factory.CreateEllipseGeometry(shadow))
+            SoftFill(dc, shape, new Rect(shadow.Point.X - shadow.RadiusX, shadow.Point.Y - shadow.RadiusY, shadow.RadiusX * 2, shadow.RadiusY * 2),
+                     _world, size * 0.08f / 2, new Vector4(0, 0, 0, 0.35f * open));
+        Color4 Earth(float r, float g, float b, float a) => new(r, g, b, a * _opacity);
+        var stops = new[]
+        {
+            new GradientStop { Position = 0, Color = Earth(0.03f, 0.02f, 0.03f, 0.97f) },
+            new GradientStop { Position = 0.75f, Color = Earth(0.03f, 0.02f, 0.03f, 0.9f) },
+            new GradientStop { Position = 1, Color = Earth(0.16f, 0.12f, 0.1f, 0.85f) },
+        };
+        dc.Transform = _world;
+        using (var collection = dc.CreateGradientStopCollection(stops))
+        using (var earth = dc.CreateRadialGradientBrush(new RadialGradientBrushProperties
+               {
+                   Center = rim.Point - new Vector2(0, rim.RadiusY * 2 * 0.15f), GradientOriginOffset = Vector2.Zero,
+                   RadiusX = rim.RadiusX, RadiusY = rim.RadiusX,
+               }, collection))
+        {
+            dc.FillEllipse(rim, earth);
+        }
+        // A pale lip along the near edge: the rim from 15° to 165°, through its foot.
+        Vector2 At(double degrees) => rim.Point + new Vector2(rim.RadiusX * (float)Math.Cos(degrees * Math.PI / 180),
+                                                              rim.RadiusY * (float)Math.Sin(degrees * Math.PI / 180));
+        using var lip = factory.CreatePathGeometry();
+        using (var sink = lip.Open())
+        {
+            sink.BeginFigure(At(15), FigureBegin.Hollow);
+            sink.AddArc(new ArcSegment
+            {
+                Point = At(165), Size = new Vortice.Mathematics.Size(rim.RadiusX, rim.RadiusY), RotationAngle = 0,
+                SweepDirection = SweepDirection.Clockwise, ArcSize = ArcSize.Small,
+            });
+            sink.EndFigure(FigureEnd.Open);
+            sink.Close();
+        }
+        SetBrush(new Vector4(1, 1, 1, 0.18f * open));
+        dc.DrawGeometry(lip, _brush!, Math.Max(1, size * 0.02f));
+    }
+
+    /// <summary>
+    /// Pushes Hide's cut: everything of the word below the hole's centre line is cut away, but for what is inside the
+    /// hole's near rim. Returns the mask, to dispose once the layer is popped.
+    /// </summary>
+    private ID2D1Geometry PushHideCut(ID2D1DeviceContext dc, Rect word)
+    {
+        var (ground, rim, _) = HoleAt(word);
+        var size = (float)_s.Size;
+        using var factory = dc.Factory;
+        var above = factory.CreateRectangleGeometry(new Vortice.RawRectF(word.Left - word.Width - size * 8, word.Top - size * 8,
+                                                                         word.Right + word.Width + size * 8, ground));
+        ID2D1Geometry cut = above;
+        if (rim.RadiusX * 2 > 1)
+        {
+            using var hole = factory.CreateEllipseGeometry(rim);
+            var both = factory.CreatePathGeometry();
+            using (var sink = both.Open())
+            {
+                above.CombineWithGeometry(hole, CombineMode.Union, null, 0.25f, sink);
+                sink.Close();
+            }
+            above.Dispose();
+            cut = both;
+        }
+        // The mask is given in device pixels through the word's world, so the context's own transform is the identity.
+        dc.Transform = Matrix3x2.Identity;
+        dc.PushLayer(new LayerParameters1
+        {
+            ContentBounds = new Vortice.RawRectF(float.NegativeInfinity, float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity),
+            GeometricMask = cut, MaskTransform = _world, MaskAntialiasMode = AntialiasMode.PerPrimitive,
+            Opacity = 1, LayerOptions = LayerOptions1.None,
+        }, null!);
+        return cut;
     }
 
     // ---- Particles ---------------------------------------------------------------------------------------------------
