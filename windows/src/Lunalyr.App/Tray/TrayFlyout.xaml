@@ -334,7 +334,16 @@
                                 <TextBlock Text="Readings" HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                            AutomationProperties.AccessibilityView="Raw" />
                             </StackPanel>
+                            <!-- Karaoke mode (the Mac's Test Build 178), under Hide lyrics -->
                             <StackPanel Grid.Column="1" Spacing="4">
+                                <ToggleButton x:Name="KaraokeToggle" Style="{StaticResource QuickToggle}" Click="KaraokeToggle_Click"
+                                              AutomationProperties.Name="Karaoke mode">
+                                    <FontIcon Glyph="&#xE720;" FontSize="16" />
+                                </ToggleButton>
+                                <TextBlock Text="Karaoke" HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4">
                                 <ToggleButton x:Name="CreditsToggle" Style="{StaticResource QuickToggle}" Click="CreditsToggle_Click">
                                     <FontIcon Glyph="&#xE716;" FontSize="16" />
                                 </ToggleButton>

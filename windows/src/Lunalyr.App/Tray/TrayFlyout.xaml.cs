@@ -342,6 +342,9 @@ public sealed partial class TrayFlyout : Window
         AutomationProperties.SetName(CreditsToggle, FlyoutText.CreditsTitle);
         AutomationProperties.SetHelpText(CreditsToggle, FlyoutText.CreditsHint);
         ToolTipService.SetToolTip(CreditsToggle, FlyoutText.CreditsTitle);
+        AutomationProperties.SetName(KaraokeToggle, FlyoutText.KaraokeTitle);
+        AutomationProperties.SetHelpText(KaraokeToggle, FlyoutText.KaraokeHint);
+        ToolTipService.SetToolTip(KaraokeToggle, FlyoutText.KaraokeTitle);
         ToolTipService.SetToolTip(DiscordToggle, "Show what's playing on your Discord profile");
         PausedNote.Text = FlyoutText.PausedNote;
 
@@ -422,6 +425,8 @@ public sealed partial class TrayFlyout : Window
             CreditsToggle.IsChecked = state.CreditsOn;
             var settings = _host.Settings.Current;
             DiscordToggle.IsChecked = settings.DiscordPresence;
+            KaraokeToggle.IsChecked = settings.Karaoke;
+            AutomationProperties.SetItemStatus(KaraokeToggle, settings.Karaoke ? FlyoutText.KaraokeOnState : "");
             ShowLyricsControl(settings);
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;
@@ -899,6 +904,15 @@ public sealed partial class TrayFlyout : Window
         if (_updating) return;
         var on = DiscordToggle.IsChecked == true;
         _host.Settings.Update(s => s with { DiscordPresence = on });
+        Refresh();
+    }
+
+    /// <summary>Karaoke mode on or off (app-wide, as Settings › General's switch).</summary>
+    private void KaraokeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        var on = KaraokeToggle.IsChecked == true;
+        _host.Settings.Update(s => s with { Karaoke = on });
         Refresh();
     }
 

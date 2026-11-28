@@ -10,6 +10,12 @@ public sealed partial record AppSettings
     public bool LyricsHidden { get; init; }
 
     /// <summary>
+    /// Karaoke mode (Mac <c>custom.karaoke</c>, Test Build 178): synced lyrics drawn as karaoke rooms show them, on the
+    /// wallpaper and the floating lyrics, in place of the layout. App-wide, not part of a lyric style or a monitor's look.
+    /// </summary>
+    public bool Karaoke { get; init; }
+
+    /// <summary>
     /// "Hide lyrics while a display is mirrored" (Mac <c>custom.hideLyricsWhileMirroring</c>): while Windows duplicates
     /// a display (Win+P › Duplicate, a projector or TV), the lyrics leave every display until it ends. Null until the user
     /// has chosen, in Settings or when the HUD first asked: it then acts as on (the Mac's default) and is written only

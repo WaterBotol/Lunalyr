@@ -10,8 +10,8 @@ namespace Lunalyr.App.Settings;
 internal sealed record MirroringHooks(Func<LunalyrExtras?> Extras, Action<Action<LunalyrExtras>> OnExtrasThread);
 
 /// <summary>
-/// Settings › General's Lyrics on screen (the Mac's ExtrasInspector "Lyrics on screen"): Hide lyrics, and hiding them while
-/// a display is mirrored.
+/// Settings › General's Lyrics on screen (the Mac's ExtrasInspector "Lyrics on screen"): Hide lyrics, Karaoke (the Mac's
+/// Test Build 178), and hiding them while a display is mirrored.
 /// </summary>
 internal static class LyricsOnScreenSection
 {
@@ -19,6 +19,8 @@ internal static class LyricsOnScreenSection
     {
         page.Children.Add(Card(LyricsOnScreenCopy.HideLyrics, LyricsOnScreenCopy.HideLyricsDescription, "",
             Toggle(ctx, s => s.LyricsHidden, (s, v) => s with { LyricsHidden = v })));
+        page.Children.Add(Card(LyricsOnScreenCopy.Karaoke, LyricsOnScreenCopy.KaraokeDescription, "",
+            Toggle(ctx, s => s.Karaoke, (s, v) => s with { Karaoke = v })));
         AddMirroring(page, ctx, mirroring);
     }
 

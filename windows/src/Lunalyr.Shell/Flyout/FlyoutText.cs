@@ -211,6 +211,15 @@ public static class FlyoutText
 
     public const string CreditsHint = "Shows who wrote and produced the song after its title";
 
+    /// <summary>Karaoke mode (the Mac panel's switch row "Karaoke", Test Build 178): its label, name and state.</summary>
+    public const string Karaoke = "Karaoke";
+
+    public const string KaraokeTitle = "Karaoke mode";
+
+    public const string KaraokeOnState = "Karaoke mode on";
+
+    public const string KaraokeHint = "Shows the lyrics as karaoke rooms do, over any wallpaper";
+
     /// <summary>The Mac's "Custom Mix" composition (<c>automatic</c>).</summary>
     public const string MatchTheMusic = "Custom Mix";
 

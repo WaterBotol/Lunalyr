@@ -249,7 +249,7 @@ public sealed partial class AppController : IAsyncDisposable
         _settings = settings.Normalized();
         _globalOffset = _settings.LyricOffset;
         _reduceMotion = _options.ReduceMotion;
-        _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion };
+        _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion, Karaoke = _settings.Karaoke };
         _status = new AppStatus { WallpaperPaused = _settings.WallpaperPaused, PlaybackCommandsBlocked = guard.Reason };
         // The scrub preview stands in for the player's clock on the wallpaper only (LineBeingSung keeps ReadClock).
         _clockReader = ReadRendererClock;
@@ -361,6 +361,12 @@ public sealed partial class AppController : IAsyncDisposable
             if (style != _scene.Style)
             {
                 _scene = _scene with { Style = style };
+                scene = _scene;
+            }
+            // Karaoke mode is app-wide: every surface's scene carries it.
+            if (settings.Karaoke != _scene.Karaoke)
+            {
+                _scene = _scene with { Karaoke = settings.Karaoke };
                 scene = _scene;
             }
             // The Wallpaper page's sliders reach the backgrounds through the scene, so a drag applies at once.
@@ -524,7 +530,7 @@ public sealed partial class AppController : IAsyncDisposable
             _tools = LyricToolsState.Empty;
             if (session is null) _palette = PaletteMapper.Fallback;
             _cover = null;
-            _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion };
+            _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion, Karaoke = _settings.Karaoke };
             _status = _status with
             {
                 Player =session?.SourceApp.DisplayName,
@@ -665,6 +671,7 @@ public sealed partial class AppController : IAsyncDisposable
                 Status = disabled is null ? StatusText.LookingUp : StatusText.LookupsOff,
                 NoneFound = disabled is not null,
                 ReduceMotion = _reduceMotion,
+                Karaoke = _settings.Karaoke,
                 Album = track.AlbumTitle.Length > 0 ? track.AlbumTitle : null,
                 TrackKey = track.TrackKey,
                 Cover = _cover,

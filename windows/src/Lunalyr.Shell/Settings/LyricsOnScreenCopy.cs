@@ -12,4 +12,9 @@ public static class LyricsOnScreenCopy
 
     public const string HideLyricsDescription =
         "The wallpaper and the floating lyrics show none until you switch this off.";
+
+    /// <summary>Karaoke mode (the Mac's Test Build 178: Settings › General › On screen, right after Hide lyrics).</summary>
+    public const string Karaoke = "Karaoke";
+
+    public const string KaraokeDescription = "Lyrics as karaoke rooms show them, over any wallpaper.";
 }
