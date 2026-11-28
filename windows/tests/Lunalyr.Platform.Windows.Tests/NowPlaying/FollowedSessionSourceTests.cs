@@ -313,6 +313,56 @@ public sealed class FollowedSessionSourceTests : IDisposable
         Assert.False(_source.HasSubscribers);
     }
 
+    // The real clock moves between reads: sessions first seen together still tie (at start-up, or back to Automatic).
+    [Fact]
+    public void SessionsSeenTogetherTieOnAClockThatMoves()
+    {
+        var ticking = new TickingTime();
+        var edge = _source.Add(Song("MSEdge", "A video"));
+        var spotify = _source.Add(Song("Spotify.exe", "Spotify song"), makeCurrent: false);
+        var foobar = _source.Add(Song("foobar2000.exe", "Local file"), makeCurrent: false);
+        _source.SetCurrent(edge);
+        using var followed = new FollowedSessionSource(_source, time: ticking);
+        Assert.Same(spotify, followed.CurrentSession); // not foobar2000, though it was seen last
+
+        followed.SetChoice("edge");
+        followed.SetChoice(PlayerChoice.Automatic);
+        Assert.Same(spotify, followed.CurrentSession);
+        Assert.Empty(foobar.Commands);
+    }
+
+    // Real GSMTC reads finish later: a browser tab counts once its song is known, and an older read finishing late is dropped.
+    [Fact]
+    public void ABrowserCountsOnceItsSongArrivesAndALateOldReadIsDropped()
+    {
+        var spotify = _source.Add(Song("Spotify.exe", "Spotify song", PlaybackStatus.Paused));
+        var edge = new FakeMediaSession("MSEdge", _time) { HoldPropertyReads = true };
+        edge.SetPlayback(PlaybackStatus.Playing).SetTimeline(10, 200);
+        _source.Add(edge, makeCurrent: false);
+        using var followed = new FollowedSessionSource(_source, time: _time);
+        Assert.Same(spotify, followed.CurrentSession); // Edge's song isn't known yet
+        Assert.Equal(1, edge.PendingPropertyReads);
+
+        edge.ReleaseProperties(0, new MediaTrackInfo("A video", "Channel", "", ""));
+        Assert.Same(edge, followed.CurrentSession);
+
+        // Two newer songs: the newest read lands first, then the older one (with no artist, so it would not count).
+        edge.SetTrack("Second video", "Channel", "");
+        edge.SetTrack("Third video", "Channel", "");
+        Assert.Equal(2, edge.PendingPropertyReads);
+        edge.ReleaseProperties(1, new MediaTrackInfo("Third video", "Channel", "", ""));
+        edge.ReleaseProperties(0, new MediaTrackInfo("Second video", "", "", ""));
+        Assert.Same(edge, followed.CurrentSession);
+    }
+
+    /// <summary>A clock that moves on every read, as the real one does between two reads.</summary>
+    private sealed class TickingTime : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now = _now.AddTicks(10);
+    }
+
     [Fact]
     public void DisposingLeavesTheInnerSourceToItsOwner()
     {

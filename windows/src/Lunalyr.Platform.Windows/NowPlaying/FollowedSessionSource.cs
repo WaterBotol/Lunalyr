@@ -159,13 +159,18 @@ public sealed class FollowedSessionSource : IMediaSessionSource
         }
 
         foreach (var watch in removed) watch.Detach();
-        // Subscribed before the first reads, so no change falls in between.
+        // Subscribed before the first reads, so no change falls in between. Sessions first seen together are seen at one
+        // instant, so none of them started later than the others: a tie, which Apple Music or Spotify, then Windows'
+        // current session, wins (at start-up, or on going back to Automatic).
+        var seen = _time.GetUtcNow();
         foreach (var watch in added)
         {
             watch.Attach();
-            Observe(watch, recompute: false);
-            _ = ReadTrackAsync(watch);
+            Observe(watch, recompute: false, at: seen);
         }
+
+        // Then their songs (a read may finish at once, and picks again: by then every new session is known).
+        foreach (var watch in added) _ = ReadTrackAsync(watch);
 
         return Recompute();
     }
@@ -183,8 +188,9 @@ public sealed class FollowedSessionSource : IMediaSessionSource
         foreach (var watch in watches) watch.Detach();
     }
 
-    // Reads a watched session's playback and timeline and notes when it started; picks again unless told not to.
-    private void Observe(SessionWatch watch, bool recompute = true)
+    // Reads a watched session's playback and timeline and notes when it started (now, unless given); picks again unless
+    // told not to.
+    private void Observe(SessionWatch watch, bool recompute = true, DateTimeOffset? at = null)
     {
         MediaPlaybackInfo playback;
         TimeSpan? length;
@@ -199,7 +205,7 @@ public sealed class FollowedSessionSource : IMediaSessionSource
             return;
         }
 
-        var now = _time.GetUtcNow();
+        var now = at ?? _time.GetUtcNow();
         lock (_gate)
         {
             if (!watch.IsWatched || !_watches.Contains(watch)) return;
