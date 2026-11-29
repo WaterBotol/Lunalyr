@@ -76,6 +76,10 @@ struct KaraokeMicLive: Equatable, Identifiable {
 struct KaraokeLiveBoard: Equatable {
     var mics: [KaraokeMicLive] = []
     var view = KaraokeViewFollow()
+    /// The song's own melody, as heard (`KaraokeMelody`): the confident
+    /// reference of the last `KaraokeScoring.trailSeconds`, oldest first,
+    /// for a guide line the UI may draw (nothing draws it yet).
+    var reference: [KaraokeReferencePoint] = []
 
     /// The newest frame time across the mics (song seconds).
     var time: Double { mics.map(\.state.time).max() ?? 0 }

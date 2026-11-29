@@ -247,7 +247,7 @@ final class KaraokeScoringTests: XCTestCase {
 
     func testWeightsAddToHundred() {
         XCTAssertEqual(KaraokeScoring.presencePoints + KaraokeScoring.timingPoints + KaraokeScoring.steadinessPoints
-                       + KaraokeScoring.expressionPoints + KaraokeScoring.keyFitPoints, 100)
+                       + KaraokeScoring.expressionPoints + KaraokeScoring.pitchPoints, 100)
         XCTAssertEqual(KaraokeScore.label, "Performance score (no melody data)")
     }
 

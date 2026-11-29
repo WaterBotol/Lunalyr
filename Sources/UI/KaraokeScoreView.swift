@@ -10,7 +10,8 @@ import SwiftUI
 // newest part lit in the accent, a dot at "now", and "Long tone" /
 // "Vibrato" rising from the dot when the scorer notices one. After the
 // last line has gone: the total out of 100, the honest label and a bar
-// per part (five with Key fit, four without), for 8 s, then it fades. Everything is edged like the Stage lyrics
+// per part (five with Pitch, four without), for 8 s, then it fades.
+// Everything is edged like the Stage lyrics
 // (white with a dark edge, accent with a white edge) with no panel behind.
 //
 // A pure function of `time` and the scorer's state: no clock, no animation
@@ -225,9 +226,9 @@ struct KaraokeScoreView: View {
         text(total, size: h * Layout.totalSize, at: CGPoint(x: x0 + totalWidth, y: baseline), anchor: .trailing, accent: true,
              opacity: opacity, in: context)
         text("/100", size: h * Layout.outOfSize, at: CGPoint(x: x0 + totalWidth + h * 0.01, y: baseline), opacity: opacity, in: context)
-        text(KaraokeScore.label, size: h * Layout.labelSize, at: CGPoint(x: w / 2, y: h * 0.47 + rise), anchor: .centre, label: true,
+        text(result.shownLabel, size: h * Layout.labelSize, at: CGPoint(x: w / 2, y: h * 0.47 + rise), anchor: .centre, label: true,
              opacity: opacity * 0.95, in: context)
-        // One bar per part: four, or five with Key fit.
+        // One bar per part: four, or five with Pitch.
         let nameX = w * 0.29, barX = w * 0.45, barWidth = w * 0.25, valueX = w * 0.72
         for (index, entry) in result.items.enumerated() {
             let y = h * (Layout.barsTop + Layout.barsPitch * CGFloat(index)) + rise

@@ -482,15 +482,21 @@ final class KaraokeScoringSession {
     }
 
     /// Closes the input and returns the breakdown of what was sung, with
-    /// Key fit judged against `harmony` (nil leaves it out).
+    /// Pitch judged against the song's `reference` melody and `harmony`
+    /// (neither: Pitch is left out).
     @discardableResult
-    func stop(harmony: KaraokeHarmony.Track? = nil) -> KaraokeScore {
+    func stop(harmony: KaraokeHarmony.Track? = nil, reference: KaraokeMelody.Reference? = nil) -> KaraokeScore {
         input.stop()
-        return queue.sync { scorer.score(harmony: harmony) }
+        return queue.sync { scorer.score(harmony: harmony, reference: reference) }
     }
 
     /// The breakdown so far, without stopping.
-    func score(harmony: KaraokeHarmony.Track? = nil) -> KaraokeScore { queue.sync { scorer.score(harmony: harmony) } }
+    func score(harmony: KaraokeHarmony.Track? = nil, reference: KaraokeMelody.Reference? = nil) -> KaraokeScore {
+        queue.sync { scorer.score(harmony: harmony, reference: reference) }
+    }
+
+    /// The song as scored (for the per-line log).
+    var song: KaraokeScoringSong { scorer.song }
 
     /// The live state now (what `onLive` last handed on, or newer).
     var live: KaraokeLiveState { queue.sync { scorer.live } }

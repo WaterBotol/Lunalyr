@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 // MARK: - Karaoke scoring, Key fit: the score, and the music it listens to
@@ -181,19 +182,38 @@ final class KaraokeSystemAudio: KaraokeMusicSource {
 final class KaraokeHarmonyFeed: @unchecked Sendable {
     /// Song seconds at a host time, or nil while paused (`KaraokeSongClock`).
     typealias SongClock = (TimeInterval) -> Double?
+    /// A voice separator for a sample rate (Melody), or nil when there is none.
+    typealias SeparatorMaker = (Double) -> KaraokeVoiceSeparator?
+
+    /// What the feed heard this song, for the log.
+    struct Status: Equatable {
+        var connected = false
+        var harmonyFrames = 0
+        var audibleFrames = 0
+        /// Nil until audio arrived; then whether a separator could be made.
+        var separatorMade: Bool?
+        var referenceFrames = 0
+        var confidentFrames = 0
+    }
 
     private let songTime: SongClock
     private let queue = DispatchQueue(label: "local.verso.karaoke.harmony", qos: .utility)
     private let stream = KaraokeHarmony.Stream()
+    private let tracker: KaraokeMelody.Tracker?
     private let lock = NSLock()
+    // Under `lock`.
     private var latency = 0.0
+    private var recent: [KaraokeReferencePoint] = []
     // On `queue`.
     private var frames: [KaraokeHarmony.Frame] = []
+    private var melody: [KaraokeMelody.Frame] = []
     /// Whether the capture was wanted and permitted at some point this song.
     private var connected = false
 
-    init(songTime: @escaping SongClock) {
+    /// `makeSeparator` nil: no Melody, Key fit only.
+    init(songTime: @escaping SongClock, makeSeparator: SeparatorMaker? = nil) {
         self.songTime = songTime
+        tracker = makeSeparator.map { KaraokeMelody.Tracker(makeSeparator: $0) }
     }
 
     /// The output latency to add to every stamp (any thread).
@@ -204,8 +224,8 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
     /// The capture was asked for, with its permission known (main thread).
     func markConnected() { queue.async { self.connected = true } }
 
-    /// A decoded chunk (the source's queue): downmixed now, analysed on the
-    /// feed's queue.
+    /// A decoded chunk (the source's queue): copied now, analysed on the
+    /// feed's queue: the harmony, and the reference melody.
     func push(left: UnsafePointer<Float>, right: UnsafePointer<Float>?, count: Int, rate: Double, host: TimeInterval) {
         guard count > 0 else { return }
         let l = Array(UnsafeBufferPointer(start: left, count: count))
@@ -219,7 +239,6 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
                 }
                 return stream.push(left: lp.baseAddress!, right: nil, count: count, rate: rate, start: host)
             }
-            guard !made.isEmpty else { return }
             lock.lock(); let latency = self.latency; lock.unlock()
             for var frame in made {
                 // Heard from the speakers `latency` after the tap had it.
@@ -227,6 +246,25 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
                 frame.time = time
                 frames.append(frame)
             }
+            guard let tracker else { return }
+            var mono = l
+            if let r { mono = vDSP.multiply(0.5, vDSP.add(l, r)) }
+            var points: [KaraokeReferencePoint] = []
+            for var frame in tracker.push(mono, rate: rate, host: host) {
+                guard let time = songTime(frame.time + latency) else { continue }
+                frame.time = time
+                melody.append(frame)
+                if frame.confident, let midi = frame.midi {
+                    points.append(KaraokeReferencePoint(time: time, midi: midi, confidence: frame.confidence))
+                }
+            }
+            guard let newest = points.last?.time else { return }
+            lock.lock()
+            recent += points
+            if let keep = recent.firstIndex(where: { $0.time >= newest - KaraokeMelody.liveSeconds }), keep > 0 {
+                recent.removeFirst(keep)
+            }
+            lock.unlock()
         }
     }
 
@@ -237,6 +275,29 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
         // Wanted but nothing ever arrived: the capture didn't run.
         guard connected, !frames.isEmpty else { return nil }
         return KaraokeHarmony.Track(frames: frames)
+    }
+
+    /// The song's reference melody so far, or nil when there is no
+    /// separator or the capture never ran.
+    func reference() -> KaraokeMelody.Reference? {
+        let (connected, frames, made) = queue.sync { (self.connected, self.melody, tracker?.available) }
+        guard connected, made == true, !frames.isEmpty else { return nil }
+        return KaraokeMelody.Reference(frames: frames)
+    }
+
+    /// The confident reference inside `range` (song s), for the live
+    /// strip. Any thread; never waits for the analysis.
+    func recentReference(in range: ClosedRange<Double>) -> [KaraokeReferencePoint] {
+        lock.lock(); defer { lock.unlock() }
+        return recent.filter { range.contains($0.time) }
+    }
+
+    var status: Status {
+        queue.sync {
+            Status(connected: connected, harmonyFrames: frames.count, audibleFrames: frames.filter { !$0.silent }.count,
+                   separatorMade: tracker?.available, referenceFrames: melody.count,
+                   confidentFrames: melody.filter(\.confident).count)
+        }
     }
 
     /// Waits for chunks already handed over (tests).

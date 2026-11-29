@@ -18,10 +18,13 @@ import Foundation
 // it the song's position (`update`), so it has no clock of its own to go
 // wrong.
 //
-// Key fit: while the mics listen, the Mac's own audio is analysed too
+// Pitch: while the mics listen, the Mac's own audio is analysed too
 // (`music`, the visualisers' shared capture), but only if that capture is
-// already permitted; it never asks. One harmony track per song serves
-// every mic. Without it Key fit is left out of the song.
+// already permitted; it never asks. It gives the song's harmony (Key fit)
+// and, through voice isolation, its own vocal melody (`KaraokeMelody`).
+// One harmony and one reference per song serve every mic; the recent
+// reference goes out on the live board. Without either, Pitch is left out
+// of the song. Each song's result is logged (`KaraokeLog`).
 
 /// The song's position against the host clock, shared with the scoring
 /// queue: frames are stamped on the host clock, and this turns them into
@@ -137,8 +140,12 @@ final class KaraokeScoringModel: ObservableObject {
     private let makeInput: @MainActor (KaraokeMicPick) -> KaraokeAudioInput
     private let nowPlaying: @MainActor () -> KaraokeNowPlaying?
     private let hostNow: () -> TimeInterval
-    /// The Mac's audio for Key fit (nil: Key fit is always left out).
+    /// The Mac's audio for Pitch (nil: Pitch is always left out), and the
+    /// voice separator for the reference melody (nil: Key fit only).
     private let music: KaraokeMusicSource?
+    private let makeSeparator: KaraokeHarmonyFeed.SeparatorMaker?
+    /// Whether the music could be listened to at some point this song.
+    private var musicPermitted: Bool?
     /// This song's harmony, and whether the music is being listened to.
     private var harmony: KaraokeHarmonyFeed?
     private var musicOn = false
@@ -180,7 +187,9 @@ final class KaraokeScoringModel: ObservableObject {
     ///   - makeInput: a pick's audio input, made when first needed for a song.
     ///   - nowPlaying: the player's track and position (the song's end, the ranking).
     ///   - ranking: where each song's score goes (in memory if not given).
-    ///   - music: the Mac's own audio, for Key fit (none: it is left out).
+    ///   - music: the Mac's own audio, for Pitch (none: it is left out).
+    ///   - makeSeparator: the voice separator for the reference melody, made
+    ///     on the analysis queue for the capture's rate (none: Key fit only).
     ///   - changes: fires when `enabled` or `picks` may have changed.
     init(enabled: @escaping @MainActor () -> Bool,
          picks: @escaping @MainActor () -> [KaraokeMicPick],
@@ -189,8 +198,10 @@ final class KaraokeScoringModel: ObservableObject {
          ranking: KaraokeRanking? = nil,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow,
          music: KaraokeMusicSource? = nil,
+         makeSeparator: KaraokeHarmonyFeed.SeparatorMaker? = nil,
          changes: AnyPublisher<Void, Never>? = nil) {
         self.music = music
+        self.makeSeparator = makeSeparator
         self.enabled = enabled
         self.picks = picks
         self.makeInput = makeInput
@@ -214,6 +225,7 @@ final class KaraokeScoringModel: ObservableObject {
                   },
                   ranking: .shared,
                   music: KaraokeSystemAudio(),
+                  makeSeparator: { KaraokeSoundIsolation(sampleRate: $0) },
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () }).eraseToAnyPublisher())
         // Karaoke pauses each song just before it ends: that is its end.
@@ -311,7 +323,8 @@ final class KaraokeScoringModel: ObservableObject {
             harmony.setLatency(music.outputLatency)
             guard !musicOn else { return }
             musicOn = true
-            guard music.permitted else { return }
+            guard music.permitted else { if musicPermitted == nil { musicPermitted = false }; return }
+            musicPermitted = true
             harmony.markConnected()
             music.start { [harmony] left, right, count, rate, host in
                 harmony.push(left: left, right: right, count: count, rate: rate, host: host)
@@ -349,7 +362,10 @@ final class KaraokeScoringModel: ObservableObject {
         for mic in mics.values { mic.session?.stop() }
         mics = [:]
         listenToMusic(false)
-        harmony = music.map { _ in KaraokeHarmonyFeed(songTime: { [clock] in clock.songTime(atHost: $0) }) }
+        harmony = music.map { _ in
+            KaraokeHarmonyFeed(songTime: { [clock] in clock.songTime(atHost: $0) }, makeSeparator: makeSeparator)
+        }
+        musicPermitted = nil
         generation += 1
         songID = id
         self.lines = lines
@@ -440,22 +456,46 @@ final class KaraokeScoringModel: ObservableObject {
         guard !finished else { return }
         finished = true
         listenToMusic(false)
-        // One harmony for every mic (nil: Key fit is left out).
+        // One harmony and one reference for every mic (neither: Pitch is left out).
         let track = harmony?.track()
+        let reference = harmony?.reference()
         let picks = KaraokeMicPick.unique(self.picks())
         var scored: [KaraokeSongResult.Mic] = []
         for (index, pick) in picks.enumerated() {
             guard let mic = mics[pick.id], let session = mic.session else { continue }
-            let score = session.stop(harmony: track)
+            let score = session.stop(harmony: track, reference: reference)
             mic.running = false
             scored.append(.init(id: pick.id, index: index, name: pick.displayName(index: index), score: score))
         }
         result = KaraokeSongResult(mics: scored)
+        let playing = nowPlaying()
         if let result {
-            let playing = nowPlaying()
             rankedEntry = ranking.add(score: result.total, title: playing?.title ?? "", artist: playing?.artist ?? "",
                                       singers: result.singerNames)
         }
+        // The log: the first mic that sang (or listened), per line and in sum.
+        if let first = result?.singers.first ?? scored.first, let session = mics[first.id]?.session {
+            KaraokeLog.song(title: playing?.title ?? "", total: result?.total ?? first.score.total, score: first.score,
+                            lines: KaraokeLog.lines(song: session.song, reference: reference, score: first.score),
+                            referenceNote: referenceNote())
+        }
+    }
+
+    /// Why the reference melody was, or wasn't, there, for the log.
+    func referenceNote() -> String {
+        guard music != nil else { return "no system-audio source" }
+        switch musicPermitted {
+        case nil: return "system audio not asked for (nothing played while scoring)"
+        case false?: return "system audio not yet known to be allowed (System audio has to have worked once); nothing was asked"
+        case true?: break
+        }
+        guard let status = harmony?.status else { return "no feed" }
+        if status.harmonyFrames == 0 { return "the capture delivered nothing" }
+        if status.audibleFrames * 4 < status.harmonyFrames { return "the capture heard almost nothing (playing elsewhere?)" }
+        guard makeSeparator != nil else { return "no voice separator" }
+        if status.separatorMade == false { return "voice isolation unavailable" }
+        let share = status.referenceFrames > 0 ? Int((Double(status.confidentFrames) / Double(status.referenceFrames) * 100).rounded()) : 0
+        return "voice isolation ran; \(share) % of its frames confident"
     }
 
     /// The song reached its end before its card: the card is placed so it
@@ -506,6 +546,7 @@ final class KaraokeScoringModel: ObservableObject {
             followTime = now
         }
         board.view = follow
+        board.reference = harmony?.recentReference(in: (board.time - KaraokeScoring.trailSeconds)...board.time) ?? []
         if board != live { live = board }
     }
 }

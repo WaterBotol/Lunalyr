@@ -321,26 +321,30 @@ final class KaraokeKeyFitTests: XCTestCase {
 
     // MARK: The score
 
-    func testWithoutKeyFitTheOtherFourMakeAHundred() {
+    func testWithoutPitchTheOtherFourMakeAHundred() {
         let (score, _) = KaraokeScoringTests.score(KaraokeScoringTests.song, .init())
+        XCTAssertEqual(score.pitchDetail.unavailable, .noSystemAudio)
         XCTAssertEqual(score.keyFitDetail.unavailable, .noSystemAudio)
         XCTAssertEqual(score.items.map(\.name), ["Presence", "Timing", "Steadiness", "Expression"])
         XCTAssertEqual(score.items.reduce(0) { $0 + $1.item.outOf }, 100, accuracy: 1e-9)
-        XCTAssertEqual(score.presence.outOf, 31.25, accuracy: 1e-9)
-        XCTAssertEqual(score.expression.outOf, 18.75, accuracy: 1e-9)
-        XCTAssertEqual(score.keyFit.outOf, 0)
+        XCTAssertEqual(score.presence.outOf, 20.0 * 100 / 70, accuracy: 1e-9)
+        XCTAssertEqual(score.expression.outOf, 15.0 * 100 / 70, accuracy: 1e-9)
+        XCTAssertEqual(score.pitch.outOf, 0)
+        XCTAssertEqual(score.shownLabel, KaraokeScore.label)
         XCTAssertGreaterThanOrEqual(score.total, 90)
         // Full marks are 100 either way, rounded as the card shows them.
         var full = KaraokeScore.zero
-        for keyPath in [\KaraokeScore.presence, \.timing, \.steadiness, \.expression, \.keyFit] {
+        for keyPath in [\KaraokeScore.presence, \.timing, \.steadiness, \.expression, \.pitch] {
             full[keyPath: keyPath].points = full[keyPath: keyPath].outOf
         }
         XCTAssertEqual(full.total, 100)
         XCTAssertEqual(full.items.count, 5)
-        full.leaveOutKeyFit(.noMusicHeard)
+        XCTAssertEqual(full.items.map(\.name), ["Presence", "Timing", "Steadiness", "Expression", "Pitch"])
+        full.leaveOutPitch(.noMusicHeard)
         XCTAssertEqual(full.total, 100)
         XCTAssertEqual(full.items.map { Int($0.item.outOf.rounded()) }.reduce(0, +), 100)
-        XCTAssertEqual(full.keyFitDetail.unavailable?.reason, "The music wasn’t heard on this Mac")
+        XCTAssertEqual(full.pitchDetail.unavailable?.reason, "The music wasn’t heard on this Mac")
+        XCTAssertEqual(full.items.map { Int($0.item.outOf.rounded()) }, [29, 29, 21, 21])
     }
 
     /// A G major chord under the whole test song (song seconds).
@@ -349,15 +353,16 @@ final class KaraokeKeyFitTests: XCTestCase {
     func testASingerInTheKeyFitsAndOneOutOfItDoesnt() {
         // The test singer holds G and A (G major's tonic and second).
         let (inKey, _) = Self.sing(transpose: 0)
-        XCTAssertNil(inKey.keyFitDetail.unavailable)
+        XCTAssertNil(inKey.pitchDetail.unavailable)
         XCTAssertEqual(inKey.items.count, 5)
         XCTAssertEqual(inKey.keyFitDetail.notes.count, 8)
-        XCTAssertGreaterThan(inKey.keyFit.points, 16, "\(inKey.keyFitDetail)")
-        XCTAssertEqual(inKey.presence.outOf, 25)
+        XCTAssertEqual(inKey.pitchDetail.keyFitShare, 1, "no reference melody: all Key fit")
+        XCTAssertGreaterThan(inKey.pitch.points, 24, "\(inKey.keyFitDetail)")
+        XCTAssertEqual(inKey.presence.outOf, 20)
         XCTAssertGreaterThanOrEqual(inKey.total, 85)
         // A semitone sharp (G# and A#): outside G major.
         let (outOfKey, _) = Self.sing(transpose: 1)
-        XCTAssertLessThan(outOfKey.keyFit.points, 6, "\(outOfKey.keyFitDetail)")
+        XCTAssertLessThan(outOfKey.pitch.points, 9, "\(outOfKey.keyFitDetail)")
         XCTAssertLessThan(outOfKey.total, inKey.total - 10)
         // Everything else is the same singing.
         XCTAssertEqual(outOfKey.presence, inKey.presence)
@@ -502,7 +507,7 @@ final class KaraokeKeyFitModelTests: XCTestCase {
         let card = try XCTUnwrap(model.cardStart)
         play(model, at: card + 0.1)
         let score = try XCTUnwrap(model.result?.mics.first?.score)
-        XCTAssertEqual(score.keyFitDetail.unavailable, .noSystemAudio)
+        XCTAssertEqual(score.pitchDetail.unavailable, .noSystemAudio)
         XCTAssertEqual(score.items.count, 4)
         XCTAssertGreaterThanOrEqual(model.result?.total ?? 0, 85)
         XCTAssertEqual(music.starts, 0)
@@ -530,9 +535,9 @@ final class KaraokeKeyFitModelTests: XCTestCase {
         play(model, at: card + 0.1)
         XCTAssertFalse(music.listening, "the singing is over: no more listening")
         let score = try XCTUnwrap(model.result?.mics.first?.score)
-        XCTAssertNil(score.keyFitDetail.unavailable, "\(score.keyFitDetail)")
+        XCTAssertNil(score.pitchDetail.unavailable, "\(score.keyFitDetail)")
         XCTAssertEqual(score.items.count, 5)
-        XCTAssertGreaterThan(score.keyFit.points, 16)
+        XCTAssertGreaterThan(score.pitch.points, 24)
         XCTAssertEqual(score.keyFitDetail.key.map { $0.scale.contains(7) }, true)
         model.stop()
         XCTAssertFalse(music.listening)

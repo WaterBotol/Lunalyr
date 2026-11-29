@@ -6,19 +6,21 @@ import Foundation
 // scores how the singer performed, not whether they sang the right notes
 // (research: work/karaoke-mode-renders/round2/research-scoring.md,
 // "Recommended model / Tier 1"). Out of 100:
-//   Presence    25  voiced share of the lyric words' time; quiet in the gaps
+//   Presence    20  voiced share of the lyric words' time; quiet in the gaps
 //   Timing      20  onsets against word starts, after the song's own median
 //                   offset is taken out (a steady delay costs nothing)
-//   Steadiness  20  pitch spread on held words with vibrato removed, and a
+//   Steadiness  15  pitch spread on held words with vibrato removed, and a
 //                   bonus for clean 4–8 Hz vibrato
 //   Expression  15  loudness contrast between lines, and the pitch range used
-//   Key fit     20  whether the held notes fit the song's chord and key, as
-//                   heard from the Mac's own audio (KaraokeHarmony,
-//                   KaraokeKeyFit.swift). Without that audio it is left out
-//                   and the other four are scaled up to 100.
+//   Pitch       30  each held note against the song's own vocal where a
+//                   confident reference covers it (KaraokeMelody), else
+//                   against the song's chord and key (Key fit: KaraokeHarmony,
+//                   KaraokeKeyFit.swift), both heard from the Mac's own audio.
+//                   With nothing to judge by, it is left out and the other
+//                   four are scaled up to 100.
 // It can claim: you sang the lines, on time, held notes steadily, used
-// dynamics and vibrato, and held notes that belong to the harmony. It cannot
-// claim you sang the melody: a different tune in the same key fits too.
+// dynamics and vibrato, and held the song's notes (where its vocal was
+// heard) or notes of its harmony (where only the band was).
 //
 // Duets: one channel carrying two voices gives a pitch track that jumps
 // between them, so Steadiness, vibrato and the pitch range are unreliable
@@ -96,15 +98,63 @@ struct KaraokeScore: Equatable {
     var timing: Item
     var steadiness: Item
     var expression: Item
-    /// Out of `KaraokeScoring.keyFitPoints` when judged; 0 of 0 when it was
-    /// left out (`keyFitDetail.unavailable`), the other four then scaled to 100.
-    var keyFit = Item(points: 0, outOf: KaraokeScoring.keyFitPoints)
+    /// Out of `KaraokeScoring.pitchPoints` when judged; 0 of 0 when it was
+    /// left out (`pitchDetail.unavailable`), the other four then scaled to 100.
+    var pitch = Item(points: 0, outOf: KaraokeScoring.pitchPoints)
+    var pitchDetail = Pitch()
+    /// The harmony heard (key, chords) and the held notes Key fit judged,
+    /// whether or not Pitch used them.
     var keyFitDetail = KeyFit()
     var total: Int { items.reduce(0) { $0 + $1.item.shown } }
-    /// The parts that count, in card order: Key fit only when it was judged.
+    /// The parts that count, in card order: Pitch only when it was judged.
     var items: [(name: String, item: Item)] {
         [("Presence", presence), ("Timing", timing), ("Steadiness", steadiness), ("Expression", expression)]
-            + (keyFitDetail.available ? [("Key fit", keyFit)] : [])
+            + (pitchDetail.available ? [("Pitch", pitch)] : [])
+    }
+    /// The label to show: "no melody data" unless some of Pitch came from
+    /// the song's own vocal.
+    var shownLabel: String {
+        pitchDetail.available && pitchDetail.melodyShare > 0 ? Self.melodyLabel : Self.label
+    }
+    static let melodyLabel = "Performance score (melody estimated from the song)"
+
+    /// Pitch's breakdown: why it was left out, or each judged note, what
+    /// judged it, and how much came from each source.
+    struct Pitch: Equatable {
+        enum Source: String, Equatable {
+            /// The song's own vocal (`KaraokeMelody`).
+            case melody
+            /// The song's chord and key (Key fit).
+            case keyFit = "key fit"
+        }
+
+        struct Note: Equatable {
+            var start: Double
+            var end: Double
+            /// The singer's median pitch (fractional MIDI).
+            var midi: Double
+            var source: Source
+            /// 0…1, the in-tune factor included.
+            var score: Double
+            /// Melody: the median octave-folded cents from the reference;
+            /// Key fit: cents from the nearest semitone.
+            var cents: Double
+            var inTune: Double
+            /// Its weight: seconds compared.
+            var seconds: Double
+        }
+
+        /// Nil when judged.
+        var unavailable: KeyFit.Unavailable?
+        var available: Bool { unavailable == nil }
+        var notes: [Note] = []
+        /// Shares of the judged time scored by the melody and by Key fit.
+        var melodyShare = 0.0
+        var keyFitShare = 0.0
+        /// Whether a reference melody was tracked at all, and the share of
+        /// the sung span it covered with confidence.
+        var melodyTracked = false
+        var referenceCoverage = 0.0
     }
 
     /// Key fit's breakdown, for a later UI: why it was left out, or each
@@ -121,12 +171,16 @@ struct KaraokeScore: Equatable {
             /// Sound, but too little of it had a clear chord (speech, drums),
             /// or no held note met a clear chord.
             case unclearHarmony
+            /// Pitch: held notes, but neither the song's vocal nor its chords
+            /// were clear under any of them.
+            case nothingToJudge
 
             var reason: String {
                 switch self {
                 case .noSystemAudio: return "System audio wasn’t available"
                 case .noMusicHeard: return "The music wasn’t heard on this Mac"
                 case .unclearHarmony: return "The song’s chords weren’t clear enough"
+                case .nothingToJudge: return "Neither the song’s vocal nor its chords were clear under the held notes"
                 }
             }
         }
@@ -204,29 +258,29 @@ struct KaraokeScore: Equatable {
                                    steadiness: Item(points: 0, outOf: KaraokeScoring.steadinessPoints),
                                    expression: Item(points: 0, outOf: KaraokeScoring.expressionPoints))
 
-    /// Leaves Key fit out: the other four parts' points and maxima are scaled
-    /// by 100 / (100 − Key fit's), so they add up to 100 again.
-    mutating func leaveOutKeyFit(_ reason: KeyFit.Unavailable) {
-        let scale = 100 / (100 - KaraokeScoring.keyFitPoints)
+    /// Leaves Pitch out: the other four parts' points and maxima are scaled
+    /// by 100 / (100 − Pitch's), so they add up to 100 again.
+    mutating func leaveOutPitch(_ reason: KeyFit.Unavailable) {
+        let scale = 100 / (100 - KaraokeScoring.pitchPoints)
         for keyPath in [\KaraokeScore.presence, \.timing, \.steadiness, \.expression] {
             self[keyPath: keyPath].points *= scale
             self[keyPath: keyPath].outOf *= scale
         }
-        keyFit = Item(points: 0, outOf: 0)
-        keyFitDetail.unavailable = reason
+        pitch = Item(points: 0, outOf: 0)
+        pitchDetail.unavailable = reason
     }
 }
 
 /// Every weight and threshold of the score, named. Written up for the
 /// Windows port in work/karaoke-mode-renders/round2/build-notes/scoring.md.
 enum KaraokeScoring {
-    // Weights (sum 100). Without Key fit the other four are scaled by
-    // 100/80 (`KaraokeScore.leaveOutKeyFit`).
-    static let presencePoints = 25.0
+    // Weights (sum 100). Without Pitch the other four are scaled by
+    // 100/70 (`KaraokeScore.leaveOutPitch`).
+    static let presencePoints = 20.0
     static let timingPoints = 20.0
-    static let steadinessPoints = 20.0
+    static let steadinessPoints = 15.0
     static let expressionPoints = 15.0
-    static let keyFitPoints = 20.0
+    static let pitchPoints = 30.0
 
     // Activity: a frame counts as singing when it is pitched and no more
     // than this far (dB) under the singer's median voiced level (so pitched
@@ -372,6 +426,22 @@ enum KaraokeScoring {
     /// had a confident chord (`unclearHarmony`).
     static let keyFitAudibleShare = 0.25
     static let keyFitHarmonyShare = 0.2
+
+    // Pitch against the reference melody (KaraokeMelody; its gate's own
+    // constants are there).
+    /// A mic frame is compared with the confident reference frames within
+    /// ±`melodySlack` s of it (after the singer's steady offset is taken
+    /// out), taking the closest in pitch.
+    static let melodySlack = 0.15
+    /// Credit for the octave-folded difference: 1 within ±`melodyFullCents`,
+    /// falling linearly to 0 at ±`melodyZeroCents`.
+    static let melodyFullCents = 50.0
+    static let melodyZeroCents = 300.0
+    /// A held note is scored on the melody when at least this share of its
+    /// frames met a confident reference; otherwise on Key fit.
+    static let melodyCoverage = 0.5
+    /// Fewer judged notes than this scale Pitch down (n / this).
+    static let pitchMinimumNotes = 3
 }
 
 // MARK: - The song, as the score sees it
@@ -571,23 +641,25 @@ final class KaraokeScorer {
 
     // MARK: The breakdown
 
-    /// The breakdown. `harmony` is the song's harmony from the Mac's own
-    /// audio (`KaraokeHarmonyFeed`); nil leaves Key fit out
-    /// (`noSystemAudio`), and the other four are scaled up to 100.
-    func score(harmony: KaraokeHarmony.Track? = nil) -> KaraokeScore {
+    /// The breakdown. `harmony` and `reference` are the song's harmony and
+    /// vocal melody from the Mac's own audio (`KaraokeHarmonyFeed`); with
+    /// neither, Pitch is left out (`noSystemAudio`) and the other four are
+    /// scaled up to 100.
+    func score(harmony: KaraokeHarmony.Track? = nil, reference: KaraokeMelody.Reference? = nil) -> KaraokeScore {
         var notes: [HeldNote] = []
         var offset = 0.0
         var result = measure(notes: &notes, offset: &offset)
         let span = song.lines.first.flatMap { first in
             song.lines.last.map { (first.start + offset)...($0.end + offset + KaraokeScoring.presenceTail) }
         }
-        let keyFit = Self.keyFit(notes: notes, harmony: harmony, span: span)
-        result.keyFitDetail = keyFit.detail
-        if let reason = keyFit.detail.unavailable {
-            result.leaveOutKeyFit(reason)
+        let pitch = Self.pitch(notes: notes, harmony: harmony, reference: reference, span: span, offset: offset)
+        result.keyFitDetail = pitch.keyFit
+        result.pitchDetail = pitch.detail
+        if let reason = pitch.detail.unavailable {
+            result.leaveOutPitch(reason)
         } else {
-            result.keyFit.points = KaraokeScoring.keyFitPoints * keyFit.share
-            if !result.keyFit.points.isFinite { result.keyFit.points = 0 }
+            result.pitch.points = KaraokeScoring.pitchPoints * pitch.share
+            if !result.pitch.points.isFinite { result.pitch.points = 0 }
         }
         return result
     }
