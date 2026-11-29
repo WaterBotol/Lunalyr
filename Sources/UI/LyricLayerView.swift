@@ -424,7 +424,7 @@ struct LyricLayer: View {
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
                 // The orb answers the music within 60 ms while audio is
                 // captured: at 24 fps it stepped.
-                return AudioReactiveController.shared.running ? .active : .ambient
+                return AudioReactiveController.shared.drivesVisuals ? .active : .ambient
             }
             return drifting ? .ambient : .still
         }
@@ -1965,7 +1965,7 @@ final class LyricLayerCache: ObservableObject {
     /// while an orb is drawn, so nothing runs outside a break.
     func orbAudio(wall: Double) -> ThinkingOrb.Audio? {
         let audio = AudioReactiveController.shared
-        guard audio.running else { return nil }
+        guard audio.drivesVisuals else { return nil }
         let target = ThinkingOrb.targets(rms: audio.levels.rms, bass: audio.levels.bass, pulse: audio.levels.pulse)
         return orbFollower.step(level: target.level, onset: target.onset, wall: wall)
     }
@@ -1974,7 +1974,7 @@ final class LyricLayerCache: ObservableObject {
     /// can only ever ease the motion rather than jolt it. Zero otherwise.
     func liveEnergy(wall: Double) -> Double {
         let audio = AudioReactiveController.shared
-        let target = audio.running ? min(1, max(0, audio.levels.rms * 2.6 + audio.levels.bass * 0.8)) : 0
+        let target = audio.drivesVisuals ? min(1, max(0, audio.levels.rms * 2.6 + audio.levels.bass * 0.8)) : 0
         let dt = energyWall.map { wall - $0 } ?? 0
         // Later than the last frame, or the system clock stepped back.
         if dt > 0 || dt < -1 || energyWall == nil {

@@ -1,0 +1,528 @@
+import Accelerate
+import AudioToolbox
+import Foundation
+import os
+
+// MARK: - Karaoke scoring, Melody: a reference tune from the song's own vocal
+//
+// The Mac plays the song with its vocal (fully, or lowered by Apple Music
+// Sing). From the same system audio Key fit hears:
+//   1. Apple's AUSoundIsolation (HighQualityVoice on macOS 15+, the default
+//      Voice model before) keeps the voice and drops most of the band,
+//      offline, in 1024-frame blocks: no device, no engine.
+//   2. The app's own YIN and smoother (`KaraokePitch`) read the isolated
+//      voice every 10 ms, as they read the mic.
+//   3. A gate keeps a frame only if it is clearly pitched (clarity at least
+//      1 − `KaraokePitch.threshold`), the isolated voice is no more than
+//      `minimumVoiceMarginDB` under the mix it came from (a band with no
+//      lead comes through about 28 dB down, a sung lead about 0–10 dB), and
+//      its pitch holds within `stableCents` for `stableSeconds`.
+// research: work/karaoke-mode-renders/round2/research-auto-melody.md (§4, §5).
+// YIN on the raw mix calls a band with no lead "voiced" about 26 % of the
+// time; the gate is there to reject that.
+//
+// The isolation model is built for speech: how well it keeps singing is
+// unknown until real songs are heard (the per-line log is for that).
+
+/// What isolates the lead voice from a mono stream: Apple's unit in the
+/// app, a stand-in in tests.
+protocol KaraokeVoiceSeparator: AnyObject {
+    var sampleRate: Double { get }
+    /// Seconds the output lags the input.
+    var latency: Double { get }
+    /// The isolated voice for the samples pushed so far, in order, in
+    /// whatever blocks are complete: output sample k is the voice of input
+    /// sample k − latency·rate.
+    func process(_ input: [Float]) -> [Float]
+    func reset()
+}
+
+/// Apple's AUSoundIsolation, run offline (v2 AudioUnit, a render callback
+/// fed from a FIFO): no device, no engine, nothing played.
+final class KaraokeSoundIsolation: KaraokeVoiceSeparator {
+    static let block = 1_024
+
+    let sampleRate: Double
+    private(set) var latency: Double = 0
+    /// Whether the HighQualityVoice model is in use (macOS 15+).
+    let highQuality: Bool
+    private let unit: AudioUnit
+    private let source = Source()
+    private var sampleTime = 0.0
+    private let output: UnsafeMutablePointer<Float>
+
+    /// The samples the render callback reads.
+    private final class Source {
+        var pending: [Float] = []
+        var cursor = 0
+    }
+
+    /// Nil when the unit is missing or refuses the format (any error).
+    init?(sampleRate: Double) {
+        var description = AudioComponentDescription(componentType: kAudioUnitType_Effect,
+            componentSubType: kAudioUnitSubType_AUSoundIsolation, componentManufacturer: kAudioUnitManufacturer_Apple,
+            componentFlags: 0, componentFlagsMask: 0)
+        guard sampleRate >= 8_000, let component = AudioComponentFindNext(nil, &description) else { return nil }
+        var made: AudioUnit?
+        guard AudioComponentInstanceNew(component, &made) == noErr, let unit = made else { return nil }
+        var format = AudioStreamBasicDescription(mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+        let size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var maximum = UInt32(4_096)
+        var ok = AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, size) == noErr
+            && AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &format, size) == noErr
+            && AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maximum, 4) == noErr
+        var highQuality = false
+        if ok, #available(macOS 15.0, *) {
+            highQuality = AudioUnitSetParameter(unit, AudioUnitParameterID(kAUSoundIsolationParam_SoundToIsolate),
+                                                kAudioUnitScope_Global, 0,
+                                                AudioUnitParameterValue(kAUSoundIsolationSoundType_HighQualityVoice), 0) == noErr
+        }
+        self.unit = unit
+        self.sampleRate = sampleRate
+        self.highQuality = highQuality
+        output = .allocate(capacity: Self.block)
+        output.initialize(repeating: 0, count: Self.block)
+        var callback = AURenderCallbackStruct(inputProc: { refCon, _, _, _, frames, list in
+            let source = Unmanaged<Source>.fromOpaque(refCon).takeUnretainedValue()
+            guard let list else { return noErr }
+            for buffer in UnsafeMutableAudioBufferListPointer(list) {
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                for j in 0..<Int(frames) {
+                    let index = source.cursor + j
+                    data[j] = index < source.pending.count ? source.pending[index] : 0
+                }
+            }
+            return noErr
+        }, inputProcRefCon: Unmanaged.passUnretained(source).toOpaque())
+        ok = ok && AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback,
+                                        UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr
+            && AudioUnitInitialize(unit) == noErr
+        guard ok else {
+            AudioComponentInstanceDispose(unit)
+            output.deallocate()
+            return nil
+        }
+        var seconds = Float64(0)
+        var latencySize = UInt32(MemoryLayout<Float64>.size)
+        if AudioUnitGetProperty(unit, kAudioUnitProperty_Latency, kAudioUnitScope_Global, 0, &seconds, &latencySize) == noErr,
+           seconds.isFinite, seconds >= 0, seconds < 2 {
+            latency = seconds
+        }
+    }
+
+    deinit {
+        AudioUnitUninitialize(unit)
+        AudioComponentInstanceDispose(unit)
+        output.deallocate()
+    }
+
+    func process(_ input: [Float]) -> [Float] {
+        source.pending += input
+        var result: [Float] = []
+        let block = Self.block
+        while source.pending.count - source.cursor >= block {
+            var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 1,
+                mDataByteSize: UInt32(block * 4), mData: output))
+            var flags = AudioUnitRenderActionFlags()
+            var stamp = AudioTimeStamp()
+            stamp.mFlags = .sampleTimeValid
+            stamp.mSampleTime = sampleTime
+            let status = AudioUnitRender(unit, &flags, &stamp, 0, UInt32(block), &list)
+            if status == noErr {
+                result.append(contentsOf: UnsafeBufferPointer(start: output, count: block))
+            } else {
+                // Keep the stream's length (and timing): silence for a failed block.
+                result.append(contentsOf: [Float](repeating: 0, count: block))
+            }
+            source.cursor += block
+            sampleTime += Double(block)
+        }
+        if source.cursor >= 16 * block {
+            source.pending.removeFirst(source.cursor)
+            source.cursor = 0
+        }
+        return result
+    }
+
+    func reset() {
+        AudioUnitReset(unit, kAudioUnitScope_Global, 0)
+        source.pending.removeAll()
+        source.cursor = 0
+        sampleTime = 0
+    }
+}
+
+enum KaraokeMelody {
+    // MARK: Constants (build notes: round2/build-notes/scoring.md, "Pitch")
+
+    /// A frame of the isolated voice counts only this clear (1 − YIN's d′).
+    static var minimumClarity: Double { 1 - KaraokePitch.threshold }
+    /// The isolated voice's level against the mix it came from (dB), at
+    /// least: a band with no lead leaks through HighQualityVoice about
+    /// 28 dB down (research §5c), a lead mixed level with the band gives
+    /// about −3 dB, one 6 dB under it about −7 dB. Untuned: the per-line
+    /// log reports the margin heard on real songs.
+    static let minimumVoiceMarginDB = -15.0
+    /// The isolated voice must also be above this RMS (about −54 dBFS).
+    static let minimumVoiceRMS = 0.002
+    /// A pitch must hold within ±`stableCents` of the run's first frame for
+    /// `stableSeconds` before any of it counts.
+    static let stableCents = 50.0
+    static let stableSeconds = 0.08
+    /// Confidence: half from clarity above `minimumClarity`, half from the
+    /// margin above `minimumVoiceMarginDB`, full at `fullMarginDB` above it.
+    static let fullMarginDB = 15.0
+    /// A gap this long (s) in the stamps starts over.
+    static let resync = 0.25
+    /// How much reference the live board keeps (s).
+    static let liveSeconds = 6.0
+
+    /// One 10 ms frame of the reference.
+    struct Frame: Equatable {
+        /// Host seconds while tracking; song seconds once the feed maps it.
+        var time: Double
+        /// The isolated voice's pitch (fractional MIDI), nil when unpitched.
+        var midi: Double?
+        /// 0…1; 0 unless `confident`.
+        var confidence: Double
+        /// Passed the gate.
+        var confident: Bool
+        /// Isolated voice against the mix (dB); −120 for silence.
+        var margin: Double
+    }
+
+    /// The song's reference, in time order.
+    struct Reference: Equatable {
+        let frames: [Frame]
+
+        init(frames: [Frame]) {
+            self.frames = frames.filter { $0.time.isFinite }.sorted { $0.time < $1.time }
+        }
+
+        /// The frames inside `range`, by binary search.
+        func frames(in range: ClosedRange<Double>) -> ArraySlice<Frame> {
+            var low = 0, high = frames.count
+            while low < high {
+                let mid = (low + high) / 2
+                if frames[mid].time < range.lowerBound { low = mid + 1 } else { high = mid }
+            }
+            var end = low
+            while end < frames.count && frames[end].time <= range.upperBound { end += 1 }
+            return frames[low..<end]
+        }
+
+        var confidentCount: Int { frames.filter(\.confident).count }
+    }
+
+    /// Mono audio in (host-stamped chunks at any rate), reference frames out
+    /// on the same clock: separator → YIN → smoother → gate. A change of
+    /// rate or a gap in the stamps starts over. Not thread-safe.
+    final class Tracker {
+        private let makeSeparator: (Double) -> KaraokeVoiceSeparator?
+        private var separator: KaraokeVoiceSeparator?
+        private var rate = 0.0
+        /// Whether a separator could be made at all (nil: not tried yet).
+        private(set) var available: Bool?
+        private var cutter = KaraokeFrameCutter()
+        private var smoother = KaraokePitchSmoother()
+        /// Host time of input sample 0 since the last start.
+        private var anchor = 0.0
+        private var inputCount = 0
+        private var outputCount = 0
+        private var expected: Double?
+        /// The mix since `mixBase` (input sample index), for the margin.
+        private var mix: [Float] = []
+        private var mixBase = 0
+        /// The run of passing frames: its first pitch and time, whether it
+        /// has held long enough, and its frames held back until it has.
+        private var runMidi: Double?
+        private var runStart = 0.0
+        private var runConfirmed = false
+        private var held: [Frame] = []
+
+        init(makeSeparator: @escaping (Double) -> KaraokeVoiceSeparator?) {
+            self.makeSeparator = makeSeparator
+        }
+
+        func push(_ mono: [Float], rate: Double, host: Double) -> [Frame] {
+            guard !mono.isEmpty, rate >= 8_000, rate.isFinite, host.isFinite else { return [] }
+            if rate != self.rate || expected.map({ abs(host - $0) > KaraokeMelody.resync }) ?? true {
+                restart(rate: rate, host: host)
+            }
+            expected = host + Double(mono.count) / rate
+            guard let separator else { return [] }
+            mix += mono
+            inputCount += mono.count
+            let voice = separator.process(mono)
+            guard !voice.isEmpty else { return [] }
+            // Output sample k is the voice of input sample k − lag.
+            let lag = Int((separator.latency * rate).rounded())
+            let start = anchor + Double(outputCount - lag) / rate
+            outputCount += voice.count
+            var frames: [Frame] = []
+            for input in cutter.push(voice, rate: rate, at: start) {
+                frames += gate(input)
+            }
+            // Keep a few windows of mix behind the newest output.
+            let keep = outputCount - lag - 4 * KaraokePitch.frameLength
+            if keep - mixBase > 8 * KaraokePitch.frameLength {
+                let drop = max(0, min(mix.count, keep - mixBase))
+                mix.removeFirst(drop)
+                mixBase += drop
+            }
+            return frames
+        }
+
+        /// Everything still held back (the end of the stream).
+        func flush() -> [Frame] {
+            // Frames held back belong to a run too short to count.
+            let out = held.map { frame -> Frame in var f = frame; f.confident = false; f.confidence = 0; return f }
+            held.removeAll()
+            runMidi = nil
+            runConfirmed = false
+            return out
+        }
+
+        private func restart(rate: Double, host: Double) {
+            if rate != self.rate || separator == nil {
+                self.rate = rate
+                separator = makeSeparator(rate)
+                available = separator != nil
+            } else {
+                separator?.reset()
+            }
+            cutter.reset()
+            smoother.reset()
+            anchor = host
+            inputCount = 0
+            outputCount = 0
+            mix.removeAll(keepingCapacity: true)
+            mixBase = 0
+            held.removeAll()
+            runMidi = nil
+            runConfirmed = false
+        }
+
+        /// The mix's RMS over the window centred at host time `time`.
+        private func mixRMS(at time: Double, length: Int) -> Double {
+            let centre = Int(((time - anchor) * rate).rounded()) - mixBase
+            let from = max(0, centre - length / 2), to = min(mix.count, centre + length / 2)
+            guard to > from else { return 0 }
+            var value: Float = 0
+            mix.withUnsafeBufferPointer { vDSP_rmsqv($0.baseAddress! + from, 1, &value, vDSP_Length(to - from)) }
+            return Double(value)
+        }
+
+        private func gate(_ input: KaraokeInputFrame) -> [Frame] {
+            let reading = smoother.push(input.reading)
+            let length = KaraokePitch.frameLength * KaraokeFrameCutter.decimation(for: rate)
+            let mixLevel = mixRMS(at: input.hostTime, length: length)
+            let voice = input.reading.rms
+            let margin = voice > 0 && mixLevel > 0 ? 20 * log10(voice / mixLevel) : -120
+            let midi = reading.hz.map(KaraokePitch.midi)
+            let passes = midi != nil && input.reading.clarity >= KaraokeMelody.minimumClarity
+                && voice >= KaraokeMelody.minimumVoiceRMS && margin >= KaraokeMelody.minimumVoiceMarginDB
+            var frame = Frame(time: input.hostTime, midi: midi, confidence: 0, confident: false, margin: margin)
+            if passes {
+                let clarity = (input.reading.clarity - KaraokeMelody.minimumClarity) / max(1e-6, 1 - KaraokeMelody.minimumClarity)
+                let level = (margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
+                frame.confidence = max(0.01, min(1, 0.5 * max(0, min(1, clarity)) + 0.5 * max(0, min(1, level))))
+                frame.confident = true
+            }
+            var out: [Frame] = []
+            // Stability: a run of passing frames within ±stableCents of its first.
+            let continues = passes && runMidi.map { first in midi.map { abs($0 - first) * 100 <= KaraokeMelody.stableCents } ?? false } ?? false
+            if !continues {
+                out += flush()
+                guard passes else { out.append(frame); return out }
+                runMidi = midi
+                runStart = frame.time
+            }
+            if runConfirmed {
+                out.append(frame)
+            } else {
+                held.append(frame)
+                if frame.time - runStart + KaraokePitch.hopSeconds >= KaraokeMelody.stableSeconds - 1e-6 {
+                    runConfirmed = true
+                    out += held
+                    held.removeAll()
+                }
+            }
+            return out
+        }
+    }
+
+    /// The difference between two notes in cents, octaves folded out
+    /// (−600…600): a singer an octave from the record is on the note.
+    static func foldedCents(_ midi: Double, from reference: Double) -> Double {
+        let cents = (midi - reference) * 100
+        let folded = cents.truncatingRemainder(dividingBy: 1200)
+        if folded > 600 { return folded - 1200 }
+        if folded < -600 { return folded + 1200 }
+        return folded
+    }
+}
+
+/// A point of the reference melody for the live strip (song seconds).
+struct KaraokeReferencePoint: Equatable {
+    var time: Double
+    var midi: Double
+    var confidence: Double
+}
+
+// MARK: - Diagnostics
+
+/// What the reference did, per line and per song, in the system log on this
+/// Mac only (Console, subsystem `local.verso.custom`, category `karaoke`),
+/// so the owner's first real nights tell how well it works. Numbers only,
+/// plus the song's title; nothing is logged in tests.
+enum KaraokeLog {
+    private static let logger = Logger(subsystem: "local.verso.custom", category: "karaoke")
+
+    /// One sung line: the share of its frames with a confident reference,
+    /// their median confidence, the median isolated-voice margin, and what
+    /// its held notes were scored by.
+    struct Line: Equatable {
+        var index: Int
+        var confidentShare: Double
+        var medianConfidence: Double?
+        var medianMargin: Double?
+        /// "melody", "key fit", "melody + key fit" or "none".
+        var scoredBy: String
+    }
+
+    static func lineText(_ line: Line) -> String {
+        let confidence = line.medianConfidence.map { String(format: "%.2f", $0) } ?? "-"
+        let margin = line.medianMargin.map { String(format: "%.1f dB", $0) } ?? "-"
+        return "line \(line.index + 1): reference \(Int((line.confidentShare * 100).rounded())) %, confidence \(confidence), voice margin \(margin), pitch by \(line.scoredBy)"
+    }
+
+    static func summaryText(title: String, total: Int, score: KaraokeScore, referenceNote: String) -> String {
+        let pitch = score.pitchDetail
+        let part = pitch.available
+            ? "pitch \(score.pitch.shown)/\(Int(score.pitch.outOf.rounded())): melody \(Int((pitch.melodyShare * 100).rounded())) %, key fit \(Int((pitch.keyFitShare * 100).rounded())) %"
+            : "pitch left out (\(pitch.unavailable?.reason ?? "-"))"
+        return "song \"\(title)\": \(total)/100, \(part); reference over \(Int((pitch.referenceCoverage * 100).rounded())) % of the singing; \(referenceNote)"
+    }
+
+    /// The per-line figures from a reference and a judged score.
+    static func lines(song: KaraokeScoringSong, reference: KaraokeMelody.Reference?, score: KaraokeScore) -> [Line] {
+        song.lines.enumerated().map { index, line in
+            let window = line.start...(line.end + KaraokeScoring.presenceTail)
+            let frames = reference.map { Array($0.frames(in: window)) } ?? []
+            let confident = frames.filter(\.confident)
+            let margins = frames.map(\.margin).filter { $0 > -120 }
+            let notes = score.pitchDetail.notes.filter { $0.start >= window.lowerBound - 0.2 && $0.start <= window.upperBound }
+            let sources = Set(notes.map(\.source))
+            let scoredBy = sources.isEmpty ? "none"
+                : sources.count == 2 ? "melody + key fit" : (sources.first == .melody ? "melody" : "key fit")
+            return Line(index: index, confidentShare: frames.isEmpty ? 0 : Double(confident.count) / Double(frames.count),
+                        medianConfidence: KaraokeScorer.median(confident.map(\.confidence)),
+                        medianMargin: KaraokeScorer.median(margins), scoredBy: scoredBy)
+        }
+    }
+
+    static func song(title: String, total: Int, score: KaraokeScore, lines: [Line], referenceNote: String) {
+        guard !AppRuntime.isUnitTesting else { return }
+        for line in lines { logger.notice("\(lineText(line), privacy: .public)") }
+        logger.notice("\(summaryText(title: title, total: total, score: score, referenceNote: referenceNote), privacy: .public)")
+    }
+}
+
+// MARK: - Pitch: the melody where it is heard, Key fit elsewhere
+
+extension KaraokeScorer {
+    /// Pitch for the held `notes`: each against the reference melody where
+    /// a confident reference covers it, else against the harmony (Key fit),
+    /// else left out. Its share (0…1), breakdown, and Key fit's own
+    /// breakdown. `offset` is the singer's steady lag behind the lyrics,
+    /// which the reference (the song's own vocal) doesn't have.
+    static func pitch(notes: [HeldNote], harmony: KaraokeHarmony.Track?, reference: KaraokeMelody.Reference?,
+                      span: ClosedRange<Double>?, offset: Double)
+        -> (share: Double, detail: KaraokeScore.Pitch, keyFit: KaraokeScore.KeyFit) {
+        let key = keyFit(notes: notes, harmony: harmony, span: span)
+        var detail = KaraokeScore.Pitch()
+        detail.melodyTracked = reference != nil
+        if let reference, let span, span.upperBound > span.lowerBound {
+            let heard = reference.frames(in: (span.lowerBound - offset)...(span.upperBound - offset)).filter(\.confident).count
+            detail.referenceCoverage = min(1, Double(heard) * KaraokePitch.hopSeconds / (span.upperBound - span.lowerBound))
+        }
+        let tuning = harmony?.tuning ?? 0
+        var weighted = 0.0, seconds = 0.0, melodySeconds = 0.0, keySeconds = 0.0
+        for note in notes {
+            if let reference, let judged = melodyNote(note, reference: reference, offset: offset, tuning: tuning) {
+                detail.notes.append(judged)
+                melodySeconds += judged.seconds
+            } else if key.detail.available, let start = note.times.first,
+                      let judged = key.detail.notes.first(where: { $0.start == start }) {
+                detail.notes.append(.init(start: judged.start, end: judged.end, midi: judged.midi, source: .keyFit,
+                                          score: judged.fit * judged.inTune, cents: judged.cents, inTune: judged.inTune,
+                                          seconds: judged.seconds))
+                keySeconds += judged.seconds
+            } else {
+                continue
+            }
+            weighted += detail.notes[detail.notes.count - 1].score * detail.notes[detail.notes.count - 1].seconds
+            seconds += detail.notes[detail.notes.count - 1].seconds
+        }
+        guard seconds > 0 else {
+            // Nothing judged. No held notes, with something to judge by:
+            // judged, at nothing (as Steadiness is). Otherwise left out.
+            let couldJudge = key.detail.available || detail.referenceCoverage > 0
+            if notes.isEmpty && couldJudge { return (0, detail, key.detail) }
+            // Held notes and a source, but no note met it; or no source, and why.
+            detail.unavailable = couldJudge ? .nothingToJudge : key.detail.unavailable ?? .noSystemAudio
+            return (0, detail, key.detail)
+        }
+        detail.melodyShare = melodySeconds / seconds
+        detail.keyFitShare = keySeconds / seconds
+        let coverage = min(1, Double(detail.notes.count) / Double(KaraokeScoring.pitchMinimumNotes))
+        return (clamp(weighted / seconds * coverage), detail, key.detail)
+    }
+
+    /// One held note against the reference, or nil when under
+    /// `melodyCoverage` of its frames met a confident reference frame.
+    static func melodyNote(_ note: HeldNote, reference: KaraokeMelody.Reference, offset: Double,
+                           tuning: Double) -> KaraokeScore.Pitch.Note? {
+        guard let first = note.times.first, let last = note.times.last, note.times.count == note.hz.count else { return nil }
+        let slack = KaraokeScoring.melodySlack
+        let candidates = reference.frames(in: (first - offset - slack)...(last - offset + slack))
+            .filter { $0.confident && $0.midi != nil }
+        guard !candidates.isEmpty else { return nil }
+        var credits: [Double] = [], differences: [Double] = []
+        var low = 0
+        for (time, hz) in zip(note.times, note.hz) where hz > 0 {
+            let at = time - offset
+            while low < candidates.count && candidates[low].time < at - slack { low += 1 }
+            var best: Double?
+            var index = low
+            while index < candidates.count && candidates[index].time <= at + slack {
+                let d = KaraokeMelody.foldedCents(KaraokePitch.midi(hz), from: candidates[index].midi!)
+                if best == nil || abs(d) < abs(best!) { best = d }
+                index += 1
+            }
+            guard let best else { continue }
+            differences.append(best)
+            credits.append(melodyCredit(cents: best))
+        }
+        guard !credits.isEmpty, Double(credits.count) >= KaraokeScoring.melodyCoverage * Double(note.times.count),
+              let hz = median(note.hz), hz > 0 else { return nil }
+        let midi = KaraokePitch.midi(hz) - tuning / 100
+        let inTune = inTune(cents: (midi - midi.rounded()) * 100)
+        let mean = credits.reduce(0, +) / Double(credits.count)
+        return .init(start: first, end: last, midi: midi, source: .melody, score: mean * inTune,
+                     cents: median(differences) ?? 0, inTune: inTune,
+                     seconds: Double(credits.count) * KaraokePitch.hopSeconds)
+    }
+
+    /// 1 within ±`melodyFullCents` (octave-folded), falling linearly to 0 at
+    /// ±`melodyZeroCents`.
+    static func melodyCredit(cents: Double) -> Double {
+        let off = abs(cents)
+        let full = KaraokeScoring.melodyFullCents, zero = KaraokeScoring.melodyZeroCents
+        guard off > full else { return 1 }
+        return max(0, 1 - (off - full) / (zero - full))
+    }
+}

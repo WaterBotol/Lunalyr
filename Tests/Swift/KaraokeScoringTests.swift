@@ -247,7 +247,7 @@ final class KaraokeScoringTests: XCTestCase {
 
     func testWeightsAddToHundred() {
         XCTAssertEqual(KaraokeScoring.presencePoints + KaraokeScoring.timingPoints + KaraokeScoring.steadinessPoints
-                       + KaraokeScoring.expressionPoints, 100)
+                       + KaraokeScoring.expressionPoints + KaraokeScoring.pitchPoints, 100)
         XCTAssertEqual(KaraokeScore.label, "Performance score (no melody data)")
     }
 
@@ -255,10 +255,10 @@ final class KaraokeScoringTests: XCTestCase {
         let (score, scorer) = Self.score(Self.song, Singer())
         Self.assertFinite(score)
         XCTAssertGreaterThanOrEqual(score.total, 90, "\(score)")
-        XCTAssertGreaterThan(score.presence.points, 28)
-        XCTAssertGreaterThan(score.timing.points, 24)
-        XCTAssertGreaterThan(score.steadiness.points, 23)
-        XCTAssertGreaterThan(score.expression.points, 17)
+        XCTAssertGreaterThan(score.presence.share, 28 / 30.0)
+        XCTAssertGreaterThan(score.timing.share, 24 / 25.0)
+        XCTAssertGreaterThan(score.steadiness.share, 23 / 25.0)
+        XCTAssertGreaterThan(score.expression.share, 17 / 20.0)
         XCTAssertEqual(score.details.offset, 0, accuracy: 0.02)
         XCTAssertEqual(score.details.heldMeasured, 8)
         // Every held word was a long tone.
@@ -283,8 +283,8 @@ final class KaraokeScoringTests: XCTestCase {
         let onTime = Self.score(Self.song, Singer()).0
         let late = Self.score(Self.song, Singer(offset: 0.15)).0
         XCTAssertEqual(late.details.offset, 0.15, accuracy: 0.02)
-        XCTAssertGreaterThan(late.timing.points, 24)
-        XCTAssertGreaterThan(late.presence.points, 28)
+        XCTAssertGreaterThan(late.timing.share, 24 / 25.0)
+        XCTAssertGreaterThan(late.presence.share, 28 / 30.0)
         XCTAssertLessThanOrEqual(abs(late.total - onTime.total), 1)
     }
 
@@ -292,7 +292,7 @@ final class KaraokeScoringTests: XCTestCase {
         let onTime = Self.score(Self.song, Singer()).0
         let jittery = Self.score(Self.song, Singer(jitter: 0.3, seed: 5)).0
         Self.assertFinite(jittery)
-        XCTAssertLessThan(jittery.timing.points, onTime.timing.points - 5, "\(jittery.details)")
+        XCTAssertLessThan(jittery.timing.share, onTime.timing.share - 5 / 25.0, "\(jittery.details)")
         XCTAssertLessThan(jittery.details.onTimeShare, 0.8)
     }
 
@@ -300,14 +300,14 @@ final class KaraokeScoringTests: XCTestCase {
         let steady = Self.score(Self.song, Singer()).0
         let (wobbly, scorer) = Self.score(Self.song, Singer(wobble: 60, seed: 3))
         Self.assertFinite(wobbly)
-        XCTAssertLessThan(wobbly.steadiness.points, steady.steadiness.points - 8, "\(wobbly.details)")
+        XCTAssertLessThan(wobbly.steadiness.share, steady.steadiness.share - 8 / 25.0, "\(wobbly.details)")
         XCTAssertGreaterThan(wobbly.details.heldSpread, 20)
         XCTAssertLessThan(scorer.live.events.filter { $0.kind == .longTone }.count, 8)
     }
 
     func testCleanVibratoKeepsSteadinessAndIsNoticed() {
         let (score, scorer) = Self.score(Self.song, Singer(vibrato: (5.5, 40)))
-        XCTAssertGreaterThan(score.steadiness.points, 23, "\(score.details)")
+        XCTAssertGreaterThan(score.steadiness.share, 23 / 25.0, "\(score.details)")
         XCTAssertGreaterThanOrEqual(score.details.vibratoNotes, 6)
         let vibrato = scorer.live.events.filter { $0.kind == .vibrato }
         XCTAssertGreaterThanOrEqual(vibrato.count, 6)
@@ -316,8 +316,8 @@ final class KaraokeScoringTests: XCTestCase {
 
     func testLegatoSingingStillTimes() {
         let (score, _) = Self.score(Self.song, Singer(legato: true))
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.presence.points, 28)
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 28 / 30.0)
     }
 
     /// Line-timed lyrics: words are estimated, so only line starts are timed
@@ -331,8 +331,8 @@ final class KaraokeScoringTests: XCTestCase {
         Self.assertFinite(score)
         XCTAssertFalse(score.details.wordTimed)
         XCTAssertEqual(score.details.onsetsExpected, 8)
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.presence.points, 25)
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 25 / 30.0)
         XCTAssertGreaterThan(score.total, 60)
     }
 
@@ -348,8 +348,8 @@ final class KaraokeScoringTests: XCTestCase {
         for frame in frames { scorer.add(frame) }
         let score = scorer.score()
         XCTAssertGreaterThan(score.details.gapShare, 0.9)
-        XCTAssertGreaterThan(score.presence.points, 30 * 0.7)
-        XCTAssertLessThan(score.presence.points, 30 * 0.8)
+        XCTAssertGreaterThan(score.presence.share, 0.7)
+        XCTAssertLessThan(score.presence.share, 0.8)
     }
 
     func testDeterministic() {
@@ -404,9 +404,9 @@ final class KaraokeScoringTests: XCTestCase {
         }
         let score = scorer.score()
         Self.assertFinite(score)
-        XCTAssertGreaterThan(score.presence.points, 25, "\(score.details)")
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.steadiness.points, 20, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 25 / 30.0, "\(score.details)")
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.steadiness.share, 20 / 25.0, "\(score.details)")
     }
 
     // MARK: The session, through a fake input
