@@ -585,6 +585,20 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertFalse(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard)).sweeps)
     }
 
+    /// Plain white type in every colour mode, as a chat app sets it (owner, 30 Nov).
+    func testBubbleTypeIsPlainWhiteWhateverTheLyricColours() {
+        for mode in [LyricColourMode.standard, .sungSweep, .customGradient] {
+            let ink = mode == .customGradient
+                ? LayoutColourMatrixTests.ink(mode, custom: [LyricColourOptions.oklab(hex: "#1E6B3A")!], pastel: false)
+                : LayoutColourMatrixTests.ink(mode)
+            for style in [ThreadBubbleStyle.grey(ink), ThreadBubbleStyle.violet(ink)] {
+                XCTAssertEqual(style.rest, .white, "\(mode)")
+                XCTAssertEqual(style.sung, .white, "\(mode)")
+                XCTAssertFalse(style.sweeps, "\(mode)")
+            }
+        }
+    }
+
     func testNothingIsDrawnBeforeTheFirstBubbleWithoutALeadIn() throws {
         let messages = Self.message("later on", at: 5)
         let rep = try Self.render(messages, time: 1)

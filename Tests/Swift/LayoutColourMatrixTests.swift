@@ -111,7 +111,9 @@ final class LayoutColourMatrixTests: XCTestCase {
                 if mode == .sungSweep, ![.cutout, .portal, .mosaic, .textMessages].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Sung sweep stays grey and white")
                 }
-                if mode != .standard, mode != .sungSweep {
+                // Text messages sets plain white type in its bubbles, as a chat
+                // app does (owner, 30 Nov); its own test holds that.
+                if mode != .standard, mode != .sungSweep, composition != .textMessages {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }
