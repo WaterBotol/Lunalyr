@@ -119,7 +119,7 @@ final class KaraokeOptions: ObservableObject {
         /// The display the karaoke screen covers (its UUID), or none.
         static let screen = "custom.karaoke.screen"
         /// The owner turned the karaoke screen off on purpose: no display
-        /// is picked again by itself.
+        /// is covered by itself again until Karaoke is next turned on.
         static let screenDeclined = "custom.karaoke.screenDeclined"
         static let scoring = "custom.karaoke.scoring"
         static let microphone = "custom.karaoke.microphone"

@@ -82,13 +82,14 @@ final class KaraokeScreenTitleTests: XCTestCase {
     private let tv = KaraokeScreen.Display(uuid: "TV", id: 7, name: "LG TV", builtIn: false)
 
     @MainActor
-    func testTheTVIsPickedByItselfButNeverTheMacAlone() {
-        XCTAssertEqual(KaraokeScreen.automaticChoice(chosen: nil, declined: false, displays: [mac, tv]), "TV")
-        XCTAssertNil(KaraokeScreen.automaticChoice(chosen: nil, declined: false, displays: [mac]),
-                     "a Mac with one screen is never covered by itself")
-        XCTAssertNil(KaraokeScreen.automaticChoice(chosen: nil, declined: true, displays: [mac, tv]),
+    func testItCoversTheDisplayItWasTurnedOnFrom() {
+        XCTAssertEqual(KaraokeScreen.automaticChoice(turnedOnFrom: "MAC", declined: false, displays: [mac, tv]), "MAC",
+                       "turned on from the laptop's menu bar: the laptop, not the TV")
+        XCTAssertEqual(KaraokeScreen.automaticChoice(turnedOnFrom: "TV", declined: false, displays: [mac, tv]), "TV")
+        XCTAssertNil(KaraokeScreen.automaticChoice(turnedOnFrom: "TV", declined: true, displays: [mac, tv]),
                      "turned off on purpose stays off")
-        XCTAssertNil(KaraokeScreen.automaticChoice(chosen: "MAC", declined: false, displays: [mac, tv]))
+        XCTAssertNil(KaraokeScreen.automaticChoice(turnedOnFrom: "TV", declined: false, displays: [mac]), "unplugged")
+        XCTAssertNil(KaraokeScreen.automaticChoice(turnedOnFrom: nil, declined: false, displays: [mac, tv]))
     }
 
     @MainActor
