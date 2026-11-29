@@ -297,6 +297,25 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(TextThread.typed(quick, at: 0.06), 0.5, accuracy: 1e-9, "never faster than 0.12 s")
     }
 
+    /// Typed livelier: each letter pops up in turn from under its baseline,
+    /// overshooting a little, then settles; nothing shows before the word.
+    func testLettersPopInOneAfterAnother() {
+        let source = LyricsFetcher.Word(text: "home", start: 2, end: 2.3)
+        let word = TextThread.Word(text: "home", start: 2, end: 2.3, key: source.presentationID)
+        XCTAssertEqual(TextThread.letter(0, of: 4, word: word, at: 2).opacity, 0)
+        let first = TextThread.letter(0, of: 4, word: word, at: 2.02)
+        XCTAssertGreaterThan(first.opacity, 0)
+        XCTAssertEqual(TextThread.letter(3, of: 4, word: word, at: 2.02).opacity, 0, "the last waits its turn")
+        // The span is 0.21 s here: the last letter starts 3/4 of the way in.
+        XCTAssertEqual(TextThread.letter(3, of: 4, word: word, at: 2 + 0.21 * 0.75 - 0.001).opacity, 0)
+        XCTAssertGreaterThan(TextThread.letter(3, of: 4, word: word, at: 2 + 0.21 * 0.75 + 0.02).opacity, 0)
+        let peak = (1...40).map { TextThread.letter(0, of: 4, word: word, at: 2 + Double($0) * 0.01).scale }.max()!
+        XCTAssertGreaterThan(peak, 1.05, "it overshoots")
+        let settled = TextThread.letter(0, of: 4, word: word, at: 3)
+        XCTAssertEqual(settled.scale, 1, accuracy: 0.01)
+        XCTAssertEqual(settled.drop, 0, accuracy: 0.01)
+    }
+
     func testWordsWrapIntoRowsWithinTheBubble() {
         XCTAssertEqual(ThreadFlow.rows([40, 40, 40], maxWidth: 200, spacing: 10), [[0, 1, 2]])
         XCTAssertEqual(ThreadFlow.rows([80, 80, 80], maxWidth: 200, spacing: 10), [[0, 1], [2]])

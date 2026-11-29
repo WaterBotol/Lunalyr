@@ -300,6 +300,30 @@ enum TextThread {
         return min(1, max(0, (time - word.start) / duration))
     }
     static let typingSpan = 0.12...0.32
+
+    /// Typed in livelier (owner, 30 Nov): each letter pops up in turn
+    /// across the word's typing span, from under its baseline, overshooting
+    /// a little and settling (the bubbles' spring from `letterFrom`).
+    struct LetterPose: Equatable {
+        var scale: CGFloat
+        /// In ems, downward.
+        var drop: CGFloat
+        var opacity: Double
+    }
+    static let letterFrom = 0.15
+    static let letterDrop: CGFloat = 0.35
+    /// Words longer than this are typed behind the soft edge instead.
+    static let letteredLimit = 18
+
+    static func letter(_ index: Int, of count: Int, word: Word, at time: Double) -> LetterPose {
+        let span = min(typingSpan.upperBound, max(typingSpan.lowerBound, (word.end - word.start) * 0.7))
+        let step = count > 1 ? span / Double(count) : 0
+        let t = time - word.start - Double(index) * step
+        guard t > 0 else { return LetterPose(scale: 0, drop: letterDrop, opacity: 0) }
+        let pop = spring(t, from: letterFrom)
+        return LetterPose(scale: CGFloat(max(0, pop)), drop: letterDrop * CGFloat(max(0, 1 - pop)),
+                          opacity: Easing.smoothstep(t / 0.05))
+    }
     /// The soft edge the word is written behind, against its width.
     static let typingEdge: CGFloat = 0.35
 
@@ -554,9 +578,16 @@ private struct ThreadWordView: View {
         let tile = arrival.highlightsSungWords
             ? LyricHighlightTiming.pose(time: time, onset: word.start, release: release, reduceMotion: reduceMotion) : .hidden
         let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
+        // Typed letter by letter where nothing else draws over the word.
+        let lettered = typed && !reduceMotion && !style.sweeps && !arrival.highlightsSungWords
+            && word.text.count <= TextThread.letteredLimit
         VStack(spacing: size * 0.02) {
             ZStack {
-                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
+                if lettered {
+                    TypedLetters(word: word, time: time, font: font, colour: style.sung, size: size)
+                } else {
+                    Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
+                }
                 if style.sweeps {
                     Text(word.text).font(font).foregroundStyle(style.sung).modifier(FitWord())
                         .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
@@ -581,8 +612,8 @@ private struct ThreadWordView: View {
                 Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
             }
         }
-        .modifier(ThreadWordEntrance(typed: typed, reveal: TextThread.typed(word, at: time), size: size,
-                                     presentation: presentation, arrival: arrival))
+        .modifier(ThreadWordEntrance(typed: typed, lettered: lettered, reveal: TextThread.typed(word, at: time),
+                                     size: size, presentation: presentation, arrival: arrival))
     }
 }
 
@@ -810,13 +841,12 @@ private struct MessageBubble: View {
                 continue
             }
             let eligible = index > 0 ? message.words[index - 1].start : TextThread.appear(message)
-            // The word after the last begun may preview faintly (Show next word).
-            let next = message.words.firstIndex { $0.start > time }
-            let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
+            // No faint next word in a bubble (owner, 30 Nov): a chat's words
+            // arrive as they are typed, so Show next word is off here.
+            let presentation = WordPresentation.make(word: source, index: index, nextIndex: nil, time: time,
                                                      composition: .textMessages, eligibleSince: eligible,
                                                      settings: settings)
-            out.append(Entry(word: word, presentation: presentation, arrival: arrival,
-                             shown: time >= word.start || presentation.opacity > 0.001))
+            out.append(Entry(word: word, presentation: presentation, arrival: arrival, shown: time >= word.start))
         }
         return out
     }
@@ -1040,6 +1070,8 @@ private struct ThreadAvatar: View {
 /// begun shows only as Show next word previews it.
 private struct ThreadWordEntrance: ViewModifier {
     let typed: Bool
+    /// Its letters pop in themselves (`TypedLetters`).
+    let lettered: Bool
     let reveal: Double
     let size: CGFloat
     let presentation: WordPresentation
@@ -1047,7 +1079,9 @@ private struct ThreadWordEntrance: ViewModifier {
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if typed {
+        if lettered {
+            content.opacity(reveal > 0 ? 1 : 0)
+        } else if typed {
             let edge = TextThread.typingEdge
             let front = CGFloat(Easing.smoothstep(reveal)) * (1 + edge)
             content
@@ -1065,5 +1099,28 @@ private struct ThreadWordEntrance: ViewModifier {
             content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
                                           visibility: presentation.opacity, arrival: presentation.arrival))
         }
+    }
+}
+
+/// A word's letters, each popping up in turn (`TextThread.letter`).
+private struct TypedLetters: View {
+    let word: TextThread.Word
+    let time: Double
+    let font: Font
+    let colour: Color
+    let size: CGFloat
+
+    var body: some View {
+        let letters = Array(word.text)
+        HStack(spacing: 0) {
+            ForEach(letters.indices, id: \.self) { index in
+                let pose = TextThread.letter(index, of: letters.count, word: word, at: time)
+                Text(String(letters[index])).font(font).foregroundStyle(colour)
+                    .scaleEffect(pose.scale, anchor: .bottom)
+                    .offset(y: pose.drop * size)
+                    .opacity(pose.opacity)
+            }
+        }
+        .fixedSize()
     }
 }
