@@ -603,7 +603,7 @@ struct LyricLayer: View {
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
         return ZStack {
             if karaokeOptions.look == .textMessages {
-                karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer, font: font)
+                karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer)
             } else {
                 KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
                              look: karaokeOptions.look, scrollColours: scrollColours,
@@ -635,18 +635,17 @@ struct LyricLayer: View {
     /// bubble arriving whole on the karaoke schedule (so the line ahead is
     /// there to read) and swept as it is sung, backing vocals replying, the
     /// typing bubble in the gaps, and 3, 2, 1 into each verse. No reactions
-    /// or action words, as in Karaoke's other looks.
+    /// or action words, as in Karaoke's other looks. Set in the thread's own
+    /// chat face, not Karaoke's.
     private func karaokeThread(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
-                               schedule: KaraokeSchedule, time: Double, layer: CGSize,
-                               font: @escaping (CGFloat) -> CTFont) -> some View {
+                               schedule: KaraokeSchedule, time: Double, layer: CGSize) -> some View {
         let thread = TextThread.karaoke(lines, readings: readings, schedule: schedule, time: time,
                                         keep: Self.threadLines)
         let type = min(KaraokeStage.typeSize(.textMessages, height: layer.height,
                                              scale: Self.karaokeScale(settings.lyricScale)),
                        layer.width / 18, layer.height / 7)
         return TextThreadView(messages: thread.messages, time: time, stageSize: layer, baseSize: baseSize, mood: mood,
-                              typing: true, songStart: thread.songStart, karaoke: true, typeSize: type,
-                              face: { Font(font($0)) })
+                              typing: true, songStart: thread.songStart, karaoke: true, typeSize: type)
     }
 
     /// The karaoke title is drawn on the wallpaper (and the karaoke screen),

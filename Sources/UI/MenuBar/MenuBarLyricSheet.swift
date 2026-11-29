@@ -106,6 +106,30 @@ extension EnvironmentValues {
 
 /// The button at the end of the progress row that opens and closes the
 /// sheet. Takes no room while there is nothing to list.
+/// Opens the chat screen's window (Up next as conversations, the song
+/// playing with its video, the lyrics as a text thread). A small button
+/// beside the transport, so the panel keeps its height and it is there
+/// with nothing playing too.
+struct MenuBarChatScreenButton: View {
+    static let label = "Chat screen"
+
+    var body: some View {
+        Button {
+            DispatchQueue.main.async { ChatScreenWindowController.shared.show() }
+        } label: {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.menuPanel(.secondary))
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Open the chat screen: Up next, the song playing with its video, and the lyrics as a text thread")
+        .accessibilityLabel(Self.label)
+        .accessibilityHint("Opens a window")
+    }
+}
+
 struct MenuBarLyricSheetToggle: View {
     @Binding var isOpen: Bool
     @Environment(\.lunalyrModels) private var models

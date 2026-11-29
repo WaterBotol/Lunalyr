@@ -39,7 +39,7 @@ final class DesktopPlayerModel: ObservableObject {
     @Published var pane: Pane = .song {
         didSet {
             guard !isPreview, pane != oldValue else { return }
-            MusicQueueReader.shared.wantedByPlayer = pane == .queue
+            ChatScreenState.syncQueueReading()
         }
     }
     @Published private(set) var results: [PlayerSearchResult] = [] {

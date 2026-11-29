@@ -2,9 +2,10 @@ import SwiftUI
 
 /// Text messages: the lyrics as a chat thread (owner note 4, picked 29 Nov
 /// 2026). Each line is a message bubble that grows word by word as it is
-/// sung, each word making its entrance. Earlier bubbles scroll up and fade
-/// at the top. The singer's bubbles are violet, on the right. Bracketed
-/// backing vocals reply from the left as smaller grey bubbles. A gap in the
+/// sung, each word making its entrance into a bubble already its whole
+/// size. Earlier bubbles scroll up and fade at the top. The singer's
+/// bubbles are grey, on the left as received messages. Bracketed backing
+/// vocals reply from the right as smaller violet bubbles, as sent ones. A gap in the
 /// singing shows a typing bubble with three dots before the next line.
 /// Word symbols become one colour-emoji reaction per bubble, on its corner.
 ///
@@ -257,14 +258,33 @@ enum TextThread {
     /// backing replies.
     static let columnShare: CGFloat = 1.3
 
-    /// The widest bubble, the column, and how far the column sits left of
+    /// The singer's side: 0, the left, where a chat's received messages
+    /// sit (the song is sent to the listener). Backing replies take the other.
+    static let singerSide = 0
+
+    /// The widest bubble, the column, and how far the column sits right of
     /// the stage's centre: the singer's widest bubble is centred on the
-    /// stage (they are most of the thread), and replies reach further left.
+    /// stage (they are most of the thread), and replies reach further out
+    /// on the other side.
+    /// The replies' side keeps 5 % of the stage clear at its edge: where
+    /// the column is that wide, the singer's bubbles give up a little of
+    /// their centring.
     static func geometry(stage: CGSize, em: CGFloat) -> (maxBubble: CGFloat, column: CGFloat, offset: CGFloat) {
         let maxBubble = min(stage.width * bubbleStageShare, em * bubbleEms)
         let column = min(stage.width * 0.9, maxBubble * columnShare)
-        return (maxBubble, column, -(column - maxBubble) / 2)
+        let reach = min((column - maxBubble) / 2, max(0, (stage.width * 0.9 - column) / 2))
+        return (maxBubble, column, singerSide == 0 ? reach : -reach)
     }
+
+    /// The type: the system face, regular, as a chat app's messages are
+    /// set (Instagram's DMs use the phone's own system font). It does not
+    /// follow the lyric font.
+    static func font(size: CGFloat) -> Font { .system(size: size, weight: .regular) }
+
+    /// Bubble corners in ems of the bubble's type: round, short of a pill,
+    /// and tight where one side's bubbles stack.
+    static let cornerEms: CGFloat = 0.55
+    static let tightEms: CGFloat = 0.2
 
     /// The emoji's entrance starts this long after its badge's pop.
     static let emojiDelay = 0.08
@@ -407,11 +427,12 @@ struct ThreadBubbleStyle {
     var dots: Color
     var sweeps: Bool
 
-    /// The singer: violet, white type, or with Custom gradient the user's
-    /// own first colour (held, not drifting through the others). With Sung sweep the type is
-    /// faint until swept white, as on Cutout's labels. The type stays white:
-    /// lyrics are never darkened automatically.
-    static func lead(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
+    /// Backing replies (the sent side): violet, white type, or with Custom
+    /// gradient the user's own first colour (held, not drifting through the
+    /// others). With Sung sweep the type is faint until swept, as on
+    /// Cutout's labels. The type stays white: lyrics are never darkened
+    /// automatically.
+    static func violet(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
         // Karaoke always sweeps: the words ahead are the ones to sing.
         let sweeps = karaoke || ink.mode == .sungSweep
         let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
@@ -423,16 +444,17 @@ struct ThreadBubbleStyle {
                                  reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
     }
 
-    /// Karaoke's backing replies: dark glass, Sung sweep's grey swept white.
-    static var karaokeBacking: ThreadBubbleStyle {
+    /// Karaoke's singer: dark glass, Sung sweep's grey swept white.
+    static var karaokeGrey: ThreadBubbleStyle {
         let colours = KaraokeColours.scrollDefault
         return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
                                  rest: colours.rest, sung: colours.sung, reading: colours.rest,
                                  dots: colours.rest, sweeps: true)
     }
 
-    /// Backing replies: dark glass in the lyric colours (Sung sweep's grey to white).
-    static func backing(_ ink: LyricInk) -> ThreadBubbleStyle {
+    /// The singer (the received side): dark glass in the lyric colours
+    /// (Sung sweep's grey to its sung colour; the user's own colours as picked).
+    static func grey(_ ink: LyricInk) -> ThreadBubbleStyle {
         let sample = ink.sample(slot: 0.5)
         return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
                                  rest: sample.rest, sung: sample.sung, reading: sample.reading,
@@ -562,15 +584,12 @@ private struct MessageBubble: View {
     let corners: ThreadCorners
     /// 0 left, 1 right: the reaction sits on the outer corner.
     let side: Int
-    let mood: TrackMood
-    /// The type's face at a size (Karaoke's own); nil for the lyric font.
-    var face: ((CGFloat) -> Font)? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
         let settings = Settings.shared
-        let font = face?(size) ?? settings.lyricFont(size: size, hero: false, mood: mood)
-        let readingFont = face?(size * 0.46) ?? settings.lyricFont(size: size * 0.46, hero: false, mood: mood)
+        let font = TextThread.font(size: size)
+        let readingFont = TextThread.font(size: size * 0.46)
         let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
         let reaction = TextThread.reaction(for: message)
@@ -585,13 +604,17 @@ private struct MessageBubble: View {
                     ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
                                    size: size, presentation: entry.presentation, arrival: entry.arrival,
                                    release: message.end)
+                        .opacity(entry.shown ? 1 : 0)
                 }
             }
-            if let translation = message.translation, !entries.isEmpty {
+            if let translation = message.translation {
+                // Laid out from the start, so the bubble keeps its size; it
+                // shows with the first word.
                 Text(translation)
-                    .font(settings.lyricFont(size: size * 0.5, hero: false, mood: mood))
+                    .font(TextThread.font(size: size * 0.5))
                     .foregroundStyle(style.sung.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
+                    .opacity(entries.contains { $0.shown } ? 1 : 0)
             }
         }
         .padding(.horizontal, size * 0.66)
@@ -637,11 +660,15 @@ private struct MessageBubble: View {
         var word: TextThread.Word
         var presentation: WordPresentation
         var arrival: WordArrival
+        /// False for a word still to come: laid out (the bubble is its whole
+        /// size from the start) but not drawn.
+        var shown = true
     }
 
-    /// The words in the bubble so far: a word-timed bubble grows word by
-    /// word (a previewed next word joins faintly), each with its entrance;
-    /// a line-timed one shows whole.
+    /// The bubble's words: a word-timed bubble is laid out whole from the
+    /// start and its words come in one by one as they are sung (a previewed
+    /// next word joins faintly), each with its entrance; a line-timed one
+    /// shows whole.
     private func shownWords(_ settings: Settings) -> [Entry] {
         var out: [Entry] = []
         for (index, word) in message.words.enumerated() {
@@ -658,8 +685,8 @@ private struct MessageBubble: View {
             let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
                                                      composition: .textMessages, eligibleSince: eligible,
                                                      settings: settings)
-            guard time >= word.start || presentation.opacity > 0.001 else { break }
-            out.append(Entry(word: word, presentation: presentation, arrival: arrival))
+            out.append(Entry(word: word, presentation: presentation, arrival: arrival,
+                             shown: time >= word.start || presentation.opacity > 0.001))
         }
         return out
     }
@@ -688,7 +715,7 @@ private struct TypingBubble: View {
         .frame(height: size * 1.2)
         .padding(.horizontal, size * 0.62)
         .padding(.vertical, size * 0.4)
-        .background(RoundedRectangle(cornerRadius: size, style: .continuous).fill(style.fill))
+        .background(RoundedRectangle(cornerRadius: size * TextThread.cornerEms, style: .continuous).fill(style.fill))
     }
 }
 
@@ -708,13 +735,11 @@ struct TextThreadView: View {
     var songStart = false
     /// Room kept at the foot, clear of a kept title card.
     var footInset: CGFloat = 0
-    /// Karaoke mode: words always swept, backing in Sung sweep's grey.
+    /// Karaoke mode: words always swept, the singer in Sung sweep's grey.
     var karaoke = false
     /// The type size, when the caller sets it (Karaoke's); nil works it
     /// out from `baseSize` and the stage.
     var typeSize: CGFloat? = nil
-    /// The type's face at a size; nil for the lyric font.
-    var face: ((CGFloat) -> Font)? = nil
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
@@ -727,13 +752,13 @@ struct TextThreadView: View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
-        let lead = ThreadBubbleStyle.lead(ink, karaoke: karaoke)
-        let backing = karaoke ? ThreadBubbleStyle.karaokeBacking : ThreadBubbleStyle.backing(ink)
+        // Received grey for the singer, sent violet for the backing replies.
+        let lead = karaoke ? ThreadBubbleStyle.karaokeGrey : ThreadBubbleStyle.grey(ink)
+        let backing = ThreadBubbleStyle.violet(ink, karaoke: karaoke)
         ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
             ForEach(visible, id: \.self) { index in
                 ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
-                                  messages: messages, time: time, em: em, lead: lead, backing: backing, mood: mood,
-                                  face: face)
+                                  messages: messages, time: time, em: em, lead: lead, backing: backing)
             }
         }
         .frame(width: column, height: max(0, stageSize.height - em * 0.5))
@@ -745,8 +770,10 @@ struct TextThreadView: View {
         .frame(width: stageSize.width, height: stageSize.height)
     }
 
-    /// The singer on the right, backing replies on the left.
-    static func side(_ message: TextThread.Message) -> Int { message.backing ? 0 : 1 }
+    /// The singer on the received side (the left), backing replies on the other.
+    static func side(_ message: TextThread.Message) -> Int {
+        message.backing ? 1 - TextThread.singerSide : TextThread.singerSide
+    }
 }
 
 /// One element of the thread: a bubble with its grouped corners, or the
@@ -762,8 +789,6 @@ private struct ThreadElementView: View {
     let em: CGFloat
     let lead: ThreadBubbleStyle
     let backing: ThreadBubbleStyle
-    let mood: TrackMood
-    let face: ((CGFloat) -> Font)?
 
     var body: some View {
         let pose = poses[index]
@@ -777,17 +802,18 @@ private struct ThreadElementView: View {
             let size = message.backing ? em * TextThread.backingShare : em
             MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side, mood: mood, face: face)
+                          side: side)
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
                 .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
                 .layoutValue(key: ThreadGap.self, value: sameAbove ? em * 0.12 : em * 0.5)
         case .typing(let from, _):
+            let side = TextThread.singerSide
             TypingBubble(time: time, since: from, size: em, style: lead)
-                .scaleEffect(pose.scale, anchor: .bottomTrailing)
+                .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
-                .layoutValue(key: ThreadSide.self, value: 1)
+                .layoutValue(key: ThreadSide.self, value: side)
                 .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
                 .layoutValue(key: ThreadGap.self, value: em * 0.5)
         }
@@ -802,7 +828,7 @@ private struct ThreadElementView: View {
     /// Big round corners; tight ones on the sender's side where the bubble
     /// meets another from the same side (easing in as the one below arrives).
     static func corners(side: Int, size: CGFloat, sameAbove: Bool, sameBelow: Double) -> ThreadCorners {
-        let big = size * 0.98, tight = size * 0.24
+        let big = size * TextThread.cornerEms, tight = size * TextThread.tightEms
         let top = sameAbove ? tight : big
         let bottom = big + (tight - big) * CGFloat(sameBelow)
         return side == 0
