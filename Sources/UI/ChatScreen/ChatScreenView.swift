@@ -159,6 +159,9 @@ struct ChatSidebar: View {
                 .padding(.horizontal, 18).padding(.top, 18)
                 ChatSearchField(search: search, focused: $searchFocused)
                     .padding(.horizontal, 12).padding(.top, 14)
+                    .onChange(of: searchFocused) { _, focused in
+                        if !focused { ChatChromeController.shared.releaseKeyboard() }
+                    }
                 ChatScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         if search.isSearching {
@@ -242,7 +245,15 @@ private struct ChatSearchField: View {
                 TextField("Search songs", text: $search.query)
                     .textFieldStyle(.plain)
                     .focused(focused)
-                    .onSubmit { if let first = search.results.first { search.play(first) } }
+                    .onSubmit {
+                        if let first = search.results.first { search.play(first) }
+                        ChatChromeController.shared.releaseKeyboard()
+                    }
+                    // Esc clears the search and gives the keyboard back.
+                    .onExitCommand {
+                        search.query = ""
+                        ChatChromeController.shared.releaseKeyboard()
+                    }
             }
             if search.isSearching {
                 Button { search.query = "" } label: {
@@ -265,7 +276,10 @@ private struct ChatSearchResults: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(search.results) { result in
                 HStack(spacing: 0) {
-                    Button { search.play(result) } label: {
+                    Button {
+                        search.play(result)
+                        ChatChromeController.shared.releaseKeyboard()
+                    } label: {
                         ChatRow(title: result.title,
                                 detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),

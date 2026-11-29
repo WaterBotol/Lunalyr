@@ -144,6 +144,26 @@ final class ChatScreenTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(tiny.header.height, 0)
     }
 
+    /// The panels that take the clicks cover exactly the parts the
+    /// wallpaper draws, in AppKit's bottom-up screen coordinates.
+    func testThePanelsSitOverThePartsTheWallpaperDraws() {
+        // A second display to the right of a 1512 x 982 one, with a 33 pt menu bar.
+        let screen = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
+        let visible = CGRect(x: 1512, y: 0, width: 1920, height: 1047)
+        let top = ChatChromeController.menuBarHeight(frame: screen, visibleFrame: visible)
+        XCTAssertEqual(top, 33)
+        let layout = ChatScreen.layout(in: screen.size, top: top, sidebarShown: true)
+        let sidebar = ChatChromeController.frame(of: layout.sidebar!, on: screen)
+        XCTAssertEqual(sidebar, CGRect(x: 1512, y: 0, width: ChatScreen.sidebarWidth, height: 1047),
+                       "from the menu bar down to the bottom edge")
+        let header = ChatChromeController.frame(of: layout.header, on: screen)
+        XCTAssertEqual(header.maxY, 1047, "its top at the menu bar's foot")
+        XCTAssertEqual(header.minX, sidebar.maxX)
+        XCTAssertEqual(header.maxX, screen.maxX)
+        XCTAssertEqual(header.height, ChatScreen.headerHeight)
+        XCTAssertTrue(ChatChromeController.shared.windowIDs.isEmpty, "no panels in the test host")
+    }
+
     /// The live chrome (scroll views, the search field) lays out in a
     /// hosting view at both widths, with and without the sidebar.
     func testTheLiveChromeLaysOut() {
