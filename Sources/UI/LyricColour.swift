@@ -214,7 +214,7 @@ enum LyricColourMode: String, CaseIterable, Identifiable {
         switch self {
         case .standard: return "White type, as before."
         case .albumDrift: return "Colours from the cover drift slowly through the words."
-        case .sungSweep: return "Grey lyrics turn white as each word or line is sung. Unsynced lyrics are white."
+        case .sungSweep: return "Grey lyrics fill with two close colours from the cover as each word or line is sung. Unsynced lyrics are white."
         case .customGradient: return "Your own two to four colours, drifting through the line."
         }
     }
@@ -268,6 +268,17 @@ struct LyricInk {
     /// as reading needs (near white counts as readable), yet still a step
     /// below the white it is swept to.
     static let sweepGreyCeiling = 0.97
+    /// Sung sweep on a mostly black-and-white cover: a very faint blue
+    /// (the owner, 29 Nov), two shades of it so the line still moves.
+    /// Sung sweep's pastel: softer than the drift's ("pastel colours are
+    /// preferred and its preferred not to be tooo strong", the owner, 29 Nov).
+    static let sweepPastelChroma = 0.065
+    static func sweepPastel(_ colour: OKLab) -> OKLab {
+        OKLab(l: min(0.88, max(0.8, colour.l)), chroma: min(sweepPastelChroma, max(0.05, colour.chroma)),
+              hue: colour.hue)
+    }
+    static let sweepFaintBlue: (OKLab, OKLab) = (OKLab(l: 0.9, chroma: 0.04, hue: 4.3),
+                                                 OKLab(l: 0.87, chroma: 0.05, hue: 4.55))
     static let increasedUnsungDim = 0.55
 
     var mode: LyricColourMode = .standard
@@ -358,8 +369,16 @@ struct LyricInk {
         case .standard:
             return base
         case .sungSweep:
-            // Every word: grey, swept white as it is sung.
-            return base
+            // Every word is grey until swept; it fills with its place on the
+            // line between the cover's two close colours, so neighbours step
+            // gently and the pair moves on slowly from line to line.
+            guard stopCount > 1 else { return base }
+            let source = gradient(slot: slot, seed: seed)
+            let sung = toned(Perceptual.readable(source, background: backdrop, ratio: contrast, keepingColour: true),
+                             source: source)
+            var sample = Self.sample(sweepRest, sung: sung, halo: dark)
+            sample.dim = dim
+            return sample
         case .albumDrift, .customGradient:
             // Lifted like the line's base colour and Sung sweep: 3:1, or
             // where that would wash the colour out, a tint kept at 2.5:1.
@@ -689,6 +708,9 @@ final class LyricInkDirector {
     /// The cover's own colours, unpastelled, for `Inputs.pastel` off.
     private var albumRawStops: Stops = LyricInkDirector.fallbackPastels
     private var vivid = LyricInkDirector.fallbackPastels.2
+    /// Sung sweep's pair of close cover colours (`sweepPair`), pastel and as sampled.
+    private var sweepStops: Stops = LyricInkDirector.stops([LyricInk.sweepFaintBlue.0, LyricInk.sweepFaintBlue.1])
+    private var sweepRawStops: Stops = LyricInkDirector.stops([LyricInk.sweepFaintBlue.0, LyricInk.sweepFaintBlue.1])
     /// The cover's colours in OKLab, for "Album accent".
     private var albumColours: [OKLab] = []
     private var backgroundHue: Double?
@@ -832,8 +854,10 @@ final class LyricInkDirector {
                 ink.base = LyricInk.sample(Perceptual.readable(followed.0, background: behind, ratio: ratio))
             }
         case .sungSweep:
-            // Grey until the sweep reaches it, then white (the owner, 29 Nov,
-            // after Apple Music's lyrics): no album colours in the words.
+            // Grey until the sweep reaches it (the owner, 29 Nov, after Apple
+            // Music's lyrics), then two close colours from the cover ("pick
+            // like 2 similarish colours from an album"); a mostly
+            // black-and-white cover sweeps to a very faint blue.
             let grey = OKLab(l: inputs.increaseContrast ? LyricInk.sweepGreyIncreased : LyricInk.sweepGrey, a: 0, b: 0)
             // Lifted to read where the wallpaper needs it, but always a step
             // below white, so the sweep never vanishes on a bright wallpaper.
@@ -841,7 +865,9 @@ final class LyricInkDirector {
             lifted.l = min(lifted.l, LyricInk.sweepGreyCeiling)
             let rest = ink.toned(lifted, source: neutral)
             ink.sweepRest = rest
-            let sung = ink.toned(Perceptual.readable(.white, background: behind, ratio: ratio), source: neutral)
+            let middle = ink.gradient(slot: 0.5)
+            let sung = ink.toned(Perceptual.readable(middle, background: behind, ratio: ratio, keepingColour: true),
+                                 source: middle)
             ink.base = LyricInk.sample(rest, sung: sung, halo: darkAmount)
             // No underline under sung words (the user, 14 Nov 2026).
         case .customGradient where asPicked:
@@ -1009,6 +1035,13 @@ final class LyricInkDirector {
         let colours = album.map { Perceptual.oklab(sRGB: SIMD3(Double($0.x), Double($0.y), Double($0.z))) }
         albumColours = colours
         backgroundHue = AlbumColourHarmony(colours).backgroundHue
+        if let pair = Self.sweepPair(colours) {
+            sweepStops = Self.stops([LyricInk.sweepPastel(pair.0), LyricInk.sweepPastel(pair.1)])
+            sweepRawStops = Self.stops([pair.0, pair.1])
+        } else {
+            sweepStops = Self.stops([LyricInk.sweepFaintBlue.0, LyricInk.sweepFaintBlue.1])
+            sweepRawStops = sweepStops
+        }
         // White, black and grey have no hue. A faint cover tint still
         // supplies a hue worth keeping and can be strengthened for type.
         let chromatic = colours.filter { $0.chroma >= 0.012 }.sorted { $0.chroma > $1.chroma }
@@ -1048,6 +1081,23 @@ final class LyricInkDirector {
         albumRawStops = Self.stops(picks.sorted { $0.hue < $1.hue })
     }
 
+    /// Sung sweep's two close colours: the cover's main hue (the coloured
+    /// sample with the most samples near its hue) and its nearest neighbour
+    /// in hue, or the same hue a small step round where the cover has only
+    /// one. `nil` for a mostly black-and-white cover (fewer than a third of
+    /// the samples coloured), which sweeps to a faint blue instead.
+    static func sweepPair(_ colours: [OKLab]) -> (OKLab, OKLab)? {
+        let coloured = colours.filter { $0.chroma >= 0.035 }
+        guard !coloured.isEmpty, Double(coloured.count) * 3 >= Double(colours.count) else { return nil }
+        func distance(_ a: OKLab, _ b: OKLab) -> Double { LyricHighlight.hueDistance(a.hue, b.hue) }
+        func company(_ colour: OKLab) -> Int { coloured.filter { distance($0, colour) < 0.5 }.count }
+        guard let main = coloured.max(by: { (company($0), $0.chroma) < (company($1), $1.chroma) }) else { return nil }
+        let near = coloured.filter { distance($0, main) >= 0.1 && distance($0, main) < 0.7 }
+            .min { distance($0, main) < distance($1, main) }
+        let partner = near ?? OKLab(l: min(0.95, main.l + 0.06), chroma: main.chroma * 0.9, hue: main.hue + 0.3)
+        return (main, partner)
+    }
+
     private static func stops(_ colours: [OKLab]) -> Stops {
         func at(_ index: Int) -> OKLab { colours.isEmpty ? .white : colours[index % colours.count] }
         return (at(0), at(1), at(2), at(3))
@@ -1063,10 +1113,10 @@ final class LyricInkDirector {
             // has a different number of colours.
             return (inputs.pastel ? albumStops : albumRawStops, 4)
         case .sungSweep:
-            // Album drift's colours (the owner, 20 Nov 2026). Not the custom
-            // gradient's: those always exist (there are defaults), so they
-            // took over every song's sweep and it never followed the cover.
-            return (inputs.pastel ? albumStops : albumRawStops, 4)
+            // Two close colours from the cover (the owner, 29 Nov). Not the
+            // custom gradient's: those always exist (there are defaults), so
+            // they took over every song's sweep and it never followed the cover.
+            return (inputs.pastel ? sweepStops : sweepRawStops, 2)
         case .customGradient:
             guard !inputs.custom.isEmpty else { return (inputs.pastel ? albumStops : albumRawStops, 4) }
             let count = min(4, inputs.custom.count)

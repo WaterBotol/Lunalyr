@@ -137,10 +137,10 @@ final class LyricColourTests: XCTestCase {
         }
     }
 
-    /// The owner (29 Nov 2026, after Apple Music): Sung sweep is grey until
-    /// the sweep reaches a word, then white. No cover colours in the words.
+    /// The owner (29 Nov 2026): Sung sweep is grey until the sweep reaches a
+    /// word (after Apple Music), then two close, soft pastel cover colours.
     @MainActor
-    func testSungSweepIsGreyUntilSweptWhite() {
+    func testSungSweepIsGreyUntilSweptWithSoftCoverColour() {
         for increaseContrast in [false, true] {
             let director = LyricInkDirector()
             var ink = LyricInk.white
@@ -153,10 +153,12 @@ final class LyricColourTests: XCTestCase {
                 XCTAssertTrue(sample.sweeps)
                 let rest = Perceptual.oklab(sRGB: rgb(sample.rest)), sung = Perceptual.oklab(sRGB: rgb(sample.sung))
                 XCTAssertLessThan(rest.chroma, 0.005, "grey")
-                XCTAssertLessThan(sung.chroma, 0.005, "white")
-                XCTAssertGreaterThan(sung.l, 0.99)
+                XCTAssertGreaterThan(sung.chroma, 0.03, "a cover colour")
+                XCTAssertLessThan(sung.chroma, LyricInk.sweepPastelChroma + 0.02, "soft, not too strong")
+                XCTAssertGreaterThan(sung.l, rest.l, "brighter than the grey")
                 XCTAssertEqual(rest.l, increaseContrast ? LyricInk.sweepGreyIncreased : LyricInk.sweepGrey, accuracy: 0.03)
                 XCTAssertGreaterThanOrEqual(Perceptual.contrast(luminance(sample.rest), 0.06), 2.99, "readable grey")
+                XCTAssertGreaterThanOrEqual(Perceptual.contrast(luminance(sample.sung), 0.06), 2.99, "readable colour")
             }
         }
     }
@@ -282,10 +284,10 @@ final class LyricColourTests: XCTestCase {
             let rest = Perceptual.oklab(sRGB: rgb(sample.rest))
             let sung = Perceptual.oklab(sRGB: rgb(sample.sung))
             if mode == .sungSweep {
-                // Grey, swept white: lifted to read, never coloured.
+                // Grey, lifted to read; a grey cover sweeps to a very faint blue.
                 XCTAssertLessThan(rest.chroma, 0.005)
-                XCTAssertLessThan(sung.chroma, 0.005)
-                XCTAssertGreaterThan(sung.l, 0.99)
+                XCTAssertLessThan(sung.chroma, 0.07)
+                XCTAssertGreaterThan(sung.l, 0.85)
             } else {
                 XCTAssertGreaterThan(sung.chroma, 0.06, "\(mode) washed out on a bright wallpaper")
                 XCTAssertGreaterThan(rest.chroma, 0.06)
@@ -342,14 +344,18 @@ final class LyricColourTests: XCTestCase {
             return ink.base
         }
 
-        // Sung sweep fills white (the owner, 29 Nov 2026), never coloured.
+        // A white cover sweeps to a very faint blue (the owner, 29 Nov 2026).
         let accent = sweep(on: 0.03)
-        XCTAssertGreaterThan(Perceptual.oklab(sRGB: rgb(accent.sung)).l, 0.99)
+        let blue = Perceptual.oklab(sRGB: rgb(accent.sung))
+        XCTAssertGreaterThan(blue.l, 0.85)
+        XCTAssertGreaterThan(blue.chroma, 0.02)
+        XCTAssertLessThan(blue.chroma, 0.07, "very faint")
+        XCTAssertLessThan(LyricHighlight.hueDistance(blue.hue, 4.42), 0.4, "blue")
         XCTAssertNil(accent.sweepUnderline)
         // A light wallpaper keeps the lyrics light (never automatic dark
         // text): as light as the colour goes, the shadow and backing carry it.
         let washedOut = sweep(on: 0.62)
-        XCTAssertGreaterThan(Perceptual.oklab(sRGB: rgb(washedOut.sung)).l, 0.9)
+        XCTAssertGreaterThan(Perceptual.oklab(sRGB: rgb(washedOut.sung)).l, 0.85)
         XCTAssertNil(washedOut.sweepUnderline, "no underline under sung words, even when the sung colour is near white")
         XCTAssertNil(sweep(on: 0.62, strength: 0).sweepUnderline)
     }
@@ -388,7 +394,7 @@ final class LyricColourTests: XCTestCase {
     }
 
     @MainActor
-    func testSungSweepStaysGreyAndWhiteOverAColourfulCover() {
+    func testSungSweepTakesTheCoversMainHueNotAStrayAccent() {
         let field = SIMD3<Float>(0.12, 0.30, 0.74)
         let accent = SIMD3<Float>(0.78, 0.45, 0.12)
         let album = Array(repeating: field, count: 8) + [accent]
@@ -398,12 +404,14 @@ final class LyricColourTests: XCTestCase {
         for frame in 0...32 {
             ink = director.ink(.init(mode: .sungSweep, album: album, backdrop: backdrop), wall: Double(frame) / 4)
         }
+        let fieldHue = Perceptual.oklab(sRGB: SIMD3<Double>(field)).hue
         for slot in (0...20).map({ Double($0) / 20 }) {
             let sample = ink.sample(slot: slot)
-            XCTAssertLessThan(Perceptual.oklab(sRGB: rgb(sample.sung)).chroma, 0.005)
+            let sung = Perceptual.oklab(sRGB: rgb(sample.sung))
+            XCTAssertLessThan(LyricHighlight.hueDistance(sung.hue, fieldHue), 0.45, "the cover's blue, not its orange")
             XCTAssertLessThan(Perceptual.oklab(sRGB: rgb(sample.rest)).chroma, 0.005)
             XCTAssertGreaterThanOrEqual(Perceptual.contrast(luminance(sample.rest), backdrop), 2.99)
-            XCTAssertGreaterThan(luminance(sample.sung), 0.99)
+            XCTAssertGreaterThanOrEqual(Perceptual.contrast(luminance(sample.sung), backdrop), 2.99)
         }
     }
 
@@ -617,19 +625,40 @@ final class SungSweepPaletteTests: XCTestCase {
         XCTAssertLessThan(SungLift.amount(start: 2, end: 2.02, time: 2.05), 0.5)
     }
 
-    func testSungSweepWordsAreOneGreyAndOneWhite() {
+    func testSungSweepWordsAreOneGreyAndTwoCloseColours() {
         for backdrop in [0.05, 0.6] {
             let ink = settled(.init(mode: .sungSweep, album: album, backdrop: backdrop))
             let words = (0...10).map { ink.sample(slot: Double($0) / 10) }
             XCTAssertTrue(words.allSatisfy(\.sweeps))
-            XCTAssertTrue(words.allSatisfy { $0 == words[0] }, "every word the same grey and white")
+            XCTAssertTrue(words.allSatisfy { $0.rest == words[0].rest }, "every word the same grey")
             for word in words {
-                XCTAssertGreaterThan(lab(word.sung).l, 0.99, "swept white on \(backdrop)")
+                for other in words {
+                    XCTAssertLessThan(hueGap(lab(word.sung), lab(other.sung)), 0.75, "close colours on \(backdrop)")
+                }
                 XCTAssertLessThan(lab(word.rest).l, lab(word.sung).l, "grey before it on \(backdrop)")
                 let ratio = Perceptual.contrast(Perceptual.luminance(sRGB: rgbOf(word.rest)), backdrop)
                 if backdrop < 0.2 { XCTAssertGreaterThanOrEqual(ratio, LyricInk.minimumContrast * 0.97, "readable") }
             }
         }
+    }
+
+    /// Sung sweep's pair: the main hue and its neighbour; one hue and a
+    /// small step; nothing (the faint blue) for a mostly black-and-white cover.
+    func testSungSweepPicksTwoCloseCoverColours() throws {
+        func colours(_ rgb: [SIMD3<Double>]) -> [OKLab] { rgb.map { Perceptual.oklab(sRGB: $0) } }
+        let grey = SIMD3<Double>(0.5, 0.5, 0.5), white = SIMD3<Double>(repeating: 0.95), black = SIMD3<Double>(repeating: 0.05)
+        let red = SIMD3<Double>(0.82, 0.16, 0.16)
+        XCTAssertNil(LyricInkDirector.sweepPair(colours([black, white, grey, black, white, red, grey, black, white])),
+                     "a black-and-white cover with a small red logo")
+        XCTAssertNil(LyricInkDirector.sweepPair(colours([black, white, grey])))
+        let orange = SIMD3<Double>(0.95, 0.55, 0.2), coral = SIMD3<Double>(0.9, 0.35, 0.3), teal = SIMD3<Double>(0.1, 0.6, 0.6)
+        let warm = try XCTUnwrap(LyricInkDirector.sweepPair(colours([orange, orange, coral, teal, black, orange])))
+        XCTAssertLessThan(hueGap(warm.0, warm.1), 0.7)
+        XCTAssertGreaterThan(hueGap(warm.0, warm.1), 0.05, "two colours, not one")
+        XCTAssertLessThan(hueGap(warm.0, Perceptual.oklab(sRGB: orange)), 0.3, "the main hue")
+        let single = try XCTUnwrap(LyricInkDirector.sweepPair(colours([teal, teal, black])))
+        XCTAssertLessThan(hueGap(single.0, single.1), 0.35)
+        XCTAssertGreaterThan(hueGap(single.0, single.1), 0.2)
     }
 
     /// The custom gradient's colours always exist (there are defaults), so
