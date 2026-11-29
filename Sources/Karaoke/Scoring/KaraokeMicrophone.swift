@@ -33,6 +33,21 @@ protocol KaraokeAudioInput: AnyObject {
     func stop()
 }
 
+/// An input device as Core Audio lists it (reading the list opens nothing).
+struct KaraokeInputDevice: Equatable, Identifiable {
+    /// `kAudioDevicePropertyDeviceUID`: what a `KaraokeMicPick` stores.
+    var uid: String
+    var name: String
+    /// Its input channels (an interface's inputs): a UI lists "Name ·
+    /// Input N" for each when there are several.
+    var channels: Int
+
+    var id: String { uid }
+
+    /// "Scarlett 4i4 · Input 2" for the 0-based `channel`.
+    func inputName(_ channel: Int) -> String { "\(name) · Input \(channel + 1)" }
+}
+
 struct KaraokeMicrophoneError: LocalizedError {
     var message: String
     var errorDescription: String? { message }
@@ -61,12 +76,14 @@ final class KaraokeMicrophone: KaraokeAudioInput {
 
     // MARK: Devices (no audio is opened)
 
-    /// The input devices: their Core Audio UID (what `KaraokeOptions
-    /// .microphone` stores) and name. Reads the device list only.
-    static func inputDevices() -> [(uid: String, name: String)] {
+    /// The input devices: their Core Audio UID (what a `KaraokeMicPick`
+    /// stores), name and number of input channels. Reads the device list
+    /// only.
+    static func inputDevices() -> [KaraokeInputDevice] {
         deviceIDs().compactMap { id in
-            guard inputChannels(id) > 0, let uid = stringProperty(id, kAudioDevicePropertyDeviceUID) else { return nil }
-            return (uid, stringProperty(id, kAudioObjectPropertyName) ?? uid)
+            let channels = inputChannels(id)
+            guard channels > 0, let uid = stringProperty(id, kAudioDevicePropertyDeviceUID) else { return nil }
+            return KaraokeInputDevice(uid: uid, name: stringProperty(id, kAudioObjectPropertyName) ?? uid, channels: channels)
         }
     }
 

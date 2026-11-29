@@ -122,7 +122,11 @@ final class KaraokeOptions: ObservableObject {
         /// is covered by itself again until Karaoke is next turned on.
         static let screenDeclined = "custom.karaoke.screenDeclined"
         static let scoring = "custom.karaoke.scoring"
-        static let microphone = "custom.karaoke.microphone"
+        /// The picked microphones (`[KaraokeMicPick]` as JSON).
+        static let microphones = "custom.karaoke.microphones"
+        /// Before round 3: one input device's UID, absent for the system
+        /// input. Read once to migrate to `microphones`, then removed.
+        static let legacyMicrophone = "custom.karaoke.microphone"
         /// The karaoke typeface (`KaraokeFont`), or the lyric font.
         static let lyricFont = "custom.karaoke.lyricFont"
     }
@@ -153,8 +157,11 @@ final class KaraokeOptions: ObservableObject {
     @Published var scoring: Bool { didSet { defaults.set(scoring, forKey: Keys.scoring) } }
     /// The lyric font in place of karaoke's own (`KaraokeFont`).
     @Published var usesLyricFont: Bool { didSet { defaults.set(usesLyricFont, forKey: Keys.lyricFont) } }
-    /// The input device's unique ID, or nil for the system's input.
-    @Published var microphone: String? { didSet { defaults.set(microphone, forKey: Keys.microphone) } }
+    /// The microphones scoring listens to, each picked beforehand, in Mic
+    /// order (Mic 1 first). None picked: scoring doesn't listen.
+    @Published var microphones: [KaraokeMicPick] {
+        didSet { Self.save(microphones, to: defaults) }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -167,7 +174,35 @@ final class KaraokeOptions: ObservableObject {
         screen = defaults.string(forKey: Keys.screen)
         screenDeclined = defaults.bool(forKey: Keys.screenDeclined)
         scoring = defaults.bool(forKey: Keys.scoring)
-        microphone = defaults.string(forKey: Keys.microphone)
+        // Never in the test host's own preferences, which are not the owner's.
+        if !(AppRuntime.isUnitTesting && defaults === UserDefaults.standard) { Self.migrateMicrophones(defaults) }
+        microphones = Self.loadMicrophones(defaults)
         usesLyricFont = defaults.bool(forKey: Keys.lyricFont)
+    }
+
+    // MARK: Microphones
+
+    /// The saved picks: none when nothing (or nothing readable) is saved.
+    nonisolated static func loadMicrophones(_ defaults: UserDefaults) -> [KaraokeMicPick] {
+        guard let data = defaults.data(forKey: Keys.microphones),
+              let picks = try? JSONDecoder().decode([KaraokeMicPick].self, from: data) else { return [] }
+        return KaraokeMicPick.unique(picks)
+    }
+
+    nonisolated static func save(_ picks: [KaraokeMicPick], to defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(picks) { defaults.set(data, forKey: Keys.microphones) }
+    }
+
+    /// Once: the single microphone of before becomes the first pick. A UID
+    /// becomes `[KaraokeMicPick(uid: uid)]` (the whole device); none (the
+    /// system input, which is gone) becomes no pick, so scoring asks for one.
+    /// Picks already saved are kept. The old key is removed.
+    nonisolated static func migrateMicrophones(_ defaults: UserDefaults) {
+        guard defaults.object(forKey: Keys.legacyMicrophone) != nil else { return }
+        if defaults.object(forKey: Keys.microphones) == nil {
+            let uid = defaults.string(forKey: Keys.legacyMicrophone).flatMap { $0.isEmpty ? nil : $0 }
+            save(uid.map { [KaraokeMicPick(uid: $0)] } ?? [], to: defaults)
+        }
+        defaults.removeObject(forKey: Keys.legacyMicrophone)
     }
 }

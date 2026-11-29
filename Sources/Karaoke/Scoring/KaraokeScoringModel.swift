@@ -125,11 +125,11 @@ final class KaraokeScoringModel: ObservableObject {
     /// The app's: Scoring and Karaoke from their settings, the real mic.
     convenience init() {
         let options = KaraokeOptions.shared, extras = LunalyrExtras.shared
-        self.init(enabled: { options.scoring && extras.karaoke },
-                  deviceUID: { options.microphone },
+        self.init(enabled: { options.scoring && extras.karaoke && !options.microphones.isEmpty },
+                  deviceUID: { options.microphones.first?.uid },
                   makeInput: { KaraokeMicrophone() },
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
-                                             options.$microphone.map { _ in () }).eraseToAnyPublisher())
+                                             options.$microphones.map { _ in () }).eraseToAnyPublisher())
     }
 
     /// Feed it the playing song: an ID that changes with the song, its lines

@@ -94,18 +94,15 @@ struct MenuBarKaraokeSection: View {
             }
             .help("Scores your singing from the microphone: on the lines, on time, steady and expressive (there is no melody to check the notes against)")
             if options.scoring {
-                MenuPanelSubmenuRow("Microphone", value: microphoneName) {
+                // TODO(r3-ui): a temporary list of picks, to be replaced by
+                // the designed Microphones menu (an interface's inputs under
+                // a header, unplugged picks greyed) and the Karaoke Controls
+                // window (names, colours).
+                MenuPanelSubmenuRow("Microphones", value: microphonesValue) {
                     // Read when the menu opens: it only lists the devices.
-                    [MenuPanelMenuItem(id: "system", title: "System Input", checked: options.microphone == nil) {
-                        options.microphone = nil
-                    }, .separator("devices")] + KaraokeMicrophone.inputDevices().map { device in
-                        MenuPanelMenuItem(id: device.uid, title: device.name, checked: options.microphone == device.uid) {
-                            MenuBarKaraokeSection.names[device.uid] = device.name
-                            options.microphone = device.uid
-                        }
-                    }
+                    Self.microphoneItems(KaraokeMicrophone.inputDevices(), options: options)
                 }
-                .help("Use a feed of the mics alone, such as a mixer's AUX send into a USB interface")
+                .help("Pick each microphone to score; use mics alone, such as a mixer's AUX send into a USB interface")
                 if let caption = scoringStatus.caption { MenuPanelCaption(caption) }
                 MenuPanelCaption(Self.privacyLine)
             }
@@ -116,15 +113,42 @@ struct MenuBarKaraokeSection: View {
 
     static let privacyLine = "Listens only while Scoring is on. Nothing is recorded or leaves this Mac."
 
-    /// The chosen microphone's name, kept once seen; "System Input" for none.
-    private var microphoneName: String {
-        guard let uid = options.microphone else { return "System Input" }
-        return MenuBarKaraokeSection.names[uid] ?? "Chosen Mic"
+    /// "None", the one pick's name, or "N Mics". TODO(r3-ui)
+    private var microphonesValue: String {
+        let picks = options.microphones
+        switch picks.count {
+        case 0: return "None"
+        case 1: return picks[0].name.flatMap { $0.isEmpty ? nil : $0 } ?? MenuBarKaraokeSection.names[picks[0].id] ?? "Mic 1"
+        default: return "\(picks.count) Mics"
+        }
     }
 
-    /// Names of microphones seen in the menu, by UID (listing devices only
-    /// when the menu opens).
+    /// Names of the inputs seen in the menu, by pick ID (listing devices
+    /// only when the menu opens).
     @MainActor static var names: [String: String] = [:]
+
+    /// TODO(r3-ui): every device, and each input of a device with several,
+    /// checkable; a picked one shows its Mic number. Choosing toggles it.
+    static func microphoneItems(_ devices: [KaraokeInputDevice], options: KaraokeOptions) -> [MenuPanelMenuItem] {
+        let picks = options.microphones
+        var items: [MenuPanelMenuItem] = []
+        for device in devices {
+            var sources = [(pick: KaraokeMicPick(uid: device.uid), title: device.name)]
+            if device.channels > 1 {
+                sources += (0..<device.channels).map { (KaraokeMicPick(uid: device.uid, channel: $0), device.inputName($0)) }
+            }
+            for source in sources {
+                let index = picks.firstIndex { $0.id == source.pick.id }
+                let title = index.map { "\(picks[$0].displayName(index: $0)) · \(source.title)" } ?? source.title
+                items.append(MenuPanelMenuItem(id: source.pick.id, title: title, checked: index != nil) {
+                    names[source.pick.id] = source.title
+                    if let index { options.microphones.remove(at: index) }
+                    else { options.microphones.append(source.pick) }
+                })
+            }
+        }
+        return items.isEmpty ? [MenuPanelMenuItem(id: "none", title: "No Microphones Found", checked: false, enabled: false) {}] : items
+    }
 
     static func backgroundValue(_ options: KaraokeOptions) -> String {
         switch options.background {

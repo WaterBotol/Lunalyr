@@ -248,3 +248,61 @@ final class KaraokeRankingTests: XCTestCase {
         XCTAssertEqual(json, #"[{"artist":"B","date":1800000000,"id":"00000000-0000-0000-0000-000000000001","score":96,"singers":["Lead","Alto"],"title":"City Lights"}]"#)
     }
 }
+
+/// `KaraokeOptions.microphones`: saved as JSON, and migrated once from the
+/// single microphone of before.
+@MainActor
+final class KaraokeMicrophoneOptionsTests: XCTestCase {
+    private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
+        let suite = "karaoke-mics-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try body(defaults)
+    }
+
+    func testNoPickByDefaultAndPicksAreRemembered() throws {
+        try withDefaults { defaults in
+            let options = KaraokeOptions(defaults: defaults)
+            XCTAssertEqual(options.microphones, [], "nothing listens until a mic is picked")
+            options.microphones = [KaraokeMicPick(uid: "usb"), KaraokeMicPick(uid: "scarlett", channel: 1, name: "Alto")]
+            XCTAssertNotNil(defaults.data(forKey: KaraokeOptions.Keys.microphones))
+            XCTAssertEqual(KaraokeOptions(defaults: defaults).microphones, options.microphones)
+            defaults.set(Data("[{".utf8), forKey: KaraokeOptions.Keys.microphones)
+            XCTAssertEqual(KaraokeOptions(defaults: defaults).microphones, [], "unreadable: no pick")
+        }
+    }
+
+    func testAnOldDeviceBecomesTheFirstPick() throws {
+        try withDefaults { defaults in
+            defaults.set("mixer-aux", forKey: KaraokeOptions.Keys.legacyMicrophone)
+            let options = KaraokeOptions(defaults: defaults)
+            XCTAssertEqual(options.microphones, [KaraokeMicPick(uid: "mixer-aux", channel: nil, name: nil)])
+            XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.legacyMicrophone), "the old key is removed")
+            XCTAssertEqual(KaraokeOptions(defaults: defaults).microphones, options.microphones, "and it happens once")
+        }
+    }
+
+    func testTheOldSystemInputBecomesNoPick() throws {
+        try withDefaults { defaults in
+            // The system input was stored as no value at all.
+            KaraokeOptions.migrateMicrophones(defaults)
+            XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.microphones), "nothing to migrate")
+            XCTAssertEqual(KaraokeOptions(defaults: defaults).microphones, [])
+            // An empty string (never written, but read as none).
+            defaults.set("", forKey: KaraokeOptions.Keys.legacyMicrophone)
+            KaraokeOptions.migrateMicrophones(defaults)
+            XCTAssertEqual(KaraokeOptions.loadMicrophones(defaults), [])
+            XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.legacyMicrophone))
+        }
+    }
+
+    func testPicksSavedAlreadyWin() throws {
+        try withDefaults { defaults in
+            KaraokeOptions.save([KaraokeMicPick(uid: "new", channel: 2)], to: defaults)
+            defaults.set("old", forKey: KaraokeOptions.Keys.legacyMicrophone)
+            KaraokeOptions.migrateMicrophones(defaults)
+            XCTAssertEqual(KaraokeOptions.loadMicrophones(defaults), [KaraokeMicPick(uid: "new", channel: 2)])
+            XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.legacyMicrophone))
+        }
+    }
+}
