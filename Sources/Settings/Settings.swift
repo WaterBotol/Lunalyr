@@ -214,7 +214,8 @@ final class Settings: ObservableObject {
     /// needs unveiling. Custom Mix's choice is one for every layout it
     /// picks, so it locks as before.
     func wordRevealLock(in style: LyricComposition) -> WordRevealLock? {
-        if style.arrivalOnly { return .layout(style) }
+        // Text messages grows each bubble from the sung words, as the rolling layouts build theirs.
+        if style.arrivalOnly || style == .textMessages { return .layout(style) }
         let selected = arrival(in: style)
         let chosenLayout = lyricComposition != nil
         let unveils = { (arrival: WordArrival) in

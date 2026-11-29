@@ -91,6 +91,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
         case .spoken: return .glide
         case .cutout: return .cutoutFold
         case .hinge, .portal, .mosaic, .torque, .fable: return .fade
+        case .textMessages: return .lift
         }
     }
 }
@@ -107,7 +108,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
 /// `ScatteredLyricText`; the rolling layouts use `SpokenTypographyView`.
 /// Both renderers share timestamp-derived word entrances and preview state.
 enum LyricComposition: String, CaseIterable, Identifiable {
-    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable
+    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable, textMessages
 
     var id: String { rawValue }
 
@@ -122,6 +123,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .mosaic: return "Mosaic"
         case .torque: return "Torque"
         case .fable: return "Fable"
+        case .textMessages: return "Text messages"
         }
     }
 
@@ -136,6 +138,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .mosaic: return "A collage: each word set huge, on a colour bar, or letter by letter."
         case .torque: return "Words wrung into place with a thick edge, stacking upwards."
         case .fable: return "A new shape and accent every line; each word lands its own way."
+        case .textMessages: return "A chat thread: each line a bubble that grows as it is sung, backing vocals reply."
         }
     }
 
@@ -262,8 +265,10 @@ struct LyricLineView: View {
     var body: some View {
         // Bracketed backing vocals are lifted out and drawn apart, behind the
         // lead (see BackingVocals). Only word-timed lines are split.
-        let split = Self.liftsBacking(wordTimed: wordTimed, firstRunOnly: firstRunOnly, allowed: liftsBackingVocals,
-                                      settingOn: style.backingVocals)
+        // Text messages lifts backing vocals into replies of its own.
+        let split = composition != .textMessages
+            && Self.liftsBacking(wordTimed: wordTimed, firstRunOnly: firstRunOnly, allowed: liftsBackingVocals,
+                                 settingOn: style.backingVocals)
             ? BackingVocals.split(words, glue: glue) : nil
         Group {
             if let split, !split.backing.isEmpty {
@@ -290,7 +295,14 @@ struct LyricLineView: View {
     @ViewBuilder
     private func lineBody(words: [LyricsFetcher.Word], glue: [Bool], phraseGlue: [Bool]) -> some View {
         ZStack {
-            if composition.fillsStage {
+            if composition == .textMessages {
+                // One line on its own (a preview, a lyric card): its bubble
+                // and any backing replies, as the thread draws them.
+                TextThreadView(messages: TextThread.messages(line: 0, words: words, glue: glue, wordTimed: wordTimed,
+                                                             liftsBacking: liftsBackingVocals && style.backingVocals,
+                                                             accents: accents, readings: readings),
+                               time: time, stageSize: stageSize, baseSize: baseSize, mood: mood, typing: false)
+            } else if composition.fillsStage {
                 StageLyricView(words: words, glue: glue, time: time, stageSize: stageSize, baseSize: baseSize, mood: mood,
                                composition: composition, seed: seed, exitStart: exitStart, firstRunOnly: firstRunOnly,
                                readings: readings, carry: carry, settings: style.settings)
@@ -598,7 +610,7 @@ final class LyricLayoutRotation: ObservableObject {
     /// The order songs step through: contrasting looks sit next to each other.
     static let order: [LyricComposition] = [
         .cutout, .hinge, .portal, .spoken, .mosaic, .echo, .torque,
-        .fable, .scattered,
+        .fable, .scattered, .textMessages,
     ]
 
     private let defaults: UserDefaults
@@ -621,7 +633,11 @@ final class LyricLayoutRotation: ObservableObject {
         defaults.object(forKey: Self.enabledKey) as? Bool ?? true
     }
 
-    func count(for layout: LyricComposition) -> Int { counts[layout] ?? 1 }
+    /// Layouts added after the rotation shipped, left out of it until the
+    /// user adds them, so an existing mix doesn't change under them.
+    static let optIn: Set<LyricComposition> = [.textMessages]
+
+    func count(for layout: LyricComposition) -> Int { counts[layout] ?? (Self.optIn.contains(layout) ? 0 : 1) }
 
     func setCount(_ value: Int, for layout: LyricComposition) {
         counts[layout] = min(max(value, 0), Self.maximumCount)
@@ -681,7 +697,7 @@ enum LyricCompositionGroup: String, CaseIterable, Identifiable {
         switch self {
         case .calm: return [.scattered, .spoken]
         case .bold: return [.echo, .hinge, .torque]
-        case .playful: return [.cutout, .portal, .mosaic, .fable]
+        case .playful: return [.cutout, .portal, .mosaic, .fable, .textMessages]
         }
     }
 }

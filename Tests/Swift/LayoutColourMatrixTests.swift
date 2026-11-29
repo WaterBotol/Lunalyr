@@ -102,8 +102,8 @@ final class LayoutColourMatrixTests: XCTestCase {
                 XCTAssertGreaterThan(bright, 40, "\(composition.title) draws its words")
                 // Static white is white, except where a layout sets words
                 // on highlight tiles by design (Cutout's labels, Portal's
-                // pills).
-                if mode == .standard, ![.cutout, .portal].contains(composition) {
+                // pills) or in coloured bubbles (Text messages' violet).
+                if mode == .standard, ![.cutout, .portal, .textMessages].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
                 if mode != .standard {
@@ -153,7 +153,9 @@ final class LayoutColourMatrixTests: XCTestCase {
                 ($0, Self.ink($0, backdrop: wallpaper, custom: Self.ownDark, pastel: false))
             })
             for mode in modes { XCTAssertEqual(inks[mode]!.dark, 1, "dark text on \(wallpaper)") }
-            for composition in LyricComposition.allCases {
+            // Text messages sets white type on the user's colour as a bubble
+            // (`TextMessagesLayoutTests.testOwnColoursFillTheSingersBubbleAsPicked`).
+            for composition in LyricComposition.allCases where composition != .textMessages {
                 var row: [String] = []
                 for mode in modes {
                     let still = [LyricComposition.scattered, .spoken, .hinge, .cutout, .portal].contains(composition)

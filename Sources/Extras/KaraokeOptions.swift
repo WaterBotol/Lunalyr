@@ -20,6 +20,9 @@ enum KaraokeLook: String, CaseIterable, Identifiable {
     /// The line being sung large on the left, the one before above and the
     /// next two below, rolling up.
     case scroll
+    /// The lyric layout Text messages as karaoke: each line's whole bubble
+    /// arrives ahead of its singing and is swept as it is sung.
+    case textMessages
 
     var id: String { rawValue }
 
@@ -29,6 +32,7 @@ enum KaraokeLook: String, CaseIterable, Identifiable {
         case .neon: return "Neon"
         case .band: return "Band"
         case .scroll: return "Scroll"
+        case .textMessages: return "Text messages"
         }
     }
 }

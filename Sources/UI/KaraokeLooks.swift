@@ -91,13 +91,18 @@ extension KaraokeSchedule {
             * (1 - Easing.smoothstep((time - entry.verseLeave) / verseFadeOut))
     }
 
-    /// Whether anything moves at `time` in `look`. Stage and Neon move as
-    /// `moves(at:)` says; Band and Scroll also while a verse fades and while
+    /// Whether anything moves at `time` in `look`. Stage, Neon and Text
+    /// messages move as `moves(at:)` says (Text messages also while its
+    /// typing dots are up); Band and Scroll also while a verse fades and while
     /// they roll, and Scroll while its last word is still rising.
     func moves(at time: Double, look: KaraokeLook) -> Bool {
         switch look {
         case .stage, .neon:
             return moves(at: time)
+        case .textMessages:
+            // Its bubbles arrive and sweep on the same schedule; its typing
+            // dots move through the gaps.
+            return moves(at: time) || TextThread.typing(self, at: time)
         case .band, .scroll:
             let early = 0.15
             let duration = Self.rollDuration(look)
@@ -234,6 +239,8 @@ extension KaraokeStage {
     /// and Neon's is `typeShare`).
     static let bandTypeShare: CGFloat = 0.07
     static let scrollTypeShare: CGFloat = 0.075
+    /// Text messages' bubble type (several bubbles are up at once).
+    static let threadTypeShare: CGFloat = 0.068
     /// Band's band, as a share of the layer's height at the shipped size.
     static let bandShare: CGFloat = 0.27
 
@@ -242,6 +249,7 @@ extension KaraokeStage {
         case .stage, .neon: return typeSize(height: height, scale: scale)
         case .band: return max(12, (height * bandTypeShare * scale).rounded())
         case .scroll: return max(12, (height * scrollTypeShare * scale).rounded())
+        case .textMessages: return max(12, (height * threadTypeShare * scale).rounded())
         }
     }
 

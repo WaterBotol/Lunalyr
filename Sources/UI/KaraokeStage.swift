@@ -424,6 +424,8 @@ struct KaraokeStage: View {
             case .neon: drawNeon(context, size: size)
             case .band: drawBand(context, size: size)
             case .scroll: drawScroll(context, size: size)
+            // The lyric layer draws Text messages' thread itself (`TextThreadView`).
+            case .textMessages: break
             }
         }
         .allowsHitTesting(false)

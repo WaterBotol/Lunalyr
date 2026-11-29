@@ -1,0 +1,538 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import VersoCustom
+
+/// Text messages (`TextThread`, `TextThreadView`): the thread's model and
+/// how it draws.
+@MainActor
+final class TextMessagesLayoutTests: XCTestCase {
+    typealias Word = LyricsFetcher.Word
+
+    static func words(_ text: String, at start: Double, step: Double = 0.3) -> [Word] {
+        text.split(separator: " ").enumerated().map { i, part in
+            Word(text: String(part), start: start + Double(i) * step, end: start + Double(i) * step + step * 0.85)
+        }
+    }
+
+    static func flat(_ words: [Word]) -> [Bool] { [Bool](repeating: false, count: words.count) }
+
+    static func message(_ text: String, at start: Double, line: Int = 0, liftsBacking: Bool = true,
+                        symbols: Bool = true) -> [TextThread.Message] {
+        let words = words(text, at: start)
+        var plan = WordAccentPlan()
+        if symbols {
+            for word in words {
+                if let symbol = LyricWordIcons.symbol(for: word.text) { plan.accents[word.presentationID] = WordAccent(symbol: symbol) }
+            }
+        }
+        return TextThread.messages(line: line, words: words, glue: flat(words), wordTimed: true,
+                                   liftsBacking: liftsBacking, accents: plan)
+    }
+
+    // MARK: Model
+
+    func testBracketedBackingVocalsBecomeRepliesOfTheirOwn() {
+        let messages = Self.message("Are you coming home (coming home)", at: 1)
+        XCTAssertEqual(messages.count, 2)
+        XCTAssertFalse(messages[0].backing)
+        XCTAssertEqual(messages[0].words.map(\.text), ["Are", "you", "coming", "home"])
+        XCTAssertTrue(messages[1].backing)
+        XCTAssertEqual(messages[1].words.map(\.text), ["coming", "home"])
+        XCTAssertNotEqual(messages[0].id, messages[1].id)
+    }
+
+    func testWithBackingVocalsOffTheBracketsStayInTheBubble() {
+        let messages = Self.message("Stay (stay)", at: 1, liftsBacking: false)
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertEqual(messages[0].words.map(\.text), ["Stay", "(stay)"])
+    }
+
+    func testGluedTokensJoinIntoOneBubbleWordWithTheirReading() {
+        let tokens = ["夜", "空", "に", "消", "え", "た"].enumerated().map { i, t in
+            Word(text: t, start: 1 + Double(i) * 0.2, end: 1.18 + Double(i) * 0.2)
+        }
+        let glue = [false, true, true, false, true, true]
+        let readings = [tokens[0].presentationID: "yozora ni", tokens[3].presentationID: "kieta"]
+        let messages = TextThread.messages(line: 3, words: tokens, glue: glue, wordTimed: true, liftsBacking: true,
+                                           readings: readings)
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertEqual(messages[0].words.map(\.text), ["夜空に", "消えた"])
+        XCTAssertEqual(messages[0].words.map(\.reading), ["yozora ni", "kieta"])
+        XCTAssertEqual(messages[0].words[0].start, 1)
+        XCTAssertEqual(messages[0].words[0].end, tokens[2].end, accuracy: 1e-9)
+    }
+
+    func testATranslationRidesWithTheLeadBubbleOnly() {
+        let words = Self.words("I love you (love you)", at: 1)
+        let messages = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                           liftsBacking: true, translation: " Je t’aime ")
+        XCTAssertEqual(messages.first?.translation, "Je t’aime")
+        XCTAssertNil(messages.last?.translation)
+    }
+
+    func testOneReactionPerBubbleStrongestFirst() {
+        // "light" is a weak match before the strong "tonight": the moon, not the bulb.
+        let porch = Self.message("leave the porch light on tonight", at: 1)[0]
+        XCTAssertEqual(TextThread.reaction(for: porch)?.symbol, "moon.fill")
+        XCTAssertEqual(TextThread.reaction(for: porch)?.emoji, "🌙")
+        XCTAssertEqual(TextThread.reaction(for: porch)?.start, porch.words.last?.start)
+        // Two strong matches: the first sung.
+        let phone = Self.message("my phone at midnight", at: 1)[0]
+        XCTAssertEqual(TextThread.reaction(for: phone)?.symbol, "iphone")
+        // Only a weak match: that one.
+        XCTAssertEqual(TextThread.reaction(for: Self.message("in the light", at: 1)[0])?.symbol, "lightbulb.fill")
+        // None without a symbol, none with Word symbols off, none on a backing reply.
+        XCTAssertNil(TextThread.reaction(for: Self.message("on my way", at: 1)[0]))
+        XCTAssertNil(TextThread.reaction(for: Self.message("love", at: 1, symbols: false)[0]))
+        let replies = Self.message("home (home)", at: 1)
+        XCTAssertNotNil(TextThread.reaction(for: replies[0]))
+        XCTAssertNil(TextThread.reaction(for: replies[1]))
+    }
+
+    func testEveryWordSymbolHasAColourEmoji() {
+        let symbols = Set(LyricWordIcons.strong.values).union(LyricWordIcons.weak.values)
+            .union(LyricWordIcons.defaultSymbolList.map(\.symbol))
+        let missing = symbols.filter { TextThread.emoji(for: $0) == nil }.sorted()
+        XCTAssertEqual(missing, [], "Word symbols with no reaction emoji")
+        XCTAssertEqual(TextThread.emoji(for: "house"), "🏠")
+        XCTAssertEqual(TextThread.emoji(for: "house.fill"), "🏠")
+        XCTAssertNil(TextThread.emoji(for: "custom.symbol.of.their.own"))
+    }
+
+    // MARK: Typing and timing
+
+    func testTypingBubbleFillsALongGapBeforeTheSinger() {
+        let first = Self.message("hello there", at: 1)
+        let late = Self.message("after the break", at: 8, line: 1)
+        let soon = Self.message("right away", at: 9.2, line: 2)
+        let messages = first + late + soon
+        let elements = TextThread.elements(messages, typing: true, songStart: false)
+        XCTAssertEqual(elements.count, 4)
+        guard case .typing(let from, let to) = elements[1] else { return XCTFail("no typing bubble in the gap") }
+        XCTAssertEqual(from, first[0].end + TextThread.typingDelay, accuracy: 1e-9)
+        XCTAssertEqual(to, TextThread.appear(late[0]), accuracy: 1e-9)
+        // A short gap has none, and the Interludes setting off turns them off.
+        XCTAssertFalse(elements[3...].contains { if case .typing = $0 { return true }; return false })
+        XCTAssertEqual(TextThread.elements(messages, typing: false, songStart: false).count, 3)
+    }
+
+    func testBackingRepliesNeverGetATypingBubble() {
+        let lead = Self.message("we wait", at: 1)
+        let reply = [TextThread.Message(line: 1, part: 1, words: Self.message("ooh", at: 7)[0].words, backing: true, wordTimed: true)]
+        let elements = TextThread.elements(lead + reply, typing: true, songStart: false)
+        XCTAssertEqual(elements, [.message(0), .message(1)])
+    }
+
+    func testTheSongsLeadInShowsTheTypingBubble() {
+        let messages = Self.message("first line", at: 12)
+        XCTAssertEqual(TextThread.elements(messages, typing: true, songStart: true).first,
+                       .typing(from: TextThread.typingDelay, to: TextThread.appear(messages[0])))
+        XCTAssertEqual(TextThread.elements(messages, typing: true, songStart: false), [.message(0)])
+    }
+
+    func testTheFrameClockKnowsWhenTheDotsAreUp() {
+        let a = StageLayoutVideoTests.line(Self.words("one two", at: 1))
+        let b = StageLayoutVideoTests.line(Self.words("three four", at: 8))
+        let lines = [a, b]
+        let end = a.words.map(\.end).max()!
+        XCTAssertFalse(TextThread.typing(lines, at: end + 0.1))
+        XCTAssertTrue(TextThread.typing(lines, at: end + 1))
+        XCTAssertTrue(TextThread.typing(lines, at: 7.5))
+        XCTAssertFalse(TextThread.typing(lines, at: 9))
+    }
+
+    func testABubblePopsInWithASmallSpringAndSettles() {
+        let messages = Self.message("hi", at: 2)
+        let appear = TextThread.appear(messages[0])
+        let before = TextThread.pose(.message(0), messages: messages, time: appear - 0.01, reduceMotion: false)
+        XCTAssertFalse(before.shown)
+        let peak = stride(from: 0.0, through: 0.6, by: 0.01).map {
+            TextThread.pose(.message(0), messages: messages, time: appear + $0, reduceMotion: false).scale
+        }.max()!
+        XCTAssertGreaterThan(peak, 1.0)
+        XCTAssertLessThan(peak, 1.08)
+        let settled = TextThread.pose(.message(0), messages: messages, time: appear + 1.5, reduceMotion: false)
+        XCTAssertEqual(settled.scale, 1, accuracy: 0.001)
+        XCTAssertEqual(settled.room, 1)
+        XCTAssertEqual(settled.opacity, 1)
+        // Reduce Motion: no spring, a fade.
+        let still = TextThread.pose(.message(0), messages: messages, time: appear + 0.05, reduceMotion: true)
+        XCTAssertEqual(still.scale, 1)
+        XCTAssertLessThan(still.opacity, 1)
+    }
+
+    func testTheThreadIsCentredOnTheSingersWidestBubble() {
+        let stage = CGSize(width: 1400, height: 520), em: CGFloat = 34.56
+        let g = TextThread.geometry(stage: stage, em: em)
+        // Column right edge (the singer's side) = centre + widest bubble / 2.
+        XCTAssertEqual(stage.width / 2 + g.offset + g.column / 2, stage.width / 2 + g.maxBubble / 2, accuracy: 0.001)
+        // Room for replies on the left, and all of it on the stage.
+        XCTAssertGreaterThan(g.column, g.maxBubble)
+        XCTAssertGreaterThanOrEqual(stage.width / 2 + g.offset - g.column / 2, 0)
+        let small = TextThread.geometry(stage: CGSize(width: 640, height: 360), em: 24.84)
+        XCTAssertGreaterThanOrEqual(320 + small.offset - small.column / 2, 0)
+        XCTAssertLessThanOrEqual(320 + small.offset + small.column / 2, 640)
+    }
+
+    func testTheReactionCarriesItsWordsActionForTheEmojisEntrance() {
+        let words = Self.words("watch it burn", at: 1)
+        var plan = WordAccentPlan()
+        plan.accents[words[2].presentationID] = WordAccent(symbol: "flame", action: .flicker)
+        let message = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                          liftsBacking: true, accents: plan)[0]
+        XCTAssertEqual(TextThread.reaction(for: message), TextThread.Reaction(symbol: "flame", start: words[2].start, action: .flicker))
+        XCTAssertEqual(TextThread.reaction(for: message)?.emoji, "🔥")
+    }
+
+    /// A line that only just fits one row stays one row inside its bubble
+    /// (the bubble is as tall as the rows it draws): measured across sizes.
+    func testABubbleIsAsTallAsTheRowsItDraws() throws {
+        let words = Self.words("Are you coming home tonight", at: 1)
+        for type in stride(from: 30.0, through: 56.0, by: 1.3) {
+            let message = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                              liftsBacking: true)[0]
+            var whole = message
+            whole.arrive = 0
+            let painter = StageLayoutVideoTests.Painter(size: CGSize(width: 1280, height: 720), renderer: .image)
+            defer { painter.close() }
+            let rep = try painter.draw(TextThreadView(messages: [whole], time: 5, stageSize: CGSize(width: 1280, height: 720),
+                                                      baseSize: 64, typeSize: CGFloat(type))
+                .background(Color.black).environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard)))
+            // White type rows must all lie inside the violet bubble's rows.
+            var violetRows = Set<Int>(), whiteRows = Set<Int>()
+            for y in 0..<rep.pixelsHigh {
+                for x in stride(from: 300, to: 1100, by: 3) {
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if c.redComponent > 0.9, c.greenComponent > 0.9, c.blueComponent > 0.9 { whiteRows.insert(y) }
+                    if abs(c.blueComponent - 0xF2 / 255.0) < 0.06, abs(c.redComponent - 0x74 / 255.0) < 0.06 { violetRows.insert(y) }
+                }
+            }
+            let top = try XCTUnwrap(violetRows.min()), bottom = try XCTUnwrap(violetRows.max())
+            XCTAssertTrue(whiteRows.allSatisfy { $0 >= top && $0 <= bottom }, "type \(type): words run out of the bubble")
+        }
+    }
+
+    func testWordsWrapIntoRowsWithinTheBubble() {
+        XCTAssertEqual(ThreadFlow.rows([40, 40, 40], maxWidth: 200, spacing: 10), [[0, 1, 2]])
+        XCTAssertEqual(ThreadFlow.rows([80, 80, 80], maxWidth: 200, spacing: 10), [[0, 1], [2]])
+        // A word wider than the bubble keeps a row of its own.
+        XCTAssertEqual(ThreadFlow.rows([300, 20], maxWidth: 200, spacing: 10), [[0], [1]])
+        // A row that fits exactly still fits when summed a hair over (52.4 + 10.2 + 62.4...).
+        let widths: [CGFloat] = [62, 65, 131, 99, 127]
+        let exact = widths.reduce(0, +) + 4 * 10.206
+        XCTAssertEqual(ThreadFlow.rows(widths, maxWidth: exact - 0.0001, spacing: 10.206).count, 1)
+    }
+
+    // MARK: Settings
+
+    func testTheLayoutIsListedAndRevealsWordsAsSung() {
+        XCTAssertEqual(LyricComposition.textMessages.title, "Text messages")
+        XCTAssertTrue(LyricCompositionGroup.playful.layouts.contains(.textMessages))
+        XCTAssertTrue(LyricLayoutRotation.order.contains(.textMessages))
+        // In the rotation's list, but left out of a mix until the user adds it.
+        let defaults = LunalyrTestEnvironment.isolatedDefaults("TextMessagesRotation")
+        XCTAssertEqual(LyricLayoutRotation(defaults: defaults).count(for: .textMessages), 0)
+        XCTAssertFalse(LyricLayoutRotation(defaults: defaults).sequence.contains(.textMessages))
+        defaults.set(["textMessages": 2], forKey: LyricLayoutRotation.countsKey)
+        XCTAssertEqual(LyricLayoutRotation(defaults: defaults).count(for: .textMessages), 2)
+        XCTAssertEqual(LyricComposition.saved("textMessages"), .textMessages)
+        XCTAssertEqual(Settings.shared.wordRevealLock(in: .textMessages), .layout(.textMessages))
+        XCTAssertTrue(Settings.shared.revealsWords(in: .textMessages))
+        XCTAssertEqual(WordArrival.automatic.resolved(for: .textMessages), .lift)
+        for arrival in WordArrival.allCases {
+            XCTAssertTrue(EntranceSupport.appliesToSungWords(arrival, in: .textMessages), arrival.rawValue)
+        }
+    }
+
+    // MARK: Drawing
+
+    static let stage = CGSize(width: 1400, height: 520)
+
+    static func render(_ messages: [TextThread.Message], time: Double) throws -> NSBitmapImageRep {
+        let painter = StageLayoutVideoTests.Painter(size: stage, renderer: .image)
+        defer { painter.close() }
+        return try painter.draw(
+            TextThreadView(messages: messages, time: time, stageSize: stage, baseSize: 64, typing: true)
+                .background(Color.black)
+                .environment(\.lyricInk, LayoutColourMatrixTests.ink(.sungSweep))
+                .environment(\.lyricReduceMotion, false)
+        )
+    }
+
+    /// Violet bubble pixels (every second row and column).
+    static func violetPixels(_ rep: NSBitmapImageRep) -> Int {
+        var count = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(c.redComponent - 0x74 / 255.0) < 0.06, abs(c.greenComponent - 0x7A / 255.0) < 0.06,
+                   abs(c.blueComponent - 0xF2 / 255.0) < 0.06 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    /// Clearly violet-blue pixels, whatever colour space the renderer used.
+    static func bluePixels(_ rep: NSBitmapImageRep) -> Int {
+        var count = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else { continue }
+                if c.blueComponent > 0.6, c.blueComponent - c.redComponent > 0.25, c.blueComponent - c.greenComponent > 0.2 {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
+    /// Columns holding violet bubble pixels.
+    static func violetColumns(_ rep: NSBitmapImageRep) -> [Int] {
+        var columns: [Int] = []
+        for x in 0..<rep.pixelsWide {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(c.redComponent - 0x74 / 255.0) < 0.06, abs(c.greenComponent - 0x7A / 255.0) < 0.06,
+                   abs(c.blueComponent - 0xF2 / 255.0) < 0.06 {
+                    columns.append(x); break
+                }
+            }
+        }
+        return columns
+    }
+
+    func testTheSingersBubblesSitFlushRightEvenWhenALineJustWraps() throws {
+        let settings = Settings.shared
+        let saved = (settings.fontChoice, settings.randomizeLyricFonts)
+        defer { settings.fontChoice = saved.0; settings.randomizeLyricFonts = saved.1 }
+        settings.fontChoice = ShippedDefaults.fontChoice
+        settings.randomizeLyricFonts = false
+        let em = 64 * TextThread.typeShare
+        // The singer's widest bubble is centred on the stage.
+        let right = Self.stage.width / 2 + TextThread.geometry(stage: Self.stage, em: em).maxBubble / 2
+        for text in ["Leave the porch light on tonight", "I'm on my way, just leave the porch light on tonight", "Stay"] {
+            let messages = Self.message(text, at: 1)
+            let rep = try Self.render(messages, time: 8)
+            let columns = Self.violetColumns(rep)
+            let edge = try XCTUnwrap(columns.max(), "no bubble drawn for \(text)")
+            XCTAssertEqual(CGFloat(edge), right, accuracy: 3, "\(text): the bubble's right edge left the column's")
+            if text.count > 40 {
+                // A line that fills the bubble sits centred.
+                let left = try XCTUnwrap(columns.min())
+                XCTAssertEqual((CGFloat(left) + CGFloat(edge)) / 2, Self.stage.width / 2, accuracy: 0.03 * Self.stage.width)
+            }
+        }
+    }
+
+    func testTheBubbleGrowsAsTheLineIsSung() throws {
+        let messages = Self.message("every word you send me falls like rain", at: 1)
+        let early = Self.violetColumns(try Self.render(messages, time: 1.2)).count
+        let late = Self.violetColumns(try Self.render(messages, time: 4)).count
+        XCTAssertGreaterThan(early, 0)
+        XCTAssertGreaterThan(late, early + 100)
+    }
+
+    func testOwnColoursFillTheSingersBubbleAsPicked() throws {
+        let picked = LyricColourOptions.oklab(hex: "#1E6B3A")!
+        let ink = LayoutColourMatrixTests.ink(.customGradient, backdrop: 0.6, custom: [picked], pastel: false)
+        XCTAssertTrue(ink.asPicked)
+        let messages = Self.message("our own colour here", at: 1)
+        let painter = StageLayoutVideoTests.Painter(size: Self.stage, renderer: .image)
+        defer { painter.close() }
+        let rep = try painter.draw(
+            TextThreadView(messages: messages, time: 6, stageSize: Self.stage, baseSize: 64)
+                .background(Color.black)
+                .environment(\.lyricInk, ink)
+        )
+        let target = try XCTUnwrap(NSColor(Perceptual.color(picked)).usingColorSpace(.sRGB))
+        var matches = 0
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 3) {
+            for x in stride(from: 0, to: rep.pixelsWide, by: 3) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(c.redComponent - target.redComponent) < 0.02, abs(c.greenComponent - target.greenComponent) < 0.02,
+                   abs(c.blueComponent - target.blueComponent) < 0.02 { matches += 1 }
+            }
+        }
+        XCTAssertGreaterThan(matches, 500, "the bubble is the colour as picked")
+        XCTAssertTrue(Self.violetColumns(rep).isEmpty, "no violet with the user's own colour")
+    }
+
+    func testTypeFitsASmallStage() {
+        XCTAssertEqual(TextThread.typeSize(base: 64, stage: CGSize(width: 1400, height: 520)), 64 * TextThread.typeShare)
+        // The floating lyrics' small window: narrower type, so a bubble holds words.
+        let small = TextThread.typeSize(base: 60, stage: CGSize(width: 350, height: 180))
+        XCTAssertLessThanOrEqual(small, 350 / 18)
+        XCTAssertLessThanOrEqual(small, 180 / 7)
+    }
+
+    func testAVeryLongWordShrinksIntoItsBubble() throws {
+        let messages = Self.message("supercalifragilisticexpialidociousandthensome", at: 1)
+        let columns = Self.violetColumns(try Self.render(messages, time: 4))
+        let em = TextThread.typeSize(base: 64, stage: Self.stage)
+        let widest = TextThread.geometry(stage: Self.stage, em: em).maxBubble
+        let drawn = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0))
+        XCTAssertGreaterThan(drawn, 0)
+        XCTAssertLessThanOrEqual(drawn, widest + 4)
+    }
+
+    /// The wallpaper's own lyric layer draws the thread: nothing before the
+    /// first line, the thread through a gap (over instrumental rows) with
+    /// its typing bubble, and still there after the last line.
+    func testTheLyricLayerDrawsTheThread() throws {
+        let music = FakeMusicApp()
+        music.queue = [.init(id: "00000000000000A7", name: "Thread", duration: 40)]
+        music.position = 10
+        let harness = PlayerHarness(music: music)
+        harness.start()
+        let model = LyricsViewModel.shared, settings = Settings.shared, extras = LunalyrExtras.shared
+        let saved = (lines: model.lines, plain: model.plainLines, notFound: model.notFound, loading: model.isLoading,
+                     mode: settings.backgroundMode, dots: settings.showInterludes, hidden: extras.lyricsHidden,
+                     layout: settings.lyricComposition)
+        defer {
+            model.lines = saved.lines
+            model.plainLines = saved.plain
+            model.notFound = saved.notFound
+            model.isLoading = saved.loading
+            settings.backgroundMode = saved.mode
+            settings.showInterludes = saved.dots
+            extras.lyricsHidden = saved.hidden
+            settings.lyricComposition = saved.layout
+        }
+        let rest = { (start: Double) in
+            LyricsFetcher.Line(start: start, end: start + 2, text: "", words: [], isInstrumental: true)
+        }
+        model.lines = [StageLayoutVideoTests.line(Self.words("one two three", at: 1)), rest(4), rest(6),
+                       StageLayoutVideoTests.line(Self.words("four five six", at: 12))]
+        model.plainLines = []
+        model.notFound = false
+        model.isLoading = false
+        extras.lyricsHidden = false
+        settings.backgroundMode = .desktop
+        settings.lyricComposition = .textMessages
+        /// Bluish pixels, and how many separate bands of rows hold them (one per bubble or pill).
+        func thread(_ time: Double, dots: Bool = true) throws -> (pixels: Int, bands: Int) {
+            settings.showInterludes = dots
+            let renderer = ImageRenderer(content: LyricLayer(time: time, baseSize: 60, maxWidth: 700, maxHeight: 300,
+                mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
+                .environmentObject(harness.monitor)
+                .frame(width: 760, height: 360)
+                .background(Color.black))
+            renderer.scale = 1
+            let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            var pixels = 0, bands = 0, inBand = false
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                var row = 0
+                for x in stride(from: 380, to: rep.pixelsWide, by: 2) {
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if c.blueComponent > 0.3, c.blueComponent - c.redComponent > 0.15, c.blueComponent - c.greenComponent > 0.12 {
+                        row += 1
+                    }
+                }
+                pixels += row
+                if row > 3, !inBand { bands += 1 }
+                inBand = row > 3
+            }
+            return (pixels, bands)
+        }
+        XCTAssertEqual(try thread(0.3).pixels, 0, "nothing before the first line")
+        let sung = try thread(2.0)
+        XCTAssertGreaterThan(sung.pixels, 200, "the first bubble")
+        XCTAssertEqual(sung.bands, 1)
+        // Over the instrumental rows the thread stays, and the typing bubble
+        // joins it, waiting for the next sung line (past the rest rows).
+        XCTAssertEqual(try thread(5, dots: false).bands, 1, "the thread holds through the gap")
+        XCTAssertEqual(try thread(5).bands, 2, "the typing bubble under it")
+        XCTAssertGreaterThan(try thread(30).pixels, sung.pixels, "both bubbles after the last line")
+    }
+
+    // MARK: Karaoke
+
+    static func karaokeLine(_ text: String, _ start: Double, _ end: Double) -> LyricsFetcher.Line {
+        let tokens = text.split(separator: " ").map(String.init)
+        let step = (end - start) / Double(tokens.count)
+        let words = tokens.enumerated().map { i, t in
+            Word(text: t, start: start + Double(i) * step, end: start + Double(i + 1) * step - 0.02)
+        }
+        return LyricsFetcher.Line(start: start, end: end + 0.3, text: text, words: words, isInstrumental: false,
+                                  wordTimed: true)
+    }
+
+    /// Two lines, a break, a verse with backing vocals.
+    static var karaokeSong: [LyricsFetcher.Line] {
+        [karaokeLine("City lights are calling", 4, 6.6), karaokeLine("Every window burning gold", 7, 9.6),
+         LyricsFetcher.Line(start: 9.9, end: 15, text: "", words: [], isInstrumental: true),
+         karaokeLine("Hold me close (so close) tonight", 15, 18)]
+    }
+
+    func testKaraokeBubblesArriveWholeAheadOfTheirSinging() {
+        let song = Self.karaokeSong
+        let schedule = KaraokeSchedule(lines: song)
+        // While the first line is sung the second has arrived: the line ahead, to read.
+        let during = TextThread.karaoke(song, readings: [:], schedule: schedule, time: 6.0, keep: 10)
+        XCTAssertTrue(during.songStart)
+        let leads = during.messages.filter { !$0.backing }
+        XCTAssertEqual(leads.map(\.line), [0, 1, 3], "the arrived lines and the next")
+        XCTAssertEqual(leads[1].arrive, schedule.entries[1].appear)
+        XCTAssertLessThan(leads[1].arrive!, 6.0)
+        XCTAssertTrue(leads.allSatisfy(\.whole))
+        // Backing vocals reply, without a countdown; the verse after the
+        // break counts in.
+        let later = TextThread.karaoke(song, readings: [:], schedule: schedule, time: 16, keep: 10)
+        let reply = later.messages.first { $0.backing }
+        XCTAssertEqual(reply?.words.map(\.text), ["so", "close"])
+        XCTAssertNil(reply?.countdown)
+        let verse = later.messages.first { $0.line == 3 && !$0.backing }
+        XCTAssertEqual(verse?.countdown, schedule.entries[2].countdown)
+        XCTAssertNotNil(verse?.countdown)
+    }
+
+    func testKaraokeCountsThreeTwoOneIntoAVerse() throws {
+        let schedule = KaraokeSchedule(lines: Self.karaokeSong)
+        let verse = try XCTUnwrap(TextThread.karaoke(Self.karaokeSong, readings: [:], schedule: schedule, time: 14,
+                                                     keep: 10).messages.first { $0.line == 3 && !$0.backing })
+        let from = try XCTUnwrap(verse.countdown)
+        XCTAssertNil(TextThread.count(verse, at: from - 0.1))
+        XCTAssertEqual(TextThread.count(verse, at: 12.5), 3)
+        XCTAssertEqual(TextThread.count(verse, at: 13.5), 2)
+        XCTAssertEqual(TextThread.count(verse, at: 14.5), 1)
+        XCTAssertNil(TextThread.count(verse, at: 15.0))
+    }
+
+    func testKaraokeTypingDotsFillTheBreak() {
+        let schedule = KaraokeSchedule(lines: Self.karaokeSong)
+        XCTAssertFalse(TextThread.typing(schedule, at: 8))
+        XCTAssertTrue(TextThread.typing(schedule, at: 11))
+        XCTAssertTrue(schedule.moves(at: 11, look: .textMessages))
+        XCTAssertFalse(schedule.moves(at: 11, look: .stage))
+    }
+
+    func testKaraokeShowsTheWholeLineBeforeItIsSung() throws {
+        let song = Self.karaokeSong
+        let schedule = KaraokeSchedule(lines: song)
+        func draw(_ time: Double) throws -> NSBitmapImageRep {
+            let thread = TextThread.karaoke(song, readings: [:], schedule: schedule, time: time, keep: 10)
+            let painter = StageLayoutVideoTests.Painter(size: Self.stage, renderer: .image)
+            defer { painter.close() }
+            return try painter.draw(
+                TextThreadView(messages: thread.messages, time: time, stageSize: Self.stage, baseSize: 64,
+                               songStart: thread.songStart, karaoke: true, typeSize: 34)
+                    .background(Color.black)
+                    .environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard))
+                    .environment(\.lyricReduceMotion, false))
+        }
+        // Before its first word, the first line's bubble is already whole.
+        let ahead = Self.violetColumns(try draw(3.5)).count
+        let sung = Self.violetColumns(try draw(5.0)).count
+        XCTAssertGreaterThan(ahead, 100)
+        XCTAssertEqual(Double(ahead), Double(sung), accuracy: Double(sung) * 0.05, "whole, not growing")
+        // Unsung type is faint on the violet even with Static white: it sweeps.
+        XCTAssertTrue(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard), karaoke: true).sweeps)
+        XCTAssertFalse(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard)).sweeps)
+    }
+
+    func testNothingIsDrawnBeforeTheFirstBubbleWithoutALeadIn() throws {
+        let messages = Self.message("later on", at: 5)
+        XCTAssertTrue(Self.violetColumns(try Self.render(messages, time: 1)).isEmpty)
+    }
+}
