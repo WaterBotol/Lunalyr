@@ -353,6 +353,36 @@ public class LyricCardExportTests
         }
     }
 
+    // Ported from LyricRunReadingTests.swift: testALongUnspacedLineWrapsInsideTheCard (the Mac's d92288d pins the card's
+    // face, as its card read the shared settings' font; a Windows card is drawn in the style its job gives, here
+    // LyricStyle.Default, so the face is fixed already). Drawn at half size, 540 px wide: the bright columns of the middle
+    // third stay inside the card's lyric area. Adapted: the Mac's margin is 60 pt inside its 80 pt padding; Windows' card
+    // sets its lyrics from LyricCardLayout.Inset (52 px of 1080), and this line's ink starts 58 px in, so the margin
+    // is that inset.
+    [Fact]
+    public async Task ALongUnspacedLineWrapsInsideTheCard()
+    {
+        using var media = new CardMedia();
+        var content = new LyricCardContent
+        {
+            Pages = [new CardPage(["夜に駆ける君の声が遠く沈むように溶けてゆくように二人だけの空が広がる夜に"])],
+            Title = "", Artist = "", HasArtwork = false, Aspect = CardAspect.Portrait, ReduceMotion = true,
+        };
+        var art = await DecodePng(CardMedia.Exporter().StillPng(CardMedia.Job(content, cover: false), scale: 0.5), media);
+        var columns = new List<int>();
+        for (var y = art.Height / 3; y < art.Height * 2 / 3; y += 2)
+            for (var x = 0; x < art.Width; x++)
+            {
+                var o = (y * art.Width + x) * 4;
+                if (Math.Max(art.Pixels[o], Math.Max(art.Pixels[o + 1], art.Pixels[o + 2])) > 0.85 * 255) columns.Add(x);
+            }
+        Assert.True(columns.Count > 200, $"the line is drawn ({columns.Count})");
+        // Inside the lyric area on both sides: nothing ran off the card.
+        var margin = (int)(art.Width * LyricCardLayout.Inset / CardAspect.Portrait.Size().Width);
+        Assert.True(columns.Min() >= margin, $"{columns.Min()} < {margin}");
+        Assert.True(columns.Max() <= art.Width - margin, $"{columns.Max()} > {art.Width - margin}");
+    }
+
     // Ported from LyricRunReadingTests.swift: testEchoAndCardsSetTheLineAsItReads (the card's half)
     [Fact]
     public void CardsSetTheLineAsItReads()
