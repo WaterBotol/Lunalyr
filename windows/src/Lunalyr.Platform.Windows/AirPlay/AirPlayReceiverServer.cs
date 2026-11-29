@@ -328,23 +328,44 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         var connection = new AirPlayConnection(state.Session) { Answered = (request, reply) => LogRequest(state, request, reply) };
         var stream = state.Client.Stream;
         var buffer = new byte[16 * 1024];
+        long bytesAfterPairing = 0;
         try
         {
             while (true)
             {
                 var read = await stream.ReadAsync(buffer, cancel).ConfigureAwait(false);
-                if (read == 0) break;
+                if (read == 0)
+                {
+                    // Which side ended it, and whether the sender said anything once the channel was encrypted: the
+                    // first question when a phone pairs and then goes away.
+                    _log.Info($"AirPlay: {state.Session.SenderAddress} closed its side"
+                        + (connection.IsEncrypted ? $" ({bytesAfterPairing} bytes after pairing)" : ""));
+                    break;
+                }
+                if (connection.IsEncrypted) bytesAfterPairing += read;
                 var output = connection.Receive(buffer.AsSpan(0, read));
                 if (output.Send.Length > 0)
                 {
                     await stream.WriteAsync(output.Send, cancel).ConfigureAwait(false);
                     await stream.FlushAsync(cancel).ConfigureAwait(false);
                 }
-                if (output.Close) break;
+                if (output.Close)
+                {
+                    _log.Info($"AirPlay: closing the connection from {state.Session.SenderAddress} as the reply asked");
+                    break;
+                }
             }
         }
         catch (Exception e) when (Ends(e, cancel))
         {
+            _log.Info($"AirPlay: the connection from {state.Session.SenderAddress} ended"
+                + (cancel.IsCancellationRequested ? " (we were closing it)" : "")
+                + $": {e.GetType().Name}: {e.Message}"
+                + (connection.IsEncrypted ? $" ({bytesAfterPairing} bytes after pairing)" : ""));
+            if (!cancel.IsCancellationRequested && e is ObjectDisposedException or OperationCanceledException)
+            {
+                _log.Info($"AirPlay: where it ended: {e.StackTrace}");
+            }
         }
         catch (Exception e)
         {
