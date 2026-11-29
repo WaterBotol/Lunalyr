@@ -62,6 +62,7 @@ struct LyricLayer: View {
     @ObservedObject private var karaokeOptions = KaraokeOptions.shared
     /// Room the karaoke corner title keeps clear at the top (the menu bar).
     @Environment(\.karaokeTopInset) private var karaokeTopInset
+    @Environment(\.textThreadDocked) private var threadDocked
     @ObservedObject private var memory = StyleMemory.shared
     @StateObject private var scenes = LyricSceneMemory()
     @StateObject private var cache = LyricLayerCache()
@@ -926,6 +927,8 @@ struct LyricLayer: View {
 
     /// How many lines back the thread is built from: more than it can show.
     static let threadLines = 10
+    /// Docked (the chat screen), enough to fill a tall chat to its top.
+    static let threadLinesDocked = 30
 
     /// Text messages (`TextThreadView`): the lines up to the one after the
     /// current, as bubbles with their backing replies, reactions, readings
@@ -936,7 +939,7 @@ struct LyricLayer: View {
         var messages: [TextThread.Message] = []
         var first = lines.count
         if !lines.isEmpty {
-            let low = max(0, index - Self.threadLines)
+            let low = max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines))
             // Up to the next sung line, past any instrumental rows, so its
             // typing bubble and bubble arrive on time.
             var high = min(lines.count - 1, index + 1)
