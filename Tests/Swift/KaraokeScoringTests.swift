@@ -417,8 +417,11 @@ final class KaraokeScoringTests: XCTestCase {
         var startedWith: KaraokeMicPick?
         var granted = true
         var asked = 0
+        /// Thrown by `start` (an unplugged device).
+        var startError: Error?
         func authorize(_ done: @escaping (Bool) -> Void) { asked += 1; done(granted) }
         func start(pick: KaraokeMicPick, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
+            if let startError { throw startError }
             startedWith = pick
             self.onFrame = onFrame
         }
@@ -457,8 +460,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     var inputs: [Fake] = []
 
     func model() -> KaraokeScoringModel {
-        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, pick: { KaraokeMicPick(uid: "mixer-aux") },
-                            makeInput: { [unowned self] in let input = Fake(); self.inputs.append(input); return input },
+        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, picks: { [KaraokeMicPick(uid: "mixer-aux")] },
+                            makeInput: { [unowned self] _ in let input = Fake(); self.inputs.append(input); return input },
                             hostNow: { [unowned self] in self.host })
     }
 
@@ -506,8 +509,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     }
 
     func testDeniedAccessNeverOpens() {
-        let model = KaraokeScoringModel(enabled: { true }, pick: { KaraokeMicPick(uid: "mic") },
-                                        makeInput: { let fake = Fake(); fake.granted = false; return fake },
+        let model = KaraokeScoringModel(enabled: { true }, picks: { [KaraokeMicPick(uid: "mic")] },
+                                        makeInput: { _ in let fake = Fake(); fake.granted = false; return fake },
                                         hostNow: { 0 })
         model.update(song: "a", lines: KaraokeScoringTests.song, time: 3, playing: true)
         XCTAssertEqual(model.status, .denied)
@@ -524,7 +527,7 @@ final class KaraokeScoringModelTests: XCTestCase {
         XCTAssertEqual(inputs.count, 2)
         XCTAssertTrue(inputs[1].isRunning)
         XCTAssertNil(model.result)
-        XCTAssertEqual(model.live, KaraokeLiveState())
+        XCTAssertEqual(model.live.first, KaraokeLiveState())
     }
 
     func testTheCardComesAfterTheLastLine() throws {

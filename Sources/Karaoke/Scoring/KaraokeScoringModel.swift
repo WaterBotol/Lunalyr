@@ -2,15 +2,21 @@ import AVFoundation
 import Combine
 import Foundation
 
-// MARK: - Karaoke scoring, Tier 1: what the app holds while a song plays
+// MARK: - Karaoke scoring: what the app holds while a song plays
 //
 // `KaraokeScoringModel.shared` listens only while all of these hold: Scoring
 // is on (KaraokeOptions.scoring, off by default), Karaoke is on
-// (LunalyrExtras.karaoke), the song has timed lines, and it is playing. It
-// closes the microphone as soon as one stops holding (paused, lyrics gone,
-// a switch turned off) and after the song's last line. It starts over for
-// each song. The caller feeds it the song's position (`update`), so it has
-// no clock of its own to go wrong.
+// (LunalyrExtras.karaoke), at least one microphone is picked
+// (KaraokeOptions.microphones), the song has timed lines, and it is playing.
+// It closes the microphones as soon as one stops holding (paused, lyrics
+// gone, a switch turned off, the last pick removed) and when the singing is
+// over: after the song's last line, or when the song reaches its end
+// (Karaoke pauses each song just before it ends, so the track no longer
+// changes by itself). It starts over for each song, and for each play of
+// it. Each pick has its own session; the song gets one score, the mean of
+// the mics that sang, which goes into the 30-day ranking. The caller feeds
+// it the song's position (`update`), so it has no clock of its own to go
+// wrong.
 
 /// The song's position against the host clock, shared with the scoring
 /// queue: frames are stamped on the host clock, and this turns them into
@@ -38,6 +44,16 @@ final class KaraokeSongClock: @unchecked Sendable {
     }
 }
 
+/// What the player says is playing, for the song's end and the ranking:
+/// the position is the player's own (no lyric offset).
+struct KaraokeNowPlaying: Equatable {
+    var title: String
+    var artist: String
+    var duration: Double
+    var position: Double
+    var isStream = false
+}
+
 @MainActor
 final class KaraokeScoringModel: ObservableObject {
     static let shared = KaraokeScoringModel()
@@ -45,20 +61,25 @@ final class KaraokeScoringModel: ObservableObject {
     enum Status: Equatable {
         /// Scoring or Karaoke is off.
         case off
+        /// On, but no microphone is picked: nothing listens.
+        case noMicrophone
         /// On, but nothing to score right now (no timed lyrics, paused, or
         /// the song's singing is over).
         case waiting
         /// Waiting for the owner to answer macOS's microphone prompt.
         case asking
+        /// At least one picked mic is open.
         case listening
         /// Microphone access is off in System Settings.
         case denied
+        /// Every picked mic failed (each mic's own reason is on its live state).
         case failed(String)
 
         /// A line for the menu-bar panel's Scoring row.
         var caption: String? {
             switch self {
             case .off, .waiting: return nil
+            case .noMicrophone: return "Pick at least one microphone to start scoring"
             case .asking: return "Waiting for microphone access…"
             case .listening: return "Listening"
             case .denied: return "Microphone access is off in System Settings › Privacy & Security › Microphone."
@@ -68,24 +89,43 @@ final class KaraokeScoringModel: ObservableObject {
     }
 
     @Published private(set) var status: Status = .off
-    /// The live trail and technique pop-ups.
-    @Published private(set) var live = KaraokeLiveState()
-    /// The end-of-song breakdown, once the last line has gone (nil when too
-    /// little was sung to score).
-    @Published private(set) var result: KaraokeScore?
-    /// The song time the end card comes in at (the last line gone).
+    /// Every picked mic's live state (trail, pop-ups, failure) and the one
+    /// note window they share, published together about 33 times a second
+    /// while singing. Observe it in a small view of its own: the panel
+    /// watches `status` alone.
+    @Published private(set) var live = KaraokeLiveBoard()
+    /// The song's result once the singing is over: each mic's breakdown and
+    /// the one score (nil when no mic sang).
+    @Published private(set) var result: KaraokeSongResult?
+    /// The ranking entry the result made, for "New #N!" (`ranking.rank(of:)`).
+    @Published private(set) var rankedEntry: KaraokeRankingEntry?
+    /// The song time the end card comes in at: the last line gone, or, when
+    /// the song stops at its end first, `endCardSettle` before that moment
+    /// (song time stands still there, so the card is already in).
     @Published private(set) var cardStart: Double?
 
-    /// Under this share of the words sung, no card is shown (the owner left
-    /// Scoring on but didn't sing this one).
-    static let minimumVoicedShare = 0.1
+    /// The 30-day ranking each result is added to.
+    let ranking: KaraokeRanking
+
+    /// Restarts after a mic's input stopped by itself (a device unplugged),
+    /// per mic and song; after `maximumRestarts` that mic gives up.
+    static let maximumRestarts = 3
+    /// The song is at its end from this long (s) before its duration, by
+    /// the player's own position.
+    static let endWithin = 1.0
+    /// When the song stops at its end before its card: how far (song s)
+    /// before that moment the card is placed, so it is in and counted up
+    /// while song time stands still (`KaraokeScoreView.Timing`: in 0.5 s,
+    /// counting from 0.35 s for 1.2 s).
+    static let endCardSettle = 1.6
 
     private let enabled: @MainActor () -> Bool
-    private let pick: @MainActor () -> KaraokeMicPick?
-    private let makeInput: () -> KaraokeAudioInput
+    private let picks: @MainActor () -> [KaraokeMicPick]
+    private let makeInput: @MainActor (KaraokeMicPick) -> KaraokeAudioInput
+    private let nowPlaying: @MainActor () -> KaraokeNowPlaying?
     private let hostNow: () -> TimeInterval
     private let clock = KaraokeSongClock()
-    private var changes: AnyCancellable?
+    private var cancellables: Set<AnyCancellable> = []
 
     private var lines: [LyricsFetcher.Line] = []
     /// The lines' timing (what the score depends on): a romanisation or
@@ -93,49 +133,77 @@ final class KaraokeScoringModel: ObservableObject {
     private var timing: [Double] = []
     private var firstStart: Double?
     private var songID: String?
-    /// Restarts after the input stopped by itself (a device unplugged),
-    /// this song; after `maximumRestarts` it gives up.
-    private var restarts = 0
-    static let maximumRestarts = 3
-    private var session: KaraokeScoringSession?
     private var generation = 0
     private var finished = false
-    private var failedThisSong = false
-    private var running = false
     private var lastTime: Double?
     private var lastPlaying = false
 
+    /// One picked mic, this song.
+    private final class Mic {
+        var session: KaraokeScoringSession?
+        var running = false
+        var restarts = 0
+        var failure: String?
+        var live = KaraokeLiveState()
+    }
+    /// By `KaraokeMicPick.id`.
+    private var mics: [String: Mic] = [:]
+    private var follow = KaraokeViewFollow()
+    private var followTime: Double?
+    private var publishPending = false
+    /// The picks' ids, names and failures as last published.
+    private var published: [String] = []
+
     /// - Parameters:
     ///   - enabled: whether Scoring and Karaoke are both on.
-    ///   - pick: the picked microphone (`KaraokeOptions.microphones`); none: no listening.
-    ///   - makeInput: the audio input, made when first needed for a song.
-    ///   - changes: fires when `enabled` may have changed.
+    ///   - picks: the picked microphones, in Mic order (`KaraokeOptions.microphones`).
+    ///   - makeInput: a pick's audio input, made when first needed for a song.
+    ///   - nowPlaying: the player's track and position (the song's end, the ranking).
+    ///   - ranking: where each song's score goes (in memory if not given).
+    ///   - changes: fires when `enabled` or `picks` may have changed.
     init(enabled: @escaping @MainActor () -> Bool,
-         pick: @escaping @MainActor () -> KaraokeMicPick? = { nil },
-         makeInput: @escaping () -> KaraokeAudioInput,
+         picks: @escaping @MainActor () -> [KaraokeMicPick],
+         makeInput: @escaping @MainActor (KaraokeMicPick) -> KaraokeAudioInput,
+         nowPlaying: @escaping @MainActor () -> KaraokeNowPlaying? = { nil },
+         ranking: KaraokeRanking? = nil,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow,
          changes: AnyPublisher<Void, Never>? = nil) {
         self.enabled = enabled
-        self.pick = pick
+        self.picks = picks
         self.makeInput = makeInput
+        self.nowPlaying = nowPlaying
+        self.ranking = ranking ?? KaraokeRanking(defaults: nil)
         self.hostNow = hostNow
-        self.changes = changes?.receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }
+        changes?.receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &cancellables)
     }
 
-    /// The app's: Scoring and Karaoke from their settings, the real mic.
+    /// The app's: Scoring, Karaoke and the picks from their settings, the
+    /// real mics, the player's position, the saved ranking.
     convenience init() {
-        let options = KaraokeOptions.shared, extras = LunalyrExtras.shared
-        self.init(enabled: { options.scoring && extras.karaoke && !options.microphones.isEmpty },
-                  pick: { options.microphones.first },
-                  makeInput: { KaraokeMicrophone() },
+        let options = KaraokeOptions.shared, extras = LunalyrExtras.shared, monitor = NowPlayingMonitor.shared
+        self.init(enabled: { options.scoring && extras.karaoke },
+                  picks: { options.microphones },
+                  makeInput: { _ in KaraokeMicrophone() },
+                  nowPlaying: {
+                      guard let track = monitor.current else { return nil }
+                      return KaraokeNowPlaying(title: track.title, artist: track.artist, duration: track.duration,
+                                               position: monitor.playbackPosition(), isStream: track.isStream)
+                  },
+                  ranking: .shared,
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () }).eraseToAnyPublisher())
+        // Karaoke pauses each song just before it ends: that is its end.
+        KaraokeSongEnd.shared.pausedAtEnd.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.songReachedEnd() }.store(in: &cancellables)
+        // Scores past 30 days drop off when Karaoke turns on.
+        extras.$karaoke.removeDuplicates().filter { $0 }.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.ranking.prune() }.store(in: &cancellables)
     }
 
     /// Feed it the playing song: an ID that changes with the song, its lines
     /// (as the karaoke stage draws them), the position in song seconds (nil
     /// when unknown) and whether it is playing. Cheap when nothing changed:
-    /// call it on every frame or clock tick.
+    /// call it on every frame or clock tick, and when playing changes.
     func update(song id: String?, lines: [LyricsFetcher.Line], time: Double?, playing: Bool) {
         let timing = lines == self.lines ? self.timing : Self.timing(of: lines)
         if id != songID || timing != self.timing {
@@ -150,45 +218,73 @@ final class KaraokeScoringModel: ObservableObject {
         lastPlaying = playing
         if let time { clock.set(song: time, host: hostNow(), playing: playing) }
         else { clock.set(song: 0, host: hostNow(), playing: false) }
-        if let time, let card = cardStart, time >= card, !finished { finish() }
+        if let time, !finished {
+            if let card = cardStart, time >= card { finish() }
+            else if let playing = nowPlaying(), Self.atEnd(playing) { finishAtEnd(time) }
+        }
         refresh()
     }
 
-    /// Opens or closes the microphone for the current state.
+    /// The song stopped at its end (Karaoke's pause before the next song):
+    /// the singing is over, if it wasn't already. Once per play of the song.
+    func songReachedEnd() {
+        guard songID != nil, let time = lastTime, !finished else { return }
+        finishAtEnd(time)
+        refresh()
+    }
+
+    /// Whether the player is at the song's end: a song of known length (not
+    /// a stream, at least `KaraokeSongEndRule.shortest`) within `endWithin`
+    /// of its duration.
+    static func atEnd(_ playing: KaraokeNowPlaying) -> Bool {
+        !playing.isStream && playing.duration >= KaraokeSongEndRule.shortest && playing.position.isFinite
+            && playing.position >= playing.duration - endWithin
+    }
+
+    /// Opens or closes the microphones for the current state.
     func refresh() {
-        // The input stopped by itself (device gone, format change).
-        if running, let input = session?.input, !input.isRunning {
-            running = false
-            restarts += 1
-            if restarts > Self.maximumRestarts {
-                failedThisSong = true
-                status = .failed("The microphone stopped. Check it is connected, then play the song again.")
-            } else if status == .listening {
-                status = .waiting
+        let on = enabled()
+        let picks = KaraokeMicPick.unique(self.picks())
+        let picked = Set(picks.map(\.id))
+        // A pick removed: its mic closes and its score is dropped.
+        for (id, mic) in mics where !picked.contains(id) {
+            mic.session?.stop()
+            mics[id] = nil
+        }
+        // An input that stopped by itself (device gone, format change).
+        for mic in mics.values where mic.running {
+            guard let input = mic.session?.input, !input.isRunning else { continue }
+            mic.running = false
+            mic.restarts += 1
+            if mic.restarts > Self.maximumRestarts {
+                mic.failure = "The microphone stopped. Check it is connected, then play the song again."
             }
         }
         let timed = !KaraokeSchedule.sung(lines).isEmpty
-        let on = enabled()
-        let wanted = on && timed && lastPlaying && lastTime != nil && !finished && !failedThisSong
-            && status != .denied
-        if wanted, !running, status != .asking {
-            listen()
-        } else if !wanted, running {
-            session?.pause()
-            running = false
+        let wanted = on && !picks.isEmpty && timed && lastPlaying && lastTime != nil && !finished && status != .denied
+        if wanted {
+            let closed = picks.filter { pick in mics[pick.id].map { !$0.running && $0.failure == nil } ?? true }
+            if !closed.isEmpty, status != .asking { listen(closed) }
+        } else {
+            for mic in mics.values where mic.running {
+                mic.session?.pause()
+                mic.running = false
+            }
         }
-        if !on { status = .off; if running { session?.pause(); running = false } }
-        else if !wanted, status == .off || status == .listening { status = .waiting }
+        settleStatus(on: on, picks: picks)
+        publishIfChanged(picks)
     }
 
-    /// Closes the microphone and forgets the song (Karaoke turned off, quit).
+    /// Closes the microphones and forgets the song (Karaoke turned off, quit).
     func stop() {
-        session?.stop()
-        session = nil
-        running = false
+        for mic in mics.values { mic.session?.stop() }
+        mics = [:]
         generation += 1
-        status = enabled() ? .waiting : .off
+        status = enabled() ? (picks().isEmpty ? .noMicrophone : .waiting) : .off
     }
+
+    /// Waits for the frames already handed to every session (tests).
+    func drain() { for mic in mics.values { mic.session?.drain() } }
 
     // MARK: Inside
 
@@ -199,70 +295,159 @@ final class KaraokeScoringModel: ObservableObject {
     }
 
     private func begin(song id: String?, lines: [LyricsFetcher.Line], timing: [Double]) {
-        session?.stop()
-        session = nil
-        running = false
+        for mic in mics.values { mic.session?.stop() }
+        mics = [:]
         generation += 1
         songID = id
         self.lines = lines
         self.timing = timing
         firstStart = KaraokeSchedule.sung(lines).first.map { lines[$0].start }
-        restarts = 0
         finished = false
-        failedThisSong = false
-        live = KaraokeLiveState()
+        follow.reset()
+        followTime = nil
+        published = []
+        live = KaraokeLiveBoard()
         result = nil
+        rankedEntry = nil
         if status == .listening || status == .asking || status.isFailure { status = .waiting }
         cardStart = KaraokeSchedule(lines: lines).entries.last.map { $0.leave + KaraokeSchedule.fadeOut }
     }
 
-    private func listen() {
+    /// Asks macOS once (one permission covers every device), then opens the
+    /// `picks` not open yet.
+    private func listen(_ picks: [KaraokeMicPick]) {
         status = .asking
         let generation = self.generation
-        let input = session == nil ? makeInput() : nil
-        let authorizer = input ?? sessionInput
-        authorizer?.authorize { [weak self] granted in
+        for pick in picks where mics[pick.id]?.session == nil { makeSession(for: pick, generation: generation) }
+        guard let asker = picks.first.flatMap({ mics[$0.id]?.session?.input }) else { return }
+        asker.authorize { [weak self] granted in
             MainActor.assumeIsolated {
                 guard let self, self.generation == generation else { return }
                 guard granted else { self.status = .denied; return }
-                self.open(with: input, generation: generation)
+                self.status = .waiting
+                self.open()
             }
         }
     }
 
-    private var sessionInput: KaraokeAudioInput? { session?.input }
-
-    private func open(with input: KaraokeAudioInput?, generation: Int) {
-        // The state may have moved on while the prompt was up.
-        let timed = !KaraokeSchedule.sung(lines).isEmpty
-        guard enabled(), timed, lastPlaying, !finished else { status = enabled() ? .waiting : .off; return }
-        if session == nil, let input {
-            session = KaraokeScoringSession(lines: lines, input: input, songTime: { [clock] in clock.songTime(atHost: $0) },
+    private func makeSession(for pick: KaraokeMicPick, generation: Int) {
+        let mic = mics[pick.id] ?? Mic()
+        mics[pick.id] = mic
+        let id = pick.id
+        mic.session = KaraokeScoringSession(lines: lines, input: makeInput(pick),
+                                            songTime: { [clock] in clock.songTime(atHost: $0) },
                                             onLive: { [weak self] state in
                                                 MainActor.assumeIsolated {
                                                     guard let self, self.generation == generation else { return }
-                                                    self.live = state
+                                                    self.received(state, for: id)
                                                 }
                                             })
+    }
+
+    private func open() {
+        // The state may have moved on while the prompt was up.
+        let picks = KaraokeMicPick.unique(self.picks())
+        let timed = !KaraokeSchedule.sung(lines).isEmpty
+        if enabled(), !picks.isEmpty, timed, lastPlaying, !finished {
+            for pick in picks {
+                if mics[pick.id]?.session == nil { makeSession(for: pick, generation: generation) }
+                guard let mic = mics[pick.id], !mic.running, mic.failure == nil, let session = mic.session else { continue }
+                do {
+                    try session.start(pick: pick)
+                    mic.running = true
+                } catch {
+                    mic.failure = "\(pick.displayName(index: picks.firstIndex(of: pick) ?? 0)): \(error.localizedDescription)"
+                }
+            }
         }
-        do {
-            guard let pick = pick() else { status = .waiting; return }
-            try session?.start(pick: pick)
-            running = true
+        settleStatus(on: enabled(), picks: picks)
+        publishIfChanged(picks)
+    }
+
+    private func settleStatus(on: Bool, picks: [KaraokeMicPick]) {
+        if !on {
+            for mic in mics.values where mic.running { mic.session?.pause(); mic.running = false }
+            status = .off
+        } else if picks.isEmpty {
+            status = .noMicrophone
+        } else if status == .asking || status == .denied {
+            return
+        } else if mics.values.contains(where: \.running) {
             status = .listening
-        } catch {
-            failedThisSong = true
-            status = .failed(error.localizedDescription)
+        } else if let failure = picks.compactMap({ mics[$0.id]?.failure }).first,
+                  picks.allSatisfy({ mics[$0.id]?.failure != nil }) {
+            status = .failed(failure)
+        } else {
+            status = .waiting
         }
     }
 
+    /// The singing is over: every mic's score, the one score, the ranking.
     private func finish() {
+        guard !finished else { return }
         finished = true
-        guard let session else { return }
-        let score = session.stop()
-        running = false
-        result = score.details.voicedShare >= Self.minimumVoicedShare ? score : nil
-        if status == .listening { status = .waiting }
+        let picks = KaraokeMicPick.unique(self.picks())
+        var scored: [KaraokeSongResult.Mic] = []
+        for (index, pick) in picks.enumerated() {
+            guard let mic = mics[pick.id], let session = mic.session else { continue }
+            let score = session.stop()
+            mic.running = false
+            scored.append(.init(id: pick.id, index: index, name: pick.displayName(index: index), score: score))
+        }
+        result = KaraokeSongResult(mics: scored)
+        if let result {
+            let playing = nowPlaying()
+            rankedEntry = ranking.add(score: result.total, title: playing?.title ?? "", artist: playing?.artist ?? "",
+                                      singers: result.singerNames)
+        }
+    }
+
+    /// The song reached its end before its card: the card is placed so it
+    /// is already in at `time` (song time stops there).
+    private func finishAtEnd(_ time: Double) {
+        if cardStart.map({ $0 > time - Self.endCardSettle }) ?? true { cardStart = time - Self.endCardSettle }
+        finish()
+    }
+
+    // MARK: Live
+
+    private func received(_ state: KaraokeLiveState, for id: String) {
+        guard let mic = mics[id] else { return }
+        mic.live = state
+        guard !publishPending else { return }
+        // Every mic's update in this turn of the main queue goes out as one.
+        publishPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.publishPending = false
+                self.publish(KaraokeMicPick.unique(self.picks()), step: true)
+            }
+        }
+    }
+
+    /// Republishes when a pick, a name or a failure changed (not every tick).
+    private func publishIfChanged(_ picks: [KaraokeMicPick]) {
+        let signature = picks.enumerated().map { "\($1.id)|\($1.displayName(index: $0))|\(mics[$1.id]?.failure ?? "")" }
+        if signature != published { publish(picks, step: false) }
+    }
+
+    private func publish(_ picks: [KaraokeMicPick], step: Bool) {
+        published = picks.enumerated().map { "\($1.id)|\($1.displayName(index: $0))|\(mics[$1.id]?.failure ?? "")" }
+        var board = KaraokeLiveBoard()
+        board.mics = picks.enumerated().map { index, pick in
+            KaraokeMicLive(id: pick.id, index: index, name: pick.displayName(index: index),
+                           state: mics[pick.id]?.live ?? KaraokeLiveState(), failure: mics[pick.id]?.failure)
+        }
+        if step {
+            let now = board.time
+            let dt = followTime.map { max(0, min(1, now - $0)) } ?? 0
+            let voices = board.mics.compactMap { KaraokeViewFollow.voice(id: $0.id, index: $0.index, state: $0.state, now: now) }
+            follow.step(voices, dt: dt)
+            followTime = now
+        }
+        board.view = follow
+        if board != live { live = board }
     }
 }
 

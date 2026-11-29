@@ -283,7 +283,13 @@ struct KaraokeScoreLayer: View {
     }
 
     var body: some View {
-        KaraokeScoreView(live: model.live, result: model.result, cardStart: model.cardStart, time: time,
+        // TODO(r3-ui): the note lanes for every mic (`model.live.mics`, on
+        // the shared window `model.live.view`) and the one-score card
+        // (`model.result.total`, who sang, the ranking). Until then: Mic 1's
+        // trail as before, and the first singer's breakdown on the card
+        // (with one mic, its total is the song's score).
+        KaraokeScoreView(live: model.live.first, result: model.result?.singers.first?.score,
+                         cardStart: model.cardStart, time: time,
                          accent: accent, font: font, labelFont: labelFont, topInset: topInset, cache: cache)
             .onAppear { model.update(song: song, lines: lines, time: time, playing: playing) }
             .onChange(of: time) { _, now in model.update(song: song, lines: lines, time: now, playing: playing) }
