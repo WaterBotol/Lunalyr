@@ -73,8 +73,8 @@ private struct MenuBarKaraokeRows: View {
             }
             .help("How the karaoke lyrics are set")
             MenuPanelSubmenuRow("Font", value: options.usesLyricFont ? "My Lyric Font" : "Karaoke") {
-                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Heavy)", checked: !options.usesLyricFont,
-                                   help: "SF Pro Black, with Hiragino Sans W8 for Japanese") {
+                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Rounded)", checked: !options.usesLyricFont,
+                                   help: "SF Pro Rounded, with Hiragino Maru Gothic for Japanese") {
                     options.usesLyricFont = false
                 },
                  MenuPanelMenuItem(id: "lyric", title: "My Lyric Font", checked: options.usesLyricFont) {

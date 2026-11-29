@@ -169,8 +169,10 @@ extension KaraokePainter {
         let far: CGFloat = 1e5
         let wipe = line.wipes ? line.wipe : text.x0 - size
         if shadow > 0 {
+            // Shadow-only, as the edged lines' (`KaraokeType`): no dark letter under the fill.
             context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .black.opacity(shadow), radius: size * 0.08, x: 0, y: size * 0.02))
+                layer.addFilter(.shadow(color: .black.opacity(shadow), radius: size * KaraokeType.shadowRadius, x: 0,
+                                        y: size * KaraokeType.shadowDrop, options: .shadowOnly))
                 for path in paths { layer.fill(path, with: .color(.black)) }
             }
         }

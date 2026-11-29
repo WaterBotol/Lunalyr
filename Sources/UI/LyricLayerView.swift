@@ -582,13 +582,15 @@ struct LyricLayer: View {
         // Scroll takes the lyrics' own colours, exactly as chosen.
         let base = karaokeOptions.look == .scroll ? ink(wall: wall).base : nil
         let scrollColours = base.map { (rest: $0.rest, sung: $0.sung) }
-        // Karaoke's own type (`KaraokeType`), or the lyric font.
+        // Karaoke's own type (`KaraokeType`, its East Asian faces in the
+        // song's script's order), or the lyric font.
         let ownFace = !karaokeOptions.usesLyricFont
-        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.lyric, size: $0)
+        let script = cache.karaokeTexts.script(lines, key: key.fingerprint)
+        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.lyric, size: $0, script: script)
             : settings.lyricFace(size: $0, hero: true, mood: mood) }
-        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.reading, size: $0)
+        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.reading, size: $0, script: script)
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
-        let translationFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.translation, size: $0)
+        let translationFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.translation, size: $0, script: script)
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
         // Lyrics round 3: translations, duet colours, the voice (KaraokeLyricOptions.swift).
         let translations = Self.karaokeTranslations(content, mode: karaokeReadings, look: karaokeOptions.look)

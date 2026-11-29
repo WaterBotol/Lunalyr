@@ -26,6 +26,13 @@ extension UISnapshotCatalogue {
             frame("R1-stage-both", "Stage, Readings Both: romaji wiped with the line, the translation never wiped") {
                 K.tv(K.stage(K.japanese, at: r1, readings: .both), at: r1)
             },
+            frame("R1-stage-both-bright-beach", "R1 over round 2f's very bright frame (option A's known weakness)") {
+                K.tv(K.stage(K.japanese, at: r1, readings: .both), at: r1, bright: true)
+            },
+            frame("E1-duet-main-and-duet-bright-beach", "E1 over round 2f's very bright frame") {
+                let time = K.wordTime(K.duet, line: 1, word: 0, share: 0.8)
+                return K.tv(K.stage(K.duet, at: time, parts: .fromLyrics), at: time, bright: true)
+            },
             frame("R1b-stage-romanisation", "Stage, Readings Romanisation") {
                 K.tv(K.stage(K.japanese, at: r1, readings: .romanisation), at: r1)
             },
@@ -53,7 +60,7 @@ extension UISnapshotCatalogue {
                 K.tv(K.stage(K.japanese, at: backing, look: .neon, readings: .romanisation), at: backing)
             },
             frame("E1-duet-main-and-duet", "A main line sung in karaoke blue above a duet line wiping in coral; no chips") {
-                let time = K.wordTime(K.duet, line: 1, word: 4, share: 0.5)
+                let time = K.wordTime(K.duet, line: 1, word: 0, share: 0.8)
                 return K.tv(K.stage(K.duet, at: time, parts: .fromLyrics), at: time)
             },
             frame("E1a-duet-both-duet-colour", "A line both sing wipes in plain coral (the owner's pick, option a)") {
@@ -61,7 +68,7 @@ extension UISnapshotCatalogue {
                 return K.tv(K.stage(K.duet, at: time, parts: .fromLyrics), at: time)
             },
             frame("D3-duet-alternate", "Lyrics without parts, Alternate Lines: the bottom row's lines in coral; no chips") {
-                let time = K.wordTime(K.duet, line: 1, word: 4, share: 0.5)
+                let time = K.wordTime(K.duet, line: 1, word: 0, share: 0.8)
                 return K.tv(K.stage(K.duetWithoutParts, at: time, parts: .alternateLines), at: time)
             },
             frame("E1n-duet-neon-band-scroll", "The duet colour in Neon, Band and Scroll (each look's own colour for main lines)") {
@@ -213,6 +220,78 @@ enum KaraokeLyricsRenders {
         }
     }
 
+    /// Round 2f's very bright frame (a sunny beach), drawn at 1080p pixel
+    /// size and halved into the 960 x 540 point frame.
+    static func beach() -> some View {
+        beachPicture().scaleEffect(0.5, anchor: .topLeading).frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    /// A very bright frame, like a sunny beach: pale sky, sun glare, sea
+    /// with white foam, then near-white sand under the lyric rows.
+    static func beachPicture() -> some View {
+        Canvas { c, size in
+            let w = size.width, h = size.height
+            let horizon = h * 0.50, shore = h * 0.68
+            c.fill(Path(CGRect(x: 0, y: 0, width: w, height: horizon)), with: .linearGradient(
+                Gradient(colors: [Color(red: 0.42, green: 0.72, blue: 1.0), Color(red: 0.80, green: 0.92, blue: 1.0)]),
+                startPoint: .zero, endPoint: CGPoint(x: 0, y: horizon)))
+            c.fill(Path(CGRect(x: 0, y: horizon, width: w, height: shore - horizon)), with: .linearGradient(
+                Gradient(colors: [Color(red: 0.10, green: 0.62, blue: 0.80), Color(red: 0.35, green: 0.86, blue: 0.86)]),
+                startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: shore)))
+            c.fill(Path(CGRect(x: 0, y: shore, width: w, height: h - shore)), with: .linearGradient(
+                Gradient(colors: [Color(red: 0.98, green: 0.93, blue: 0.80), Color(red: 1.0, green: 0.97, blue: 0.90)]),
+                startPoint: CGPoint(x: 0, y: shore), endPoint: CGPoint(x: 0, y: h)))
+            // Sun, its bloom and the glitter path down the sea.
+            let sun = CGPoint(x: w * 0.74, y: h * 0.16)
+            c.fill(Path(ellipseIn: CGRect(x: sun.x - h * 0.6, y: sun.y - h * 0.6, width: h * 1.2, height: h * 1.2)),
+                   with: .radialGradient(Gradient(colors: [.white, .white.opacity(0.85), Color(red: 1, green: 0.95, blue: 0.8).opacity(0.35), .clear]),
+                                         center: sun, startRadius: 0, endRadius: h * 0.6))
+            var glitter = c
+            glitter.blendMode = .plusLighter
+            for i in 0..<160 {
+                let seed = Double(i) * 7.31
+                let fx = (sin(seed) * 15731.743).truncatingRemainder(dividingBy: 1)
+                let fy = (sin(seed * 2.3) * 7841.21).truncatingRemainder(dividingBy: 1)
+                let y = horizon + (shore - horizon) * abs(fy)
+                let spread = 0.06 + 0.22 * abs(fy)
+                let x = sun.x + w * spread * fx * 1.6
+                let len = 10 + 50 * abs(fy)
+                glitter.fill(Path(roundedRect: CGRect(x: x - len / 2, y: y, width: len, height: 3 + 4 * abs(fy)), cornerRadius: 2),
+                             with: .color(.white.opacity(0.85)))
+            }
+            // Foam lines and wet sand.
+            for i in 0..<5 {
+                let y = shore - 40 + CGFloat(i) * 26
+                var foam = Path()
+                foam.move(to: CGPoint(x: 0, y: y))
+                for k in 0...24 {
+                    let x = w * CGFloat(k) / 24
+                    foam.addLine(to: CGPoint(x: x, y: y + 10 * sin(Double(k) * 1.3 + Double(i) * 2)))
+                }
+                c.stroke(foam, with: .color(.white.opacity(0.9 - 0.12 * Double(i))), style: StrokeStyle(lineWidth: 14 - CGFloat(i) * 2, lineCap: .round))
+            }
+            for i in 0..<90 {
+                let seed = Double(i) * 3.77
+                let fx = abs((sin(seed) * 9187.13).truncatingRemainder(dividingBy: 1))
+                let fy = abs((sin(seed * 1.9) * 3311.7).truncatingRemainder(dividingBy: 1))
+                let p = CGPoint(x: w * fx, y: shore + 60 + (h - shore - 60) * fy)
+                let r: CGFloat = 4 + 14 * CGFloat(abs(sin(seed * 5)))
+                c.fill(Path(ellipseIn: CGRect(x: p.x - r * 1.6, y: p.y - r * 0.5, width: r * 3.2, height: r)),
+                       with: .color(i % 3 == 0 ? Color(red: 0.86, green: 0.78, blue: 0.62).opacity(0.7) : .white.opacity(0.9)))
+            }
+            // Two parasols, for a little colour under the rows.
+            for (x, hue) in [(0.12, 0.0), (0.58, 0.14)] as [(CGFloat, Double)] {
+                let top = CGPoint(x: w * x, y: shore + 20)
+                var canopy = Path()
+                canopy.addArc(center: CGPoint(x: top.x, y: top.y + 60), radius: 120, startAngle: .degrees(200), endAngle: .degrees(340), clockwise: false)
+                canopy.closeSubpath()
+                c.fill(canopy, with: .color(Color(hue: hue, saturation: 0.75, brightness: 1)))
+                c.fill(Path(CGRect(x: top.x - 3, y: top.y + 20, width: 6, height: 220)), with: .color(.white))
+            }
+        }
+        .frame(width: 1920, height: 1080)
+    }
+
     static func caption(_ text: String, size: CGFloat = 13) -> some View {
         Text(text)
             .font(.system(size: size, weight: .semibold, design: .rounded))
@@ -221,9 +300,10 @@ enum KaraokeLyricsRenders {
             .background(.black.opacity(0.66), in: Capsule())
     }
 
-    static func tv(_ content: some View, at time: Double, caption text: String? = nil, size: CGSize = size) -> some View {
+    static func tv(_ content: some View, at time: Double, caption text: String? = nil, size: CGSize = size,
+                   bright: Bool = false) -> some View {
         ZStack(alignment: .topTrailing) {
-            backdrop(time)
+            if bright { beach() } else { backdrop(time) }
             content
             if let text { caption(text, size: size.height * 0.024).padding(size.height * 0.026) }
         }
@@ -236,7 +316,7 @@ enum KaraokeLyricsRenders {
 
     static func looksStrip() -> some View {
         let half = CGSize(width: size.width / 2, height: size.height / 2)
-        let time = wordTime(duet, line: 1, word: 4, share: 0.5)
+        let time = wordTime(duet, line: 1, word: 0, share: 0.8)
         func cell(_ look: KaraokeLook, _ label: String) -> some View {
             tv(stage(duet, at: time, look: look, parts: .fromLyrics).frame(width: half.width, height: half.height),
                at: time, caption: label, size: half)
@@ -325,7 +405,7 @@ enum KaraokeLyricsRenders {
         let offsets = [-0.02, 0.03, 0.06, 0.09, 0.12, 0.18, 0.24, 0.32]
         return filmstrip(offsets.map { offset in
             let time = entry.appear + offset
-            return ("+\(Int((offset * 1000).rounded())) ms",
+            return (offset < 0 ? "−\(Int((-offset * 1000).rounded())) ms" : "+\(Int((offset * 1000).rounded())) ms",
                     AnyView(tv(stage(lines, at: time, readings: .both).frame(width: half.width, height: half.height),
                                at: time, size: half)))
         })

@@ -237,8 +237,10 @@ final class KaraokeText {
     /// first; each word's wipe span is its own letters. Without words found
     /// the whole line is one word sung from `start` to `end`.
     init(text: String, words timed: [LyricsFetcher.Word], start: Double, end: Double, font: CTFont) {
+        // Karaoke's tracking (`KaraokeType.tracking`).
         let attributed = NSAttributedString(string: text, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTKernAttributeName as String): CTFontGetSize(font) * KaraokeType.tracking,
         ])
         let line = CTLineCreateWithAttributedString(attributed)
         width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
@@ -280,7 +282,14 @@ final class KaraokeText {
             CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
             CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
             for glyph in 0..<count {
-                guard let outline = CTFontCreatePathForGlyph(runFont, glyphs[glyph], nil) else { continue }
+                guard var outline = CTFontCreatePathForGlyph(runFont, glyphs[glyph], nil) else { continue }
+                // A light East Asian face thickened to meet the heavy Latin
+                // one (`KaraokeType.embolden`): the outline unioned with a
+                // stroke of itself, so its advance stays.
+                if let bold = KaraokeType.embolden[CTFontCopyPostScriptName(runFont) as String], bold > 0 {
+                    outline = outline.union(outline.copy(strokingWithWidth: CTFontGetSize(runFont) * bold, lineCap: .round,
+                                                         lineJoin: .round, miterLimit: 2))
+                }
                 let owner = owned.lastIndex { $0.location <= indices[glyph] } ?? 0
                 let place = CGAffineTransform(translationX: positions[glyph].x, y: -positions[glyph].y)
                     .scaledBy(x: 1, y: -1)
@@ -350,6 +359,17 @@ final class KaraokeTextCache {
         return made
     }
 
+    /// The song's script (`KaraokeType.script`), worked out once per song
+    /// (`key`, the lyrics' fingerprint).
+    private var scriptMemo: (key: Int, script: KaraokeType.Script)?
+
+    func script(_ lines: [LyricsFetcher.Line], key: Int) -> KaraokeType.Script {
+        if let scriptMemo, scriptMemo.key == key { return scriptMemo.script }
+        let script = KaraokeType.script(of: lines.map(\.text))
+        scriptMemo = (key, script)
+        return script
+    }
+
     /// The song's row spacing (`KaraokeStackPlan`), kept for the song.
     private var plans: [Int: KaraokeStackPlan] = [:]
 
@@ -379,27 +399,35 @@ enum KaraokePainter {
         context.translateBy(x: origin.x, y: origin.y)
         context.scaleBy(x: scale, y: scale)
         let size = text.size
+        let edged = Self.edge > 0
         let edge = StrokeStyle(lineWidth: size * Self.edge * 2, lineCap: .round, lineJoin: .round)
         let paths = text.words.map { Path($0.path) }
         let far: CGFloat = 1e5
-        // A light shadow under the edged letters, to part them from a busy picture.
+        // The drop shadow, to part the letters from a busy picture. With no
+        // edge it is shadow-only: no dark letter under the fill, which
+        // would read as a hairline outline.
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: .black.opacity(KaraokeType.shadowOpacity), radius: size * KaraokeType.shadowRadius,
-                                    x: 0, y: size * KaraokeType.shadowDrop))
+                                    x: 0, y: size * KaraokeType.shadowDrop, options: edged ? [] : .shadowOnly))
             for path in paths {
-                layer.stroke(path, with: .color(.black), style: edge)
+                if edged { layer.stroke(path, with: .color(.black), style: edge) }
                 layer.fill(path, with: .color(.black))
             }
         }
-        func pass(_ clip: CGRect, fill: Color, edgeColour: Color) {
+        func pass(_ clip: CGRect, fill: Color, edgeColour: Color, weight: CGFloat = 0) {
             var part = context
             part.clip(to: Path(clip))
-            for path in paths { part.stroke(path, with: .color(edgeColour), style: edge) }
+            if edged { for path in paths { part.stroke(path, with: .color(edgeColour), style: edge) } }
+            if weight > 0 {
+                let bold = StrokeStyle(lineWidth: size * weight, lineCap: .round, lineJoin: .round)
+                for path in paths { part.stroke(path, with: .color(fill), style: bold) }
+            }
             for path in paths { part.fill(path, with: .color(fill)) }
         }
         pass(CGRect(x: wipe, y: -far, width: 2 * far, height: 2 * far), fill: colours.unsung, edgeColour: colours.unsungEdge)
         if wipe > text.x0 - size * 0.5 {
-            pass(CGRect(x: -far, y: -far, width: wipe + far, height: 2 * far), fill: colours.sung, edgeColour: colours.sungEdge)
+            pass(CGRect(x: -far, y: -far, width: wipe + far, height: 2 * far), fill: colours.sung, edgeColour: colours.sungEdge,
+                 weight: KaraokeType.sungWeight)
         }
     }
 }

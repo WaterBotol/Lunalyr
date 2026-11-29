@@ -256,20 +256,31 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
         return (plan.pitch, KaraokeStage.baselines(height: 1080, type: 92, plan: plan, footInset: 0))
     }
 
+    /// The features README's table, with its drops (0.62, 0.46).
+    private func featuresPitch(reading: Bool, translation: Bool, backing: Bool) -> CGFloat {
+        KaraokeStackPlan(stacks: [0: KaraokeStack(reading: reading, translation: translation, backing: backing,
+                                                  readingDrop: 0.62, translationGap: 0.46)], spaced: true).pitch
+    }
+
     func testRowsPartByTheSongsDeepestStack() {
+        XCTAssertEqual(featuresPitch(reading: true, translation: false, backing: false), 1.85, accuracy: 1e-6)
+        XCTAssertEqual(featuresPitch(reading: true, translation: false, backing: true), 2.24, accuracy: 1e-6)
+        XCTAssertEqual(featuresPitch(reading: true, translation: true, backing: false), 2.08, accuracy: 1e-6)
+        XCTAssertEqual(featuresPitch(reading: true, translation: true, backing: true), 2.73, accuracy: 1e-6)
+        // With the rounded faces' drops (0.64, 0.48), at 1080p.
         let romaji = rows(reading: true, translation: false, backing: false)
-        XCTAssertEqual(romaji.pitch, 1.85, accuracy: 1e-6, "romaji only: unchanged")
-        XCTAssertEqual(romaji.rows[0], 761, accuracy: 1)
-        XCTAssertEqual(romaji.rows[1], 931, accuracy: 1)
+        XCTAssertEqual(romaji.pitch, 1.85, accuracy: 1e-6, "romaji only: the pitch is unchanged")
+        XCTAssertEqual(romaji.rows[0], 759.1, accuracy: 0.5)
+        XCTAssertEqual(romaji.rows[1], 929.3, accuracy: 0.5)
         let backed = rows(reading: true, translation: false, backing: true)
-        XCTAssertEqual(backed.pitch, 2.24, accuracy: 1e-6)
-        XCTAssertEqual(backed.rows[0], 674, accuracy: 1)
-        XCTAssertEqual(backed.rows[1], 880, accuracy: 1)
-        XCTAssertEqual(rows(reading: true, translation: true, backing: false).pitch, 2.08, accuracy: 1e-6)
+        XCTAssertEqual(backed.pitch, 2.26, accuracy: 1e-6)
+        XCTAssertEqual(backed.rows[0], 670.8, accuracy: 0.5)
+        XCTAssertEqual(backed.rows[1], 878.7, accuracy: 0.5)
+        XCTAssertEqual(rows(reading: true, translation: true, backing: false).pitch, 2.12, accuracy: 1e-6)
         let deepest = rows(reading: true, translation: true, backing: true)
-        XCTAssertEqual(deepest.pitch, 2.73, accuracy: 1e-6)
-        XCTAssertEqual(deepest.rows[0], 584, accuracy: 1)
-        XCTAssertEqual(deepest.rows[1], 835, accuracy: 1)
+        XCTAssertEqual(deepest.pitch, 2.77, accuracy: 1e-6)
+        XCTAssertEqual(deepest.rows[0], 577.0, accuracy: 0.5)
+        XCTAssertEqual(deepest.rows[1], 831.8, accuracy: 0.5)
         let plain = rows(reading: false, translation: false, backing: false)
         XCTAssertEqual(plain.rows, KaraokeStage.baselines(height: 1080, type: 92, readings: false, footInset: 0),
                        "a song with nothing under its lines sits as before")
@@ -470,16 +481,64 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
 
     // MARK: Type tokens
 
-    func testKaraokeTypeKeepsTodaysLook() {
-        XCTAssertEqual(KaraokeType.edge, 0.085)
+    func testKaraokeTypeIsTheOwnersOptionA() {
+        XCTAssertEqual(KaraokeType.edge, 0, "no outline")
+        XCTAssertEqual(KaraokeType.shadowOpacity, 0.65)
+        XCTAssertEqual(KaraokeType.shadowRadius, 0.07)
+        XCTAssertEqual(KaraokeType.shadowDrop, 0.04)
         XCTAssertEqual(KaraokeType.Size.stage, 0.085)
         XCTAssertEqual(KaraokeType.Share.reading, 0.5)
         XCTAssertEqual(KaraokeType.Share.translation, 0.4)
-        XCTAssertEqual(KaraokeType.face(for: .lyric), .init(weight: .black, japanese: "HiraginoSans-W8"))
-        XCTAssertEqual(KaraokeType.face(for: .reading), .init(weight: .heavy, japanese: "HiraginoSans-W6"))
-        XCTAssertEqual(CTFontCopyPostScriptName(KaraokeFont.face(size: 40, hero: true)) as String,
-                       CTFontCopyPostScriptName(KaraokeType.font(.lyric, size: 40)) as String)
+        XCTAssertEqual(KaraokeType.face(for: .lyric).weight, .heavy)
+        XCTAssertEqual(KaraokeType.face(for: .reading).weight, .bold)
+        XCTAssertEqual(KaraokeType.face(for: .translation).weight, .semibold)
+        XCTAssertEqual(KaraokeType.embolden["HiraMaruProN-W4"], 0.075)
+        let lyric = CTFontCopyPostScriptName(KaraokeType.font(.lyric, size: 40)) as String
+        XCTAssertTrue(lyric.contains("Rounded"), lyric)
+        XCTAssertEqual(CTFontCopyPostScriptName(KaraokeFont.face(size: 40, hero: true)) as String, lyric)
         XCTAssertEqual(KaraokePainter.edge, KaraokeType.edge)
+    }
+
+    func testTheSongsLanguageComesFirstInTheCascade() {
+        XCTAssertEqual(KaraokeType.script(of: ["君の名前を", "呼んでいる"]), .japanese)
+        XCTAssertEqual(KaraokeType.script(of: ["노래방에서", "같이 불러"]), .korean)
+        XCTAssertEqual(KaraokeType.script(of: ["我们一起唱这首歌", "这是我们的时间"]), .simplifiedChinese)
+        XCTAssertEqual(KaraokeType.script(of: ["我們一起唱這首歌", "這是我們的時間"]), .traditionalChinese)
+        XCTAssertEqual(KaraokeType.script(of: ["Sing it loud"]), .latin)
+        XCTAssertEqual(KaraokeType.cascade(.lyric, script: .korean).first, "AppleSDGothicNeo-Heavy")
+        XCTAssertEqual(KaraokeType.cascade(.lyric, script: .simplifiedChinese).first, "PingFangSC-Semibold")
+        XCTAssertEqual(KaraokeType.cascade(.lyric, script: .traditionalChinese).first, "PingFangTC-Semibold")
+        XCTAssertEqual(KaraokeType.cascade(.reading, script: .japanese).first, "HiraMaruProN-W4")
+        // Kana drawn in the thickened Maru Gothic: wider ink, the same advance.
+        let font = KaraokeType.font(.lyric, size: 92)
+        let text = KaraokeText(text: "の", words: [], start: 0, end: 1, font: font)
+        let plain = CTLineCreateWithAttributedString(NSAttributedString(string: "の", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("HiraMaruProN-W4" as CFString, 92, nil),
+        ]))
+        let plainInk = CTLineGetBoundsWithOptions(plain, .useGlyphPathBounds).width
+        XCTAssertGreaterThan(text.words[0].path.boundingBoxOfPath.width, plainInk + 92 * 0.05, "thickened 0.075 em")
+    }
+
+    @MainActor
+    func testNoOutlineAndAShadowThatOnlyShadesThePicture() throws {
+        // Unsung white over a white picture: with no edge, nothing dark
+        // sits on or round the letters' own ink.
+        let lines = [line("HHHH", 1, 3)]
+        let view = stage(lines, at: 0).frame(width: 640, height: 360).background(Color.white)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        guard let image = renderer.cgImage else { throw XCTSkip("no render") }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var white = 0, dark = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let level = max(p.redComponent, p.greenComponent, p.blueComponent)
+                if level > 0.99 { white += 1 } else if level < 0.5 { dark += 1 }
+            }
+        }
+        XCTAssertEqual(dark, 0, "no outline: only the soft shadow, never a dark edge")
+        XCTAssertGreaterThan(white, 640 * 360 / 2)
     }
 
     // MARK: Rendering

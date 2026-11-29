@@ -3,13 +3,11 @@ import CoreText
 
 // MARK: - Karaoke's own typeface
 //
-// The owner asked for a default karaoke font (29 Nov) and took the
-// recommended one from the renders (work/karaoke-mode-renders/round2/fonts/):
-// SF Pro Black for Latin letters with Hiragino Sans W8 for Japanese, the
-// heaviest faces macOS ships, equally heavy in both scripts so the lines
-// read from across a room. Romanisations and backing words are set a step
-// lighter (Heavy / W6). "My Lyric Font" in the panel uses the lyric font
-// instead. The faces themselves live in `KaraokeType`.
+// The owner asked for a default karaoke font (29 Nov) and took SF Pro Black
+// with Hiragino Sans W8 from the renders; on 30 Nov they picked option A of
+// round 2f instead: SF Pro Rounded Heavy with Hiragino Maru Gothic, with no
+// outline. The faces live in `KaraokeType`; this forwards to it. "My Lyric
+// Font" in the panel uses the lyric font instead.
 
 enum KaraokeFont {
     /// The Japanese faces, by weight.

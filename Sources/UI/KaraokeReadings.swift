@@ -32,10 +32,12 @@ struct KaraokeStack: Equatable {
     /// Where the stack's lowest ink ends, descenders and edges in.
     var depth: CGFloat = KaraokeStack.leadDepth
 
-    /// The romanisation's baseline (Stage, Neon; Band's is 0.6).
-    static let readingDrop: CGFloat = 0.62
-    /// The translation's, below the romanisation's, or under the line alone.
-    static let translationGap: CGFloat = 0.46
+    /// The romanisation's baseline (Stage, Neon; Band's is 0.6), set for
+    /// the karaoke faces (`KaraokeType.Drop`; 0.62 before round 3).
+    static var readingDrop: CGFloat { KaraokeType.Drop.reading }
+    /// The translation's, below the romanisation's (0.46 in the features
+    /// renders), or under the line alone.
+    static var translationGap: CGFloat { KaraokeType.Drop.translationGap }
     static let translationAlone: CGFloat = 0.58
     /// The backing line's, below the romanisation's, below the
     /// translation's, or under the line alone.
@@ -51,7 +53,8 @@ struct KaraokeStack: Equatable {
     /// and edge (kana and kanji reach about 0.84) and a gap.
     static let clearance: CGFloat = 0.90
 
-    init(reading: Bool, translation: Bool, backing: Bool, readingDrop: CGFloat = KaraokeStack.readingDrop) {
+    init(reading: Bool, translation: Bool, backing: Bool, readingDrop: CGFloat = KaraokeStack.readingDrop,
+         translationGap: CGFloat = KaraokeStack.translationGap) {
         self.reading = readingDrop
         var y: CGFloat = 0
         if reading {
@@ -59,7 +62,7 @@ struct KaraokeStack: Equatable {
             depth = y + Self.readingInk
         }
         if translation {
-            y = reading ? y + Self.translationGap : Self.translationAlone
+            y = reading ? y + translationGap : Self.translationAlone
             self.translation = y
             depth = y + Self.translationInk
         }
