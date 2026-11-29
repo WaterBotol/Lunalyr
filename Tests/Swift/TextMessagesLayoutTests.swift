@@ -172,6 +172,10 @@ final class TextMessagesLayoutTests: XCTestCase {
         // Room for replies on the right, and all of it on the stage.
         XCTAssertGreaterThan(g.column, g.maxBubble)
         XCTAssertLessThanOrEqual(stage.width / 2 + g.offset + g.column / 2, stage.width)
+        // Karaoke's large type: the replies keep clear of the stage's edge.
+        let karaoke = TextThread.geometry(stage: CGSize(width: 1280, height: 720), em: 0.068 * 720)
+        XCTAssertLessThanOrEqual(640 + karaoke.offset + karaoke.column / 2, 1280 * 0.95 + 0.001)
+        XCTAssertGreaterThanOrEqual(640 + karaoke.offset - karaoke.column / 2, 0)
         let small = TextThread.geometry(stage: CGSize(width: 640, height: 360), em: 24.84)
         XCTAssertGreaterThanOrEqual(320 + small.offset - small.column / 2, 0)
         XCTAssertLessThanOrEqual(320 + small.offset + small.column / 2, 640)
@@ -201,13 +205,13 @@ final class TextMessagesLayoutTests: XCTestCase {
             let rep = try painter.draw(TextThreadView(messages: [whole], time: 5, stageSize: CGSize(width: 1280, height: 720),
                                                       baseSize: 64, typeSize: CGFloat(type))
                 .background(Color.black).environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard)))
-            // White type rows must all lie inside the violet bubble's rows.
+            // White type rows must all lie inside the singer's bubble's rows.
             var violetRows = Set<Int>(), whiteRows = Set<Int>()
             for y in 0..<rep.pixelsHigh {
                 for x in stride(from: 300, to: 1100, by: 3) {
                     guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                     if c.redComponent > 0.9, c.greenComponent > 0.9, c.blueComponent > 0.9 { whiteRows.insert(y) }
-                    if abs(c.blueComponent - 0xF2 / 255.0) < 0.06, abs(c.redComponent - 0x74 / 255.0) < 0.06 { violetRows.insert(y) }
+                    if Self.isSingerGrey(c) { violetRows.insert(y) }
                 }
             }
             let top = try XCTUnwrap(violetRows.min()), bottom = try XCTUnwrap(violetRows.max())
@@ -289,6 +293,24 @@ final class TextMessagesLayoutTests: XCTestCase {
         return count
     }
 
+    /// Whether a pixel is the singer's grey glass over black.
+    static func isSingerGrey(_ c: NSColor) -> Bool {
+        let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
+        return r > 0.07 && r < 0.22 && abs(r - g) < 0.015 && abs(g - b) < 0.015
+    }
+
+    /// Columns holding the singer's grey bubble pixels.
+    static func singerColumns(_ rep: NSBitmapImageRep) -> [Int] {
+        var columns: [Int] = []
+        for x in 0..<rep.pixelsWide {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), isSingerGrey(c) else { continue }
+                columns.append(x); break
+            }
+        }
+        return columns
+    }
+
     /// Columns holding violet bubble pixels.
     static func violetColumns(_ rep: NSBitmapImageRep) -> [Int] {
         var columns: [Int] = []
@@ -316,7 +338,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         for text in ["Leave the porch light on tonight", "I'm on my way, just leave the porch light on tonight", "Stay"] {
             let messages = Self.message(text, at: 1)
             let rep = try Self.render(messages, time: 8)
-            let columns = Self.violetColumns(rep)
+            let columns = Self.singerColumns(rep)
             let edge = try XCTUnwrap(columns.min(), "no bubble drawn for \(text)")
             XCTAssertEqual(CGFloat(edge), left, accuracy: 3, "\(text): the bubble's left edge left the column's")
             if text.count > 40 {
@@ -332,7 +354,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         let messages = Self.message("every word you send me falls like rain", at: 1)
         // Early: two words in, the bubble's pop settled.
         let early = try Self.render(messages, time: 1.5), late = try Self.render(messages, time: 4)
-        let earlyColumns = Self.violetColumns(early), lateColumns = Self.violetColumns(late)
+        let earlyColumns = Self.singerColumns(early), lateColumns = Self.singerColumns(late)
         XCTAssertGreaterThan(earlyColumns.count, 100)
         XCTAssertEqual(earlyColumns.min(), lateColumns.min())
         XCTAssertEqual(Double(earlyColumns.max() ?? 0), Double(lateColumns.max() ?? 0), accuracy: 2)
@@ -358,11 +380,13 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertLessThan(TextThread.tightEms, TextThread.cornerEms)
     }
 
-    func testOwnColoursFillTheSingersBubbleAsPicked() throws {
+    func testOwnColoursFillTheRepliesBubbleAsPicked() throws {
         let picked = LyricColourOptions.oklab(hex: "#1E6B3A")!
         let ink = LayoutColourMatrixTests.ink(.customGradient, backdrop: 0.6, custom: [picked], pastel: false)
         XCTAssertTrue(ink.asPicked)
-        let messages = Self.message("our own colour here", at: 1)
+        // The backing reply's bubble (the sent side) takes the colour.
+        let messages = Self.message("our own colour here (all of it)", at: 1)
+        XCTAssertTrue(messages.contains { $0.backing })
         let painter = StageLayoutVideoTests.Painter(size: Self.stage, renderer: .image)
         defer { painter.close() }
         let rep = try painter.draw(
@@ -379,7 +403,7 @@ final class TextMessagesLayoutTests: XCTestCase {
                    abs(c.blueComponent - target.blueComponent) < 0.02 { matches += 1 }
             }
         }
-        XCTAssertGreaterThan(matches, 500, "the bubble is the colour as picked")
+        XCTAssertGreaterThan(matches, 300, "the reply's bubble is the colour as picked")
         XCTAssertTrue(Self.violetColumns(rep).isEmpty, "no violet with the user's own colour")
     }
 
@@ -393,7 +417,7 @@ final class TextMessagesLayoutTests: XCTestCase {
 
     func testAVeryLongWordShrinksIntoItsBubble() throws {
         let messages = Self.message("supercalifragilisticexpialidociousandthensome", at: 1)
-        let columns = Self.violetColumns(try Self.render(messages, time: 4))
+        let columns = Self.singerColumns(try Self.render(messages, time: 4))
         let em = TextThread.typeSize(base: 64, stage: Self.stage)
         let widest = TextThread.geometry(stage: Self.stage, em: em).maxBubble
         let drawn = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0))
@@ -435,8 +459,11 @@ final class TextMessagesLayoutTests: XCTestCase {
         extras.lyricsHidden = false
         settings.backgroundMode = .desktop
         settings.lyricComposition = .textMessages
-        /// Bluish pixels, and how many separate bands of rows hold them (one per bubble or pill).
-        func thread(_ time: Double, dots: Bool = true) throws -> (pixels: Int, bands: Int) {
+        /// The singer's grey pixels (every second row and column).
+        func thread(_ time: Double, dots: Bool = true) throws -> Int { try measure(time, dots: dots).pixels }
+        /// The grey pixels, and the widest of the lowest grey rows (the
+        /// bottom element's width, in samples).
+        func measure(_ time: Double, dots: Bool = true) throws -> (pixels: Int, bottomWidth: Int) {
             settings.showInterludes = dots
             let renderer = ImageRenderer(content: LyricLayer(time: time, baseSize: 60, maxWidth: 700, maxHeight: 300,
                 mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
@@ -445,30 +472,31 @@ final class TextMessagesLayoutTests: XCTestCase {
                 .background(Color.black))
             renderer.scale = 1
             let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
-            var pixels = 0, bands = 0, inBand = false
+            var pixels = 0, rows: [Int] = []
             for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
                 var row = 0
                 for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
                     guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                    if c.blueComponent > 0.3, c.blueComponent - c.redComponent > 0.15, c.blueComponent - c.greenComponent > 0.12 {
-                        row += 1
-                    }
+                    if Self.isSingerGrey(c) { row += 1 }
                 }
                 pixels += row
-                if row > 3, !inBand { bands += 1 }
-                inBand = row > 3
+                if row > 3 { rows.append(row) }
             }
-            return (pixels, bands)
+            return (pixels, rows.suffix(12).max() ?? 0)
         }
-        XCTAssertEqual(try thread(0.3).pixels, 0, "nothing before the first line")
-        let sung = try thread(2.0)
-        XCTAssertGreaterThan(sung.pixels, 200, "the first bubble")
-        XCTAssertEqual(sung.bands, 1)
+        // (Counts, not bands: the kept title card's glow and the top fade
+        // pass through the bubble's grey too.)
+        XCTAssertEqual(try thread(0.3), 0, "nothing before the first line")
+        XCTAssertGreaterThan(try thread(2.0), 200, "the first bubble")
         // Over the instrumental rows the thread stays, and the typing bubble
         // joins it, waiting for the next sung line (past the rest rows).
-        XCTAssertEqual(try thread(5, dots: false).bands, 1, "the thread holds through the gap")
-        XCTAssertEqual(try thread(5).bands, 2, "the typing bubble under it")
-        XCTAssertEqual(try thread(30).bands, 2, "both bubbles after the last line")
+        let gap = try measure(5, dots: false), typing = try measure(5)
+        XCTAssertGreaterThan(gap.pixels, 200, "the thread holds through the gap")
+        // With the dots, the lowest element is the narrow typing bubble, under the line's.
+        XCTAssertGreaterThan(gap.bottomWidth, 100)
+        XCTAssertLessThan(typing.bottomWidth, 70, "the typing bubble under it")
+        XCTAssertGreaterThan(typing.bottomWidth, 20)
+        XCTAssertGreaterThan(try thread(30), 200, "the thread after the last line")
     }
 
     // MARK: Karaoke
@@ -547,17 +575,20 @@ final class TextMessagesLayoutTests: XCTestCase {
                     .environment(\.lyricReduceMotion, false))
         }
         // Before its first word, the first line's bubble is already whole.
-        let ahead = Self.violetColumns(try draw(3.5)).count
-        let sung = Self.violetColumns(try draw(5.0)).count
+        let ahead = Self.singerColumns(try draw(3.5)).count
+        let sung = Self.singerColumns(try draw(5.0)).count
         XCTAssertGreaterThan(ahead, 100)
         XCTAssertEqual(Double(ahead), Double(sung), accuracy: Double(sung) * 0.05, "whole, not growing")
-        // Unsung type is faint on the violet even with Static white: it sweeps.
-        XCTAssertTrue(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard), karaoke: true).sweeps)
-        XCTAssertFalse(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard)).sweeps)
+        // Karaoke sweeps even with Static white: the words ahead are to sing.
+        XCTAssertTrue(ThreadBubbleStyle.karaokeGrey.sweeps)
+        XCTAssertTrue(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard), karaoke: true).sweeps)
+        XCTAssertFalse(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard)).sweeps)
     }
 
     func testNothingIsDrawnBeforeTheFirstBubbleWithoutALeadIn() throws {
         let messages = Self.message("later on", at: 5)
-        XCTAssertTrue(Self.violetColumns(try Self.render(messages, time: 1)).isEmpty)
+        let rep = try Self.render(messages, time: 1)
+        XCTAssertTrue(Self.singerColumns(rep).isEmpty)
+        XCTAssertTrue(Self.violetColumns(rep).isEmpty)
     }
 }

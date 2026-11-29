@@ -4,8 +4,8 @@ import SwiftUI
 /// 2026). Each line is a message bubble that grows word by word as it is
 /// sung, each word making its entrance into a bubble already its whole
 /// size. Earlier bubbles scroll up and fade at the top. The singer's
-/// bubbles are violet, on the left as received messages. Bracketed backing
-/// vocals reply from the right as smaller grey bubbles. A gap in the
+/// bubbles are grey, on the left as received messages. Bracketed backing
+/// vocals reply from the right as smaller violet bubbles, as sent ones. A gap in the
 /// singing shows a typing bubble with three dots before the next line.
 /// Word symbols become one colour-emoji reaction per bubble, on its corner.
 ///
@@ -266,10 +266,13 @@ enum TextThread {
     /// the stage's centre: the singer's widest bubble is centred on the
     /// stage (they are most of the thread), and replies reach further out
     /// on the other side.
+    /// The replies' side keeps 5 % of the stage clear at its edge: where
+    /// the column is that wide, the singer's bubbles give up a little of
+    /// their centring.
     static func geometry(stage: CGSize, em: CGFloat) -> (maxBubble: CGFloat, column: CGFloat, offset: CGFloat) {
         let maxBubble = min(stage.width * bubbleStageShare, em * bubbleEms)
         let column = min(stage.width * 0.9, maxBubble * columnShare)
-        let reach = (column - maxBubble) / 2
+        let reach = min((column - maxBubble) / 2, max(0, (stage.width * 0.9 - column) / 2))
         return (maxBubble, column, singerSide == 0 ? reach : -reach)
     }
 
@@ -424,11 +427,12 @@ struct ThreadBubbleStyle {
     var dots: Color
     var sweeps: Bool
 
-    /// The singer: violet, white type, or with Custom gradient the user's
-    /// own first colour (held, not drifting through the others). With Sung sweep the type is
-    /// faint until swept white, as on Cutout's labels. The type stays white:
-    /// lyrics are never darkened automatically.
-    static func lead(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
+    /// Backing replies (the sent side): violet, white type, or with Custom
+    /// gradient the user's own first colour (held, not drifting through the
+    /// others). With Sung sweep the type is faint until swept, as on
+    /// Cutout's labels. The type stays white: lyrics are never darkened
+    /// automatically.
+    static func violet(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
         // Karaoke always sweeps: the words ahead are the ones to sing.
         let sweeps = karaoke || ink.mode == .sungSweep
         let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
@@ -440,16 +444,17 @@ struct ThreadBubbleStyle {
                                  reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
     }
 
-    /// Karaoke's backing replies: dark glass, Sung sweep's grey swept white.
-    static var karaokeBacking: ThreadBubbleStyle {
+    /// Karaoke's singer: dark glass, Sung sweep's grey swept white.
+    static var karaokeGrey: ThreadBubbleStyle {
         let colours = KaraokeColours.scrollDefault
         return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
                                  rest: colours.rest, sung: colours.sung, reading: colours.rest,
                                  dots: colours.rest, sweeps: true)
     }
 
-    /// Backing replies: dark glass in the lyric colours (Sung sweep's grey to white).
-    static func backing(_ ink: LyricInk) -> ThreadBubbleStyle {
+    /// The singer (the received side): dark glass in the lyric colours
+    /// (Sung sweep's grey to its sung colour; the user's own colours as picked).
+    static func grey(_ ink: LyricInk) -> ThreadBubbleStyle {
         let sample = ink.sample(slot: 0.5)
         return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
                                  rest: sample.rest, sung: sample.sung, reading: sample.reading,
@@ -730,7 +735,7 @@ struct TextThreadView: View {
     var songStart = false
     /// Room kept at the foot, clear of a kept title card.
     var footInset: CGFloat = 0
-    /// Karaoke mode: words always swept, backing in Sung sweep's grey.
+    /// Karaoke mode: words always swept, the singer in Sung sweep's grey.
     var karaoke = false
     /// The type size, when the caller sets it (Karaoke's); nil works it
     /// out from `baseSize` and the stage.
@@ -747,8 +752,9 @@ struct TextThreadView: View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
-        let lead = ThreadBubbleStyle.lead(ink, karaoke: karaoke)
-        let backing = karaoke ? ThreadBubbleStyle.karaokeBacking : ThreadBubbleStyle.backing(ink)
+        // Received grey for the singer, sent violet for the backing replies.
+        let lead = karaoke ? ThreadBubbleStyle.karaokeGrey : ThreadBubbleStyle.grey(ink)
+        let backing = ThreadBubbleStyle.violet(ink, karaoke: karaoke)
         ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
             ForEach(visible, id: \.self) { index in
                 ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
