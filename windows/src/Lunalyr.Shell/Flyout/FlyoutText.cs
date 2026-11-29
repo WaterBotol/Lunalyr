@@ -20,6 +20,36 @@ public static class FlyoutText
     /// </summary>
     public const string IdlePrompt = "Play a song in any music app";
 
+    /// <summary>The prompt with Player set to AirPlay (the Mac's idlePrompt "AirPlay a song to this Mac", TB179).</summary>
+    public const string AirPlayIdlePrompt = "AirPlay a song to this PC";
+
+    /// <summary>Windows only: the prompt with Player set to AirPlay while Receive AirPlay is off.</summary>
+    public const string AirPlayOffPrompt = "Turn on Receive AirPlay in Settings";
+
+    /// <summary>The line with nothing playing and Player set to AirPlay (the Mac's MenuBarNowPlaying, TB179).</summary>
+    public const string FollowingAirPlay = "Following AirPlay";
+
+    /// <summary>The idle prompt for a player choice: AirPlay's own (and, with the receiver off, how to turn it on).</summary>
+    public static string IdlePromptFor(string? choice, bool receiverOn) =>
+        Core.NowPlaying.PlayerChoice.Normalize(choice) != Core.NowPlaying.PlayerChoice.AirPlay ? IdlePrompt
+        : receiverOn ? AirPlayIdlePrompt : AirPlayOffPrompt;
+
+    /// <summary>The line above the title with nothing playing: "Following AirPlay" with AirPlay chosen, else none.</summary>
+    public static string? IdleLine(string? choice) =>
+        Core.NowPlaying.PlayerChoice.Normalize(choice) == Core.NowPlaying.PlayerChoice.AirPlay ? FollowingAirPlay : null;
+
+    /// <summary>"YOASOBI · AirPlay": the artist, and where a song Lunalyr can't control comes from (MenuBarNowPlaying.withSource).</summary>
+    public static string WithSource(string subtitle, string? source)
+    {
+        ArgumentNullException.ThrowIfNull(subtitle);
+        if (source is null) return subtitle;
+        return subtitle.Length == 0 ? source : $"{subtitle} · {source}";
+    }
+
+    /// <summary>Why the transport is off for a song from AirPlay or another app (TransportControls.systemHelp).</summary>
+    public static string SystemHelp(string source) =>
+        source == "AirPlay" ? Core.NowPlaying.PlayerCapabilities.AirPlayHelp : $"Control it in {source}";
+
     /// <summary>"Play music" / "Pause music": named for the music, as the wallpaper has a Pause of its own.</summary>
     public static string TransportTitle(bool playing) => playing ? "Pause music" : "Play music";
 
@@ -223,7 +253,30 @@ public static class FlyoutText
 
     public const string KaraokeOnHint = "Returns the lyrics to their layout";
 
-    public static string KaraokeHintFor(bool on) => on ? KaraokeOnHint : KaraokeHint;
+    /// <summary>
+    /// The hints while Karaoke switches Player to AirPlay (the Mac's MenuBarToggles, TB179; on Windows only while Receive
+    /// AirPlay is on): off, and on.
+    /// </summary>
+    public const string KaraokeAirPlayHint = "Shows the lyrics as karaoke, two lines at the foot, and follows AirPlay";
+
+    public const string KaraokeAirPlayOnHint = "Returns the lyrics to their layout and the player you had";
+
+    /// <summary>The switch's tooltip while it is off and would switch Player to AirPlay (the Mac's help).</summary>
+    public const string KaraokeAirPlayTooltip = "Player switches to AirPlay while Karaoke is on";
+
+    /// <summary>The hint for Karaoke <paramref name="on"/>; <paramref name="followsAirPlay"/>: it switches Player to AirPlay.</summary>
+    public static string KaraokeHintFor(bool on, bool followsAirPlay = false) => followsAirPlay
+        ? on ? KaraokeAirPlayOnHint : KaraokeAirPlayHint
+        : on ? KaraokeOnHint : KaraokeHint;
+
+    /// <summary>The switch's tooltip: its name, or while off and following AirPlay, what it will do to Player.</summary>
+    public static string KaraokeTooltipFor(bool on, bool followsAirPlay) => followsAirPlay && !on ? KaraokeAirPlayTooltip : KaraokeTitle;
+
+    /// <summary>The panel's row while Karaoke is on, and Settings' button (the Mac's KaraokeGuideCopy.reopen).</summary>
+    public const string HowToSingAlong = "How to Sing Along…";
+
+    /// <summary>Its help (the Mac's).</summary>
+    public const string HowToSingAlongHelp = "Shows how to sing over a song with its vocals turned down";
 
     /// <summary>The Mac's "Custom Mix" composition (<c>automatic</c>).</summary>
     public const string MatchTheMusic = "Custom Mix";

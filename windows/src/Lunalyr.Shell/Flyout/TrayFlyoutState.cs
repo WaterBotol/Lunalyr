@@ -77,6 +77,12 @@ public sealed record TrayFlyoutState
     /// <summary>The player's name ("Spotify", "Lunalyr demo"), or null with nothing playing.</summary>
     public string? Player { get; init; }
 
+    /// <summary>With nothing playing, what is followed when it says more than the prompt ("Following AirPlay"), else null.</summary>
+    public string? IdleLine { get; init; }
+
+    /// <summary>The song comes from AirPlay: Lunalyr's transport is off for it and the subtitle names it.</summary>
+    public bool FromAirPlay { get; init; }
+
     public TransportButton Previous { get; init; } = new(false, FlyoutText.PreviousTrack);
 
     public TransportButton PlayPause { get; init; } = new(false, FlyoutText.TransportTitle(false));
@@ -137,6 +143,14 @@ public sealed record TrayFlyoutState
 
     public bool CreditsOn { get; init; }
 
+    /// <summary>The Karaoke switch's hint and tooltip (they mention AirPlay while Karaoke switches Player to it).</summary>
+    public string KaraokeHint { get; init; } = FlyoutText.KaraokeHint;
+
+    public string KaraokeTooltip { get; init; } = FlyoutText.KaraokeTitle;
+
+    /// <summary>"How to Sing Along…" shows under the switches while Karaoke is on (the Mac's panel row).</summary>
+    public bool ShowsSingAlong { get; init; }
+
     /// <summary>The value of the lit wallpaper-type tile (<see cref="Backgrounds"/>), or null when none of them is chosen.</summary>
     public string? Background { get; init; }
 
@@ -185,6 +199,7 @@ public sealed record TrayFlyoutState
         var playing = status?.Playback == PlaybackStatus.Playing;
         var shownPlaying = FlyoutText.ShownPlaying(playing, inputs.PendingPlaying);
         var hasPlayer = status?.Player is not null && inputs.Capabilities.App is not null;
+        var fromAirPlay = hasTrack && status?.PlayerAppId == MediaSourceApp.AirPlayAppId;
 
         // The transport: each button where the player takes it; a calm line saying why not. The run's switch first,
         // so the demo (whose player takes nothing) says playback is off for the run.
@@ -199,7 +214,7 @@ public sealed record TrayFlyoutState
         else if (hasPlayer && !(canPlay && canPrevious && canNext))
         {
             note = !canPlay && !canPrevious && !canNext
-                ? FlyoutText.NoControls(status!.Player!)
+                ? fromAirPlay ? FlyoutText.SystemHelp("AirPlay") : FlyoutText.NoControls(status!.Player!)
                 : string.Join(" ", new[]
                 {
                     canPrevious ? null : caps[PlayerControl.Previous].Reason,
@@ -225,8 +240,13 @@ public sealed record TrayFlyoutState
         {
             HasTrack = hasTrack,
             Title = status?.Title ?? FlyoutText.NothingPlaying,
-            Subtitle = FlyoutText.Subtitle(hasTrack, status?.Artist, status?.Status == StatusText.Stream),
+            Subtitle = fromAirPlay
+                ? FlyoutText.WithSource(FlyoutText.Subtitle(hasTrack, status?.Artist, isStream: false), "AirPlay")
+                : FlyoutText.Subtitle(hasTrack, status?.Artist, status?.Status == StatusText.Stream,
+                    FlyoutText.IdlePromptFor(settings.Player, settings.AirPlayReceiver)),
             Player = status?.Player,
+            IdleLine = hasTrack ? null : FlyoutText.IdleLine(settings.Player),
+            FromAirPlay = fromAirPlay,
             Previous = new TransportButton(canPrevious, FlyoutText.PreviousTrack),
             PlayPause = new TransportButton(canPlay, FlyoutText.TransportTitle(shownPlaying)),
             Next = new TransportButton(canNext, FlyoutText.NextTrack),
@@ -251,6 +271,9 @@ public sealed record TrayFlyoutState
             PauseHint = settings.WallpaperPaused ? FlyoutText.ResumeHint : FlyoutText.PauseHint,
             ReadingsOn = settings.RomanizationDisplay != "off",
             CreditsOn = settings.CreditsLayer,
+            KaraokeHint = FlyoutText.KaraokeHintFor(settings.Karaoke, Extras.KaraokePlayerSwap.Applies(settings)),
+            KaraokeTooltip = FlyoutText.KaraokeTooltipFor(settings.Karaoke, Extras.KaraokePlayerSwap.Applies(settings)),
+            ShowsSingAlong = settings.Karaoke,
             Background = tile,
             LayoutIndex = Math.Max(0, layout),
             CustomMixTitle = SettingsCopy.ShowingLayoutTitle(AppSettings.AllLayoutsKey, hasTrack ? inputs.ShowingLayout : null),

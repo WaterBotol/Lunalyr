@@ -37,6 +37,12 @@ public sealed class PlayerCapabilities
         _support = support;
     }
 
+    /// <summary>
+    /// Why Lunalyr's controls are off for a song AirPlayed to this PC (the Mac's TransportControls.systemHelp, TB179): the
+    /// receiver takes no command, so it is controlled on the device playing it.
+    /// </summary>
+    public const string AirPlayHelp = "Control AirPlay on the iPhone or iPad playing it";
+
     /// <summary>No player: every control is unavailable.</summary>
     public static PlayerCapabilities None { get; } = new(
         MediaControls.None, null, Enumerable.Repeat(ControlSupport.Unsupported("Nothing is playing."), ControlCount).ToArray());
@@ -64,6 +70,12 @@ public sealed class PlayerCapabilities
         ArgumentNullException.ThrowIfNull(app);
         var name = string.IsNullOrWhiteSpace(app.DisplayName) ? "This player" : app.DisplayName;
         var support = new ControlSupport[ControlCount];
+        if (app.IsAirPlay)
+        {
+            // Every control says the same: play it, skip it and seek it on the iPhone or iPad.
+            Array.Fill(support, ControlSupport.Unsupported(AirPlayHelp));
+            return new PlayerCapabilities(MediaControls.None, app, support);
+        }
 
         var toggle = controls.HasFlag(MediaControls.PlayPauseToggle);
         support[(int)PlayerControl.PlayPause] = status == PlaybackStatus.Playing

@@ -17,4 +17,13 @@ public static class LyricsOnScreenCopy
     public const string Karaoke = "Karaoke";
 
     public const string KaraokeDescription = "Lyrics as karaoke rooms show them, over any wallpaper.";
+
+    /// <summary>
+    /// The caption while Karaoke switches Player to AirPlay (the Mac's TB179 caption; on Windows only with Receive AirPlay
+    /// on: without it Karaoke leaves the player alone).
+    /// </summary>
+    public const string KaraokeAirPlayDescription = "Lyrics as karaoke rooms show them, over any wallpaper. Player switches to AirPlay while it’s on.";
+
+    /// <summary>The caption for the switches as they are.</summary>
+    public static string KaraokeDescriptionFor(bool followsAirPlay) => followsAirPlay ? KaraokeAirPlayDescription : KaraokeDescription;
 }
