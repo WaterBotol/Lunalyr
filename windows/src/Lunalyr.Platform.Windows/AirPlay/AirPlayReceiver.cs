@@ -32,8 +32,37 @@ public sealed record AirPlayReceiverParts
     public string? HostName { get; init; }
 }
 
+/// <summary>What the casting sender plays, as Now Playing reads it (<see cref="AirPlayReceiver"/>, or a fake in tests).</summary>
+public interface IAirPlaySenderFeed
+{
+    /// <inheritdoc cref="AirPlayReceiver.Current"/>
+    AirPlaySenderSnapshot Current { get; }
+
+    /// <inheritdoc cref="AirPlayReceiver.Changed"/>
+    event Action<AirPlaySenderSnapshot>? Changed;
+
+    /// <inheritdoc cref="AirPlayReceiver.ReadTimeline"/>
+    AirPlayTimelineReading ReadTimeline();
+}
+
+/// <summary>The receiver as the app switches it (<see cref="AirPlayReceiver"/>, or a fake in tests).</summary>
+public interface IAirPlayReceiver : IAirPlaySenderFeed, IDisposable
+{
+    /// <inheritdoc cref="AirPlayReceiver.IsRunning"/>
+    bool IsRunning { get; }
+
+    /// <inheritdoc cref="AirPlayReceiver.LastStartError"/>
+    string? LastStartError { get; }
+
+    /// <inheritdoc cref="AirPlayReceiver.Start"/>
+    bool Start();
+
+    /// <inheritdoc cref="AirPlayReceiver.Stop"/>
+    void Stop();
+}
+
 /// <summary>The built-in AirPlay 2 audio receiver. Thread-safe.</summary>
-public sealed class AirPlayReceiver : IDisposable
+public sealed class AirPlayReceiver : IAirPlayReceiver
 {
     public const string DefaultName = "Lunalyr";
 
@@ -86,6 +115,9 @@ public sealed class AirPlayReceiver : IDisposable
             lock (_gate) return _server?.Port;
         }
     }
+
+    /// <summary>Why the last <see cref="Start"/> failed (the exception's message), or null after one that worked.</summary>
+    public string? LastStartError { get; private set; }
 
     /// <summary>The kept identity, once started.</summary>
     public AirPlayIdentity? Identity { get; private set; }
@@ -160,6 +192,7 @@ public sealed class AirPlayReceiver : IDisposable
             }
             bonjour.Publish(server.IsReceiverInUse);
             _logger.Player.Info($"AirPlay: receiver \"{DisplayName}\" started on port {server.Port}");
+            LastStartError = null;
             return true;
         }
         catch (Exception e)
@@ -175,6 +208,7 @@ public sealed class AirPlayReceiver : IDisposable
             server?.Dispose();
             if (e is ObjectDisposedException) throw;
             _logger.Player.Error("AirPlay: the receiver could not start", e);
+            LastStartError = e.Message;
             return false;
         }
     }
