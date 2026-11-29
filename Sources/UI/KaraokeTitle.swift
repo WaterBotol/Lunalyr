@@ -162,6 +162,7 @@ extension KaraokeLook {
         case .stage, .scroll: return KaraokeColours.karaokeBlue
         case .neon: return KaraokeColours.neonGlow
         case .band: return KaraokeColours.bandGold
+        case .textMessages: return TextThread.violet
         }
     }
 }

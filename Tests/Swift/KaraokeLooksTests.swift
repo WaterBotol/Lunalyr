@@ -118,7 +118,8 @@ final class KaraokeLooksTests: XCTestCase {
         XCTAssertFalse(schedule.moves(at: schedule.entries[3].end + 0.15, look: .band))
         // The empty break, and the old call unchanged for Stage and Neon.
         for look in KaraokeLook.allCases {
-            XCTAssertFalse(schedule.moves(at: 17.5, look: look), "\(look) in the break")
+            // Text messages' typing dots move through the break.
+            XCTAssertEqual(schedule.moves(at: 17.5, look: look), look == .textMessages, "\(look) in the break")
             XCTAssertTrue(schedule.moves(at: 5, look: look), "\(look) wiping")
             XCTAssertTrue(schedule.moves(at: 19.5, look: look), "\(look) counting in")
         }
@@ -167,9 +168,13 @@ final class KaraokeLooksTests: XCTestCase {
         return (count, top)
     }
 
+    /// The looks KaraokeStage draws on its canvas; the lyric layer draws
+    /// Text messages' thread itself (TextMessagesLayoutTests).
+    private static let canvasLooks = KaraokeLook.allCases.filter { $0 != .textMessages }
+
     @MainActor
     func testEveryLookDrawsAnEnglishAndAJapaneseLineWithRomaji() throws {
-        for look in KaraokeLook.allCases {
+        for look in Self.canvasLooks {
             for time in [2.2, 6.8, 8.9, 19.4, 22.4] {
                 XCTAssertGreaterThan(bright(try render(stage(look, at: time))).count, 200, "\(look) at \(time)")
             }
@@ -377,7 +382,7 @@ final class KaraokeLooksTests: XCTestCase {
         let backed = [line("City lights are calling (calling) out my name", 4, 6.6),
                       line("Every window burning gold (gold)", 7, 9.6)]
         let aqua = try swatch(KaraokeColours.backingAqua)
-        for look in KaraokeLook.allCases {
+        for look in Self.canvasLooks {
             // The backing "calling" is sung by 6.0.
             XCTAssertGreaterThan(count(aqua, in: try render(stage(look, at: 6.0, lines: backed))), 20,
                                  "\(look): the sung backing in aqua")

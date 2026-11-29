@@ -39,8 +39,16 @@ enum TextThread {
         var backing: Bool
         var wordTimed: Bool
         var translation: String? = nil
+        /// Karaoke: when the whole bubble arrives, ahead of its singing
+        /// (`KaraokeSchedule.Entry.appear`); nil arrives with its first word.
+        var arrive: Double? = nil
+        /// Karaoke: when the count of 3, 2, 1 into this line starts.
+        var countdown: Double? = nil
 
         var start: Double { words.first?.start ?? 0 }
+        /// Shown whole when it arrives (karaoke, or timed only by the line);
+        /// otherwise it grows word by word.
+        var whole: Bool { arrive != nil || !wordTimed }
         var end: Double { words.map(\.end).max() ?? start }
         var id: Int { line &* 32 &+ part }
     }
@@ -103,6 +111,32 @@ enum TextThread {
         }
     }
 
+    /// Karaoke: the bubbles of the lines that have arrived at `time` (at
+    /// most `keep` back) and the next one, each arriving whole at its
+    /// schedule's time, the lead with its countdown. Backing replies are
+    /// lifted out as in the lyric layout; there are no reactions or action
+    /// words in Karaoke. `songStart`: the first line is among them.
+    static func karaoke(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
+                        schedule: KaraokeSchedule, time: Double, keep: Int) -> (messages: [Message], songStart: Bool) {
+        let entries = schedule.entries
+        let arrived = entries.lastIndex { $0.appear <= time } ?? -1
+        let low = max(0, arrived - keep), high = min(entries.count - 1, arrived + 1)
+        guard !entries.isEmpty, low <= high else { return ([], true) }
+        var messages: [Message] = []
+        for entry in entries[low...high] where lines.indices.contains(entry.line) {
+            let line = lines[entry.line]
+            let glue = LyricRuns.glue(line: line, words: line.words)
+            let pairs = LyricReadingPairs.shares(readings[entry.line], to: line.words, glue: glue)
+            for var message in Self.messages(line: entry.line, words: line.words, glue: glue,
+                                             wordTimed: line.wordTimed, liftsBacking: true, readings: pairs) {
+                message.arrive = entry.appear
+                message.countdown = message.backing ? nil : entry.countdown
+                messages.append(message)
+            }
+        }
+        return (messages, low == 0)
+    }
+
     /// The bubble's one reaction: of its words with a symbol, the first
     /// with a strong one (`LyricWordIcons.strong`), else the first. Backing
     /// replies wear none.
@@ -123,7 +157,24 @@ enum TextThread {
 
     /// When a bubble pops in: with its first word's entrance, so it is never
     /// an empty pill for long.
-    static func appear(_ message: Message) -> Double { message.start - 0.04 }
+    static func appear(_ message: Message) -> Double { message.arrive ?? message.start - 0.04 }
+
+    /// Karaoke: the number counting into `message` at `time` (3, 2, 1), or nil.
+    static func count(_ message: Message, at time: Double) -> Int? {
+        guard let from = message.countdown, time >= from, time < message.start else { return nil }
+        return min(KaraokeSchedule.countFrom, max(1, Int((message.start - time).rounded(.up))))
+    }
+
+    /// Karaoke: whether the typing bubble is up at `time` (the frame clock
+    /// keeps its dots moving), by the schedule's arrival times.
+    static func typing(_ schedule: KaraokeSchedule, at time: Double) -> Bool {
+        var end = 0.0
+        for entry in schedule.entries {
+            if entry.appear - end >= typingGap, time >= end + typingDelay, time < entry.appear + 0.2 { return true }
+            end = max(end, entry.sungUntil)
+        }
+        return false
+    }
 
     /// The thread's elements in order: each bubble, with a typing bubble
     /// before a lead bubble that follows a long enough gap (and before the
@@ -284,12 +335,17 @@ struct ThreadFlow: Layout {
     var spacing: CGFloat
     var rowSpacing: CGFloat
 
+    /// A row may run over by this much and still fit: SwiftUI measures a
+    /// bubble again at exactly its own width, and the sum of its words can
+    /// come out a hair over it.
+    static let slack: CGFloat = 1
+
     static func rows(_ widths: [CGFloat], maxWidth: CGFloat, spacing: CGFloat) -> [[Int]] {
         var rows: [[Int]] = [[]]
         var used: CGFloat = 0
         for (index, width) in widths.enumerated() {
             let add = (rows[rows.count - 1].isEmpty ? 0 : spacing) + width
-            if !rows[rows.count - 1].isEmpty, used + add > maxWidth {
+            if !rows[rows.count - 1].isEmpty, used + add > maxWidth + slack {
                 rows.append([index]); used = width
             } else {
                 rows[rows.count - 1].append(index); used += add
@@ -305,11 +361,14 @@ struct ThreadFlow: Layout {
         return (rows, widths, heights)
     }
 
-    /// Each word offered the whole row: a word wider than the bubble
-    /// shrinks to fit it (`ThreadWordView`), others take their own width.
+    /// Each word at its own width; only a word wider than the bubble is
+    /// offered the row, and shrinks to fit it (`FitWord`).
     private func sizes(_ subviews: Subviews, width: CGFloat) -> [CGSize] {
-        let offer = ProposedViewSize(width: width.isFinite ? width : nil, height: nil)
-        return subviews.map { $0.sizeThatFits(offer) }
+        subviews.map { sub in
+            let ideal = sub.sizeThatFits(.unspecified)
+            guard width.isFinite, width > 0, ideal.width > width else { return ideal }
+            return sub.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -320,8 +379,8 @@ struct ThreadFlow: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = sizes(subviews, width: bounds.width + 0.5)
-        let m = measure(bounds.width + 0.5, sizes)
+        let sizes = sizes(subviews, width: bounds.width)
+        let m = measure(bounds.width, sizes)
         var y = bounds.minY
         for (r, row) in m.rows.enumerated() {
             var x = bounds.minX
@@ -352,12 +411,24 @@ struct ThreadBubbleStyle {
     /// own first colour (held, not drifting through the others). With Sung sweep the type is
     /// faint until swept white, as on Cutout's labels. The type stays white:
     /// lyrics are never darkened automatically.
-    static func lead(_ ink: LyricInk) -> ThreadBubbleStyle {
-        let sweeps = ink.mode == .sungSweep
+    static func lead(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
+        // Karaoke always sweeps: the words ahead are the ones to sing.
+        let sweeps = karaoke || ink.mode == .sungSweep
         let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
+        // Sung sweep fills the words with the ink's own sung colour (white
+        // today, the cover's pastels once that lands); Karaoke keeps white.
+        let sung = sweeps && !karaoke ? ink.sample(slot: 0.5).sung : Color.white
         return ThreadBubbleStyle(fill: fill, stroke: .clear,
-                                 rest: sweeps ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: .white,
+                                 rest: sweeps ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: sung,
                                  reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
+    }
+
+    /// Karaoke's backing replies: dark glass, Sung sweep's grey swept white.
+    static var karaokeBacking: ThreadBubbleStyle {
+        let colours = KaraokeColours.scrollDefault
+        return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
+                                 rest: colours.rest, sung: colours.sung, reading: colours.rest,
+                                 dots: colours.rest, sweeps: true)
     }
 
     /// Backing replies: dark glass in the lyric colours (Sung sweep's grey to white).
@@ -492,12 +563,15 @@ private struct MessageBubble: View {
     /// 0 left, 1 right: the reaction sits on the outer corner.
     let side: Int
     let mood: TrackMood
+    /// The type's face at a size (Karaoke's own); nil for the lyric font.
+    var face: ((CGFloat) -> Font)? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
         let settings = Settings.shared
-        let font = settings.lyricFont(size: size, hero: false, mood: mood)
-        let readingFont = settings.lyricFont(size: size * 0.46, hero: false, mood: mood)
+        let font = face?(size) ?? settings.lyricFont(size: size, hero: false, mood: mood)
+        let readingFont = face?(size * 0.46) ?? settings.lyricFont(size: size * 0.46, hero: false, mood: mood)
+        let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
         let reaction = TextThread.reaction(for: message)
         let badge = size * 1.2, ring = size * 0.13
@@ -542,6 +616,20 @@ private struct MessageBubble: View {
             }
         }
         .compositingGroup()
+        .overlay(alignment: left ? .topLeading : .topTrailing) {
+            // Karaoke: 3, 2, 1 into the line, on its top outer corner.
+            if let count {
+                // Each number pops in as it comes up.
+                let since = time - max(message.countdown ?? -.infinity, message.start - Double(count))
+                Text("\(count)")
+                    .font(.system(size: size * 0.62, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: size * 1.1, height: size * 1.1)
+                    .background(Circle().fill(TextThread.badge))
+                    .scaleEffect(reduceMotion ? 1 : TextThread.spring(since, from: 0.6))
+                    .offset(x: left ? -size * 0.3 : size * 0.3, y: -size * 0.4)
+            }
+        }
         .padding(.bottom, room)
     }
 
@@ -559,7 +647,7 @@ private struct MessageBubble: View {
         for (index, word) in message.words.enumerated() {
             let source = word.source
             let arrival = settings.arrival(in: .textMessages, for: source)
-            guard message.wordTimed else {
+            guard !message.whole else {
                 out.append(Entry(word: word, presentation: .init(progress: 1, arrival: 1, opacity: 1, preview: false),
                                  arrival: arrival))
                 continue
@@ -620,6 +708,13 @@ struct TextThreadView: View {
     var songStart = false
     /// Room kept at the foot, clear of a kept title card.
     var footInset: CGFloat = 0
+    /// Karaoke mode: words always swept, backing in Sung sweep's grey.
+    var karaoke = false
+    /// The type size, when the caller sets it (Karaoke's); nil works it
+    /// out from `baseSize` and the stage.
+    var typeSize: CGFloat? = nil
+    /// The type's face at a size; nil for the lyric font.
+    var face: ((CGFloat) -> Font)? = nil
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
@@ -627,16 +722,18 @@ struct TextThreadView: View {
     static let kept = 9
 
     var body: some View {
-        let em = TextThread.typeSize(base: baseSize, stage: stageSize)
+        let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
         let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
-        let lead = ThreadBubbleStyle.lead(ink), backing = ThreadBubbleStyle.backing(ink)
+        let lead = ThreadBubbleStyle.lead(ink, karaoke: karaoke)
+        let backing = karaoke ? ThreadBubbleStyle.karaokeBacking : ThreadBubbleStyle.backing(ink)
         ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
             ForEach(visible, id: \.self) { index in
                 ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
-                                  messages: messages, time: time, em: em, lead: lead, backing: backing, mood: mood)
+                                  messages: messages, time: time, em: em, lead: lead, backing: backing, mood: mood,
+                                  face: face)
             }
         }
         .frame(width: column, height: max(0, stageSize.height - em * 0.5))
@@ -666,6 +763,7 @@ private struct ThreadElementView: View {
     let lead: ThreadBubbleStyle
     let backing: ThreadBubbleStyle
     let mood: TrackMood
+    let face: ((CGFloat) -> Font)?
 
     var body: some View {
         let pose = poses[index]
@@ -679,7 +777,7 @@ private struct ThreadElementView: View {
             let size = message.backing ? em * TextThread.backingShare : em
             MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side, mood: mood)
+                          side: side, mood: mood, face: face)
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)

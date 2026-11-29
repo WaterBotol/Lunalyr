@@ -602,12 +602,16 @@ struct LyricLayer: View {
         let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: false)
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
         return ZStack {
-            KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
-                         look: karaokeOptions.look, scrollColours: scrollColours,
-                         reduceMotion: reduceMotion,
-                         font: font, readingFont: readingFont,
-                         scale: Self.karaokeScale(settings.lyricScale),
-                         cache: cache.karaokeTexts)
+            if karaokeOptions.look == .textMessages {
+                karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer, font: font)
+            } else {
+                KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
+                             look: karaokeOptions.look, scrollColours: scrollColours,
+                             reduceMotion: reduceMotion,
+                             font: font, readingFont: readingFont,
+                             scale: Self.karaokeScale(settings.lyricScale),
+                             cache: cache.karaokeTexts)
+            }
             if showsKaraokeExtras, karaokeOptions.scoring {
                 // Feeds the scorer the song's lines and time, and draws its
                 // live ribbon and end card (`KaraokeScoringModel`).
@@ -625,6 +629,24 @@ struct LyricLayer: View {
             }
         }
         .frame(width: layer.width, height: layer.height)
+    }
+
+    /// Karaoke's Text messages: the thread over the whole layer, each line's
+    /// bubble arriving whole on the karaoke schedule (so the line ahead is
+    /// there to read) and swept as it is sung, backing vocals replying, the
+    /// typing bubble in the gaps, and 3, 2, 1 into each verse. No reactions
+    /// or action words, as in Karaoke's other looks.
+    private func karaokeThread(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
+                               schedule: KaraokeSchedule, time: Double, layer: CGSize,
+                               font: @escaping (CGFloat) -> CTFont) -> some View {
+        let thread = TextThread.karaoke(lines, readings: readings, schedule: schedule, time: time,
+                                        keep: Self.threadLines)
+        let type = min(KaraokeStage.typeSize(.textMessages, height: layer.height,
+                                             scale: Self.karaokeScale(settings.lyricScale)),
+                       layer.width / 18, layer.height / 7)
+        return TextThreadView(messages: thread.messages, time: time, stageSize: layer, baseSize: baseSize, mood: mood,
+                              typing: true, songStart: thread.songStart, karaoke: true, typeSize: type,
+                              face: { Font(font($0)) })
     }
 
     /// The karaoke title is drawn on the wallpaper (and the karaoke screen),

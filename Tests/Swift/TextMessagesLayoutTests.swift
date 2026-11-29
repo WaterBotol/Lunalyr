@@ -185,11 +185,43 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(TextThread.reaction(for: message)?.emoji, "🔥")
     }
 
+    /// A line that only just fits one row stays one row inside its bubble
+    /// (the bubble is as tall as the rows it draws): measured across sizes.
+    func testABubbleIsAsTallAsTheRowsItDraws() throws {
+        let words = Self.words("Are you coming home tonight", at: 1)
+        for type in stride(from: 30.0, through: 56.0, by: 1.3) {
+            let message = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                              liftsBacking: true)[0]
+            var whole = message
+            whole.arrive = 0
+            let painter = StageLayoutVideoTests.Painter(size: CGSize(width: 1280, height: 720), renderer: .image)
+            defer { painter.close() }
+            let rep = try painter.draw(TextThreadView(messages: [whole], time: 5, stageSize: CGSize(width: 1280, height: 720),
+                                                      baseSize: 64, typeSize: CGFloat(type))
+                .background(Color.black).environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard)))
+            // White type rows must all lie inside the violet bubble's rows.
+            var violetRows = Set<Int>(), whiteRows = Set<Int>()
+            for y in 0..<rep.pixelsHigh {
+                for x in stride(from: 300, to: 1100, by: 3) {
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if c.redComponent > 0.9, c.greenComponent > 0.9, c.blueComponent > 0.9 { whiteRows.insert(y) }
+                    if abs(c.blueComponent - 0xF2 / 255.0) < 0.06, abs(c.redComponent - 0x74 / 255.0) < 0.06 { violetRows.insert(y) }
+                }
+            }
+            let top = try XCTUnwrap(violetRows.min()), bottom = try XCTUnwrap(violetRows.max())
+            XCTAssertTrue(whiteRows.allSatisfy { $0 >= top && $0 <= bottom }, "type \(type): words run out of the bubble")
+        }
+    }
+
     func testWordsWrapIntoRowsWithinTheBubble() {
         XCTAssertEqual(ThreadFlow.rows([40, 40, 40], maxWidth: 200, spacing: 10), [[0, 1, 2]])
         XCTAssertEqual(ThreadFlow.rows([80, 80, 80], maxWidth: 200, spacing: 10), [[0, 1], [2]])
         // A word wider than the bubble keeps a row of its own.
         XCTAssertEqual(ThreadFlow.rows([300, 20], maxWidth: 200, spacing: 10), [[0], [1]])
+        // A row that fits exactly still fits when summed a hair over (52.4 + 10.2 + 62.4...).
+        let widths: [CGFloat] = [62, 65, 131, 99, 127]
+        let exact = widths.reduce(0, +) + 4 * 10.206
+        XCTAssertEqual(ThreadFlow.rows(widths, maxWidth: exact - 0.0001, spacing: 10.206).count, 1)
     }
 
     // MARK: Settings
@@ -412,6 +444,91 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(try thread(5, dots: false).bands, 1, "the thread holds through the gap")
         XCTAssertEqual(try thread(5).bands, 2, "the typing bubble under it")
         XCTAssertGreaterThan(try thread(30).pixels, sung.pixels, "both bubbles after the last line")
+    }
+
+    // MARK: Karaoke
+
+    static func karaokeLine(_ text: String, _ start: Double, _ end: Double) -> LyricsFetcher.Line {
+        let tokens = text.split(separator: " ").map(String.init)
+        let step = (end - start) / Double(tokens.count)
+        let words = tokens.enumerated().map { i, t in
+            Word(text: t, start: start + Double(i) * step, end: start + Double(i + 1) * step - 0.02)
+        }
+        return LyricsFetcher.Line(start: start, end: end + 0.3, text: text, words: words, isInstrumental: false,
+                                  wordTimed: true)
+    }
+
+    /// Two lines, a break, a verse with backing vocals.
+    static var karaokeSong: [LyricsFetcher.Line] {
+        [karaokeLine("City lights are calling", 4, 6.6), karaokeLine("Every window burning gold", 7, 9.6),
+         LyricsFetcher.Line(start: 9.9, end: 15, text: "", words: [], isInstrumental: true),
+         karaokeLine("Hold me close (so close) tonight", 15, 18)]
+    }
+
+    func testKaraokeBubblesArriveWholeAheadOfTheirSinging() {
+        let song = Self.karaokeSong
+        let schedule = KaraokeSchedule(lines: song)
+        // While the first line is sung the second has arrived: the line ahead, to read.
+        let during = TextThread.karaoke(song, readings: [:], schedule: schedule, time: 6.0, keep: 10)
+        XCTAssertTrue(during.songStart)
+        let leads = during.messages.filter { !$0.backing }
+        XCTAssertEqual(leads.map(\.line), [0, 1, 3], "the arrived lines and the next")
+        XCTAssertEqual(leads[1].arrive, schedule.entries[1].appear)
+        XCTAssertLessThan(leads[1].arrive!, 6.0)
+        XCTAssertTrue(leads.allSatisfy(\.whole))
+        // Backing vocals reply, without a countdown; the verse after the
+        // break counts in.
+        let later = TextThread.karaoke(song, readings: [:], schedule: schedule, time: 16, keep: 10)
+        let reply = later.messages.first { $0.backing }
+        XCTAssertEqual(reply?.words.map(\.text), ["so", "close"])
+        XCTAssertNil(reply?.countdown)
+        let verse = later.messages.first { $0.line == 3 && !$0.backing }
+        XCTAssertEqual(verse?.countdown, schedule.entries[2].countdown)
+        XCTAssertNotNil(verse?.countdown)
+    }
+
+    func testKaraokeCountsThreeTwoOneIntoAVerse() throws {
+        let schedule = KaraokeSchedule(lines: Self.karaokeSong)
+        let verse = try XCTUnwrap(TextThread.karaoke(Self.karaokeSong, readings: [:], schedule: schedule, time: 14,
+                                                     keep: 10).messages.first { $0.line == 3 && !$0.backing })
+        let from = try XCTUnwrap(verse.countdown)
+        XCTAssertNil(TextThread.count(verse, at: from - 0.1))
+        XCTAssertEqual(TextThread.count(verse, at: 12.5), 3)
+        XCTAssertEqual(TextThread.count(verse, at: 13.5), 2)
+        XCTAssertEqual(TextThread.count(verse, at: 14.5), 1)
+        XCTAssertNil(TextThread.count(verse, at: 15.0))
+    }
+
+    func testKaraokeTypingDotsFillTheBreak() {
+        let schedule = KaraokeSchedule(lines: Self.karaokeSong)
+        XCTAssertFalse(TextThread.typing(schedule, at: 8))
+        XCTAssertTrue(TextThread.typing(schedule, at: 11))
+        XCTAssertTrue(schedule.moves(at: 11, look: .textMessages))
+        XCTAssertFalse(schedule.moves(at: 11, look: .stage))
+    }
+
+    func testKaraokeShowsTheWholeLineBeforeItIsSung() throws {
+        let song = Self.karaokeSong
+        let schedule = KaraokeSchedule(lines: song)
+        func draw(_ time: Double) throws -> NSBitmapImageRep {
+            let thread = TextThread.karaoke(song, readings: [:], schedule: schedule, time: time, keep: 10)
+            let painter = StageLayoutVideoTests.Painter(size: Self.stage, renderer: .image)
+            defer { painter.close() }
+            return try painter.draw(
+                TextThreadView(messages: thread.messages, time: time, stageSize: Self.stage, baseSize: 64,
+                               songStart: thread.songStart, karaoke: true, typeSize: 34)
+                    .background(Color.black)
+                    .environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard))
+                    .environment(\.lyricReduceMotion, false))
+        }
+        // Before its first word, the first line's bubble is already whole.
+        let ahead = Self.violetColumns(try draw(3.5)).count
+        let sung = Self.violetColumns(try draw(5.0)).count
+        XCTAssertGreaterThan(ahead, 100)
+        XCTAssertEqual(Double(ahead), Double(sung), accuracy: Double(sung) * 0.05, "whole, not growing")
+        // Unsung type is faint on the violet even with Static white: it sweeps.
+        XCTAssertTrue(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard), karaoke: true).sweeps)
+        XCTAssertFalse(ThreadBubbleStyle.lead(LayoutColourMatrixTests.ink(.standard)).sweeps)
     }
 
     func testNothingIsDrawnBeforeTheFirstBubbleWithoutALeadIn() throws {
