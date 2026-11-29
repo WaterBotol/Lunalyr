@@ -249,32 +249,35 @@ enum KaraokeLyricsRenders {
             var glitter = c
             glitter.blendMode = .plusLighter
             for i in 0..<160 {
-                let seed = Double(i) * 7.31
-                let fx = (sin(seed) * 15731.743).truncatingRemainder(dividingBy: 1)
-                let fy = (sin(seed * 2.3) * 7841.21).truncatingRemainder(dividingBy: 1)
-                let y = horizon + (shore - horizon) * abs(fy)
-                let spread = 0.06 + 0.22 * abs(fy)
-                let x = sun.x + w * spread * fx * 1.6
-                let len = 10 + 50 * abs(fy)
-                glitter.fill(Path(roundedRect: CGRect(x: x - len / 2, y: y, width: len, height: 3 + 4 * abs(fy)), cornerRadius: 2),
+                let seed: Double = Double(i) * 7.31
+                let fx: CGFloat = CGFloat((sin(seed) * 15731.743).truncatingRemainder(dividingBy: 1))
+                let fy: CGFloat = abs(CGFloat((sin(seed * 2.3) * 7841.21).truncatingRemainder(dividingBy: 1)))
+                let y: CGFloat = horizon + (shore - horizon) * fy
+                let spread: CGFloat = 0.06 + 0.22 * fy
+                let x: CGFloat = sun.x + w * spread * fx * 1.6
+                let len: CGFloat = 10 + 50 * fy
+                glitter.fill(Path(roundedRect: CGRect(x: x - len / 2, y: y, width: len, height: 3 + 4 * fy), cornerRadius: 2),
                              with: .color(.white.opacity(0.85)))
             }
             // Foam lines and wet sand.
             for i in 0..<5 {
-                let y = shore - 40 + CGFloat(i) * 26
+                let y: CGFloat = shore - 40 + CGFloat(i) * 26
                 var foam = Path()
                 foam.move(to: CGPoint(x: 0, y: y))
                 for k in 0...24 {
                     let x = w * CGFloat(k) / 24
-                    foam.addLine(to: CGPoint(x: x, y: y + 10 * sin(Double(k) * 1.3 + Double(i) * 2)))
+                    let angle: Double = Double(k) * 1.3 + Double(i) * 2
+                    let wave: CGFloat = 10 * CGFloat(sin(angle))
+                    foam.addLine(to: CGPoint(x: x, y: y + wave))
                 }
                 c.stroke(foam, with: .color(.white.opacity(0.9 - 0.12 * Double(i))), style: StrokeStyle(lineWidth: 14 - CGFloat(i) * 2, lineCap: .round))
             }
             for i in 0..<90 {
                 let seed = Double(i) * 3.77
-                let fx = abs((sin(seed) * 9187.13).truncatingRemainder(dividingBy: 1))
-                let fy = abs((sin(seed * 1.9) * 3311.7).truncatingRemainder(dividingBy: 1))
-                let p = CGPoint(x: w * fx, y: shore + 60 + (h - shore - 60) * fy)
+                let fx: CGFloat = abs(CGFloat((sin(seed) * 9187.13).truncatingRemainder(dividingBy: 1)))
+                let fy: CGFloat = abs(CGFloat((sin(seed * 1.9) * 3311.7).truncatingRemainder(dividingBy: 1)))
+                let sandY: CGFloat = shore + 60 + (h - shore - 60) * fy
+                let p = CGPoint(x: w * fx, y: sandY)
                 let r: CGFloat = 4 + 14 * CGFloat(abs(sin(seed * 5)))
                 c.fill(Path(ellipseIn: CGRect(x: p.x - r * 1.6, y: p.y - r * 0.5, width: r * 3.2, height: r)),
                        with: .color(i % 3 == 0 ? Color(red: 0.86, green: 0.78, blue: 0.62).opacity(0.7) : .white.opacity(0.9)))

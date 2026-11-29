@@ -213,14 +213,20 @@ extension KaraokeStage {
             // Higher lifts the letters (y grows downward).
             return -KaraokeVoiceLight.bend(cents: cents) * size
         }
-        let shaped = swell == 1 && contour.isEmpty ? word.path : Self.warp(word.path) { point in
-            CGPoint(x: centre + (point.x - centre) * swell, y: point.y * swell + bend(point.x))
+        // Spelled out step by step: Xcode 16's type checker times out on
+        // dense literal arithmetic in closures.
+        let shaped = swell == 1 && contour.isEmpty ? word.path : Self.warp(word.path) { (point: CGPoint) -> CGPoint in
+            let x: CGFloat = centre + (point.x - centre) * swell
+            let y: CGFloat = point.y * swell + bend(point.x)
+            return CGPoint(x: x, y: y)
         }
         let amplitude = voice.motion ? KaraokeVoiceLight.rippleAmplitude * size * CGFloat(voice.vibrato) : 0
         let wavelength = KaraokeVoiceLight.rippleWavelength * size
         let phase = voice.phase(at: time)
-        let glow = amplitude > 0.01 ? Self.warp(shaped) { point in
-            CGPoint(x: point.x, y: point.y + amplitude * CGFloat(sin(2 * .pi * Double(point.x / wavelength) + phase)))
+        let glow = amplitude > 0.01 ? Self.warp(shaped) { (point: CGPoint) -> CGPoint in
+            let angle: Double = 2 * Double.pi * Double(point.x / wavelength) + phase
+            let lift: CGFloat = amplitude * CGFloat(sin(angle))
+            return CGPoint(x: point.x, y: point.y + lift)
         } : shaped
         return (shaped === word.path ? text : text.replacing(lit.index, with: shaped), glow, lit.strength)
     }
@@ -244,10 +250,12 @@ extension KaraokeStage {
             let wavelength = Double(KaraokeVoiceLight.rippleWavelength * size)
             let phase = voice.phase(at: time)
             let count = max(8, Int(Double(box.width) / wavelength * 10))
-            let stops = (0...count).map { k -> Gradient.Stop in
-                let x = Double(box.minX) + Double(box.width) * Double(k) / Double(count)
-                let wave = 0.5 * (1 + sin(2 * .pi * x / wavelength + phase))
-                let dim = 1 - KaraokeVoiceLight.shimmerDepth * voice.vibrato * wave
+            let stops = (0...count).map { (k: Int) -> Gradient.Stop in
+                let share: Double = Double(k) / Double(count)
+                let x: Double = Double(box.minX) + Double(box.width) * share
+                let angle: Double = 2 * Double.pi * x / wavelength + phase
+                let wave: Double = 0.5 * (1 + sin(angle))
+                let dim: Double = 1 - KaraokeVoiceLight.shimmerDepth * voice.vibrato * wave
                 return Gradient.Stop(color: colour.opacity(glowOpacity * dim), location: CGFloat(k) / CGFloat(count))
             }
             shading = .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: box.minX, y: 0),

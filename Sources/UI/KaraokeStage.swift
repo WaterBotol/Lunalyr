@@ -7,8 +7,9 @@ import SwiftUI
 // work/karaoke-mode-research-2026-11-29.md; the owner picked this look,
 // "Stage", on 29 Nov 2026). Two rows in the lower third: the top row starts
 // at the left margin, the bottom row ends at the right one. A verse's first
-// line always takes the top row. White letters with a dark edge turn the
-// sung colour with a white edge as a hard-edged wipe passes through them,
+// line always takes the top row. White letters turn the sung colour as a
+// hard-edged wipe passes through them (no outline since round 3, a soft
+// shadow alone: `KaraokeType`),
 // word by word as each is sung. A line comes in shortly before it is sung,
 // and the line two after it takes its row a second after it has been sung,
 // so the next line is always waiting. A numbered badge counts 3, 2, 1 into
@@ -28,7 +29,8 @@ struct KaraokeColours: Equatable {
     /// The karaoke blue the owner picked from the renders.
     static let karaokeBlue = Color(red: 0.16, green: 0.45, blue: 1.0)
 
-    /// White letters with a near-black edge, sung in `sung` with a white edge.
+    /// White letters sung in `sung`; the edge colours are used only when
+    /// `KaraokeType.edge` draws an outline (none since round 3).
     static func stage(sung: Color = karaokeBlue) -> KaraokeColours {
         KaraokeColours(unsung: .white, unsungEdge: Color(red: 0.03, green: 0.04, blue: 0.10),
                        sung: sung, sungEdge: .white)
