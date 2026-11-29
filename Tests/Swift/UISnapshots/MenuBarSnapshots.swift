@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 @testable import VersoCustom
 
@@ -17,6 +18,14 @@ extension UISnapshotCatalogue {
                                scene.lyricNow = menuBarSinging
                                scene.extras.karaoke = true
                            }, view: menuBarPanel),
+            UISnapshotCase("menu-bar/karaoke-scoring", note: "Karaoke with Scoring on and two microphones picked",
+                           chrome: .menuBarPanel, size: .menuBarPanel, player: .playing,
+                           prepare: { scene in
+                               scene.lyricNow = menuBarSinging
+                               scene.extras.karaoke = true
+                           }, view: { scene in
+                               menuBarPanel(scene).environment(\.karaokeOptions, KaraokeControlsFixture.options(scene, scoring: true))
+                           }),
             UISnapshotCase("menu-bar/idle", note: "Music open, nothing playing (SPEC 7: menu-panel-nothing-playing)",
                            chrome: .menuBarPanel, size: .menuBarPanel,
                            prepare: { chooseMatched($0) }, view: menuBarPanel),
@@ -178,5 +187,97 @@ extension UISnapshotCatalogue {
     /// Matched chosen, as the final mock-ups show it.
     static func chooseMatched(_ scene: UISnapshotScene) {
         looks(for: scene).apply(Look.builtIns[0])
+    }
+}
+
+// MARK: - Karaoke Controls
+
+/// The Karaoke Controls window (Sources/UI/Karaoke), drawn from isolated
+/// options, ranking, levels and devices: nothing real is listed or opened.
+@MainActor
+extension UISnapshotCatalogue {
+    static var karaokeControls: [UISnapshotCase] {
+        let window = UISnapshotCase.Chrome.window(styleMask: KaraokeControlsWindowController.styleMask,
+                                                   configure: KaraokeControlsWindowController.configure)
+        let size = UISnapshotCase.Size.frame(KaraokeControlsWindowController.contentSize)
+        return [
+            UISnapshotCase("karaoke-controls/effects", note: "Hear mics on: Lead with Hall, Alto at the defaults; the month's top five",
+                           chrome: window, size: size, looks: [.dark, .light], player: .playing,
+                           prepare: { $0.extras.karaoke = true },
+                           view: { scene in KaraokeControlsView(sources: KaraokeControlsFixture.sources(scene, hearMics: true)) }),
+            UISnapshotCase("karaoke-controls/effects-off", note: "Hear mics off (the default): the effects dimmed",
+                           chrome: window, size: size, looks: [.dark], player: .playing,
+                           prepare: { $0.extras.karaoke = true },
+                           view: { scene in KaraokeControlsView(sources: KaraokeControlsFixture.sources(scene, hearMics: false)) }),
+            UISnapshotCase("karaoke-controls/empty", note: "No microphone picked, no scores yet",
+                           chrome: window, size: size, looks: [.dark, .light], player: .playing,
+                           prepare: { $0.extras.karaoke = true },
+                           view: { scene in
+                               KaraokeControlsView(sources: KaraokeControlsFixture.sources(scene, hearMics: false, picks: false))
+                           }),
+        ]
+    }
+}
+
+/// Made-up mics, devices, displays and scores for the Karaoke cases.
+@MainActor
+enum KaraokeControlsFixture {
+    static let lead = KaraokeMicPick(uid: "fixture-usb-mic", name: "Lead", device: "Shure MV7")
+    static let alto = KaraokeMicPick(uid: "fixture-interface", channel: 1, name: "Alto", device: "Scarlett 4i4")
+    static let devices = [KaraokeInputDevice(uid: "fixture-usb-mic", name: "Shure MV7", channels: 1, transport: .usb),
+                          KaraokeInputDevice(uid: "fixture-built-in", name: "MacBook Air Microphone", channels: 1,
+                                             transport: .builtIn),
+                          KaraokeInputDevice(uid: "fixture-interface", name: "Scarlett 4i4", channels: 4, transport: .usb)]
+    static let displays = [KaraokeScreen.Display(uuid: "fixture-laptop", id: 1, name: "Built-in Retina Display", builtIn: true),
+                           KaraokeScreen.Display(uuid: "fixture-tv", id: 2, name: "LG TV", builtIn: false)]
+    /// Sat 28 Nov 2026, 9 pm in London.
+    static let now = Date(timeIntervalSince1970: 1_795_900_000)
+
+    static func options(_ scene: UISnapshotScene, scoring: Bool = true, hearMics: Bool = false,
+                        picks: Bool = true) -> KaraokeOptions {
+        let options = KaraokeOptions(defaults: scene.defaults)
+        options.scoring = scoring
+        options.screen = "fixture-tv"
+        if picks {
+            options.microphones = [lead, alto]
+            options.hearMics = hearMics
+            if hearMics {
+                options.setEffects(KaraokeMicEffects(volume: 0.7, echo: 0.2, reverb: 0.35, preset: .hall), for: lead)
+            }
+        }
+        return options
+    }
+
+    static func sources(_ scene: UISnapshotScene, hearMics: Bool, picks: Bool = true) -> KaraokeControlsSources {
+        let options = options(scene, hearMics: hearMics, picks: picks)
+        var clock = now
+        let ranking = KaraokeRanking(defaults: nil, now: { clock })
+        var newest: UUID?
+        if picks {
+            @discardableResult
+            func add(_ score: Int, _ title: String, _ singers: [String], hoursAgo: Double) -> KaraokeRankingEntry {
+                ranking.add(score: score, title: title, artist: "Lunar Tides", singers: singers,
+                            date: now.addingTimeInterval(-hoursAgo * 3600))
+            }
+            add(98, "Neon Harbour", ["Alto"], hoursAgo: 7 * 24)
+            add(97, "Midnight Ferry", ["Lead", "Alto"], hoursAgo: 7 * 24 - 1)
+            add(91, "Static Bloom", ["Alto"], hoursAgo: 20 * 24)
+            add(88, "Harbour Lights", ["Bass"], hoursAgo: 12 * 24)
+            clock = now.addingTimeInterval(-3 * 3600)
+            ranking.startTonight()
+            clock = now
+            add(94, "Paper Moon Radio", ["Lead", "Alto"], hoursAgo: 1)
+            newest = add(96, "City Lights", ["Lead", "Alto"], hoursAgo: 0.1).id
+        }
+        let levels = KaraokeMicLevels(levels: picks ? [lead.id: 0.072, alto.id: 0.0133] : [:])
+        let monitor = KaraokeMonitor(hearMics: { false }, karaoke: { false }, picks: { [] }, effects: { [:] },
+                                     makeChain: { _ in KaraokeSilentChain() })
+        return KaraokeControlsSources(options: options, ranking: ranking, monitor: monitor, levels: levels,
+                                      initialStatus: picks ? .listening : .noMicrophone,
+                                      status: Empty().eraseToAnyPublisher(),
+                                      newest: Just(newest).eraseToAnyPublisher(),
+                                      devices: { devices }, displays: { displays }, chooseDisplay: { _ in },
+                                      now: { now }, locale: Locale(identifier: "en_GB"),
+                                      timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
     }
 }
