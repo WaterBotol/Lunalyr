@@ -134,6 +134,11 @@ final class KaraokeOptions: ObservableObject {
         /// Each pick's volume, echo, reverb and preset
         /// (`[KaraokeMicPick.id: KaraokeMicEffects]` as JSON).
         static let micEffects = "custom.karaoke.micEffects"
+        // Cheer pad (`KaraokeCheer`).
+        /// The Cheer pad's sound volume, 0…1: Off (0) until set.
+        static let cheerVolume = "custom.karaoke.cheerVolume"
+        /// Cheer when a score is 90 or more: off by default.
+        static let cheerAuto = "custom.karaoke.cheerAuto"
     }
 
     enum Corner: String, CaseIterable, Identifiable {
@@ -176,6 +181,12 @@ final class KaraokeOptions: ObservableObject {
     @Published var micEffects: [String: KaraokeMicEffects] {
         didSet { Self.saveEffects(micEffects, to: defaults) }
     }
+    // Cheer pad (`KaraokeCheer`): its sounds' volume (Off until set) and
+    // the automatic cheer at 90 or more (off).
+    @Published var cheerVolume: Double {
+        didSet { defaults.set(min(max(cheerVolume, 0), 1), forKey: Keys.cheerVolume) }
+    }
+    @Published var cheerAuto: Bool { didSet { defaults.set(cheerAuto, forKey: Keys.cheerAuto) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -194,6 +205,9 @@ final class KaraokeOptions: ObservableObject {
         usesLyricFont = defaults.bool(forKey: Keys.lyricFont)
         hearMics = defaults.bool(forKey: Keys.hearMics)
         micEffects = Self.loadEffects(defaults)
+        let volume = defaults.double(forKey: Keys.cheerVolume)
+        cheerVolume = volume.isFinite ? min(max(volume, 0), 1) : 0
+        cheerAuto = defaults.bool(forKey: Keys.cheerAuto)
     }
 
     // MARK: Hearing the mics

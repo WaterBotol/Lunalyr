@@ -536,7 +536,7 @@ struct LyricLayer: View {
             // Karaoke mode: the karaoke stage in place of the layout, over
             // the whole layer. No interlude orb (its countdown says when the
             // singing returns), no credits, action words or symbols.
-            karaoke(content, key: key, time: time, layer: layer)
+            karaoke(content, key: key, time: time, layer: layer, live: live)
         case .synced:
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
@@ -575,7 +575,8 @@ struct LyricLayer: View {
         }
     }
 
-    private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize) -> some View {
+    private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize,
+                         live: Bool = true) -> some View {
         let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
         let settings = self.settings, mood = self.mood
         let schedule = cache.karaokeSchedule(lines, fingerprint: key.fingerprint)
@@ -609,6 +610,17 @@ struct LyricLayer: View {
                              corner: karaokeOptions.corner, accent: karaokeOptions.look.accent, topInset: karaokeTopInset,
                              font: font,
                              cache: cache.karaokeTexts)
+            }
+            // Cheer pad emoji (`KaraokeCheer`): up the right edge, clear of
+            // the rows. The live song's only, so a song change draws them once.
+            if live, showsKaraokeExtras {
+                KaraokeCheerLayer(lane: KaraokeCheerLane(
+                    layer: layer,
+                    lyricTop: KaraokeCheerLane.lyricTop(look: karaokeOptions.look, height: layer.height,
+                                                        scale: Self.karaokeScale(settings.lyricScale),
+                                                        spaced: KaraokeCheerLane.spaced(schedule, readings: readings)),
+                    titleTopRight: showsKaraokeTitle && karaokeOptions.title.corner && karaokeOptions.corner == .topTrailing,
+                    topInset: karaokeTopInset))
             }
         }
         .frame(width: layer.width, height: layer.height)

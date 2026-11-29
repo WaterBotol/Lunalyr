@@ -148,6 +148,8 @@ enum SettingsCatalogue {
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
         "custom.karaoke.hearMics": "Hear mics through this Mac, switched in Karaoke Controls (off by default).",
         "custom.karaoke.micEffects": "Each picked microphone's volume, echo, reverb and preset for Hear mics, set in Karaoke Controls.",
+        "custom.karaoke.cheerVolume": "The Cheer pad's sound volume, set in Karaoke Controls › Cheer Pad (Off until set).",
+        "custom.karaoke.cheerAuto": "Cheer when a score is 90 or more, switched in Karaoke Controls › Cheer Pad (off by default).",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",
         "custom.defaults.layoutCuts": "One-time migration that moved each cut layout's settings to the layout it became.",

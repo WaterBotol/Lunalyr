@@ -14,6 +14,10 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
+- **Cheer Pad** in Karaoke Controls, below the microphones:
+  - **Four sound tiles:** Applause, Cheer, Laugh and Wow. They play through this Mac, mixed with the song, at the **Sound volume**, which stays Off until you set it. The sounds are made by Lunalyr itself, not recorded, the first time one plays.
+  - **Float on the TV:** four silent emoji buttons (👏 🔥 ❤️ 😂). Each tap floats its emoji up the right edge of the karaoke screen for 3 seconds, clear of both lyric rows. Up to 24 can be in the air at once. With Reduce Motion they fade in and out in place.
+  - **Cheer when a score is 90 or more** (off by default): as the end card shows a score of 90 or more, Applause plays and 👏 🔥 float up, once per song.
 - Follow AirPlay and other apps: songs AirPlayed to the Mac from an iPhone or iPad, and other apps that show what they play in Control Center, now get their lyrics in sync, read from macOS's Now Playing. A song playing this way wins over a paused Music, and the menu-bar panel names it ("YOASOBI · AirPlay") with its playback buttons off. On by default under Automatic (Settings › General › Music players), or on its own with the new Player choice **AirPlay**; podcasts, TV and anything without an artist are left out. A karaoke video playing in a browser is read as the song it names.
 - Karaoke mode sets Player to AirPlay while it is on, and puts the player you had back when it goes off (unless you picked another meanwhile). Turning it on shows a short how-to: your Mac can't lower vocals itself, so turn on Sing in Apple Music on an iPhone or iPad and AirPlay it to the Mac, or play a karaoke video. **How to Sing Along…** in the menu-bar panel and in Settings shows it again.
 - Karaoke mode, round two: with Karaoke on, the menu-bar panel turns into karaoke settings (Layout, Font, Title, Background, Full screen, Scoring and How to Sing Along…), with Lyric timing, the music video's rows, Pause, Hide lyrics, Floating and Player below; the usual rows come back when it goes off.
