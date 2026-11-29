@@ -91,6 +91,15 @@ public sealed record AppControllerOptions
     /// through <see cref="AppController.SetReduceMotion"/>. False unless the app reads the system's setting.
     /// </summary>
     public bool ReduceMotion { get; init; }
+
+    /// <summary>
+    /// The app's AirPlay receiver, owned by the controller from then on: started while Receive AirPlay is on, stopped when
+    /// it goes off and at shutdown, its sender added to the sessions followed. Null (tests, the demo): none.
+    /// </summary>
+    public Platform.AirPlay.IAirPlayReceiver? AirPlay { get; init; }
+
+    /// <summary>Why the receiver must not start this run (<c>--no-network</c>), besides a blocked <see cref="PlaybackGuard"/>.</summary>
+    public string? AirPlayOffReason { get; init; }
 }
 
 /// <summary>What the controller is doing, for the tray tooltip and the diagnostics panel.</summary>
@@ -253,6 +262,9 @@ public sealed partial class AppController : IAsyncDisposable
         _status = new AppStatus { WallpaperPaused = _settings.WallpaperPaused, PlaybackCommandsBlocked = guard.Reason };
         // The scrub preview stands in for the player's clock on the wallpaper only (LineBeingSung keeps ReadClock).
         _clockReader = ReadRendererClock;
+        // Songs AirPlayed to this PC are one more session (listed only while a sender is connected).
+        _airPlay = _options.AirPlay;
+        if (_airPlay is not null) source = _airPlaySource = new AirPlaySessionSource(source, _airPlay, _options.TimeProvider);
         _followed = new FollowedSessionSource(source, _settings.Player, log: message => _player.Info(message), time: _options.TimeProvider);
         Monitor = new NowPlayingMonitor(_followed, _options.TimeProvider, _options.Clock, message => _player.Debug(message));
     }
@@ -314,6 +326,7 @@ public sealed partial class AppController : IAsyncDisposable
         if (_connectivity is not null) _connectivity.Restored += OnConnectivityRestored;
         if (_guard.Reason is { } reason) _app.Info($"Playback commands are off for this run ({reason}).");
         Monitor.Start();
+        WantAirPlay(settings.AirPlayReceiver);
     }
 
     /// <summary>
@@ -407,6 +420,7 @@ public sealed partial class AppController : IAsyncDisposable
         ApplyMotionSettings(old, settings);
         ApplyLyricsHidden(old, settings);
         if (old.Player != settings.Player) _followed.SetChoice(settings.Player);
+        if (old.AirPlayReceiver != settings.AirPlayReceiver) WantAirPlay(settings.AirPlayReceiver);
         if (BackgroundLayerFor(old) != BackgroundLayerFor(settings) || oldLayout != newLayout
             || old.RotateLayouts != settings.RotateLayouts)
             PublishLayers();
@@ -499,6 +513,7 @@ public sealed partial class AppController : IAsyncDisposable
         if (_connectivity is not null) _connectivity.Restored -= OnConnectivityRestored;
         Monitor.Dispose();
         _followed.Dispose(); // the inner source belongs to whoever made it
+        await DisposeAirPlayAsync().ConfigureAwait(false);
         DisposeFloating();
         try
         {

@@ -19,6 +19,8 @@
     <Compile Include="..\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- The silent GSMTC stand-in the now-playing tests already use. -->
     <Compile Include="..\Lunalyr.Platform.Windows.Tests\NowPlaying\FakeMediaSessionSource.cs" Link="Fakes\FakeMediaSessionSource.cs" />
+    <!-- The silent AirPlay receiver stand-in: Start and Stop only record that they were called. -->
+    <Compile Include="..\Lunalyr.Platform.Windows.Tests\NowPlaying\FakeAirPlayReceiver.cs" Link="Fakes\FakeAirPlayReceiver.cs" />
     <!-- Animated covers end to end: the replies recorded from Apple's public pages, and the silent generated clip as the
          downloaded video. -->
     <None Include="..\Lunalyr.Core.Tests\Fixtures\MotionArtwork\*" Link="Fixtures\MotionArtwork\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

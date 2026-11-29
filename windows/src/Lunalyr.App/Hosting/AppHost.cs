@@ -212,6 +212,9 @@ internal sealed partial class AppHost
             var readings = WindowsReadingServices.Create(Path.Combine(DataRoot, "Dictionaries"));
             _readings = readings;
             ILyricLookup lookup;
+            // Receive AirPlay: the controller owns the receiver and starts it only while the switch is on (never in the
+            // demo, and never with sound or the network off for the run). Its identity lives under the data folder.
+            Lunalyr.Platform.AirPlay.AirPlayReceiver? airPlay = null;
             if (_options.Demo)
             {
                 // The demo: a silent built-in player and invented lyrics. No system media session is opened, no lyric
@@ -252,6 +255,7 @@ internal sealed partial class AppHost
 
                 // Read-only: the guard refuses every command while --no-playback is set, and nothing here sends any.
                 _sessions = await GsmtcMediaSessionSource.CreateAsync(PlaybackGuard.Process, message => Log.Player.Debug(message)).ConfigureAwait(false);
+                airPlay = new Lunalyr.Platform.AirPlay.AirPlayReceiver(DataRoot, Version.Split('+')[0], Log);
             }
             var offsets = new SongOffsets(_settings.Current.SongOffsets,
                 saved => _settings.Update(s => s with { SongOffsets = new Dictionary<string, double>(saved) }));
@@ -265,6 +269,8 @@ internal sealed partial class AppHost
                     // "Custom Mix" carries on from where its rotation got to.
                     LayoutCursorChanged = cursor => _settings.Update(s => s with { RotateLayoutsCursor = cursor }),
                     ReduceMotion = ReduceMotion,
+                    AirPlay = airPlay,
+                    AirPlayOffReason = _options.NoNetwork ? "--no-network" : null,
                 });
             motion.Changed += (_, _) =>
             {
