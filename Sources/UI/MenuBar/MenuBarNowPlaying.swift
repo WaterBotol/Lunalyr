@@ -44,6 +44,7 @@ struct MenuBarNowPlaying: View {
                     MenuBarProgress(duration: track.duration)
                     MenuBarLyricSheetToggle(isOpen: Binding(get: { lyricSheetOpen || lyricSheetShown },
                                                             set: { lyricSheetOpen = $0 }))
+                    MenuBarChatScreenButton()
                 }
             }
             MenuBarLyricLine()

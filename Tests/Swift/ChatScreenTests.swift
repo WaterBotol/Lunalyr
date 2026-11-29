@@ -1,0 +1,114 @@
+import XCTest
+import SwiftUI
+import AppKit
+@testable import VersoCustom
+
+@MainActor
+final class ChatScreenTests: XCTestCase {
+    static func item(_ title: String, _ artist: String, current: Bool = false, step: Int? = nil) -> PlayerQueueItem {
+        PlayerQueueItem(id: title, title: title, artist: artist, index: 0, isCurrent: current, persistentID: nil,
+                        upNextStep: step)
+    }
+
+    static let queue = [item("Copper Sky", "Ferro Vale"), item("Kites", "Mara Quill"),
+                        item("Porch Light", "Juniper Hale", current: true),
+                        item("Slow Tide", "Mara Quill", step: 1), item("Glasshouse", "Oteo Brandt", step: 2),
+                        item("Northbound", "Kit and the Lanterns", step: 3)]
+
+    func testUpNextIsWhatFollowsTheSongPlaying() {
+        XCTAssertEqual(ChatScreen.upNext(Self.queue).map(\.title), ["Slow Tide", "Glasshouse", "Northbound"])
+        XCTAssertEqual(ChatScreen.played(Self.queue).map(\.title), ["Kites", "Copper Sky"], "newest first")
+        XCTAssertTrue(ChatScreen.upNext([]).isEmpty)
+        XCTAssertTrue(ChatScreen.played([Self.item("Lone", "Nobody")]).isEmpty, "nothing marked playing")
+    }
+
+    func testAConversationsLastLineSaysWhenTheSongPlays() {
+        let next = ChatScreen.upNext(Self.queue)
+        XCTAssertEqual(ChatScreen.detail(next[0], position: 0), "Mara Quill · next")
+        XCTAssertEqual(ChatScreen.detail(next[1], position: 1), "Oteo Brandt · after 1 song")
+        XCTAssertEqual(ChatScreen.detail(next[2], position: 2), "Kit and the Lanterns · after 2 songs")
+        XCTAssertEqual(ChatScreen.detail(Self.item("Untitled", ""), position: 0), "next")
+    }
+
+    func testTheSeekBarsClock() {
+        XCTAssertEqual(ChatScreen.clock(0), "0:00")
+        XCTAssertEqual(ChatScreen.clock(108.9), "1:48")
+        XCTAssertEqual(ChatScreen.clock(232), "3:52")
+        XCTAssertEqual(ChatScreen.clock(-3), "0:00")
+        XCTAssertEqual(ChatScreen.clock(.nan), "0:00")
+    }
+
+    func testAStandInCoverKeepsItsColoursForTheSameSong() {
+        XCTAssertEqual(ChatScreen.hue(for: "Slow Tide"), ChatScreen.hue(for: "Slow Tide"))
+        XCTAssertNotEqual(ChatScreen.hue(for: "Slow Tide"), ChatScreen.hue(for: "Glasshouse"))
+        XCTAssertTrue((0..<1).contains(ChatScreen.hue(for: "")))
+    }
+
+    struct StubSearch: PlayerSearching {
+        var kind: PlayerKind { .appleMusic }
+        func search(_ query: String) async throws -> [PlayerSearchResult] {
+            guard query.lowercased() == "rain" else { return [] }
+            return [PlayerSearchResult(id: "1", kind: .song, title: "Rain on Tin", artist: "Mara Quill", album: "Kites",
+                                       artworkURL: nil, target: .libraryTrack(persistentID: "A1"), inLibrary: true)]
+        }
+        func play(_ result: PlayerSearchResult) async throws {}
+        func queue() async throws -> PlayerQueueSnapshot { PlayerQueueSnapshot() }
+        func playQueueItem(_ item: PlayerQueueItem) async throws {}
+    }
+
+    func testSearchFindsSongsAndPlayingOneClosesIt() async throws {
+        var played: [String] = []
+        let search = ChatSearch(searcher: { StubSearch() }, play: { played.append($0.title) }, debounce: 0)
+        search.run("r")
+        XCTAssertEqual(search.status, .idle, "one letter is not searched")
+        search.query = "rain"
+        search.run("rain")
+        XCTAssertEqual(search.status, .searching)
+        for _ in 0..<50 where search.results.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(search.results.map(\.title), ["Rain on Tin"])
+        XCTAssertEqual(search.status, .idle)
+        search.play(search.results[0])
+        XCTAssertEqual(played, ["Rain on Tin"])
+        XCTAssertEqual(search.query, "")
+        XCTAssertTrue(search.results.isEmpty)
+        // Typing searches (after the debounce).
+        search.query = "snow"
+        for _ in 0..<50 where search.status != .message("Nothing found for \u{201C}snow\u{201D}") {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(search.status, .message("Nothing found for \u{201C}snow\u{201D}"))
+    }
+
+    func testTheWindowWantsTheVideoCoverAndQueueOnlyWhileOpen() {
+        let state = ChatScreenState.shared
+        let reader = MusicQueueReader.shared
+        let saved = reader.wantedByPlayer
+        defer { state.setOpen(false); reader.wantedByPlayer = saved }
+        state.setOpen(true)
+        XCTAssertTrue(state.isOpen)
+        XCTAssertTrue(reader.wantedByPlayer, "Up next is read while the window is open")
+        state.setOpen(false)
+        XCTAssertEqual(reader.wantedByPlayer, DesktopPlayerModel.shared.pane == .queue)
+        XCTAssertEqual(MenuBarChatScreenButton.label, "Chat screen")
+    }
+
+    /// The window draws at a desk size and folds its sidebar to covers when narrow.
+    func testTheWindowDrawsWideAndNarrow() throws {
+        for (size, compact) in [(CGSize(width: 1280, height: 800), false), (CGSize(width: 700, height: 480), true)] {
+            XCTAssertEqual(size.width < ChatScreen.compactWidth, compact)
+            let painter = StageLayoutVideoTests.Painter(size: size, renderer: .image)
+            defer { painter.close() }
+            let rep = try painter.draw(ChatScreenView(search: ChatSearch(debounce: 0))
+                .environmentObject(NowPlayingMonitor.shared)
+                .environment(\.chatScreenStill, true)
+                .frame(width: size.width, height: size.height))
+            // The sidebar's panel (white 0.05) runs down the left edge.
+            let sidebar = try XCTUnwrap(rep.colorAt(x: 10, y: Int(size.height) - 20)?.usingColorSpace(.sRGB))
+            XCTAssertEqual(sidebar.redComponent, 0.05, accuracy: 0.03)
+            // The header's divider sits 96 pt down, right of the sidebar.
+            let right = Int(compact ? ChatScreen.compactSidebarWidth : ChatScreen.sidebarWidth) + 40
+            let divider = try XCTUnwrap(rep.colorAt(x: right, y: 95)?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(divider.redComponent, 0.08)
+        }
+    }
+}
