@@ -1,0 +1,674 @@
+// The platform half of the AirPlay receiver: the RTSP listener (port 7000, or any free port), one AirPlayConnection
+// per client with its own read loop, and the per-session ports SETUP asks for (the event connection, the buffered TCP
+// data connection, the realtime UDP data port and the UDP control port), each with its own loop. Events from the
+// session holding the single receiver slot drive that session's stream player and are passed on. Everything a
+// session opened closes when its stream is torn down or its connection ends; Stop closes it all and waits for the
+// loops. Sockets come from an IAirPlayTransport, so tests run it over in-memory streams.
+
+using Lunalyr.Core.AirPlay;
+using Lunalyr.Core.AirPlay.Audio;
+using Lunalyr.Core.AirPlay.Channel;
+using Lunalyr.Core.Logging;
+
+namespace Lunalyr.Platform.AirPlay;
+
+/// <summary>Runs AirPlay sender connections. Thread-safe.</summary>
+public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
+{
+    /// <summary>The RTSP port senders expect; any free port is used when it's taken.</summary>
+    public const int PreferredPort = 7000;
+
+    private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(3);
+
+    private readonly AirPlayReceiverOptions _options;
+    private readonly IAirPlayTransport _transport;
+    private readonly Func<IAirPlayAudioOutput> _outputFactory;
+    private readonly IAirPlayRandom? _random;
+    private readonly CategoryLogger _log;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<AirPlayReceiverSession, SessionState> _sessions = [];
+    private readonly HashSet<Task> _loops = [];
+    private readonly CancellationTokenSource _stopping = new();
+    private IAirPlayTcpListener? _listener;
+    private AirPlayReceiverSession? _owner;
+    private bool _started;
+    private bool _stopped;
+
+    /// <param name="options">Name, identity, version and initial volume.</param>
+    /// <param name="transport">Where sockets come from.</param>
+    /// <param name="outputFactory">Makes one audio output per stream.</param>
+    /// <param name="logger">Where problems go (category player).</param>
+    /// <param name="random">Pairing randomness; the system CSPRNG when null.</param>
+    public AirPlayReceiverServer(AirPlayReceiverOptions options, IAirPlayTransport transport, Func<IAirPlayAudioOutput> outputFactory,
+        Logger? logger = null, IAirPlayRandom? random = null)
+    {
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _outputFactory = outputFactory ?? throw new ArgumentNullException(nameof(outputFactory));
+        _random = random;
+        _log = (logger ?? Logger.Null).Player;
+    }
+
+    /// <summary>The RTSP port, once started.</summary>
+    public int Port { get; private set; }
+
+    /// <summary>An event from the session holding the receiver. Raised on that session's reader thread.</summary>
+    public event Action<AirPlayReceiverSession, AirPlayReceiverEvent>? EventReceived;
+
+    /// <summary>The receiver slot was taken (true) or given back (false). Raised outside the server's lock.</summary>
+    public event Action<bool>? ReceiverInUseChanged;
+
+    public bool IsReceiverInUse
+    {
+        get
+        {
+            lock (_gate) return _owner is not null;
+        }
+    }
+
+    /// <summary>The RTP timestamp leaving the speakers on the active stream, or null.</summary>
+    public uint? RtpNowPlaying
+    {
+        get
+        {
+            AirPlayStreamPlayer? player;
+            lock (_gate) player = _owner is { } owner && _sessions.TryGetValue(owner, out var state) ? state.Stream?.Player : null;
+            return player?.RtpNowPlaying;
+        }
+    }
+
+    public IReadOnlyList<string> LocalAddresses => _transport.LocalAddresses();
+
+    /// <summary>Opens the RTSP port and starts accepting senders.</summary>
+    /// <exception cref="InvalidOperationException">Already started or stopped.</exception>
+    public void Start()
+    {
+        lock (_gate)
+        {
+            if (_started || _stopped) throw new InvalidOperationException("The server runs once.");
+            _started = true;
+        }
+        IAirPlayTcpListener listener;
+        try
+        {
+            listener = _transport.ListenTcp(PreferredPort);
+        }
+        catch (AirPlayPortInUseException)
+        {
+            _log.Info($"AirPlay: port {PreferredPort} is taken; using any free port");
+            listener = _transport.ListenTcp(0);
+        }
+        lock (_gate)
+        {
+            _listener = listener;
+            Port = listener.Port;
+        }
+        _log.Info($"AirPlay: receiver listening on port {Port}");
+        Track(AcceptConnections(listener, _stopping.Token));
+    }
+
+    /// <summary>Closes every port and connection and waits (briefly) for the loops to end. Later calls do nothing.</summary>
+    public void Stop()
+    {
+        SessionState[] sessions;
+        Task[] loops;
+        lock (_gate)
+        {
+            if (_stopped) return;
+            _stopped = true;
+            sessions = [.. _sessions.Values];
+        }
+        _stopping.Cancel();
+        Close(_listener);
+        foreach (var state in sessions) Close(state.Client);
+        lock (_gate) loops = [.. _loops];
+        try
+        {
+            if (!Task.WaitAll(loops, StopWait)) _log.Warn("AirPlay: some receiver loops did not stop in time");
+        }
+        catch (AggregateException)
+        {
+            // Loops log their own failures.
+        }
+        // Anything a loop's own cleanup didn't reach.
+        lock (_gate) sessions = [.. _sessions.Values];
+        foreach (var state in sessions) CloseSession(state);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _stopping.Dispose();
+    }
+
+    // ---- IAirPlayReceiverHost ----
+
+    public bool TryClaimReceiver(AirPlayReceiverSession session)
+    {
+        lock (_gate)
+        {
+            if (_owner == session) return true;
+            if (_owner is not null || _stopped) return false;
+            _owner = session;
+        }
+        RaiseInUse(true);
+        return true;
+    }
+
+    public void ReleaseReceiver(AirPlayReceiverSession session)
+    {
+        lock (_gate)
+        {
+            if (_owner != session) return;
+            _owner = null;
+        }
+        RaiseInUse(false);
+    }
+
+    public int OpenEventListener(AirPlayReceiverSession session)
+    {
+        var state = StateOf(session);
+        lock (_gate)
+        {
+            if (state.EventListener is { } existing) return existing.Port;
+        }
+        var listener = _transport.ListenTcp(0);
+        lock (_gate)
+        {
+            if (state.Closed)
+            {
+                Close(listener);
+                throw new ObjectDisposedException(nameof(AirPlayReceiverServer));
+            }
+            state.EventListener = listener;
+        }
+        Track(AcceptEvents(state, listener, state.Cancel.Token));
+        return listener.Port;
+    }
+
+    public int OpenControlPort(AirPlayReceiverSession session, AirPlayStreamSetup stream)
+    {
+        var resources = StreamFor(session, stream);
+        var port = _transport.BindUdp();
+        lock (_gate)
+        {
+            if (resources.Closed)
+            {
+                Close(port);
+                throw new ObjectDisposedException(nameof(AirPlayReceiverServer));
+            }
+            resources.Ports.Add(port);
+        }
+        Track(ReceiveControl(resources, port, resources.Cancel.Token));
+        return port.Port;
+    }
+
+    public int OpenBufferedDataListener(AirPlayReceiverSession session, AirPlayStreamSetup stream)
+    {
+        var resources = StreamFor(session, stream);
+        var listener = _transport.ListenTcp(0);
+        lock (_gate)
+        {
+            if (resources.Closed)
+            {
+                Close(listener);
+                throw new ObjectDisposedException(nameof(AirPlayReceiverServer));
+            }
+            resources.Listeners.Add(listener);
+        }
+        Track(AcceptBufferedData(resources, listener, resources.Cancel.Token));
+        return listener.Port;
+    }
+
+    public int OpenRealtimeDataPort(AirPlayReceiverSession session, AirPlayStreamSetup stream)
+    {
+        var resources = StreamFor(session, stream);
+        var port = _transport.BindUdp();
+        lock (_gate)
+        {
+            if (resources.Closed)
+            {
+                Close(port);
+                throw new ObjectDisposedException(nameof(AirPlayReceiverServer));
+            }
+            resources.Ports.Add(port);
+        }
+        Track(ReceiveRealtimeData(resources, port, resources.Cancel.Token));
+        return port.Port;
+    }
+
+    public void OnEvent(AirPlayReceiverSession session, AirPlayReceiverEvent receiverEvent)
+    {
+        AirPlayStreamPlayer? player;
+        lock (_gate)
+        {
+            if (_owner != session) return;
+            player = _sessions.TryGetValue(session, out var state) ? state.Stream?.Player : null;
+        }
+        switch (receiverEvent)
+        {
+            case AirPlayRateAnchored anchor:
+                player?.OnAnchor(anchor);
+                break;
+            case AirPlayFlushRequested flush:
+                player?.OnFlush(flush.Flush);
+                break;
+            case AirPlayVolumeChanged volume:
+                player?.SetVolume(volume.Decibels);
+                break;
+            case AirPlayTornDown:
+                EndStream(session);
+                break;
+        }
+        try
+        {
+            EventReceived?.Invoke(session, receiverEvent);
+        }
+        catch (Exception e)
+        {
+            _log.Warn("AirPlay: an event handler failed", e);
+        }
+    }
+
+    // ---- Loops ----
+
+    private async Task AcceptConnections(IAirPlayTcpListener listener, CancellationToken cancel)
+    {
+        while (!cancel.IsCancellationRequested)
+        {
+            IAirPlayTcpClient client;
+            try
+            {
+                client = await listener.AcceptAsync(cancel).ConfigureAwait(false);
+            }
+            catch (Exception e) when (Ends(e, cancel))
+            {
+                return;
+            }
+            var session = new AirPlayReceiverSession(this, _options, client.RemoteAddress, _random);
+            var state = new SessionState(session, client, CancellationTokenSource.CreateLinkedTokenSource(cancel));
+            bool stopped;
+            lock (_gate)
+            {
+                stopped = _stopped;
+                if (!stopped) _sessions[session] = state;
+            }
+            if (stopped)
+            {
+                Close(client);
+                state.Cancel.Dispose();
+                return;
+            }
+            _log.Debug($"AirPlay: sender connected from {client.RemoteAddress}");
+            Track(RunConnection(state));
+        }
+    }
+
+    private async Task RunConnection(SessionState state)
+    {
+        await Task.Yield();
+        var cancel = state.Cancel.Token;
+        var connection = new AirPlayConnection(state.Session);
+        var stream = state.Client.Stream;
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, cancel).ConfigureAwait(false);
+                if (read == 0) break;
+                var output = connection.Receive(buffer.AsSpan(0, read));
+                if (output.Send.Length > 0)
+                {
+                    await stream.WriteAsync(output.Send, cancel).ConfigureAwait(false);
+                    await stream.FlushAsync(cancel).ConfigureAwait(false);
+                }
+                if (output.Close) break;
+            }
+        }
+        catch (Exception e) when (Ends(e, cancel))
+        {
+        }
+        catch (Exception e)
+        {
+            _log.Info($"AirPlay: closing the connection from {state.Session.SenderAddress}: {e.Message}");
+        }
+        finally
+        {
+            try
+            {
+                connection.Dispose(); // releases the slot and reports the teardown
+            }
+            catch (Exception e)
+            {
+                _log.Warn("AirPlay: closing a session failed", e);
+            }
+            CloseSession(state);
+            _log.Debug($"AirPlay: sender at {state.Session.SenderAddress} disconnected");
+        }
+    }
+
+    // The sender's event connection: kept open and read, never answered. Frames are checked only to log a key mix-up.
+    private async Task AcceptEvents(SessionState state, IAirPlayTcpListener listener, CancellationToken cancel)
+    {
+        while (!cancel.IsCancellationRequested)
+        {
+            IAirPlayTcpClient client;
+            try
+            {
+                client = await listener.AcceptAsync(cancel).ConfigureAwait(false);
+            }
+            catch (Exception e) when (Ends(e, cancel))
+            {
+                return;
+            }
+            if (!Adopt(state.Clients, client, state)) return;
+            Track(DrainEvents(state, client, cancel));
+        }
+    }
+
+    private async Task DrainEvents(SessionState state, IAirPlayTcpClient client, CancellationToken cancel)
+    {
+        var channel = state.Session.SharedSecret is { } secret ? EncryptedChannel.ForEventsServer(secret) : null;
+        var buffer = new byte[4096];
+        try
+        {
+            while (true)
+            {
+                var read = await client.Stream.ReadAsync(buffer, cancel).ConfigureAwait(false);
+                if (read == 0) break;
+                if (channel is null) continue;
+                try
+                {
+                    channel.Incoming.Decrypt(buffer.AsSpan(0, read));
+                }
+                catch (ChannelException e)
+                {
+                    _log.Debug($"AirPlay: event connection frames don't open ({e.Message}); ignoring them");
+                    channel.Dispose();
+                    channel = null;
+                }
+            }
+        }
+        catch (Exception e) when (Ends(e, cancel))
+        {
+        }
+        finally
+        {
+            channel?.Dispose();
+            Close(client);
+        }
+    }
+
+    private async Task AcceptBufferedData(StreamResources resources, IAirPlayTcpListener listener, CancellationToken cancel)
+    {
+        while (!cancel.IsCancellationRequested)
+        {
+            IAirPlayTcpClient client;
+            try
+            {
+                client = await listener.AcceptAsync(cancel).ConfigureAwait(false);
+            }
+            catch (Exception e) when (Ends(e, cancel))
+            {
+                return;
+            }
+            if (!Adopt(resources.Clients, client, resources)) return;
+            Track(ReadBufferedData(resources, client, cancel));
+        }
+    }
+
+    private async Task ReadBufferedData(StreamResources resources, IAirPlayTcpClient client, CancellationToken cancel)
+    {
+        var deframer = new BufferedAudioDeframer();
+        using var cipher = new AudioPacketCipher(resources.Setup.SharedKey);
+        var buffer = new byte[64 * 1024];
+        var rejected = 0;
+        try
+        {
+            while (true)
+            {
+                var read = await client.Stream.ReadAsync(buffer, cancel).ConfigureAwait(false);
+                if (read == 0) break;
+                foreach (var block in deframer.Feed(buffer.AsSpan(0, read)))
+                {
+                    if (cipher.OpenBuffered(block) is { } packet) resources.Player.AddBuffered(packet);
+                    else if (rejected++ == 0) _log.Info("AirPlay: a buffered audio packet failed to decrypt; dropping such packets");
+                }
+            }
+        }
+        catch (Exception e) when (Ends(e, cancel))
+        {
+        }
+        catch (AudioStreamFormatException e)
+        {
+            _log.Info($"AirPlay: closing the buffered audio connection: {e.Message}");
+        }
+        finally
+        {
+            Close(client);
+        }
+    }
+
+    private async Task ReceiveRealtimeData(StreamResources resources, IAirPlayUdpPort port, CancellationToken cancel)
+    {
+        using var cipher = new AudioPacketCipher(resources.Setup.SharedKey);
+        var buffer = new byte[8 * 1024];
+        try
+        {
+            while (true)
+            {
+                var length = await port.ReceiveAsync(buffer, cancel).ConfigureAwait(false);
+                if (cipher.OpenRealtime(buffer.AsSpan(0, length)) is { } packet) resources.Player.AddRealtime(packet);
+            }
+        }
+        catch (Exception e) when (Ends(e, cancel))
+        {
+        }
+    }
+
+    private async Task ReceiveControl(StreamResources resources, IAirPlayUdpPort port, CancellationToken cancel)
+    {
+        using var cipher = new AudioPacketCipher(resources.Setup.SharedKey);
+        var buffer = new byte[8 * 1024];
+        try
+        {
+            while (true)
+            {
+                var length = await port.ReceiveAsync(buffer, cancel).ConfigureAwait(false);
+                switch (RealtimeControlPacket.Parse(buffer.AsSpan(0, length)))
+                {
+                    case RealtimeSyncPacket sync:
+                        resources.Player.OnSync(sync);
+                        break;
+                    case RealtimeResendPacket resend when cipher.OpenRealtime(resend.AudioDatagram) is { } packet:
+                        resources.Player.AddRealtime(packet);
+                        break;
+                }
+            }
+        }
+        catch (Exception e) when (Ends(e, cancel))
+        {
+        }
+    }
+
+    // ---- Resources ----
+
+    private SessionState StateOf(AirPlayReceiverSession session)
+    {
+        lock (_gate)
+        {
+            if (_sessions.TryGetValue(session, out var state) && !state.Closed) return state;
+        }
+        throw new ObjectDisposedException(nameof(AirPlayReceiverServer), "The session's connection is closed.");
+    }
+
+    // The resources for this SETUP's stream; a new stream replaces whatever the session had before.
+    private StreamResources StreamFor(AirPlayReceiverSession session, AirPlayStreamSetup stream)
+    {
+        var state = StateOf(session);
+        StreamResources? previous;
+        StreamResources created;
+        lock (_gate)
+        {
+            if (state.Stream is { } current && ReferenceEquals(current.Setup, stream)) return current;
+            previous = state.Stream;
+            state.Stream = null;
+        }
+        if (previous is not null) CloseStream(previous);
+        var output = _outputFactory();
+        AirPlayStreamPlayer player;
+        try
+        {
+            player = new AirPlayStreamPlayer(stream, output, session.Volume, _log);
+        }
+        catch
+        {
+            output.Dispose();
+            throw;
+        }
+        created = new StreamResources(stream, player, CancellationTokenSource.CreateLinkedTokenSource(state.Cancel.Token));
+        lock (_gate)
+        {
+            if (!state.Closed)
+            {
+                state.Stream = created;
+                return created;
+            }
+        }
+        CloseStream(created);
+        throw new ObjectDisposedException(nameof(AirPlayReceiverServer), "The session's connection is closed.");
+    }
+
+    private void EndStream(AirPlayReceiverSession session)
+    {
+        StreamResources? stream;
+        lock (_gate)
+        {
+            if (!_sessions.TryGetValue(session, out var state)) return;
+            stream = state.Stream;
+            state.Stream = null;
+        }
+        if (stream is not null) CloseStream(stream);
+    }
+
+    private bool Adopt(List<IAirPlayTcpClient> clients, IAirPlayTcpClient client, IClosable owner)
+    {
+        lock (_gate)
+        {
+            if (!owner.Closed)
+            {
+                clients.Add(client);
+                return true;
+            }
+        }
+        Close(client);
+        return false;
+    }
+
+    private void CloseSession(SessionState state)
+    {
+        StreamResources? stream;
+        IAirPlayTcpListener? events;
+        IAirPlayTcpClient[] clients;
+        lock (_gate)
+        {
+            if (state.Closed) return;
+            state.Closed = true;
+            stream = state.Stream;
+            state.Stream = null;
+            events = state.EventListener;
+            clients = [.. state.Clients];
+            _sessions.Remove(state.Session);
+        }
+        state.Cancel.Cancel();
+        if (stream is not null) CloseStream(stream);
+        Close(events);
+        foreach (var client in clients) Close(client);
+        Close(state.Client);
+        state.Cancel.Dispose();
+        ReleaseReceiver(state.Session);
+    }
+
+    private void CloseStream(StreamResources resources)
+    {
+        IDisposable[] closing;
+        lock (_gate)
+        {
+            if (resources.Closed) return;
+            resources.Closed = true;
+            closing = [.. resources.Listeners, .. resources.Ports, .. resources.Clients];
+        }
+        resources.Cancel.Cancel();
+        foreach (var item in closing) Close(item);
+        resources.Player.Dispose();
+        resources.Cancel.Dispose();
+    }
+
+    private void Track(Task loop)
+    {
+        lock (_gate) _loops.Add(loop);
+        loop.ContinueWith(t =>
+        {
+            if (t.Exception is { } e) _log.Warn("AirPlay: a receiver loop failed", e.GetBaseException());
+            lock (_gate) _loops.Remove(t);
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
+    private void RaiseInUse(bool inUse)
+    {
+        try
+        {
+            ReceiverInUseChanged?.Invoke(inUse);
+        }
+        catch (Exception e)
+        {
+            _log.Warn("AirPlay: a slot handler failed", e);
+        }
+    }
+
+    private void Close(IDisposable? item)
+    {
+        if (item is null) return;
+        try
+        {
+            item.Dispose();
+        }
+        catch (Exception e)
+        {
+            _log.Debug($"AirPlay: closing a port failed: {e.Message}");
+        }
+    }
+
+    // Exceptions that just mean "this loop is over": cancellation, a closed socket or stream.
+    private static bool Ends(Exception e, CancellationToken cancel) =>
+        e is OperationCanceledException or ObjectDisposedException or IOException or System.Net.Sockets.SocketException
+        || cancel.IsCancellationRequested;
+
+    private interface IClosable
+    {
+        bool Closed { get; }
+    }
+
+    private sealed class SessionState(AirPlayReceiverSession session, IAirPlayTcpClient client, CancellationTokenSource cancel) : IClosable
+    {
+        public AirPlayReceiverSession Session { get; } = session;
+        public IAirPlayTcpClient Client { get; } = client;
+        public CancellationTokenSource Cancel { get; } = cancel;
+        public IAirPlayTcpListener? EventListener { get; set; }
+        public List<IAirPlayTcpClient> Clients { get; } = [];
+        public StreamResources? Stream { get; set; }
+        public bool Closed { get; set; }
+    }
+
+    private sealed class StreamResources(AirPlayStreamSetup setup, AirPlayStreamPlayer player, CancellationTokenSource cancel) : IClosable
+    {
+        public AirPlayStreamSetup Setup { get; } = setup;
+        public AirPlayStreamPlayer Player { get; } = player;
+        public CancellationTokenSource Cancel { get; } = cancel;
+        public List<IAirPlayTcpListener> Listeners { get; } = [];
+        public List<IAirPlayUdpPort> Ports { get; } = [];
+        public List<IAirPlayTcpClient> Clients { get; } = [];
+        public bool Closed { get; set; }
+    }
+}
