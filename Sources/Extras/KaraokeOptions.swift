@@ -76,8 +76,11 @@ enum KaraokeScene: String, CaseIterable, Identifiable {
 
 /// What plays behind the karaoke lyrics.
 enum KaraokeBackground: Equatable {
-    /// The song's music video; a scene while it has none.
+    /// The song's music video; while it has none, the drama compilations
+    /// (`KaraokeDramas`); else the scene.
     case musicVideo
+    /// Always the drama compilations (the scene when none will play).
+    case dramas
     /// Always the scene.
     case scene
     /// Videos from a folder the owner picked, muted, one after another.
@@ -88,6 +91,7 @@ enum KaraokeBackground: Equatable {
     var key: String {
         switch self {
         case .musicVideo: return "musicVideo"
+        case .dramas: return "dramas"
         case .scene: return "scene"
         case .myVideos: return "myVideos"
         case .wallpaper: return "wallpaper"
@@ -97,6 +101,7 @@ enum KaraokeBackground: Equatable {
     init?(key: String) {
         switch key {
         case "musicVideo": self = .musicVideo
+        case "dramas": self = .dramas
         case "scene": self = .scene
         case "myVideos": self = .myVideos
         case "wallpaper": self = .wallpaper

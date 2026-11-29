@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KaraokeMonitor.shared.start()
         _ = KaraokeScoringModel.shared
         MusicVideoController.shared.start()
+        // Karaoke's drama compilations, for a song with no music video.
+        KaraokeDramaReel.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
         // Before the welcome: a fresh install never sees What's new.

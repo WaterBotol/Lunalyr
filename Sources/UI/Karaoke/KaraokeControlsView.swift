@@ -106,15 +106,17 @@ enum KaraokeControlsCopy {
 /// none), one scene only, my videos, or my wallpaper.
 enum KaraokeBackgroundChoice: Hashable {
     case musicVideo
+    case dramas
     case scene(KaraokeScene)
     case myVideos
     case wallpaper
 
-    static let all: [KaraokeBackgroundChoice] = [.musicVideo] + KaraokeScene.allCases.map { .scene($0) } + [.myVideos, .wallpaper]
+    static let all: [KaraokeBackgroundChoice] = [.musicVideo, .dramas] + KaraokeScene.allCases.map { .scene($0) } + [.myVideos, .wallpaper]
 
     @MainActor static func current(_ options: KaraokeOptions) -> KaraokeBackgroundChoice {
         switch options.background {
         case .musicVideo: return .musicVideo
+        case .dramas: return .dramas
         case .scene: return .scene(options.scene)
         case .myVideos: return .myVideos
         case .wallpaper: return .wallpaper
@@ -124,6 +126,7 @@ enum KaraokeBackgroundChoice: Hashable {
     @MainActor func title(_ options: KaraokeOptions) -> String {
         switch self {
         case .musicVideo: return "Music Video"
+        case .dramas: return "Dramas"
         case .scene(let scene): return scene.title
         case .myVideos: return options.videoFolder?.lastPathComponent ?? "My Videos"
         case .wallpaper: return "My Wallpaper"
@@ -134,6 +137,7 @@ enum KaraokeBackgroundChoice: Hashable {
     @MainActor func apply(to options: KaraokeOptions) {
         switch self {
         case .musicVideo: options.background = .musicVideo
+        case .dramas: options.background = .dramas
         case .scene(let scene):
             options.scene = scene
             options.background = .scene
