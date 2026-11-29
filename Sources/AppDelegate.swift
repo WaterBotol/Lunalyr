@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (off by default); it makes no sound until asked.
         KaraokeCheer.shared.start()
         MusicVideoController.shared.start()
+        // Karaoke's drama compilations, for a song with no music video.
+        KaraokeDramaReel.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
         // Before the welcome: a fresh install never sees What's new.

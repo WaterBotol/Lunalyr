@@ -514,7 +514,7 @@ final class KaraokeControlsTests: XCTestCase {
             XCTAssertEqual(KaraokeBackgroundChoice.current(options).title(options), "Aurora")
             KaraokeBackgroundChoice.wallpaper.apply(to: options)
             XCTAssertEqual(KaraokeBackgroundChoice.current(options), .wallpaper)
-            XCTAssertEqual(KaraokeBackgroundChoice.all.count, 3 + KaraokeScene.allCases.count)
+            XCTAssertEqual(KaraokeBackgroundChoice.all.count, 4 + KaraokeScene.allCases.count)
         }
     }
 

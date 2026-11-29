@@ -121,7 +121,7 @@ extension NowPlayingView.BackgroundLayer {
         case .motion(_, let still, _): return still ? .none : .video
         case .custom, .visualizer: return .firstFrame
         case .shader: return .compile
-        case .musicVideo: return .video
+        case .musicVideo, .karaokeDramas: return .video
         case .musicVideoPending: return .videoLookup
         }
     }
