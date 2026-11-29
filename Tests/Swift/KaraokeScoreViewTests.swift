@@ -351,6 +351,61 @@ final class KaraokeScoreViewTests: XCTestCase {
         XCTAssertEqual(clock.lastClockAtChange, 9)
     }
 
+    // MARK: The stage: card, stats and exits on one clock
+
+    func testStagePlaysTheCardThenTheStatsWhileTheSongStandsStill() throws {
+        let stage = KaraokeScoreStage(), night = KaraokeNight()
+        let result = try XCTUnwrap(KaraokeSongResult(mics: [.init(id: "0", index: 0, name: "Lead", score: F.score(90))]))
+        let entry = F.entry(90, "City Lights", ["Lead"], F.now)
+        let entries = [entry, F.entry(85, "Paper Moon Radio", ["Alto"], F.now.addingTimeInterval(-900))]
+        func feed(_ song: String, time: Double, playing: Bool, wall: Double, sung: Bool = true) {
+            stage.feed(.init(song: song, lines: F.lines, time: time, playing: playing, wall: wall, cardStart: 30,
+                             result: sung ? result : nil, entry: sung ? entry : nil, entries: entries,
+                             tonightSince: F.tonight, now: F.now, upNext: "Neon Harbour"), night: night)
+        }
+        func frame(_ wall: Double, time: Double, live: Bool = true) -> (card: KaraokeCardState?, stats: KaraokeStatsState?) {
+            let f = stage.frame(board: KaraokeLiveBoard(), time: time, wall: wall, listening: false, reduced: false, live: live)
+            return (f.card, f.stats)
+        }
+        // Before its card: nothing.
+        feed("a", time: 29, playing: true, wall: 100, sung: false)
+        XCTAssertNil(frame(100, time: 29).card)
+        // The song stops at its end with the card 1.6 s in (the model placed
+        // it so); song time stands still, the wall clock carries the card on.
+        feed("a", time: 31.6, playing: false, wall: 200)
+        XCTAssertEqual(try XCTUnwrap(frame(200, time: 31.6).card).motion.age ?? -1, 1.6, accuracy: 1e-9)
+        XCTAssertTrue(stage.moves(wall: 200.5, listening: false), "the count-up still runs while paused")
+        XCTAssertTrue(stage.moves(wall: 205, listening: false), "awake through the hold, for the exit")
+        XCTAssertNil(try XCTUnwrap(frame(205, time: 31.6).card).exit.age)
+        let exiting = try XCTUnwrap(frame(200 + KaraokeCardTimeline.exitAt - 1.6 + 0.1, time: 31.6).card)
+        XCTAssertEqual(exiting.exit.age ?? -1, 0.1, accuracy: 1e-9)
+        // The card clears, then the stats come in.
+        let statsWall = 200 + KaraokeInterlude.statsStart - 1.6
+        XCTAssertNil(frame(statsWall + 0.2, time: 31.6).card)
+        XCTAssertEqual(try XCTUnwrap(frame(statsWall + 0.2, time: 31.6).stats).motion.age ?? -1, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(frame(statsWall + 0.2, time: 31.6).stats?.stats.upNext, "Neon Harbour")
+        XCTAssertTrue(stage.moves(wall: statsWall + 1, listening: false))
+        XCTAssertFalse(stage.moves(wall: statsWall + 30, listening: false), "settled: no more frames")
+        XCTAssertNotNil(frame(statsWall + 30, time: 31.6).stats, "held until the next song")
+        // The next song: the scene fading out draws the stats leaving; the
+        // new scene doesn't draw the last song's.
+        feed("b", time: 0, playing: true, wall: 300, sung: false)
+        XCTAssertEqual(try XCTUnwrap(frame(300.1, time: 0, live: false).stats).exit.age ?? -1, 0.1, accuracy: 1e-9)
+        XCTAssertNil(frame(300.1, time: 0).stats)
+        XCTAssertNil(frame(300.1, time: 0).card)
+        XCTAssertNil(frame(300 + KaraokeExit.clear + 0.01, time: 0, live: false).stats, "gone")
+        XCTAssertTrue(stage.moves(wall: 300.2, listening: false))
+        // A pause mid-song doesn't move the card on.
+        feed("b", time: 10, playing: false, wall: 310, sung: false)
+        XCTAssertEqual(stage.clock.held(at: 400), 0)
+        // A long outro still playing: the card, then no stats (not standing still).
+        feed("c", time: 40, playing: true, wall: 500)
+        XCTAssertNil(frame(500, time: 40).card, "cleared 8.9 s after its call")
+        XCTAssertNil(frame(500, time: 40).stats, "the stats wait for the pause between songs")
+        feed("c", time: 32, playing: true, wall: 501)
+        XCTAssertNotNil(frame(501, time: 32).card)
+    }
+
     // MARK: Up next
 
     func testUpNextOnlyWhenTheNextSongIsKnown() {

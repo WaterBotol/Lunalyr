@@ -378,6 +378,10 @@ struct LyricLayer: View {
         case .missing: noticeAge = lyricsVM.notFoundAt.map { Date().timeIntervalSince($0) }
         default: noticeAge = nil
         }
+        // Karaoke scoring's end card and night stats play on while the song
+        // stands still at its end (`KaraokeScoreStage.moves`).
+        if key.kind == .synced, extras.karaoke, karaokeOptions.scoring, shown > 0.001,
+           KaraokeScoreLayer.moves(at: time, wall: wall) { return .active }
         if let quiet = LyricPace.quietLevel(.init(kind: key.kind, shown: shown, target: target,
                                                   playing: nowPlaying.isPlaying, colourMoves: drifting,
                                                   noLyrics: appSettings.noLyrics, noticeAge: noticeAge,

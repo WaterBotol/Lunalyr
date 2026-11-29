@@ -103,20 +103,39 @@ struct KaraokeScoreView: View {
 // MARK: - The app's score layer
 
 /// What the screen's score overlays need that outlives a frame: the clock
-/// that keeps going while song time stands still, the last song's card (so
-/// it can leave once the next song has begun), and the night stats as last
-/// worked out. Fed once per drawn frame by `KaraokeScoreLayer`.
+/// that keeps going while song time stands still at the song's end, the
+/// last song's card and stats (so they can leave once the next song has
+/// begun), and the night stats as last worked out. Fed once per drawn frame
+/// by `KaraokeScoreLayer`, with plain values (`Facts`), so tests drive it.
 @MainActor
 final class KaraokeScoreStage {
     static let shared = KaraokeScoreStage()
 
+    /// One frame's facts: the song, its time and play state, the wall time,
+    /// and what the scoring model and the ranking hold.
+    struct Facts {
+        var song: String?
+        var lines: [LyricsFetcher.Line]
+        var time: Double
+        var playing: Bool
+        var wall: Double
+        var cardStart: Double?
+        var result: KaraokeSongResult?
+        var entry: KaraokeRankingEntry?
+        var entries: [KaraokeRankingEntry]
+        var tonightSince: Date?
+        var board = KaraokeLiveBoard()
+        var now = Date()
+        var upNext: String?
+    }
+
     /// The last song's overlays leaving: when the song changed, the card
-    /// clock it had reached, and its card.
+    /// clock it had reached, its card, and whether its stats were up.
     struct Leaving: Equatable {
         var at: Double
         var clock: Double?
         var card: KaraokeEndCard?
-        var stats: Bool
+        var stats: KaraokeNightStats?
     }
 
     private(set) var clock = KaraokeInterludeClock()
@@ -138,64 +157,62 @@ final class KaraokeScoreStage {
 
     /// Worked out again at most this often (wall s), or when the ranking changes.
     static let statsEvery = 1.0
-    /// A song counts as at its end from this long before its card (the
-    /// wall clock only counts pauses from then).
-    static let lateBy = KaraokeScoringModel.endCardSettle + 0.5
 
-    /// One frame's facts.
-    func feed(song: String?, lines: [LyricsFetcher.Line], time: Double, playing: Bool, wall: Double,
-              model: KaraokeScoringModel, night: KaraokeNight, upNext: @autoclosure () -> String?) {
-        if song != clock.song {
+    func feed(_ facts: Facts, night: KaraokeNight) {
+        let wall = facts.wall
+        if facts.song != clock.song {
             if clock.song != nil {
                 let old = cardClock(wall: wall)
-                let statsUp = stats != nil && KaraokeInterlude.statsAge(clock: old, allowed: true) != nil
+                let statsUp = KaraokeInterlude.statsAge(clock: old, allowed: atEnd(wall: wall)) != nil ? stats : nil
                 let cardUp = old.map { $0 >= 0 && $0 < KaraokeCardTimeline.exitAt + KaraokeExit.clear } ?? false
-                leaving = (cardUp && card != nil) || statsUp
+                leaving = (cardUp && card != nil) || statsUp != nil
                     ? Leaving(at: wall, clock: old, card: cardUp ? card : nil, stats: statsUp) : nil
             }
-            clock.update(song: song, playing: true, wall: wall)
+            clock.update(song: facts.song, playing: true, wall: wall)
             card = nil
             cardKey = nil
             cardEntry = nil
             cardStart = nil
+            lastTime = nil
             night.beginSong()
         }
-        if let leaving, wall - leaving.at > KaraokeExit.clear + 0.1 { self.leaving = nil }
+        if let leaving, wall - leaving.at > KaraokeExit.clear + 0.1 || wall < leaving.at { self.leaving = nil }
         // Lines: when the strip comes in and goes.
-        let timing = KaraokeScoringModel.timing(of: lines)
+        let timing = KaraokeScoringModel.timing(of: facts.lines)
         if timing != linesKey {
             linesKey = timing
-            let schedule = KaraokeSchedule(lines: lines)
-            firstLine = KaraokeSchedule.sung(lines).first.map { lines[$0].start }
-            lastLeave = schedule.entries.last?.leave
+            firstLine = KaraokeSchedule.sung(facts.lines).first.map { facts.lines[$0].start }
+            lastLeave = KaraokeSchedule(lines: facts.lines).entries.last?.leave
         }
-        cardStart = model.cardStart
-        lastTime = time
-        let late = cardStart.map { time >= $0 - Self.lateBy } ?? false
-        clock.update(song: song, playing: playing || !late, wall: wall)
+        cardStart = facts.cardStart
+        lastTime = facts.time
+        // Only standing still once the card is due counts (a pause mid-song
+        // doesn't move the card on); the model has already placed the card
+        // at a song's stop at its end.
+        let late = cardStart.map { facts.time >= $0 - 0.05 } ?? false
+        clock.update(song: facts.song, playing: facts.playing || !late, wall: wall)
         // The night: ranges from the board, each result once.
-        night.sync(tonightSince: model.ranking.tonightSince)
-        night.observe(model.live)
-        night.commit(model.result, board: model.live)
+        night.sync(tonightSince: facts.tonightSince)
+        night.observe(facts.board)
+        night.commit(facts.result, board: facts.board)
         // The card, made once per result.
-        if let result = model.result {
-            if result != cardKey || model.rankedEntry?.id != cardEntry {
+        if let result = facts.result {
+            if result != cardKey || facts.entry?.id != cardEntry {
                 cardKey = result
-                cardEntry = model.rankedEntry?.id
-                card = KaraokeEndCard.make(result: result, entry: model.rankedEntry, entries: model.ranking.entries,
-                                           now: Date(), tonightSince: model.ranking.tonightSince)
+                cardEntry = facts.entry?.id
+                card = KaraokeEndCard.make(result: result, entry: facts.entry, entries: facts.entries, now: facts.now,
+                                           tonightSince: facts.tonightSince)
             }
         } else {
             card = nil
             cardKey = nil
         }
         // The night stats.
-        let entries = model.ranking.entries
-        if entries != statsKey || statsAt.map({ wall - $0 >= Self.statsEvery || wall < $0 }) ?? true {
-            statsKey = entries
+        if facts.entries != statsKey || statsAt.map({ wall - $0 >= Self.statsEvery || wall < $0 }) ?? true {
+            statsKey = facts.entries
             statsAt = wall
-            let next = KaraokeNightStats.make(entries: entries, now: Date(), tonightSince: model.ranking.tonightSince,
-                                              ranges: night.ranges, upNext: upNext())
+            let next = KaraokeNightStats.make(entries: facts.entries, now: facts.now, tonightSince: facts.tonightSince,
+                                              ranges: night.ranges, upNext: facts.upNext)
             if let next, let shown = stats, !Self.sameFigures(next, shown) {
                 previousStats = shown
                 statsChangedAt = wall
@@ -216,11 +233,36 @@ final class KaraokeScoreStage {
         return lastTime - cardStart + clock.held(at: wall)
     }
 
-    /// The overlays at `wall`.
-    func frame(board: KaraokeLiveBoard, time: Double, wall: Double, listening: Bool,
-               reduced: Bool) -> (strip: KaraokeStripState?, card: KaraokeCardState?, stats: KaraokeStatsState?) {
+    /// Whether the song has stood still at its end (the pause between
+    /// songs): the night stats show only then.
+    func atEnd(wall: Double) -> Bool { clock.held(at: wall) > 0 }
+
+    /// The overlays at `wall`. The scene on screen (`live`) draws the strip
+    /// and this song's card and stats; a scene fading out draws the last
+    /// song's, leaving (or, before the next song has fed the stage, what it
+    /// had), so an exit fades with its own scene.
+    func frame(board: KaraokeLiveBoard, time: Double, wall: Double, listening: Bool, reduced: Bool,
+               live: Bool = true) -> (strip: KaraokeStripState?, card: KaraokeCardState?, stats: KaraokeStatsState?) {
+        if !live, let leaving {
+            let age = max(0, wall - leaving.at)
+            var cardState: KaraokeCardState?
+            var statsState: KaraokeStatsState?
+            if let card = leaving.card, let old = leaving.clock {
+                let natural = old - KaraokeCardTimeline.exitAt
+                let exit = KaraokeExit(age: natural > 0 ? natural + age : age, reduced: reduced)
+                if !exit.done { cardState = KaraokeCardState(card: card, motion: KaraokeMotion(age: old, reduced: reduced), exit: exit) }
+            }
+            if let stats = leaving.stats, let old = leaving.clock {
+                let exit = KaraokeExit(age: age, reduced: reduced)
+                if !exit.done {
+                    statsState = KaraokeStatsState(stats: stats, motion: KaraokeMotion(age: old - KaraokeInterlude.statsStart,
+                                                                                       reduced: reduced), exit: exit)
+                }
+            }
+            return (nil, cardState, statsState)
+        }
         var strip: KaraokeStripState?
-        if listening, !board.mics.isEmpty, let first = firstLine, let last = lastLeave {
+        if live, listening, !board.mics.isEmpty, let first = firstLine, let last = lastLeave {
             let presence = KaraokeStripTimeline.presence(appearAge: time - (first - KaraokeStripTimeline.lead),
                                                          leaveAge: time - (last + KaraokeStripTimeline.leaveAfter),
                                                          reduced: reduced)
@@ -234,43 +276,30 @@ final class KaraokeScoreStage {
             cardState = KaraokeCardState(card: card, motion: phase.motion, exit: phase.exit)
         }
         var statsState: KaraokeStatsState?
-        if let stats, let age = KaraokeInterlude.statsAge(clock: clock, allowed: true) {
-            let change = statsChangedAt.map { wall - $0 }
+        if let stats, KaraokeInterlude.statsAllowed(scoring: true, songsTonight: stats.songsTonight),
+           let age = KaraokeInterlude.statsAge(clock: clock, allowed: atEnd(wall: wall)) {
+            let change = statsChangedAt.map { wall - $0 }.flatMap { $0 >= 0 && $0 < 2 ? $0 : nil }
             statsState = KaraokeStatsState(stats: stats, motion: KaraokeMotion(age: age, reduced: reduced),
-                                           previous: change.map { $0 < 2 } == true ? previousStats : nil,
-                                           changeAge: change.map { $0 < 2 } == true ? change : nil)
-        }
-        // The last song's, leaving.
-        if let leaving {
-            let age = wall - leaving.at
-            if let card = leaving.card, let old = leaving.clock {
-                let natural = old - KaraokeCardTimeline.exitAt
-                let exit = KaraokeExit(age: max(age, natural + age), reduced: reduced)
-                if !exit.done { cardState = KaraokeCardState(card: card, motion: KaraokeMotion(age: old, reduced: reduced), exit: exit) }
-            }
-            if leaving.stats, let stats, let old = leaving.clock {
-                let exit = KaraokeExit(age: age, reduced: reduced)
-                if !exit.done {
-                    statsState = KaraokeStatsState(stats: stats, motion: KaraokeMotion(age: old - KaraokeInterlude.statsStart,
-                                                                                       reduced: reduced), exit: exit)
-                }
-            }
+                                           previous: change == nil ? nil : previousStats, changeAge: change)
         }
         return (strip, cardState, statsState)
     }
 
-    /// Whether anything moves at `wall` (so the layer draws every frame).
+    /// Whether anything moves at `wall` (so the layer gets every frame,
+    /// song time standing still or not): from the card's call until the
+    /// stats have settled (or the card has cleared when no stats are due),
+    /// a change in the stats, and a last song's overlays leaving.
     func moves(wall: Double, listening: Bool) -> Bool {
         if listening { return true }
-        if let leaving, wall - leaving.at <= KaraokeExit.clear + 0.1 { return true }
+        if let leaving, wall >= leaving.at, wall - leaving.at <= KaraokeExit.clear + 0.1 { return true }
         guard let clock = cardClock(wall: wall) else { return false }
-        if card != nil, clock >= -0.05, clock <= KaraokeCardTimeline.settled + 0.1 { return true }
-        if card != nil, clock >= KaraokeCardTimeline.exitAt - 0.05, clock <= KaraokeCardTimeline.exitAt + KaraokeExit.clear + 0.1 {
-            return true
-        }
-        if stats != nil, clock >= KaraokeInterlude.statsStart - 0.05,
-           clock <= KaraokeInterlude.statsStart + KaraokeStatsTimeline.settled { return true }
-        if let changed = statsChangedAt, wall - changed < 1.5, stats != nil, clock >= KaraokeInterlude.statsStart { return true }
+        let statsDue = stats != nil && atEnd(wall: wall)
+        guard card != nil || statsDue else { return false }
+        let end = statsDue ? KaraokeInterlude.statsStart + KaraokeStatsTimeline.settled
+            : KaraokeCardTimeline.exitAt + KaraokeExit.clear + 0.1
+        if clock >= -0.05, clock <= end { return true }
+        if statsDue, let changed = statsChangedAt, wall >= changed, wall - changed < 1.5,
+           clock >= KaraokeInterlude.statsStart { return true }
         return false
     }
 }
@@ -287,8 +316,8 @@ struct KaraokeScoreLayer: View {
     /// The wall time (s): it keeps going while song time stands still.
     let wall: Double
     var part: KaraokeScoreView.Part = .content
-    /// Only the scene on screen feeds the scorer and draws (a scene fading
-    /// out draws nothing, so nothing is drawn twice).
+    /// Only the scene on screen feeds the scorer and draws the strip; a
+    /// scene fading out draws the last song's card or stats leaving.
     var live = true
     var reduceMotion = false
     let font: (CGFloat) -> CTFont
@@ -312,8 +341,8 @@ struct KaraokeScoreLayer: View {
     var body: some View {
         let stage = KaraokeScoreStage.shared
         let listening = model.status != .off && model.status != .noMicrophone
-        let frame = live ? stage.frame(board: model.live, time: time, wall: wall, listening: listening, reduced: reduceMotion)
-            : (strip: nil, card: nil, stats: nil)
+        let frame = stage.frame(board: model.live, time: time, wall: wall, listening: listening, reduced: reduceMotion,
+                                live: live)
         KaraokeScoreView(part: part, strip: frame.strip, card: frame.card, stats: frame.stats, reduceMotion: reduceMotion,
                          font: font, cache: cache)
             .onAppear { feed() }
@@ -325,7 +354,11 @@ struct KaraokeScoreLayer: View {
     private func feed() {
         guard live, part == .content else { return }
         model.update(song: song, lines: lines, time: time, playing: playing)
-        KaraokeScoreStage.shared.feed(song: song, lines: lines, time: time, playing: playing, wall: wall, model: model,
-                                      night: .shared, upNext: QueueLookAhead.shared.nextSong?.title)
+        let ranking = model.ranking
+        KaraokeScoreStage.shared.feed(.init(song: song, lines: lines, time: time, playing: playing, wall: wall,
+                                            cardStart: model.cardStart, result: model.result, entry: model.rankedEntry,
+                                            entries: ranking.entries, tonightSince: ranking.tonightSince, board: model.live,
+                                            upNext: QueueLookAhead.shared.nextSong?.title),
+                                      night: .shared)
     }
 }
