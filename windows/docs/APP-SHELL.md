@@ -1324,9 +1324,11 @@ remembered styles, which belong to the music.
   swept white from their leading edge as they are sung (a second label in white drawn over the sung part,
   `SungSweep`), every word the same, and rise 0.06 em as they are sung and stay up (`SungSweep.Lift`; none under
   Reduce Motion, drawn only); a line sung as one fills over its estimated words' time. The stage layouts (Torque,
-  Fable, Hinge, Mosaic's big word, Portal off its pill) wipe the white across each word over max(0.12 s, its length),
-  the grey under it until the wipe is done (`StageLayer.DrawSwept`). The text on Cutout's labels and on the Cutout ·
-  Highlight tiles sweeps from 0.4 of the tile's text to full. Unsynced lyrics are white. The highlight, orb and dots
+  Fable, Hinge, Mosaic's big word, Portal's pill) wipe the white across each word over max(0.12 s, its length), the
+  grey under it until the wipe is done (`StageLayer.DrawSwept`, `DrawLive`); Torque and Fable then show a word that is
+  no longer live at 0.86 of its white, Portal's words off the pill and Mosaic's small stack are grey until sung (the
+  Mac's 8249b92). The text on Cutout's labels, the Cutout · Highlight tiles, Portal's pill and Mosaic's bar sweeps
+  from 0.4 of the card's text to full. Unsynced lyrics are white. The highlight, orb and dots
   keep the cover's colours; there is no underline under sung words.
   **Music reactive**: a line takes the cover's colours brighter and deeper by its loudest moment
   (`OrganicMotion.VocalIntensity`), from six settled inks; the Mac follows the voice frame by frame (or live audio),
