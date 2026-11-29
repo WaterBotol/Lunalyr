@@ -59,12 +59,14 @@ struct SpotifyBackend: PlayerBackend {
     func commandScript(_ command: TransportCommand) -> PlayerScript {
         switch command {
         case .playPause: return Self.playPause
+        case .pause: return Self.pause
         case .next: return Self.next
         case .previous: return Self.previous
         }
     }
 
     private static let playPause = PlayerScript(name: "spotify.playpause", source: PlayerScriptSource.command(bundleID, "playpause"))
+    private static let pause = PlayerScript(name: "spotify.pause", source: PlayerScriptSource.command(bundleID, "pause"))
     private static let next = PlayerScript(name: "spotify.next", source: PlayerScriptSource.command(bundleID, "next track"))
     private static let previous = PlayerScript(name: "spotify.previous", source: PlayerScriptSource.command(bundleID, "previous track"))
 

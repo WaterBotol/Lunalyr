@@ -47,7 +47,7 @@ struct VLCBackend: PlayerBackend {
 
     func commandScript(_ command: TransportCommand) -> PlayerScript {
         switch command {
-        case .playPause: return Self.playPause
+        case .playPause, .pause: return Self.playPause
         case .next: return Self.next
         case .previous: return Self.previous
         }
@@ -196,7 +196,7 @@ struct SwinsianBackend: PlayerBackend {
 
     func commandScript(_ command: TransportCommand) -> PlayerScript {
         switch command {
-        case .playPause: return Self.playPause
+        case .playPause, .pause: return Self.playPause
         case .next: return Self.next
         case .previous: return Self.previous
         }
@@ -273,7 +273,7 @@ struct VoxBackend: PlayerBackend {
 
     func commandScript(_ command: TransportCommand) -> PlayerScript {
         switch command {
-        case .playPause: return Self.playPause
+        case .playPause, .pause: return Self.playPause
         case .next: return Self.next
         case .previous: return Self.previous
         }

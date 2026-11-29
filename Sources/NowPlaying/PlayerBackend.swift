@@ -249,6 +249,9 @@ extension PlayerResponse: Equatable where Value: Equatable {}
 
 enum TransportCommand: Sendable {
     case playPause, next, previous
+    /// Pause only, never play: Karaoke at the end of a song. Players with
+    /// no Pause of their own get their play/pause, sent only while they play.
+    case pause
 }
 
 /// A script and the name tests and the compile cache know it by.

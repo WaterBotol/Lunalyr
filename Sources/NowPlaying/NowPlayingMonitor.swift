@@ -389,6 +389,18 @@ final class NowPlayingMonitor: ObservableObject {
 
     func previousTrack() { send(.previous) }
 
+    /// Pauses what plays, never starting anything: Karaoke at the end of a
+    /// song (`KaraokeSongEnd`). AirPlay and other apps pause through the
+    /// system Now Playing; a player Lunalyr reads, through its own Pause.
+    func pause() {
+        guard isPlaying else { return }
+        if shownSource == .system {
+            services.systemReader?.pause()
+        } else {
+            send(.pause)
+        }
+    }
+
     func seek(to seconds: TimeInterval) {
         guard let kind = activePlayer, isPollable(kind), let current, !current.isStream, seconds.isFinite,
               !connection.queueAwaitsConsent else { return }
