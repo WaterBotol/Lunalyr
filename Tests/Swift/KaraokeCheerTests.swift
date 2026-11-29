@@ -386,4 +386,17 @@ final class KaraokeCheerTests: XCTestCase {
         XCTAssertLessThan(gain(100), 0.1)
         XCTAssertLessThan(gain(10_000), 0.1)
     }
+
+    func testTheLaneKeepsAboveDeepStacksAsTheStageSetsThem() throws {
+        // Romanisation, translation and a backing line under one line lift
+        // Stage's rows; the lane follows the plan the stage used.
+        let deep = KaraokeStack(reading: true, translation: true, backing: true)
+        let plan = KaraokeStackPlan(stacks: [0: deep], spaced: true)
+        let plain = try XCTUnwrap(KaraokeCheerLane.lyricTop(look: .stage, height: 1080, scale: 1, spaced: true))
+        let lifted = try XCTUnwrap(KaraokeCheerLane.lyricTop(look: .stage, height: 1080, scale: 1, spaced: true, plan: plan))
+        XCTAssertLessThan(lifted, plain, "deep stacks raise the top row, so the lane's foot rises with it")
+        let lane = KaraokeCheerLane(layer: CGSize(width: 1920, height: 1080), lyricTop: lifted)
+        XCTAssertLessThan(lane.bottom, lifted)
+    }
+
 }

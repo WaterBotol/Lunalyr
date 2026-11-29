@@ -374,12 +374,16 @@ final class KaraokeTextCache {
 
     /// The song's row spacing (`KaraokeStackPlan`), kept for the song.
     private var plans: [Int: KaraokeStackPlan] = [:]
+    /// The plan the stage last set its rows by, for overlays that keep
+    /// clear of the rows (the Cheer pad's emoji lane).
+    private(set) var latestPlan: KaraokeStackPlan?
 
     func stackPlan(_ key: Int, make: () -> KaraokeStackPlan) -> KaraokeStackPlan {
-        if let found = plans[key] { return found }
+        if let found = plans[key] { latestPlan = found; return found }
         if plans.count >= 8 { plans.removeAll() }
         let made = make()
         plans[key] = made
+        latestPlan = made
         return made
     }
 }

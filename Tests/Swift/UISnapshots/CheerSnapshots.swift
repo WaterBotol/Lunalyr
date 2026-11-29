@@ -99,10 +99,6 @@ enum CheerSnapshotFixture {
         let cardStart = 19.0, time = cardStart + 2.4, now = 2_000.0
         let lane = KaraokeCheerLane(layer: tv, lyricTop: KaraokeCheerLane.lyricTop(
             look: .stage, height: tv.height, scale: 1, spaced: KaraokeCheerLane.spaced(schedule, readings: [:])))
-        let score = KaraokeScore(presence: .init(points: 30, outOf: KaraokeScoring.presencePoints),
-                                 timing: .init(points: 24, outOf: KaraokeScoring.timingPoints),
-                                 steadiness: .init(points: 24, outOf: KaraokeScoring.steadinessPoints),
-                                 expression: .init(points: 18, outOf: KaraokeScoring.expressionPoints))
         // The burst went up with the card: 👏 🔥 👏 🔥, 0.35 s apart.
         let burst = KaraokeCheer.autoBurst.enumerated().map { index, emoji in
             (emoji: emoji, age: 1.8 - Double(index) * KaraokeCheer.burstStep)
@@ -112,8 +108,8 @@ enum CheerSnapshotFixture {
             KaraokeSceneView(scene: .city, time: 52)
             KaraokeStage(lines: lines, readings: [:], schedule: schedule, time: time, look: .stage, scrollColours: nil,
                          reduceMotion: false, font: font, readingFont: readingFont, cache: cache)
-            KaraokeScoreView(live: KaraokeLiveState(), result: score, cardStart: cardStart, time: time,
-                             font: font, labelFont: readingFont, cache: cache)
+            // The D3 end card is drawn by the score layer (its own
+            // snapshots, `karaokeScore`); here only the cheer over the song.
             KaraokeCheerCanvas(floats: floats(burst, now: now, firstSeed: 6), wall: now, lane: lane)
         }
         .frame(width: tv.width, height: tv.height)
