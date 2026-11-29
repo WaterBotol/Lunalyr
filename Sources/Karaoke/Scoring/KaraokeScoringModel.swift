@@ -122,6 +122,10 @@ final class KaraokeScoringModel: ObservableObject {
     /// while song time stands still (`KaraokeScoreView.Timing`: in 0.5 s,
     /// counting from 0.35 s for 1.2 s).
     static let endCardSettle = 1.6
+    /// The live board goes out at most this often (s): the sessions' own
+    /// cadence (every 3rd 10 ms frame, about 33 a second) however many mics
+    /// are picked. The newest state always goes out, at most this late.
+    static let publishInterval = 0.03
 
     private let enabled: @MainActor () -> Bool
     private let picks: @MainActor () -> [KaraokeMicPick]
@@ -155,6 +159,8 @@ final class KaraokeScoringModel: ObservableObject {
     private var follow = KaraokeViewFollow()
     private var followTime: Double?
     private var publishPending = false
+    /// When the board last went out (host s, the real clock).
+    private var lastPublish = -Double.infinity
     /// The picks' ids, names and failures as last published.
     private var published: [String] = []
 
@@ -421,12 +427,15 @@ final class KaraokeScoringModel: ObservableObject {
         guard let mic = mics[id] else { return }
         mic.live = state
         guard !publishPending else { return }
-        // Every mic's update in this turn of the main queue goes out as one.
+        // Every mic's update goes out together, at most once per
+        // `publishInterval` (mics deliver out of phase).
         publishPending = true
-        DispatchQueue.main.async { [weak self] in
+        let wait = max(0, lastPublish + Self.publishInterval - KaraokeSongClock.hostNow())
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.publishPending = false
+                self.lastPublish = KaraokeSongClock.hostNow()
                 self.publish(KaraokeMicPick.unique(self.picks()), step: true)
             }
         }

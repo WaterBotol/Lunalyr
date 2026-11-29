@@ -49,7 +49,7 @@ final class KaraokeMultiMicModelTests: XCTestCase {
 
     /// Lets the sessions' live updates reach the model.
     func settle() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     }
 
     var cardStart: Double {
@@ -179,10 +179,10 @@ final class KaraokeMultiMicModelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(lastLow, board.view.low)
         XCTAssertLessThanOrEqual(lastHigh, board.view.high)
         XCTAssertEqual(board.view.chevrons, [])
-        // Two sessions each sending ~33 updates a second: fewer publishes
-        // than updates, never more.
+        // Two sessions each sending ~33 updates a second: the board still
+        // goes out at most once per publishInterval, as one mic's would.
         XCTAssertGreaterThan(published, 0)
-        XCTAssertLessThanOrEqual(published, 2 * lead.count / KaraokeScoringSession.liveEvery + 2)
+        XCTAssertLessThanOrEqual(published, 4, "5 s of two mics delivered at once, then 0.1 s: a handful of publishes")
     }
 
     // MARK: The one score and the ranking
