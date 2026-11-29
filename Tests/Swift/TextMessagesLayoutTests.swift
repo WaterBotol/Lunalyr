@@ -242,14 +242,14 @@ final class TextMessagesLayoutTests: XCTestCase {
     /// its sizes: received bubbles after the edge and the picture column,
     /// sent ones against the right edge.
     func testADockedThreadLinesUpAsAChatAppsConversation() throws {
-        XCTAssertEqual(TextThread.dockType, 21, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.dockType, 24, accuracy: 1e-9)
         let width: CGFloat = 1400
         let dock = TextThread.dockGeometry(width: width, em: TextThread.dockType)
-        XCTAssertEqual(dock.leading, (16 + 28 + 8) * 1.4, accuracy: 1e-9)
-        XCTAssertEqual(dock.column, width - dock.leading - 16 * 1.4, accuracy: 1e-9)
+        XCTAssertEqual(dock.leading, (16 + 28 + 8) * 1.6, accuracy: 1e-9)
+        XCTAssertEqual(dock.column, width - dock.leading - 16 * 1.6, accuracy: 1e-9)
         XCTAssertEqual(dock.maxBubble, width * 0.6, accuracy: 1e-9)
         // The size slider scales it all.
-        XCTAssertEqual(TextThread.dockGeometry(width: width, em: 42).leading, dock.leading * 2, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.dockGeometry(width: width, em: 48).leading, dock.leading * 2, accuracy: 1e-9)
 
         let settings = Settings.shared
         let savedScale = settings.lyricScale
@@ -268,7 +268,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         let singer = Self.singerColumns(rep).filter { CGFloat($0) > dock.leading - 8 }
         XCTAssertEqual(CGFloat(try XCTUnwrap(singer.min())), dock.leading, accuracy: 3, "after the picture column")
         let reply = Self.violetColumns(rep)
-        XCTAssertEqual(CGFloat(try XCTUnwrap(reply.max())), width - 16 * 1.4, accuracy: 3, "against the right edge")
+        XCTAssertEqual(CGFloat(try XCTUnwrap(reply.max())), width - 16 * 1.6, accuracy: 3, "against the right edge")
         // The picture column holds the song's picture beside the singer's last bubble.
         let picture = (0..<Int(dock.leading)).filter { x in
             (0..<rep.pixelsHigh).contains { y in
@@ -279,41 +279,33 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertGreaterThan(picture.count, 30)
     }
 
-    /// Match the style types each word into its bubble over most of its
-    /// own length, within 0.12 to 0.32 s.
-    func testAWordIsTypedInOverMostOfItsLength() {
+    /// Match the style glides each word in softly for as long as it is
+    /// sung: no overshoot, still moving until it ends.
+    func testAWordGlidesInForAsLongAsItIsSung() {
         func thread(_ text: String, _ start: Double, _ end: Double) -> TextThread.Word {
             let word = LyricsFetcher.Word(text: text, start: start, end: end)
             return TextThread.Word(text: text, start: start, end: end, key: word.presentationID)
         }
-        let word = thread("home", 2, 2.3)
-        XCTAssertEqual(TextThread.typed(word, at: 1.99), 0)
-        XCTAssertEqual(TextThread.typed(word, at: 2), 0)
-        XCTAssertEqual(TextThread.typed(word, at: 2 + 0.21 / 2), 0.5, accuracy: 1e-9)
-        XCTAssertEqual(TextThread.typed(word, at: 2.21), 1, accuracy: 1e-9)
-        let long = thread("tonight", 0, 3)
-        XCTAssertEqual(TextThread.typed(long, at: 0.32), 1, accuracy: 1e-9, "never slower than 0.32 s")
-        let quick = thread("a", 0, 0.05)
-        XCTAssertEqual(TextThread.typed(quick, at: 0.06), 0.5, accuracy: 1e-9, "never faster than 0.12 s")
-    }
-
-    /// Typed livelier: each letter pops up in turn from under its baseline,
-    /// overshooting a little, then settles; nothing shows before the word.
-    func testLettersPopInOneAfterAnother() {
-        let source = LyricsFetcher.Word(text: "home", start: 2, end: 2.3)
-        let word = TextThread.Word(text: "home", start: 2, end: 2.3, key: source.presentationID)
-        XCTAssertEqual(TextThread.letter(0, of: 4, word: word, at: 2).opacity, 0)
-        let first = TextThread.letter(0, of: 4, word: word, at: 2.02)
-        XCTAssertGreaterThan(first.opacity, 0)
-        XCTAssertEqual(TextThread.letter(3, of: 4, word: word, at: 2.02).opacity, 0, "the last waits its turn")
-        // The span is 0.21 s here: the last letter starts 3/4 of the way in.
-        XCTAssertEqual(TextThread.letter(3, of: 4, word: word, at: 2 + 0.21 * 0.75 - 0.001).opacity, 0)
-        XCTAssertGreaterThan(TextThread.letter(3, of: 4, word: word, at: 2 + 0.21 * 0.75 + 0.02).opacity, 0)
-        let peak = (1...40).map { TextThread.letter(0, of: 4, word: word, at: 2 + Double($0) * 0.01).scale }.max()!
-        XCTAssertGreaterThan(peak, 1.05, "it overshoots")
-        let settled = TextThread.letter(0, of: 4, word: word, at: 3)
-        XCTAssertEqual(settled.scale, 1, accuracy: 0.01)
-        XCTAssertEqual(settled.drop, 0, accuracy: 0.01)
+        let word = thread("home", 2, 2.8)
+        XCTAssertEqual(TextThread.glide(word, at: 2), 0)
+        XCTAssertEqual(TextThread.glide(word, at: 2.4), 0.5, accuracy: 1e-9, "its own length")
+        XCTAssertEqual(TextThread.glide(word, at: 2.8), 1, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.glide(thread("a", 0, 0.05), at: 0.1), 0.5, accuracy: 1e-9, "at least 0.2 s")
+        XCTAssertEqual(TextThread.glide(thread("long", 0, 5), at: 0.8), 0.5, accuracy: 1e-9, "at most 1.6 s")
+        XCTAssertEqual(TextThread.glidePose(0).opacity, 0)
+        var last = TextThread.glidePose(0.001)
+        for step in 2...100 {
+            let pose = TextThread.glidePose(Double(step) / 100)
+            XCTAssertLessThanOrEqual(pose.scale, 1.0000001, "never overshoots")
+            XCTAssertGreaterThanOrEqual(pose.scale, last.scale)
+            XCTAssertLessThanOrEqual(pose.drop, last.drop)
+            last = pose
+        }
+        // Still moving near the end, settled only at it.
+        XCTAssertGreaterThan(TextThread.glidePose(0.85).drop, 0)
+        XCTAssertEqual(TextThread.glidePose(1).drop, 0, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.glidePose(1).scale, 1, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.glidePose(TextThread.glideFade).opacity, 1, accuracy: 1e-9)
     }
 
     func testWordsWrapIntoRowsWithinTheBubble() {
