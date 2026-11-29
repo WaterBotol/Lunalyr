@@ -2,16 +2,25 @@ import AVFoundation
 import CoreAudio
 import Foundation
 
-// MARK: - Karaoke scoring, Tier 1: the microphone
+// MARK: - Karaoke scoring: the microphones
 //
-// The mic opens only when `start` is called (the owner turned Scoring on,
-// and Karaoke is on) and closes on `stop`. Nothing is recorded, saved or
-// uploaded: each 10 ms the newest 2048 samples are reduced to a pitch and a
-// level, and the samples are dropped. Listing the input devices reads Core
-// Audio's device list and opens nothing.
+// A mic opens only when `start` is called (the owner turned Scoring on,
+// picked it, and Karaoke is on) and closes on `stop`. Nothing is recorded,
+// saved or uploaded: each 10 ms the newest 2048 samples are reduced to a
+// pitch and a level, and the samples are dropped. Listing the input devices
+// reads Core Audio's device list and opens nothing.
 //
-// Tests and renders never use `KaraokeMicrophone`; they drive
-// `KaraokeScoringSession` with their own `KaraokeAudioInput`.
+// Several picks: each picked device is opened once (one AVAudioEngine per
+// device UID, `KaraokeDeviceCapture`), however many of its inputs are
+// picked. Its buffers are split per picked channel (`floatChannelData[ch]`);
+// only a pick of the whole device (`channel == nil`) gets the mono mix.
+// Each pick has its own analysis queue and frame cutter, and its own
+// `KaraokeScoringSession`. Frames are stamped on the host clock, which every
+// device shares, so the devices line up on the song with no aggregate device.
+//
+// Tests and renders never use `KaraokeMicrophone` or `KaraokeDeviceCapture`;
+// they drive `KaraokeScoringSession` with their own `KaraokeAudioInput`,
+// through the same `KaraokeFrameCutter` and `KaraokeChannelSplit`.
 
 /// One analysed frame from an input, stamped on the host clock (seconds,
 /// `AVAudioTime.seconds(forHostTime:)`) at the frame's centre.
@@ -27,9 +36,11 @@ protocol KaraokeAudioInput: AnyObject {
     /// not been told yet (the mic's privacy prompt); `done` runs on the main
     /// queue. Call only when the owner has Scoring on.
     func authorize(_ done: @escaping (Bool) -> Void)
-    /// Opens the input (`deviceUID` nil: the system's input) and calls
+    /// Opens the picked device (or the one input channel of it) and calls
     /// `onFrame` for every frame, on a background queue, until `stop`.
-    func start(deviceUID: String?, onFrame: @escaping (KaraokeInputFrame) -> Void) throws
+    /// Throws when the device isn't connected or has no such input: there is
+    /// no fallback to another input.
+    func start(pick: KaraokeMicPick, onFrame: @escaping (KaraokeInputFrame) -> Void) throws
     func stop()
 }
 
@@ -53,24 +64,282 @@ struct KaraokeMicrophoneError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-final class KaraokeMicrophone: KaraokeAudioInput {
-    /// The analysis queue: frames are cut and analysed here, never on the
-    /// audio thread.
-    private let queue = DispatchQueue(label: "local.verso.karaoke.pitch", qos: .userInitiated)
-    // Made in `start` only: no engine, and no input node, exists before.
-    private var engine: AVAudioEngine?
-    private var configurationObserver: NSObjectProtocol?
+// MARK: - Cutting samples into analysed frames
 
-    // Analysis state, touched only on `queue`.
+/// Turns a stream of mono samples into analysed frames: decimates inputs
+/// above 40 kHz by an integer factor (averaging neighbours), cuts
+/// `KaraokePitch.frameLength`-sample frames every `hopSeconds`, analyses each
+/// (`KaraokePitch.analyse`) and stamps it on the host clock at its centre.
+/// A change of rate starts the frames over; falling more than 4 frames
+/// behind drops the backlog. Not thread-safe: one per stream, on one queue.
+struct KaraokeFrameCutter {
     private var pending: [Float] = []
     private var pendingStart: TimeInterval = 0
-    private var sampleRate: Double = 0
-    private var decimation = 1
-    private var onFrame: ((KaraokeInputFrame) -> Void)?
+    private(set) var sampleRate: Double = 0
+    private(set) var decimation = 1
+
+    /// A buffer this far (s) from where the stream should be starts the
+    /// frames over.
+    static let resync = 0.1
+
+    /// The decimation for an input `rate`: max(1, floor(rate / 40 kHz)).
+    static func decimation(for rate: Double) -> Int { max(1, Int(rate / 40_000)) }
+
+    mutating func reset() {
+        pending.removeAll(keepingCapacity: true)
+        sampleRate = 0
+        decimation = 1
+    }
+
+    /// The frames completed by `samples`, which start at host time `host`
+    /// (seconds) at `rate`.
+    mutating func push(_ samples: [Float], rate: Double, at host: TimeInterval) -> [KaraokeInputFrame] {
+        guard rate > 0, !samples.isEmpty else { return [] }
+        // The first buffer, or the device's rate changed: start the frames over.
+        let factor = Self.decimation(for: rate)
+        if rate / Double(factor) != sampleRate || factor != decimation {
+            sampleRate = rate / Double(factor)
+            decimation = factor
+            pending.removeAll(keepingCapacity: true)
+        }
+        var reduced = samples
+        if decimation > 1 {
+            reduced = stride(from: 0, to: samples.count - decimation + 1, by: decimation).map { start in
+                var sum: Float = 0
+                for offset in 0..<decimation { sum += samples[start + offset] }
+                return sum / Float(decimation)
+            }
+        }
+        // A gap in the stream (the device reopened, buffers dropped): the
+        // samples waiting no longer join up with these.
+        if !pending.isEmpty, abs(host - (pendingStart + Double(pending.count) / sampleRate)) > Self.resync {
+            pending.removeAll(keepingCapacity: true)
+        }
+        if pending.isEmpty { pendingStart = host }
+        pending += reduced
+        let length = KaraokePitch.frameLength
+        let hop = max(1, Int((KaraokePitch.hopSeconds * sampleRate).rounded()))
+        var frames: [KaraokeInputFrame] = []
+        while pending.count >= length {
+            let frame = Array(pending[0..<length])
+            let reading = KaraokePitch.analyse(frame, sampleRate: sampleRate)
+            frames.append(KaraokeInputFrame(hostTime: pendingStart + Double(length) / 2 / sampleRate, reading: reading))
+            pending.removeFirst(hop)
+            pendingStart += Double(hop) / sampleRate
+        }
+        // Fell far behind (the queue stalled): keep only the newest frame's worth.
+        if pending.count > length * 4 {
+            let drop = pending.count - length
+            pending.removeFirst(drop)
+            pendingStart += Double(drop) / sampleRate
+        }
+        return frames
+    }
+}
+
+/// Which samples a pick reads from a device's buffer.
+enum KaraokeChannelSplit {
+    /// From `width` non-interleaved channels of `count` samples: the 0-based
+    /// `channel`'s own samples, or (nil) every channel mixed to mono. Nil when
+    /// the device has no such channel.
+    static func samples(_ data: UnsafePointer<UnsafeMutablePointer<Float>>, width: Int, count: Int,
+                        channel: Int?) -> [Float]? {
+        guard width > 0, count > 0 else { return nil }
+        if let channel {
+            guard channel >= 0, channel < width else { return nil }
+            return Array(UnsafeBufferPointer(start: data[channel], count: count))
+        }
+        var mono = [Float](repeating: 0, count: count)
+        for index in 0..<width {
+            let samples = data[index]
+            for sample in 0..<count { mono[sample] += samples[sample] }
+        }
+        if width > 1 { let scale = 1 / Float(width); for sample in 0..<count { mono[sample] *= scale } }
+        return mono
+    }
+}
+
+// MARK: - One open device, shared by its picks
+
+/// One input device opened once (its own `AVAudioEngine`, the device set on
+/// the input unit with `kAudioOutputUnitProperty_CurrentDevice`), its buffers
+/// handed to every pick on it: each pick's channel, or the mono mix.
+/// `attach` and `detach` run on the main queue; the engine opens with the
+/// first pick and closes with the last.
+final class KaraokeDeviceCapture {
+    /// One pick reading this device: its channel, analysis queue and cutter.
+    final class Sink {
+        let channel: Int?
+        /// Frames are cut and analysed here, never on the audio thread.
+        let queue = DispatchQueue(label: "local.verso.karaoke.pitch", qos: .userInitiated)
+        // Touched only on `queue`.
+        private var cutter = KaraokeFrameCutter()
+        private var onFrame: ((KaraokeInputFrame) -> Void)?
+
+        init(channel: Int?, onFrame: @escaping (KaraokeInputFrame) -> Void) {
+            self.channel = channel
+            self.onFrame = onFrame
+        }
+
+        /// On `queue`.
+        fileprivate func consume(_ samples: [Float], rate: Double, at host: TimeInterval) {
+            guard let onFrame else { return }
+            for frame in cutter.push(samples, rate: rate, at: host) { onFrame(frame) }
+        }
+
+        fileprivate func close() {
+            queue.async { [self] in onFrame = nil; cutter.reset() }
+        }
+    }
+
+    let uid: String
+    // Made in `open` only: no engine, and no input node, exists before.
+    private var engine: AVAudioEngine?
+    private var configurationObserver: NSObjectProtocol?
+    /// The picks reading it; the audio thread takes a copy under the lock.
+    private let lock = NSLock()
+    private var sinks: [Sink] = []
+    /// The open device's input channels.
+    private(set) var channelCount = 0
+
+    init(uid: String) { self.uid = uid }
+
+    deinit { close() }
 
     var isRunning: Bool { engine?.isRunning ?? false }
+    var isEmpty: Bool { lock.lock(); defer { lock.unlock() }; return sinks.isEmpty }
 
-    init() {}
+    /// Adds a pick, opening the device if it isn't open.
+    func attach(_ sink: Sink) throws {
+        if engine == nil { try open() }
+        if let channel = sink.channel, channel >= channelCount {
+            if isEmpty { close() }
+            throw KaraokeMicrophoneError(message: "Input \(channel + 1) isn't on this device.")
+        }
+        lock.lock(); sinks.append(sink); lock.unlock()
+    }
+
+    /// Removes a pick, closing the device with the last.
+    func detach(_ sink: Sink) {
+        lock.lock(); sinks.removeAll { $0 === sink }; let empty = sinks.isEmpty; lock.unlock()
+        sink.close()
+        if empty { close() }
+    }
+
+    private func open() throws {
+        // The picked device and only it: an unplugged one fails this pick.
+        guard var id = KaraokeMicrophone.deviceID(uid: uid) else {
+            throw KaraokeMicrophoneError(message: "The microphone isn't connected.")
+        }
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        // Choose the device before the node's format is read.
+        guard let unit = input.audioUnit else { throw KaraokeMicrophoneError(message: "The microphone isn't available.") }
+        let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                          &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+        if status != noErr {
+            throw KaraokeMicrophoneError(message: "Choosing the microphone failed (Core Audio \(status)).")
+        }
+        // A 0 Hz or channel-less format (no input, or access denied) would
+        // raise an exception in installTap, which Swift can't catch.
+        let hardware = input.inputFormat(forBus: 0), client = input.outputFormat(forBus: 0)
+        guard hardware.sampleRate > 0, hardware.channelCount > 0, client.sampleRate > 0, client.channelCount > 0 else {
+            throw KaraokeMicrophoneError(message: "The microphone isn't available.")
+        }
+        channelCount = Int(client.channelCount)
+        // No format of our own: a format that doesn't match the chosen
+        // device's raises. Each buffer brings its rate and width.
+        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, time in
+            self?.deliver(buffer, time: time)
+        }
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            // The device went away or changed format: close rather than
+            // misread, from the main queue (tearing the engine down inside
+            // this notification can deadlock). Every pick on it then reads
+            // `isRunning` false, which `KaraokeScoringModel.refresh` notices.
+            DispatchQueue.main.async { self?.close() }
+        }
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            if let observer = configurationObserver { NotificationCenter.default.removeObserver(observer) }
+            configurationObserver = nil
+            throw error
+        }
+        self.engine = engine
+    }
+
+    private func close() {
+        if let observer = configurationObserver { NotificationCenter.default.removeObserver(observer) }
+        configurationObserver = nil
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+    }
+
+    /// On the audio thread: copy each pick's samples and hand them off.
+    private func deliver(_ buffer: AVAudioPCMBuffer, time: AVAudioTime) {
+        guard let data = buffer.floatChannelData else { return }
+        let count = Int(buffer.frameLength), width = Int(buffer.format.channelCount)
+        guard count > 0, width > 0 else { return }
+        let host = time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime)
+            : AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        let rate = buffer.format.sampleRate
+        lock.lock(); let current = sinks; lock.unlock()
+        var mono: [Float]?
+        for sink in current {
+            let samples: [Float]?
+            if sink.channel == nil {
+                if mono == nil { mono = KaraokeChannelSplit.samples(UnsafePointer(data), width: width, count: count, channel: nil) }
+                samples = mono
+            } else {
+                samples = KaraokeChannelSplit.samples(UnsafePointer(data), width: width, count: count, channel: sink.channel)
+            }
+            guard let samples else { continue }
+            sink.queue.async { sink.consume(samples, rate: rate, at: host) }
+        }
+    }
+}
+
+/// The open devices, by UID: each is opened once, whoever picks it. Used
+/// from the main queue (the model starts and stops its inputs there).
+final class KaraokeCaptureHub: @unchecked Sendable {
+    static let shared = KaraokeCaptureHub()
+    private let lock = NSLock()
+    private var captures: [String: KaraokeDeviceCapture] = [:]
+
+    /// The device's capture, made (not opened) if needed.
+    func capture(uid: String) -> KaraokeDeviceCapture {
+        lock.lock(); defer { lock.unlock() }
+        if let capture = captures[uid] { return capture }
+        let capture = KaraokeDeviceCapture(uid: uid)
+        captures[uid] = capture
+        return capture
+    }
+
+    /// Forgets a capture no pick reads any more.
+    func release(_ capture: KaraokeDeviceCapture) {
+        lock.lock(); defer { lock.unlock() }
+        if capture.isEmpty, captures[capture.uid] === capture { captures[capture.uid] = nil }
+    }
+}
+
+// MARK: - One picked microphone
+
+/// The real input for one pick: its device's shared capture, reading the
+/// pick's channel (or the mono mix).
+final class KaraokeMicrophone: KaraokeAudioInput {
+    private let hub: KaraokeCaptureHub
+    private var capture: KaraokeDeviceCapture?
+    private var sink: KaraokeDeviceCapture.Sink?
+
+    var isRunning: Bool { sink != nil && capture?.isRunning == true }
+
+    init(hub: KaraokeCaptureHub = .shared) { self.hub = hub }
 
     deinit { stop() }
 
@@ -139,118 +408,31 @@ final class KaraokeMicrophone: KaraokeAudioInput {
         }
     }
 
-    // MARK: Start and stop (the only place the mic opens)
+    // MARK: Start and stop (the only place a mic opens)
 
-    func start(deviceUID: String?, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
-        guard engine == nil else { return }
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        // Choose the device before the node's format is read; an unknown or
-        // absent UID leaves the system's input.
-        if let uid = deviceUID, var id = Self.deviceID(uid: uid), let unit = input.audioUnit {
-            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                                              &id, UInt32(MemoryLayout<AudioDeviceID>.size))
-            if status != noErr {
-                throw KaraokeMicrophoneError(message: "Choosing the microphone failed (Core Audio \(status)).")
-            }
-        }
-        // A 0 Hz or channel-less format (no input, or access denied) would
-        // raise an exception in installTap, which Swift can't catch.
-        let hardware = input.inputFormat(forBus: 0), client = input.outputFormat(forBus: 0)
-        guard hardware.sampleRate > 0, hardware.channelCount > 0, client.sampleRate > 0, client.channelCount > 0 else {
-            throw KaraokeMicrophoneError(message: "The microphone isn't available.")
-        }
-        queue.sync {
-            self.pending.removeAll(keepingCapacity: true)
-            self.sampleRate = 0
-            self.onFrame = onFrame
-        }
-        // No format of our own: a format that doesn't match the chosen
-        // device's raises. Each buffer brings its rate (`consume`).
-        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, time in
-            // The audio thread only copies the samples (mixed to mono) and hands off.
-            guard let self, let channels = buffer.floatChannelData else { return }
-            let count = Int(buffer.frameLength), width = Int(buffer.format.channelCount)
-            guard count > 0, width > 0 else { return }
-            var mono = [Float](repeating: 0, count: count)
-            for channel in 0..<width {
-                let samples = channels[channel]
-                for index in 0..<count { mono[index] += samples[index] }
-            }
-            if width > 1 { let scale = 1 / Float(width); for index in 0..<count { mono[index] *= scale } }
-            let host = time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime)
-                : AVAudioTime.seconds(forHostTime: mach_absolute_time())
-            let rate = buffer.format.sampleRate
-            self.queue.async { self.consume(mono, rate: rate, at: host) }
-        }
-        configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            // The device went away or changed format: close rather than
-            // misread, from the main queue (tearing the engine down inside
-            // this notification can deadlock). `isRunning` then reads false,
-            // which `KaraokeScoringModel.refresh` notices.
-            DispatchQueue.main.async { self?.stop() }
-        }
-        engine.prepare()
+    /// On the main queue. Reopening (after the device went away) starts over.
+    func start(pick: KaraokeMicPick, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
+        stop()
+        let capture = hub.capture(uid: pick.uid)
+        let sink = KaraokeDeviceCapture.Sink(channel: pick.channel, onFrame: onFrame)
         do {
-            try engine.start()
+            try capture.attach(sink)
         } catch {
-            input.removeTap(onBus: 0)
-            if let observer = configurationObserver { NotificationCenter.default.removeObserver(observer) }
-            configurationObserver = nil
+            hub.release(capture)
             throw error
         }
-        self.engine = engine
+        self.capture = capture
+        self.sink = sink
     }
 
+    /// On the main queue.
     func stop() {
-        if let observer = configurationObserver { NotificationCenter.default.removeObserver(observer) }
-        configurationObserver = nil
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        self.engine = nil
-        queue.async { [weak self] in
-            self?.onFrame = nil
-            self?.pending.removeAll()
+        if let sink, let capture {
+            capture.detach(sink)
+            hub.release(capture)
         }
-    }
-
-    /// On `queue`: decimate, cut 2048-sample frames every 10 ms, analyse.
-    private func consume(_ samples: [Float], rate: Double, at host: TimeInterval) {
-        guard onFrame != nil, rate > 0 else { return }
-        // The first buffer, or the device's rate changed: start the frames over.
-        let factor = max(1, Int(rate / 40_000))
-        if rate / Double(factor) != sampleRate || factor != decimation {
-            sampleRate = rate / Double(factor)
-            decimation = factor
-            pending.removeAll(keepingCapacity: true)
-        }
-        var reduced = samples
-        if decimation > 1 {
-            reduced = stride(from: 0, to: samples.count - decimation + 1, by: decimation).map { start in
-                var sum: Float = 0
-                for offset in 0..<decimation { sum += samples[start + offset] }
-                return sum / Float(decimation)
-            }
-        }
-        if pending.isEmpty { pendingStart = host }
-        pending += reduced
-        let length = KaraokePitch.frameLength
-        let hop = max(1, Int((KaraokePitch.hopSeconds * sampleRate).rounded()))
-        while pending.count >= length {
-            let frame = Array(pending[0..<length])
-            let reading = KaraokePitch.analyse(frame, sampleRate: sampleRate)
-            onFrame?(KaraokeInputFrame(hostTime: pendingStart + Double(length) / 2 / sampleRate, reading: reading))
-            pending.removeFirst(hop)
-            pendingStart += Double(hop) / sampleRate
-        }
-        // Fell far behind (the queue stalled): keep only the newest frame's worth.
-        if pending.count > length * 4 {
-            let drop = pending.count - length
-            pending.removeFirst(drop)
-            pendingStart += Double(drop) / sampleRate
-        }
+        sink = nil
+        capture = nil
     }
 }
 
@@ -285,9 +467,9 @@ final class KaraokeScoringSession {
         scorer = KaraokeScorer(lines: lines)
     }
 
-    /// Opens the input. Call only when the owner has Scoring on.
-    func start(deviceUID: String?) throws {
-        try input.start(deviceUID: deviceUID) { [weak self] frame in
+    /// Opens the input for `pick`. Call only when the owner has Scoring on.
+    func start(pick: KaraokeMicPick) throws {
+        try input.start(pick: pick) { [weak self] frame in
             self?.queue.async { self?.receive(frame) }
         }
     }
@@ -308,6 +490,9 @@ final class KaraokeScoringSession {
 
     /// The breakdown so far, without stopping.
     func score() -> KaraokeScore { queue.sync { scorer.score() } }
+
+    /// The live state now (what `onLive` last handed on, or newer).
+    var live: KaraokeLiveState { queue.sync { scorer.live } }
 
     /// Waits for frames already handed over (tests).
     func drain() { queue.sync {} }

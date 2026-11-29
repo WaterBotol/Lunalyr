@@ -81,7 +81,7 @@ final class KaraokeScoringModel: ObservableObject {
     static let minimumVoicedShare = 0.1
 
     private let enabled: @MainActor () -> Bool
-    private let deviceUID: @MainActor () -> String?
+    private let pick: @MainActor () -> KaraokeMicPick?
     private let makeInput: () -> KaraokeAudioInput
     private let hostNow: () -> TimeInterval
     private let clock = KaraokeSongClock()
@@ -107,16 +107,16 @@ final class KaraokeScoringModel: ObservableObject {
 
     /// - Parameters:
     ///   - enabled: whether Scoring and Karaoke are both on.
-    ///   - deviceUID: the chosen input (`KaraokeOptions.microphone`).
+    ///   - pick: the picked microphone (`KaraokeOptions.microphones`); none: no listening.
     ///   - makeInput: the audio input, made when first needed for a song.
     ///   - changes: fires when `enabled` may have changed.
     init(enabled: @escaping @MainActor () -> Bool,
-         deviceUID: @escaping @MainActor () -> String? = { nil },
+         pick: @escaping @MainActor () -> KaraokeMicPick? = { nil },
          makeInput: @escaping () -> KaraokeAudioInput,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow,
          changes: AnyPublisher<Void, Never>? = nil) {
         self.enabled = enabled
-        self.deviceUID = deviceUID
+        self.pick = pick
         self.makeInput = makeInput
         self.hostNow = hostNow
         self.changes = changes?.receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }
@@ -126,7 +126,7 @@ final class KaraokeScoringModel: ObservableObject {
     convenience init() {
         let options = KaraokeOptions.shared, extras = LunalyrExtras.shared
         self.init(enabled: { options.scoring && extras.karaoke && !options.microphones.isEmpty },
-                  deviceUID: { options.microphones.first?.uid },
+                  pick: { options.microphones.first },
                   makeInput: { KaraokeMicrophone() },
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () }).eraseToAnyPublisher())
@@ -246,7 +246,8 @@ final class KaraokeScoringModel: ObservableObject {
                                             })
         }
         do {
-            try session?.start(deviceUID: deviceUID())
+            guard let pick = pick() else { status = .waiting; return }
+            try session?.start(pick: pick)
             running = true
             status = .listening
         } catch {

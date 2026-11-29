@@ -394,12 +394,12 @@ final class KaraokeScoringTests: XCTestCase {
     final class FakeInput: KaraokeAudioInput {
         var onFrame: ((KaraokeInputFrame) -> Void)?
         var isRunning: Bool { onFrame != nil }
-        var startedWith: String??
+        var startedWith: KaraokeMicPick?
         var granted = true
         var asked = 0
         func authorize(_ done: @escaping (Bool) -> Void) { asked += 1; done(granted) }
-        func start(deviceUID: String?, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
-            startedWith = .some(deviceUID)
+        func start(pick: KaraokeMicPick, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
+            startedWith = pick
             self.onFrame = onFrame
         }
         func stop() { onFrame = nil }
@@ -411,8 +411,8 @@ final class KaraokeScoringTests: XCTestCase {
         let session = KaraokeScoringSession(lines: Self.song, input: input,
                                             songTime: { $0 >= 100 ? $0 - 100 : nil }, onLive: { _ in })
         XCTAssertFalse(input.isRunning)
-        try session.start(deviceUID: "test-device")
-        XCTAssertEqual(input.startedWith, .some("test-device"))
+        try session.start(pick: KaraokeMicPick(uid: "test-device", channel: 1))
+        XCTAssertEqual(input.startedWith, KaraokeMicPick(uid: "test-device", channel: 1))
         input.onFrame?(KaraokeInputFrame(hostTime: 50, reading: KaraokePitchReading(hz: 200, clarity: 1, rms: 0.1)))
         for frame in Self.perform(Self.song, Singer()) {
             input.onFrame?(KaraokeInputFrame(hostTime: frame.time + 100,
@@ -437,7 +437,7 @@ final class KaraokeScoringModelTests: XCTestCase {
     var inputs: [Fake] = []
 
     func model() -> KaraokeScoringModel {
-        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, deviceUID: { "mixer-aux" },
+        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, pick: { KaraokeMicPick(uid: "mixer-aux") },
                             makeInput: { [unowned self] in let input = Fake(); self.inputs.append(input); return input },
                             hostNow: { [unowned self] in self.host })
     }
@@ -463,7 +463,7 @@ final class KaraokeScoringModelTests: XCTestCase {
         play(model, at: 1)
         let input = try XCTUnwrap(inputs.first)
         XCTAssertEqual(input.asked, 1)
-        XCTAssertEqual(input.startedWith, .some("mixer-aux"))
+        XCTAssertEqual(input.startedWith, KaraokeMicPick(uid: "mixer-aux"))
         XCTAssertTrue(input.isRunning)
         XCTAssertEqual(model.status, .listening)
         play(model, at: 2, playing: false)
@@ -486,7 +486,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     }
 
     func testDeniedAccessNeverOpens() {
-        let model = KaraokeScoringModel(enabled: { true }, makeInput: { let fake = Fake(); fake.granted = false; return fake },
+        let model = KaraokeScoringModel(enabled: { true }, pick: { KaraokeMicPick(uid: "mic") },
+                                        makeInput: { let fake = Fake(); fake.granted = false; return fake },
                                         hostNow: { 0 })
         model.update(song: "a", lines: KaraokeScoringTests.song, time: 3, playing: true)
         XCTAssertEqual(model.status, .denied)
