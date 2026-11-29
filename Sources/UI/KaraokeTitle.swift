@@ -42,9 +42,9 @@ struct KaraokeTitle: View {
     static let untimedCard = 8.0
 
     /// Sizes as shares of the layer's height.
-    static let titleShare: CGFloat = 0.085
-    static let artistShare: CGFloat = 0.045
-    static let cornerShare: CGFloat = 0.032
+    static var titleShare: CGFloat { KaraokeType.Size.title }
+    static var artistShare: CGFloat { KaraokeType.Size.artist }
+    static var cornerShare: CGFloat { KaraokeType.Size.corner }
     /// The title's baseline, and the artist's below it.
     static let titleBaseline: CGFloat = 0.43
     static let artistDrop: CGFloat = 0.09

@@ -9,7 +9,9 @@ import Foundation
 /// (`ttm:role="x-bg"`) become a parenthesised segment beside the main words so
 /// the main words keep their timing. Supplied readings and translations, inline
 /// (`x-roman`, `x-translation`) or in Apple's `<iTunesMetadata>` keyed by
-/// `itunes:key`, attach to their line instead of being shown as lyrics.
+/// `itunes:key`, attach to their line instead of being shown as lyrics. Each
+/// line's singer (`ttm:agent`, on the line or its `div`) becomes its duet
+/// part (`LyricParts`).
 final class TTMLLyricParser: NSObject, XMLParserDelegate {
     private enum Part { case main, background }
     private enum Reading { case romanization, translation }
@@ -36,6 +38,7 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
     private struct Paragraph {
         var start: Double, end: Double
         var key: String?
+        var agent: String?
         var main = Segment(), background = Segment()
         var readings: [Reading: [Part: [Inline]]] = [:]
     }
@@ -49,6 +52,11 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
     /// No sung line has come yet, or the line before was a credit.
     private var inCredits = true
     private var keys: [String?] = []
+    /// Each line's singer (`ttm:agent`), and the agents the head declares.
+    private var agents: [String?] = []
+    private var declaredAgents: [LyricParts.Agent] = []
+    /// The agent each open `body` or `div` gives the lines inside it.
+    private var agentScopes: [String?] = []
     private var leadingBackground: [Bool] = []
     private var paragraph: Paragraph?
     private var spans: [OpenSpan] = []
@@ -80,6 +88,7 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
         parser.delegate = delegate
         guard parser.parse() else { return [] }
         delegate.attachReadings()
+        delegate.attachParts()
         return LyricCredits.markingTitleHeader(
             delegate.lines.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map(\.element))
     }
@@ -122,11 +131,14 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
             return
         }
         let role = Self.attribute("role", in: attributes) ?? ""
-        if name == "p" {
+        if name == "body" || name == "div" {
+            agentScopes.append(Self.attribute("agent", in: attributes) ?? agentScopes.last ?? nil)
+        } else if name == "p" {
             guard let start = Self.seconds(attributes["begin"]),
                   let end = Self.seconds(attributes["end"]) ?? Self.seconds(attributes["dur"]).map({ start + $0 }),
                   end > start, duration <= 0 || start <= duration + 8 else { return }
-            paragraph = Paragraph(start: start, end: end, key: attributes["itunes:key"] ?? Self.attribute("key", in: attributes))
+            paragraph = Paragraph(start: start, end: end, key: attributes["itunes:key"] ?? Self.attribute("key", in: attributes),
+                                  agent: Self.attribute("agent", in: attributes) ?? agentScopes.last ?? nil)
             spans = []
         } else if name == "span", let p = paragraph {
             let inherited = spans.last
@@ -205,6 +217,8 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
         } else if name == "p", let p = paragraph {
             finish(p)
             paragraph = nil; spans = []
+        } else if name == "body" || name == "div", !agentScopes.isEmpty {
+            agentScopes.removeLast()
         }
     }
 
@@ -237,12 +251,15 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
         if LyricCredits.isCredit(text, inCredits: inCredits) {
             inCredits = true
             lines.append(LyricsFetcher.Line(start: p.start, end: p.start + 0.01, text: text, words: [], isInstrumental: true, credit: true))
-            keys.append(nil); leadingBackground.append(false)
+            keys.append(nil); leadingBackground.append(false); agents.append(nil)
             return
         }
         var line = LyricsFetcher.makeLine(text: text, start: p.start, end: end)
         if !line.isInstrumental { inCredits = false }
-        guard !line.isInstrumental else { lines.append(line); keys.append(nil); leadingBackground.append(false); return }
+        guard !line.isInstrumental else {
+            lines.append(line); keys.append(nil); leadingBackground.append(false); agents.append(nil)
+            return
+        }
         if timed {
             line.words = leads ? backgroundWords + mainWords
                 : mainWords + Self.following(backgroundWords, after: mainWords.last?.start, end: end)
@@ -254,6 +271,7 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
         lines.append(line)
         keys.append(p.key)
         leadingBackground.append(leads)
+        agents.append(p.agent)
     }
 
     /// Background words overlapping the end of the main line start no earlier
@@ -334,6 +352,11 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
             if let block, let key = attributes["for"], !key.isEmpty {
                 entry = (key, Supplied(language: block.language)); entrySpans = []
             }
+        case "agent":
+            // `<ttm:agent type="person" xml:id="v1"/>`: each singer, in order.
+            if let id = Self.attribute("id", in: attributes), !id.isEmpty {
+                declaredAgents.append(LyricParts.Agent(id: id, type: Self.attribute("type", in: attributes)))
+            }
         case "span":
             if entry != nil { entrySpans.append(Self.attribute("role", in: attributes) == "x-bg" || entrySpans.contains(true)) }
         default: break
@@ -354,6 +377,12 @@ final class TTMLLyricParser: NSObject, XMLParserDelegate {
         case "span": if entry != nil, !entrySpans.isEmpty { entrySpans.removeLast() }
         default: break
         }
+    }
+
+    /// Each line's duet part, once every agent is known.
+    private func attachParts() {
+        let parts = LyricParts.parts(lines: agents, declared: declaredAgents)
+        for index in lines.indices where parts.indices.contains(index) { lines[index].part = parts[index] }
     }
 
     /// What needs the whole document: inline translations first, then

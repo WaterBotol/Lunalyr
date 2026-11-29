@@ -167,11 +167,19 @@ enum KPoeLyricsProvider {
     private static func hit(from payload: Response) -> Hit? {
         let entries = (payload.lyrics ?? []).sorted { $0.time < $1.time }
         var lines: [LyricsFetcher.Line] = []
+        var singers: [String?] = []
         for (index, entry) in entries.enumerated() {
             guard let line = convert(entry, next: entries.dropFirst(index + 1).first?.time) else { continue }
             lines.append(line)
+            singers.append(entry.element?.singer.flatMap { $0.isEmpty ? nil : $0 })
         }
         guard !lines.isEmpty else { return nil }
+        // Duet parts from each entry's singer ("v1", "v2", "v1000"), as
+        // Apple's TTML marks them; the agents in their natural order.
+        let declared = (payload.metadata?.agents ?? [:]).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .map { LyricParts.Agent(id: $0.key, type: $0.value.type) }
+        let parts = LyricParts.parts(lines: singers, declared: declared)
+        for index in lines.indices { lines[index].part = parts[index] }
         // The node reports which upstream it pulled from, e.g. "Apple" or
         // "Lyrics+ (via Apple with QQ)"; keep just the leading name.
         return Hit(lines: lines, source: upstreamName(payload.metadata?.source), title: payload.metadata?.title, artist: payload.metadata?.artist)
@@ -322,8 +330,12 @@ enum KPoeLyricsProvider {
         var source: String?
         var title: String?
         var artist: String?
+        /// The singers by id, with their type ("person", "group").
+        var agents: [String: Agent]?
 
-        private enum Keys: String, CodingKey { case source, title, name, artist, artists, artistName }
+        struct Agent: Decodable { var type: String? }
+
+        private enum Keys: String, CodingKey { case source, title, name, artist, artists, artistName, agents }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
@@ -341,6 +353,7 @@ enum KPoeLyricsProvider {
             source = text(.source)
             title = text(.title) ?? text(.name)
             artist = text(.artist) ?? text(.artists) ?? text(.artistName)
+            agents = try? container.decode([String: Agent].self, forKey: .agents)
         }
     }
 
@@ -349,6 +362,20 @@ enum KPoeLyricsProvider {
         var duration: Double?
         var text: String
         var syllabus: [Syllable]?
+        /// The line's key, part of the song and singer (`"singer": "v1"`).
+        var element: Element?
+    }
+
+    private struct Element: Decodable {
+        var singer: String?
+
+        private enum Keys: String, CodingKey { case singer }
+
+        init(from decoder: Decoder) throws {
+            // Never fails the reply: an element of another shape has no singer.
+            let container = try? decoder.container(keyedBy: Keys.self)
+            singer = try? container?.decode(String.self, forKey: .singer)
+        }
     }
 
     private struct Syllable: Decodable {

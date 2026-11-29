@@ -144,6 +144,15 @@ final class KaraokeOptions: ObservableObject {
         static let cheerVolume = "custom.karaoke.cheerVolume"
         /// Cheer when a score is 90 or more: off by default.
         static let cheerAuto = "custom.karaoke.cheerAuto"
+        // Lyrics round 3 (KaraokeLyricOptions.swift).
+        /// Readings › (`KaraokeReadingsMode`); absent follows Settings › Lyrics.
+        static let readings = "custom.karaoke.readings"
+        /// Where duet parts come from (`KaraokeDuetParts`).
+        static let duetParts = "custom.karaoke.duetParts"
+        /// The duet part's colour (`KaraokeRGB` as JSON); absent is coral.
+        static let duetColour = "custom.karaoke.duetColour"
+        /// Voice-lit lyrics while Scoring listens: on unless turned off.
+        static let voiceLit = "custom.karaoke.voiceLit"
     }
 
     enum Corner: String, CaseIterable, Identifiable {
@@ -193,6 +202,25 @@ final class KaraokeOptions: ObservableObject {
     }
     @Published var cheerAuto: Bool { didSet { defaults.set(cheerAuto, forKey: Keys.cheerAuto) } }
 
+    // MARK: Lyrics round 3: readings, duet parts, voice-lit
+
+    /// Readings › as picked; nil follows Settings › Lyrics
+    /// (`KaraokeReadingsMode.effective`).
+    @Published var readings: KaraokeReadingsMode? {
+        didSet { defaults.set(readings?.rawValue, forKey: Keys.readings) }
+    }
+    /// Where duet parts come from: the lyrics' own marks by default.
+    @Published var duetParts: KaraokeDuetParts { didSet { defaults.set(duetParts.rawValue, forKey: Keys.duetParts) } }
+    /// The duet part's sung colour, drawn exactly as picked; nil is coral.
+    @Published var duetColour: KaraokeRGB? {
+        didSet { defaults.set(duetColour.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.duetColour) }
+    }
+    /// The word being sung lights with the singer's voice while Scoring listens.
+    @Published var voiceLit: Bool { didSet { defaults.set(voiceLit, forKey: Keys.voiceLit) } }
+
+    /// The duet colour in force.
+    var duetSung: Color { (duetColour ?? .coral).color }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         look = defaults.string(forKey: Keys.look).flatMap(KaraokeLook.init(rawValue:)) ?? .stage
@@ -213,6 +241,10 @@ final class KaraokeOptions: ObservableObject {
         let volume = defaults.double(forKey: Keys.cheerVolume)
         cheerVolume = volume.isFinite ? min(max(volume, 0), 1) : 0
         cheerAuto = defaults.bool(forKey: Keys.cheerAuto)
+        readings = defaults.string(forKey: Keys.readings).flatMap(KaraokeReadingsMode.init(rawValue:))
+        duetParts = defaults.string(forKey: Keys.duetParts).flatMap(KaraokeDuetParts.init(rawValue:)) ?? .fromLyrics
+        duetColour = defaults.data(forKey: Keys.duetColour).flatMap { try? JSONDecoder().decode(KaraokeRGB.self, from: $0) }
+        voiceLit = defaults.object(forKey: Keys.voiceLit) as? Bool ?? true
     }
 
     // MARK: Hearing the mics

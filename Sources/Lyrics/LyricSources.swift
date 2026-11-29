@@ -123,7 +123,9 @@ final class LyricSourceOptions: ObservableObject {
         /// timed by the line takes another match's word timing.
         /// v20: an automatic lookup asks every source, as a search does,
         /// unless Music's own word-by-word lyrics are showing.
-        static let cachePolicy = "v20"
+        /// v21: duet parts (Apple's TTML `ttm:agent`, Lyrics+'s singer) are
+        /// kept, as `Line.part`, for karaoke's duet colours.
+        static let cachePolicy = "v21"
         /// Keys the cached online choice. Only settings that change which
         /// online result wins take part: local sources are always evaluated
         /// afresh.

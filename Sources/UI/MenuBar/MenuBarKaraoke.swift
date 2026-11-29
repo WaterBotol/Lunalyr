@@ -73,14 +73,16 @@ private struct MenuBarKaraokeRows: View {
             }
             .help("How the karaoke lyrics are set")
             MenuPanelSubmenuRow("Font", value: options.usesLyricFont ? "My Lyric Font" : "Karaoke") {
-                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Heavy)", checked: !options.usesLyricFont,
-                                   help: "SF Pro Black, with Hiragino Sans W8 for Japanese") {
+                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Rounded)", checked: !options.usesLyricFont,
+                                   help: "SF Pro Rounded, with Hiragino Maru Gothic for Japanese") {
                     options.usesLyricFont = false
                 },
                  MenuPanelMenuItem(id: "lyric", title: "My Lyric Font", checked: options.usesLyricFont) {
                     options.usesLyricFont = true
                 }]
             }
+            // Lyrics round 3: what is set under each line (KaraokeLyricOptions.swift).
+            MenuBarKaraokeSection.readingsRow(options)
             MenuPanelSubmenuRow("Title", value: options.title.title) {
                 KaraokeTitleMode.allCases.map { mode in
                     MenuPanelMenuItem(id: mode.rawValue, title: mode.title, checked: options.title == mode) {
@@ -139,6 +141,20 @@ private struct MenuBarKaraokeRows: View {
 }
 
 extension MenuBarKaraokeSection {
+    /// Readings › Off / Romanisation / Translation / Both, the choice in
+    /// force checked; the romanisation's language is Settings'.
+    static func readingsRow(_ options: KaraokeOptions) -> some View {
+        let shown = KaraokeReadingsMode.effective(options.readings, settings: RomanizationOptions.shared.display)
+        return MenuPanelSubmenuRow("Readings", value: shown.title) {
+            KaraokeReadingsMode.allCases.map { mode in
+                MenuPanelMenuItem(id: mode.rawValue, title: mode.title, checked: shown == mode) {
+                    options.readings = mode
+                }
+            } + [.separator("readings"), .header(KaraokeReadingsMode.footnote, id: "readings")]
+        }
+        .help("Romanisation and translation under each karaoke line")
+    }
+
     /// Under the Microphones row: when the mics listen, and that nothing is
     /// kept. Hearing the mics plays them through this Mac's own output.
     static let privacyLine = "Listens only while Scoring or Hear mics is on. Nothing is recorded or leaves this Mac."
