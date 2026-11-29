@@ -83,11 +83,18 @@ enum LyricCredits {
     private static let sectionWords = "verse|chorus|pre-?chorus|post-?chorus|bridge|intro|outro|hook|refrain|interlude|instrumental|solo|breakdown|drop|ad-?libs?"
 
     /// A bracketed section label ("[Verse 1]", "[Chorus: Name]", "Verse 3]").
-    /// A bare "Chorus" is left alone: it could be sung.
+    /// A bare "Chorus" is left alone: it could be sung, and so could a line
+    /// that only starts with a section word and ends with an ad-lib in
+    /// brackets ("Drop it low and pick it up just like this (Yeah)").
     static func isSectionLabel(_ text: String) -> Bool {
         let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = line.first, let last = line.last, "[【(（".contains(first) || "]】)）".contains(last) else { return false }
-        let pattern = "^[\\[【(（]?\\s*(\(sectionWords))\\b[^\\]】)）]*[\\]】)）]?$"
+        guard let first = line.first, let last = line.last else { return false }
+        let opens = "[【(（".contains(first)
+        guard opens || "]】)）".contains(last) else { return false }
+        // Without its opening bracket ("Verse 3]"), the closing bracket must
+        // close the label itself, not an ad-lib opened inside the line.
+        let body = opens ? "[^\\]】)）]*" : "[^\\[【(（\\]】)）]*"
+        let pattern = "^[\\[【(（]?\\s*(\(sectionWords))\\b\(body)[\\]】)）]?$"
         return line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 

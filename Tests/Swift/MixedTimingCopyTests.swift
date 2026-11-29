@@ -62,12 +62,22 @@ final class MixedTimingCopyTests: XCTestCase {
         for label in ["[Verse 1]", "[ Chorus ]", "Verse 3]", "[Pre-Chorus]", "(Bridge)", "[Chorus: Yot Club]"] {
             XCTAssertTrue(LyricCredits.isSectionLabel(label), label)
         }
-        for lyric in ["Chorus", "Verse of a love song", "[oh oh oh]", "Bridge over troubled water", "(Intro) and then we go"] {
+        for lyric in ["Chorus", "Verse of a love song", "[oh oh oh]", "Bridge over troubled water", "(Intro) and then we go",
+                      // Sung lines that start with a section word and end with
+                      // an ad-lib (Iggy Azalea's "Fancy", the owner, 30 Nov 2026).
+                      "Drop it low and pick it up just like this (Yeah)",
+                      "Drop this and let the whole world feel it (Let 'em feel it)",
+                      "Hook me up (uh)", "Solo dolo（yeah）", "Bridge to nowhere [ooh]"] {
             XCTAssertFalse(LyricCredits.isSectionLabel(lyric), lyric)
         }
         let shown = LyricCredits.flagging([wordTimed("[Verse 1]", 1, 2), wordTimed("Hold on", 3, 4)])
         XCTAssertTrue(shown[0].isInstrumental)
         XCTAssertEqual(shown[0].text, "")
         XCTAssertFalse(shown[1].isInstrumental)
+        let sung = LyricCredits.flagging([wordTimed("You should want a bad bitch like this (Huh?)", 17.94, 20.08),
+                                          wordTimed("Drop it low and pick it up just like this (Yeah)", 20.11, 22.63)],
+                                         title: "Fancy (feat. Charli XCX)", artist: "Iggy Azalea")
+        XCTAssertFalse(sung[1].isInstrumental)
+        XCTAssertEqual(sung[1].text, "Drop it low and pick it up just like this (Yeah)")
     }
 }
