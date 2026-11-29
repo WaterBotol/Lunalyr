@@ -76,6 +76,8 @@ public sealed class AppSettingsTests
             "floatingFrames", "floatingSizes", "floatingLayoutSizes", "lookSameEverywhere",
             // (hideLyricsWhileMirroring is written only once chosen; MirroringTests checks it)
             "lyricsHidden", "karaoke",
+            // Receive AirPlay and the Karaoke how-to (karaokePlayerBefore is written only while a player is remembered)
+            "airPlayReceiver", "karaokeGuideHidden",
             // Discord status and the tray lyric (discordSongButton is written only once it is set)
             "discordPresence", "discordStatusText", "discordLyric", "discordCover", "discordButton", "discordProgress", "discordPaused",
             "discordLyricLead", "translationPlacement", "trayLyric", "trayLyricLength",
