@@ -22,6 +22,10 @@
     <None Include="Fixtures\Wallpaper\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The AirPlay sender's half of pair-setup and the seeded randomness, shared with the core's AirPlay tests. -->
+    <Compile Include="..\Lunalyr.Core.Tests\AirPlay\SrpTestClient.cs;..\Lunalyr.Core.Tests\AirPlay\AirPlayTestSupport.cs" Link="AirPlay\Core\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Helpers shared by every test project (fake time). -->
     <Compile Include="..\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
