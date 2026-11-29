@@ -96,6 +96,9 @@ internal sealed class TestAirPlaySender(Stream stream) : IDisposable
 
     public Stream Stream { get; } = stream;
 
+    /// <summary>The pairing's values once paired (salt, both SRP public keys, both proofs, the shared secret): the log must hold none.</summary>
+    public List<byte[]> Secrets { get; } = [];
+
     public async Task<TestRtspResponse> SendAsync(string method, string path, byte[]? body = null, string? contentType = null,
         params (string Name, string Value)[] headers)
     {
@@ -125,6 +128,8 @@ internal sealed class TestAirPlaySender(Stream stream) : IDisposable
         var m4 = await SendAsync("POST", "/pair-setup", m3, RtspContentTypes.OctetStream);
         Assert.Equal(200, m4.Status);
         Assert.Equal(client.ExpectedServerProof, Tlv8.Find(Tlv8.Decode(m4.Body), Tlv8Type.Proof));
+        Secrets.AddRange([Tlv8.Find(items, Tlv8Type.Salt)!, Tlv8.Find(items, Tlv8Type.PublicKey)!, client.PublicKey, proof,
+            client.ExpectedServerProof!, client.SessionKey!]);
         _channel = EncryptedChannel.ForControlClient(client.SessionKey!);
     }
 

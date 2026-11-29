@@ -76,7 +76,12 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
     private AirPlayReceiverServer? _server;
     private AirPlayBonjour? _bonjour;
     private IServiceAdvertiser? _advertiser;
+    private ITimer? _progressCheck;
+    private int _progressCheckSong = -1;
     private bool _disposed;
+
+    /// <summary>How long a song plays with metadata but no progress before the log says so ("sound but no lyrics").</summary>
+    public static readonly TimeSpan NoProgressWarning = TimeSpan.FromSeconds(10);
 
     /// <param name="dataFolder">The app's data folder; the identity lives in its AirPlay subfolder.</param>
     /// <param name="appVersion">Advertised as fv.</param>
@@ -220,6 +225,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
         AirPlayBonjour? bonjour;
         IServiceAdvertiser? advertiser;
         bool wasConnected;
+        ITimer? progressCheck;
         lock (_gate)
         {
             server = _server;
@@ -230,7 +236,11 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
             _advertiser = null;
             wasConnected = _state.IsConnected;
             _state.Reset();
+            progressCheck = _progressCheck;
+            _progressCheck = null;
+            _progressCheckSong = -1;
         }
+        progressCheck?.Dispose();
         if (server is null) return;
         server.EventReceived -= OnEvent;
         server.ReceiverInUseChanged -= OnReceiverInUse;
@@ -261,12 +271,48 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
         if (server is null) return;
         var rtp = server.RtpNowPlaying;
         AirPlaySenderSnapshot snapshot;
+        bool firstProgress;
+        string? metadata = null;
         lock (_gate)
         {
-            if (_server != server || !_state.Apply(receiverEvent)) return;
+            if (_server != server) return;
+            var song = _state.Song;
+            var hadProgress = _state.SongHasProgress;
+            if (!_state.Apply(receiverEvent)) return;
+            firstProgress = receiverEvent is AirPlayProgressChanged && (!hadProgress || song != _state.Song);
+            if (receiverEvent is AirPlayMetadataChanged { Track: var track })
+                metadata = $"AirPlay: metadata \"{track.Title ?? "(no title)"}\" by {track.Artist ?? "(no artist)"}"
+                           + (track.DurationMilliseconds is { } ms ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $", {ms / 1000.0:0.#} s") : "");
+            WatchProgressLocked();
             snapshot = _state.Snapshot(rtp);
         }
+        if (metadata is not null) _logger.Player.Info(metadata);
+        if (firstProgress) _logger.Player.Info("AirPlay: the first progress line for this song came (lyrics can follow its position)");
         Raise(snapshot);
+    }
+
+    // Arms a one-shot check for a song that plays with metadata but no progress line yet. Caller holds the lock.
+    private void WatchProgressLocked()
+    {
+        if (_state.NoProgressCheckAt(NoProgressWarning) is not { } due || _progressCheckSong == _state.Song) return;
+        _progressCheck?.Dispose();
+        _progressCheckSong = _state.Song;
+        var wait = due - _time.GetUtcNow();
+        _progressCheck = _time.CreateTimer(_ => CheckProgress(), null, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+    }
+
+    private void CheckProgress()
+    {
+        bool due;
+        string? title;
+        lock (_gate)
+        {
+            due = _server is not null && _state.NoProgressDue(_time.GetUtcNow(), NoProgressWarning);
+            title = _state.Track?.Title;
+        }
+        if (due)
+            _logger.Player.Warn($"AirPlay: \"{title ?? "(no title)"}\" has played {NoProgressWarning.TotalSeconds:0} s with metadata but no progress line: "
+                + "the sender gives no position, so the lyrics can't follow it");
     }
 
     private void OnReceiverInUse(bool inUse)

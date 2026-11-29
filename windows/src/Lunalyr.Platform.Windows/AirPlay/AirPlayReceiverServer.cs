@@ -4,10 +4,15 @@
 // session holding the single receiver slot drive that session's stream player and are passed on. Everything a
 // session opened closes when its stream is torn down or its connection ends; Stop closes it all and waits for the
 // loops. Sockets come from an IAirPlayTransport, so tests run it over in-memory streams.
+// The log (category player) tells one attempt's story without a debugger: each connection and port, every request as
+// method, path and status with what it did, the first audio packet of a stream and a running count of packets that
+// don't open, anchors and flushes. It never holds a key, shk, an SRP value, the shared secret, a proof or audio bytes.
 
+using System.Globalization;
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.AirPlay.Channel;
+using Lunalyr.Core.AirPlay.Rtsp;
 using Lunalyr.Core.Logging;
 
 namespace Lunalyr.Platform.AirPlay;
@@ -182,6 +187,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
             }
             state.EventListener = listener;
         }
+        _log.Info($"AirPlay: event port {listener.Port} open for {session.SenderAddress}");
         Track(AcceptEvents(state, listener, state.Cancel.Token));
         return listener.Port;
     }
@@ -199,6 +205,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
             }
             resources.Ports.Add(port);
         }
+        _log.Info($"AirPlay: control port {port.Port} (UDP) open for {session.SenderAddress}");
         Track(ReceiveControl(resources, port, resources.Cancel.Token));
         return port.Port;
     }
@@ -216,6 +223,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
             }
             resources.Listeners.Add(listener);
         }
+        _log.Info($"AirPlay: buffered audio port {listener.Port} (TCP) open for {session.SenderAddress}");
         Track(AcceptBufferedData(resources, listener, resources.Cancel.Token));
         return listener.Port;
     }
@@ -233,6 +241,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
             }
             resources.Ports.Add(port);
         }
+        _log.Info($"AirPlay: realtime audio port {port.Port} (UDP) open for {session.SenderAddress}");
         Track(ReceiveRealtimeData(resources, port, resources.Cancel.Token));
         return port.Port;
     }
@@ -248,15 +257,23 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         switch (receiverEvent)
         {
             case AirPlayRateAnchored anchor:
+                _log.Info(string.Create(CultureInfo.InvariantCulture,
+                    $"AirPlay: anchor rate {anchor.Rate} ({(anchor.IsPlaying ? "play" : "pause")}) at rtpTime {anchor.RtpTime}{(player is null ? "; no stream to play" : "")}"));
                 player?.OnAnchor(anchor);
                 break;
             case AirPlayFlushRequested flush:
-                player?.OnFlush(flush.Flush);
+                var f = flush.Flush;
+                _log.Info(f.IsDeferred
+                    ? string.Create(CultureInfo.InvariantCulture, $"AirPlay: deferred flush from seq {f.FromSequence} until seq {f.UntilSequence} (rtp {f.UntilTimestamp})")
+                    : string.Create(CultureInfo.InvariantCulture, $"AirPlay: flush now until seq {f.UntilSequence} (rtp {f.UntilTimestamp}); paused until the next anchor"));
+                player?.OnFlush(f);
                 break;
             case AirPlayVolumeChanged volume:
+                _log.Debug(string.Create(CultureInfo.InvariantCulture, $"AirPlay: volume {volume.Decibels:0.##} dB"));
                 player?.SetVolume(volume.Decibels);
                 break;
-            case AirPlayTornDown:
+            case AirPlayTornDown down:
+                _log.Info($"AirPlay: teardown of {(down.WholeConnection ? "the whole session" : "the stream")} from {session.SenderAddress}");
                 EndStream(session);
                 break;
         }
@@ -299,7 +316,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                 state.Cancel.Dispose();
                 return;
             }
-            _log.Debug($"AirPlay: sender connected from {client.RemoteAddress}");
+            _log.Info($"AirPlay: RTSP connection from {client.RemoteAddress} accepted");
             Track(RunConnection(state));
         }
     }
@@ -308,7 +325,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
     {
         await Task.Yield();
         var cancel = state.Cancel.Token;
-        var connection = new AirPlayConnection(state.Session);
+        var connection = new AirPlayConnection(state.Session) { Answered = (request, reply) => LogRequest(state, request, reply) };
         var stream = state.Client.Stream;
         var buffer = new byte[16 * 1024];
         try
@@ -344,8 +361,35 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                 _log.Warn("AirPlay: closing a session failed", e);
             }
             CloseSession(state);
-            _log.Debug($"AirPlay: sender at {state.Session.SenderAddress} disconnected");
+            _log.Info($"AirPlay: RTSP connection from {state.Session.SenderAddress} closed");
         }
+    }
+
+    // One line per request: "AirPlay: 192.168.1.20:50123 POST /fp-setup → 501 (FairPlay isn't supported)". /feedback comes
+    // every ~2 s while a stream is up, so after the first one per connection it goes to the debug log.
+    private void LogRequest(SessionState state, RtspRequest request, AirPlayReply reply)
+    {
+        var line = $"AirPlay: {state.Session.SenderAddress} {request.Method} {request.Path} → {reply.Response.Status}"
+                   + (reply.Note is { } note ? $" ({note})" : "");
+        var feedback = request.Method == RtspMethods.Post && request.Path.EndsWith("/feedback", StringComparison.Ordinal);
+        if (feedback && Interlocked.Increment(ref state.Feedbacks) > 1) _log.Debug(line);
+        else _log.Info(line);
+    }
+
+    // The first packet each stream opens, and packets that don't open: the first, then every 100th, never each.
+    private void Opened(StreamResources resources, string kind, AudioPacket packet)
+    {
+        if (Interlocked.Increment(ref resources.Packets) == 1)
+            _log.Info(string.Create(CultureInfo.InvariantCulture,
+                $"AirPlay: first {kind} audio packet opened (seq {packet.Sequence}, rtp {packet.Timestamp}, {packet.Payload.Length} bytes)"));
+    }
+
+    private void FailedToOpen(StreamResources resources, string kind)
+    {
+        var failures = Interlocked.Increment(ref resources.DecryptFailures);
+        if (failures == 1 || failures % 100 == 0)
+            _log.Info(string.Create(CultureInfo.InvariantCulture,
+                $"AirPlay: {failures} {kind} audio packet{(failures == 1 ? "" : "s")} failed to decrypt so far (dropped)"));
     }
 
     // The sender's event connection: kept open and read, never answered. Frames are checked only to log a key mix-up.
@@ -363,6 +407,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                 return;
             }
             if (!Adopt(state.Clients, client, state)) return;
+            _log.Info($"AirPlay: event connection from {client.RemoteAddress}");
             Track(DrainEvents(state, client, cancel));
         }
     }
@@ -414,6 +459,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                 return;
             }
             if (!Adopt(resources.Clients, client, resources)) return;
+            _log.Info($"AirPlay: buffered audio connection from {client.RemoteAddress}");
             Track(ReadBufferedData(resources, client, cancel));
         }
     }
@@ -423,7 +469,6 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         var deframer = new BufferedAudioDeframer();
         using var cipher = new AudioPacketCipher(resources.Setup.SharedKey);
         var buffer = new byte[64 * 1024];
-        var rejected = 0;
         try
         {
             while (true)
@@ -432,8 +477,15 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                 if (read == 0) break;
                 foreach (var block in deframer.Feed(buffer.AsSpan(0, read)))
                 {
-                    if (cipher.OpenBuffered(block) is { } packet) resources.Player.AddBuffered(packet);
-                    else if (rejected++ == 0) _log.Info("AirPlay: a buffered audio packet failed to decrypt; dropping such packets");
+                    if (cipher.OpenBuffered(block) is { } packet)
+                    {
+                        Opened(resources, "buffered", packet);
+                        resources.Player.AddBuffered(packet);
+                    }
+                    else
+                    {
+                        FailedToOpen(resources, "buffered");
+                    }
                 }
             }
         }
@@ -446,6 +498,8 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         }
         finally
         {
+            _log.Info(string.Create(CultureInfo.InvariantCulture,
+                $"AirPlay: buffered audio connection closed after {Volatile.Read(ref resources.Packets)} packets ({Volatile.Read(ref resources.DecryptFailures)} failed to decrypt)"));
             Close(client);
         }
     }
@@ -459,7 +513,15 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
             while (true)
             {
                 var length = await port.ReceiveAsync(buffer, cancel).ConfigureAwait(false);
-                if (cipher.OpenRealtime(buffer.AsSpan(0, length)) is { } packet) resources.Player.AddRealtime(packet);
+                if (cipher.OpenRealtime(buffer.AsSpan(0, length)) is { } packet)
+                {
+                    Opened(resources, "realtime", packet);
+                    resources.Player.AddRealtime(packet);
+                }
+                else
+                {
+                    FailedToOpen(resources, "realtime");
+                }
             }
         }
         catch (Exception e) when (Ends(e, cancel))
@@ -481,8 +543,9 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
                     case RealtimeSyncPacket sync:
                         resources.Player.OnSync(sync);
                         break;
-                    case RealtimeResendPacket resend when cipher.OpenRealtime(resend.AudioDatagram) is { } packet:
-                        resources.Player.AddRealtime(packet);
+                    case RealtimeResendPacket resend:
+                        if (cipher.OpenRealtime(resend.AudioDatagram) is { } packet) resources.Player.AddRealtime(packet);
+                        else FailedToOpen(resources, "resent");
                         break;
                 }
             }
@@ -659,6 +722,9 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         public List<IAirPlayTcpClient> Clients { get; } = [];
         public StreamResources? Stream { get; set; }
         public bool Closed { get; set; }
+
+        /// <summary>/feedback requests so far (only the first is logged at Info).</summary>
+        public int Feedbacks;
     }
 
     private sealed class StreamResources(AirPlayStreamSetup setup, AirPlayStreamPlayer player, CancellationTokenSource cancel) : IClosable
@@ -670,5 +736,10 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         public List<IAirPlayUdpPort> Ports { get; } = [];
         public List<IAirPlayTcpClient> Clients { get; } = [];
         public bool Closed { get; set; }
+
+        /// <summary>Audio packets opened, and packets that failed to decrypt, on this stream.</summary>
+        public int Packets;
+
+        public int DecryptFailures;
     }
 }

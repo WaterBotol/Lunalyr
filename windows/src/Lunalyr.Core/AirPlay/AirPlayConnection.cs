@@ -25,6 +25,9 @@ public sealed class AirPlayConnection : IDisposable
 
     public AirPlayReceiverSession Session { get; }
 
+    /// <summary>Called after each request is answered, with the reply about to be sent (for the log).</summary>
+    public Action<RtspRequest, AirPlayReply>? Answered { get; init; }
+
     /// <summary>True once the connection carries encrypted frames.</summary>
     public bool IsEncrypted => _channel is not null;
 
@@ -41,6 +44,7 @@ public sealed class AirPlayConnection : IDisposable
         while (!_closing && _parser.TryRead(out var request))
         {
             var reply = Session.Handle(request);
+            Answered?.Invoke(request, reply);
             var wire = reply.Response.ToBytes(request.CSeq);
             output.AddRange(_channel is null ? wire : _channel.Outgoing.Encrypt(wire));
             if (reply.CloseAfterThis) _closing = true;

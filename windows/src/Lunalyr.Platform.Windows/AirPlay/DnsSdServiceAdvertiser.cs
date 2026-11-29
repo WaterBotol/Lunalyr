@@ -96,7 +96,7 @@ public sealed partial class DnsSdServiceAdvertiser(Logger? logger = null) : ISer
                 Free();
                 throw new InvalidOperationException($"DnsServiceRegister failed for {_service.FullName}: {status}");
             }
-            _log.Info($"AirPlay: advertising {_service.FullName} on port {_service.Port}");
+            _log.Info($"AirPlay: asked DNS-SD to advertise {_service.FullName} on port {_service.Port} (pending)");
         }
 
         public void Dispose()
@@ -134,11 +134,18 @@ public sealed partial class DnsSdServiceAdvertiser(Logger? logger = null) : ISer
             _answers.Dispose();
         }
 
+        // The first answer is the registration's, the second the withdrawal's; each is logged with its status
+        // (0 = done; anything else is a Win32 / DNS error code, e.g. 9551 DNS_ERROR_... from windns.h).
         private void Complete(uint status)
         {
-            if (status != ErrorSuccess) _log.Warn($"AirPlay: DNS-SD answered {status} for {_service.FullName}");
+            var withdrawal = Interlocked.Increment(ref _answered) > 1;
+            var what = withdrawal ? "withdrawn" : "registered";
+            if (status == ErrorSuccess) _log.Info($"AirPlay: DNS-SD {what} {_service.FullName} (status 0)");
+            else _log.Warn($"AirPlay: DNS-SD could not be {what} for {_service.FullName}: status {status}");
             _answers.Release();
         }
+
+        private int _answered;
 
         // The pInstance dnsapi passes back is not freed: windns.h doesn't say who owns it, and a leak of a few bytes
         // per (re)registration is safer than a double free.

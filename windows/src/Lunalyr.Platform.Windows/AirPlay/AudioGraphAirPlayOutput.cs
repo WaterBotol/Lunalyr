@@ -222,6 +222,12 @@ public sealed class AudioGraphAirPlayOutput(Logger? logger = null) : IAirPlayAud
         }
         AudioGraph? running;
         lock (_gate) running = _graph;
+        if (running is not null)
+        {
+            var rate = running.EncodingProperties.SampleRate;
+            _log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"AirPlay: audio graph ready on the default output: {running.LatencyInSamples} samples latency at {rate} Hz ({(rate > 0 ? running.LatencyInSamples * 1000.0 / rate : 0):0.#} ms)"));
+        }
         running?.Start(); // nodes can join a running graph
         await BuildSourceAsync().ConfigureAwait(false);
     }
@@ -287,6 +293,7 @@ public sealed class AudioGraphAirPlayOutput(Logger? logger = null) : IAirPlayAud
         }
         node.OutgoingGain = gain;
         node.AddOutgoingConnection(device);
+        _log.Info($"AirPlay: decoder node open ({format.Codec}, {format.SampleRate} Hz, {format.Channels} ch)");
         if (playing) node.Start();
         else node.Stop();
     }

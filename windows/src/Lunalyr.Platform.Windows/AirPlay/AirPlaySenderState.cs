@@ -50,6 +50,9 @@ internal sealed class AirPlaySenderState(TimeProvider time)
 {
     private static readonly TimeSpan RepeatWindow = TimeSpan.FromSeconds(2);
 
+    // A progress line that came just before the new song's metadata belongs to that song.
+    private static readonly TimeSpan ProgressCarry = TimeSpan.FromSeconds(3);
+
     private readonly AirPlayPlaybackClock _clock = new();
     private bool _connected;
     private string? _senderName;
@@ -61,8 +64,40 @@ internal sealed class AirPlaySenderState(TimeProvider time)
     private AirPlayStreamType? _streamType;
     private bool _songPending = true;
     private DateTimeOffset? _songStartedAt;
+    private int _song;
+    private bool _songHasProgress;
+    private bool _noProgressSaid;
+    private DateTimeOffset? _lastProgressAt;
 
     public bool IsConnected => _connected;
+
+    /// <summary>Counts songs (each new song, stream or repeat): what the "no progress" check is about.</summary>
+    public int Song => _song;
+
+    /// <summary>A progress line (start/current/end) has come for the song playing.</summary>
+    public bool SongHasProgress => _songHasProgress;
+
+    /// <summary>The song's DMAP title and artist, when they came.</summary>
+    public DmapTrackInfo? Track => _track;
+
+    /// <summary>When the song playing started, or null.</summary>
+    public DateTimeOffset? SongStartedAt => _songStartedAt;
+
+    /// <summary>
+    /// True once per song when it has played <paramref name="after"/> with its metadata but no progress line (the
+    /// "sound but no lyrics" case: no position to follow). Later calls for the same song answer false.
+    /// </summary>
+    public bool NoProgressDue(DateTimeOffset now, TimeSpan after)
+    {
+        if (!_connected || _track is null || _songHasProgress || _noProgressSaid || _songStartedAt is not { } started) return false;
+        if (now - started < after) return false;
+        _noProgressSaid = true;
+        return true;
+    }
+
+    /// <summary>When <see cref="NoProgressDue"/> could next be true for this song, or null when it can't.</summary>
+    public DateTimeOffset? NoProgressCheckAt(TimeSpan after) =>
+        _connected && _track is not null && !_songHasProgress && !_noProgressSaid && _songStartedAt is { } started ? started + after : null;
 
     /// <summary>Applies one event; true when the snapshot changed.</summary>
     public bool Apply(AirPlayReceiverEvent receiverEvent)
@@ -110,6 +145,8 @@ internal sealed class AirPlaySenderState(TimeProvider time)
                 var p = progress.Progress;
                 if (_progress is { } before && before.Start != p.Start && AtSongStart(p)) NewSong();
                 _progress = p;
+                _songHasProgress = true;
+                _lastProgressAt = time.GetUtcNow();
                 _clock.SetProgress(p);
                 StartSongIfPlaying();
                 return true;
@@ -141,6 +178,10 @@ internal sealed class AirPlaySenderState(TimeProvider time)
         _songPending = true;
         _songStartedAt = null;
         _streamType = null;
+        _song++;
+        _songHasProgress = false;
+        _noProgressSaid = false;
+        _lastProgressAt = null;
     }
 
     /// <summary>Where the song is, given the RTP timestamp leaving the speakers.</summary>
@@ -160,6 +201,9 @@ internal sealed class AirPlaySenderState(TimeProvider time)
     {
         _songPending = true;
         _songStartedAt = null;
+        _song++;
+        _songHasProgress = _lastProgressAt is { } at && time.GetUtcNow() - at < ProgressCarry;
+        _noProgressSaid = false;
     }
 
     private void StartSongIfPlaying()

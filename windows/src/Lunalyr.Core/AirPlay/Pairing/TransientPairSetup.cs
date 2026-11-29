@@ -19,7 +19,8 @@ public enum PairSetupOutcome
 }
 
 /// <summary>The TLV8 reply to one pair-setup message, and where the exchange stands.</summary>
-public sealed record PairSetupResult(byte[] Response, PairSetupOutcome Outcome, byte[]? SharedSecret = null);
+/// <param name="Reason">Why a failed step failed, in words safe to log (never a key, salt or proof).</param>
+public sealed record PairSetupResult(byte[] Response, PairSetupOutcome Outcome, byte[]? SharedSecret = null, string? Reason = null);
 
 /// <summary>The pair-setup exchange for one connection.</summary>
 public sealed class TransientPairSetup(IAirPlayRandom random)
@@ -52,16 +53,16 @@ public sealed class TransientPairSetup(IAirPlayRandom random)
         }
         catch (Tlv8FormatException)
         {
-            return Fail(1, PairingError.Unknown);
+            return Fail(1, PairingError.Unknown, "failed: the body isn't TLV8");
         }
 
         var state = Tlv8.Find(items, Tlv8Type.State) is [var s] ? s : (byte)0;
-        if (IsCompleted) return Fail((byte)(state + 1), PairingError.Unknown);
+        if (IsCompleted) return Fail((byte)(state + 1), PairingError.Unknown, "failed: already paired on this connection");
         return state switch
         {
             1 => StartExchange(items),
             3 when _server is not null => FinishExchange(items),
-            _ => Fail((byte)(state + 1), PairingError.Unknown),
+            _ => Fail((byte)(state + 1), PairingError.Unknown, $"failed: unexpected state {state}"),
         };
     }
 
@@ -70,7 +71,8 @@ public sealed class TransientPairSetup(IAirPlayRandom random)
         var method = Tlv8.Find(items, Tlv8Type.Method);
         var flags = Tlv8.Find(items, Tlv8Type.Flags);
         var transient = method is [0] && flags is { Length: > 0 } && (ReadLittleEndian(flags) & TransientFlag) != 0;
-        if (!transient) return Fail(2, PairingError.Unknown);
+        // Not a passing refusal: a sender asking for HomeKit (non-transient) pairing will never pair here.
+        if (!transient) return Fail(2, PairingError.Unknown, "refused: not a transient pairing (HomeKit pairing isn't supported)");
 
         var salt = _random.NextBytes(SaltLength);
         byte[] secret;
@@ -87,7 +89,7 @@ public sealed class TransientPairSetup(IAirPlayRandom random)
         _server = null;
         var publicKey = Tlv8.Find(items, Tlv8Type.PublicKey);
         var proof = Tlv8.Find(items, Tlv8Type.Proof);
-        if (publicKey is null || proof is null) return Fail(4, PairingError.Authentication);
+        if (publicKey is null || proof is null) return Fail(4, PairingError.Authentication, "authentication failed: no public key or proof");
 
         byte[]? serverProof;
         try
@@ -98,17 +100,17 @@ public sealed class TransientPairSetup(IAirPlayRandom random)
         {
             serverProof = null;
         }
-        if (serverProof is null) return Fail(4, PairingError.Authentication);
+        if (serverProof is null) return Fail(4, PairingError.Authentication, "authentication failed: the proof doesn't match PIN 3939");
 
         IsCompleted = true;
         return new(Tlv8.Encode((Tlv8Type.State, [4]), (Tlv8Type.Proof, serverProof)), PairSetupOutcome.Completed,
             server.SessionKey);
     }
 
-    private PairSetupResult Fail(byte state, PairingError error)
+    private PairSetupResult Fail(byte state, PairingError error, string reason)
     {
         _server = null;
-        return new(Tlv8.Encode((Tlv8Type.State, [state]), (Tlv8Type.Error, [(byte)error])), PairSetupOutcome.Failed);
+        return new(Tlv8.Encode((Tlv8Type.State, [state]), (Tlv8Type.Error, [(byte)error])), PairSetupOutcome.Failed, Reason: reason);
     }
 
     private static uint ReadLittleEndian(byte[] bytes)

@@ -20,7 +20,9 @@ namespace Lunalyr.Core.AirPlay;
 /// <param name="EncryptAfterThis">Pair-setup finished: every later byte on the connection, both ways, is encrypted
 /// with <see cref="AirPlayReceiverSession.SharedSecret"/>. This response itself goes out in plaintext.</param>
 /// <param name="CloseAfterThis">Close the connection once this response is sent.</param>
-public sealed record AirPlayReply(RtspResponse Response, bool EncryptAfterThis = false, bool CloseAfterThis = false);
+/// <param name="Note">What the request did, for the log (pair-setup's outcome, SETUP's timing and stream); never a key,
+/// a proof or any other secret.</param>
+public sealed record AirPlayReply(RtspResponse Response, bool EncryptAfterThis = false, bool CloseAfterThis = false, string? Note = null);
 
 /// <summary>The receiver's side of one RTSP connection. Not thread-safe: drive it from one reader.</summary>
 public sealed class AirPlayReceiverSession : IDisposable
@@ -101,7 +103,8 @@ public sealed class AirPlayReceiverSession : IDisposable
     private AirPlayReply Dispatch(RtspRequest request)
     {
         var path = PathOf(request.Path);
-        if (RequiresPairing(request.Method) && !IsEncrypted) return Reply(RtspStatus.ConnectionAuthorizationRequired);
+        if (RequiresPairing(request.Method) && !IsEncrypted)
+            return Reply(RtspStatus.ConnectionAuthorizationRequired) with { Note = "not paired yet" };
         return request.Method switch
         {
             RtspMethods.Get when path == "/info" => Info(),
@@ -140,10 +143,12 @@ public sealed class AirPlayReceiverSession : IDisposable
     private AirPlayReply Post(string path, RtspRequest request) => path switch
     {
         "/pair-setup" => PairSetup(request.Body),
-        "/pair-verify" or "/pair-add" or "/pair-remove" or "/pair-list" => Reply(RtspStatus.ConnectionAuthorizationRequired),
+        "/pair-verify" or "/pair-add" or "/pair-remove" or "/pair-list" =>
+            Reply(RtspStatus.ConnectionAuthorizationRequired) with { Note = "HomeKit pairing isn't supported" },
         "/pair-pin-start" or "/command" or "/audioMode" or "/configure" => Reply(RtspStatus.Ok),
         "/feedback" => Feedback(),
-        _ => Reply(RtspStatus.NotImplemented), // includes /fp-setup: no FairPlay
+        "/fp-setup" => Reply(RtspStatus.NotImplemented) with { Note = "FairPlay isn't supported" },
+        _ => Reply(RtspStatus.NotImplemented),
     };
 
     private AirPlayReply PairSetup(byte[] body)
@@ -153,11 +158,13 @@ public sealed class AirPlayReceiverSession : IDisposable
         {
             case PairSetupOutcome.Completed:
                 SharedSecret = result.SharedSecret;
-                return new(new RtspResponse(RtspStatus.Ok, result.Response, RtspContentTypes.OctetStream), EncryptAfterThis: true);
+                return new(new RtspResponse(RtspStatus.Ok, result.Response, RtspContentTypes.OctetStream), EncryptAfterThis: true,
+                    Note: "pair-setup completed (transient); encrypted from here");
             case PairSetupOutcome.Failed:
-                return new(new RtspResponse(PairSetupFailureStatus, result.Response, RtspContentTypes.OctetStream));
+                return new(new RtspResponse(PairSetupFailureStatus, result.Response, RtspContentTypes.OctetStream),
+                    Note: $"pair-setup {result.Reason ?? "failed"}");
             default:
-                return new(new RtspResponse(RtspStatus.Ok, result.Response, RtspContentTypes.OctetStream));
+                return new(new RtspResponse(RtspStatus.Ok, result.Response, RtspContentTypes.OctetStream), Note: "pair-setup M2 sent");
         }
     }
 
@@ -188,7 +195,8 @@ public sealed class AirPlayReceiverSession : IDisposable
     {
         var timing = body.GetString("timingProtocol");
         var remoteOnly = body.GetBoolean("isRemoteControlOnly") ?? false;
-        if (!remoteOnly && !Claim()) return Reply(RtspStatus.NotEnoughBandwidth);
+        var note = $"SETUP phase 1: timing {timing ?? "(none given)"}, model {body.GetString("model") ?? "?"}{(remoteOnly ? ", remote control only" : "")}";
+        if (!remoteOnly && !Claim()) return Reply(RtspStatus.NotEnoughBandwidth) with { Note = note + "; busy: another sender holds the receiver" };
         Deliver(new AirPlaySenderConnected(body.GetString("name"), body.GetString("model"), body.GetString("deviceID"), timing, remoteOnly));
         _eventPort ??= _host.OpenEventListener(this);
         var reply = new PlistDictionary { { "eventPort", _eventPort.Value } };
@@ -202,7 +210,7 @@ public sealed class AirPlayReceiverSession : IDisposable
                 { "ID", addresses.Count > 0 ? addresses[0] : "" },
             });
         }
-        return PlistReply(reply);
+        return PlistReply(reply) with { Note = note };
     }
 
     private AirPlayReply SetupStream(PlistArray streams)
@@ -211,8 +219,9 @@ public sealed class AirPlayReceiverSession : IDisposable
         var type = description.GetInt64("type");
         if (type == (long)AirPlayStreamType.RemoteControl)
             return PlistReply(new PlistDictionary { { "streams", new PlistArray { new PlistDictionary { { "type", (int)type } } } } });
-        if (type is not ((long)AirPlayStreamType.Buffered or (long)AirPlayStreamType.Realtime)) return Reply(RtspStatus.NotImplemented);
-        if (description.GetData("shk") is not { Length: 32 } key) return Reply(RtspStatus.BadRequest);
+        if (type is not ((long)AirPlayStreamType.Buffered or (long)AirPlayStreamType.Realtime))
+            return Reply(RtspStatus.NotImplemented) with { Note = $"SETUP phase 2: stream type {type?.ToString(CultureInfo.InvariantCulture) ?? "(none)"} isn't supported" };
+        if (description.GetData("shk") is not { Length: 32 } key) return Reply(RtspStatus.BadRequest) with { Note = "SETUP phase 2: no 32-byte audio key" };
 
         var stream = new AirPlayStreamSetup(
             (AirPlayStreamType)type,
@@ -222,8 +231,11 @@ public sealed class AirPlayReceiverSession : IDisposable
             key,
             description.GetUInt64("audioFormat") ?? 0,
             description.GetInt64("controlPort") is { } port and > 0 and <= ushort.MaxValue ? (int)port : null);
-        if (stream.SampleRate <= 0) return Reply(RtspStatus.BadRequest);
-        if (!Claim()) return Reply(RtspStatus.NotEnoughBandwidth);
+        // The stream as the sender asked for it (never shk, the audio key).
+        var note = string.Create(CultureInfo.InvariantCulture,
+            $"SETUP phase 2: {(stream.Type == AirPlayStreamType.Buffered ? "buffered" : "realtime")} ({(int)stream.Type}), ct {stream.CompressionType}, sr {stream.SampleRate}, spf {stream.FramesPerPacket}, audioFormat 0x{stream.AudioFormat:X}");
+        if (stream.SampleRate <= 0) return Reply(RtspStatus.BadRequest) with { Note = note };
+        if (!Claim()) return Reply(RtspStatus.NotEnoughBandwidth) with { Note = note + "; busy: another sender holds the receiver" };
 
         var controlPort = _host.OpenControlPort(this, stream);
         var answer = new PlistDictionary { { "type", (int)stream.Type } };
@@ -240,7 +252,7 @@ public sealed class AirPlayReceiverSession : IDisposable
         }
         _stream = stream;
         Deliver(new AirPlayStreamStarted(stream));
-        return PlistReply(new PlistDictionary { { "streams", new PlistArray { answer } } });
+        return PlistReply(new PlistDictionary { { "streams", new PlistArray { answer } } }) with { Note = note };
     }
 
     private AirPlayReply Record()
