@@ -279,6 +279,24 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertGreaterThan(picture.count, 30)
     }
 
+    /// Match the style types each word into its bubble over most of its
+    /// own length, within 0.12 to 0.32 s.
+    func testAWordIsTypedInOverMostOfItsLength() {
+        func thread(_ text: String, _ start: Double, _ end: Double) -> TextThread.Word {
+            let word = LyricsFetcher.Word(text: text, start: start, end: end)
+            return TextThread.Word(text: text, start: start, end: end, key: word.presentationID)
+        }
+        let word = thread("home", 2, 2.3)
+        XCTAssertEqual(TextThread.typed(word, at: 1.99), 0)
+        XCTAssertEqual(TextThread.typed(word, at: 2), 0)
+        XCTAssertEqual(TextThread.typed(word, at: 2 + 0.21 / 2), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.typed(word, at: 2.21), 1, accuracy: 1e-9)
+        let long = thread("tonight", 0, 3)
+        XCTAssertEqual(TextThread.typed(long, at: 0.32), 1, accuracy: 1e-9, "never slower than 0.32 s")
+        let quick = thread("a", 0, 0.05)
+        XCTAssertEqual(TextThread.typed(quick, at: 0.06), 0.5, accuracy: 1e-9, "never faster than 0.12 s")
+    }
+
     func testWordsWrapIntoRowsWithinTheBubble() {
         XCTAssertEqual(ThreadFlow.rows([40, 40, 40], maxWidth: 200, spacing: 10), [[0, 1, 2]])
         XCTAssertEqual(ThreadFlow.rows([80, 80, 80], maxWidth: 200, spacing: 10), [[0, 1], [2]])

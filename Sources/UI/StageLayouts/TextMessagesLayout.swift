@@ -290,6 +290,19 @@ enum TextThread {
     /// follow the lyric font.
     static func font(size: CGFloat) -> Font { .system(size: size, weight: .regular) }
 
+    /// A word typed into its bubble (Match the style here; owner, 30 Nov:
+    /// "a nicer word transitioning"): it is written in left to right, in
+    /// place, behind a soft edge, over most of its own length (0.12 to
+    /// 0.32 s), settling the last hair upward. 0 before its onset, 1 once
+    /// written.
+    static func typed(_ word: Word, at time: Double) -> Double {
+        let duration = min(typingSpan.upperBound, max(typingSpan.lowerBound, (word.end - word.start) * 0.7))
+        return min(1, max(0, (time - word.start) / duration))
+    }
+    static let typingSpan = 0.12...0.32
+    /// The soft edge the word is written behind, against its width.
+    static let typingEdge: CGFloat = 0.35
+
     /// Docked: the thread laid out as a chat app lays out a desktop
     /// conversation (the chat screen; owner, 30 Nov: "lined up" with
     /// Instagram's messages, "about 1.4x" their size). Received bubbles
@@ -526,6 +539,9 @@ private struct ThreadWordView: View {
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
+    /// Typed in (`TextThread.typed`), as Match the style has it here,
+    /// rather than the chosen entrance.
+    var typed = false
     /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
     let release: Double
     @Environment(\.lyricInk) private var ink
@@ -565,8 +581,8 @@ private struct ThreadWordView: View {
                 Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
             }
         }
-        .modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
-                               visibility: presentation.opacity, arrival: presentation.arrival))
+        .modifier(ThreadWordEntrance(typed: typed, reveal: TextThread.typed(word, at: time), size: size,
+                                     presentation: presentation, arrival: arrival))
     }
 }
 
@@ -685,6 +701,8 @@ private struct MessageBubble: View {
         let readingFont = TextThread.font(size: size * 0.46)
         let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
+        // Match the style types each word in; a chosen entrance plays as chosen.
+        let typed = !message.whole && settings.arrival(in: .textMessages) == .automatic
         let reaction = TextThread.reaction(for: message)
         let badge = size * TextThread.reactionHeight, ring = size * 0.13
         // The badge pops as the flying emoji lands in it.
@@ -702,7 +720,7 @@ private struct MessageBubble: View {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
                                    size: size, presentation: entry.presentation, arrival: entry.arrival,
-                                   release: message.end)
+                                   typed: typed, release: message.end)
                         .opacity(entry.shown ? 1 : 0)
                 }
             }
@@ -1014,5 +1032,38 @@ private struct ThreadAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(shape)
+    }
+}
+
+/// A word's entrance in a bubble: typed in (`TextThread.typed`) behind a
+/// soft left-to-right edge, or the chosen word entrance. A word not yet
+/// begun shows only as Show next word previews it.
+private struct ThreadWordEntrance: ViewModifier {
+    let typed: Bool
+    let reveal: Double
+    let size: CGFloat
+    let presentation: WordPresentation
+    let arrival: WordArrival
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if typed {
+            let edge = TextThread.typingEdge
+            let front = CGFloat(Easing.smoothstep(reveal)) * (1 + edge)
+            content
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0),
+                                           .init(color: .black, location: max(0, front - edge)),
+                                           .init(color: .clear, location: max(0.0001, front))],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .opacity(reveal > 0 && !reduceMotion ? 1 : 0)
+                        .background(Color.black.opacity(reveal > 0 && !reduceMotion ? 0 : 1))
+                }
+                .offset(y: reduceMotion ? 0 : size * 0.05 * CGFloat(1 - Easing.smoothstep(reveal)))
+                .opacity(reveal > 0 ? (reduceMotion ? Easing.smoothstep(reveal) : 1) : presentation.opacity)
+        } else {
+            content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
+                                          visibility: presentation.opacity, arrival: presentation.arrival))
+        }
     }
 }
