@@ -143,6 +143,11 @@ struct AudioCaptureEnvironment {
     var captureConfirmed: @MainActor () -> Bool = { false }
     /// Remembers that capture delivered audio.
     var confirmCapture: @MainActor () -> Void = {}
+    /// The system-audio tap itself has delivered audio on this Mac, so its
+    /// permission is granted (compatibility capture's success doesn't
+    /// count). Karaoke's Key fit starts a tap only then.
+    var tapConfirmed: @MainActor () -> Bool = { false }
+    var confirmTap: @MainActor () -> Void = {}
 }
 
 extension AudioCaptureEnvironment {
@@ -176,11 +181,15 @@ extension AudioCaptureEnvironment {
             webScenes: { WebVisualizerDiagnostics.shared.report },
             openSession: { try await openLiveSession($0) },
             captureConfirmed: { UserDefaults.standard.bool(forKey: confirmedKey) },
-            confirmCapture: { UserDefaults.standard.set(true, forKey: confirmedKey) })
+            confirmCapture: { UserDefaults.standard.set(true, forKey: confirmedKey) },
+            tapConfirmed: { UserDefaults.standard.bool(forKey: tapConfirmedKey) },
+            confirmTap: { UserDefaults.standard.set(true, forKey: tapConfirmedKey) })
     }
 
     /// Set once capture has delivered audio on this Mac.
     static let confirmedKey = "custom.audioCaptureConfirmed"
+    /// Set once the system-audio tap itself has delivered audio.
+    static let tapConfirmedKey = "custom.audioCaptureConfirmed.tap"
 
     /// A main-run-loop timer, which also fires while a menu tracks.
     static func scheduleOnMain(after delay: Double, repeating: Double?,

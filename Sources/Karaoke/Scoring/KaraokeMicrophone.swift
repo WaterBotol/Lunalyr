@@ -481,15 +481,16 @@ final class KaraokeScoringSession {
         queue.sync { smoother.reset() }
     }
 
-    /// Closes the input and returns the breakdown of what was sung.
+    /// Closes the input and returns the breakdown of what was sung, with
+    /// Key fit judged against `harmony` (nil leaves it out).
     @discardableResult
-    func stop() -> KaraokeScore {
+    func stop(harmony: KaraokeHarmony.Track? = nil) -> KaraokeScore {
         input.stop()
-        return queue.sync { scorer.score() }
+        return queue.sync { scorer.score(harmony: harmony) }
     }
 
     /// The breakdown so far, without stopping.
-    func score() -> KaraokeScore { queue.sync { scorer.score() } }
+    func score(harmony: KaraokeHarmony.Track? = nil) -> KaraokeScore { queue.sync { scorer.score(harmony: harmony) } }
 
     /// The live state now (what `onLive` last handed on, or newer).
     var live: KaraokeLiveState { queue.sync { scorer.live } }

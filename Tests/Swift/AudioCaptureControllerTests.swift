@@ -580,6 +580,142 @@ extension AudioCaptureControllerTests {
     }
 }
 
+// MARK: - Listeners (Karaoke's Key fit) share the one session
+
+extension AudioCaptureControllerTests {
+    /// Capture confirmed only through compatibility capture: a listener
+    /// must not start a tap, which could raise the System Audio prompt.
+    @MainActor
+    func testAListenerNeverStartsCaptureWithoutAKnownPermission() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        world.captureConfirmed = true
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        XCTAssertFalse(controller.listenerPermitted)
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        await world.settle()
+        XCTAssertTrue(world.requests.isEmpty, "no capture was asked for")
+        XCTAssertFalse(controller.running)
+        // Compatibility capture as the chosen method: only while Screen
+        // Recording is already allowed.
+        world.tapConfirmed = true
+        world.preferences.method = .screenRecording
+        XCTAssertFalse(controller.listenerPermitted)
+        world.screenRecordingAllowed = true
+        XCTAssertTrue(controller.listenerPermitted)
+    }
+
+    /// System audio off, no visualiser: a listener with the tap's
+    /// permission known runs a session of its own, out of sight.
+    @MainActor
+    func testAListenerAloneRunsAQuietSession() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        world.tapConfirmed = true
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        XCTAssertEqual(world.requests.count, 1)
+        XCTAssertEqual(world.requests.first?.tap, true)
+        XCTAssertEqual(world.requests.first?.userInitiated, false)
+        XCTAssertTrue(controller.running)
+        XCTAssertTrue(controller.listenerOnly)
+        XCTAssertFalse(controller.drivesVisuals, "the lyrics and orb don't follow it")
+        XCTAssertEqual(controller.state, .off, "the visuals' own state is shown")
+        XCTAssertEqual(controller.status, AudioReactiveController.offMessage)
+        XCTAssertFalse(world.preferences.enabled, "the user's switch is untouched")
+        controller.listen(true, as: "keyfit")
+        XCTAssertEqual(world.requests.count, 1, "asking again changes nothing")
+        let session = try XCTUnwrap(world.sessions.first)
+        controller.listen(false, as: "keyfit")
+        XCTAssertFalse(controller.running)
+        XCTAssertEqual(session.stops, 1)
+    }
+
+    /// Nothing arrives (as with a withdrawn permission or a dead route):
+    /// the listener's session closes quietly. No warning, no other method.
+    @MainActor
+    func testAListenerOnlySessionFailsQuietly() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        world.preferences.method = .automatic
+        world.tapConfirmed = true
+        world.screenRecordingAllowed = true
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        XCTAssertTrue(controller.running)
+        world.advance(30)
+        await world.settle()
+        XCTAssertFalse(controller.running)
+        XCTAssertEqual(controller.state, .off, "never 'needs attention'")
+        XCTAssertEqual(world.requests.count, 1, "no compatibility capture was tried")
+        // A failed open is quiet too; the listener coming back tries again.
+        controller.listen(false, as: "keyfit")
+        world.openError = LyricHTTP.Failure(message: "no device")
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        await world.settle()
+        XCTAssertEqual(world.requests.count, 2)
+        XCTAssertEqual(controller.state, .off)
+        XCTAssertFalse(controller.running)
+    }
+
+    /// The visuals and a listener share one session: either may come or go
+    /// while the other holds it, with no second start and no stop.
+    @MainActor
+    func testTheVisualsAndAListenerShareOneSession() async throws {
+        let world = CaptureWorld()
+        world.tapConfirmed = true
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        controller.resumeIfEnabled()
+        await controller.pendingStart?.value
+        let session = try XCTUnwrap(world.sessions.first)
+        XCTAssertTrue(controller.drivesVisuals)
+
+        controller.listen(true, as: "keyfit")
+        await world.settle()
+        XCTAssertFalse(controller.listenerOnly)
+        // The visualiser goes: the listener keeps the same session.
+        world.preferences.visualiserChosen = false
+        controller.handle(.settingsChanged)
+        await world.settle()
+        XCTAssertTrue(controller.running)
+        XCTAssertTrue(controller.listenerOnly)
+        XCTAssertFalse(controller.drivesVisuals)
+        XCTAssertEqual(controller.state, .paused)
+        XCTAssertEqual(controller.status, AudioCaptureGate.PauseReason.wallpaper.message)
+        // And comes back.
+        world.preferences.visualiserChosen = true
+        controller.handle(.settingsChanged)
+        await world.settle()
+        XCTAssertTrue(controller.drivesVisuals)
+        controller.listen(false, as: "keyfit")
+        await world.settle()
+        XCTAssertTrue(controller.running, "the visuals keep it")
+        XCTAssertEqual(world.requests.count, 1)
+        XCTAssertEqual(world.sessions.count, 1)
+        XCTAssertEqual(session.stops, 0)
+        XCTAssertTrue(session.ioRunning)
+
+        // The listener alone again, then gone: now it stops, once.
+        world.preferences.visualiserChosen = false
+        controller.listen(true, as: "keyfit")
+        controller.handle(.settingsChanged)
+        XCTAssertTrue(controller.running)
+        XCTAssertEqual(session.stops, 0)
+        controller.listen(false, as: "keyfit")
+        XCTAssertFalse(controller.running)
+        XCTAssertEqual(session.stops, 1)
+        XCTAssertEqual(world.requests.count, 1)
+    }
+}
+
 /// A pretend system for one controller.
 @MainActor
 private final class CaptureWorld {
@@ -595,6 +731,8 @@ private final class CaptureWorld {
     var screenRecordingAllowed = false
     /// Capture has delivered audio here before (its permission is granted).
     var captureConfirmed = false
+    /// The tap itself has delivered audio here before.
+    var tapConfirmed = false
     /// Thrown by connection attempts.
     var openError: Error?
     /// Connection attempts wait, as behind an open permission prompt.
@@ -636,7 +774,9 @@ private final class CaptureWorld {
             webScenes: { self.webScenes },
             openSession: { try await self.open($0) },
             captureConfirmed: { self.captureConfirmed },
-            confirmCapture: { self.captureConfirmed = true })
+            confirmCapture: { self.captureConfirmed = true },
+            tapConfirmed: { self.tapConfirmed },
+            confirmTap: { self.tapConfirmed = true })
     }
 
     var pendingTimers: Int { scheduled.count }

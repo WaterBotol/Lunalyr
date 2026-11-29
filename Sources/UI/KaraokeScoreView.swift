@@ -9,8 +9,8 @@ import SwiftUI
 // their own median, as there is no melody to draw target bars from), the
 // newest part lit in the accent, a dot at "now", and "Long tone" /
 // "Vibrato" rising from the dot when the scorer notices one. After the
-// last line has gone: the total out of 100, the honest label and four
-// bars, for 8 s, then it fades. Everything is edged like the Stage lyrics
+// last line has gone: the total out of 100, the honest label and a bar
+// per part (five with Key fit, four without), for 8 s, then it fades. Everything is edged like the Stage lyrics
 // (white with a dark edge, accent with a white edge) with no panel behind.
 //
 // A pure function of `time` and the scorer's state: no clock, no animation
@@ -227,7 +227,7 @@ struct KaraokeScoreView: View {
         text("/100", size: h * Layout.outOfSize, at: CGPoint(x: x0 + totalWidth + h * 0.01, y: baseline), opacity: opacity, in: context)
         text(KaraokeScore.label, size: h * Layout.labelSize, at: CGPoint(x: w / 2, y: h * 0.47 + rise), anchor: .centre, label: true,
              opacity: opacity * 0.95, in: context)
-        // Four bars.
+        // One bar per part: four, or five with Key fit.
         let nameX = w * 0.29, barX = w * 0.45, barWidth = w * 0.25, valueX = w * 0.72
         for (index, entry) in result.items.enumerated() {
             let y = h * (Layout.barsTop + Layout.barsPitch * CGFloat(index)) + rise
@@ -235,7 +235,7 @@ struct KaraokeScoreView: View {
             text(entry.name, size: h * Layout.itemSize, at: CGPoint(x: nameX, y: y), opacity: appear, in: context)
             bar(CGRect(x: barX, y: y - h * 0.03, width: barWidth, height: h * 0.026), share: entry.item.share * counting,
                 opacity: appear, in: context)
-            text("\(Int((entry.item.points * counting).rounded()))/\(Int(entry.item.outOf))", size: h * 0.036,
+            text("\(Int((entry.item.points * counting).rounded()))/\(Int(entry.item.outOf.rounded()))", size: h * 0.036,
                  at: CGPoint(x: valueX, y: y), opacity: appear, in: context)
         }
     }

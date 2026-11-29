@@ -1,6 +1,45 @@
 import Accelerate
 import AudioToolbox
+import AVFoundation
 import Foundation
+
+/// Other listeners of the decoded system audio (Karaoke's Key fit), beside
+/// the visualisers. Every `AudioPCMProcessor` hands its decoded chunks here,
+/// on its analysis queue (never the IO thread), while anyone listens; with
+/// no one listening it costs one lock per chunk. Listeners must be quick and
+/// must copy what they keep: the buffers are reused.
+final class SystemAudioSamples: @unchecked Sendable {
+    static let shared = SystemAudioSamples()
+    typealias Listener = (_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>?, _ count: Int,
+                          _ rate: Double, _ hostTime: TimeInterval) -> Void
+
+    private let lock = NSLock()
+    private var listeners: [UUID: Listener] = [:]
+
+    init() {}
+
+    var isEmpty: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return listeners.isEmpty
+    }
+
+    func add(_ listener: @escaping Listener) -> UUID {
+        let id = UUID()
+        lock.lock(); listeners[id] = listener; lock.unlock()
+        return id
+    }
+
+    func remove(_ id: UUID) {
+        lock.lock(); listeners[id] = nil; lock.unlock()
+    }
+
+    /// `count` frames per channel (`right` nil for mono) at `rate`, the first
+    /// heard by the tap at `hostTime` (host seconds).
+    func deliver(left: UnsafePointer<Float>, right: UnsafePointer<Float>?, count: Int, rate: Double, hostTime: TimeInterval) {
+        lock.lock(); let current = Array(listeners.values); lock.unlock()
+        for listener in current { listener(left, right, count, rate, hostTime) }
+    }
+}
 
 /// Both capture methods feed the same bounded PCM decoder and analyser.
 /// This avoids silently dropping Float64 or integer/device-specific buffers.
@@ -46,6 +85,11 @@ final class AudioPCMProcessor: @unchecked Sendable {
     private let deliveryQueue: DispatchQueue?
     private let onReport: (Report) -> Void
     private let target: VisualizerAudio
+    private let listeners: SystemAudioSamples
+    private let hostNow: () -> TimeInterval
+    /// While listeners listen: the host time (s) the next chunk read starts
+    /// at, worked back from the drain's own time and the frames still waiting.
+    private var chunkHost: TimeInterval?
     // Owned by the analysis queue (or by the caller of `drain` while the
     // worker is stopped, as in tests).
     private var left = VCAudioState(), right = VCAudioState()
@@ -62,12 +106,19 @@ final class AudioPCMProcessor: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
 
     /// `deliveryQueue: nil` reports synchronously from `drain`, for tests.
-    init(target: VisualizerAudio = .shared, deliveryQueue: DispatchQueue? = .main, onReport: @escaping (Report) -> Void) {
+    /// `listeners` also get the decoded audio (Key fit); `hostNow` is the
+    /// host clock in seconds, which their stamps are on.
+    init(target: VisualizerAudio = .shared, deliveryQueue: DispatchQueue? = .main,
+         listeners: SystemAudioSamples = .shared,
+         hostNow: @escaping () -> TimeInterval = { AVAudioTime.seconds(forHostTime: mach_absolute_time()) },
+         onReport: @escaping (Report) -> Void) {
         guard let ring = vc_audio_ring_create(Int32(Self.ringCapacity)) else {
             fatalError("Could not allocate the audio ring.")
         }
         self.ring = ring
         self.target = target
+        self.listeners = listeners
+        self.hostNow = hostNow
         self.deliveryQueue = deliveryQueue
         self.onReport = onReport
         leftSamples = .allocate(capacity: Self.chunkFrames)
@@ -183,9 +234,19 @@ final class AudioPCMProcessor: @unchecked Sendable {
         }
         var analysed = 0
         var info = VCAudioRingInfo()
+        // The newest frame waiting was heard about now: stamp the chunks
+        // back from it (to within a callback and a drain, about 30 ms).
+        var waiting = listeners.isEmpty ? nil : Int(vc_audio_ring_available(ring))
+        let drainedAt = waiting == nil ? 0 : hostNow()
         while true {
             let count = Int(vc_audio_ring_read(ring, leftSamples, rightSamples, Int32(Self.chunkFrames), &info))
             guard count > 0 else { break }
+            if let frames = waiting, info.sample_rate > 0 {
+                chunkHost = drainedAt - Double(max(frames, count)) / info.sample_rate
+                waiting = max(0, frames - count)
+            } else {
+                chunkHost = nil
+            }
             analyse(count, info: info, now: now)
             analysed += count
         }
@@ -212,6 +273,10 @@ final class AudioPCMProcessor: @unchecked Sendable {
 
     private func analyse(_ count: Int, info: VCAudioRingInfo, now: Double) {
         let stereo = info.channels > 1, rate = info.sample_rate
+        if let host = chunkHost {
+            listeners.deliver(left: leftSamples, right: stereo ? UnsafePointer(rightSamples) : nil, count: count,
+                              rate: rate, hostTime: host)
+        }
         let a = vc_audio_process(&left, leftSamples, Int32(count), 1, rate)
         let b = stereo ? vc_audio_process(&right, rightSamples, Int32(count), 1, rate) : a
         levels = VCAudioLevels(rms: max(a.rms, b.rms), bass: max(a.bass, b.bass),

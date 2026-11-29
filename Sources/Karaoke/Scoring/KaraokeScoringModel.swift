@@ -17,6 +17,11 @@ import Foundation
 // the mics that sang, which goes into the 30-day ranking. The caller feeds
 // it the song's position (`update`), so it has no clock of its own to go
 // wrong.
+//
+// Key fit: while the mics listen, the Mac's own audio is analysed too
+// (`music`, the visualisers' shared capture), but only if that capture is
+// already permitted; it never asks. One harmony track per song serves
+// every mic. Without it Key fit is left out of the song.
 
 /// The song's position against the host clock, shared with the scoring
 /// queue: frames are stamped on the host clock, and this turns them into
@@ -132,6 +137,11 @@ final class KaraokeScoringModel: ObservableObject {
     private let makeInput: @MainActor (KaraokeMicPick) -> KaraokeAudioInput
     private let nowPlaying: @MainActor () -> KaraokeNowPlaying?
     private let hostNow: () -> TimeInterval
+    /// The Mac's audio for Key fit (nil: Key fit is always left out).
+    private let music: KaraokeMusicSource?
+    /// This song's harmony, and whether the music is being listened to.
+    private var harmony: KaraokeHarmonyFeed?
+    private var musicOn = false
     private let clock = KaraokeSongClock()
     private var cancellables: Set<AnyCancellable> = []
 
@@ -170,6 +180,7 @@ final class KaraokeScoringModel: ObservableObject {
     ///   - makeInput: a pick's audio input, made when first needed for a song.
     ///   - nowPlaying: the player's track and position (the song's end, the ranking).
     ///   - ranking: where each song's score goes (in memory if not given).
+    ///   - music: the Mac's own audio, for Key fit (none: it is left out).
     ///   - changes: fires when `enabled` or `picks` may have changed.
     init(enabled: @escaping @MainActor () -> Bool,
          picks: @escaping @MainActor () -> [KaraokeMicPick],
@@ -177,7 +188,9 @@ final class KaraokeScoringModel: ObservableObject {
          nowPlaying: @escaping @MainActor () -> KaraokeNowPlaying? = { nil },
          ranking: KaraokeRanking? = nil,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow,
+         music: KaraokeMusicSource? = nil,
          changes: AnyPublisher<Void, Never>? = nil) {
+        self.music = music
         self.enabled = enabled
         self.picks = picks
         self.makeInput = makeInput
@@ -200,6 +213,7 @@ final class KaraokeScoringModel: ObservableObject {
                                                position: monitor.playbackPosition(), isStream: track.isStream)
                   },
                   ranking: .shared,
+                  music: KaraokeSystemAudio(),
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () }).eraseToAnyPublisher())
         // Karaoke pauses each song just before it ends: that is its end.
@@ -283,12 +297,34 @@ final class KaraokeScoringModel: ObservableObject {
                 mic.running = false
             }
         }
+        listenToMusic(wanted)
         settleStatus(on: on, picks: picks)
         publishIfChanged(picks)
     }
 
+    /// Key fit's music: listened to while the mics are wanted, if the
+    /// capture is already permitted (checked once each time it is wanted
+    /// again; never asks).
+    private func listenToMusic(_ wanted: Bool) {
+        guard let music, let harmony else { return }
+        if wanted {
+            harmony.setLatency(music.outputLatency)
+            guard !musicOn else { return }
+            musicOn = true
+            guard music.permitted else { return }
+            harmony.markConnected()
+            music.start { [harmony] left, right, count, rate, host in
+                harmony.push(left: left, right: right, count: count, rate: rate, host: host)
+            }
+        } else if musicOn {
+            musicOn = false
+            music.stop()
+        }
+    }
+
     /// Closes the microphones and forgets the song (Karaoke turned off, quit).
     func stop() {
+        listenToMusic(false)
         for mic in mics.values { mic.session?.stop() }
         mics = [:]
         generation += 1
@@ -296,7 +332,10 @@ final class KaraokeScoringModel: ObservableObject {
     }
 
     /// Waits for the frames already handed to every session (tests).
-    func drain() { for mic in mics.values { mic.session?.drain() } }
+    func drain() {
+        for mic in mics.values { mic.session?.drain() }
+        harmony?.drain()
+    }
 
     // MARK: Inside
 
@@ -309,6 +348,8 @@ final class KaraokeScoringModel: ObservableObject {
     private func begin(song id: String?, lines: [LyricsFetcher.Line], timing: [Double]) {
         for mic in mics.values { mic.session?.stop() }
         mics = [:]
+        listenToMusic(false)
+        harmony = music.map { _ in KaraokeHarmonyFeed(songTime: { [clock] in clock.songTime(atHost: $0) }) }
         generation += 1
         songID = id
         self.lines = lines
@@ -398,11 +439,14 @@ final class KaraokeScoringModel: ObservableObject {
     private func finish() {
         guard !finished else { return }
         finished = true
+        listenToMusic(false)
+        // One harmony for every mic (nil: Key fit is left out).
+        let track = harmony?.track()
         let picks = KaraokeMicPick.unique(self.picks())
         var scored: [KaraokeSongResult.Mic] = []
         for (index, pick) in picks.enumerated() {
             guard let mic = mics[pick.id], let session = mic.session else { continue }
-            let score = session.stop()
+            let score = session.stop(harmony: track)
             mic.running = false
             scored.append(.init(id: pick.id, index: index, name: pick.displayName(index: index), score: score))
         }
