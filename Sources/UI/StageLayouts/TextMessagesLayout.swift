@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// The bubble's shape and the reaction badge follow a common chat look:
 /// big round corners, tight corners where one side's bubbles stack, and a
-/// round badge overlapping the bubble's outer bottom corner, ringed by a
+/// pill-shaped badge overlapping the bubble's outer bottom corner, ringed by a
 /// gap cut through the bubble. Nothing else is borrowed: no names, avatars,
 /// header, input bar or receipts.
 ///
@@ -240,6 +240,14 @@ enum TextThread {
     /// The backing replies' bubble and the reaction badge.
     static let glass = Color(white: 0.15)
     static let badge = Color(white: 0.3)
+    /// The reaction badge: a dark pill, wider than tall, as a chat app's
+    /// (owner, 30 Nov), in ems of the bubble's type.
+    static let reactionFill = Color(white: 0.2)
+    static let reactionHeight: CGFloat = 1.2
+    static let reactionWidth: CGFloat = 1.8
+    static func reactionShape(_ size: CGFloat, grow: CGFloat = 0) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: size * reactionHeight * 0.45 + grow, style: .continuous)
+    }
     /// Bubble type against the stage's base size.
     static let typeShare: CGFloat = 0.54
 
@@ -552,8 +560,8 @@ private struct ThreadCorners {
     }
 }
 
-/// The round reaction badge: the word's colour emoji (its symbol where
-/// there is none).
+/// The reaction badge, a dark pill: the word's colour emoji (its symbol
+/// where there is none).
 private struct ReactionBadge: View {
     let reaction: TextThread.Reaction
     let size: CGFloat
@@ -561,10 +569,10 @@ private struct ReactionBadge: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(TextThread.badge)
+            TextThread.reactionShape(size).fill(TextThread.reactionFill)
             ReactionGlyph(reaction: reaction, size: size, elapsed: time - reaction.start - TextThread.flightEnd)
         }
-        .frame(width: size * 1.2, height: size * 1.2)
+        .frame(width: size * TextThread.reactionWidth, height: size * TextThread.reactionHeight)
     }
 }
 
@@ -611,10 +619,10 @@ private struct ReactionFlightView: View {
     var body: some View {
         let flight = TextThread.flight(time - reaction.start)
         GeometryReader { geo in
-            let badge = size * 1.2, ring = size * 0.13
-            let half = (badge + ring * 2) / 2
-            let landX = size * 0.35 + half
-            let to = CGPoint(x: left ? landX : geo.size.width - landX, y: geo.size.height - half + badge * 0.74)
+            let badge = size * TextThread.reactionHeight, ring = size * 0.13
+            let landX = size * 0.35 + (size * TextThread.reactionWidth + ring * 2) / 2
+            let to = CGPoint(x: left ? landX : geo.size.width - landX,
+                             y: geo.size.height - (badge + ring * 2) / 2 + badge * 0.74)
             // It pops up just above the bubble, towards its outer side, so
             // the words stay readable, then drops to the badge.
             let from = CGPoint(x: left ? min(geo.size.width * 0.35, size * 3) : max(geo.size.width * 0.65, geo.size.width - size * 3),
@@ -650,7 +658,7 @@ private struct MessageBubble: View {
         let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
         let reaction = TextThread.reaction(for: message)
-        let badge = size * 1.2, ring = size * 0.13
+        let badge = size * TextThread.reactionHeight, ring = size * 0.13
         // The badge pops as the flying emoji lands in it.
         let pop = reaction.map { r in
             reduceMotion ? (time < r.start ? 0 : Easing.smoothstep((time - r.start) / 0.2))
@@ -694,7 +702,9 @@ private struct MessageBubble: View {
                 ZStack {
                     // The ring is a gap cut through the bubble, so it is the
                     // wallpaper's own colour, whatever is behind.
-                    Circle().frame(width: badge + ring * 2, height: badge + ring * 2).blendMode(.destinationOut)
+                    TextThread.reactionShape(size, grow: ring)
+                        .frame(width: size * TextThread.reactionWidth + ring * 2, height: badge + ring * 2)
+                        .blendMode(.destinationOut)
                     ReactionBadge(reaction: reaction, size: size, time: time)
                 }
                 .scaleEffect(pop)
