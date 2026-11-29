@@ -77,6 +77,8 @@ public static class SungSweep
     public static double Lift(LyricColourMode mode, bool reduceMotion, double start, double end, double time)
     {
         if (mode != LyricColourMode.SungSweep || reduceMotion) return 0;
+        // A word whose end isn't known rises over 0.3 s (the Mac's end ?? start + 0.3).
+        if (!double.IsFinite(end)) end = start + 0.3;
         return -LiftEms * Easing.Smoothstep((time - start) / Math.Max(LiftMinimumDuration, end - start));
     }
 

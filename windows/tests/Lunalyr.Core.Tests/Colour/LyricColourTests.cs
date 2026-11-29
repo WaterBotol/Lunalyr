@@ -486,6 +486,97 @@ public class LyricColourTests
         Assert.True(LyricHighlight.HueDistance(first.Hue, later.Hue) > Math.PI / 12);
     }
 
+    // ---- The Mac's own Sung sweep tests from 8249b92 ----
+
+    // Ported from LyricColourTests.swift: testSungSweepIsGreyUntilSweptWhite
+    [Fact]
+    public void SungSweepIsGreyUntilSweptWhite()
+    {
+        foreach (var increaseContrast in new[] { false, true })
+        {
+            var director = new LyricInkDirector();
+            var ink = LyricInk.White;
+            for (var frame = 0; frame <= 240; frame++)
+                ink = director.Ink(new LyricInkInputs(LyricColourMode.SungSweep) { Album = Vivid, Backdrop = 0.06, IncreaseContrast = increaseContrast }, frame / 60.0);
+            foreach (var slot in new[] { 0.0, 0.3, 0.7 })
+            {
+                var sample = ink.Sample(slot);
+                Assert.True(sample.Sweeps);
+                var rest = Lab(sample.Rest);
+                var sung = Lab(sample.Sung);
+                Assert.True(rest.Chroma < 0.005, "grey");
+                Assert.True(sung.Chroma < 0.005, "white");
+                Assert.True(sung.L > 0.99);
+                Assert.Equal(increaseContrast ? LyricInk.IncreasedSweepGrey : LyricInk.SweepGrey, rest.L, 0.03);
+                Assert.True(Perceptual.Contrast(Luminance(sample.Rest), 0.06) >= 2.99, "readable grey");
+            }
+        }
+    }
+
+    // Ported from LyricColourTests.swift: testSungSweepStaysGreyAndWhiteOverAColourfulCover
+    [Fact]
+    public void SungSweepStaysGreyAndWhiteOverAColourfulCover()
+    {
+        var field = new Vector3(0.12f, 0.30f, 0.74f);
+        var accent = new Vector3(0.78f, 0.45f, 0.12f);
+        Vector3[] album = [.. Enumerable.Repeat(field, 8), accent];
+        const double backdrop = 0.14;
+        var director = new LyricInkDirector();
+        var ink = LyricInk.White;
+        for (var frame = 0; frame <= 32; frame++)
+            ink = director.Ink(new LyricInkInputs(LyricColourMode.SungSweep) { Album = album, Backdrop = backdrop }, frame / 4.0);
+        for (var step = 0; step <= 20; step++)
+        {
+            var sample = ink.Sample(step / 20.0);
+            Assert.True(Lab(sample.Sung).Chroma < 0.005);
+            Assert.True(Lab(sample.Rest).Chroma < 0.005);
+            Assert.True(Perceptual.Contrast(Luminance(sample.Rest), backdrop) >= 2.99);
+            Assert.True(Luminance(sample.Sung) > 0.99);
+        }
+    }
+
+    // Ported from LyricColourTests.swift (SungSweepPaletteTests): testSungLiftRisesWithTheWordAndStays. The Mac's
+    // SungLift.amount is Windows' lift over its 0.06 em.
+    [Fact]
+    public void SungLiftRisesWithTheWordAndStays()
+    {
+        static double Amount(double start, double end, double time) =>
+            SungSweep.Lift(LyricColourMode.SungSweep, false, start, end, time) / -SungSweep.LiftEms;
+        Assert.Equal(0, Amount(2, 2.4, 1.9));
+        Assert.Equal(0.5, Amount(2, 2.4, 2.2), 0.01);
+        Assert.Equal(1, Amount(2, 2.4, 3));
+        // A very quick word still rises over at least 0.15 s.
+        Assert.True(Amount(2, 2.02, 2.05) < 0.5);
+        // A word whose end isn't known rises over 0.3 s (the Mac's end ?? start + 0.3).
+        Assert.Equal(0.5, Amount(2, double.NaN, 2.15), 0.01);
+        Assert.Equal(1, Amount(2, double.PositiveInfinity, 2.3));
+    }
+
+    // Ported from LyricColourTests.swift (SungSweepPaletteTests): testSungSweepWordsAreOneGreyAndOneWhite, on that
+    // class's four-colour album, settled over 240 frames at 60 per second.
+    [Fact]
+    public void SungSweepWordsAreOneGreyAndOneWhite()
+    {
+        Vector3[] album = [new(0.85f, 0.15f, 0.2f), new(0.1f, 0.3f, 0.9f), new(0.95f, 0.75f, 0.1f), new(0.1f, 0.7f, 0.4f)];
+        foreach (var backdrop in new[] { 0.05, 0.6 })
+        {
+            var inputs = new LyricInkInputs(LyricColourMode.SungSweep) { Album = album, Backdrop = backdrop };
+            var director = new LyricInkDirector();
+            var ink = director.Ink(inputs, 0);
+            for (var frame = 1; frame <= 240; frame++) ink = director.Ink(inputs, frame / 60.0);
+            var words = Enumerable.Range(0, 11).Select(i => ink.Sample(i / 10.0)).ToList();
+            Assert.All(words, word => Assert.True(word.Sweeps));
+            Assert.All(words, word => Assert.Equal(words[0], word)); // every word the same grey and white
+            foreach (var word in words)
+            {
+                Assert.True(Lab(word.Sung).L > 0.99, $"swept white on {backdrop}");
+                Assert.True(Lab(word.Rest).L < Lab(word.Sung).L, $"grey before it on {backdrop}");
+                var ratio = Perceptual.Contrast(Luminance(word.Rest), backdrop);
+                if (backdrop < 0.2) Assert.True(ratio >= LyricInk.MinimumContrast * 0.97, "readable");
+            }
+        }
+    }
+
     // Ported from LyricColourTests.swift: testBackdropEstimateFollowsTheWallpaperAndScrim
     [Fact]
     public void BackdropEstimateFollowsTheWallpaperAndScrim()
