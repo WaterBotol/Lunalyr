@@ -107,10 +107,7 @@ public static class BinaryPlistReader
                     return new PlistReal(ReadReal(at + 1, info));
                 case 0x3:
                     if (info != 0x3) throw new PlistFormatException($"Unsupported date marker 0x{marker:X2}.");
-                    var seconds = ReadReal(at + 1, 3);
-                    if (!double.IsFinite(seconds) || Math.Abs(seconds) > 1e11)
-                        throw new PlistFormatException("Date out of range.");
-                    return new PlistDate(PlistDate.Epoch.AddSeconds(seconds));
+                    return new PlistDate(ToDate(ReadReal(at + 1, 3)));
                 case 0x4:
                 {
                     var (start, length) = Body(at, info, 1);
@@ -152,6 +149,19 @@ public static class BinaryPlistReader
                 }
                 default:
                     throw new PlistFormatException($"Unsupported object marker 0x{marker:X2}.");
+            }
+        }
+
+        private static DateTimeOffset ToDate(double seconds)
+        {
+            if (!double.IsFinite(seconds)) throw new PlistFormatException("Date out of range.");
+            try
+            {
+                return PlistDate.Epoch.AddSeconds(seconds);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw new PlistFormatException("Date out of range.");
             }
         }
 

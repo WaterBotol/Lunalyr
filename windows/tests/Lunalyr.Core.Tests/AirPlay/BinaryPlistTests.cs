@@ -28,6 +28,13 @@ public sealed class BinaryPlistTests
         return [.. bytes];
     }
 
+    private static byte[] Double(double value)
+    {
+        var bytes = new byte[8];
+        BinaryPrimitives.WriteDoubleBigEndian(bytes, value);
+        return bytes;
+    }
+
     private static PlistValue RoundTrip(PlistValue value) => BinaryPlistReader.Read(BinaryPlistWriter.Write(value));
 
     [Fact]
@@ -167,6 +174,31 @@ public sealed class BinaryPlistTests
     }
 
     [Fact]
+    public void ManyKeysStayFast()
+    {
+        var dictionary = new PlistDictionary();
+        for (var i = 0; i < 200_000; i++) dictionary.Add("k" + i, i);
+        var read = BinaryPlistReader.ReadDictionary(BinaryPlistWriter.Write(dictionary));
+        Assert.Equal(200_000, read.Count);
+        Assert.Equal(199_999UL, read.GetUInt64("k199999"));
+    }
+
+    [Fact]
+    public void DictionaryEditsKeepOrderAndLookups()
+    {
+        var dictionary = new PlistDictionary { { "a", 1 }, { "b", 2 }, { "c", 3 } };
+        dictionary.Add("a", 10);
+        Assert.True(dictionary.Remove("b"));
+        Assert.False(dictionary.Remove("b"));
+        dictionary["d"] = 4;
+        dictionary["c"] = null;
+        Assert.Equal(["a", "d"], dictionary.Entries.Select(e => e.Key));
+        Assert.Equal(10UL, dictionary.GetUInt64("a"));
+        Assert.Equal(4UL, dictionary.GetUInt64("d"));
+        Assert.Null(dictionary["c"]);
+    }
+
+    [Fact]
     public void FloatRealsRead()
     {
         var bytes = Assemble([[0x22, 0x3F, 0xC0, 0x00, 0x00]]);
@@ -209,6 +241,9 @@ public sealed class BinaryPlistTests
             { "integer too wide", Assemble([[0x15, 0, 0]]) },
             { "zero offset size", Assemble([[0x09]], offsetSize: 0) },
             { "nine byte refs", Assemble([[0x09]], refSize: 9) },
+            { "date before year 1", Assemble([[0x33, .. Double(-9e10)]]) },
+            { "date after year 9999", Assemble([[0x33, .. Double(3e11)]]) },
+            { "date not a number", Assemble([[0x33, .. Double(double.NaN)]]) },
         };
         var badOffset = Assemble([[0x09]]);
         badOffset[^33] = 0xF0; // the only offset now points past the table
@@ -250,6 +285,9 @@ public sealed class BinaryPlistTests
         {
             { "a", new PlistArray { 1, "two", 3.0, new byte[] { 4 } } },
             { "b", new PlistDictionary { { "c", true } } },
+            { "d", new PlistDate(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)) },
+            { "e", new PlistReal(1.5) },
+            { "f", "ünïcode" },
         });
         for (var round = 0; round < 2000; round++)
         {

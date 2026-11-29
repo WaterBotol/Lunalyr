@@ -73,6 +73,16 @@ public sealed class TransientPairSetupTests
     }
 
     [Fact]
+    public void AnOversizedPublicKeyGetsAnAuthenticationError()
+    {
+        var setup = new TransientPairSetup(new SeededRandom(11));
+        setup.Handle(M1);
+        var oversized = Enumerable.Repeat((byte)0xFF, 385).ToArray();
+        var m3 = Tlv8.Encode((Tlv8Type.State, [3]), (Tlv8Type.PublicKey, oversized), (Tlv8Type.Proof, new byte[64]));
+        Assert.Equal(((byte)4, (byte?)2), StateOf(setup.Handle(m3).Response));
+    }
+
+    [Fact]
     public void ANonTransientM1GetsAnUnknownError()
     {
         var setup = new TransientPairSetup(new SeededRandom(5));

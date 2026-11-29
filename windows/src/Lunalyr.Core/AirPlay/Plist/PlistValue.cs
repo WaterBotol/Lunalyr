@@ -91,6 +91,7 @@ public sealed record PlistArray() : PlistValue, IEnumerable<PlistValue>
 public sealed record PlistDictionary() : PlistValue, IEnumerable<KeyValuePair<string, PlistValue>>
 {
     private readonly List<KeyValuePair<string, PlistValue>> _entries = [];
+    private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal); // key → place in _entries
 
     public IReadOnlyList<KeyValuePair<string, PlistValue>> Entries => _entries;
 
@@ -101,18 +102,18 @@ public sealed record PlistDictionary() : PlistValue, IEnumerable<KeyValuePair<st
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
-        var at = IndexOf(key);
-        if (at >= 0) _entries[at] = new(key, value);
-        else _entries.Add(new(key, value));
+        if (_index.TryGetValue(key, out var at))
+        {
+            _entries[at] = new(key, value);
+            return;
+        }
+        _index.Add(key, _entries.Count);
+        _entries.Add(new(key, value));
     }
 
     public PlistValue? this[string key]
     {
-        get
-        {
-            var at = IndexOf(key);
-            return at >= 0 ? _entries[at].Value : null;
-        }
+        get => _index.TryGetValue(key, out var at) ? _entries[at].Value : null;
         set
         {
             if (value is null) Remove(key);
@@ -120,13 +121,13 @@ public sealed record PlistDictionary() : PlistValue, IEnumerable<KeyValuePair<st
         }
     }
 
-    public bool ContainsKey(string key) => IndexOf(key) >= 0;
+    public bool ContainsKey(string key) => _index.ContainsKey(key);
 
     public bool Remove(string key)
     {
-        var at = IndexOf(key);
-        if (at < 0) return false;
+        if (!_index.Remove(key, out var at)) return false;
         _entries.RemoveAt(at);
+        for (var i = at; i < _entries.Count; i++) _index[_entries[i].Key] = i;
         return true;
     }
 
@@ -168,11 +169,4 @@ public sealed record PlistDictionary() : PlistValue, IEnumerable<KeyValuePair<st
     public IEnumerator<KeyValuePair<string, PlistValue>> GetEnumerator() => _entries.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-    private int IndexOf(string key)
-    {
-        for (var i = 0; i < _entries.Count; i++)
-            if (string.Equals(_entries[i].Key, key, StringComparison.Ordinal)) return i;
-        return -1;
-    }
 }

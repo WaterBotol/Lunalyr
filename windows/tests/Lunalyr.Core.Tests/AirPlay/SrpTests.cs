@@ -95,6 +95,18 @@ public sealed class SrpTests
     }
 
     [Fact]
+    public void APublicKeyNotBelowNIsRejected()
+    {
+        var server = new SrpServer("Pair-Setup", "3939", Salt, ServerSecret);
+        var proof = new byte[64];
+        Assert.Throws<SrpException>(() => server.VerifyClient((SrpGroup.N + 1).ToByteArray(isUnsigned: true, isBigEndian: true), proof));
+        var oversized = new byte[385];
+        oversized[0] = 1;
+        oversized[^1] = 7;
+        Assert.Throws<SrpException>(() => server.VerifyClient(oversized, proof));
+    }
+
+    [Fact]
     public void AClientKeyWithALeadingZeroByteStillAgrees()
     {
         // PAD and MIN differ only when A's top byte is zero: find such an a, then also send A padded on the wire.

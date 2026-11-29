@@ -10,7 +10,7 @@ using System.Text;
 
 namespace Lunalyr.Core.AirPlay.Pairing;
 
-/// <summary>Thrown when the client's SRP values are unusable (A ≡ 0 mod N).</summary>
+/// <summary>Thrown when the client's SRP values are unusable (A ≡ 0 mod N, or A not below N).</summary>
 public sealed class SrpException(string message) : CryptographicException(message);
 
 /// <summary>One SRP-6a server exchange. Not thread-safe; use one per pairing attempt.</summary>
@@ -54,11 +54,12 @@ public sealed class SrpServer
     /// Checks the client's proof. Returns M2 (and sets <see cref="SessionKey"/>) when it matches; null when it
     /// doesn't (wrong PIN).
     /// </summary>
-    /// <exception cref="SrpException">A ≡ 0 mod N.</exception>
+    /// <exception cref="SrpException">A ≡ 0 mod N, or A ≥ N.</exception>
     public byte[]? VerifyClient(ReadOnlySpan<byte> clientPublicKey, ReadOnlySpan<byte> clientProof)
     {
         var a = ToInteger(clientPublicKey);
-        if ((a % SrpGroup.N).IsZero) throw new SrpException("The client's public key is 0 mod N.");
+        // A legitimate A is g^a mod N, so it is below N; anything else is refused before it reaches PAD().
+        if (a >= SrpGroup.N || a.IsZero) throw new SrpException("The client's public key is 0 mod N or not below N.");
         var u = ToInteger(SHA512.HashData([.. Pad(a), .. Pad(_publicB)]));
         var s = BigInteger.ModPow(a * BigInteger.ModPow(_verifier, u, SrpGroup.N) % SrpGroup.N, _b, SrpGroup.N);
         var key = SHA512.HashData(Min(s));
