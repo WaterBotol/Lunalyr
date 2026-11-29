@@ -11,8 +11,8 @@ import SwiftUI
 extension UISnapshotCatalogue {
     static var karaokeBackdrop: [UISnapshotCase] {
         let shapes: [(name: String, size: CGSize)] = [
-            ("16x9", CGSize(width: 960, height: 540)),
-            ("21x9", CGSize(width: 1260, height: 540)),
+            ("16x9", CGSize(width: 1920, height: 1080)),
+            ("21x9", CGSize(width: 2560, height: 1080)),
         ]
         return shapes.flatMap { shape in
             [
