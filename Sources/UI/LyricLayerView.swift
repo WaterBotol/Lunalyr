@@ -562,7 +562,7 @@ struct LyricLayer: View {
                 if thread {
                     // Text messages: the whole thread, its typing bubble in
                     // place of the interlude orb.
-                    textThread(lines, time: time, live: live)
+                    textThread(lines, time: time, live: live, credits: cues)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -570,7 +570,8 @@ struct LyricLayer: View {
             }
                 .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
                 .overlay {
-                    creditsOverlay(lines, cues: cues, content: content, time: time)
+                    // Text messages has its credits as replies in the thread.
+                    if !thread { creditsOverlay(lines, cues: cues, content: content, time: time) }
                 }
                 .overlay {
                     if !thread, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
@@ -604,7 +605,8 @@ struct LyricLayer: View {
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
         return ZStack {
             if karaokeOptions.look == .textMessages {
-                karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer)
+                karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer,
+                              fingerprint: key.fingerprint)
             } else {
                 KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
                              look: karaokeOptions.look, scrollColours: scrollColours,
@@ -639,9 +641,10 @@ struct LyricLayer: View {
     /// or action words, as in Karaoke's other looks. Set in the thread's own
     /// chat face, not Karaoke's.
     private func karaokeThread(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
-                               schedule: KaraokeSchedule, time: Double, layer: CGSize) -> some View {
+                               schedule: KaraokeSchedule, time: Double, layer: CGSize, fingerprint: Int) -> some View {
         let thread = TextThread.karaoke(lines, readings: readings, schedule: schedule, time: time,
-                                        keep: Self.threadLines)
+                                        keep: Self.threadLines,
+                                        sent: cache.threadSides(lines, fingerprint: fingerprint, liftsBacking: true))
         let type = min(KaraokeStage.typeSize(.textMessages, height: layer.height,
                                              scale: Self.karaokeScale(settings.lyricScale)),
                        layer.width / 18, layer.height / 7)
@@ -933,9 +936,12 @@ struct LyricLayer: View {
     /// Text messages (`TextThreadView`): the lines up to the one after the
     /// current, as bubbles with their backing replies, reactions, readings
     /// and translations.
-    private func textThread(_ scene: SceneLines, time: Double, live: Bool) -> some View {
+    private func textThread(_ scene: SceneLines, time: Double, live: Bool,
+                            credits: [LyricCreditCues.Cue] = []) -> some View {
         let lines = scene.lines
         let index = shownIndex(scene, time: time, live: live) ?? 0
+        // Every other verse or chorus is sent, in a song with no backing vocals.
+        let sent = cache.threadSides(lines, fingerprint: scene.fingerprint, liftsBacking: style.backingVocals)
         var messages: [TextThread.Message] = []
         var first = lines.count
         if !lines.isEmpty {
@@ -959,7 +965,22 @@ struct LyricLayer: View {
                 let translation = style.showsTranslations ? line.translation ?? scene.machineTranslations[row] : nil
                 messages += TextThread.messages(line: row, words: words, glue: glue, wordTimed: line.wordTimed,
                                                 liftsBacking: style.backingVocals, accents: accents, readings: pairs,
-                                                translation: translation)
+                                                translation: translation).map { message in
+                    var message = message
+                    message.sent = !message.backing && sent.contains(row)
+                    return message
+                }
+            }
+        }
+        // The song's credits reply in the thread, among the lines they came with.
+        if !credits.isEmpty {
+            let from = lines.indices.contains(max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines)))
+                ? lines[max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines))].start : 0
+            let replies = TextThread.credits(credits).filter { $0.start >= from - 30 && $0.start <= time + 1 }
+            if !replies.isEmpty {
+                messages = (messages + replies).enumerated()
+                    .sorted { (TextThread.appear($0.element), $0.offset) < (TextThread.appear($1.element), $1.offset) }
+                    .map(\.element)
             }
         }
         // The song's first sung line: the typing bubble waits in its lead-in.
@@ -1688,6 +1709,19 @@ final class LyricLayerCache: ObservableObject {
     /// showing (by fingerprint and the lines' times).
     let karaokeTexts = KaraokeTextCache()
     private var karaoke: (key: [Double], schedule: KaraokeSchedule)?
+
+    /// Text messages' sent chunks (`TextThread.alternatingSides`), worked
+    /// out once per song rather than every frame.
+    private var threadSidesMemo: (key: [Double], value: Set<Int>)?
+
+    func threadSides(_ lines: [LyricsFetcher.Line], fingerprint: Int, liftsBacking: Bool) -> Set<Int> {
+        let ends: [Double] = [lines.first?.start ?? 0, lines.last?.end ?? 0]
+        let key: [Double] = [Double(fingerprint), Double(lines.count), liftsBacking ? 1 : 0] + ends
+        if let threadSidesMemo, threadSidesMemo.key == key { return threadSidesMemo.value }
+        let value = TextThread.alternatingSides(lines, liftsBacking: liftsBacking)
+        threadSidesMemo = (key, value)
+        return value
+    }
 
     func karaokeSchedule(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> KaraokeSchedule {
         let key = [Double(fingerprint), Double(lines.count)] + [lines.first?.start, lines.last?.end].map { $0 ?? 0 }
