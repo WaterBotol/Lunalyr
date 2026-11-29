@@ -77,7 +77,8 @@ public sealed class KaraokeRenderTests : IDisposable
     public void TheStageDrawsTwoRowsAtTheFoot()
     {
         using var layer = Layer();
-        // The first verse's two lines, both in, nothing sung or counted in yet.
+        // The first verse's two lines, both in, nothing sung yet (the countdown's four dots wait over the top row, as the
+        // Mac shows them from when the line comes in).
         var pixels = Frame(layer, Karaoke(ExtrasFixtures.KaraokeGap()), 0.9);
         var white = Where(pixels, White).ToList();
         Assert.True(white.Count > 500, $"{white.Count}");
@@ -91,7 +92,7 @@ public sealed class KaraokeRenderTests : IDisposable
         Assert.InRange(bottom.Max(p => p.X), Width - Margin - 8, Width - Margin + 2);
         Assert.True(top.Max(p => p.X) < Width - Margin - 100, "the top row does not reach the right margin");
         Assert.True(bottom.Min(p => p.X) > Margin + 100, "the bottom row does not start at the left margin");
-        Assert.Empty(Where(pixels, Blue));
+        Assert.Empty(Where(pixels, Blue, TopBaseline - 25, Height));
         Assert.Empty(_sink.Entries);
     }
 
@@ -120,10 +121,12 @@ public sealed class KaraokeRenderTests : IDisposable
     {
         using var layer = Layer();
         var scene = Karaoke(ExtrasFixtures.KaraokeGap());
-        // The second verse starts at 18.5 s after 10 s without singing: dots from 16.5 s, 1.05 em over the top row.
+        // The second verse starts at 18.5 s after 10 s without singing: its lines come in at 16 s with all four dots, 1.05
+        // em over the top row, which go one every half second from 16.5 s (the Mac's countdown, 39988e5).
         var dots = (From: TopBaseline - 48, To: TopBaseline - 26, ToX: Margin + 80);
         int DotPixels(double time) => Where(Frame(layer, scene, time), Blue, dots.From, dots.To, Margin - 4, dots.ToX).Count();
-        Assert.Equal(0, DotPixels(16.3));
+        Assert.Equal(0, DotPixels(15.9));
+        Assert.True(DotPixels(16.3) > 40, $"{DotPixels(16.3)}");
         Assert.True(DotPixels(16.6) > 40, $"{DotPixels(16.6)}");
         // The rightmost has gone by 17.2 s: three left.
         var three = DotPixels(17.2);

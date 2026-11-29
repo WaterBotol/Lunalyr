@@ -1,5 +1,5 @@
-// Karaoke mode's look "Stage" (the Mac's Test Build 178), from the Mac's handoff notes of 29 Nov 2026: the Mac commit
-// (39988e53) is not reachable yet, so this follows the notes' constants and rules; no Verso lines are involved (the
+// Karaoke mode's look "Stage" (the Mac's Test Build 178), first written from the Mac's handoff notes of 29 Nov 2026,
+// then checked against the Mac's commit 39988e5 (KaraokeStage.swift's KaraokeSchedule); no Verso lines are involved (the
 // feature is Lunalyr's own). Which lines are sung, when each verse starts, which of the two rows a line takes, and when
 // it appears, leaves and counts in. Pure: song time in, presence out.
 
@@ -27,9 +27,13 @@ public readonly record struct KaraokeLine(int Row, double Start, double End, int
         Easing.Smoothstep((time - Appear) / KaraokeSchedule.ArriveSpan)
         * (1 - Easing.Smoothstep((time - Leave) / (Replaced ? KaraokeSchedule.ReplacedSpan : KaraokeSchedule.LeaveSpan)));
 
-    /// <summary>Whether the countdown is drawn at <paramref name="time"/> (with the line's presence): from its start until <see cref="KaraokeSchedule.CountdownAfter"/> past the line's start.</summary>
+    /// <summary>
+    /// Whether the countdown's dots are drawn at <paramref name="time"/> (with the line's presence): a line that counts in
+    /// shows them from when it comes in (all four until the countdown starts) until <see cref="KaraokeSchedule.CountdownAfter"/>
+    /// past its start (the Mac's KaraokeStage, 39988e5: <c>entry.countdown != nil, time &lt; entry.start + 0.2</c>).
+    /// </summary>
     public bool CountsDownAt(double time) =>
-        Countdown is { } from && time >= from && time < Start + KaraokeSchedule.CountdownAfter;
+        Countdown is not null && time < Start + KaraokeSchedule.CountdownAfter;
 }
 
 /// <summary>The karaoke stage's plan for one song: every sung line, its row, and its timing.</summary>
@@ -71,8 +75,8 @@ public sealed class KaraokeSchedule
         {
             // The wipe, the arrival, the leaving and the countdown, each from a moment before it until just after.
             windows.Add((line.Start - PaceLead, line.End + 0.05));
-            windows.Add((line.Appear - PaceLead, line.Appear + ArriveSpan));
-            windows.Add((line.Leave - PaceLead, line.Leave + LeaveSpan));
+            windows.Add((line.Appear - PaceLead, line.Appear + ArriveSpan + 0.05));
+            windows.Add((line.Leave - PaceLead, line.Leave + LeaveSpan + 0.05));
             if (line.Countdown is { } countdown) windows.Add((countdown - PaceLead, line.Start + 0.25));
         }
         windows.Sort((a, b) => a.From.CompareTo(b.From));

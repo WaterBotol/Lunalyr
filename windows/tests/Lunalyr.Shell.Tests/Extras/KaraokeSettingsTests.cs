@@ -1,5 +1,5 @@
-// Karaoke mode's setting (the Mac's custom.karaoke, Test Build 178), from the Mac's handoff notes of 29 Nov 2026: the
-// Mac commit (39988e53) is not reachable yet, so nothing here is ported from a Swift test.
+// Karaoke mode's setting (the Mac's custom.karaoke, Test Build 178), written from the Mac's handoff notes of 29 Nov
+// 2026, then checked against the Mac's commit 39988e5.
 
 using System.Text.Json;
 using Lunalyr.Core.Floating;
@@ -30,6 +30,7 @@ public sealed class KaraokeSettingsTests : IAsyncDisposable
         foreach (var session in _sessions) Assert.Empty(session.Commands); // nothing here sends a command
     }
 
+    // Ported from KaraokeStageTests.swift: testTheSwitchIsOffAtFirstAndRemembered (off at first; kept once switched on).
     [Fact]
     public void KaraokeIsOffByDefaultAndKeptAsKaraoke()
     {

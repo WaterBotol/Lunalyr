@@ -1,5 +1,5 @@
-// Karaoke mode's look "Stage" (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026; the Mac commit
-// 39988e53 is not reachable yet): two rows of edged letters at the foot of the lyric layer, wiped from white to
+// Karaoke mode's look "Stage" (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026, checked against the
+// Mac's commit 39988e5, KaraokeStage.swift): two rows of edged letters at the foot of the lyric layer, wiped from white to
 // karaoke blue as they are sung, with countdown dots before a verse. The schedule, layout and wipe are Core's
 // (KaraokeSchedule, KaraokeLayout, KaraokeWipe); this draws them.
 //
@@ -252,11 +252,13 @@ internal sealed class KaraokeStage : IDisposable
             if (!(opacity > 0.001)) continue;
             var centre = new Vector2((float)(origin.X + KaraokeCountdown.CentreX(i) * type), y);
             var radius = (float)(KaraokeCountdown.Diameter / 2 * type * scale);
-            var ellipse = new Ellipse(centre, radius, radius);
-            _brush!.Color = new Color4(Sung.X, Sung.Y, Sung.Z, (float)opacity);
-            dc.FillEllipse(ellipse, _brush);
-            _brush.Color = new Color4(1, 1, 1, (float)opacity);
-            dc.DrawEllipse(ellipse, _brush, (float)(KaraokeCountdown.Ring * type * scale));
+            // As the Mac draws it (39988e5): a white disc 0.05 em wider all round (not shrinking with the dot), then the
+            // blue dot on it, each at the dot's opacity.
+            var ring = radius + (float)(KaraokeCountdown.Ring * type);
+            _brush!.Color = new Color4(SungEdge.X, SungEdge.Y, SungEdge.Z, (float)opacity);
+            dc.FillEllipse(new Ellipse(centre, ring, ring), _brush);
+            _brush.Color = new Color4(Sung.X, Sung.Y, Sung.Z, (float)opacity);
+            dc.FillEllipse(new Ellipse(centre, radius, radius), _brush);
         }
     }
 
@@ -266,14 +268,20 @@ internal sealed class KaraokeStage : IDisposable
     {
         if (_arts.TryGetValue(k, out var art)) return art;
         var text = TextOf(row);
-        var line = Make(dc, kit, text.Text, text.Words, (float)type, Face.Hero);
-        var reading = text.Reading is { } shown ? Make(dc, kit, shown, text.ReadingWords, (float)KaraokeLayout.ReadingSize(type), Face.Quiet) : null;
+        var sung = k < Schedule.Lines.Count ? Schedule.Lines[k] : default;
+        var line = Make(dc, kit, text.Text, text.Words, (float)type, Face.Hero, sung.Start, sung.End);
+        var reading = text.Reading is { } shown
+            ? Make(dc, kit, shown, text.ReadingWords, (float)KaraokeLayout.ReadingSize(type), Face.Quiet, sung.Start, sung.End)
+            : null;
         art = new Art(line, reading);
         _arts[k] = art;
         return art;
     }
 
-    private Piece? Make(ID2D1DeviceContext dc, TextKit kit, string text, IReadOnlyList<LyricWord> words, float size, Face face)
+    /// <param name="start">The line's start, and <paramref name="end"/> where its singing ends: with none of its words
+    /// found in its text, the whole line is wiped as one word over that time (the Mac's KaraokeText, 39988e5).</param>
+    private Piece? Make(ID2D1DeviceContext dc, TextKit kit, string text, IReadOnlyList<LyricWord> words, float size, Face face,
+                        double start, double end)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var rightToLeft = Lunalyr.Core.Motion.ScriptDirection.IsRightToLeft(text);
@@ -281,13 +289,12 @@ internal sealed class KaraokeStage : IDisposable
         var lineMetrics = new Vortice.DirectWrite.LineMetrics[1];
         layout.GetLineMetrics(lineMetrics, out var lineCount);
         var baseline = lineCount > 0 ? lineMetrics[0].Baseline : size;
-        var found = KaraokeWipe.Find(words, text);
-        var spans = new List<KaraokeWordSpan>(words.Count);
-        for (var i = 0; i < words.Count; i++)
+        var ranges = KaraokeWipe.Ranges(words, text, start, end);
+        var spans = new List<KaraokeWordSpan>(ranges.Count);
+        foreach (var (from, length, sungFrom, sungTo) in ranges)
         {
-            if (found[i] is not var (start, length)) continue;
             float left = float.PositiveInfinity, right = float.NegativeInfinity;
-            for (var c = start; c < start + length; c++)
+            for (var c = from; c < from + length; c++)
             {
                 // The low half of a surrogate pair is measured with its high half.
                 if (char.IsLowSurrogate(text[c])) continue;
@@ -296,7 +303,7 @@ internal sealed class KaraokeStage : IDisposable
                 left = MathF.Min(left, hit.Left);
                 right = MathF.Max(right, hit.Left + hit.Width);
             }
-            if (right > left) spans.Add(new KaraokeWordSpan(words[i].Start, words[i].End, left, right));
+            if (right > left) spans.Add(new KaraokeWordSpan(sungFrom, sungTo, left, right));
         }
         using var factory = dc.Factory;
         using var geometry = GlyphOutlines.Of(factory, layout, new Vector2(0, -baseline));

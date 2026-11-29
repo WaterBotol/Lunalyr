@@ -342,7 +342,6 @@ public sealed partial class TrayFlyout : Window
         AutomationProperties.SetHelpText(CreditsToggle, FlyoutText.CreditsHint);
         ToolTipService.SetToolTip(CreditsToggle, FlyoutText.CreditsTitle);
         AutomationProperties.SetName(KaraokeToggle, FlyoutText.KaraokeTitle);
-        AutomationProperties.SetHelpText(KaraokeToggle, FlyoutText.KaraokeHint);
         ToolTipService.SetToolTip(KaraokeToggle, FlyoutText.KaraokeTitle);
         ToolTipService.SetToolTip(DiscordToggle, "Show what's playing on your Discord profile");
         PausedNote.Text = FlyoutText.PausedNote;
@@ -426,6 +425,7 @@ public sealed partial class TrayFlyout : Window
             DiscordToggle.IsChecked = settings.DiscordPresence;
             KaraokeToggle.IsChecked = settings.Karaoke;
             AutomationProperties.SetItemStatus(KaraokeToggle, settings.Karaoke ? FlyoutText.KaraokeOnState : "");
+            AutomationProperties.SetHelpText(KaraokeToggle, FlyoutText.KaraokeHintFor(settings.Karaoke));
             ShowLyricsControl(settings);
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;

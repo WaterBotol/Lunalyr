@@ -1,5 +1,5 @@
-// Karaoke mode's schedule (the Mac's Test Build 178). The Mac commit (39988e53) is not reachable yet, so these tests
-// are written from the Mac's handoff notes of 29 Nov 2026, with their constants; none is ported from a Swift test.
+// Karaoke mode's schedule (the Mac's Test Build 178). Written from the Mac's handoff notes of 29 Nov 2026 before its
+// commit (39988e5) was reachable, then corrected to its code; the Mac's own tests are in KaraokeStageTests.
 
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
@@ -132,11 +132,14 @@ public sealed class KaraokeScheduleTests
     [Fact]
     public void TheCountdownIsShownUntilAFifthOfASecondPastTheStart()
     {
+        // From when the line comes in (all four dots until the countdown starts at 8), as the Mac draws it (39988e5).
         var line = Schedule(Sung(10, 12)).Lines[0];
-        Assert.False(line.CountsDownAt(7.99));
+        Assert.True(line.CountsDownAt(7.5));
+        Assert.True(line.CountsDownAt(7.99));
         Assert.True(line.CountsDownAt(8.0));
         Assert.True(line.CountsDownAt(10.19));
         Assert.False(line.CountsDownAt(10.2));
+        Assert.False(Schedule(Sung(10, 12), Sung(12.5, 14)).Lines[1].CountsDownAt(11));
     }
 
     [Fact]
@@ -161,19 +164,19 @@ public sealed class KaraokeScheduleTests
     public void TheFrameClockRunsAroundEachMovementAndRestsBetween()
     {
         var schedule = Schedule(Sung(10, 12));
-        // Countdown from 8 (and the arrival at 7.5), each from 0.15 s before.
+        // Countdown from 8 (and the arrival at 7.5, to 7.73), each from 0.15 s before.
         Assert.False(schedule.IsActive(7.3));
         Assert.True(schedule.IsActive(7.36));
-        Assert.True(schedule.IsActive(7.68));
+        Assert.True(schedule.IsActive(7.72));
         // The countdown runs into the wipe, which runs to 12.05.
         Assert.True(schedule.IsActive(9.0));
         Assert.True(schedule.IsActive(12.04));
         Assert.False(schedule.IsActive(12.2));
-        // Leaving at 13: from 12.85 to 13.35.
+        // Leaving at 13: from 12.85 to 13.40 (its fade and 0.05 s, as the Mac's moves(at:)).
         Assert.False(schedule.IsActive(12.8));
         Assert.True(schedule.IsActive(12.86));
-        Assert.True(schedule.IsActive(13.34));
-        Assert.False(schedule.IsActive(13.4));
+        Assert.True(schedule.IsActive(13.39));
+        Assert.False(schedule.IsActive(13.45));
         Assert.False(schedule.IsActive(double.NaN));
     }
 

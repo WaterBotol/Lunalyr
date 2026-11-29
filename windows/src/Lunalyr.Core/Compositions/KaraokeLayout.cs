@@ -1,5 +1,5 @@
-// Karaoke mode's layout (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026; the Mac commit 39988e53 is
-// not reachable yet): two rows at the foot of the lyric layer, the top one from the left margin, the bottom one ending
+// Karaoke mode's layout (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026, checked against the Mac's
+// commit 39988e5, KaraokeStage.typeSize and baselines): two rows at the foot of the lyric layer, the top one from the left margin, the bottom one ending
 // at the right margin, as karaoke rooms set them. Units are the caller's (pixels on Windows).
 
 namespace Lunalyr.Core.Compositions;
@@ -25,11 +25,18 @@ public static class KaraokeLayout
     /// <c>s = clamp(lyricScale / 1.5, 0.6, 1.4)</c>.
     /// </summary>
     /// <param name="lyricScale">The size slider (the Mac's <c>lyricScale</c>, 1 by default).</param>
-    public static double TypeSize(double height, double lyricScale)
-    {
-        var s = Math.Clamp(double.IsFinite(lyricScale) ? lyricScale / 1.5 : 1 / 1.5, 0.6, 1.4);
-        return Math.Max(SmallestType, Math.Round(TypeShare * Math.Max(0, height) * s, MidpointRounding.AwayFromZero));
-    }
+    public static double TypeSize(double height, double lyricScale) =>
+        Math.Max(SmallestType, Math.Round(TypeShare * Math.Max(0, height) * Scale(lyricScale), MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// The user's lyric size against the shipped one (1.5), within reason: <c>clamp(lyricScale / 1.5, 0.6, 1.4)</c> (the
+    /// Mac's <c>LyricLayer.karaokeScale</c>, 39988e5).
+    /// </summary>
+    public static double Scale(double lyricScale) =>
+        Math.Clamp(double.IsFinite(lyricScale) ? lyricScale / ShippedLyricScale : 1 / ShippedLyricScale, 0.6, 1.4);
+
+    /// <summary>The shipped size slider (the Mac's <c>ShippedDefaults.lyricScale</c>).</summary>
+    public const double ShippedLyricScale = 1.5;
 
     /// <summary>
     /// The type size in the floating lyrics (a Windows adaptation, not in the Mac's notes): the floating window is sized

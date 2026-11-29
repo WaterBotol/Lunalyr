@@ -1,5 +1,5 @@
-// Karaoke mode's text per line (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026; the Mac commit
-// 39988e53 is not reachable yet): the line as sung, or its reading in its place, and the reading drawn under it.
+// Karaoke mode's text per line (the Mac's Test Build 178, from its handoff notes of 29 Nov 2026, checked against the
+// Mac's commit 39988e5: LyricLayer.karaokeLines and KaraokeStage's readings): the line as sung, or its reading in its place, and the reading drawn under it.
 
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
@@ -36,13 +36,13 @@ public sealed record KaraokeText(string Text, IReadOnlyList<LyricWord> Words, st
     {
         if (wordReadings is { Count: > 0 })
         {
-            var glue = LyricRuns.Glue(line, wordReadings);
+            // Its words joined with a space each, as the Mac joins them (KaraokeStage and karaokeLines, 39988e5).
             var text = new System.Text.StringBuilder();
-            for (var i = 0; i < wordReadings.Count; i++)
+            foreach (var word in wordReadings)
             {
-                var token = wordReadings[i].Text.Trim();
+                var token = word.Text.Trim();
                 if (token.Length == 0) continue;
-                if (text.Length > 0 && !(i < glue.Count && glue[i])) text.Append(' ');
+                if (text.Length > 0) text.Append(' ');
                 text.Append(token);
             }
             if (text.Length > 0) return (text.ToString(), wordReadings);

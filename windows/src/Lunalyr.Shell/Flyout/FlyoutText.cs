@@ -218,7 +218,12 @@ public static class FlyoutText
 
     public const string KaraokeOnState = "Karaoke mode on";
 
-    public const string KaraokeHint = "Shows the lyrics as karaoke rooms do, over any wallpaper";
+    /// <summary>The switch's hint while karaoke is off, and while it is on (the Mac's MenuBarToggles, 39988e5).</summary>
+    public const string KaraokeHint = "Shows the lyrics as karaoke: two lines at the foot, each word wiped as it is sung";
+
+    public const string KaraokeOnHint = "Returns the lyrics to their layout";
+
+    public static string KaraokeHintFor(bool on) => on ? KaraokeOnHint : KaraokeHint;
 
     /// <summary>The Mac's "Custom Mix" composition (<c>automatic</c>).</summary>
     public const string MatchTheMusic = "Custom Mix";

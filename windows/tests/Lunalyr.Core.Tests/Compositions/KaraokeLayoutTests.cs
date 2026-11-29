@@ -1,6 +1,6 @@
-// Karaoke mode's layout, wipe, countdown and text (the Mac's Test Build 178). The Mac commit (39988e53) is not reachable
-// yet, so these tests are written from the Mac's handoff notes of 29 Nov 2026, with their constants; none is ported
-// from a Swift test.
+// Karaoke mode's layout, wipe, countdown and text (the Mac's Test Build 178). Written from the Mac's handoff notes of 29
+// Nov 2026 before its commit (39988e5) was reachable, then corrected to its code; the Mac's own tests are in
+// KaraokeStageTests.
 
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
@@ -88,7 +88,9 @@ public sealed class KaraokeLayoutTests
     [Fact]
     public void TheWipeRunsAcrossEachWordsOwnLettersAndRestsAtItsLastLetter()
     {
-        Assert.Equal(0, KaraokeWipe.X(Spans, 10, 60));
+        // At the first word's very start it still stands a type size clear (the Mac's time <= first.start).
+        Assert.Equal(-60, KaraokeWipe.X(Spans, 10, 60));
+        Assert.Equal(0, KaraokeWipe.X(Spans, 10 + 1e-9, 60), 6);
         Assert.Equal(50, KaraokeWipe.X(Spans, 10.5, 60), 9);
         // Between words it rests at the last letter sung, not on the space.
         Assert.Equal(100, KaraokeWipe.X(Spans, 11, 60));
@@ -134,14 +136,15 @@ public sealed class KaraokeLayoutTests
     [Fact]
     public void CountdownDotsGoRightmostFirstShrinkingToFortyPercent()
     {
-        // Dot 3 (the rightmost) goes 1.5 s before the start, dot 0 as the line starts.
-        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(3, 8.5, 10));
-        var half = KaraokeCountdown.Dot(3, 8.56, 10);
+        // Dot 3 (the rightmost) is gone 1.5 s before the start, dot 0 as the line starts, each shrinking over the 0.12 s
+        // before (the Mac's countdown, 39988e5).
+        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(3, 8.38, 10));
+        var half = KaraokeCountdown.Dot(3, 8.44, 10);
         Assert.Equal(0.7, half.Scale, 9);
         Assert.Equal(0.5, half.Opacity, 9);
-        Assert.Equal((0.4, 0.0), KaraokeCountdown.Dot(3, 8.62, 10));
-        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(0, 9.99, 10));
-        Assert.Equal(0.0, KaraokeCountdown.Dot(0, 10.12, 10).Opacity);
+        Assert.Equal((0.4, 0.0), KaraokeCountdown.Dot(3, 8.5, 10));
+        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(0, 9.87, 10));
+        Assert.Equal(0.0, KaraokeCountdown.Dot(0, 10, 10).Opacity);
         // Placed from the line's x: 0.1 em in, 0.3 em wide, 0.5 em apart.
         Assert.Equal(0.25, KaraokeCountdown.CentreX(0), 9);
         Assert.Equal(1.75, KaraokeCountdown.CentreX(3), 9);
