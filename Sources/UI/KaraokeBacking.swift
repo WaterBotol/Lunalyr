@@ -84,7 +84,7 @@ extension KaraokeColours {
 
 extension KaraokeStage {
     /// Backing type against the lead's.
-    static let backingShare: CGFloat = 0.6
+    static var backingShare: CGFloat { KaraokeType.Share.backing }
 
     /// How far under the lead's baseline its backing line sits: 0.66 type,
     /// or under the romanisation when there is one.

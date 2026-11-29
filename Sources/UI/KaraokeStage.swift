@@ -344,8 +344,8 @@ final class KaraokeTextCache {
 
 enum KaraokePainter {
     /// The edge around each letter, on each side, as a share of the type
-    /// size (0.17 em in all; the re-creator in research [3] uses 0.19 em).
-    static let edge: CGFloat = 0.085
+    /// size (`KaraokeType.edge`).
+    static var edge: CGFloat { KaraokeType.edge }
 
     /// `text` with its baseline starting at `origin`, scaled by `scale`,
     /// wiped up to `wipe` (in the text's own units).
@@ -362,7 +362,8 @@ enum KaraokePainter {
         let far: CGFloat = 1e5
         // A light shadow under the edged letters, to part them from a busy picture.
         context.drawLayer { layer in
-            layer.addFilter(.shadow(color: .black.opacity(0.35), radius: size * 0.08, x: 0, y: size * 0.02))
+            layer.addFilter(.shadow(color: .black.opacity(KaraokeType.shadowOpacity), radius: size * KaraokeType.shadowRadius,
+                                    x: 0, y: size * KaraokeType.shadowDrop))
             for path in paths {
                 layer.stroke(path, with: .color(.black), style: edge)
                 layer.fill(path, with: .color(.black))
@@ -409,11 +410,10 @@ struct KaraokeStage: View {
     var footInset: CGFloat = 0
     let cache: KaraokeTextCache
 
-    /// The type size, as a share of the layer's height (the machines use
-    /// about 10 % on a TV, research [3]; a desk is closer).
-    static let typeShare: CGFloat = 0.085
-    /// A romanisation's size against its line's (DAM ruby 0.45×, JOYSOUND 0.51×).
-    static let readingShare: CGFloat = 0.5
+    /// The type size, as a share of the layer's height (`KaraokeType.Size`).
+    static var typeShare: CGFloat { KaraokeType.Size.stage }
+    /// A romanisation's size against its line's (`KaraokeType.Share`).
+    static var readingShare: CGFloat { KaraokeType.Share.reading }
     /// Each row's margin from its side, as a share of the width.
     static let margin: CGFloat = 0.07
 

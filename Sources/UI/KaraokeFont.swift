@@ -9,19 +9,16 @@ import CoreText
 // heaviest faces macOS ships, equally heavy in both scripts so the lines
 // read from across a room. Romanisations and backing words are set a step
 // lighter (Heavy / W6). "My Lyric Font" in the panel uses the lyric font
-// instead.
+// instead. The faces themselves live in `KaraokeType`.
 
 enum KaraokeFont {
     /// The Japanese faces, by weight.
-    static let heavyJapanese = "HiraginoSans-W8"
-    static let lighterJapanese = "HiraginoSans-W6"
+    static var heavyJapanese: String { KaraokeType.face(for: .lyric).japanese }
+    static var lighterJapanese: String { KaraokeType.face(for: .reading).japanese }
 
     /// The karaoke face at `size`: `hero` for the lyric line, otherwise the
     /// lighter face for readings and backing words.
     static func face(size: CGFloat, hero: Bool) -> CTFont {
-        let base = NSFont.systemFont(ofSize: size, weight: hero ? .black : .heavy) as CTFont
-        let japanese = CTFontDescriptorCreateWithNameAndSize((hero ? heavyJapanese : lighterJapanese) as CFString, size)
-        let cascade = CTFontDescriptorCreateWithAttributes([kCTFontCascadeListAttribute: [japanese]] as CFDictionary)
-        return CTFontCreateCopyWithAttributes(base, size, nil, cascade)
+        KaraokeType.font(hero ? .lyric : .reading, size: size)
     }
 }

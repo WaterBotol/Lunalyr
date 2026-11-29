@@ -232,8 +232,8 @@ extension KaraokePainter {
 extension KaraokeStage {
     /// Band's and Scroll's type, as a share of the layer's height (Stage's
     /// and Neon's is `typeShare`).
-    static let bandTypeShare: CGFloat = 0.07
-    static let scrollTypeShare: CGFloat = 0.075
+    static var bandTypeShare: CGFloat { KaraokeType.Size.band }
+    static var scrollTypeShare: CGFloat { KaraokeType.Size.scroll }
     /// Band's band, as a share of the layer's height at the shipped size.
     static let bandShare: CGFloat = 0.27
 
