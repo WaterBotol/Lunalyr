@@ -76,7 +76,7 @@ struct KaraokeBacking: Equatable {
 }
 
 extension KaraokeColours {
-    /// Backing words: light grey with the dark edge, sung aqua with a white edge.
+    /// Backing words: light grey, sung aqua (edge colours only with an outline, `KaraokeType.edge`).
     static let backingAqua = Color(red: 0.15, green: 0.82, blue: 0.85)
     static let backing = KaraokeColours(unsung: Color(white: 0.86), unsungEdge: Color(red: 0.03, green: 0.04, blue: 0.10),
                                         sung: backingAqua, sungEdge: .white)
@@ -84,7 +84,7 @@ extension KaraokeColours {
 
 extension KaraokeStage {
     /// Backing type against the lead's.
-    static let backingShare: CGFloat = 0.6
+    static var backingShare: CGFloat { KaraokeType.Share.backing }
 
     /// How far under the lead's baseline its backing line sits: 0.66 type,
     /// or under the romanisation when there is one.

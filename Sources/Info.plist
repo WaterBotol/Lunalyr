@@ -42,7 +42,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Lunalyr listens to your microphone only while Karaoke scoring is on, to score your singing. Audio stays on this Mac and is never saved or uploaded.</string>
+	<string>Lunalyr listens to the microphones you pick only while Karaoke scoring or Hear mics is on, to score your singing or play it through this Mac. Audio stays on this Mac and is never saved or uploaded.</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>

@@ -174,8 +174,10 @@ extension KaraokePainter {
         let far: CGFloat = 1e5
         let wipe = line.wipes ? line.wipe : text.x0 - size
         if shadow > 0 {
+            // Shadow-only, as the edged lines' (`KaraokeType`): no dark letter under the fill.
             context.drawLayer { layer in
-                layer.addFilter(.shadow(color: .black.opacity(shadow), radius: size * 0.08, x: 0, y: size * 0.02))
+                layer.addFilter(.shadow(color: .black.opacity(shadow), radius: size * KaraokeType.shadowRadius, x: 0,
+                                        y: size * KaraokeType.shadowDrop, options: .shadowOnly))
                 for path in paths { layer.fill(path, with: .color(.black)) }
             }
         }
@@ -237,8 +239,8 @@ extension KaraokePainter {
 extension KaraokeStage {
     /// Band's and Scroll's type, as a share of the layer's height (Stage's
     /// and Neon's is `typeShare`).
-    static let bandTypeShare: CGFloat = 0.07
-    static let scrollTypeShare: CGFloat = 0.075
+    static var bandTypeShare: CGFloat { KaraokeType.Size.band }
+    static var scrollTypeShare: CGFloat { KaraokeType.Size.scroll }
     /// Text messages' bubble type (several bubbles are up at once).
     static let threadTypeShare: CGFloat = 0.068
     /// Band's band, as a share of the layer's height at the shipped size.
@@ -254,15 +256,13 @@ extension KaraokeStage {
     }
 
     /// `entry`'s line set at `size`, and its romanisation at half that when
-    /// it reads differently.
+    /// it reads differently (without the backing words' readings).
     private func set(_ entry: KaraokeSchedule.Entry, size: CGFloat) -> (text: KaraokeText, reading: KaraokeText?) {
         let line = schedule.lead(entry, in: lines)
         let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: size, font: font)
-        let reading = readings[entry.line].flatMap { words -> KaraokeText? in
-            let joined = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-            guard LyricReadingPairs.isDistinct(joined, from: line.text) else { return nil }
-            return cache.text(joined, words: words, start: entry.start, end: entry.end, size: size * Self.readingShare,
-                              font: readingFont)
+        let reading = readingWords(entry, line: line).map { joined, words in
+            cache.text(joined, words: words, start: entry.start, end: entry.end, size: size * Self.readingShare,
+                       font: readingFont)
         }
         return (text, reading)
     }
@@ -278,34 +278,53 @@ extension KaraokeStage {
     // MARK: Neon
 
     func drawNeon(_ context: GraphicsContext, size stage: CGSize) {
-        let glow = KaraokeColours.neonGlow
+        let neon = KaraokeColours.neonGlow
         let type = Self.typeSize(.neon, height: stage.height, scale: scale)
         let margin = stage.width * Self.margin
         let room = stage.width - 2 * margin
-        let spaced = !schedule.backing.isEmpty || schedule.entries.contains { readings[$0.line] != nil }
-        let baselines = Self.baselines(height: stage.height, type: type, readings: spaced, footInset: footInset)
+        // Stage's rows: spaced by the song's deepest stack.
+        let plan = stackPlan()
+        let baselines = Self.baselines(height: stage.height, type: type, plan: plan, footInset: footInset)
         for entry in schedule.entries where time >= entry.appear - 0.05
             && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
             let presence = KaraokeSchedule.presence(entry, at: time)
             guard presence > 0.002 else { continue }
-            let (text, reading) = set(entry, size: type)
+            var (text, reading) = set(entry, size: type)
+            let glow = partColours[entry.line] ?? neon
             let fit = min(1, room / max(text.width, 1))
             let baseline = baselines[entry.row]
             let x = (stage.width - text.width * fit) / 2
+            if let lit = voiceLit(text) {
+                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: x, y: baseline), scale: fit,
+                              opacity: presence, size: text.size, colour: glow, in: context)
+                text = lit.text
+            }
             KaraokePainter.drawNeon(text, at: CGPoint(x: x, y: baseline), scale: fit,
                                     opacity: presence, wipe: text.wipe(at: time), glow: glow, in: context)
+            let stack = plan.stacks[entry.line] ?? KaraokeStack(reading: false, translation: false, backing: false)
             if let reading {
                 let readingFit = min(fit, room / max(reading.width, 1))
                 KaraokePainter.drawNeon(reading, at: CGPoint(x: (stage.width - reading.width * readingFit) / 2,
-                                                             y: baseline + type * 0.62),
-                                        scale: readingFit, opacity: presence, wipe: reading.wipe(at: time), glow: glow,
-                                        in: context)
+                                                             y: baseline + type * stack.reading
+                                                                + subDrop(entry, order: 1, type: type)),
+                                        scale: readingFit, opacity: subPresence(entry, order: 1),
+                                        wipe: reading.wipe(at: time), glow: glow, in: context)
+            }
+            if let words = translation(entry) {
+                // An unlit tube: never wiped.
+                let set = translationText(words, type: type)
+                let setFit = min(fit, room / max(set.width, 1))
+                KaraokePainter.drawNeon(set, at: CGPoint(x: (stage.width - set.width * setFit) / 2,
+                                                         y: baseline + type * stack.translation
+                                                            + subDrop(entry, order: 2, type: type)),
+                                        scale: setFit, opacity: subPresence(entry, order: 2), wipe: set.x0 - set.size * 2,
+                                        glow: glow, in: context)
             }
             drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
-                        below: Self.backingDrop(type: type, reading: reading != nil), margin: margin, align: .centre,
+                        below: type * stack.backing, margin: margin, align: .centre,
                         opacity: presence, in: context, width: stage.width)
         }
-        drawCountdowns(context, type: type, fill: glow, glow: glow) { entry in
+        drawCountdowns(context, type: type, fill: neon, glow: neon) { entry in
             KaraokeStage.badgeCentre(x: stage.width / 2 - type * 0.68, baseline: baselines[entry.row], type: type)
         }
     }
@@ -316,11 +335,15 @@ extension KaraokeStage {
         let type = Self.typeSize(.band, height: stage.height, scale: scale)
         let foot = stage.height - footInset
         let bandTop = stage.height * (1 - Self.bandShare * scale.squareRoot()) - footInset
-        // The band: dark, its top edge soft, while any verse is up.
+        // The band: dark, its top edge soft, while any verse is up. A song
+        // whose stacks move the line up takes the band up with it.
+        let bandMain = Self.bandMain(top: bandTop, foot: foot, type: type,
+                                     plan: stackPlan(readingDrop: Self.bandReadingDrop, translated: false))
+        let fillTop = min(bandTop, bandMain - type * Self.bandHeadroom)
         let level = schedule.entries.map { KaraokeSchedule.versePresence($0, at: time) }.max() ?? 0
         if level > 0.001 {
             let soft = stage.height * 0.05
-            let rect = CGRect(x: 0, y: bandTop - soft, width: stage.width, height: stage.height - bandTop + soft)
+            let rect = CGRect(x: 0, y: fillTop - soft, width: stage.width, height: stage.height - fillTop + soft)
             context.fill(Path(rect), with: .linearGradient(
                 Gradient(stops: [.init(color: .black.opacity(0), location: 0),
                                  .init(color: .black.opacity(0.88 * level), location: soft / rect.height),
@@ -328,7 +351,7 @@ extension KaraokeStage {
                 startPoint: CGPoint(x: 0, y: rect.minY), endPoint: CGPoint(x: 0, y: rect.maxY)))
         }
         guard let focus = schedule.focus(at: time) else { return }
-        let main = bandTop + (foot - bandTop) * 0.50
+        let main = bandMain
         let next = bandTop + (foot - bandTop) * 0.82
         for arrangement in arrangements(focus, look: .band) {
             drawBandLines(context, stage: stage, type: type, focus: arrangement.focus, roll: arrangement.roll,
@@ -347,7 +370,7 @@ extension KaraokeStage {
         let gold = KaraokeColours.bandGold
         for ordinal in max(0, focus - 1)...min(entries.count - 1, focus + 1) {
             let entry = entries[ordinal]
-            let (text, reading) = set(entry, size: type)
+            var (text, reading) = set(entry, size: type)
             // -1 above (leaving), 0 the line being sung, 1 the next.
             let position = Double(ordinal - focus) + (1 - roll)
             let shrink = position <= 0 ? 1 : 1 - (1 - small) * CGFloat(min(1, position))
@@ -366,10 +389,16 @@ extension KaraokeStage {
             }
             let upcoming = abs(position) >= 0.5 && position > 0
             let unsung = upcoming ? Color.white.opacity(0.62) : .white
-            KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: CGPoint(x: (stage.width - text.width * fit) / 2,
-                                                                                  y: baseline),
+            let sung = partColours[entry.line] ?? gold
+            let origin = CGPoint(x: (stage.width - text.width * fit) / 2, y: baseline)
+            if abs(position) < 0.5, let lit = voiceLit(text) {
+                drawVoiceGlow(lit.glow, strength: lit.strength, at: origin, scale: fit, opacity: presence,
+                              size: text.size, colour: sung, in: context)
+                text = lit.text
+            }
+            KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: origin,
                                                       scale: fit, opacity: presence, wipe: text.wipe(at: time),
-                                                      unsung: unsung, sung: gold, wipes: position <= 0.5),
+                                                      unsung: unsung, sung: sung, wipes: position <= 0.5),
                                      shadow: 0.25, in: context)
             guard position > -0.5, position < 0.5 else { continue }
             let near = presence * (1 - abs(position) * 2)
@@ -379,7 +408,7 @@ extension KaraokeStage {
                                                           origin: CGPoint(x: (stage.width - reading.width * readingFit) / 2,
                                                                           y: baseline + type * 0.6 * fit),
                                                           scale: readingFit, opacity: near,
-                                                          wipe: reading.wipe(at: time), unsung: unsung, sung: gold),
+                                                          wipe: reading.wipe(at: time), unsung: unsung, sung: sung),
                                          shadow: 0.25, in: context)
             }
             let x = (stage.width - text.width * fit) / 2
@@ -409,6 +438,24 @@ extension KaraokeStage {
 
     static let scrollMargin: CGFloat = 0.075
 
+    /// Band's romanisation sits this far under its line (type sizes).
+    static let bandReadingDrop: CGFloat = 0.6
+    /// Above Band's line, the band keeps this much room (type sizes).
+    static let bandHeadroom: CGFloat = 1.05
+    /// Band's next line is set at this share of the type size.
+    static let bandNextShare: CGFloat = 0.62
+
+    /// Where Band sets the line being sung: halfway down the band, or
+    /// higher when the song's deepest stack under it would reach the next
+    /// line's capitals (that line is set at `bandNextShare`, its baseline
+    /// at 0.82 of the band).
+    static func bandMain(top: CGFloat, foot: CGFloat, type: CGFloat, plan: KaraokeStackPlan) -> CGFloat {
+        let main = top + (foot - top) * 0.50
+        let next = top + (foot - top) * 0.82
+        let needed = type * (plan.depth + bandNextShare * 0.84 + 0.06)
+        return min(main, next - needed)
+    }
+
     /// Where Scroll sets the line in focus.
     static func scrollFocusBaseline(_ stage: CGSize, _ footInset: CGFloat) -> CGFloat {
         stage.height * 0.70 - footInset
@@ -428,7 +475,7 @@ extension KaraokeStage {
         let readingRoom = spaced ? type * 0.55 : 0
         for ordinal in max(0, focus - 2)...min(entries.count - 1, focus + 3) {
             let entry = entries[ordinal]
-            let (text, reading) = set(entry, size: type)
+            var (text, reading) = set(entry, size: type)
             let position = Double(ordinal - focus) + (1 - roll)
             // Full size in focus, `small` a step away.
             let grow = max(0, 1 - abs(position))
@@ -450,7 +497,13 @@ extension KaraokeStage {
                 continue
             }
             let wipes = position < 0.5
-            let sung = position < -0.5 ? colours.sung.opacity(0.55) : colours.sung
+            let lineSung = partColours[entry.line] ?? colours.sung
+            let sung = position < -0.5 ? lineSung.opacity(0.55) : lineSung
+            if abs(position) < 0.5, let lit = voiceLit(text) {
+                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: margin, y: baseline), scale: fit,
+                              opacity: presence, size: text.size, colour: lineSung, in: context)
+                text = lit.text
+            }
             let lifts = reduceMotion || !wipes ? [] : text.words.indices.map { text.lift($0, at: time) }
             KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: CGPoint(x: margin, y: baseline), scale: fit,
                                                       opacity: presence, wipe: text.wipe(at: time), lifts: lifts,

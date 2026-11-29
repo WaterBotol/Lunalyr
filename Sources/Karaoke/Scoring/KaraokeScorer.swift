@@ -6,15 +6,21 @@ import Foundation
 // scores how the singer performed, not whether they sang the right notes
 // (research: work/karaoke-mode-renders/round2/research-scoring.md,
 // "Recommended model / Tier 1"). Out of 100:
-//   Presence    30  voiced share of the lyric words' time; quiet in the gaps
-//   Timing      25  onsets against word starts, after the song's own median
+//   Presence    20  voiced share of the lyric words' time; quiet in the gaps
+//   Timing      20  onsets against word starts, after the song's own median
 //                   offset is taken out (a steady delay costs nothing)
-//   Steadiness  25  pitch spread on held words with vibrato removed, and a
+//   Steadiness  15  pitch spread on held words with vibrato removed, and a
 //                   bonus for clean 4–8 Hz vibrato
-//   Expression  20  loudness contrast between lines, and the pitch range used
+//   Expression  15  loudness contrast between lines, and the pitch range used
+//   Pitch       30  each held note against the song's own vocal where a
+//                   confident reference covers it (KaraokeMelody), else
+//                   against the song's chord and key (Key fit: KaraokeHarmony,
+//                   KaraokeKeyFit.swift), both heard from the Mac's own audio.
+//                   With nothing to judge by, it is left out and the other
+//                   four are scaled up to 100.
 // It can claim: you sang the lines, on time, held notes steadily, used
-// dynamics and vibrato. It cannot claim you were in tune with the song:
-// humming the wrong tune steadily would score well.
+// dynamics and vibrato, and held the song's notes (where its vocal was
+// heard) or notes of its harmony (where only the band was).
 //
 // Duets: one channel carrying two voices gives a pitch track that jumps
 // between them, so Steadiness, vibrato and the pitch range are unreliable
@@ -56,12 +62,19 @@ struct KaraokeLiveState: Equatable {
         var time: Double
         /// Cents from the singer's own median pitch; nil while unvoiced.
         var cents: Double?
+        /// The absolute note, as a fractional MIDI number (69 = A4 = 440 Hz,
+        /// `KaraokePitch.midi`); nil while unvoiced. What the note lanes draw.
+        var midi: Double? = nil
     }
 
     var time: Double = 0
     var voiced = false
+    /// The newest frame's loudness (RMS, 0…1): the mic's level meter.
+    var level: Double = 0
     /// The newest pitch, in cents from the singer's median.
     var cents: Double?
+    /// The newest pitch as a fractional MIDI note (nil while unvoiced).
+    var midi: Double?
     /// The singer's median pitch so far (Hz), the trail's zero line.
     var reference: Double?
     /// The last `KaraokeScoring.trailSeconds` of pitch, oldest first.
@@ -87,9 +100,130 @@ struct KaraokeScore: Equatable {
     var timing: Item
     var steadiness: Item
     var expression: Item
-    var total: Int { presence.shown + timing.shown + steadiness.shown + expression.shown }
+    /// Out of `KaraokeScoring.pitchPoints` when judged; 0 of 0 when it was
+    /// left out (`pitchDetail.unavailable`), the other four then scaled to 100.
+    var pitch = Item(points: 0, outOf: KaraokeScoring.pitchPoints)
+    var pitchDetail = Pitch()
+    /// The harmony heard (key, chords) and the held notes Key fit judged,
+    /// whether or not Pitch used them.
+    var keyFitDetail = KeyFit()
+    var total: Int { items.reduce(0) { $0 + $1.item.shown } }
+    /// The parts that count, in card order: Pitch only when it was judged.
     var items: [(name: String, item: Item)] {
         [("Presence", presence), ("Timing", timing), ("Steadiness", steadiness), ("Expression", expression)]
+            + (pitchDetail.available ? [("Pitch", pitch)] : [])
+    }
+    /// The label to show: "no melody data" unless some of Pitch came from
+    /// the song's own vocal.
+    var shownLabel: String {
+        pitchDetail.available && pitchDetail.melodyShare > 0 ? Self.melodyLabel : Self.label
+    }
+    static let melodyLabel = "Performance score (melody estimated from the song)"
+
+    /// Pitch's breakdown: why it was left out, or each judged note, what
+    /// judged it, and how much came from each source.
+    struct Pitch: Equatable {
+        enum Source: String, Equatable {
+            /// The song's own vocal (`KaraokeMelody`).
+            case melody
+            /// The song's chord and key (Key fit).
+            case keyFit = "key fit"
+        }
+
+        struct Note: Equatable {
+            var start: Double
+            var end: Double
+            /// The singer's median pitch (fractional MIDI).
+            var midi: Double
+            var source: Source
+            /// 0…1, the in-tune factor included.
+            var score: Double
+            /// Melody: the median octave-folded cents from the reference;
+            /// Key fit: cents from the nearest semitone.
+            var cents: Double
+            var inTune: Double
+            /// Its weight: seconds compared.
+            var seconds: Double
+        }
+
+        /// Nil when judged.
+        var unavailable: KeyFit.Unavailable?
+        var available: Bool { unavailable == nil }
+        var notes: [Note] = []
+        /// Shares of the judged time scored by the melody and by Key fit.
+        var melodyShare = 0.0
+        var keyFitShare = 0.0
+        /// Whether a reference melody was tracked at all, and the share of
+        /// the sung span it covered with confidence.
+        var melodyTracked = false
+        var referenceCoverage = 0.0
+    }
+
+    /// Key fit's breakdown, for a later UI: why it was left out, or each
+    /// judged note and what it fitted.
+    struct KeyFit: Equatable {
+        enum Unavailable: String, Equatable {
+            /// System audio wasn't available: never allowed on this Mac,
+            /// Scoring started it before macOS was asked, capture failed, or
+            /// no source was wired.
+            case noSystemAudio
+            /// The capture ran but heard (almost) nothing: the music plays on
+            /// another device, or the permission was withdrawn.
+            case noMusicHeard
+            /// Sound, but too little of it had a clear chord (speech, drums),
+            /// or no held note met a clear chord.
+            case unclearHarmony
+            /// Pitch: held notes, but neither the song's vocal nor its chords
+            /// were clear under any of them.
+            case nothingToJudge
+
+            var reason: String {
+                switch self {
+                case .noSystemAudio: return "System audio wasn’t available"
+                case .noMusicHeard: return "The music wasn’t heard on this Mac"
+                case .unclearHarmony: return "The song’s chords weren’t clear enough"
+                case .nothingToJudge: return "Neither the song’s vocal nor its chords were clear under the held notes"
+                }
+            }
+        }
+
+        /// One held note, judged.
+        struct Note: Equatable {
+            var start: Double
+            var end: Double
+            /// Its median pitch as a fractional MIDI note, on the song's tuning.
+            var midi: Double
+            var pitchClass: Int
+            /// Cents from the nearest semitone (−50…50), and the factor it gave.
+            var cents: Double
+            var inTune: Double
+            /// The mean of 1 (chord tone), 0.7 (scale tone), 0.2 (outside)
+            /// over the confident moments under it.
+            var fit: Double
+            /// Seconds of confident harmony under it (its weight).
+            var seconds: Double
+            /// The chord heard most under it.
+            var chord: KaraokeChord?
+        }
+
+        /// Nil when judged.
+        var unavailable: Unavailable?
+        var available: Bool { unavailable == nil }
+        var notes: [Note] = []
+        /// Shares of the judged time (0…1) on chord tones, other scale tones
+        /// and outside notes, and the time-weighted in-tune factor.
+        var chordToneShare = 0.0
+        var scaleToneShare = 0.0
+        var outsideShare = 0.0
+        var inTune = 0.0
+        /// The song's key (whole song), its correlation, and its tuning
+        /// (cents from A440).
+        var key: KaraokeKey?
+        var keyConfidence = 0.0
+        var tuning = 0.0
+        /// Shares of the sung span with sound, and with a clear chord.
+        var audibleShare = 0.0
+        var harmonyShare = 0.0
     }
 
     /// What was measured, for a "why" line or a log.
@@ -125,16 +259,30 @@ struct KaraokeScore: Equatable {
                                    timing: Item(points: 0, outOf: KaraokeScoring.timingPoints),
                                    steadiness: Item(points: 0, outOf: KaraokeScoring.steadinessPoints),
                                    expression: Item(points: 0, outOf: KaraokeScoring.expressionPoints))
+
+    /// Leaves Pitch out: the other four parts' points and maxima are scaled
+    /// by 100 / (100 − Pitch's), so they add up to 100 again.
+    mutating func leaveOutPitch(_ reason: KeyFit.Unavailable) {
+        let scale = 100 / (100 - KaraokeScoring.pitchPoints)
+        for keyPath in [\KaraokeScore.presence, \.timing, \.steadiness, \.expression] {
+            self[keyPath: keyPath].points *= scale
+            self[keyPath: keyPath].outOf *= scale
+        }
+        pitch = Item(points: 0, outOf: 0)
+        pitchDetail.unavailable = reason
+    }
 }
 
 /// Every weight and threshold of the score, named. Written up for the
 /// Windows port in work/karaoke-mode-renders/round2/build-notes/scoring.md.
 enum KaraokeScoring {
-    // Weights (sum 100).
-    static let presencePoints = 30.0
-    static let timingPoints = 25.0
-    static let steadinessPoints = 25.0
-    static let expressionPoints = 20.0
+    // Weights (sum 100). Without Pitch the other four are scaled by
+    // 100/70 (`KaraokeScore.leaveOutPitch`).
+    static let presencePoints = 20.0
+    static let timingPoints = 20.0
+    static let steadinessPoints = 15.0
+    static let expressionPoints = 15.0
+    static let pitchPoints = 30.0
 
     // Activity: a frame counts as singing when it is pitched and no more
     // than this far (dB) under the singer's median voiced level (so pitched
@@ -256,6 +404,46 @@ enum KaraokeScoring {
     /// lines measured the item scales down.
     static let minimumLines = 3
     static let lineCoverage = 0.5
+
+    // Key fit (KaraokeKeyFit.swift; the harmony's own constants are in
+    // `KaraokeHarmony`).
+    /// What a held note earns at each confident moment: a tone of the chord,
+    /// another tone of the key's scale, or neither.
+    static let keyFitChordTone = 1.0
+    static let keyFitScaleTone = 0.7
+    static let keyFitOutside = 0.2
+    /// The in-tune factor: 1 within ±`keyFitInTuneCents` of the nearest
+    /// semitone (on the song's tuning), falling linearly to
+    /// `keyFitOutOfTuneFactor` at ±`keyFitOutOfTuneCents`.
+    static let keyFitInTuneCents = 25.0
+    static let keyFitOutOfTuneCents = 50.0
+    static let keyFitOutOfTuneFactor = 0.5
+    /// Moments whose chord confidence is under this, or with no chord, are
+    /// skipped.
+    static let keyFitMinimumConfidence = 0.5
+    /// Fewer judged notes than this scale the item down (n / this).
+    static let keyFitMinimumNotes = 3
+    /// Key fit is left out when less than `keyFitAudibleShare` of the sung
+    /// span had sound (`noMusicHeard`), or less than `keyFitHarmonyShare`
+    /// had a confident chord (`unclearHarmony`).
+    static let keyFitAudibleShare = 0.25
+    static let keyFitHarmonyShare = 0.2
+
+    // Pitch against the reference melody (KaraokeMelody; its gate's own
+    // constants are there).
+    /// A mic frame is compared with the confident reference frames within
+    /// ±`melodySlack` s of it (after the singer's steady offset is taken
+    /// out), taking the closest in pitch.
+    static let melodySlack = 0.15
+    /// Credit for the octave-folded difference: 1 within ±`melodyFullCents`,
+    /// falling linearly to 0 at ±`melodyZeroCents`.
+    static let melodyFullCents = 50.0
+    static let melodyZeroCents = 300.0
+    /// A held note is scored on the melody when at least this share of its
+    /// frames met a confident reference; otherwise on Key fit.
+    static let melodyCoverage = 0.5
+    /// Fewer judged notes than this scale Pitch down (n / this).
+    static let pitchMinimumNotes = 3
 }
 
 // MARK: - The song, as the score sees it
@@ -365,9 +553,12 @@ final class KaraokeScorer {
         let cents = voiced ? reference.flatMap { ref in frame.hz.map { KaraokePitch.cents($0, from: ref) } } : nil
         live.time = frame.time
         live.voiced = voiced
+        live.level = frame.rms
+        let midi = voiced ? frame.hz.map(KaraokePitch.midi) : nil
         live.cents = cents
+        live.midi = midi
         live.reference = reference
-        live.trail.append(.init(time: frame.time, cents: cents))
+        live.trail.append(.init(time: frame.time, cents: cents, midi: midi))
         let cutoff = frame.time - KaraokeScoring.trailSeconds
         if let keep = live.trail.firstIndex(where: { $0.time >= cutoff }), keep > 0 { live.trail.removeFirst(keep) }
         noticeTechniques(frame, voiced: voiced)
@@ -453,7 +644,32 @@ final class KaraokeScorer {
 
     // MARK: The breakdown
 
-    func score() -> KaraokeScore {
+    /// The breakdown. `harmony` and `reference` are the song's harmony and
+    /// vocal melody from the Mac's own audio (`KaraokeHarmonyFeed`); with
+    /// neither, Pitch is left out (`noSystemAudio`) and the other four are
+    /// scaled up to 100.
+    func score(harmony: KaraokeHarmony.Track? = nil, reference: KaraokeMelody.Reference? = nil) -> KaraokeScore {
+        var notes: [HeldNote] = []
+        var offset = 0.0
+        var result = measure(notes: &notes, offset: &offset)
+        let span = song.lines.first.flatMap { first in
+            song.lines.last.map { (first.start + offset)...($0.end + offset + KaraokeScoring.presenceTail) }
+        }
+        let pitch = Self.pitch(notes: notes, harmony: harmony, reference: reference, span: span, offset: offset)
+        result.keyFitDetail = pitch.keyFit
+        result.pitchDetail = pitch.detail
+        if let reason = pitch.detail.unavailable {
+            result.leaveOutPitch(reason)
+        } else {
+            result.pitch.points = KaraokeScoring.pitchPoints * pitch.share
+            if !result.pitch.points.isFinite { result.pitch.points = 0 }
+        }
+        return result
+    }
+
+    /// The four mic-only parts, at their own weights; `notes` gets the held
+    /// notes Steadiness measured, `offset` the singer's steady offset.
+    private func measure(notes heldNotes: inout [HeldNote], offset: inout Double) -> KaraokeScore {
         var result = KaraokeScore.zero
         let frames = self.frames.sorted { $0.time < $1.time }
         guard frames.count >= 2, !song.words.isEmpty else { return result }
@@ -469,6 +685,7 @@ final class KaraokeScorer {
         result.details.onsetsExpected = timing.expected
         result.details.wordTimed = song.lines.allSatisfy(\.wordTimed)
         result.timing.points = KaraokeScoring.timingPoints * timing.share
+        offset = timing.offset
 
         // Presence.
         let windows = song.words.map { ($0.start + timing.offset)...($0.end + timing.offset + KaraokeScoring.presenceTail) }
@@ -486,7 +703,9 @@ final class KaraokeScorer {
         result.details.gapShare = gapShare
 
         // Steadiness.
-        let steady = Self.steadiness(song: song, frames: frames, active: active, offset: timing.offset)
+        let held = Self.heldNotes(song: song, frames: frames, active: active, offset: timing.offset)
+        heldNotes = held.notes
+        let steady = Self.steadiness(held)
         result.steadiness.points = KaraokeScoring.steadinessPoints * steady.share
         result.details.heldSpread = steady.spread
         result.details.heldMeasured = steady.measured
@@ -649,12 +868,20 @@ final class KaraokeScorer {
         var vibrato = 0
     }
 
-    static func steadiness(song: KaraokeScoringSong, frames: [KaraokeFrame], active: [Bool],
-                           offset: Double) -> SteadinessResult {
-        var result = SteadinessResult()
+    /// A held note: its voiced frames' song times and pitches (Hz), its
+    /// scoop already left out.
+    struct HeldNote: Equatable {
+        var times: [Double]
+        var hz: [Double]
+    }
+
+    /// The held notes Steadiness and Key fit measure: long words of
+    /// word-timed lines, or (line-timed lyrics, or too few long words) the
+    /// singer's own held runs inside the lines; and how many were expected.
+    static func heldNotes(song: KaraokeScoringSong, frames: [KaraokeFrame], active: [Bool],
+                          offset: Double) -> (notes: [HeldNote], expected: Int) {
         let fps = 1 / KaraokePitch.hopSeconds
-        // Held notes: long words of word-timed lines.
-        var notes: [[Double]] = []
+        var notes: [HeldNote] = []
         var expected = 0
         let heldWords = song.words.filter { song.lines[$0.line].wordTimed && $0.end - $0.start >= KaraokeScoring.heldWord }
         let useWords = heldWords.count >= KaraokeScoring.minimumHeldWords
@@ -664,11 +891,11 @@ final class KaraokeScorer {
                 let from = word.start + offset + KaraokeScoring.heldOnsetSkip, to = word.end + offset
                 let slice = framesIn(from...to, frames)
                 guard !slice.isEmpty else { continue }
-                let voiced = slice.filter { active[$0] }.compactMap { frames[$0].hz }
+                let voiced = slice.filter { active[$0] && frames[$0].hz != nil }
                 let span = max(to - from, KaraokePitch.hopSeconds)
                 guard Double(voiced.count) * KaraokePitch.hopSeconds >= KaraokeScoring.heldVoicedShare * span,
-                      let first = voiced.first else { continue }
-                notes.append(voiced.map { KaraokePitch.cents($0, from: first) })
+                      !voiced.isEmpty else { continue }
+                notes.append(HeldNote(times: voiced.map { frames[$0].time }, hz: voiced.compactMap { frames[$0].hz }))
             }
         } else {
             // Line-timed lyrics, or too few long words: the singer's own held
@@ -676,28 +903,48 @@ final class KaraokeScorer {
             expected = song.lines.count
             for line in song.lines {
                 let slice = framesIn((line.start + offset)...(line.end + offset + KaraokeScoring.presenceTail), frames)
-                var run: [Double] = []
+                var run = HeldNote(times: [], hz: [])
                 var lastTime = -Double.infinity
                 func close() {
-                    if Double(run.count) * KaraokePitch.hopSeconds >= KaraokeScoring.heldWord - KaraokeScoring.heldOnsetSkip,
-                       let first = run.first {
-                        notes.append(run.map { KaraokePitch.cents($0, from: first) })
+                    if Double(run.hz.count) * KaraokePitch.hopSeconds >= KaraokeScoring.heldWord - KaraokeScoring.heldOnsetSkip,
+                       !run.hz.isEmpty {
+                        notes.append(run)
                     }
-                    run.removeAll()
+                    run = HeldNote(times: [], hz: [])
                 }
                 for index in slice {
                     guard active[index], let hz = frames[index].hz else { continue }
                     let breaks = frames[index].time - lastTime > KaraokeScoring.voicingBridge + 0.011
-                        || run.last.map { abs(KaraokePitch.cents(hz, from: $0)) > KaraokeScoring.runBreakCents } ?? false
+                        || run.hz.last.map { abs(KaraokePitch.cents(hz, from: $0)) > KaraokeScoring.runBreakCents } ?? false
                     if breaks { close() }
-                    run.append(hz)
+                    run.times.append(frames[index].time)
+                    run.hz.append(hz)
                     lastTime = frames[index].time
                 }
                 close()
             }
             // Skip each run's scoop, as for words.
             let skip = Int((KaraokeScoring.heldOnsetSkip * fps).rounded())
-            notes = notes.map { Array($0.dropFirst(min(skip, $0.count / 4))) }
+            notes = notes.map { note in
+                let drop = min(skip, note.hz.count / 4)
+                return HeldNote(times: Array(note.times.dropFirst(drop)), hz: Array(note.hz.dropFirst(drop)))
+            }
+        }
+        return (notes, expected)
+    }
+
+    static func steadiness(song: KaraokeScoringSong, frames: [KaraokeFrame], active: [Bool],
+                           offset: Double) -> SteadinessResult {
+        steadiness(heldNotes(song: song, frames: frames, active: active, offset: offset))
+    }
+
+    /// Steadiness of the held notes (cents from each note's first frame).
+    static func steadiness(_ held: (notes: [HeldNote], expected: Int)) -> SteadinessResult {
+        var result = SteadinessResult()
+        let fps = 1 / KaraokePitch.hopSeconds
+        let expected = held.expected
+        let notes: [[Double]] = held.notes.compactMap { note in
+            note.hz.first.map { first in note.hz.map { KaraokePitch.cents($0, from: first) } }
         }
         result.expected = expected
         guard !notes.isEmpty else { return result }

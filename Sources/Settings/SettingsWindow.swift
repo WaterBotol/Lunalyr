@@ -181,7 +181,10 @@ extension SettingsWindowController: NSWindowDelegate {
             _ = closing.setFrameAutosaveName("")
             self.window = nil
             self.previewDisplay.deactivate()
-            NSApp.setActivationPolicy(.accessory)
+            // Unless another window (Karaoke Controls) still needs the Dock.
+            if !OnboardingWindowController.anotherWindowIsOpen(besides: closing) {
+                NSApp.setActivationPolicy(.accessory)
+            }
         }
     }
 }

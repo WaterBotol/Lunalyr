@@ -866,7 +866,7 @@ final class YouTubeMusicVideoHostView: NSView {
     }
 }
 
-private final class BackgroundYouTubeView: WKWebView {
+final class BackgroundYouTubeView: WKWebView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
@@ -1148,7 +1148,7 @@ enum YouTubeEmbed {
 
 /// WKUserContentController keeps its handlers alive; this keeps the
 /// coordinator from being kept alive with it.
-private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
     init(_ target: WKScriptMessageHandler) { self.target = target }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

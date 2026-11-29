@@ -27,10 +27,34 @@ struct MenuBarKaraokeSwitch: View {
     }
 }
 
+/// Karaoke's own settings for the views below: the app's, or isolated ones
+/// in snapshots and tests.
+private struct KaraokeOptionsKey: EnvironmentKey {
+    /// nil reads as `KaraokeOptions.shared` (a default can't name a
+    /// main-actor store).
+    static let defaultValue: KaraokeOptions? = nil
+}
+
+extension EnvironmentValues {
+    var karaokeOptions: KaraokeOptions? {
+        get { self[KaraokeOptionsKey.self] }
+        set { self[KaraokeOptionsKey.self] = newValue }
+    }
+}
+
 /// The karaoke settings at the top of the karaoke panel.
 @MainActor
 struct MenuBarKaraokeSection: View {
-    @ObservedObject private var options = KaraokeOptions.shared
+    @Environment(\.karaokeOptions) private var injected
+
+    var body: some View {
+        MenuBarKaraokeRows(options: injected ?? .shared)
+    }
+}
+
+@MainActor
+private struct MenuBarKaraokeRows: View {
+    @ObservedObject var options: KaraokeOptions
     @ObservedObject private var screen = KaraokeScreen.shared
     /// Scoring's status alone: the model also publishes its live trail
     /// many times a second, which must not redraw the panel.
@@ -49,14 +73,16 @@ struct MenuBarKaraokeSection: View {
             }
             .help("How the karaoke lyrics are set")
             MenuPanelSubmenuRow("Font", value: options.usesLyricFont ? "My Lyric Font" : "Karaoke") {
-                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Heavy)", checked: !options.usesLyricFont,
-                                   help: "SF Pro Black, with Hiragino Sans W8 for Japanese") {
+                [MenuPanelMenuItem(id: "karaoke", title: "Karaoke (Rounded)", checked: !options.usesLyricFont,
+                                   help: "SF Pro Rounded, with Hiragino Maru Gothic for Japanese") {
                     options.usesLyricFont = false
                 },
                  MenuPanelMenuItem(id: "lyric", title: "My Lyric Font", checked: options.usesLyricFont) {
                     options.usesLyricFont = true
                 }]
             }
+            // Lyrics round 3: what is set under each line (KaraokeLyricOptions.swift).
+            MenuBarKaraokeSection.readingsRow(options)
             MenuPanelSubmenuRow("Title", value: options.title.title) {
                 KaraokeTitleMode.allCases.map { mode in
                     MenuPanelMenuItem(id: mode.rawValue, title: mode.title, checked: options.title == mode) {
@@ -70,8 +96,8 @@ struct MenuBarKaraokeSection: View {
                 }
             }
             .help("Where the song’s title goes: a card through the intro, then small in a corner")
-            MenuPanelSubmenuRow("Background", value: Self.backgroundValue(options)) {
-                backgroundItems()
+            MenuPanelSubmenuRow("Background", value: MenuBarKaraokeSection.backgroundValue(options)) {
+                MenuBarKaraokeSection.backgroundItems(options)
             }
             .help("What plays behind the karaoke lyrics")
             MenuPanelSubmenuRow("Full screen", value: screen.raised == nil ? "Off" : (screen.chosenName(in: displays) ?? "Off")) {
@@ -93,53 +119,78 @@ struct MenuBarKaraokeSection: View {
                 options.scoring.toggle()
             }
             .help("Scores your singing from the microphone: on the lines, on time, steady and expressive (there is no melody to check the notes against)")
-            if options.scoring {
-                MenuPanelSubmenuRow("Microphone", value: microphoneName) {
+            if options.scoring || options.hearMics {
+                MenuPanelSubmenuRow("Microphones", value: MenuBarKaraokeSection.microphonesValue(options.microphones)) {
                     // Read when the menu opens: it only lists the devices.
-                    [MenuPanelMenuItem(id: "system", title: "System Input", checked: options.microphone == nil) {
-                        options.microphone = nil
-                    }, .separator("devices")] + KaraokeMicrophone.inputDevices().map { device in
-                        MenuPanelMenuItem(id: device.uid, title: device.name, checked: options.microphone == device.uid) {
-                            MenuBarKaraokeSection.names[device.uid] = device.name
-                            options.microphone = device.uid
-                        }
+                    let options = options
+                    return KaraokeMicMenu.menuItems(KaraokeMicMenu.entries(devices: KaraokeMicrophone.inputDevices(),
+                                                                           picks: options.microphones, mode: .toggle)) {
+                        KaraokeMicMenu.choose($0, options: options)
                     }
                 }
-                .help("Use a feed of the mics alone, such as a mixer's AUX send into a USB interface")
-                if let caption = scoringStatus.caption { MenuPanelCaption(caption) }
-                MenuPanelCaption(Self.privacyLine)
+                .help("Pick each microphone to score or hear; use mics alone, such as a mixer's AUX send into a USB interface")
+                if options.scoring, let caption = scoringStatus.caption { MenuPanelCaption(caption) }
+                MenuPanelCaption(MenuBarKaraokeSection.privacyLine)
             }
+            MenuPanelRow(KaraokeControlsWindowController.title + "…") { KaraokeControlsWindowController.shared.show() }
+                .help("Names, levels and effects for each mic, the karaoke settings and the top scores, in a window")
             MenuPanelRow(KaraokeGuideCopy.reopen) { KaraokeGuideWindowController.shared.show() }
         }
         .onReceive(KaraokeScoringModel.shared.$status.removeDuplicates()) { scoringStatus = $0 }
     }
+}
 
-    static let privacyLine = "Listens only while Scoring is on. Nothing is recorded or leaves this Mac."
-
-    /// The chosen microphone's name, kept once seen; "System Input" for none.
-    private var microphoneName: String {
-        guard let uid = options.microphone else { return "System Input" }
-        return MenuBarKaraokeSection.names[uid] ?? "Chosen Mic"
+extension MenuBarKaraokeSection {
+    /// Readings › Off / Romanisation / Translation / Both, the choice in
+    /// force checked; the romanisation's language is Settings'.
+    static func readingsRow(_ options: KaraokeOptions) -> some View {
+        let shown = KaraokeReadingsMode.effective(options.readings, settings: RomanizationOptions.shared.display)
+        return MenuPanelSubmenuRow("Readings", value: shown.title) {
+            KaraokeReadingsMode.allCases.map { mode in
+                MenuPanelMenuItem(id: mode.rawValue, title: mode.title, checked: shown == mode) {
+                    options.readings = mode
+                }
+            } + [.separator("readings"), .header(KaraokeReadingsMode.footnote, id: "readings")]
+        }
+        .help("Romanisation and translation under each karaoke line")
     }
 
-    /// Names of microphones seen in the menu, by UID (listing devices only
-    /// when the menu opens).
-    @MainActor static var names: [String: String] = [:]
+    /// Under the Microphones row: when the mics listen, and that nothing is
+    /// kept. Hearing the mics plays them through this Mac's own output.
+    static let privacyLine = "Listens only while Scoring or Hear mics is on. Nothing is recorded or leaves this Mac."
+
+    /// "None", the one pick's name (its own, or its device's), or "N Mics".
+    static func microphonesValue(_ picks: [KaraokeMicPick]) -> String {
+        let picks = KaraokeMicPick.unique(picks)
+        switch picks.count {
+        case 0: return "None"
+        case 1:
+            let name = picks[0].name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !name.isEmpty { return name }
+            return picks[0].device == nil ? picks[0].displayName(index: 0) : picks[0].sourceName()
+        default: return "\(picks.count) Mics"
+        }
+    }
 
     static func backgroundValue(_ options: KaraokeOptions) -> String {
         switch options.background {
         case .musicVideo: return "Music Video"
+        case .dramas: return "Dramas"
         case .scene: return options.scene.title
         case .myVideos: return options.videoFolder?.lastPathComponent ?? "My Videos"
         case .wallpaper: return "My Wallpaper"
         }
     }
 
-    private func backgroundItems() -> [MenuPanelMenuItem] {
+    static func backgroundItems(_ options: KaraokeOptions) -> [MenuPanelMenuItem] {
         var items: [MenuPanelMenuItem] = [
-            MenuPanelMenuItem(id: "musicVideo", title: "Music Video, Else a Scene", checked: options.background == .musicVideo,
-                              help: "The song’s music video; the scene below while it has none") {
+            MenuPanelMenuItem(id: "musicVideo", title: "Music Video, Else Dramas", checked: options.background == .musicVideo,
+                              help: "The song’s music video; while it has none, K-drama clips from YouTube, muted; else the scene below") {
                 options.background = .musicVideo
+            },
+            MenuPanelMenuItem(id: "dramas", title: "Dramas", checked: options.background == .dramas,
+                              help: "Random parts of long K-drama compilations, streamed muted from YouTube, a new cut every 20–30 seconds") {
+                options.background = .dramas
             },
             MenuPanelMenuItem(id: "scene", title: "Scene Only", checked: options.background == .scene) {
                 options.background = .scene

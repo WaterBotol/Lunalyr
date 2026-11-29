@@ -46,6 +46,8 @@ struct NowPlayingView: View {
     @ObservedObject private var extras = LunalyrExtras.shared
     @ObservedObject private var karaokeOptions = KaraokeOptions.shared
     @ObservedObject private var karaokeScreen = KaraokeScreen.shared
+    /// Karaoke's drama compilations: whether there is a part to show.
+    @ObservedObject private var dramas = KaraokeDramaReel.shared
     @State private var paletteGeneration = UUID()
     /// What the layer on screen measured of the frame it drew behind the
     /// lyrics (`StageMeter`): GPU effects and visualisers only.
@@ -149,6 +151,10 @@ struct NowPlayingView: View {
         case karaokeScene(KaraokeScene)
         /// Karaoke mode's videos from the owner's folder, muted.
         case karaokeVideos(URL)
+        /// Karaoke mode's drama compilations from YouTube, muted
+        /// (`KaraokeDramaBackground`). One layer for every part, so a cut
+        /// is never a crossfade.
+        case karaokeDramas
         /// `nil` pattern means colour field only. Each layer keeps its own
         /// seed, so the outgoing pattern keeps its geometry while it fades.
         case generated(pattern: BackgroundStyle?, seed: Int)
@@ -157,7 +163,7 @@ struct NowPlayingView: View {
         /// still pictures draw themselves.
         var animatesWithClock: Bool {
             switch self {
-            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos: return false
+            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos, .karaokeDramas: return false
             case .shader, .visualizer, .generated, .albumGradient, .karaokeScene: return true
             }
         }
@@ -180,6 +186,7 @@ struct NowPlayingView: View {
             case .albumGradient: return "album gradient"
             case .karaokeScene(let scene): return "karaoke scene \(scene.rawValue)"
             case .karaokeVideos: return "karaoke videos"
+            case .karaokeDramas: return "karaoke dramas"
             case .generated(let pattern, let seed): return "generated \(pattern.map { "\($0.rawValue)" } ?? "colour") \(seed)"
             }
         }
@@ -206,25 +213,34 @@ struct NowPlayingView: View {
     }
 
     /// Karaoke mode's background in place of the wallpaper's own, or nil
-    /// for the wallpaper as chosen: the song's music video, else (or
-    /// always) the scene; or the owner's videos. Never in Settings' preview.
+    /// for the wallpaper as chosen: the song's music video, else the drama
+    /// compilations, else the scene (`KaraokeBackdrop.pick`); or always the
+    /// dramas, the scene or the owner's videos. Never in Settings' preview.
     private var karaokeLayer: BackgroundLayer? {
         guard extras.karaoke, !isSettingsPreview else { return nil }
-        switch karaokeOptions.background {
-        case .wallpaper:
-            return nil
-        case .musicVideo:
-            if let source = musicVideoHere { return .musicVideo(source) }
-            if awaitsMusicVideo { return .musicVideoPending }
-            return .karaokeScene(karaokeOptions.scene)
-        case .scene:
-            return .karaokeScene(karaokeOptions.scene)
-        case .myVideos:
-            guard let folder = karaokeOptions.videoFolder, KaraokeVideoFolder.isUsable(folder) else {
-                return .karaokeScene(karaokeOptions.scene)
-            }
-            return .karaokeVideos(folder)
+        let background = karaokeOptions.background
+        let musicVideoSource = background == .musicVideo ? musicVideoHere : nil
+        let folder = karaokeOptions.videoFolder
+        let pick = KaraokeBackdrop.pick(background, musicVideo: musicVideoSource != nil,
+                                        awaitingMusicVideo: background == .musicVideo && awaitsMusicVideo,
+                                        dramas: dramasHere, dramasOnScreen: currentLayer == .karaokeDramas,
+                                        myVideosUsable: background == .myVideos && KaraokeVideoFolder.isUsable(folder))
+        switch pick {
+        case .wallpaper: return nil
+        case .musicVideo: return musicVideoSource.map { .musicVideo($0) } ?? .karaokeScene(karaokeOptions.scene)
+        case .musicVideoPending: return .musicVideoPending
+        case .dramas: return .karaokeDramas
+        case .scene: return .karaokeScene(karaokeOptions.scene)
+        case .myVideos: return folder.map { .karaokeVideos($0) } ?? .karaokeScene(karaokeOptions.scene)
         }
+    }
+
+    /// The dramas have a part to show, and this display plays them (one
+    /// display only: `KaraokeBackdrop.showsDramas`).
+    private var dramasHere: Bool {
+        dramas.available && KaraokeBackdrop.showsDramas(
+            display: isSettingsPreview ? nil : displayID, karaokeScreen: karaokeScreen.raised,
+            showsMusicVideoHere: showsMusicVideoHere, choice: wall.musicVideoDisplays, main: mainDisplay.id)
     }
 
     /// The raised karaoke screen shows the video whatever "Show the video
@@ -860,6 +876,21 @@ struct NowPlayingView: View {
                 textBacking(backing, presence: stage, size: size)
             }
 
+        case .karaokeDramas:
+            ZStack {
+                // Muted, on its own clock; frozen on its frame while the
+                // music is paused (Karaoke pauses it at each song's end),
+                // while the wallpaper is paused or covered, and as it fades
+                // out. Dimmed as the music video is; a still under Reduce Motion.
+                KaraokeDramaBackground(hold: KaraokeDramaPause.hold(surfacePaused: renderingPaused,
+                                                                    musicPlaying: nowPlaying.isPlaying,
+                                                                    current: layer == currentLayer),
+                                       dim: wall.musicVideoDim, still: reduceMotion,
+                                       revealsAtOnce: isHeld(layer), onFirstFrame: firstFrameDrawn(layer))
+                scrim
+                textBacking(backing, presence: stage, size: size)
+            }
+
         case .musicVideoPending:
             ZStack {
                 // MusicVideoBackground's stand-in, as it looks before a
@@ -1077,7 +1108,7 @@ struct NowPlayingView: View {
             // Drawn scenes and the owner's videos are unmeasured.
             luminance = LyricLegibility.unknownBackdropLuminance
             existing = scrim
-        case .musicVideo, .musicVideoPending:
+        case .musicVideo, .musicVideoPending, .karaokeDramas:
             // Footage is unmeasured; the dimming is laid over it before the scrim.
             luminance = LyricLegibility.unknownBackdropLuminance
             existing = 1 - (1 - min(1, max(0, wall.musicVideoDim))) * (1 - scrim)

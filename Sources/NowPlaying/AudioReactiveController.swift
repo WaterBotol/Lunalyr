@@ -30,6 +30,15 @@ enum AudioCaptureEvent: Equatable {
 /// the rule their frame clocks follow -- and audio is playing.
 /// Otherwise its IO stops, so the output device can idle and the Mac can
 /// sleep. The user's switch is never changed by power limits.
+///
+/// Listeners (Karaoke's Key fit, `listen(_:as:)`) may also want the audio.
+/// They share the one session: while the visuals run it, a listener only
+/// reads its samples (`SystemAudioSamples`); while they don't, the session
+/// runs for the listener alone and out of sight (`listenerOnly`): the
+/// published state stays the visuals' own, the levels stay at zero, a
+/// failure is never shown and never switches method, and it starts only
+/// when its permission is already known to be granted (`listenerPermitted`),
+/// so it never raises a prompt.
 @MainActor
 final class AudioReactiveController: ObservableObject {
     static let shared = AudioReactiveController()
@@ -48,6 +57,8 @@ final class AudioReactiveController: ObservableObject {
     @Published private(set) var methodLabel = ""
     /// Whether the latest capture attempt used the system-audio tap.
     @Published private(set) var usingTap = false
+    /// The session runs for listeners alone (see the type's note).
+    @Published private(set) var listenerOnly = false
 
     private let environment: AudioCaptureEnvironment
     private let outputActivity: AudioOutputActivitySource
@@ -82,6 +93,13 @@ final class AudioReactiveController: ObservableObject {
     /// Mac wakes or playback starts again.
     private var blocked = false
     private var screenCaptureAllowed: Bool?
+    /// Listeners that want the audio now, by id.
+    private var listeners: Set<String> = []
+    /// A listener-only session failed: tried again when a listener comes
+    /// back, the route changes or the Mac wakes.
+    private var listenerBlocked = false
+    /// What the capture hears, also while `levels` stays at zero.
+    private var heard = VCAudioLevels()
 
     private var settingsSubscription: AnyCancellable?
     private var surfaceSubscription: AnyCancellable?
@@ -113,6 +131,35 @@ final class AudioReactiveController: ObservableObject {
     }
 
     // MARK: - Public controls
+
+    /// Capture is running and feeding the visuals (not for listeners alone).
+    var drivesVisuals: Bool { running && !listenerOnly }
+
+    /// Whether a listener may have the audio without any permission prompt:
+    /// a tap only once a tap has delivered sound on this Mac
+    /// (`AudioCaptureEnvironment.tapConfirmed`), compatibility capture only
+    /// while Screen Recording is allowed. A remembered flag, not a live
+    /// check: if access was withdrawn since, the tap hears silence.
+    var listenerPermitted: Bool {
+        let tap: Bool
+        if #available(macOS 14.2, *) { tap = environment.preferences().method != .screenRecording && !preferCompatibility }
+        else { tap = false }
+        return tap ? environment.tapConfirmed() : environment.screenRecordingAllowed()
+    }
+
+    /// A listener (`id`) starts or stops wanting the audio. Cheap when
+    /// nothing changes.
+    func listen(_ wanted: Bool, as id: String) {
+        guard wanted != listeners.contains(id) else { return }
+        if wanted {
+            if listeners.isEmpty { listenerBlocked = false }
+            listeners.insert(id)
+            observeSettings()
+        } else {
+            listeners.remove(id)
+        }
+        reconcile()
+    }
 
     func resumeIfEnabled() {
         observeSettings()
@@ -154,6 +201,8 @@ final class AudioReactiveController: ObservableObject {
             observePlayback(false)
             observeSystem(false)
             setState(.off, message)
+            // A listener keeps its own quiet session.
+            if !listeners.isEmpty { reconcile() }
         } else {
             blocked = true
             setState(.attention(.failed), message)
@@ -229,6 +278,7 @@ final class AudioReactiveController: ObservableObject {
         Visualiser: \(settings.audioVisualizerStyle.title); sensitivity: \(settings.audioSensitivity)
         Web scenes:\(web)
         Status: \(status)
+        Listeners: \(listeners.isEmpty ? "none" : listeners.sorted().joined(separator: ", "))\(listenerOnly ? " (capture runs for them alone)" : "")\(listenerBlocked ? " (their capture failed)" : "")
         """
     }
 
@@ -319,9 +369,31 @@ final class AudioReactiveController: ObservableObject {
         observeSystem(preferences.enabled && preferences.visualiserChosen && !preferences.musicVideoShowing)
         refreshSurfaces(at: now, preferences)
         var decision = AudioCaptureGate.decide(demand(at: now, preferences))
-        if observePlayback(decision.followsPlayback) {
+        let listening = !listeners.isEmpty && !listenerBlocked && listenerPermitted
+        if observePlayback(decision.followsPlayback || listening) {
             // Playback is known now; decide with it.
             decision = AudioCaptureGate.decide(demand(at: now, preferences))
+        }
+        var visualsCapture = false
+        if case .capture = decision { visualsCapture = true }
+        if listening && !visualsCapture {
+            // The listeners' own quiet session; the visuals' state is shown.
+            if !listenerOnly { listenerOnly = true; levels = VCAudioLevels() }
+            blocked = false
+            if !suspended && capture == nil && !starting { connect(compatibility: preferCompatibility) }
+            else if suspended { resumeSession() }
+            switch decision {
+            case .off: userStartedAt = nil; setState(.off, Self.offMessage)
+            case .paused(let reason): setState(.paused, reason.message)
+            case .standby: setState(.standby, AudioCaptureGate.standbyMessage(playback))
+            case .capture: break
+            }
+            return
+        }
+        if listenerOnly {
+            // The visuals take the session over, or nothing wants it.
+            listenerOnly = false
+            if visualsCapture && running { levels = heard }
         }
         switch decision {
         case .off:
@@ -400,7 +472,8 @@ final class AudioReactiveController: ObservableObject {
         usingTap = tap
         methodLabel = tap ? "System audio" : !compatibility ? "Screen recording compatibility"
             : userInitiated ? "Compatibility capture" : "Compatibility · automatic recovery"
-        setState(.connecting, reason.isEmpty ? "Connecting audio…" : reason)
+        if !listenerOnly { setState(.connecting, reason.isEmpty ? "Connecting audio…" : reason) }
+        heard = VCAudioLevels()
         let processor = AudioPCMProcessor(target: environment.visualizer) { [weak self] report in
             MainActor.assumeIsolated { self?.receive(report, generation: generation) }
         }
@@ -426,8 +499,10 @@ final class AudioReactiveController: ObservableObject {
                 if !tap && method == .systemAudio && !compatibility {
                     throw LyricHTTP.Failure(message: "System-audio taps need macOS 14.2 or later. Choose compatibility capture.")
                 }
-                status = tap ? "Starting the system-audio callback…"
-                    : "Waiting for compatibility capture; approve its permission request if shown…"
+                if !listenerOnly {
+                    status = tap ? "Starting the system-audio callback…"
+                        : "Waiting for compatibility capture; approve its permission request if shown…"
+                }
                 let session = try await open(request)
                 guard ticket == generation, !Task.isCancelled else { session.stop(); return }
                 startupWatchdog = nil
@@ -448,6 +523,7 @@ final class AudioReactiveController: ObservableObject {
     }
 
     private func startFailed(_ error: Error, method: AudioCaptureMethod) {
+        if listenerOnly { listenerFailed(); return }
         let detail = error.localizedDescription
         if usingTap, method == .automatic, mayRecoverAutomatically() {
             preferCompatibility = true
@@ -464,6 +540,7 @@ final class AudioReactiveController: ObservableObject {
     }
 
     private func startupTimedOut(method: AudioCaptureMethod) {
+        if listenerOnly { listenerFailed(); return }
         guard usingTap, method == .automatic else {
             fail(.failed, "Audio startup timed out. Check capture permission for this copy of Lunalyr, then Reconnect.")
             return
@@ -491,9 +568,18 @@ final class AudioReactiveController: ObservableObject {
     }
 
     private func fail(_ problem: AudioCaptureProblem, _ message: String) {
+        if listenerOnly { listenerFailed(); return }
         tearDownSession()
         blocked = true
         setState(.attention(problem), message)
+    }
+
+    /// A listener-only session failed: closed quietly, nothing shown, no
+    /// other method tried; the listeners go without until they come back.
+    private func listenerFailed() {
+        tearDownSession()
+        listenerBlocked = true
+        reconcile()
     }
 
     /// Stops IO while nothing needs it. A tap keeps its devices for a quick
@@ -525,7 +611,7 @@ final class AudioReactiveController: ObservableObject {
         suspended = false; running = true
         startedAt = uptime; lastSample = 0; lastAudible = nil; quietSince = nil
         packetBaseline = packetsReceived
-        setState(.connecting, "Resuming audio…")
+        if !listenerOnly { setState(.connecting, "Resuming audio…") }
         startHealthTimer()
         let generation = ticket
         deviceRequest += 1
@@ -570,10 +656,11 @@ final class AudioReactiveController: ObservableObject {
     /// Output route, format or Core Audio changes. A running session
     /// reconnects; an idle one is rebuilt when capture is next needed.
     private func routeChanged(_ reason: String) {
-        guard environment.preferences().enabled else { return }
+        guard environment.preferences().enabled || !listeners.isEmpty else { return }
         routeTimer = environment.schedule(0.45, nil) { [weak self] in
             guard let self else { return }
             self.routeTimer = nil
+            self.listenerBlocked = false
             if self.running || self.starting {
                 self.rebuildSession(reason: reason)
             } else {
@@ -590,6 +677,7 @@ final class AudioReactiveController: ObservableObject {
             guard let self else { return }
             self.wakeTimer = nil
             self.blocked = false
+            self.listenerBlocked = false
             self.outputActivity.refresh()
             self.reconcile()
         }
@@ -605,7 +693,9 @@ final class AudioReactiveController: ObservableObject {
         guard ticket == generation, running || starting, report.deliveredAt >= startedAt else { return }
         lastSample = report.deliveredAt
         if let audible = report.audibleAt { lastAudible = audible }
-        levels = report.levels
+        heard = report.levels
+        // Nothing visual follows a listener-only session.
+        if !listenerOnly { levels = report.levels }
         if packetsReceived != report.packets { packetsReceived = report.packets }
         droppedFrames = report.droppedFrames
         if formatLabel != report.formatLabel { formatLabel = report.formatLabel }
@@ -617,7 +707,7 @@ final class AudioReactiveController: ObservableObject {
         guard running else { return }
         let now = uptime
         let method = sessionMethod
-        let quiet = levels.rms < 0.00015
+        let quiet = heard.rms < 0.00015
         // Silence means something only while the player plays on this Mac:
         // Spotify Connect, say, reports playing with nothing to hear here.
         let playback = self.playback
@@ -631,7 +721,7 @@ final class AudioReactiveController: ObservableObject {
         let packets = max(0, packetsReceived - packetBaseline)
         let elapsed = now - startedAt
         let packetAge = lastSample > 0 ? now - lastSample : 0
-        if usingTap && method == .automatic {
+        if usingTap && method == .automatic && !listenerOnly {
             let silent = AudioCaptureRecovery.shouldUseCompatibility(method: method, usingTap: true,
                 elapsed: elapsed, packets: packets, packetAge: packetAge,
                 quietFor: quietSince.map { now - $0 } ?? 0, playing: playingHere,
@@ -643,6 +733,7 @@ final class AudioReactiveController: ObservableObject {
             }
         }
         if let formatProblem {
+            if listenerOnly { listenerFailed(); return }
             setState(.attention(.failed), formatProblem)
             return
         }
@@ -657,6 +748,13 @@ final class AudioReactiveController: ObservableObject {
             permission: usingTap ? "System Audio Recording" : "Screen Recording",
             firstPrompt: userStartedAt.map { now - $0 < AudioCaptureRecovery.userStartGrace } ?? false,
             note: recoveryNote)
+        if listenerOnly {
+            // Close only a session that delivers nothing. Digital silence
+            // (a withdrawn permission, or a long silent start) keeps it: the
+            // listener then finds nothing heard.
+            if health == .noSamples || health == .stalled { listenerFailed() }
+            return
+        }
         setState(status.state, status.message)
     }
 
@@ -664,6 +762,7 @@ final class AudioReactiveController: ObservableObject {
         if state != next {
             state = next
             if next == .receiving, !environment.captureConfirmed() { environment.confirmCapture() }
+            if next == .receiving, usingTap, !environment.tapConfirmed() { environment.confirmTap() }
         }
         if status != message { status = message }
     }

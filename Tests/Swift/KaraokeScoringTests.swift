@@ -119,6 +119,26 @@ final class KaraokeScoringTests: XCTestCase {
         for value in out.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
     }
 
+    /// One or two frames an octave off are slips and folded; a third in a
+    /// row is a sung octave, and the smoother moves to it.
+    func testSmootherFoldsSlipsButTakesALastingOctave() {
+        func run(_ pitches: [Double]) -> [Double?] {
+            var smoother = KaraokePitchSmoother()
+            return pitches.map { smoother.push(KaraokePitchReading(hz: $0, clarity: 0.9, rms: 0.1)).hz }
+        }
+        let twoSlips = run([220, 220, 220, 220, 440, 440, 220, 220])
+        for value in twoSlips.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
+        let down = run([220, 220, 220, 220, 110, 110, 220])
+        for value in down.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
+        let leap = run([220, 220, 220, 220, 440, 440, 440, 440, 440])
+        XCTAssertEqual(leap[5] ?? 0, 220, accuracy: 0.01, "two frames: still folded")
+        XCTAssertEqual(leap[6] ?? 0, 440, accuracy: 0.01, "the third: taken, the folded two unfolded")
+        XCTAssertEqual(leap[8] ?? 0, 440, accuracy: 0.01)
+        let dive = run([440, 440, 440, 440, 220, 220, 220, 220])
+        XCTAssertEqual(dive[6] ?? 0, 220, accuracy: 0.01, "and down")
+        XCTAssertEqual(KaraokePitchSmoother.octaveAccept, 3)
+    }
+
     // MARK: A song and synthetic singers
 
     /// Eight word-timed lines: three short words then a held one (1.2 s),
@@ -227,7 +247,7 @@ final class KaraokeScoringTests: XCTestCase {
 
     func testWeightsAddToHundred() {
         XCTAssertEqual(KaraokeScoring.presencePoints + KaraokeScoring.timingPoints + KaraokeScoring.steadinessPoints
-                       + KaraokeScoring.expressionPoints, 100)
+                       + KaraokeScoring.expressionPoints + KaraokeScoring.pitchPoints, 100)
         XCTAssertEqual(KaraokeScore.label, "Performance score (no melody data)")
     }
 
@@ -235,10 +255,10 @@ final class KaraokeScoringTests: XCTestCase {
         let (score, scorer) = Self.score(Self.song, Singer())
         Self.assertFinite(score)
         XCTAssertGreaterThanOrEqual(score.total, 90, "\(score)")
-        XCTAssertGreaterThan(score.presence.points, 28)
-        XCTAssertGreaterThan(score.timing.points, 24)
-        XCTAssertGreaterThan(score.steadiness.points, 23)
-        XCTAssertGreaterThan(score.expression.points, 17)
+        XCTAssertGreaterThan(score.presence.share, 28 / 30.0)
+        XCTAssertGreaterThan(score.timing.share, 24 / 25.0)
+        XCTAssertGreaterThan(score.steadiness.share, 23 / 25.0)
+        XCTAssertGreaterThan(score.expression.share, 17 / 20.0)
         XCTAssertEqual(score.details.offset, 0, accuracy: 0.02)
         XCTAssertEqual(score.details.heldMeasured, 8)
         // Every held word was a long tone.
@@ -263,8 +283,8 @@ final class KaraokeScoringTests: XCTestCase {
         let onTime = Self.score(Self.song, Singer()).0
         let late = Self.score(Self.song, Singer(offset: 0.15)).0
         XCTAssertEqual(late.details.offset, 0.15, accuracy: 0.02)
-        XCTAssertGreaterThan(late.timing.points, 24)
-        XCTAssertGreaterThan(late.presence.points, 28)
+        XCTAssertGreaterThan(late.timing.share, 24 / 25.0)
+        XCTAssertGreaterThan(late.presence.share, 28 / 30.0)
         XCTAssertLessThanOrEqual(abs(late.total - onTime.total), 1)
     }
 
@@ -272,7 +292,7 @@ final class KaraokeScoringTests: XCTestCase {
         let onTime = Self.score(Self.song, Singer()).0
         let jittery = Self.score(Self.song, Singer(jitter: 0.3, seed: 5)).0
         Self.assertFinite(jittery)
-        XCTAssertLessThan(jittery.timing.points, onTime.timing.points - 5, "\(jittery.details)")
+        XCTAssertLessThan(jittery.timing.share, onTime.timing.share - 5 / 25.0, "\(jittery.details)")
         XCTAssertLessThan(jittery.details.onTimeShare, 0.8)
     }
 
@@ -280,14 +300,14 @@ final class KaraokeScoringTests: XCTestCase {
         let steady = Self.score(Self.song, Singer()).0
         let (wobbly, scorer) = Self.score(Self.song, Singer(wobble: 60, seed: 3))
         Self.assertFinite(wobbly)
-        XCTAssertLessThan(wobbly.steadiness.points, steady.steadiness.points - 8, "\(wobbly.details)")
+        XCTAssertLessThan(wobbly.steadiness.share, steady.steadiness.share - 8 / 25.0, "\(wobbly.details)")
         XCTAssertGreaterThan(wobbly.details.heldSpread, 20)
         XCTAssertLessThan(scorer.live.events.filter { $0.kind == .longTone }.count, 8)
     }
 
     func testCleanVibratoKeepsSteadinessAndIsNoticed() {
         let (score, scorer) = Self.score(Self.song, Singer(vibrato: (5.5, 40)))
-        XCTAssertGreaterThan(score.steadiness.points, 23, "\(score.details)")
+        XCTAssertGreaterThan(score.steadiness.share, 23 / 25.0, "\(score.details)")
         XCTAssertGreaterThanOrEqual(score.details.vibratoNotes, 6)
         let vibrato = scorer.live.events.filter { $0.kind == .vibrato }
         XCTAssertGreaterThanOrEqual(vibrato.count, 6)
@@ -296,8 +316,8 @@ final class KaraokeScoringTests: XCTestCase {
 
     func testLegatoSingingStillTimes() {
         let (score, _) = Self.score(Self.song, Singer(legato: true))
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.presence.points, 28)
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 28 / 30.0)
     }
 
     /// Line-timed lyrics: words are estimated, so only line starts are timed
@@ -311,8 +331,8 @@ final class KaraokeScoringTests: XCTestCase {
         Self.assertFinite(score)
         XCTAssertFalse(score.details.wordTimed)
         XCTAssertEqual(score.details.onsetsExpected, 8)
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.presence.points, 25)
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 25 / 30.0)
         XCTAssertGreaterThan(score.total, 60)
     }
 
@@ -328,8 +348,8 @@ final class KaraokeScoringTests: XCTestCase {
         for frame in frames { scorer.add(frame) }
         let score = scorer.score()
         XCTAssertGreaterThan(score.details.gapShare, 0.9)
-        XCTAssertGreaterThan(score.presence.points, 30 * 0.7)
-        XCTAssertLessThan(score.presence.points, 30 * 0.8)
+        XCTAssertGreaterThan(score.presence.share, 0.7)
+        XCTAssertLessThan(score.presence.share, 0.8)
     }
 
     func testDeterministic() {
@@ -384,9 +404,9 @@ final class KaraokeScoringTests: XCTestCase {
         }
         let score = scorer.score()
         Self.assertFinite(score)
-        XCTAssertGreaterThan(score.presence.points, 25, "\(score.details)")
-        XCTAssertGreaterThan(score.timing.points, 20, "\(score.details)")
-        XCTAssertGreaterThan(score.steadiness.points, 20, "\(score.details)")
+        XCTAssertGreaterThan(score.presence.share, 25 / 30.0, "\(score.details)")
+        XCTAssertGreaterThan(score.timing.share, 20 / 25.0, "\(score.details)")
+        XCTAssertGreaterThan(score.steadiness.share, 20 / 25.0, "\(score.details)")
     }
 
     // MARK: The session, through a fake input
@@ -394,12 +414,15 @@ final class KaraokeScoringTests: XCTestCase {
     final class FakeInput: KaraokeAudioInput {
         var onFrame: ((KaraokeInputFrame) -> Void)?
         var isRunning: Bool { onFrame != nil }
-        var startedWith: String??
+        var startedWith: KaraokeMicPick?
         var granted = true
         var asked = 0
+        /// Thrown by `start` (an unplugged device).
+        var startError: Error?
         func authorize(_ done: @escaping (Bool) -> Void) { asked += 1; done(granted) }
-        func start(deviceUID: String?, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
-            startedWith = .some(deviceUID)
+        func start(pick: KaraokeMicPick, onFrame: @escaping (KaraokeInputFrame) -> Void) throws {
+            if let startError { throw startError }
+            startedWith = pick
             self.onFrame = onFrame
         }
         func stop() { onFrame = nil }
@@ -411,8 +434,8 @@ final class KaraokeScoringTests: XCTestCase {
         let session = KaraokeScoringSession(lines: Self.song, input: input,
                                             songTime: { $0 >= 100 ? $0 - 100 : nil }, onLive: { _ in })
         XCTAssertFalse(input.isRunning)
-        try session.start(deviceUID: "test-device")
-        XCTAssertEqual(input.startedWith, .some("test-device"))
+        try session.start(pick: KaraokeMicPick(uid: "test-device", channel: 1))
+        XCTAssertEqual(input.startedWith, KaraokeMicPick(uid: "test-device", channel: 1))
         input.onFrame?(KaraokeInputFrame(hostTime: 50, reading: KaraokePitchReading(hz: 200, clarity: 1, rms: 0.1)))
         for frame in Self.perform(Self.song, Singer()) {
             input.onFrame?(KaraokeInputFrame(hostTime: frame.time + 100,
@@ -437,8 +460,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     var inputs: [Fake] = []
 
     func model() -> KaraokeScoringModel {
-        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, deviceUID: { "mixer-aux" },
-                            makeInput: { [unowned self] in let input = Fake(); self.inputs.append(input); return input },
+        KaraokeScoringModel(enabled: { [unowned self] in self.enabled }, picks: { [KaraokeMicPick(uid: "mixer-aux")] },
+                            makeInput: { [unowned self] _ in let input = Fake(); self.inputs.append(input); return input },
                             hostNow: { [unowned self] in self.host })
     }
 
@@ -463,7 +486,7 @@ final class KaraokeScoringModelTests: XCTestCase {
         play(model, at: 1)
         let input = try XCTUnwrap(inputs.first)
         XCTAssertEqual(input.asked, 1)
-        XCTAssertEqual(input.startedWith, .some("mixer-aux"))
+        XCTAssertEqual(input.startedWith, KaraokeMicPick(uid: "mixer-aux"))
         XCTAssertTrue(input.isRunning)
         XCTAssertEqual(model.status, .listening)
         play(model, at: 2, playing: false)
@@ -486,7 +509,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     }
 
     func testDeniedAccessNeverOpens() {
-        let model = KaraokeScoringModel(enabled: { true }, makeInput: { let fake = Fake(); fake.granted = false; return fake },
+        let model = KaraokeScoringModel(enabled: { true }, picks: { [KaraokeMicPick(uid: "mic")] },
+                                        makeInput: { _ in let fake = Fake(); fake.granted = false; return fake },
                                         hostNow: { 0 })
         model.update(song: "a", lines: KaraokeScoringTests.song, time: 3, playing: true)
         XCTAssertEqual(model.status, .denied)
@@ -503,7 +527,7 @@ final class KaraokeScoringModelTests: XCTestCase {
         XCTAssertEqual(inputs.count, 2)
         XCTAssertTrue(inputs[1].isRunning)
         XCTAssertNil(model.result)
-        XCTAssertEqual(model.live, KaraokeLiveState())
+        XCTAssertEqual(model.live.first, KaraokeLiveState())
     }
 
     func testTheCardComesAfterTheLastLine() throws {
@@ -587,23 +611,26 @@ final class KaraokeScoringModelTests: XCTestCase {
     // MARK: The view
 
     func testViewTiming() {
-        var live = KaraokeLiveState()
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 5, live: live, cardStart: 30, card: false), 0, "nothing sung yet")
-        live.time = 5; live.reference = 220; live.trail = [.init(time: 5, cents: 0)]
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 5, live: live, cardStart: 30, card: false), 1)
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 7, live: live, cardStart: 30, card: false), 0, "the mic went quiet")
+        // The end card's scrim (KaraokeScoreViewTests covers the rest).
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 29, cardStart: 30, hasResult: true), 0)
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 31, cardStart: 30, hasResult: true), 1)
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 31, cardStart: 30, hasResult: false), 0)
-        XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 30 + 8 + 0.6, cardStart: 30, hasResult: true), 0, accuracy: 1e-9)
+        XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 30 + KaraokeCardTimeline.exitAt + KaraokeExit.clear, cardStart: 30,
+                                                    hasResult: true), 0, accuracy: 1e-9)
     }
 
     func testViewDraws() throws {
         let (score, scorer) = KaraokeScoringTests.score(KaraokeScoringTests.song, .init(vibrato: (5.5, 40)))
         let face: (CGFloat) -> CTFont = { CTFontCreateWithName("Helvetica-Bold" as CFString, $0, nil) }
-        for time in [scorer.live.time, 40.0] {
-            let view = KaraokeScoreView(live: scorer.live, result: score, cardStart: 38, time: time, font: face, labelFont: face,
-                                        cache: KaraokeTextCache())
+        let mic = KaraokeSongResult.Mic(id: "a", index: 0, name: "Lead", score: score)
+        let result = try XCTUnwrap(KaraokeSongResult(mics: [mic]))
+        var board = KaraokeLiveBoard()
+        board.mics = [KaraokeMicLive(id: "a", index: 0, name: "Lead", state: scorer.live)]
+        let card = KaraokeEndCard.make(result: result, entry: nil, entries: [], now: Date(), tonightSince: nil)
+        for age in [0.5, 3.0] {
+            let view = KaraokeScoreView(strip: KaraokeStripState(board: board, time: scorer.live.time),
+                                        card: KaraokeCardState(card: card, motion: KaraokeMotion(age: age)),
+                                        font: face, cache: KaraokeTextCache())
                 .frame(width: 640, height: 360)
             let renderer = ImageRenderer(content: view)
             let image = try XCTUnwrap(renderer.cgImage)

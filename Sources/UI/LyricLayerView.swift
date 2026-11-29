@@ -153,7 +153,7 @@ struct LyricLayer: View {
     }
 
     private func sceneContent(key: LyricSceneKey, loadingSince: Double?) -> LyricSceneContent {
-        plainLetters(LyricSceneContent(lines: lyricsVM.lines, romanized: lyricsVM.romanized(for: readingDisplay),
+        plainLetters(LyricSceneContent(lines: lyricsVM.lines, romanized: lyricsVM.romanized(for: sceneReadingDisplay),
             machineTranslations: lyricsVM.machineTranslations, plainLines: lyricsVM.plainLines,
             title: nowPlaying.current?.title ?? "", artist: nowPlaying.current?.artist ?? "",
             album: nowPlaying.current?.album ?? "", artwork: nowPlaying.currentTrackArtwork,
@@ -379,6 +379,10 @@ struct LyricLayer: View {
         case .missing: noticeAge = lyricsVM.notFoundAt.map { Date().timeIntervalSince($0) }
         default: noticeAge = nil
         }
+        // Karaoke scoring's end card and night stats play on while the song
+        // stands still at its end (`KaraokeScoreStage.moves`).
+        if key.kind == .synced, extras.karaoke, karaokeOptions.scoring, shown > 0.001,
+           KaraokeScoreLayer.moves(at: time, wall: wall) { return .active }
         if let quiet = LyricPace.quietLevel(.init(kind: key.kind, shown: shown, target: target,
                                                   playing: nowPlaying.isPlaying, colourMoves: drifting,
                                                   noLyrics: appSettings.noLyrics, noticeAge: noticeAge,
@@ -394,7 +398,7 @@ struct LyricLayer: View {
             let lookMoves = schedule.moves(at: time, look: karaokeOptions.look)
             let titleMoves = showsKaraokeTitle && KaraokeTitle.moves(at: time, firstAppear: schedule.entries.first?.appear,
                                                                      mode: karaokeOptions.title)
-            let scoring = karaokeOptions.scoring && KaraokeScoreLayer.moves(at: time)
+            let scoring = karaokeOptions.scoring && KaraokeScoreLayer.moves(at: time, wall: wall)
             return lookMoves || titleMoves || scoring ? .active : drifting ? .ambient : .still
         case .synced:
             let lines = lyricsVM.lines
@@ -429,7 +433,7 @@ struct LyricLayer: View {
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
                 // The orb answers the music within 60 ms while audio is
                 // captured: at 24 fps it stepped.
-                return AudioReactiveController.shared.running ? .active : .ambient
+                return AudioReactiveController.shared.drivesVisuals ? .active : .ambient
             }
             return drifting ? .ambient : .still
         }
@@ -541,7 +545,7 @@ struct LyricLayer: View {
             // Karaoke mode: the karaoke stage in place of the layout, over
             // the whole layer. No interlude orb (its countdown says when the
             // singing returns), no credits, action words or symbols.
-            karaoke(content, key: key, time: time, layer: layer)
+            karaoke(content, key: key, time: time, layer: layer, wall: wall, live: live)
         case .synced:
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
@@ -590,20 +594,42 @@ struct LyricLayer: View {
         }
     }
 
-    private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize) -> some View {
-        let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
+    private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize,
+                         wall: Double, live: Bool = true) -> some View {
+        let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: karaokeReadingDisplay)
         let settings = self.settings, mood = self.mood
         let schedule = cache.karaokeSchedule(lines, fingerprint: key.fingerprint)
         // Scroll takes the lyrics' own colours, exactly as chosen.
         let base = karaokeOptions.look == .scroll ? ink(wall: wall).base : nil
         let scrollColours = base.map { (rest: $0.rest, sung: $0.sung) }
-        // Karaoke's own heavy face, or the lyric font (`KaraokeFont`).
+        // Karaoke's own type (`KaraokeType`, its East Asian faces in the
+        // song's script's order), or the lyric font.
         let ownFace = !karaokeOptions.usesLyricFont
-        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: true)
+        let script = cache.karaokeTexts.script(lines, key: key.fingerprint)
+        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.lyric, size: $0, script: script)
             : settings.lyricFace(size: $0, hero: true, mood: mood) }
-        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: false)
+        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.reading, size: $0, script: script)
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
+        // Karaoke scoring (`KaraokeScoreLayer`): the end card's and night
+        // stats' scrim under the lyrics, so they are never darkened; the
+        // strip, card and stats over them. The corner title moves to the
+        // top right while the strip shows.
+        let scoring = showsKaraokeExtras && karaokeOptions.scoring
+        let song = "\(key.track)-\(key.fingerprint)"
+        let stripCorner = KaraokeScoreLayer.stripShows(scoring: scoring, microphones: karaokeOptions.microphones)
+        let translationFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.translation, size: $0, script: script)
+            : settings.lyricFace(size: $0, hero: false, mood: mood) }
+        // Lyrics round 3: translations, duet colours, the voice (KaraokeLyricOptions.swift).
+        let translations = Self.karaokeTranslations(content, mode: karaokeReadings, look: karaokeOptions.look)
+        let partColours = KaraokeDuet.colours(lines, schedule: schedule, parts: karaokeOptions.duetParts,
+                                              duet: karaokeOptions.duetSung)
+        let voice = karaokeVoice(time: time)
         return ZStack {
+            if scoring {
+                KaraokeScoreLayer(lines: lines, song: song, time: time, playing: nowPlaying.isPlaying, wall: wall,
+                                  part: .scrim, live: live, reduceMotion: reduceMotion, font: font,
+                                  cache: cache.karaokeTexts)
+            }
             if karaokeOptions.look == .textMessages {
                 karaokeThread(lines, readings: readings, schedule: schedule, time: time, layer: layer,
                               fingerprint: key.fingerprint)
@@ -613,22 +639,35 @@ struct LyricLayer: View {
                              reduceMotion: reduceMotion,
                              font: font, readingFont: readingFont,
                              scale: Self.karaokeScale(settings.lyricScale),
-                             cache: cache.karaokeTexts)
+                             cache: cache.karaokeTexts,
+                             translations: translations, translationFont: translationFont,
+                             partColours: partColours, voice: voice)
             }
-            if showsKaraokeExtras, karaokeOptions.scoring {
-                // Feeds the scorer the song's lines and time, and draws its
-                // live ribbon and end card (`KaraokeScoringModel`).
-                KaraokeScoreLayer(lines: lines, song: "\(key.track)-\(key.fingerprint)", time: time,
-                                  playing: nowPlaying.isPlaying, accent: karaokeOptions.look.accent,
-                                  font: font, labelFont: readingFont,
-                                  topInset: karaokeTopInset, cache: cache.karaokeTexts)
+            if scoring {
+                // Feeds the scorer the song's lines and time, and draws
+                // (the scene on screen only, not one fading out).
+                KaraokeScoreLayer(lines: lines, song: song, time: time, playing: nowPlaying.isPlaying, wall: wall,
+                                  live: live, reduceMotion: reduceMotion, font: font, cache: cache.karaokeTexts)
             }
             if showsKaraokeTitle {
                 KaraokeTitle(title: content.title, artist: content.artist, time: time,
                              firstAppear: schedule.entries.first?.appear, mode: karaokeOptions.title,
-                             corner: karaokeOptions.corner, accent: karaokeOptions.look.accent, topInset: karaokeTopInset,
+                             corner: stripCorner ? .topTrailing : karaokeOptions.corner, accent: karaokeOptions.look.accent,
+                             topInset: karaokeTopInset,
                              font: font,
                              cache: cache.karaokeTexts)
+            }
+            // Cheer pad emoji (`KaraokeCheer`): up the right edge, clear of
+            // the rows. The live song's only, so a song change draws them once.
+            if live, showsKaraokeExtras {
+                KaraokeCheerLayer(lane: KaraokeCheerLane(
+                    layer: layer,
+                    lyricTop: KaraokeCheerLane.lyricTop(look: karaokeOptions.look, height: layer.height,
+                                                        scale: Self.karaokeScale(settings.lyricScale),
+                                                        spaced: KaraokeCheerLane.spaced(schedule, readings: readings),
+                                                        plan: cache.karaokeTexts.latestPlan),
+                    titleTopRight: showsKaraokeTitle && karaokeOptions.title.corner && karaokeOptions.corner == .topTrailing,
+                    topInset: karaokeTopInset))
             }
         }
         .frame(width: layer.width, height: layer.height)
@@ -650,6 +689,46 @@ struct LyricLayer: View {
                        layer.width / 18, layer.height / 7)
         return TextThreadView(messages: thread.messages, time: time, stageSize: layer, baseSize: baseSize, mood: mood,
                               typing: true, songStart: thread.songStart, karaoke: true, typeSize: type)
+    }
+
+    // MARK: Karaoke lyrics round 3: readings, translations, the voice
+
+    /// Readings › in force (`KaraokeReadingsMode.effective`).
+    private var karaokeReadings: KaraokeReadingsMode {
+        KaraokeReadingsMode.effective(karaokeOptions.readings, settings: readingDisplay)
+    }
+
+    /// How karaoke asks for romanisations: under the line when Readings ›
+    /// romanises (even with Settings' readings off), in place of the line
+    /// when Settings says so.
+    private var karaokeReadingDisplay: RomanizationOptions.Display {
+        KaraokeReadingsMode.display(karaokeReadings, settings: readingDisplay)
+    }
+
+    /// The readings the scene carries: karaoke's while Karaoke is on.
+    private var sceneReadingDisplay: RomanizationOptions.Display {
+        extras.karaoke ? karaokeReadingDisplay : readingDisplay
+    }
+
+    /// Each line's translation, the source's or one made on this Mac, when
+    /// Readings › translates and the look shows them (Stage and Neon).
+    nonisolated static func karaokeTranslations(_ content: LyricSceneContent, mode: KaraokeReadingsMode,
+                                                look: KaraokeLook) -> [Int: String] {
+        guard mode.translates, look == .stage || look == .neon else { return [:] }
+        var out: [Int: String] = [:]
+        for (index, line) in content.lines.enumerated() {
+            if let text = line.translation ?? content.machineTranslations[index] { out[index] = text }
+        }
+        return out
+    }
+
+    /// The singer's voice for voice-lit lyrics: only while Scoring listens
+    /// to a picked mic, on the wallpaper and the karaoke screen.
+    private func karaokeVoice(time: Double) -> KaraokeVoiceLight? {
+        guard showsKaraokeExtras, karaokeOptions.scoring, karaokeOptions.voiceLit, !karaokeOptions.microphones.isEmpty,
+              case .listening = KaraokeScoringModel.shared.status else { return nil }
+        // Read, not observed: the frame is drawn on the layer's own clock.
+        return cache.karaokeVoice.light(KaraokeScoringModel.shared.live, at: time, motion: !reduceMotion)
     }
 
     /// The karaoke title is drawn on the wallpaper (and the karaoke screen),
@@ -1708,6 +1787,8 @@ final class LyricLayerCache: ObservableObject {
     /// Karaoke mode's lines already set, and its schedule for the lyrics
     /// showing (by fingerprint and the lines' times).
     let karaokeTexts = KaraokeTextCache()
+    /// The singer's level, smoothed, for voice-lit lyrics.
+    let karaokeVoice = KaraokeVoiceMeter()
     private var karaoke: (key: [Double], schedule: KaraokeSchedule)?
 
     /// Text messages' sent chunks (`TextThread.alternatingSides`), worked
@@ -2093,7 +2174,7 @@ final class LyricLayerCache: ObservableObject {
     /// while an orb is drawn, so nothing runs outside a break.
     func orbAudio(wall: Double) -> ThinkingOrb.Audio? {
         let audio = AudioReactiveController.shared
-        guard audio.running else { return nil }
+        guard audio.drivesVisuals else { return nil }
         let target = ThinkingOrb.targets(rms: audio.levels.rms, bass: audio.levels.bass, pulse: audio.levels.pulse)
         return orbFollower.step(level: target.level, onset: target.onset, wall: wall)
     }
@@ -2102,7 +2183,7 @@ final class LyricLayerCache: ObservableObject {
     /// can only ever ease the motion rather than jolt it. Zero otherwise.
     func liveEnergy(wall: Double) -> Double {
         let audio = AudioReactiveController.shared
-        let target = audio.running ? min(1, max(0, audio.levels.rms * 2.6 + audio.levels.bass * 0.8)) : 0
+        let target = audio.drivesVisuals ? min(1, max(0, audio.levels.rms * 2.6 + audio.levels.bass * 0.8)) : 0
         let dt = energyWall.map { wall - $0 } ?? 0
         // Later than the last frame, or the system clock stepped back.
         if dt > 0 || dt < -1 || energyWall == nil {

@@ -43,7 +43,7 @@ extension KaraokeSchedule {
 extension KaraokePainter {
     /// A round countdown badge at `centre`: a disc of radius 0.68 type in
     /// `fill`, a white ring 0.07 type wide, a soft dark shadow (and, for
-    /// Neon, a `glow`), and `numeral` white with the dark edge, centred on
+    /// Neon, a `glow`), and `numeral` white (with the karaoke finish), centred on
     /// its glyphs. All scaled by `scale`.
     static func countdownBadge(_ numeral: KaraokeText, at centre: CGPoint, type: CGFloat, scale: Double, fill: Color,
                                glow: Color?, opacity: Double, in context: GraphicsContext) {

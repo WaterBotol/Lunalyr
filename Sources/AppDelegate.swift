@@ -20,7 +20,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KaraokePlayerSwap.shared.start()
         KaraokeScreen.shared.start()
         KaraokeSongEnd.shared.start()
+        // Hear mics through this Mac follows its switch, Karaoke and the
+        // picks; off by default. Scoring's model is made now too, so
+        // tonight's scores start when Karaoke is turned on.
+        KaraokeMonitor.shared.start()
+        _ = KaraokeScoringModel.shared
+        // The Cheer pad follows scoring's results for its automatic cheer
+        // (off by default); it makes no sound until asked.
+        KaraokeCheer.shared.start()
         MusicVideoController.shared.start()
+        // Karaoke's drama compilations, for a song with no music video.
+        KaraokeDramaReel.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
         // Before the welcome: a fresh install never sees What's new.

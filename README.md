@@ -136,6 +136,7 @@ Choose what the lyrics sit on in **Settings › Wallpaper**:
 - **Colour only**: a moving gradient of the album's colours.
 - **Visualisers** that move with your Mac's sound: Silk Ribbons, Spectral Aurora, Spectrum Tunnel, Aurora Curtains, Fosfora Aurora, Star Trails, Wavefield, Wavecore, Light 3D, Colour Strata, Overprint and more. The sound is analysed in memory on your Mac and never recorded.
 - **Music video**: the song's own music video, muted and kept in time with the music. Lunalyr looks in your Music library first and, if you allow it, searches YouTube. You can pick a different video, paste a link, or line it up yourself by tapping or dragging.
+- **Karaoke's drama backdrop**: in Karaoke mode, a song with no music video gets a muted, random part of a long official K-drama compilation, cutting to another part every 20–30 seconds, with the burned-in captions cropped off. It streams from YouTube in its embedded player.
 - **Your wallpaper**: just the lyrics, over the desktop picture you already have. Other wallpaper apps keep working underneath, so a live wallpaper from an app such as Vinyl stays on show.
 - **Image or video**: a picture or looping video of your own.
 
@@ -367,7 +368,7 @@ Still stuck? [Open a bug report](https://github.com/WaterBotol/Lunalyr/issues/ne
 
 ## Privacy
 
-- Lunalyr has no accounts, and no tracking, analytics or ads. It uses a microphone only for Karaoke scoring, which is off until you turn it on; that sound, and the sound it uses for visualisers, is analysed on your Mac and never recorded.
+- Lunalyr has no accounts, and no tracking, analytics or ads. It uses microphones only for Karaoke: Scoring, and Hear mics through this Mac, both off until you turn them on, and only the microphones you pick. Their sound is analysed on your Mac, and with Hear mics played through its own output; it is never recorded and never leaves the Mac. The sound it uses for visualisers is analysed on your Mac and never recorded.
 - To find lyrics, it sends the playing song's title, artist, album and length to the lyric services you have turned on. It also asks Apple's iTunes search for album covers, may ask MusicBrainz for an artist's name in Chinese, Japanese or Korean, and downloads typefaces from Google Fonts.
 - Once a day it asks GitHub whether a new version is out (turn this off in **Settings › General**). Updates are never installed without asking, and no information about your Mac is sent.
 - Everything else is off until you turn it on: Discord status, YouTube search for music videos, translation, listen-along and web players in browsers.

@@ -56,6 +56,10 @@ final class KaraokeSongEnd {
 
     static let interval = 0.2
 
+    /// Fires each time a song is paused at its end (once per play of it):
+    /// Karaoke scoring takes it as the song's end (`KaraokeScoringModel`).
+    let pausedAtEnd = PassthroughSubject<Void, Never>()
+
     private let extras: LunalyrExtras
     private let monitor: NowPlayingMonitor
     private var timer: Timer?
@@ -116,6 +120,7 @@ final class KaraokeSongEnd {
                                         isStream: track.isStream, stopped: stopped) {
             monitor.pause()
             stopped = true
+            pausedAtEnd.send()
         }
         if monitor.isPlaying { lastPosition = position }
     }

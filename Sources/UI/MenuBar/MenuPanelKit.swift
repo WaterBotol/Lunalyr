@@ -306,6 +306,11 @@ struct MenuPanelMenuItem: Identifiable {
     var enabled = true
     /// The item's tooltip.
     var help: String?
+    /// Short text at the trailing edge ("Mic 2").
+    var badge: String?
+    /// Drawn in the secondary colour though it can be chosen (a picked
+    /// microphone that is unplugged).
+    var greyed = false
     let action: () -> Void
 
     /// A line between groups of items.
@@ -313,8 +318,15 @@ struct MenuPanelMenuItem: Identifiable {
         MenuPanelMenuItem(id: "\(separatorPrefix)\(id)", title: "", enabled: false) {}
     }
 
+    /// A group's small grey title ("Microphones", "Scarlett 4i4 (4 inputs)").
+    static func header(_ title: String, id: String) -> MenuPanelMenuItem {
+        MenuPanelMenuItem(id: "\(headerPrefix)\(id)", title: title, enabled: false) {}
+    }
+
     static let separatorPrefix = "menu.separator."
+    static let headerPrefix = "menu.header."
     var isSeparator: Bool { id.hasPrefix(Self.separatorPrefix) }
+    var isHeader: Bool { id.hasPrefix(Self.headerPrefix) }
 }
 
 /// A row that opens a real menu beside it, like a menu's submenu:
@@ -366,6 +378,10 @@ struct MenuPanelMenuAnchor: NSViewRepresentable {
                     menu.addItem(.separator())
                     continue
                 }
+                if item.isHeader {
+                    menu.addItem(.sectionHeader(title: item.title))
+                    continue
+                }
                 let target = MenuPanelMenuTarget(item.action)
                 let entry = NSMenuItem(title: item.title, action: #selector(MenuPanelMenuTarget.run), keyEquivalent: "")
                 entry.target = target
@@ -373,6 +389,11 @@ struct MenuPanelMenuAnchor: NSViewRepresentable {
                 entry.state = item.checked ? .on : .off
                 entry.isEnabled = item.enabled
                 entry.toolTip = item.help
+                if let badge = item.badge { entry.badge = NSMenuItemBadge(string: badge) }
+                if item.greyed {
+                    entry.attributedTitle = NSAttributedString(string: item.title, attributes: [
+                        .foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.menuFont(ofSize: 0)])
+                }
                 menu.addItem(entry)
             }
             // Beside the row's trailing edge, like a submenu.

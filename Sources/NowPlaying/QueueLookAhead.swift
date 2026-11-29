@@ -274,3 +274,23 @@ final class QueueLookAhead {
         update(upcoming: reader.upcoming, current: monitor.current, conditions: conditions)
     }
 }
+
+// MARK: - Up next, for Karaoke's night stats
+
+extension QueueLookAhead {
+    /// The song after the playing one in Apple Music's Up Next, when Music
+    /// is the player followed and its queue has been read; nil otherwise.
+    var nextSong: QueuedTrack? {
+        Self.nextSong(upcoming: upcoming, current: current, followsMusic: conditions.followsMusic)
+    }
+
+    /// The first queued song that isn't the playing one, with a title.
+    static func nextSong(upcoming: [QueuedTrack], current: NowPlayingMonitor.Track?,
+                         followsMusic: Bool) -> QueuedTrack? {
+        guard followsMusic, let current else { return nil }
+        return upcoming.first { track in
+            !track.isCurrent && !track.matches(current)
+                && !track.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+}

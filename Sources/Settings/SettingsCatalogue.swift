@@ -142,8 +142,14 @@ enum SettingsCatalogue {
         "custom.karaoke.screen": "The display Karaoke covers in full screen, chosen in the menu-bar panel (Full screen ›).",
         "custom.karaoke.screenDeclined": "Full screen was turned off on purpose, so Karaoke picks no display by itself again.",
         "custom.karaoke.scoring": "Karaoke scoring, switched in the menu-bar panel while Karaoke is on.",
-        "custom.karaoke.microphone": "The microphone Karaoke scoring listens to, chosen in the menu-bar panel.",
+        "custom.karaoke.microphone": "The one microphone Karaoke scoring listened to before several could be picked; read once to migrate to custom.karaoke.microphones, then removed.",
+        "custom.karaoke.microphones": "The microphones Karaoke scoring listens to and Hear mics plays, each with its name, picked in the menu-bar panel (Microphones ›) or Karaoke Controls.",
+        "custom.karaoke.ranking": "Karaoke's top scores of the last 30 days (score, song, who sang, date), kept by KaraokeRanking and emptied by Clear Ranking.",
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
+        "custom.karaoke.hearMics": "Hear mics through this Mac, switched in Karaoke Controls (off by default).",
+        "custom.karaoke.micEffects": "Each picked microphone's volume, echo, reverb and preset for Hear mics, set in Karaoke Controls.",
+        "custom.karaoke.cheerVolume": "The Cheer pad's sound volume, set in Karaoke Controls › Cheer Pad (Off until set).",
+        "custom.karaoke.cheerAuto": "Cheer when a score is 90 or more, switched in Karaoke Controls › Cheer Pad (off by default).",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",
         "custom.defaults.layoutCuts": "One-time migration that moved each cut layout's settings to the layout it became.",
@@ -182,6 +188,7 @@ enum SettingsCatalogue {
         "custom.settingsPage": "The page Settings last showed.",
         "custom.settingsStyleChosen": "Whether a look was picked in the welcome.",
         "custom.settingsWindow": "The Settings window's frame.",
+        "custom.karaokeControlsWindow": "The Karaoke Controls window's frame.",
         "custom.updates.adoptedDailyChecks": "One-time migration to daily update checks.",
     ]
 

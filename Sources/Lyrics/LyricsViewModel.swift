@@ -42,6 +42,15 @@ final class LyricsViewModel: ObservableObject {
 
     /// The ways of showing readings that need their own: every style's on
     /// screen, less Off and the edited style's.
+    /// The ways karaoke shows readings for styles showing them `styles`:
+    /// under the line when its Readings › romanises, even where Settings'
+    /// are off (`KaraokeReadingsMode.display`).
+    nonisolated static func karaokeReadingDisplays(_ styles: [RomanizationOptions.Display], karaoke: Bool,
+                                                   picked: KaraokeReadingsMode?) -> [RomanizationOptions.Display] {
+        guard karaoke else { return [] }
+        return styles.map { KaraokeReadingsMode.display(.effective(picked, settings: $0), settings: $0) }
+    }
+
     nonisolated static func otherReadingDisplays(_ wanted: [RomanizationOptions.Display],
                                                  base: RomanizationOptions.Display) -> Set<RomanizationOptions.Display> {
         Set(wanted).subtracting([.off, base])
@@ -130,6 +139,10 @@ final class LyricsViewModel: ObservableObject {
             guard let self else { return }
             LyricStyles.shared.objectWillChange.receive(on: RunLoop.main)
                 .sink { [weak self] in self?.updateOtherReadings(force: false) }.store(in: &self.cancellables)
+            // Karaoke's Readings › can ask for romanisations Settings doesn't show.
+            Publishers.Merge(KaraokeOptions.shared.$readings.map { _ in () }, LunalyrExtras.shared.$karaoke.map { _ in () })
+                .dropFirst(2).receive(on: RunLoop.main)
+                .sink { [weak self] in self?.updateOtherReadings(force: false) }.store(in: &self.cancellables)
         }
         let translation = MachineTranslationOptions.shared
         Publishers.CombineLatest(translation.$enabled, translation.$target)
@@ -162,7 +175,10 @@ final class LyricsViewModel: ObservableObject {
     /// changed.
     private func updateOtherReadings(base: RomanizationOptions.Snapshot? = nil, force: Bool = true) {
         let base = base ?? RomanizationOptions.shared.snapshot
-        let displays = Self.otherReadingDisplays(LyricStyles.shared.liveStyles.map(\.readingDisplay), base: base.display)
+        let styles = LyricStyles.shared.liveStyles.map(\.readingDisplay)
+        let karaoke = Self.karaokeReadingDisplays(styles, karaoke: LunalyrExtras.shared.karaoke,
+                                                  picked: KaraokeOptions.shared.readings)
+        let displays = Self.otherReadingDisplays(styles + karaoke, base: base.display)
         guard force || displays != otherDisplays else { return }
         for task in otherTasks.values { task.cancel() }
         otherTasks = [:]
