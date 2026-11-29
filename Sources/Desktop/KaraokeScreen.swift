@@ -47,13 +47,21 @@ final class KaraokeScreen: ObservableObject {
         return displays.first { $0.uuid == chosen }?.id
     }
 
-    /// The display picked by itself when Karaoke turns on: none if one is
-    /// chosen already or Full screen was turned off on purpose; otherwise
-    /// the first display that isn't the Mac's own (the TV). A Mac with one
-    /// screen is never covered by itself.
-    static func automaticChoice(chosen: String?, declined: Bool, displays: [Display]) -> String? {
-        guard chosen == nil, !declined, displays.count > 1 else { return nil }
-        return displays.first { !$0.builtIn }?.uuid
+    /// The display covered when Karaoke turns on: the one it was turned on
+    /// from (the menu bar clicked, under the pointer), and only that one,
+    /// so the other displays keep their menu bar and Dock. None if Full
+    /// screen was turned off on purpose, or that display isn't connected.
+    static func automaticChoice(turnedOnFrom: String?, declined: Bool, displays: [Display]) -> String? {
+        guard !declined, let turnedOnFrom, displays.contains(where: { $0.uuid == turnedOnFrom }) else { return nil }
+        return turnedOnFrom
+    }
+
+    /// The display under the pointer: where the Karaoke switch was clicked.
+    static func displayUnderPointer(_ screens: [NSScreen] = NSScreen.screens) -> String? {
+        let point = NSEvent.mouseLocation
+        guard let screen = screens.first(where: { NSMouseInRect(point, $0.frame, false) }),
+              let id = screen.versoDisplayID else { return nil }
+        return uuid(of: id)
     }
 
     // MARK: Displays
@@ -81,7 +89,10 @@ final class KaraokeScreen: ObservableObject {
     /// Started by the app delegate, never in the test host.
     func start() {
         guard cancellables.isEmpty else { return }
-        extras.$karaoke.removeDuplicates()
+        // Karaoke left on from the last session keeps its display; only
+        // turning it on picks one.
+        update()
+        extras.$karaoke.removeDuplicates().dropFirst()
             .sink { [weak self] on in
                 Task { @MainActor [weak self] in self?.karaokeChanged(on) }
             }
@@ -99,8 +110,11 @@ final class KaraokeScreen: ObservableObject {
     }
 
     private func karaokeChanged(_ on: Bool) {
-        if on, let pick = Self.automaticChoice(chosen: options.screen, declined: options.screenDeclined,
-                                               displays: Self.displays()) {
+        // Full screen › Off holds until Karaoke goes off; the next time it
+        // is turned on, its display is covered again.
+        if !on { options.screenDeclined = false }
+        if on, let pick = Self.automaticChoice(turnedOnFrom: Self.displayUnderPointer(),
+                                               declined: options.screenDeclined, displays: Self.displays()) {
             options.screen = pick
         }
         update()
