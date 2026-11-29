@@ -749,7 +749,10 @@ final class AudioReactiveController: ObservableObject {
             firstPrompt: userStartedAt.map { now - $0 < AudioCaptureRecovery.userStartGrace } ?? false,
             note: recoveryNote)
         if listenerOnly {
-            if status.state.needsAttention { listenerFailed() }
+            // Close only a session that delivers nothing. Digital silence
+            // (a withdrawn permission, or a long silent start) keeps it: the
+            // listener then finds nothing heard.
+            if health == .noSamples || health == .stalled { listenerFailed() }
             return
         }
         setState(status.state, status.message)
