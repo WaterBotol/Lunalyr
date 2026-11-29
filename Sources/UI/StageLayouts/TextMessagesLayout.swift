@@ -286,8 +286,33 @@ enum TextThread {
     static let cornerEms: CGFloat = 0.55
     static let tightEms: CGFloat = 0.2
 
-    /// The emoji's entrance starts this long after its badge's pop.
-    static let emojiDelay = 0.08
+    /// A reaction comes in lively (owner, 30 Nov): its emoji pops up big
+    /// just above the bubble with a wobble, then drops into its badge, which pops
+    /// as it lands, and the emoji settles there with a bounce.
+    struct ReactionFlight: Equatable {
+        var shown: Bool
+        /// Against the emoji's size in its badge.
+        var scale: CGFloat
+        /// 0 over the bubble, 1 in the badge.
+        var travel: Double
+        /// Degrees.
+        var angle: Double
+    }
+
+    /// When the flying emoji reaches its badge, and when it is gone (the
+    /// badge's own emoji takes over), in seconds after its word's onset.
+    static let reactionLand = 0.6
+    static let flightEnd = 0.72
+    /// The flying emoji's size at its biggest, against the badge's.
+    static let flightScale: CGFloat = 2.4
+
+    static func flight(_ t: Double) -> ReactionFlight {
+        guard t >= 0, t < flightEnd else { return ReactionFlight(shown: false, scale: 0, travel: 1, angle: 0) }
+        let travel = Easing.smoothstep((t - 0.4) / (reactionLand - 0.4))
+        let size = flightScale + (1 - flightScale) * CGFloat(travel)
+        let angle = 16 * exp(-5 * t) * sin(17 * t)
+        return ReactionFlight(shown: true, scale: max(0, CGFloat(spring(t, from: 0))) * size, travel: travel, angle: angle)
+    }
 
     /// A colour emoji for a word symbol: the default lists' SF Symbols
     /// (`LyricWordIcons`, `defaultSymbolList`), outline or filled alike.
@@ -537,36 +562,73 @@ private struct ReactionBadge: View {
     var body: some View {
         ZStack {
             Circle().fill(TextThread.badge)
-            ReactionGlyph(reaction: reaction, size: size, elapsed: time - reaction.start - TextThread.emojiDelay)
+            ReactionGlyph(reaction: reaction, size: size, elapsed: time - reaction.start - TextThread.flightEnd)
         }
         .frame(width: size * 1.2, height: size * 1.2)
     }
 }
 
-/// The emoji (or symbol) in a badge, making the word symbols' entrance
-/// (`SymbolEntrancePose`: a pop with a wobble, or its word's action's own)
-/// just after the badge pops; under Reduce Motion it fades in.
+/// The emoji (or symbol) itself.
+private struct ReactionEmoji: View {
+    let reaction: TextThread.Reaction
+    let size: CGFloat
+
+    var body: some View {
+        if let emoji = reaction.emoji {
+            Text(emoji).font(.system(size: size * 0.8))
+        } else {
+            Image(systemName: reaction.symbol).font(.system(size: size * 0.54, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+    }
+}
+
+/// The emoji in its badge: it takes over from the flying one as that lands
+/// and settles with a bounce; under Reduce Motion (no flight) it fades in.
 private struct ReactionGlyph: View {
     let reaction: TextThread.Reaction
     let size: CGFloat
+    /// Seconds since the flight ended.
     let elapsed: Double
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
-        let glyph = Group {
-            if let emoji = reaction.emoji {
-                Text(emoji).font(.system(size: size * 0.8))
-            } else {
-                Image(systemName: reaction.symbol).font(.system(size: size * 0.54, weight: .semibold))
-                    .foregroundStyle(.white)
+        let since = elapsed + TextThread.flightEnd - TextThread.reactionLand
+        ReactionEmoji(reaction: reaction, size: size)
+            .scaleEffect(reduceMotion ? 1 : (elapsed < 0 ? 0 : TextThread.spring(elapsed, from: 1.3)))
+            .opacity(reduceMotion ? Easing.smoothstep(since / 0.25) : (elapsed < 0 ? 0 : 1))
+    }
+}
+
+/// The emoji's flight from over the bubble into its badge
+/// (`TextThread.flight`), drawn over the bubble.
+private struct ReactionFlightView: View {
+    let reaction: TextThread.Reaction
+    let time: Double
+    let size: CGFloat
+    let left: Bool
+
+    var body: some View {
+        let flight = TextThread.flight(time - reaction.start)
+        GeometryReader { geo in
+            let badge = size * 1.2, ring = size * 0.13
+            let half = (badge + ring * 2) / 2
+            let landX = size * 0.35 + half
+            let to = CGPoint(x: left ? landX : geo.size.width - landX, y: geo.size.height - half + badge * 0.74)
+            // It pops up just above the bubble, towards its outer side, so
+            // the words stay readable, then drops to the badge.
+            let from = CGPoint(x: left ? min(geo.size.width * 0.35, size * 3) : max(geo.size.width * 0.65, geo.size.width - size * 3),
+                               y: -size * 0.75)
+            let t = CGFloat(flight.travel)
+            if flight.shown {
+                ReactionEmoji(reaction: reaction, size: size)
+                    .scaleEffect(flight.scale)
+                    .rotationEffect(.degrees(flight.angle))
+                    .shadow(color: .black.opacity(0.25), radius: size * 0.12, y: size * 0.05)
+                    .position(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
             }
         }
-        // Travel in ems of the glyph (`SymbolEntranceEffect` takes ems of half its size).
-        glyph
-            .modifier(SymbolEntranceEffect(action: reaction.action,
-                                           elapsed: reduceMotion ? SymbolEntrancePose.duration : max(1e-9, elapsed),
-                                           size: size * 1.6))
-            .opacity(reduceMotion ? Easing.smoothstep(elapsed / 0.25) : Easing.smoothstep(elapsed / 0.08))
+        .allowsHitTesting(false)
     }
 }
 
@@ -589,9 +651,15 @@ private struct MessageBubble: View {
         let entries = shownWords(settings)
         let reaction = TextThread.reaction(for: message)
         let badge = size * 1.2, ring = size * 0.13
-        let pop = reaction.map { r in time < r.start ? 0 : reduceMotion ? Easing.smoothstep((time - r.start) / 0.2)
-            : TextThread.spring(time - r.start, from: 0) } ?? 0
-        let room = reaction.map { r in badge * 0.6 * CGFloat(Easing.smoothstep((time - r.start) / 0.2)) } ?? 0
+        // The badge pops as the flying emoji lands in it.
+        let pop = reaction.map { r in
+            reduceMotion ? (time < r.start ? 0 : Easing.smoothstep((time - r.start) / 0.2))
+                : (time < r.start + TextThread.reactionLand ? 0
+                   : TextThread.spring(time - r.start - TextThread.reactionLand, from: 0.4))
+        } ?? 0
+        let room = reaction.map { r in
+            badge * 0.6 * CGFloat(Easing.smoothstep((time - r.start - (reduceMotion ? 0 : TextThread.reactionLand - 0.25)) / 0.2))
+        } ?? 0
         let left = side == 0
         VStack(alignment: .leading, spacing: size * 0.12) {
             ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
@@ -634,6 +702,11 @@ private struct MessageBubble: View {
             }
         }
         .compositingGroup()
+        .overlay {
+            if let reaction, !reduceMotion {
+                ReactionFlightView(reaction: reaction, time: time, size: size, left: left)
+            }
+        }
         .overlay(alignment: left ? .topLeading : .topTrailing) {
             // Karaoke: 3, 2, 1 into the line, on its top outer corner.
             if let count {
