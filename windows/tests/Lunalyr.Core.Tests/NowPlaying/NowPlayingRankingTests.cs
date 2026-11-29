@@ -3,7 +3,8 @@ using Lunalyr.Core.NowPlaying;
 namespace Lunalyr.Core.Tests.NowPlaying;
 
 // Written from the Mac's 29 Nov handoff notes (System Now Playing, Test Build 179: SystemNowPlayingFilter.song and
-// NowPlayingMonitor.chooseSource); the Mac commit and its tests are not yet available.
+// NowPlayingMonitor.chooseSource), then checked against the Mac's commit a0868de; its ranking test is
+// ASongPlayingAnywhereBeatsAPausedOne.
 public sealed class NowPlayingRankingTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
@@ -156,6 +157,36 @@ public sealed class NowPlayingRankingTests
         var foobar = Candidate(Foobar, playing: true, startedAt: 0);
         Assert.Equal(0, NowPlayingRanking.Choose([edge, foobar]));
         Assert.Equal(0, NowPlayingRanking.Choose([foobar, Candidate(Edge, playing: true, startedAt: 0)]));
+    }
+
+    // Ported from SystemNowPlayingTests.swift: testASongPlayingAnywhereBeatsAPausedOne. Apple Music stands for the Mac's
+    // Music (a player Lunalyr reads itself) and an Edge session for its system Now Playing (AirPlay); a missing activity
+    // is the earliest time. Not ported: the Mac's stopped system reading (a stopped snapshot carries no song there), which
+    // has no counterpart in Windows' ranking.
+    [Fact]
+    public void ASongPlayingAnywhereBeatsAPausedOne()
+    {
+        static NowPlayingCandidate At(MediaSourceApp app, bool playing, double? at)
+        {
+            var time = at is { } seconds ? T0.AddSeconds(seconds) : DateTimeOffset.MinValue;
+            return new(app, true, new NowPlayingActivity("song", playing, time, time), false);
+        }
+        int Choose(bool musicPlaying, double? music, bool? systemPlaying, double? system)
+        {
+            List<NowPlayingCandidate> list = [At(Music, musicPlaying, music)];
+            if (systemPlaying is { } playing) list.Add(At(Edge, playing, system));
+            return NowPlayingRanking.Choose(list);
+        }
+        const int music = 0, system = 1;
+        // The owner's case: Music paused, the iPhone AirPlaying.
+        Assert.Equal(system, Choose(false, 100, true, 50)); // however recently Music was paused
+        Assert.Equal(music, Choose(true, 50, false, 100));
+        Assert.Equal(system, Choose(true, 50, true, 100)); // the most recently started
+        Assert.Equal(music, Choose(true, 100, true, 50));
+        Assert.Equal(music, Choose(false, 100, false, 50)); // both paused: the most recent
+        Assert.Equal(music, Choose(false, null, false, null)); // a tie goes to the player
+        Assert.Equal(0, NowPlayingRanking.Choose([At(Edge, false, null)]));
+        Assert.Equal(music, Choose(false, 100, null, null));
     }
 
     [Fact]

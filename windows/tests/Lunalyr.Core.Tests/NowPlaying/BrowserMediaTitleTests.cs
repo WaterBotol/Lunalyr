@@ -2,8 +2,8 @@ using Lunalyr.Core.NowPlaying;
 
 namespace Lunalyr.Core.Tests.NowPlaying;
 
-// Written from the Mac's 29 Nov handoff notes (System Now Playing, Test Build 179); the Mac commit and its tests are not
-// yet available, so these use the notes' word list and rules rather than the Mac's test inputs.
+// Written from the Mac's 29 Nov handoff notes (System Now Playing, Test Build 179), then corrected to the Mac's commit
+// a0868de (SystemNowPlayingFilter.videoSong); its own test is AKaraokeVideoNamesItsSong.
 public sealed class BrowserMediaTitleTests
 {
     [Theory]
@@ -17,10 +17,11 @@ public sealed class BrowserMediaTitleTests
         Assert.Equal((artist, song), BrowserMediaTitle.Read(title, channel));
 
     [Fact]
-    public void TheFirstSeparatorInTheTitleWins()
+    public void TheSeparatorsAreTriedInTheMacsOrder()
     {
+        // " - " first, wherever it is; then " – ", then " — " (the Mac's videoSong).
         Assert.Equal(("A", "B – C"), BrowserMediaTitle.Read("A - B – C", "Channel"));
-        Assert.Equal(("A", "B - C"), BrowserMediaTitle.Read("A — B - C", "Channel"));
+        Assert.Equal(("A — B", "C"), BrowserMediaTitle.Read("A — B - C", "Channel"));
         Assert.Null(BrowserMediaTitle.Split("A-B"));
         Assert.Null(BrowserMediaTitle.Split(" - B"));
     }
@@ -44,7 +45,6 @@ public sealed class BrowserMediaTitleTests
     [InlineData("YOASOBI - Idol (Visualizer)", "YOASOBI", "Idol")]
     [InlineData("YOASOBI - Idol (Visualiser)", "YOASOBI", "Idol")]
     [InlineData("YOASOBI - Idol【MV】", "YOASOBI", "Idol")]
-    [InlineData("[MV] YOASOBI - Idol", "YOASOBI", "Idol")]
     [InlineData("YOASOBI - Idol (Official Video) [HD]", "YOASOBI", "Idol")]
     public void BracketedVideoNotesAreDropped(string title, string artist, string song) =>
         Assert.Equal((artist, song), BrowserMediaTitle.Read(title, "Channel"));
@@ -70,11 +70,13 @@ public sealed class BrowserMediaTitleTests
 
     [Theory]
     [InlineData("Artist - Song Karaoke", "Song")]
-    [InlineData("Artist - Song - Karaoke Version", "Song")]
+    // The Mac drops the phrase and leaves the separator before it.
+    [InlineData("Artist - Song - Karaoke Version", "Song -")]
     [InlineData("Artist - Song Instrumental", "Song")]
     [InlineData("Artist - Song Instrumental Version", "Song")]
     [InlineData("Artist - Song off vocal", "Song")]
-    [InlineData("Artist - Song / Off Vocal", "Song")]
+    [InlineData("Artist - Song / Off Vocal", "Song /")]
+    [InlineData("Artist - Song Instrumental Karaoke", "Song")]
     [InlineData("Artist - Superkaraoke", "Superkaraoke")]
     [InlineData("Artist - Instrumental", "Instrumental")]
     public void TrailingKaraokePhrasesAreDropped(string title, string song) =>
@@ -85,6 +87,8 @@ public sealed class BrowserMediaTitleTests
     [InlineData("TaylorSwiftVEVO", "TaylorSwift")]
     [InlineData("Taylor Swift VEVO", "Taylor Swift")]
     [InlineData("VEVO", "VEVO")]
+    [InlineData("Wallows Vevo", "Wallows Vevo")] // as written
+    [InlineData("Wallows - topic", "Wallows - topic")]
     [InlineData("Topic", "Topic")]
     public void TheChannelsTopicAndVevoAreDropped(string channel, string artist) =>
         Assert.Equal(artist, BrowserMediaTitle.CleanChannel(channel));
@@ -93,7 +97,45 @@ public sealed class BrowserMediaTitleTests
     public void NothingIsLeftEmpty()
     {
         Assert.Equal(("Channel", "(Official Video)"), BrowserMediaTitle.Read("(Official Video)", "Channel"));
-        Assert.Equal(("Channel", "Song"), BrowserMediaTitle.Read("[MV] - Song", "Channel"));
+        // Only the title's notes are dropped: an artist part keeps its brackets, as on the Mac.
+        Assert.Equal(("[MV]", "Song"), BrowserMediaTitle.Read("[MV] - Song", "Channel"));
+        Assert.Equal(("[MV] YOASOBI", "Idol"), BrowserMediaTitle.Read("[MV] YOASOBI - Idol", "Channel"));
+    }
+
+    // The Mac's bracket rule: ( [ 【 open, ) ] 】 close, words matched against ASCII letters and digits only.
+    [Fact]
+    public void BracketsAndWordsAreTheMacs()
+    {
+        Assert.Equal("Idol （Official Video）", BrowserMediaTitle.Read("YOASOBI - Idol （Official Video）", "Channel").Title);
+        Assert.Equal("Idol", BrowserMediaTitle.Read("YOASOBI - Idol (ライブvideo)", "Channel").Title);
+        Assert.Equal("Idol (inst.version)", BrowserMediaTitle.Read("YOASOBI - Idol (inst.version)", "Channel").Title);
+    }
+
+    // Ported from SystemNowPlayingTests.swift: testAKaraokeVideoNamesItsSong (the Mac's "artist | title" read-back; its
+    // AirPlay reading, not a browser's, is a session of another kind on Windows)
+    [Fact]
+    public void AKaraokeVideoNamesItsSong()
+    {
+        static string Song(string title, string channel)
+        {
+            var found = BrowserMediaTitle.Read(title, channel);
+            return $"{found.Artist} | {found.Title}";
+        }
+        Assert.Equal("YOASOBI | Idol", Song("YOASOBI - Idol (Karaoke Version)", "Sing King"));
+        Assert.Equal("Adele | Hello", Song("Adele – Hello [Instrumental] | Lyrics on screen", "KaraFun"));
+        Assert.Equal("YOASOBI | Idol", Song("Idol (Official Music Video)", "YOASOBI"));
+        Assert.Equal("YOASOBI | Racing into the Night", Song("Racing into the Night", "YOASOBI - Topic"));
+        Assert.Equal("Ed Sheeran | Shape of You", Song("Shape of You Karaoke Version", "Ed SheeranVEVO"));
+        // A note about the recording stays.
+        Assert.Equal("Frank Sinatra | Fly Me to the Moon (2008 Remastered)", Song("Fly Me to the Moon (2008 Remastered)", "Frank Sinatra"));
+        // Words are matched whole, not inside other words.
+        Assert.Equal("Artist | Childhood (feat. Someone)", Song("Childhood (feat. Someone)", "Artist"));
+
+        var chrome = BrowserMediaTitle.Normalize(new MediaTrackInfo("YOASOBI - Idol (Karaoke Version)", "Sing King", "", ""), MediaSourceKind.Browser);
+        Assert.Equal(("YOASOBI", "Idol"), (chrome.Artist, chrome.Title));
+        // Another app's own song details are used as they are.
+        var app = new MediaTrackInfo("A - B (Karaoke)", "YOASOBI", "", "");
+        Assert.Equal("A - B (Karaoke)", BrowserMediaTitle.Normalize(app, MediaSourceKind.Other).Title);
     }
 
     [Fact]
