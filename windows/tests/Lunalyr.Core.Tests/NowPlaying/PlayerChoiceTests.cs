@@ -47,12 +47,12 @@ public sealed class PlayerChoiceTests
     [Fact]
     public void PickersOfferOnlyWhatIsThere()
     {
-        Assert.Equal(["automatic", "appleMusic", "spotify"], PlayerChoice.Offered([], PlayerChoice.Automatic));
-        Assert.Equal(["automatic", "appleMusic", "spotify", "edge", "chrome", "app:foobar2000.exe"],
+        Assert.Equal(["automatic", "appleMusic", "spotify", "airPlay"], PlayerChoice.Offered([], PlayerChoice.Automatic));
+        Assert.Equal(["automatic", "appleMusic", "spotify", "edge", "chrome", "app:foobar2000.exe", "airPlay"],
             PlayerChoice.Offered([Foobar, Chrome, Spotify, Edge, Chrome], "automatic"));
         Assert.Contains("app:vlc.exe", PlayerChoice.Offered([], "app:vlc.exe")); // the current choice stays offered
         Assert.Contains("vivaldi", PlayerChoice.Offered([], "vivaldi"));
-        Assert.Equal(["Automatic", "Apple Music", "Spotify", "Web in Edge", "foobar2000"],
+        Assert.Equal(["Automatic", "Apple Music", "Spotify", "Web in Edge", "foobar2000", "AirPlay"],
             PlayerChoice.Offered([Edge, Foobar], null).Select(PlayerChoice.Title));
     }
 

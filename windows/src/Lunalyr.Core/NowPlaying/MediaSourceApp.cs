@@ -9,6 +9,8 @@ public enum MediaSourceKind
     MediaPlayer,
     Browser,
     Other,
+    /// <summary>A song AirPlayed to Lunalyr's own receiver from an iPhone, iPad or Mac (<see cref="MediaSourceApp.AirPlay"/>).</summary>
+    AirPlay,
 }
 
 /// <summary>
@@ -21,6 +23,7 @@ public sealed record MediaSourceApp(string AppId, MediaSourceKind Kind, string D
     // web-app wrappers are still recognised by name.
     private static readonly (string Needle, MediaSourceKind Kind, string Name)[] Known =
     [
+        (AirPlayAppId, MediaSourceKind.AirPlay, "AirPlay"),
         ("Spotify", MediaSourceKind.Spotify, "Spotify"),
         ("AppleInc.AppleMusicWin", MediaSourceKind.AppleMusic, "Apple Music"),
         ("AppleMusic", MediaSourceKind.AppleMusic, "Apple Music"),
@@ -37,7 +40,15 @@ public sealed record MediaSourceApp(string AppId, MediaSourceKind Kind, string D
         ("TheBrowserCompany.Arc", MediaSourceKind.Browser, "Arc"),
     ];
 
+    /// <summary>The id of the session Lunalyr's own AirPlay receiver adds while a sender is connected (not a GSMTC id).</summary>
+    public const string AirPlayAppId = "Lunalyr.AirPlay";
+
     public static MediaSourceApp Unknown { get; } = new("", MediaSourceKind.Unknown, "Unknown app");
+
+    /// <summary>Lunalyr's own AirPlay receiver: songs AirPlayed to this PC.</summary>
+    public static MediaSourceApp AirPlay { get; } = new(AirPlayAppId, MediaSourceKind.AirPlay, "AirPlay");
+
+    public bool IsAirPlay => Kind == MediaSourceKind.AirPlay;
 
     public bool IsBrowser => Kind == MediaSourceKind.Browser;
 

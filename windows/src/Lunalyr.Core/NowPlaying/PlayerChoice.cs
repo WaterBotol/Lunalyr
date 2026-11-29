@@ -5,6 +5,8 @@
 // paused); a choice follows that one player's session and no other. The Mac's
 // webPlayers/localPlayers switches exist because macOS asks permission per app; Windows asks nothing, so Automatic
 // already follows every app that shares, and those switches have no Windows counterpart.
+// AirPlay (the Mac's Choice.airPlay, Test Build 179, a0868de, Lunalyr's own lines): on the Mac the system Now Playing
+// alone; on Windows the session of Lunalyr's own AirPlay receiver alone. Always offered, last, as on the Mac.
 
 namespace Lunalyr.Core.NowPlaying;
 
@@ -17,6 +19,9 @@ namespace Lunalyr.Core.NowPlaying;
 public static class PlayerChoice
 {
     public const string Automatic = "automatic";
+
+    /// <summary>Songs AirPlayed to this PC (Lunalyr's own receiver) and nothing else. Karaoke switches to it.</summary>
+    public const string AirPlay = "airPlay";
 
     /// <summary>The prefix of a choice that names an app by its AppUserModelID.</summary>
     public const string AppPrefix = "app:";
@@ -36,6 +41,7 @@ public static class PlayerChoice
         new("arc", "Web in Arc", app => app.IsBrowser && app.DisplayName == "Arc"),
         new("opera", "Web in Opera", app => app.IsBrowser && app.DisplayName == "Opera"),
         new("vivaldi", "Web in Vivaldi", app => app.IsBrowser && app.DisplayName == "Vivaldi"),
+        new(AirPlay, "AirPlay", app => app.IsAirPlay),
     ];
 
     /// <summary>The music apps every picker offers, as the Mac's offers Music and Spotify whether or not they run.</summary>
@@ -88,8 +94,8 @@ public static class PlayerChoice
 
     /// <summary>
     /// What a picker offers (the Mac's <c>Choice.offered</c>): Automatic, Apple Music and Spotify always, a choice for
-    /// each other app sharing with Windows now (in the known order, then as Windows lists them), and the current choice
-    /// even if its app has gone. Each once.
+    /// each other app sharing with Windows now (in the known order, then as Windows lists them), AirPlay always, and the
+    /// current choice even if its app has gone. Each once.
     /// </summary>
     public static IReadOnlyList<string> Offered(IEnumerable<MediaSourceApp> sharing, string? current)
     {
@@ -98,9 +104,10 @@ public static class PlayerChoice
         var offered = new List<string> { Automatic };
         offered.AddRange(MusicApps);
         foreach (var known in KnownChoices)
-            if (seen.Contains(known.Raw) && !offered.Contains(known.Raw)) offered.Add(known.Raw);
+            if (known.Raw != AirPlay && seen.Contains(known.Raw) && !offered.Contains(known.Raw)) offered.Add(known.Raw);
         foreach (var other in seen)
-            if (!offered.Contains(other)) offered.Add(other);
+            if (other != AirPlay && !offered.Contains(other)) offered.Add(other);
+        offered.Add(AirPlay);
         var chosen = Normalize(current);
         if (!offered.Contains(chosen)) offered.Add(chosen);
         return offered;
