@@ -343,6 +343,10 @@ public sealed partial class TrayFlyout : Window
         ToolTipService.SetToolTip(CreditsToggle, FlyoutText.CreditsTitle);
         AutomationProperties.SetName(KaraokeToggle, FlyoutText.KaraokeTitle);
         ToolTipService.SetToolTip(KaraokeToggle, FlyoutText.KaraokeTitle);
+        SingAlongLabel.Text = FlyoutText.HowToSingAlong;
+        AutomationProperties.SetName(SingAlongButton, FlyoutText.HowToSingAlong);
+        AutomationProperties.SetHelpText(SingAlongButton, FlyoutText.HowToSingAlongHelp);
+        ToolTipService.SetToolTip(SingAlongButton, FlyoutText.HowToSingAlongHelp);
         ToolTipService.SetToolTip(DiscordToggle, "Show what's playing on your Discord profile");
         PausedNote.Text = FlyoutText.PausedNote;
 
@@ -388,8 +392,10 @@ public sealed partial class TrayFlyout : Window
             TitleText.Text = state.Title;
             SubtitleText.Text = state.Subtitle;
             SubtitleText.Visibility = state.Subtitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            PlayerText.Text = state.Player ?? "";
-            PlayerText.Visibility = state.Player is null ? Visibility.Collapsed : Visibility.Visible;
+            // The player's name, or with nothing playing what is followed when that says more ("Following AirPlay").
+            var playerLine = state.Player ?? state.IdleLine;
+            PlayerText.Text = playerLine ?? "";
+            PlayerText.Visibility = playerLine is null ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetName(TitleText, state.HasTrack ? $"{state.Title}, {state.Subtitle}" : state.Title);
             ShowCover();
             ShowTransport(state);
@@ -425,7 +431,9 @@ public sealed partial class TrayFlyout : Window
             DiscordToggle.IsChecked = settings.DiscordPresence;
             KaraokeToggle.IsChecked = settings.Karaoke;
             AutomationProperties.SetItemStatus(KaraokeToggle, settings.Karaoke ? FlyoutText.KaraokeOnState : "");
-            AutomationProperties.SetHelpText(KaraokeToggle, FlyoutText.KaraokeHintFor(settings.Karaoke));
+            AutomationProperties.SetHelpText(KaraokeToggle, state.KaraokeHint);
+            ToolTipService.SetToolTip(KaraokeToggle, state.KaraokeTooltip);
+            SingAlongButton.Visibility = state.ShowsSingAlong ? Visibility.Visible : Visibility.Collapsed;
             ShowLyricsControl(settings);
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;
@@ -920,6 +928,9 @@ public sealed partial class TrayFlyout : Window
         _host.Settings.Update(s => s with { Karaoke = on });
         Refresh();
     }
+
+    /// <summary>"How to Sing Along…": the Karaoke how-to again (the panel closes, as the Mac's does).</summary>
+    private void SingAlongButton_Click(object sender, RoutedEventArgs e) => _host.ShowKaraokeGuide();
 
     private void CreditsToggle_Click(object sender, RoutedEventArgs e)
     {

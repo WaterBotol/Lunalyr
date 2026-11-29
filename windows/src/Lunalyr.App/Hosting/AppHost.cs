@@ -152,6 +152,7 @@ internal sealed partial class AppHost
         WatchWallpaperProblems();
         _tray.Create();
         StartExtras();
+        StartKaraokeSwap();
         StartPackaging();
         _tray.SetTooltip("Lunalyr — starting…");
         _tray.AddIcon();

@@ -351,6 +351,14 @@
                                            AutomationProperties.AccessibilityView="Raw" />
                             </StackPanel>
                         </Grid>
+                        <!-- The Karaoke how-to again, while Karaoke is on (the Mac panel's "How to Sing Along…" row) -->
+                        <HyperlinkButton x:Name="SingAlongButton" Padding="6,4,6,4" Margin="-6,0,0,0" Visibility="Collapsed"
+                                         Click="SingAlongButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE720;" FontSize="14" />
+                                <TextBlock x:Name="SingAlongLabel" />
+                            </StackPanel>
+                        </HyperlinkButton>
                         <TextBlock x:Name="PausedNote" Style="{StaticResource Caption}" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
