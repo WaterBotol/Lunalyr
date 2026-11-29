@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Text messages: the lyrics as a chat thread (owner note 4, picked 29 Nov
@@ -288,6 +289,31 @@ enum TextThread {
     /// set (Instagram's DMs use the phone's own system font). It does not
     /// follow the lyric font.
     static func font(size: CGFloat) -> Font { .system(size: size, weight: .regular) }
+
+    /// Docked: the thread laid out as a chat app lays out a desktop
+    /// conversation (the chat screen; owner, 30 Nov: "lined up" with
+    /// Instagram's messages, "about 1.4x" their size). Received bubbles
+    /// start after a picture column at the chat's left edge, sent ones end
+    /// at its right edge, the newest at the foot, nothing faded. Sizes are
+    /// the chat app's (15 pt text, 16 pt margins, a 28 pt picture 8 pt from
+    /// its bubble) times `dockScale`.
+    static let dockScale: CGFloat = 1.4
+    static let dockType: CGFloat = 15 * dockScale
+    static let dockEdge: CGFloat = 16 * dockScale
+    static let dockAvatar: CGFloat = 28 * dockScale
+    static let dockAvatarGap: CGFloat = 8 * dockScale
+    /// The widest bubble against the chat's width.
+    static let dockBubbleShare: CGFloat = 0.6
+
+    /// Docked: the widest bubble, the column the bubbles sit in, and the
+    /// room before it (the edge and the picture column), for a chat
+    /// `width` wide with type `em` (the size slider scales it all).
+    static func dockGeometry(width: CGFloat, em: CGFloat) -> (maxBubble: CGFloat, column: CGFloat, leading: CGFloat) {
+        let scale = em / dockType
+        let leading = (dockEdge + dockAvatar + dockAvatarGap) * scale
+        let column = max(0, width - leading - dockEdge * scale)
+        return (min(column, width * dockBubbleShare), column, leading)
+    }
 
     /// Bubble corners in ems of the bubble's type: round, short of a pill,
     /// and tight where one side's bubbles stack.
@@ -649,6 +675,8 @@ private struct MessageBubble: View {
     let corners: ThreadCorners
     /// 0 left, 1 right: the reaction sits on the outer corner.
     let side: Int
+    /// Docked: the singer's picture beside this bubble, at its foot.
+    var avatar: ThreadElementView.Avatar? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -729,6 +757,12 @@ private struct MessageBubble: View {
                     .background(Circle().fill(TextThread.badge))
                     .scaleEffect(reduceMotion ? 1 : TextThread.spring(since, from: 0.6))
                     .offset(x: left ? -size * 0.3 : size * 0.3, y: -size * 0.4)
+            }
+        }
+        .overlay(alignment: left ? .bottomLeading : .bottomTrailing) {
+            if let avatar {
+                ThreadAvatar(image: avatar.image, size: avatar.size)
+                    .offset(x: (avatar.size + avatar.gap) * (left ? -1 : 1))
             }
         }
         .padding(.bottom, room)
@@ -820,32 +854,55 @@ struct TextThreadView: View {
     var typeSize: CGFloat? = nil
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
+    @Environment(\.textThreadDocked) private var docked
+    @Environment(\.textThreadAvatar) private var avatar
 
     /// How many of the newest elements are kept laid out.
     static let kept = 9
+    /// Docked, more fit: the chat is taller than the centred column.
+    static let keptDocked = 14
 
     var body: some View {
-        let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
-        let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
-        let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
+        let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(docked ? Self.keptDocked : Self.kept))
         // Received grey for the singer, sent violet for the backing replies.
         let lead = karaoke ? ThreadBubbleStyle.karaokeGrey : ThreadBubbleStyle.grey(ink)
         let backing = ThreadBubbleStyle.violet(ink, karaoke: karaoke)
-        ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
-            ForEach(visible, id: \.self) { index in
-                ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
-                                  messages: messages, time: time, em: em, lead: lead, backing: backing)
+        if docked {
+            // A chat app's conversation: the edges, the picture column, the
+            // newest at the foot, older ones scrolling off the top unfaded.
+            let em = TextThread.dockType * LyricLayer.karaokeScale(Settings.shared.lyricScale)
+            let dock = TextThread.dockGeometry(width: stageSize.width, em: em)
+            ThreadStack(maxBubble: dock.maxBubble, bottomInset: TextThread.dockEdge * em / TextThread.dockType + footInset) {
+                ForEach(visible, id: \.self) { index in
+                    ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
+                                      messages: messages, time: time, em: em, lead: lead, backing: backing,
+                                      avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
+                                                                       gap: TextThread.dockAvatarGap * em / TextThread.dockType))
+                }
             }
+            .frame(width: dock.column, height: stageSize.height)
+            .padding(.leading, dock.leading)
+            .frame(width: stageSize.width, height: stageSize.height, alignment: .leading)
+            .clipped()
+        } else {
+            let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
+            let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
+            ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
+                ForEach(visible, id: \.self) { index in
+                    ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
+                                      messages: messages, time: time, em: em, lead: lead, backing: backing)
+                }
+            }
+            .frame(width: column, height: max(0, stageSize.height - em * 0.5))
+            .mask {
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.32),
+                                       .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+            }
+            .offset(x: offset)
+            .frame(width: stageSize.width, height: stageSize.height)
         }
-        .frame(width: column, height: max(0, stageSize.height - em * 0.5))
-        .mask {
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.32),
-                                   .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-        }
-        .offset(x: offset)
-        .frame(width: stageSize.width, height: stageSize.height)
     }
 
     /// The singer on the received side (the left), backing replies on the other.
@@ -867,6 +924,14 @@ private struct ThreadElementView: View {
     let em: CGFloat
     let lead: ThreadBubbleStyle
     let backing: ThreadBubbleStyle
+    /// Docked: the singer's picture, beside the last bubble of each run.
+    var avatar: Avatar? = nil
+
+    struct Avatar {
+        var image: NSImage?
+        var size: CGFloat
+        var gap: CGFloat
+    }
 
     var body: some View {
         let pose = poses[index]
@@ -878,9 +943,10 @@ private struct ThreadElementView: View {
             let below: Double = index + 1 < elements.count
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = message.backing ? em * TextThread.backingShare : em
+            let lastOfRun = !(index + 1 < elements.count && Self.sameSide(elements[index + 1], side: side, messages: messages))
             MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side)
+                          side: side, avatar: message.backing || !lastOfRun ? nil : avatar)
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
@@ -912,5 +978,41 @@ private struct ThreadElementView: View {
         return side == 0
             ? ThreadCorners(topLeading: top, bottomLeading: bottom, bottomTrailing: big, topTrailing: big)
             : ThreadCorners(topLeading: big, bottomLeading: big, bottomTrailing: bottom, topTrailing: top)
+    }
+}
+
+/// The thread drawn docked, as a chat app's conversation (`TextThread.dock*`):
+/// set by the chat screen for its chat.
+private struct TextThreadDockedKey: EnvironmentKey { static let defaultValue = false }
+/// The picture beside the singer's bubbles when docked: the song's cover.
+private struct TextThreadAvatarKey: EnvironmentKey { static let defaultValue: NSImage? = nil }
+
+extension EnvironmentValues {
+    var textThreadDocked: Bool {
+        get { self[TextThreadDockedKey.self] }
+        set { self[TextThreadDockedKey.self] = newValue }
+    }
+    var textThreadAvatar: NSImage? {
+        get { self[TextThreadAvatarKey.self] }
+        set { self[TextThreadAvatarKey.self] = newValue }
+    }
+}
+
+/// The singer's picture beside the last bubble of each of their runs, when
+/// docked: the song's cover, square as the chat screen's covers are.
+private struct ThreadAvatar: View {
+    let image: NSImage?
+    let size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
+        ZStack {
+            shape.fill(Color(white: 0.2))
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
     }
 }

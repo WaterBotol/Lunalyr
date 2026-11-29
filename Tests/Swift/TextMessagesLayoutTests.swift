@@ -238,6 +238,47 @@ final class TextMessagesLayoutTests: XCTestCase {
         }
     }
 
+    /// Docked (the chat screen): placed as a chat app's conversation, 1.4x
+    /// its sizes: received bubbles after the edge and the picture column,
+    /// sent ones against the right edge.
+    func testADockedThreadLinesUpAsAChatAppsConversation() throws {
+        XCTAssertEqual(TextThread.dockType, 21, accuracy: 1e-9)
+        let width: CGFloat = 1400
+        let dock = TextThread.dockGeometry(width: width, em: TextThread.dockType)
+        XCTAssertEqual(dock.leading, (16 + 28 + 8) * 1.4, accuracy: 1e-9)
+        XCTAssertEqual(dock.column, width - dock.leading - 16 * 1.4, accuracy: 1e-9)
+        XCTAssertEqual(dock.maxBubble, width * 0.6, accuracy: 1e-9)
+        // The size slider scales it all.
+        XCTAssertEqual(TextThread.dockGeometry(width: width, em: 42).leading, dock.leading * 2, accuracy: 1e-9)
+
+        let settings = Settings.shared
+        let savedScale = settings.lyricScale
+        defer { settings.lyricScale = savedScale }
+        settings.lyricScale = ShippedDefaults.lyricScale
+        let stage = CGSize(width: width, height: 700)
+        let messages = Self.message("Are you coming home (coming home)", at: 1)
+        let painter = StageLayoutVideoTests.Painter(size: stage, renderer: .image)
+        defer { painter.close() }
+        let rep = try painter.draw(
+            TextThreadView(messages: messages, time: 6, stageSize: stage, baseSize: 64)
+                .background(Color.black)
+                .environment(\.textThreadDocked, true)
+                .environment(\.lyricInk, LayoutColourMatrixTests.ink(.standard)))
+        // (The picture's empty stand-in is grey too: look past its column.)
+        let singer = Self.singerColumns(rep).filter { CGFloat($0) > dock.leading - 8 }
+        XCTAssertEqual(CGFloat(try XCTUnwrap(singer.min())), dock.leading, accuracy: 3, "after the picture column")
+        let reply = Self.violetColumns(rep)
+        XCTAssertEqual(CGFloat(try XCTUnwrap(reply.max())), width - 16 * 1.4, accuracy: 3, "against the right edge")
+        // The picture column holds the song's picture beside the singer's last bubble.
+        let picture = (0..<Int(dock.leading)).filter { x in
+            (0..<rep.pixelsHigh).contains { y in
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+                return abs(c.redComponent - 0.2) < 0.04 && abs(c.greenComponent - 0.2) < 0.04
+            }
+        }
+        XCTAssertGreaterThan(picture.count, 30)
+    }
+
     func testWordsWrapIntoRowsWithinTheBubble() {
         XCTAssertEqual(ThreadFlow.rows([40, 40, 40], maxWidth: 200, spacing: 10), [[0, 1, 2]])
         XCTAssertEqual(ThreadFlow.rows([80, 80, 80], maxWidth: 200, spacing: 10), [[0, 1], [2]])
