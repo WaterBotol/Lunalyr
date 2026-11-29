@@ -181,6 +181,25 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(320 + small.offset + small.column / 2, 640)
     }
 
+    /// The reaction comes in lively: the emoji pops up big over the bubble
+    /// (overshooting), wobbles, then drops into its badge and is gone as the
+    /// badge's own takes over.
+    func testAReactionPopsUpBigThenDropsIntoItsBadge() {
+        XCTAssertFalse(TextThread.flight(-0.01).shown)
+        let start = TextThread.flight(0)
+        XCTAssertTrue(start.shown)
+        XCTAssertEqual(start.scale, 0, accuracy: 1e-9)
+        let peak = (1...40).map { TextThread.flight(Double($0) * 0.01) }.max { $0.scale < $1.scale }!
+        XCTAssertGreaterThan(peak.scale, TextThread.flightScale, "it overshoots its big size")
+        XCTAssertEqual(peak.travel, 0, "still over the bubble at its biggest")
+        XCTAssertNotEqual(TextThread.flight(0.1).angle, 0, "it wobbles")
+        let landed = TextThread.flight(TextThread.reactionLand)
+        XCTAssertEqual(landed.travel, 1, accuracy: 1e-9)
+        XCTAssertEqual(landed.scale, 1, accuracy: 0.08, "badge-sized as it lands")
+        XCTAssertFalse(TextThread.flight(TextThread.flightEnd).shown)
+        XCTAssertLessThan(TextThread.reactionLand, TextThread.flightEnd)
+    }
+
     func testTheReactionCarriesItsWordsActionForTheEmojisEntrance() {
         let words = Self.words("watch it burn", at: 1)
         var plan = WordAccentPlan()
