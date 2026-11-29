@@ -133,27 +133,36 @@ enum SystemNowPlayingFilter {
     static let videoWords = ["karaoke", "instrumental", "inst.", "off vocal", "lyrics", "lyric", "official", "video",
                              "audio", "mv", "m/v", "sing along", "backing track", "hd", "4k", "visualizer", "visualiser"]
 
+    /// Where the artist ends: a spaced hyphen, en dash or em dash.
+    static let videoDashes = [" - ", " – ", " — "]
+
+    /// A bare note about the video at the end of its title.
+    static let videoTails = [" karaoke version", " karaoke", " instrumental version", " instrumental", " off vocal"]
+
+    /// What a removed note can leave hanging at either end ("Song -",
+    /// "Song /"): spaces and the marks that join a note to a title. Not
+    /// tildes, which Japanese titles wrap around words ("～English ver.～").
+    static let videoNoteJoins = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—/／|｜:："))
+
     /// The song a video names: "YOASOBI - Idol (Karaoke Version)" on a
-    /// karaoke channel is YOASOBI's "Idol". The part before " - " is the
-    /// artist when there is one, else the channel (without " - Topic" or
-    /// "VEVO"); bracketed notes about the video ("Karaoke Version",
-    /// "Official Video", "Lyrics") and anything after " | " are dropped.
+    /// karaoke channel is YOASOBI's "Idol". In order:
+    /// 1. anything after " | " is dropped;
+    /// 2. bracketed notes about the video ("Karaoke Version", "Official
+    ///    Video", "[MV]"), in ( ) [ ] 【 】 （ ） ［ ］, are dropped wherever
+    ///    they are, the artist's side included;
+    /// 3. the part before the first dash (whichever kind comes first) is the
+    ///    artist when there is one, else the channel (without " - Topic" or
+    ///    "VEVO"). Artists rarely have a spaced dash in their name, while
+    ///    titles often do ("Song - Live"), so "A — B - C" is A's "B - C";
+    /// 4. a bare "Karaoke Version", "Instrumental" or "Off Vocal" at the
+    ///    end of the title is dropped, again and again.
+    /// After a note is dropped, any dash, slash, bar or colon left
+    /// at either end goes with it ("Song - Karaoke Version" is "Song").
     static func videoSong(title: String, channel: String) -> (title: String, artist: String) {
         var name = title
         if let bar = name.range(of: " | ") { name = String(name[..<bar.lowerBound]) }
-        var artist = channel
-        for dash in [" - ", " – ", " — "] {
-            if let range = name.range(of: dash) {
-                let left = name[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-                if !left.isEmpty {
-                    artist = left
-                    name = String(name[range.upperBound...])
-                }
-                break
-            }
-        }
         // Bracketed notes about the video, wherever they are.
-        let pattern = #"\s*[\(\[【]([^\)\]】]*)[\)\]】]"#
+        let pattern = #"\s*[\(\[【（［]([^\)\]】）］]*)[\)\]】）］]"#
         if let regex = try? NSRegularExpression(pattern: pattern) {
             let ns = name as NSString
             var kept = ""
@@ -167,12 +176,23 @@ enum SystemNowPlayingFilter {
                 kept += ns.substring(with: NSRange(location: last, length: match.range.location - last))
                 last = match.range.location + match.range.length
             }
-            kept += ns.substring(from: last)
-            name = kept
+            if last > 0 {
+                kept += ns.substring(from: last)
+                name = kept.trimmingCharacters(in: videoNoteJoins)
+            }
+        }
+        var artist = channel
+        let dashes = videoDashes.compactMap { name.range(of: $0) }
+        if let first = dashes.min(by: { $0.lowerBound < $1.lowerBound }) {
+            let left = name[..<first.lowerBound].trimmingCharacters(in: .whitespaces)
+            if !left.isEmpty {
+                artist = left
+                name = String(name[first.upperBound...])
+            }
         }
         // A bare "Karaoke Version" or "Instrumental" at the end.
-        for tail in [" karaoke version", " karaoke", " instrumental version", " instrumental", " off vocal"] {
-            if name.lowercased().hasSuffix(tail) { name = String(name.dropLast(tail.count)) }
+        while let tail = videoTails.first(where: { name.lowercased().hasSuffix($0) }) {
+            name = String(name.dropLast(tail.count)).trimmingCharacters(in: videoNoteJoins)
         }
         for suffix in [" - Topic", "VEVO"] where artist.hasSuffix(suffix) && artist.count > suffix.count {
             artist = String(artist.dropLast(suffix.count))

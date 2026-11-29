@@ -256,6 +256,32 @@ final class SystemNowPlayingTests: XCTestCase {
         XCTAssertEqual(song("Childhood (feat. Someone)", "Artist"), "Artist | Childhood (feat. Someone)",
                        "Words are matched whole, not inside other words")
 
+        // What a dropped note leaves behind goes with it.
+        XCTAssertEqual(song("Artist - Song - Karaoke Version", "Sing King"), "Artist | Song")
+        XCTAssertEqual(song("Artist - Song - (Karaoke)", "Sing King"), "Artist | Song")
+        XCTAssertEqual(song("Song / Off Vocal", "Artist"), "Artist | Song")
+        XCTAssertEqual(song("Artist - Song Instrumental - Karaoke", "Channel"), "Artist | Song",
+                       "Every bare note at the end goes, one after another")
+        XCTAssertEqual(song("Artist - Song - Instrumental - Karaoke", "Channel"), "Artist | Song")
+        XCTAssertEqual(song("Artist - Song -", "Channel"), "Artist | Song -", "Nothing dropped, nothing trimmed")
+        XCTAssertEqual(song("Artist - Song ～English ver.～ (Official Video)", "Channel"),
+                       "Artist | Song ～English ver.～", "Tildes stay")
+        // Notes on the artist's side.
+        XCTAssertEqual(song("[MV] YOASOBI - Idol", "Ayase / YOASOBI"), "YOASOBI | Idol")
+        XCTAssertEqual(song("【MV】 YOASOBI - Idol", "Channel"), "YOASOBI | Idol")
+        XCTAssertEqual(song("[MV] - Idol", "YOASOBI"), "YOASOBI | Idol")
+        XCTAssertEqual(song("(G)I-DLE - Queencard (Official Music Video)", "Channel"), "(G)I-DLE | Queencard",
+                       "A bracket that is part of the name stays")
+        // The first dash, whichever kind, ends the artist.
+        XCTAssertEqual(song("A — B - C", "Channel"), "A | B - C")
+        XCTAssertEqual(song("A - B — C", "Channel"), "A | B — C")
+        XCTAssertEqual(song("A – B — C", "Channel"), "A | B — C")
+        // Fullwidth brackets, with or without a space before them.
+        XCTAssertEqual(song("YOASOBI - Idol（Official Video）", "Channel"), "YOASOBI | Idol")
+        XCTAssertEqual(song("YOASOBI - Idol （Official Video）", "Channel"), "YOASOBI | Idol")
+        XCTAssertEqual(song("YOASOBI - Idol［MV］", "Channel"), "YOASOBI | Idol")
+        XCTAssertEqual(song("Idol（2023 Remaster）", "YOASOBI"), "YOASOBI | Idol（2023 Remaster）")
+
         var chrome = Self.airPlay(client: "com.google.Chrome")
         chrome.title = "YOASOBI - Idol (Karaoke Version)"
         chrome.artist = "Sing King"

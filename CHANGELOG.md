@@ -83,6 +83,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- AirPlay and other apps: a browser video's song is read right in more titles. "Artist - Song - Karaoke Version" and "Song / Off Vocal" no longer keep a dash or slash at the end, "[MV] YOASOBI - Idol" names YOASOBI, fullwidth notes like "（Official Video）" are dropped, and the first dash of any kind ends the artist ("A — B - C" is A's "B - C").
 - Music videos: an artist whose name writes a symbol for a letter (Ke$ha, P!nk, A$AP Rocky) is matched with its plain spelling, so "Ke$ha - We R Who We R (Official Video)" is found for Kesha's song without picking it by hand.
 - Visualisers: album colours now fade out with the wallpaper when the artwork goes (and fade in when it comes), instead of switching in one frame. A cover that changes again mid-fade carries on from the colours on screen.
 - Looks: a saved Look is no longer lost when its word entrance isn't one this version knows; it comes back with Match the style.
