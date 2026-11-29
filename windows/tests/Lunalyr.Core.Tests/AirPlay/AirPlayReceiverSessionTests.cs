@@ -264,6 +264,54 @@ public sealed class AirPlayReceiverSessionTests
     }
 
     [Fact]
+    public void ARemoteControlConnectionDoesNotTakeTheReceiver()
+    {
+        var slot = new FakeReceiverSlot();
+        var (remote, _) = Connect(slot, 1);
+        using var _1 = remote;
+        remote.Pair();
+        Assert.Equal(200, remote.SendPlist("SETUP", "rtsp://x/1", SetupSessionBody("None", remoteOnly: true)).Status);
+        var control = new PlistDictionary { { "streams", new PlistArray { new PlistDictionary { { "type", 130 } } } } };
+        Assert.Equal(200, remote.SendPlist("SETUP", "rtsp://x/1", control).Status);
+        Assert.Null(slot.Owner);
+
+        var (audio, _) = Connect(slot, 2);
+        using var _2 = audio;
+        audio.Pair();
+        Assert.Equal(200, audio.SendPlist("SETUP", "rtsp://x/1", SetupSessionBody()).Status);
+        Assert.Equal(200, audio.SendPlist("SETUP", "rtsp://x/1", SetupStreamBody(103)).Status);
+    }
+
+    [Fact]
+    public void ARefusedStreamSetupDoesNotTakeTheReceiver()
+    {
+        var (sender, host) = Connect();
+        using var _1 = sender;
+        sender.Pair();
+        var noKey = SetupStreamBody(103);
+        ((PlistDictionary)noKey.GetArray("streams")![0]).Remove("shk");
+        Assert.Equal(400, sender.SendPlist("SETUP", "rtsp://x/1", noKey).Status);
+        Assert.Equal(501, sender.SendPlist("SETUP", "rtsp://x/1", SetupStreamBody(77)).Status);
+        Assert.Null(host.Slot.Owner);
+        Assert.Empty(host.Opened);
+    }
+
+    [Fact]
+    public void AnOversizedPairingKeyGets470()
+    {
+        var (sender, _) = Connect();
+        using var _1 = sender;
+        sender.Send("POST", "/pair-setup", TransientPairSetupTests.M1, RtspContentTypes.OctetStream);
+        var m3 = Tlv8.Encode((Tlv8Type.State, [3]), (Tlv8Type.PublicKey, Enumerable.Repeat((byte)0xFF, 385).ToArray()),
+            (Tlv8Type.Proof, new byte[64]));
+        var response = sender.Send("POST", "/pair-setup", m3, RtspContentTypes.OctetStream);
+        Assert.Equal(470, response.Status);
+        var items = Tlv8.Decode(response.Body);
+        Assert.Equal([4], Tlv8.Find(items, Tlv8Type.State));
+        Assert.Equal([2], Tlv8.Find(items, Tlv8Type.Error));
+    }
+
+    [Fact]
     public void DroppingTheConnectionFreesTheReceiver()
     {
         var slot = new FakeReceiverSlot();

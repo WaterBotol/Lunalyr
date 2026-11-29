@@ -2,7 +2,7 @@
 // The order a sender follows: GET /info, POST /pair-setup (M1, M3; transient, PIN 3939), then on the now-encrypted
 // connection SETUP (phase 1: timing and event port; phase 2: the audio stream), RECORD, SETRATEANCHORTIME, metadata
 // SET_PARAMETERs, FLUSHBUFFERED on seeks and track changes, /feedback every ~2 s, and TEARDOWN. Stream methods need a
-// completed pair-setup first (470), and only one session at a time may hold the receiver (453 for the rest).
+// completed pair-setup first (470), and only one session at a time may hold the receiver for audio (453 for the rest).
 
 using System.Globalization;
 using System.Text;
@@ -173,15 +173,22 @@ public sealed class AirPlayReceiverSession : IDisposable
     private AirPlayReply Setup(RtspRequest request)
     {
         var body = BinaryPlistReader.ReadDictionary(request.Body);
-        if (!_host.TryClaimReceiver(this)) return Reply(RtspStatus.NotEnoughBandwidth);
-        _holdsReceiver = true;
         return body.GetArray("streams") is { } streams ? SetupStream(streams) : SetupSession(body);
+    }
+
+    // Only audio takes the single receiver slot, so a phone's remote-control connection never blocks its own audio.
+    private bool Claim()
+    {
+        if (!_holdsReceiver && !_host.TryClaimReceiver(this)) return false;
+        _holdsReceiver = true;
+        return true;
     }
 
     private AirPlayReply SetupSession(PlistDictionary body)
     {
         var timing = body.GetString("timingProtocol");
         var remoteOnly = body.GetBoolean("isRemoteControlOnly") ?? false;
+        if (!remoteOnly && !Claim()) return Reply(RtspStatus.NotEnoughBandwidth);
         Deliver(new AirPlaySenderConnected(body.GetString("name"), body.GetString("model"), body.GetString("deviceID"), timing, remoteOnly));
         _eventPort ??= _host.OpenEventListener(this);
         var reply = new PlistDictionary { { "eventPort", _eventPort.Value } };
@@ -216,6 +223,7 @@ public sealed class AirPlayReceiverSession : IDisposable
             description.GetUInt64("audioFormat") ?? 0,
             description.GetInt64("controlPort") is { } port and > 0 and <= ushort.MaxValue ? (int)port : null);
         if (stream.SampleRate <= 0) return Reply(RtspStatus.BadRequest);
+        if (!Claim()) return Reply(RtspStatus.NotEnoughBandwidth);
 
         var controlPort = _host.OpenControlPort(this, stream);
         var answer = new PlistDictionary { { "type", (int)stream.Type } };
