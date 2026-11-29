@@ -165,11 +165,13 @@ final class TextMessagesLayoutTests: XCTestCase {
     func testTheThreadIsCentredOnTheSingersWidestBubble() {
         let stage = CGSize(width: 1400, height: 520), em: CGFloat = 34.56
         let g = TextThread.geometry(stage: stage, em: em)
-        // Column right edge (the singer's side) = centre + widest bubble / 2.
-        XCTAssertEqual(stage.width / 2 + g.offset + g.column / 2, stage.width / 2 + g.maxBubble / 2, accuracy: 0.001)
-        // Room for replies on the left, and all of it on the stage.
+        // The singer is on the received side: the column's left edge is
+        // centre − widest bubble / 2.
+        XCTAssertEqual(TextThread.singerSide, 0)
+        XCTAssertEqual(stage.width / 2 + g.offset - g.column / 2, stage.width / 2 - g.maxBubble / 2, accuracy: 0.001)
+        // Room for replies on the right, and all of it on the stage.
         XCTAssertGreaterThan(g.column, g.maxBubble)
-        XCTAssertGreaterThanOrEqual(stage.width / 2 + g.offset - g.column / 2, 0)
+        XCTAssertLessThanOrEqual(stage.width / 2 + g.offset + g.column / 2, stage.width)
         let small = TextThread.geometry(stage: CGSize(width: 640, height: 360), em: 24.84)
         XCTAssertGreaterThanOrEqual(320 + small.offset - small.column / 2, 0)
         XCTAssertLessThanOrEqual(320 + small.offset + small.column / 2, 640)
@@ -302,7 +304,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         return columns
     }
 
-    func testTheSingersBubblesSitFlushRightEvenWhenALineJustWraps() throws {
+    func testTheSingersBubblesSitFlushLeftEvenWhenALineJustWraps() throws {
         let settings = Settings.shared
         let saved = (settings.fontChoice, settings.randomizeLyricFonts)
         defer { settings.fontChoice = saved.0; settings.randomizeLyricFonts = saved.1 }
@@ -310,27 +312,50 @@ final class TextMessagesLayoutTests: XCTestCase {
         settings.randomizeLyricFonts = false
         let em = 64 * TextThread.typeShare
         // The singer's widest bubble is centred on the stage.
-        let right = Self.stage.width / 2 + TextThread.geometry(stage: Self.stage, em: em).maxBubble / 2
+        let left = Self.stage.width / 2 - TextThread.geometry(stage: Self.stage, em: em).maxBubble / 2
         for text in ["Leave the porch light on tonight", "I'm on my way, just leave the porch light on tonight", "Stay"] {
             let messages = Self.message(text, at: 1)
             let rep = try Self.render(messages, time: 8)
             let columns = Self.violetColumns(rep)
-            let edge = try XCTUnwrap(columns.max(), "no bubble drawn for \(text)")
-            XCTAssertEqual(CGFloat(edge), right, accuracy: 3, "\(text): the bubble's right edge left the column's")
+            let edge = try XCTUnwrap(columns.min(), "no bubble drawn for \(text)")
+            XCTAssertEqual(CGFloat(edge), left, accuracy: 3, "\(text): the bubble's left edge left the column's")
             if text.count > 40 {
                 // A line that fills the bubble sits centred.
-                let left = try XCTUnwrap(columns.min())
-                XCTAssertEqual((CGFloat(left) + CGFloat(edge)) / 2, Self.stage.width / 2, accuracy: 0.03 * Self.stage.width)
+                let right = try XCTUnwrap(columns.max())
+                XCTAssertEqual((CGFloat(right) + CGFloat(edge)) / 2, Self.stage.width / 2, accuracy: 0.03 * Self.stage.width)
             }
         }
     }
 
-    func testTheBubbleGrowsAsTheLineIsSung() throws {
+    /// The bubble arrives its whole size; its words come in one by one.
+    func testTheWholeBubbleShowsFirstAndItsWordsComeInAsSung() throws {
         let messages = Self.message("every word you send me falls like rain", at: 1)
-        let early = Self.violetColumns(try Self.render(messages, time: 1.2)).count
-        let late = Self.violetColumns(try Self.render(messages, time: 4)).count
-        XCTAssertGreaterThan(early, 0)
-        XCTAssertGreaterThan(late, early + 100)
+        // Early: two words in, the bubble's pop settled.
+        let early = try Self.render(messages, time: 1.5), late = try Self.render(messages, time: 4)
+        let earlyColumns = Self.violetColumns(early), lateColumns = Self.violetColumns(late)
+        XCTAssertGreaterThan(earlyColumns.count, 100)
+        XCTAssertEqual(earlyColumns.min(), lateColumns.min())
+        XCTAssertEqual(Double(earlyColumns.max() ?? 0), Double(lateColumns.max() ?? 0), accuracy: 2)
+        XCTAssertGreaterThan(Self.textPixels(late), Self.textPixels(early) * 3 + 50)
+    }
+
+    /// Light text pixels (every second row and column).
+    static func textPixels(_ rep: NSBitmapImageRep) -> Int {
+        var count = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if c.redComponent > 0.8, c.greenComponent > 0.8, c.blueComponent > 0.8 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    func testTheThreadIsSetInTheChatFaceNotTheLyricFont() {
+        XCTAssertEqual(TextThread.font(size: 30), Font.system(size: 30, weight: .regular))
+        // Round corners, short of a pill (a one-row bubble is about 2 ems tall).
+        XCTAssertLessThan(TextThread.cornerEms, 0.8)
+        XCTAssertLessThan(TextThread.tightEms, TextThread.cornerEms)
     }
 
     func testOwnColoursFillTheSingersBubbleAsPicked() throws {
@@ -423,7 +448,7 @@ final class TextMessagesLayoutTests: XCTestCase {
             var pixels = 0, bands = 0, inBand = false
             for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
                 var row = 0
-                for x in stride(from: 380, to: rep.pixelsWide, by: 2) {
+                for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
                     guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                     if c.blueComponent > 0.3, c.blueComponent - c.redComponent > 0.15, c.blueComponent - c.greenComponent > 0.12 {
                         row += 1
@@ -443,7 +468,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         // joins it, waiting for the next sung line (past the rest rows).
         XCTAssertEqual(try thread(5, dots: false).bands, 1, "the thread holds through the gap")
         XCTAssertEqual(try thread(5).bands, 2, "the typing bubble under it")
-        XCTAssertGreaterThan(try thread(30).pixels, sung.pixels, "both bubbles after the last line")
+        XCTAssertEqual(try thread(30).bands, 2, "both bubbles after the last line")
     }
 
     // MARK: Karaoke
