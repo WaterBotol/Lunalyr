@@ -304,6 +304,14 @@ final class KaraokeMultiMicModelTests: XCTestCase {
         playing = KaraokeNowPlaying(title: "Jingle", artist: "", duration: 12, position: 0)
         play(model, at: 11.5)
         XCTAssertTrue(try input("usb").isRunning, "a track too short for Karaoke's pause")
+        // A new song while the player still reports the last one's end
+        // position: lyric time is at the start, so it doesn't end.
+        playing = KaraokeNowPlaying(title: "Next", artist: "", duration: 200, position: 0)
+        play(model, at: 0.5, song: "next")
+        playing?.position = 239.5
+        model.update(song: "next", lines: KaraokeScoringTests.song, time: 0.6, playing: true)
+        XCTAssertNil(model.result)
+        XCTAssertTrue(try input("usb").isRunning, "still listening")
         XCTAssertFalse(KaraokeScoringModel.atEnd(.init(title: "", artist: "", duration: 240, position: .nan)))
         XCTAssertTrue(KaraokeScoringModel.atEnd(.init(title: "", artist: "", duration: 240, position: 239.1)))
         XCTAssertFalse(KaraokeScoringModel.atEnd(.init(title: "", artist: "", duration: 240, position: 238.9)))

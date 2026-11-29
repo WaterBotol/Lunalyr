@@ -113,6 +113,10 @@ final class KaraokeScoringModel: ObservableObject {
     /// The song is at its end from this long (s) before its duration, by
     /// the player's own position.
     static let endWithin = 1.0
+    /// The lyric time must be within this (s) of the duration too: a lyric
+    /// offset is smaller, and a position left over from the last song (the
+    /// player not yet re-read) can't end a new one at its start.
+    static let endLyricSlack = 10.0
     /// When the song stops at its end before its card: how far (song s)
     /// before that moment the card is placed, so it is in and counted up
     /// while song time stands still (`KaraokeScoreView.Timing`: in 0.5 s,
@@ -220,7 +224,9 @@ final class KaraokeScoringModel: ObservableObject {
         else { clock.set(song: 0, host: hostNow(), playing: false) }
         if let time, !finished {
             if let card = cardStart, time >= card { finish() }
-            else if let playing = nowPlaying(), Self.atEnd(playing) { finishAtEnd(time) }
+            else if let playing = nowPlaying(), Self.atEnd(playing), time >= playing.duration - Self.endLyricSlack {
+                finishAtEnd(time)
+            }
         }
         refresh()
     }
