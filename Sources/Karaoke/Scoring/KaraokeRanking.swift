@@ -52,6 +52,9 @@ final class KaraokeRanking: ObservableObject {
 
     /// Every kept entry, best first.
     @Published private(set) var entries: [Entry] = []
+    /// When Karaoke was last turned on: entries since are "Tonight". Kept
+    /// in memory (a relaunch with Karaoke on starts a new night then).
+    @Published private(set) var tonightSince: Date?
 
     private let defaults: UserDefaults?
     private let now: () -> Date
@@ -91,6 +94,9 @@ final class KaraokeRanking: ObservableObject {
         save()
     }
 
+    /// Karaoke turned on: a new night starts now.
+    func startTonight() { tonightSince = now() }
+
     /// Clear Ranking: empties it, saved too.
     func clear() {
         entries = []
@@ -128,6 +134,12 @@ final class KaraokeRanking: ObservableObject {
         ranked(kept(entries, now: now)).firstIndex { $0.id == id }.map { $0 + 1 }
     }
 
+    /// Whether an entry is from tonight: since Karaoke was last turned on.
+    nonisolated static func isTonight(_ entry: Entry, since: Date?) -> Bool {
+        guard let since else { return false }
+        return entry.date >= since
+    }
+
     nonisolated static func encode(_ entries: [Entry]) -> Data? {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
@@ -140,5 +152,45 @@ final class KaraokeRanking: ObservableObject {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
         return (try? decoder.decode([Entry].self, from: data)) ?? []
+    }
+}
+
+// MARK: - The ranking as a list (Karaoke Controls)
+
+/// One row of "Top Scores · last 30 days": rank, score, song, and under it
+/// who sang, with the date for rows before tonight ("Alto · Sat 22 Nov");
+/// tonight's rows carry a "Tonight" tag instead.
+struct KaraokeRankingRow: Equatable, Identifiable {
+    var id: UUID
+    var rank: Int
+    var score: Int
+    var title: String
+    /// "Lead & Alto" tonight; "Lead & Alto · Sat 22 Nov" before.
+    var detail: String
+    var tonight: Bool
+    /// The song just sung (the score card's entry), highlighted.
+    var isNew: Bool
+
+    /// The best `count` of the last 30 days at `now`, as rows.
+    static func rows(_ entries: [KaraokeRankingEntry], count: Int = KaraokeRanking.cardCount, now: Date,
+                     tonightSince: Date?, newest: UUID?, locale: Locale = .current,
+                     timeZone: TimeZone = .current) -> [KaraokeRankingRow] {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
+        return KaraokeRanking.top(entries, count: count, now: now).enumerated().map { index, entry in
+            let tonight = KaraokeRanking.isTonight(entry, since: tonightSince)
+            let who = entry.who
+            let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            var detail = who
+            if !tonight {
+                let date = formatter.string(from: entry.date)
+                detail = who.isEmpty ? date : "\(who) · \(date)"
+            }
+            return KaraokeRankingRow(id: entry.id, rank: index + 1, score: entry.score,
+                                     title: title.isEmpty ? "Unknown Song" : title, detail: detail,
+                                     tonight: tonight, isNew: entry.id == newest)
+        }
     }
 }

@@ -63,6 +63,8 @@ struct KaraokeLiveState: Equatable {
 
     var time: Double = 0
     var voiced = false
+    /// The newest frame's loudness (RMS, 0…1): the mic's level meter.
+    var level: Double = 0
     /// The newest pitch, in cents from the singer's median.
     var cents: Double?
     /// The newest pitch as a fractional MIDI note (nil while unvoiced).
@@ -370,6 +372,7 @@ final class KaraokeScorer {
         let cents = voiced ? reference.flatMap { ref in frame.hz.map { KaraokePitch.cents($0, from: ref) } } : nil
         live.time = frame.time
         live.voiced = voiced
+        live.level = frame.rms
         let midi = voiced ? frame.hz.map(KaraokePitch.midi) : nil
         live.cents = cents
         live.midi = midi

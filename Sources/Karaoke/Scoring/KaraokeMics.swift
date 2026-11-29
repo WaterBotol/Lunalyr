@@ -20,11 +20,15 @@ struct KaraokeMicPick: Codable, Hashable, Identifiable {
     var channel: Int?
     /// The owner's name for it ("Lead"); nil or blank = "Mic N".
     var name: String?
+    /// The device's name when it was picked ("Scarlett 4i4"), so a pick
+    /// can still be named while its device is unplugged.
+    var device: String?
 
-    init(uid: String, channel: Int? = nil, name: String? = nil) {
+    init(uid: String, channel: Int? = nil, name: String? = nil, device: String? = nil) {
         self.uid = uid
         self.channel = channel
         self.name = name
+        self.device = device
     }
 
     /// Stable across renames: the device and channel only. Sessions, live
@@ -40,6 +44,19 @@ struct KaraokeMicPick: Codable, Hashable, Identifiable {
     }
 
     static func defaultName(index: Int) -> String { "Mic \(index + 1)" }
+
+    /// What it is, for the line under its name: "Scarlett 4i4 · Input 2",
+    /// "Shure MV7", from the device's current name (`connected`) or the one
+    /// saved when it was picked.
+    func sourceName(connected: String? = nil) -> String {
+        let device = connected ?? self.device ?? "Unknown Microphone"
+        return channel.map { "\(device) · Input \($0 + 1)" } ?? device
+    }
+
+    /// "Mic 2 · Scarlett 4i4 · Input 2": its number and what it is.
+    func sourceLine(index: Int, connected: String? = nil) -> String {
+        "\(Self.defaultName(index: index)) · \(sourceName(connected: connected))"
+    }
 
     /// The mic's colour: an index into the look's accent family (Stage:
     /// karaoke blue, aqua, violet, sky…), in pick order. The palette is the

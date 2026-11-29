@@ -52,8 +52,34 @@ struct KaraokeInputDevice: Equatable, Identifiable {
     /// Its input channels (an interface's inputs): a UI lists "Name ·
     /// Input N" for each when there are several.
     var channels: Int
+    /// How it is connected (`kAudioDevicePropertyTransportType`).
+    var transport: Transport = .other
+
+    enum Transport: Equatable {
+        case builtIn, bluetooth, usb, thunderbolt, pci, firewire, other
+
+        init(_ code: UInt32) {
+            switch code {
+            case kAudioDeviceTransportTypeBuiltIn: self = .builtIn
+            case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: self = .bluetooth
+            case kAudioDeviceTransportTypeUSB: self = .usb
+            case kAudioDeviceTransportTypeThunderbolt: self = .thunderbolt
+            case kAudioDeviceTransportTypePCI: self = .pci
+            case kAudioDeviceTransportTypeFireWire: self = .firewire
+            default: self = .other
+            }
+        }
+    }
 
     var id: String { uid }
+
+    /// An audio interface, whose inputs are picked one by one: 2 or more
+    /// inputs on USB, Thunderbolt, PCIe or FireWire. Built-in mics,
+    /// Bluetooth headsets and aggregate or virtual devices are picked whole
+    /// (mixed to mono).
+    var isInterface: Bool {
+        channels >= 2 && [.usb, .thunderbolt, .pci, .firewire].contains(transport)
+    }
 
     /// "Scarlett 4i4 · Input 2" for the 0-based `channel`.
     func inputName(_ channel: Int) -> String { "\(name) · Input \(channel + 1)" }
@@ -352,8 +378,17 @@ final class KaraokeMicrophone: KaraokeAudioInput {
         deviceIDs().compactMap { id in
             let channels = inputChannels(id)
             guard channels > 0, let uid = stringProperty(id, kAudioDevicePropertyDeviceUID) else { return nil }
-            return KaraokeInputDevice(uid: uid, name: stringProperty(id, kAudioObjectPropertyName) ?? uid, channels: channels)
+            return KaraokeInputDevice(uid: uid, name: stringProperty(id, kAudioObjectPropertyName) ?? uid, channels: channels,
+                                      transport: .init(uint32Property(id, kAudioDevicePropertyTransportType) ?? 0))
         }
+    }
+
+    private static func uint32Property(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var where_ = address(selector)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &where_, 0, nil, &size, &value) == noErr else { return nil }
+        return value
     }
 
     private static func address(_ selector: AudioObjectPropertySelector,

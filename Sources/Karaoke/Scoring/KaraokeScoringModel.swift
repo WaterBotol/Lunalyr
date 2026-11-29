@@ -132,6 +132,8 @@ final class KaraokeScoringModel: ObservableObject {
     private let makeInput: @MainActor (KaraokeMicPick) -> KaraokeAudioInput
     private let nowPlaying: @MainActor () -> KaraokeNowPlaying?
     private let hostNow: () -> TimeInterval
+    /// Each mic's level, for Karaoke Controls' meters.
+    private let levels: KaraokeMicLevels?
     private let clock = KaraokeSongClock()
     private var cancellables: Set<AnyCancellable> = []
 
@@ -177,6 +179,7 @@ final class KaraokeScoringModel: ObservableObject {
          nowPlaying: @escaping @MainActor () -> KaraokeNowPlaying? = { nil },
          ranking: KaraokeRanking? = nil,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow,
+         levels: KaraokeMicLevels? = nil,
          changes: AnyPublisher<Void, Never>? = nil) {
         self.enabled = enabled
         self.picks = picks
@@ -184,6 +187,7 @@ final class KaraokeScoringModel: ObservableObject {
         self.nowPlaying = nowPlaying
         self.ranking = ranking ?? KaraokeRanking(defaults: nil)
         self.hostNow = hostNow
+        self.levels = levels
         changes?.receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &cancellables)
     }
 
@@ -200,14 +204,19 @@ final class KaraokeScoringModel: ObservableObject {
                                                position: monitor.playbackPosition(), isStream: track.isStream)
                   },
                   ranking: .shared,
+                  levels: .shared,
                   changes: Publishers.Merge3(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () }).eraseToAnyPublisher())
         // Karaoke pauses each song just before it ends: that is its end.
         KaraokeSongEnd.shared.pausedAtEnd.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.songReachedEnd() }.store(in: &cancellables)
         // Scores past 30 days drop off when Karaoke turns on.
+        // Tonight's rows (Karaoke Controls) are the ones since then.
         extras.$karaoke.removeDuplicates().filter { $0 }.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.ranking.prune() }.store(in: &cancellables)
+            .sink { [weak self] _ in
+                self?.ranking.prune()
+                self?.ranking.startTonight()
+            }.store(in: &cancellables)
     }
 
     /// Feed it the playing song: an ID that changes with the song, its lines
@@ -426,6 +435,7 @@ final class KaraokeScoringModel: ObservableObject {
     private func received(_ state: KaraokeLiveState, for id: String) {
         guard let mic = mics[id] else { return }
         mic.live = state
+        levels?.report(state.level, for: id)
         guard !publishPending else { return }
         // Every mic's update goes out together, at most once per
         // `publishInterval` (mics deliver out of phase).
