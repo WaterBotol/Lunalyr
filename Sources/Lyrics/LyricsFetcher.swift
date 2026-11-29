@@ -26,6 +26,17 @@ final class LyricsFetcher {
         /// also `isInstrumental` with no words, so the lead layer skips it;
         /// its `text` is drawn apart by the credits layer instead.
         var credit: Bool? = nil
+        /// Who sings the line in a duet, from the source's own marks
+        /// (Apple's TTML `ttm:agent`, Lyrics+'s `element.singer`;
+        /// `LyricParts`). Nil when the source names no singers or only one,
+        /// and in older caches.
+        var part: Part? = nil
+
+        /// A duet's parts: the main singer's lines, the other singer's, and
+        /// lines both (or the group) sing.
+        enum Part: String, Codable, Equatable {
+            case main, duet, both
+        }
     }
     struct Provenance: Equatable, Codable {
         var precision: String
