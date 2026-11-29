@@ -6,7 +6,9 @@
 //
 // It is loaded into /usr/bin/perl the same way as the queue helper
 // (LunalyrQueue.m explains why), with the entry `lunalyr_nowplaying_watch`.
-// It only reads: nothing here plays, pauses, skips or seeks.
+// It reads, and does one thing more: a "pause" line on stdin pauses what
+// plays (Karaoke stops at the end of each song). Nothing here plays, skips
+// or seeks.
 //
 // Output, one JSON object per line, flushed after each:
 //   {"type":"ready","v":1}
@@ -24,13 +26,14 @@
 // the last.
 //
 // It asks again whenever MediaRemote announces a change (the playing app,
-// its state, or its song), when a line arrives on stdin, and once a minute
+// its state, or its song), when any other line arrives on stdin, and once a minute
 // in case an announcement is missed. It exits when stdin closes, so it
 // never outlives Lunalyr.
 
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 typedef void (*NPGetInfo)(dispatch_queue_t, void (^)(CFDictionaryRef));
@@ -39,6 +42,10 @@ typedef void (*NPGetPID)(dispatch_queue_t, void (^)(int));
 typedef void (*NPGetClient)(dispatch_queue_t, void (^)(id));
 typedef CFStringRef (*NPClientString)(id);
 typedef void (*NPRegister)(dispatch_queue_t);
+typedef Boolean (*NPSendCommand)(int, CFDictionaryRef);
+
+/// MediaRemote's command number for Pause (kMRPause).
+static const int NPPauseCommand = 1;
 
 static const double NPSafetySeconds = 60;
 static const double NPAnswerSeconds = 6;
@@ -53,6 +60,7 @@ static struct {
     NPGetClient client;
     NPClientString bundle, parent, name;
     NPRegister registerNotifications;
+    NPSendCommand sendCommand;
 } NP;
 
 static NSString *NPLast;
@@ -80,6 +88,7 @@ static BOOL NPLoad(void) {
     NP.parent = (NPClientString)dlsym(h, "MRNowPlayingClientGetParentAppBundleIdentifier");
     NP.name = (NPClientString)dlsym(h, "MRNowPlayingClientGetDisplayName");
     NP.registerNotifications = (NPRegister)dlsym(h, "MRMediaRemoteRegisterForNowPlayingNotifications");
+    NP.sendCommand = (NPSendCommand)dlsym(h, "MRMediaRemoteSendCommand");
     return NP.info != NULL;
 }
 
@@ -252,7 +261,11 @@ void lunalyr_nowplaying_watch(void *perl, void *cv) {
         [NSThread detachNewThreadWithBlock:^{
             char buffer[256];
             while (fgets(buffer, sizeof buffer, stdin)) {
-                dispatch_async(dispatch_get_main_queue(), ^{ NPSoon(); });
+                BOOL pause = strncmp(buffer, "pause", 5) == 0;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (pause && NP.sendCommand) NP.sendCommand(NPPauseCommand, NULL);
+                    NPSoon();
+                });
             }
             fflush(stdout);
             _exit(0);

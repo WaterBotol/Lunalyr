@@ -106,10 +106,15 @@ enum SystemNowPlayingFilter {
     /// - podcasts, TV, books and the like;
     /// - anything without a title, an artist and a length (a live stream or
     ///   a video with no song details).
+    /// With no player followed (Player: AirPlay, which Karaoke switches to)
+    /// the Mac's own music players are left out too: Music, Spotify and the
+    /// rest playing here are not what was chosen. AirPlay, and a karaoke
+    /// video in a browser, still count.
     static func song(from reading: SystemNowPlaying, followed: [PlayerKind]) -> NowPlayingMonitor.Track? {
         let ids = [reading.client, reading.parent].compactMap { $0 }
-        let followedIDs = Set(followed.map(\.bundleID))
-        if ids.contains(where: followedIDs.contains) { return nil }
+        let ignored = followed.isEmpty ? PlayerKind.apps : followed
+        let ignoredIDs = Set(ignored.map(\.bundleID))
+        if !reading.isAirPlay, ids.contains(where: ignoredIDs.contains) { return nil }
         if ids.contains(where: isLunalyr) { return nil }
         if ids.contains(where: notMusic.contains) { return nil }
         var title = reading.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -204,8 +209,8 @@ enum SystemNowPlayingFilter {
 /// Runs the helper's watch mode while the system Now Playing is followed
 /// (`PlayerOptions.followsSystemNowPlaying`, under Automatic), and hands
 /// each change to `onChange`. Like `MusicQueueReader`, every failure is
-/// retried later with a growing pause, and nothing here plays, pauses or
-/// skips anything.
+/// retried later with a growing pause. Nothing here plays or skips; it
+/// pauses only when asked (`pause()`, Karaoke at the end of a song).
 @MainActor
 final class SystemNowPlayingReader {
     static let shared = SystemNowPlayingReader()
@@ -242,6 +247,12 @@ final class SystemNowPlayingReader {
     /// Asks the helper to read again (Lunalyr woke, or its displays did).
     func refresh() {
         if let input { try? input.write(contentsOf: Data("refresh\n".utf8)) }
+    }
+
+    /// Pauses what the system Now Playing plays (AirPlay from an iPhone
+    /// pauses on the iPhone), through the helper's MediaRemote.
+    func pause() {
+        if let input { try? input.write(contentsOf: Data("pause\n".utf8)) }
     }
 
     private func launch() {

@@ -217,7 +217,7 @@ struct WebPlayerBackend: PlayerBackend {
     func commandScript(_ command: TransportCommand) -> PlayerScript {
         let action: WebPlayerScript.Action
         switch command {
-        case .playPause: action = .playPause
+        case .playPause, .pause: action = .playPause
         case .next: action = .next
         case .previous: action = .previous
         }

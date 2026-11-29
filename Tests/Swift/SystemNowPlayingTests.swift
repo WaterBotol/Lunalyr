@@ -75,6 +75,18 @@ final class SystemNowPlayingTests: XCTestCase {
         XCTAssertNil(SystemNowPlayingFilter.song(from: live, followed: followed))
     }
 
+    func testAirPlayChosenLeavesOutTheMacsOwnPlayers() {
+        // Player: AirPlay follows no player directly.
+        XCTAssertNotNil(SystemNowPlayingFilter.song(from: Self.airPlay(), followed: []))
+        for kind in PlayerKind.apps {
+            XCTAssertNil(SystemNowPlayingFilter.song(from: Self.airPlay(client: kind.bundleID), followed: []),
+                         "\(kind) playing on this Mac is not AirPlay")
+        }
+        var chrome = Self.airPlay(client: "com.google.Chrome.helper")
+        chrome.parent = "com.google.Chrome"
+        XCTAssertNotNil(SystemNowPlayingFilter.song(from: chrome, followed: []), "a karaoke video in a browser still counts")
+    }
+
     func testThePositionIsAnchoredAtMediaRemotesStamp() throws {
         let now = Date()
         var reading = Self.airPlay(elapsed: -0.46)
