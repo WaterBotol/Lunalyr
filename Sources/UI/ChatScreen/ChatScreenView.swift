@@ -64,24 +64,46 @@ private struct ChatScroll<Content: View>: View {
 
 /// A round cover: the artwork when there is one, else a gradient picked
 /// from the title, with its first letter.
+/// A song's square cover (owner, 30 Nov: album covers as the pictures,
+/// square): the artwork given; else the desktop player's queue cover
+/// (`RemoteCover`: the library's, else the catalogue's, as its strip does);
+/// else a gradient picked from the title with its first letter.
 struct ChatCover: View {
     let title: String
+    /// With an artist (or an address), a song with no artwork given has its
+    /// cover looked up.
+    var artist = ""
+    var persistentID: String? = nil
+    var url: URL? = nil
     var image: NSImage? = nil
     var motion: URL? = nil
     let size: CGFloat
     var ring = false
 
+    static func corner(_ size: CGFloat) -> CGFloat { size * 0.16 }
+
+    /// Looked up, not drawn from a stand-in: never in the test host (no
+    /// library, no network).
+    private var looksUp: Bool { image == nil && (!artist.isEmpty || url != nil) && !AppRuntime.isUnitTesting }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.corner(size), style: .continuous)
         ZStack {
             ChatCoverFill(title: title, image: image, size: size)
+            if looksUp {
+                RemoteCover(url: url, symbol: "music.note", lookup: (title, artist), persistentID: persistentID)
+            }
             if let motion {
                 MotionArtworkView(url: motion, placement: .fill)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
+        .clipShape(shape)
         .overlay {
-            if ring { Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: max(1.5, size * 0.035)).padding(-size * 0.08) }
+            if ring {
+                RoundedRectangle(cornerRadius: Self.corner(size) * 1.4, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.9), lineWidth: max(1.5, size * 0.035)).padding(-size * 0.08)
+            }
         }
         .accessibilityHidden(true)
     }
@@ -154,7 +176,7 @@ private struct ChatSidebar: View {
                             ForEach(Array(upNext.enumerated()), id: \.element.id) { position, item in
                                 Button { player.play(item) } label: {
                                     ChatRow(title: item.title, detail: ChatScreen.detail(item, position: position),
-                                            cover: ChatCover(title: item.title, size: 52), selected: false)
+                                            cover: ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 52), selected: false)
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(!item.isPlayable)
@@ -188,7 +210,7 @@ private struct ChatCompactSidebar: View {
             ChatScroll {
                 VStack(spacing: 12) {
                     ForEach(upNext) { item in
-                        Button { player.play(item) } label: { ChatCover(title: item.title, size: 48) }
+                        Button { player.play(item) } label: { ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 48) }
                             .buttonStyle(.plain)
                             .disabled(!item.isPlayable)
                             .help("\(item.title) · \(item.artist)")
@@ -244,7 +266,7 @@ private struct ChatSearchResults: View {
                         ChatRow(title: result.title,
                                 detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),
-                                cover: ChatCover(title: result.title, size: 52), selected: false)
+                                cover: ChatCover(title: result.title, artist: result.artist, url: result.artworkURL, size: 52), selected: false)
                     }
                     .buttonStyle(.plain)
                     .help("Play \(result.title) now")
@@ -295,7 +317,7 @@ private struct ChatPlayedRow: View {
                                 .padding(.horizontal, 8).padding(.vertical, 5)
                                 .background(Capsule().fill(Color.white.opacity(0.14)))
                                 .frame(maxWidth: 80)
-                            ChatCover(title: item.title, size: 58)
+                            ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 58)
                             Text(item.artist).font(.system(size: 11)).lineLimit(1).frame(width: 74)
                                 .foregroundStyle(.white.opacity(0.75))
                         }

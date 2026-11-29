@@ -215,3 +215,4 @@ enum ChatScreen {
         return Double(hash % 360) / 360
     }
 }
+
