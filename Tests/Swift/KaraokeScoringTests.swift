@@ -611,23 +611,26 @@ final class KaraokeScoringModelTests: XCTestCase {
     // MARK: The view
 
     func testViewTiming() {
-        var live = KaraokeLiveState()
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 5, live: live, cardStart: 30, card: false), 0, "nothing sung yet")
-        live.time = 5; live.reference = 220; live.trail = [.init(time: 5, cents: 0)]
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 5, live: live, cardStart: 30, card: false), 1)
-        XCTAssertEqual(KaraokeScoreView.ribbonOpacity(time: 7, live: live, cardStart: 30, card: false), 0, "the mic went quiet")
+        // The end card's scrim (KaraokeScoreViewTests covers the rest).
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 29, cardStart: 30, hasResult: true), 0)
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 31, cardStart: 30, hasResult: true), 1)
         XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 31, cardStart: 30, hasResult: false), 0)
-        XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 30 + 8 + 0.6, cardStart: 30, hasResult: true), 0, accuracy: 1e-9)
+        XCTAssertEqual(KaraokeScoreView.cardOpacity(time: 30 + KaraokeCardTimeline.exitAt + KaraokeExit.clear, cardStart: 30,
+                                                    hasResult: true), 0, accuracy: 1e-9)
     }
 
     func testViewDraws() throws {
         let (score, scorer) = KaraokeScoringTests.score(KaraokeScoringTests.song, .init(vibrato: (5.5, 40)))
         let face: (CGFloat) -> CTFont = { CTFontCreateWithName("Helvetica-Bold" as CFString, $0, nil) }
-        for time in [scorer.live.time, 40.0] {
-            let view = KaraokeScoreView(live: scorer.live, result: score, cardStart: 38, time: time, font: face, labelFont: face,
-                                        cache: KaraokeTextCache())
+        let mic = KaraokeSongResult.Mic(id: "a", index: 0, name: "Lead", score: score)
+        let result = try XCTUnwrap(KaraokeSongResult(mics: [mic]))
+        var board = KaraokeLiveBoard()
+        board.mics = [KaraokeMicLive(id: "a", index: 0, name: "Lead", state: scorer.live)]
+        let card = KaraokeEndCard.make(result: result, entry: nil, entries: [], now: Date(), tonightSince: nil)
+        for age in [0.5, 3.0] {
+            let view = KaraokeScoreView(strip: KaraokeStripState(board: board, time: scorer.live.time),
+                                        card: KaraokeCardState(card: card, motion: KaraokeMotion(age: age)),
+                                        font: face, cache: KaraokeTextCache())
                 .frame(width: 640, height: 360)
             let renderer = ImageRenderer(content: view)
             let image = try XCTUnwrap(renderer.cgImage)

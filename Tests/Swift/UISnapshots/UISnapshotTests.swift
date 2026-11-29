@@ -190,7 +190,7 @@ final class UISnapshotTests: XCTestCase {
 @MainActor
 enum UISnapshotCatalogue {
     static var all: [UISnapshotCase] { settings + menuBar + onboarding + designSystem + lyricCard + pages + extras + karaokeControls
-        + karaokeCheer + karaokeBackdrop }
+        + karaokeCheer + karaokeBackdrop + karaokeScore }
 }
 
 /// One snapshot: a surface in one state, drawn in each of `looks`.
