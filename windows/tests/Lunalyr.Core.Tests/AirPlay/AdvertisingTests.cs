@@ -31,16 +31,16 @@ public sealed class AdvertisingTests
     [Fact]
     public void TheFeaturesValueIsTheDocumentedOne()
     {
-        Assert.Equal(0x0001C340401F8A00UL, AirPlayFeatures.Value);
-        Assert.Equal(0UL, AirPlayFeatures.Value & (1UL << 14));
-        Assert.Equal(0x0001C340401C4A00UL & ~(1UL << 14) | (1UL << 15) | (1UL << 16) | (1UL << 17), AirPlayFeatures.Value);
-        Assert.Equal("0x401F8A00,0x1C340", AirPlayFeatures.TxtValue);
+        Assert.Equal(0x0001C340401FCA00UL, AirPlayFeatures.Value);
+        Assert.NotEqual(0UL, AirPlayFeatures.Value & (1UL << 14)); // FairPlay: iOS 27 won't stream without it
+        Assert.Equal(0x0001C340401C4A00UL | (1UL << 15) | (1UL << 16) | (1UL << 17), AirPlayFeatures.Value);
+        Assert.Equal("0x401FCA00,0x1C340", AirPlayFeatures.TxtValue);
     }
 
     [Fact]
     public void FexIsUnpaddedBase64OfTheLittleEndianBytes()
     {
-        Assert.Equal("AIofQEDDAQA", AirPlayFeatures.Extended);
+        Assert.Equal("AMofQEDDAQA", AirPlayFeatures.Extended);
         var bytes = Convert.FromBase64String(AirPlayFeatures.Extended + "=");
         Assert.Equal(AirPlayFeatures.Value, BitConverter.ToUInt64(bytes));
     }
@@ -91,7 +91,7 @@ public sealed class AdvertisingTests
         Assert.Equal(["acl", "deviceid", "fex", "features", "flags", "gid", "igl", "gcgl", "model", "protovers", "pi", "psi", "pk",
             "srcvers", "fv"], txt.Keys);
         Assert.Equal("1A:2B:3C:4D:5E:6F", txt["deviceid"]);
-        Assert.Equal("0x401F8A00,0x1C340", txt["features"]);
+        Assert.Equal("0x401FCA00,0x1C340", txt["features"]);
         Assert.Equal("0x4", txt["flags"]);
         Assert.Equal("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", txt["gid"]);
         Assert.Equal(txt["gid"], txt["pi"]);
@@ -107,7 +107,7 @@ public sealed class AdvertisingTests
         var txt = advertisement.RaopTxt().ToDictionary();
         Assert.Equal(new Dictionary<string, string>
         {
-            ["cn"] = "0,1", ["da"] = "true", ["et"] = "0,1", ["ft"] = "0x401F8A00,0x1C340", ["fv"] = "0.1.0", ["sf"] = "0x20004",
+            ["cn"] = "0,1", ["da"] = "true", ["et"] = "0,1", ["ft"] = "0x401FCA00,0x1C340", ["fv"] = "0.1.0", ["sf"] = "0x20004",
             ["md"] = "0,1,2", ["am"] = "Lunalyr", ["pk"] = Identity.PublicKeyHex, ["tp"] = "UDP", ["vn"] = "65537", ["vs"] = "366.0",
         }, txt);
         Assert.Equal("1A2B3C4D5E6F@Lunalyr", advertisement.RaopInstanceName);

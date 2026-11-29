@@ -119,7 +119,7 @@ public sealed class AirPlayReceiverLogTests : IDisposable
         using (early)
         {
             Assert.Equal(200, (await early.SendAsync("GET", "/info")).Status);
-            Assert.Equal(501, (await early.SendAsync("POST", "/fp-setup", [1, 2, 3], RtspContentTypes.OctetStream)).Status);
+            Assert.Equal(400, (await early.SendAsync("POST", "/fp-setup", [1, 2, 3], RtspContentTypes.OctetStream)).Status);
             Assert.Equal(470, (await early.SendAsync("POST", "/pair-verify", [1, 2, 3], RtspContentTypes.OctetStream)).Status);
             Assert.Equal(470, (await early.SendAsync("RECORD", "rtsp://192.168.1.50/1")).Status);
             Assert.Equal(501, (await early.SendAsync("SETRATE", "rtsp://192.168.1.50/1")).Status);
@@ -164,7 +164,7 @@ public sealed class AirPlayReceiverLogTests : IDisposable
         [
             "RTSP connection from 192.168.1.30:40000 accepted",
             "192.168.1.30:40000 GET /info → 200",
-            "192.168.1.30:40000 POST /fp-setup → 501 (FairPlay isn't supported)",
+            "192.168.1.30:40000 POST /fp-setup → 400 (FairPlay setup message not recognised)",
             "192.168.1.30:40000 POST /pair-verify → 470 (HomeKit pairing isn't supported)",
             "192.168.1.30:40000 RECORD rtsp://192.168.1.50/1 → 470 (not paired yet)",
             "192.168.1.30:40000 SETRATE rtsp://192.168.1.50/1 → 501",

@@ -147,9 +147,15 @@ public sealed class AirPlayReceiverSession : IDisposable
             Reply(RtspStatus.ConnectionAuthorizationRequired) with { Note = "HomeKit pairing isn't supported" },
         "/pair-pin-start" or "/command" or "/audioMode" or "/configure" => Reply(RtspStatus.Ok),
         "/feedback" => Feedback(),
-        "/fp-setup" => Reply(RtspStatus.NotImplemented) with { Note = "FairPlay isn't supported" },
+        "/fp-setup" => FairPlay(request.Body),
         _ => Reply(RtspStatus.NotImplemented),
     };
+
+    // iOS won't stream until its FairPlay setup is answered; we answer with shairport-sync's fixed replies.
+    private static AirPlayReply FairPlay(byte[] body) => FairPlaySetup.Reply(body) is { } reply
+        ? new(new RtspResponse(RtspStatus.Ok, reply, RtspContentTypes.OctetStream),
+            Note: body[6] == FairPlaySetup.SecondSequence ? "FairPlay setup step 2 answered" : "FairPlay setup step 1 answered")
+        : Reply(RtspStatus.BadRequest) with { Note = "FairPlay setup message not recognised" };
 
     private AirPlayReply PairSetup(byte[] body)
     {

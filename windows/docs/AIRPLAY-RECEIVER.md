@@ -33,16 +33,30 @@ Nothing was translated.
 
 **No GPL project was opened**: not owntone/forked-daapd, UxPlay, RPiPlay, playfair or airplay2-receiver.
 
+The one exception to "nothing was translated" is data, not code: the FairPlay replies below are copied byte for byte
+from shairport-sync's `rtsp.c` (`handle_fp_setup`), with its MIT notice in `src/Lunalyr.Core/AirPlay/Pairing/FairPlaySetup.cs`.
+
+## FairPlay setup (owner's decision, 29 Nov 2026)
+
+The first live test (an iPhone on iOS 27.2.1) found and paired with the receiver, then hung up: with feature bit 14
+(FairPlay authentication) off it closed the connection straight after pair-setup; with bit 14 on it sent an encrypted
+`POST /fp-setup` (which we decrypted correctly), and hung up when that got 501. iOS won't stream without it.
+
+We don't implement FairPlay. Like shairport-sync, we answer its two setup messages with fixed replies that were
+recorded from a real Apple device: the first message (sequence 1) gets one of four 142-byte replies picked by its mode
+byte (byte 14); the second (sequence 3) gets a 12-byte header followed by the last 20 bytes it sent. Nothing
+FairPlay-encrypted is ever decrypted: AirPlay 2 audio is keyed by `shk` from SETUP. The owner chose to ship these bytes
+knowing they come from an Apple device (a legal grey area like the AirPort Express key in classic AirPlay).
+
 ## Decided limits
 
-- **No FairPlay.** shairport-sync answers `POST /fp-setup` with byte replies captured from Apple devices. We ship none
-  of them: feature bit 14 (FairPlay authentication) is off, and `/fp-setup` gets 501. If an iPhone won't connect
-  because of this, that is the owner's call later.
+- **FairPlay is answered with fixed replies** (above); feature bit 14 is on. Anything that isn't one of the two setup
+  messages gets 400.
 - **No PTP clock.** Ports 319 and 320 are not bound. With a single receiver, buffered audio plays as it is anchored
   (rate 1 means start now), and the lyric position comes from the stream's own RTP timestamps.
 - **Transient pairing only**, PIN 3939. Pair-verify and HomeKit (Home app) pairing get 470.
 - **Metadata over DMAP, `progress:` and artwork** (feature bits 15, 16 and 17), not plist metadata (bit 50).
-  Advertised features: bits 9, 11, 15–20, 30, 38, 40, 41, 46, 47 and 48.
+  Advertised features: bits 9, 11, 14–20, 30, 38, 40, 41, 46, 47 and 48.
 - **One sender at a time.** A second sender's SETUP gets 453 while the first holds the receiver. A phone's
   remote-control-only connection never takes the slot.
 - **Off by default.** It never starts in tests, and never with `--no-playback`, `--demo` or `--no-network`.
@@ -60,12 +74,12 @@ Nothing was translated.
 
 ## Never exercised
 
-None of the following has happened yet. The owner's first real cast is the first test.
+Seen live on 29 Nov 2026 (iPhone, iOS 27.2.1): Bonjour publishing (both services, status 0), the phone listing
+"Lunalyr", TCP 7000 over IPv6 link-local, `GET /info`, transient pair-setup, and the encrypted channel (the phone's
+encrypted `/fp-setup` decrypted). Not yet seen:
 
-- An iPhone, iPad or Mac finding, pairing with and streaming to the receiver. Whether iOS accepts a receiver without
-  the FairPlay step is unknown.
-- Real sockets (TCP 7000, the ephemeral ports, UDP), keepalive timing, and the Windows firewall prompt.
-- Publishing through `DnsServiceRegister` on a real network, and its answers.
+- Whether the fixed FairPlay replies get the phone past `/fp-setup`, and everything after it (SETUP, streaming).
+- The other sockets (event, data and control ports, UDP), keepalive timing.
 - `AudioGraph` decoding real AAC-LC from a sender, and its latency. ALAC (realtime streams) is wired, but Windows' ALAC
   decoder configuration is unverified (a `TODO(realtime)` in `AudioGraphAirPlayOutput.cs`).
 - How the lyric clock behaves during a real sender's start-up latency (the position comes from what leaves the
@@ -84,8 +98,12 @@ written.
      `DNS-SD could not be registered … status N` line names the error code.
    - No `RTSP connection from … accepted` line ever: the phone never reached us. Check that Windows' firewall allowed
      Lunalyr on this network (Private), and that the PC and the phone are on the same Wi-Fi.
-2. **Listed, but it won't connect** → most likely the missing FairPlay step.
-   - Look for `POST /fp-setup → 501 (FairPlay isn't supported)` followed by `RTSP connection … closed`.
+2. **Listed, but it won't connect** ("Unable to connect" on the phone).
+   - Each connection's end is logged: `… closed its side (N bytes after pairing)` means the phone hung up;
+     `… ended: <exception>` names an error on our side.
+   - Look for `POST /fp-setup → 200 (FairPlay setup step 1 answered)` and `step 2 answered`. If the phone hangs up after
+     those, it didn't accept the fixed replies; `→ 400 (FairPlay setup message not recognised)` means it sent a setup
+     message we don't know.
    - Also check pairing: `POST /pair-setup → 470 (pair-setup refused: not a transient pairing …)` means the phone asked
      for HomeKit pairing, and `pair-setup authentication failed` means the PIN or proof didn't match.
    - `→ 453 (… busy: another sender holds the receiver)` means another device is already casting.

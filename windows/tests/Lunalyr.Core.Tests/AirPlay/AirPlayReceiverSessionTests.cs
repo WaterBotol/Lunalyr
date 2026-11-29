@@ -483,7 +483,7 @@ public sealed class AirPlayReceiverSessionTests
     [InlineData("ANNOUNCE", "rtsp://x/1", 501)]
     [InlineData("SETRATE", "rtsp://x/1", 501)]
     [InlineData("BREW", "rtsp://x/1", 501)]
-    [InlineData("POST", "/fp-setup", 501)]
+    [InlineData("POST", "/fp-setup", 400)] // not a FairPlay setup message
     [InlineData("POST", "/pair-verify", 470)]
     [InlineData("POST", "/pair-add", 470)]
     [InlineData("POST", "/pair-remove", 470)]
@@ -502,6 +502,29 @@ public sealed class AirPlayReceiverSessionTests
         using var _1 = sender;
         sender.Pair();
         Assert.Equal(status, sender.Send(method, path, [1], "application/octet-stream").Status);
+    }
+
+    // iOS 27 sends POST /fp-setup (encrypted) right after pair-setup and hangs up unless it is answered.
+    [Fact]
+    public void FairPlaySetupIsAnsweredAfterPairing()
+    {
+        var (sender, _) = Connect();
+        using var _1 = sender;
+        sender.Pair();
+        var first = sender.Send("POST", "/fp-setup", FairPlaySetupTests.FirstMessage(2), "application/octet-stream");
+        Assert.Equal(200, first.Status);
+        Assert.Equal("application/octet-stream", first.Headers["Content-Type"]);
+        Assert.Equal(FairPlaySetup.FirstReplies[2].ToArray(), first.Body);
+
+        var message = new byte[164];
+        message[4] = 3;
+        message[5] = 1;
+        message[6] = FairPlaySetup.SecondSequence;
+        message[^1] = 0xEE;
+        var second = sender.Send("POST", "/fp-setup", message, "application/octet-stream");
+        Assert.Equal(200, second.Status);
+        Assert.Equal(32, second.Body.Length);
+        Assert.Equal(0xEE, second.Body[^1]);
     }
 
     [Fact]

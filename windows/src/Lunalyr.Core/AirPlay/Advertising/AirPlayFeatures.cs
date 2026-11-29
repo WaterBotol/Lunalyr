@@ -1,6 +1,6 @@
-// The capability bits the receiver advertises, and its status flags. Features start from the AirPlay 2 audio receiver
-// set (bits 9, 11, 18, 19, 20, 30, 38, 40, 41, 46, 47, 48), without bit 14 (FairPlay authentication: we ship no Apple
-// keys) and with 15, 16 and 17 (artwork, progress and text metadata over SET_PARAMETER).
+// The capability bits the receiver advertises, and its status flags. Features are the AirPlay 2 audio receiver set
+// (bits 9, 11, 14, 18, 19, 20, 30, 38, 40, 41, 46, 47, 48) with 15, 16 and 17 (artwork, progress and text metadata over
+// SET_PARAMETER). Bit 14 is FairPlay authentication: iOS 27 won't stream without it, and FairPlaySetup answers it.
 
 using System.Buffers.Binary;
 using System.Globalization;
@@ -11,7 +11,7 @@ namespace Lunalyr.Core.AirPlay.Advertising;
 public static class AirPlayFeatures
 {
     /// <summary>The advertised bits, lowest first.</summary>
-    public static IReadOnlyList<int> Bits { get; } = [9, 11, 15, 16, 17, 18, 19, 20, 30, 38, 40, 41, 46, 47, 48];
+    public static IReadOnlyList<int> Bits { get; } = [9, 11, 14, 15, 16, 17, 18, 19, 20, 30, 38, 40, 41, 46, 47, 48];
 
     /// <summary>The features as one number.</summary>
     public static ulong Value { get; } = Bits.Aggregate(0UL, (value, bit) => value | (1UL << bit));

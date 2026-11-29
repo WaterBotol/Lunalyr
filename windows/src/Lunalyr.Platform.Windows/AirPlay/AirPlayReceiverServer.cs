@@ -386,7 +386,7 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
         }
     }
 
-    // One line per request: "AirPlay: 192.168.1.20:50123 POST /fp-setup → 501 (FairPlay isn't supported)". /feedback comes
+    // One line per request: "AirPlay: 192.168.1.20:50123 POST /pair-setup → 200 (pair-setup M2 sent)". /feedback comes
     // every ~2 s while a stream is up, so after the first one per connection it goes to the debug log.
     private void LogRequest(SessionState state, RtspRequest request, AirPlayReply reply)
     {
