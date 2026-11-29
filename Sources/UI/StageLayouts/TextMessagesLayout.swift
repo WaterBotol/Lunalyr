@@ -46,6 +46,9 @@ enum TextThread {
         var arrive: Double? = nil
         /// Karaoke: when the count of 3, 2, 1 into this line starts.
         var countdown: Double? = nil
+        /// Lead words drawn on the sent side, full size: every other chunk
+        /// of a song with no backing vocals (`alternatingSides`).
+        var sent = false
 
         var start: Double { words.first?.start ?? 0 }
         /// Shown whole when it arrives (karaoke, or timed only by the line);
@@ -119,7 +122,8 @@ enum TextThread {
     /// lifted out as in the lyric layout; there are no reactions or action
     /// words in Karaoke. `songStart`: the first line is among them.
     static func karaoke(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
-                        schedule: KaraokeSchedule, time: Double, keep: Int) -> (messages: [Message], songStart: Bool) {
+                        schedule: KaraokeSchedule, time: Double, keep: Int,
+                        sent: Set<Int> = []) -> (messages: [Message], songStart: Bool) {
         let entries = schedule.entries
         let arrived = entries.lastIndex { $0.appear <= time } ?? -1
         let low = max(0, arrived - keep), high = min(entries.count - 1, arrived + 1)
@@ -133,11 +137,58 @@ enum TextThread {
                                              wordTimed: line.wordTimed, liftsBacking: true, readings: pairs) {
                 message.arrive = entry.appear
                 message.countdown = message.backing ? nil : entry.countdown
+                message.sent = !message.backing && sent.contains(entry.line)
                 messages.append(message)
             }
         }
         return (messages, low == 0)
     }
+
+    /// A song with no backing vocals or duet goes back and forth instead
+    /// (owner, 30 Nov: "alternate every chorus/verse chunk"): its sung lines
+    /// fall into chunks, and every other chunk is sent. A chunk ends at an
+    /// instrumental or blank row, a gap of `typingGap` or more, or where the
+    /// lines turn from a chorus (lines the song sings more than once) to a
+    /// verse or back. Empty for a song with backing vocals: they reply.
+    static func alternatingSides(_ lines: [LyricsFetcher.Line], liftsBacking: Bool) -> Set<Int> {
+        let sung = lines.indices.filter { !lines[$0].isInstrumental && lines[$0].credit != true && !lines[$0].words.isEmpty }
+        if liftsBacking, sung.contains(where: { row in
+            let words = lines[row].words
+            return lines[row].wordTimed && !BackingVocals.split(words, glue: LyricRuns.glue(line: lines[row], words: words)).backing.isEmpty
+        }) { return [] }
+        func key(_ row: Int) -> String {
+            String(lines[row].text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+        }
+        var counts: [String: Int] = [:]
+        for row in sung { counts[key(row), default: 0] += 1 }
+        let chorus = { (row: Int) in (counts[key(row)] ?? 0) > 1 }
+        var result = Set<Int>()
+        var sent = false
+        var previous: Int?
+        for row in sung {
+            if let previous {
+                let rest = (previous + 1..<row).contains { lines[$0].isInstrumental || lines[$0].text.trimmingCharacters(in: .whitespaces).isEmpty }
+                let gap = lines[row].start - lines[previous].end >= typingGap
+                if rest || gap || chorus(row) != chorus(previous) { sent.toggle() }
+            }
+            if sent { result.insert(row) }
+            previous = row
+        }
+        return result
+    }
+
+    /// The song's credits as replies (owner, 30 Nov: "the same as backing
+    /// vocals"): each credit cue (`LyricCreditCues`) a small sent bubble,
+    /// its words arriving as the cue spells them.
+    static func credits(_ cues: [LyricCreditCues.Cue]) -> [Message] {
+        cues.compactMap { cue in
+            let runs = Self.runs(cue.words, glue: [Bool](repeating: false, count: cue.words.count), accents: .none, readings: [:])
+            guard !runs.isEmpty else { return nil }
+            return Message(line: creditLines + cue.id, part: 0, words: runs, backing: true, wordTimed: true)
+        }
+    }
+    /// Credit bubbles' line numbers start here, clear of the song's.
+    static let creditLines = 1_000_000
 
     /// The bubble's one reaction: of its words with a symbol, the first
     /// with a strong one (`LyricWordIcons.strong`), else the first. Backing
@@ -297,17 +348,26 @@ enum TextThread {
     /// is sung, arriving as it ends. The span is the word's own length,
     /// 0.2 to 1.6 s.
     static let glideSpan = 0.2...1.6
+    /// How faint a previewed word's copy is as the word glides in over it.
+    static let previewGhost = 0.3
     /// Where it starts: this far below its place, at this size.
-    static let glideDrop: CGFloat = 0.28
-    static let glideFrom: CGFloat = 0.94
+    static let glideDrop: CGFloat = 0.6
+    static let glideFrom: CGFloat = 0.8
+    /// It comes out of a blur this wide (in ems), sharpening as it glides.
+    static let glideBlur: CGFloat = 0.12
     /// How much of the span the fade takes.
-    static let glideFade = 0.45
+    static let glideFade = 0.35
+    /// The glow round sung words: its opacity and radius (in ems).
+    static let glowOpacity = 0.55
+    static let glowRadius: CGFloat = 0.16
 
     struct WordGlide: Equatable {
         var scale: CGFloat
         /// In ems, downward.
         var drop: CGFloat
         var opacity: Double
+        /// In ems.
+        var blur: CGFloat = 0
     }
 
     /// The word's progress through its glide: 0 at its onset, 1 as it ends.
@@ -318,11 +378,11 @@ enum TextThread {
 
     /// Eased out all the way (no overshoot, no stop before the end).
     static func glidePose(_ progress: Double) -> WordGlide {
-        guard progress > 0 else { return WordGlide(scale: glideFrom, drop: glideDrop, opacity: 0) }
+        guard progress > 0 else { return WordGlide(scale: glideFrom, drop: glideDrop, opacity: 0, blur: glideBlur) }
         let eased = 1 - pow(1 - progress, 3)
         let fade = 1 - pow(1 - min(1, progress / glideFade), 2)
         return WordGlide(scale: glideFrom + (1 - glideFrom) * CGFloat(eased),
-                         drop: glideDrop * CGFloat(1 - eased), opacity: fade)
+                         drop: glideDrop * CGFloat(1 - eased), opacity: fade, blur: glideBlur * CGFloat(1 - eased))
     }
 
     /// Docked: the thread laid out as a chat app lays out a desktop
@@ -333,7 +393,7 @@ enum TextThread {
     /// at its right edge, the newest at the foot, nothing faded. Sizes are
     /// the chat app's (15 pt text, 16 pt margins, a 28 pt picture 8 pt from
     /// its bubble) times `dockScale`.
-    static let dockScale: CGFloat = 1.6
+    static let dockScale: CGFloat = 2
     static let dockType: CGFloat = 15 * dockScale
     static let dockEdge: CGFloat = 16 * dockScale
     static let dockAvatar: CGFloat = 28 * dockScale
@@ -530,8 +590,8 @@ struct ThreadBubbleStyle {
     static func violet(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
         let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
         return ThreadBubbleStyle(fill: fill, stroke: .clear,
-                                 rest: karaoke ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: .white,
-                                 reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: karaoke)
+                                 rest: .white.opacity(LyricHighlight.unsweptText), sung: .white,
+                                 reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: true)
     }
 
     /// Karaoke's singer: dark glass, Sung sweep's grey swept white.
@@ -547,8 +607,8 @@ struct ThreadBubbleStyle {
     /// still come in one by one as they are sung.
     static func grey(_ ink: LyricInk) -> ThreadBubbleStyle {
         ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
-                          rest: .white, sung: .white, reading: .white.opacity(0.7),
-                          dots: .white.opacity(0.55), sweeps: false)
+                          rest: .white.opacity(LyricHighlight.unsweptText), sung: .white, reading: .white.opacity(0.7),
+                          dots: .white.opacity(0.55), sweeps: true)
     }
 }
 
@@ -565,6 +625,8 @@ private struct ThreadWordView: View {
     /// Glided in (`TextThread.glidePose`), as Match the style has it here,
     /// rather than the chosen entrance.
     var typed = false
+    /// Show next word is on here.
+    var previewed = false
     /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
     let release: Double
     @Environment(\.lyricInk) private var ink
@@ -583,6 +645,8 @@ private struct ThreadWordView: View {
                 if style.sweeps {
                     Text(word.text).font(font).foregroundStyle(style.sung).modifier(FitWord())
                         .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
+                        // A soft glow round what is sung (owner, 30 Nov).
+                        .shadow(color: style.sung.opacity(TextThread.glowOpacity), radius: size * TextThread.glowRadius)
                 }
                 if onTile > 0.001 {
                     Text(word.text).font(font).foregroundStyle(ink.tileText).modifier(FitWord()).opacity(onTile)
@@ -604,7 +668,7 @@ private struct ThreadWordView: View {
                 Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
             }
         }
-        .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time),
+        .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,
                                      size: size, presentation: presentation, arrival: arrival))
     }
 }
@@ -726,6 +790,7 @@ private struct MessageBubble: View {
         let entries = shownWords(settings)
         // Match the style types each word in; a chosen entrance plays as chosen.
         let typed = !message.whole && settings.arrival(in: .textMessages) == .automatic
+        let previewed = settings.previewsNextWord(in: .textMessages)
         let reaction = TextThread.reaction(for: message)
         let badge = size * TextThread.reactionHeight, ring = size * 0.13
         // The badge pops as the flying emoji lands in it.
@@ -743,7 +808,7 @@ private struct MessageBubble: View {
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                     ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
                                    size: size, presentation: entry.presentation, arrival: entry.arrival,
-                                   typed: typed, release: message.end)
+                                   typed: typed, previewed: previewed, release: message.end)
                         .opacity(entry.shown ? 1 : 0)
                 }
             }
@@ -834,12 +899,13 @@ private struct MessageBubble: View {
                 continue
             }
             let eligible = index > 0 ? message.words[index - 1].start : TextThread.appear(message)
-            // No faint next word in a bubble (owner, 30 Nov): a chat's words
-            // arrive as they are typed, so Show next word is off here.
-            let presentation = WordPresentation.make(word: source, index: index, nextIndex: nil, time: time,
+            // The word after the last begun may preview faintly (Show next word).
+            let next = message.words.firstIndex { $0.start > time }
+            let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
                                                      composition: .textMessages, eligibleSince: eligible,
                                                      settings: settings)
-            out.append(Entry(word: word, presentation: presentation, arrival: arrival, shown: time >= word.start))
+            out.append(Entry(word: word, presentation: presentation, arrival: arrival,
+                             shown: time >= word.start || presentation.opacity > 0.001))
         }
         return out
     }
@@ -948,7 +1014,7 @@ struct TextThreadView: View {
 
     /// The singer on the received side (the left), backing replies on the other.
     static func side(_ message: TextThread.Message) -> Int {
-        message.backing ? 1 - TextThread.singerSide : TextThread.singerSide
+        message.backing || message.sent ? 1 - TextThread.singerSide : TextThread.singerSide
     }
 }
 
@@ -994,6 +1060,12 @@ private struct ThreadElementView: View {
         return avatar.opacity > 0.001 ? avatar : nil
     }
 
+    /// The side of the next bubble, for a typing bubble.
+    private var nextSide: Int? {
+        guard index + 1 < elements.count, case .message(let m) = elements[index + 1] else { return nil }
+        return TextThreadView.side(messages[m])
+    }
+
     var body: some View {
         let pose = poses[index]
         switch elements[index] {
@@ -1004,7 +1076,7 @@ private struct ThreadElementView: View {
             let below: Double = index + 1 < elements.count
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = message.backing ? em * TextThread.backingShare : em
-            MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
+            MessageBubble(message: message, time: time, size: size, style: message.backing || message.sent ? backing : lead,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
                           side: side, avatar: avatarHere(side: side, backing: message.backing))
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
@@ -1013,8 +1085,9 @@ private struct ThreadElementView: View {
                 .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
                 .layoutValue(key: ThreadGap.self, value: sameAbove ? em * 0.12 : em * 0.5)
         case .typing(let from, _):
-            let side = TextThread.singerSide
-            TypingBubble(time: time, since: from, size: em, style: lead)
+            // On the side of the bubble it waits for.
+            let side = nextSide ?? TextThread.singerSide
+            TypingBubble(time: time, since: from, size: em, style: side == TextThread.singerSide ? lead : backing)
                 .overlay(alignment: .bottomLeading) {
                     if let avatar = avatarHere(side: side, backing: false) {
                         ThreadAvatar(image: avatar.image, size: avatar.size)
@@ -1089,18 +1162,30 @@ private struct ThreadAvatar: View {
 private struct ThreadWordEntrance: ViewModifier {
     let typed: Bool
     let glide: Double
+    /// Show next word is on: the word was there faintly before.
+    let previewed: Bool
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if typed {
+        if typed, glide <= 0 {
+            // Before its onset: in place, as faint as Show next word has it.
+            content.opacity(presentation.opacity)
+        } else if typed {
             let pose = TextThread.glidePose(glide)
-            content
-                .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
-                .offset(y: reduceMotion ? 0 : pose.drop * size)
-                .opacity(pose.opacity)
+            ZStack {
+                // A previewed word's faint copy gives way as it glides in.
+                if previewed {
+                    content.opacity(TextThread.previewGhost * (1 - pose.opacity))
+                }
+                content
+                    .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
+                    .offset(y: reduceMotion ? 0 : pose.drop * size)
+                    .blur(radius: reduceMotion ? 0 : pose.blur * size)
+                    .opacity(pose.opacity)
+            }
         } else {
             content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
                                           visibility: presentation.opacity, arrival: presentation.arrival))

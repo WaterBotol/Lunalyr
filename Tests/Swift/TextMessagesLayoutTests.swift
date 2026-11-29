@@ -242,14 +242,14 @@ final class TextMessagesLayoutTests: XCTestCase {
     /// its sizes: received bubbles after the edge and the picture column,
     /// sent ones against the right edge.
     func testADockedThreadLinesUpAsAChatAppsConversation() throws {
-        XCTAssertEqual(TextThread.dockType, 24, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.dockType, 30, accuracy: 1e-9)
         let width: CGFloat = 1400
         let dock = TextThread.dockGeometry(width: width, em: TextThread.dockType)
-        XCTAssertEqual(dock.leading, (16 + 28 + 8) * 1.6, accuracy: 1e-9)
-        XCTAssertEqual(dock.column, width - dock.leading - 16 * 1.6, accuracy: 1e-9)
+        XCTAssertEqual(dock.leading, (16 + 28 + 8) * 2, accuracy: 1e-9)
+        XCTAssertEqual(dock.column, width - dock.leading - 16 * 2, accuracy: 1e-9)
         XCTAssertEqual(dock.maxBubble, width * 0.6, accuracy: 1e-9)
         // The size slider scales it all.
-        XCTAssertEqual(TextThread.dockGeometry(width: width, em: 48).leading, dock.leading * 2, accuracy: 1e-9)
+        XCTAssertEqual(TextThread.dockGeometry(width: width, em: 60).leading, dock.leading * 2, accuracy: 1e-9)
 
         let settings = Settings.shared
         let savedScale = settings.lyricScale
@@ -268,7 +268,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         let singer = Self.singerColumns(rep).filter { CGFloat($0) > dock.leading - 8 }
         XCTAssertEqual(CGFloat(try XCTUnwrap(singer.min())), dock.leading, accuracy: 3, "after the picture column")
         let reply = Self.violetColumns(rep)
-        XCTAssertEqual(CGFloat(try XCTUnwrap(reply.max())), width - 16 * 1.6, accuracy: 3, "against the right edge")
+        XCTAssertEqual(CGFloat(try XCTUnwrap(reply.max())), width - 16 * 2, accuracy: 3, "against the right edge")
         // The picture column holds the song's picture beside the singer's last bubble.
         let picture = (0..<Int(dock.leading)).filter { x in
             (0..<rep.pixelsHigh).contains { y in
@@ -306,6 +306,47 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(TextThread.glidePose(1).drop, 0, accuracy: 1e-9)
         XCTAssertEqual(TextThread.glidePose(1).scale, 1, accuracy: 1e-9)
         XCTAssertEqual(TextThread.glidePose(TextThread.glideFade).opacity, 1, accuracy: 1e-9)
+    }
+
+    /// A song with no backing vocals goes back and forth by verse and
+    /// chorus; one with backing vocals keeps its singer on one side.
+    func testASongWithoutRepliesAlternatesByChunk() {
+        func line(_ text: String, _ start: Double) -> LyricsFetcher.Line {
+            StageLayoutVideoTests.line(Self.words(text, at: start))
+        }
+        let rest = LyricsFetcher.Line(start: 9, end: 11, text: "", words: [], isInstrumental: true)
+        let song = [line("first verse line", 0), line("second verse line", 1.5),   // verse
+                    line("this is the hook", 3), line("sing it back", 4.5),      // chorus (repeated below)
+                    line("a quieter verse", 6), line("still the verse", 7.2),    // verse
+                    rest,
+                    line("this is the hook", 12), line("sing it back", 13.5)]   // chorus, after a rest
+        let sent = TextThread.alternatingSides(song, liftsBacking: true)
+        XCTAssertEqual(sent, [2, 3, 7, 8], "verse, chorus, verse, then the chorus again after the break")
+        // A gap long enough for the typing bubble starts a chunk too.
+        let gapped = [line("one line here", 0), line("another line", 1.5), line("after a long wait", 8)]
+        XCTAssertEqual(TextThread.alternatingSides(gapped, liftsBacking: true), [2])
+        // Backing vocals reply instead.
+        let backed = [line("are you coming home (coming home)", 0), line("this is the hook", 8)]
+        XCTAssertTrue(TextThread.alternatingSides(backed, liftsBacking: true).isEmpty)
+        XCTAssertEqual(TextThread.alternatingSides(backed, liftsBacking: false), [1], "brackets left in the line")
+    }
+
+    /// A sent chunk sits on the sent side at full size; a credit replies
+    /// like a backing vocal.
+    func testSentChunksAndCreditsSitOnTheSentSide() {
+        var lead = Self.message("this is the hook", at: 1)[0]
+        XCTAssertEqual(TextThreadView.side(lead), TextThread.singerSide)
+        lead.sent = true
+        XCTAssertEqual(TextThreadView.side(lead), 1 - TextThread.singerSide)
+        XCTAssertFalse(lead.backing, "full size, with its reaction")
+        let cue = LyricCreditCues.Cue(id: 0, text: "Written by Juniper Hale", start: 0.5, end: 9,
+                                      words: LyricsFetcher.distributeWords(in: "Written by Juniper Hale", from: 0.7, to: 2))
+        let credit = TextThread.credits([cue])
+        XCTAssertEqual(credit.count, 1)
+        XCTAssertTrue(credit[0].backing)
+        XCTAssertEqual(credit[0].words.map(\.text), ["Written", "by", "Juniper", "Hale"])
+        XCTAssertEqual(TextThreadView.side(credit[0]), 1 - TextThread.singerSide)
+        XCTAssertGreaterThanOrEqual(credit[0].line, TextThread.creditLines)
     }
 
     func testWordsWrapIntoRowsWithinTheBubble() {
@@ -566,7 +607,8 @@ final class TextMessagesLayoutTests: XCTestCase {
                 var row = 0
                 for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
                     guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                    if Self.isSingerGrey(c) { row += 1 }
+                    // Either side: a song with no backing vocals alternates.
+                    if Self.isSingerGrey(c) || (c.blueComponent > 0.6 && c.blueComponent - c.redComponent > 0.25) { row += 1 }
                 }
                 pixels += row
                 if row > 3 { rows.append(row) }
@@ -671,19 +713,20 @@ final class TextMessagesLayoutTests: XCTestCase {
         // Karaoke sweeps even with Static white: the words ahead are to sing.
         XCTAssertTrue(ThreadBubbleStyle.karaokeGrey.sweeps)
         XCTAssertTrue(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard), karaoke: true).sweeps)
-        XCTAssertFalse(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard)).sweeps)
+        XCTAssertTrue(ThreadBubbleStyle.violet(LayoutColourMatrixTests.ink(.standard)).sweeps)
     }
 
-    /// Plain white type in every colour mode, as a chat app sets it (owner, 30 Nov).
-    func testBubbleTypeIsPlainWhiteWhateverTheLyricColours() {
+    /// White type in every colour mode, as a chat app sets it, swept from
+    /// faint to white as it is sung (owner, 30 Nov).
+    func testBubbleTypeSweepsFaintToWhiteWhateverTheLyricColours() {
         for mode in [LyricColourMode.standard, .sungSweep, .customGradient] {
             let ink = mode == .customGradient
                 ? LayoutColourMatrixTests.ink(mode, custom: [LyricColourOptions.oklab(hex: "#1E6B3A")!], pastel: false)
                 : LayoutColourMatrixTests.ink(mode)
             for style in [ThreadBubbleStyle.grey(ink), ThreadBubbleStyle.violet(ink)] {
-                XCTAssertEqual(style.rest, .white, "\(mode)")
+                XCTAssertEqual(style.rest, .white.opacity(LyricHighlight.unsweptText), "\(mode)")
                 XCTAssertEqual(style.sung, .white, "\(mode)")
-                XCTAssertFalse(style.sweeps, "\(mode)")
+                XCTAssertTrue(style.sweeps, "\(mode)")
             }
         }
     }
