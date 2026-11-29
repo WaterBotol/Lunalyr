@@ -222,7 +222,11 @@ public static class LyricToolsText
 
     public const string FlyoutSource = "Source";
 
-    public const string FlyoutSourceHelp = "Choose the lyrics this song uses; your pick is saved for this recording";
+    /// <summary>The Source row's help while other lyrics can be picked (the Mac's, 09c518e).</summary>
+    public const string FlyoutSourceHelp = "Pick other lyrics found for this song";
+
+    /// <summary>The Source row's help with nothing else to pick (the Mac's, 09c518e).</summary>
+    public const string FlyoutSourceHelpNoOthers = "Search again, or find lyrics in Settings";
 
     public const string NoneFound = "None found";
 
@@ -237,17 +241,29 @@ public static class LyricToolsText
 
     public const string SearchEverySourceAgainHelp = "Ask every enabled source for this song’s lyrics again";
 
-    /// <summary>A close match in the source menu: "Midnight Rain — the length is 0:42 off".</summary>
+    /// <summary>
+    /// A close match in the source menu, named like the other matches, with why it was not used: "Musixmatch ·
+    /// Line-synced — a live version" (the Mac's MenuBarLyricSource.items, 09c518e).
+    /// </summary>
     public static string CloseMatchItem(LyricRejection miss)
     {
         ArgumentNullException.ThrowIfNull(miss);
-        return $"{miss.Candidate.Title} — {miss.Reason}";
+        var line = SourceLine(miss.Candidate);
+        return string.IsNullOrEmpty(miss.Reason) ? line : $"{line} — {miss.Reason}";
     }
 
-    /// <summary>A match's tooltip in the source menu: title · artist · length (the Mac's).</summary>
+    /// <summary>
+    /// A match's tooltip in the source menu: title · artist · length, leaving out what the source did not give (the Mac's
+    /// LyricChoices.choice detail).
+    /// </summary>
     public static string MatchToolTip(LyricCandidate candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        return $"{candidate.Title} · {Details(candidate)}";
+        var parts = new List<string>(3);
+        if (candidate.Title.Length > 0) parts.Add(candidate.Title);
+        if (candidate.Artist.Length > 0) parts.Add(candidate.Artist);
+        var detail = string.Join(" · ", parts);
+        if (candidate.Duration is double duration && duration > 0) detail += " · " + LyricQuery.Clock(duration);
+        return detail;
     }
 }

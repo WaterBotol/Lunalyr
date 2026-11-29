@@ -55,6 +55,7 @@ public sealed partial class TrayFlyout : Window
     private int _chromeHeight;
     private FocusState? _focusWhenPlaced;
     private bool _capturing;
+    private string? _lyricSourceHelp;
 
     internal TrayFlyout(AppHost host)
     {
@@ -316,8 +317,6 @@ public sealed partial class TrayFlyout : Window
 
         LyricSourcesHeader.Text = LyricToolsText.FlyoutLyrics;
         LyricSourceLabel.Text = LyricToolsText.FlyoutSource;
-        AutomationProperties.SetHelpText(LyricSourceButton, LyricToolsText.FlyoutSourceHelp);
-        ToolTipService.SetToolTip(LyricSourceButton, LyricToolsText.FlyoutSourceHelp);
         SearchAgainButton.Content = LyricToolsText.SearchEverySourceAgain;
         AutomationProperties.SetName(SearchAgainButton, LyricToolsText.SearchEverySourceAgain);
         AutomationProperties.SetHelpText(SearchAgainButton, LyricToolsText.SearchEverySourceAgainHelp);
@@ -635,6 +634,12 @@ public sealed partial class TrayFlyout : Window
         if (LyricSourceValue.Text != sources.Value) LyricSourceValue.Text = sources.Value;
         AutomationProperties.SetName(LyricSourceButton, $"{LyricToolsText.FlyoutSource}: {sources.Value}");
         AutomationProperties.SetItemStatus(LyricSourceButton, status);
+        if (_lyricSourceHelp != sources.SourceHelp)
+        {
+            _lyricSourceHelp = sources.SourceHelp;
+            AutomationProperties.SetHelpText(LyricSourceButton, sources.SourceHelp);
+            ToolTipService.SetToolTip(LyricSourceButton, sources.SourceHelp);
+        }
         SearchAgainButton.IsEnabled = sources.SearchAgainEnabled;
     }
 

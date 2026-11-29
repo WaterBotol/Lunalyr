@@ -8,7 +8,7 @@ namespace Lunalyr.Shell.Tests;
 
 /// <summary>
 /// The tray flyout's Lyrics section (the Mac's menu-bar Lyrics rows, Test Build 177), from plain values. Written from the
-/// Mac's 29 Nov handoff notes; the Mac commit and its tests are not yet available.
+/// Mac's 29 Nov handoff notes, then checked against the Mac's commit 09c518e and its MenuBarPanelTests.
 /// </summary>
 public sealed class TrayFlyoutLyricSourcesTests
 {
@@ -96,7 +96,7 @@ public sealed class TrayFlyoutLyricSourcesTests
             (LyricSourceItemKind.Candidate, "LRCLIB · Line-synced", false, true),
             (LyricSourceItemKind.Candidate, "NetEase Cloud Music · Line-synced", true, false),
             (LyricSourceItemKind.Separator, "", false, true),
-            (LyricSourceItemKind.CloseMatch, "Midnight Rain (Live) — a live recording", false, true),
+            (LyricSourceItemKind.CloseMatch, "Kugou Music · Line-synced — a live recording", false, true),
             (LyricSourceItemKind.Separator, "", false, true),
             (LyricSourceItemKind.ReturnToAutomatic, "Return to automatic", false, true),
             (LyricSourceItemKind.OpenSettings, "Find lyrics in Settings…", false, true),
@@ -105,6 +105,8 @@ public sealed class TrayFlyoutLyricSourcesTests
         Assert.Equal("Midnight Rain · Taylor Swift", section.Items[1].ToolTip); // no length reported
         Assert.Same(Lrclib, section.Items[0].Candidate);
         Assert.Same(Kugou, section.Items[3].Candidate);
+        Assert.Equal("Midnight Rain (Live) · Taylor Swift · 4:20", section.Items[3].ToolTip);
+        Assert.Equal("Pick other lyrics found for this song", section.SourceHelp);
     }
 
     [Fact]
@@ -114,15 +116,67 @@ public sealed class TrayFlyoutLyricSourcesTests
         Assert.Equal(
         [
             (LyricSourceItemKind.Candidate, "LRCLIB · Line-synced", false),
-            (LyricSourceItemKind.Note, "No other lyrics found yet", false),
             (LyricSourceItemKind.Separator, "", true),
             (LyricSourceItemKind.OpenSettings, "Find lyrics in Settings…", true),
         ], alone.Items.Select(i => (i.Kind, i.Title, i.IsEnabled)));
+
+        // The note only when nothing at all was found (the Mac: no choices and no close matches).
+        var none = Section(LyricToolsState.Empty, null, StatusText.NoLyrics);
+        Assert.Equal("No other lyrics found yet", none.Items[0].Title);
+        Assert.False(none.Items[0].IsEnabled);
+        Assert.Equal("Search again, or find lyrics in Settings", none.SourceHelp);
+        Assert.Equal("Search again, or find lyrics in Settings", alone.SourceHelp);
 
         var looking = Section(LyricToolsState.Empty, null, StatusText.LookingUp);
         Assert.Equal([LyricSourceItemKind.Note, LyricSourceItemKind.Separator, LyricSourceItemKind.OpenSettings], looking.Items.Select(i => i.Kind));
         Assert.Equal("Still looking…", looking.Items[0].Title);
         Assert.DoesNotContain(looking.Items, i => i.Kind == LyricSourceItemKind.ReturnToAutomatic); // nothing pinned
+    }
+
+    // ---- The Mac's MenuBarPanelTests (09c518e), on the same three lyrics in Windows' timing words ----
+
+    private static LyricResult.Synced Timed(string precision, string source) =>
+        new([new LyricLine { Start = 10, End = 14, Text = "From " + source }], new LyricProvenance(precision, source));
+
+    private static readonly LyricResult.Synced WordTimed = new(
+        [new LyricLine { Start = 10, End = 14, Text = "Stay here tonight", Words = [new LyricWord("Stay", 10, 11), new LyricWord("here", 11, 12.5), new LyricWord("tonight", 12.5, 14)], WordTimed = true }],
+        new LyricProvenance("Word-by-word", "LRCLIB"));
+
+    private static readonly LyricCandidate FoundLrclib = new(LyricSourceId.Lrclib, WordTimed, "Song", "Artist", 214, 0.9);
+    private static readonly LyricCandidate FoundNetEase = new(LyricSourceId.NetEase, Timed("Line-synced", "NetEase"), "Song", "Artist", 215, 0.7);
+    private static readonly LyricCandidate FoundMusixmatch = new(LyricSourceId.Musixmatch, Timed("Line-synced", "Musixmatch"), "Song (Live)", "Artist", 250, 0.4);
+    private static readonly LyricToolsState Found = new()
+    {
+        Candidates = [FoundLrclib, FoundNetEase],
+        Rejected = [new LyricRejection(FoundMusixmatch, "a live version")],
+    };
+
+    // Ported from MenuBarPanelTests.swift: testTheLyricsRowNamesWhereTheLyricsCameFrom
+    [Fact]
+    public void TheLyricsRowNamesWhereTheLyricsCameFrom()
+    {
+        Assert.Equal("LRCLIB · Word-by-word", Section(Found, FoundLrclib.Result).Value);
+        Assert.Equal("2 others found", Section(Found, FoundLrclib.Result).Status);
+        Assert.Equal("1 other found", Section(Found with { Rejected = [] }, FoundLrclib.Result).Status);
+        Assert.Equal("None found", Section(LyricToolsState.Empty, null, StatusText.NoLyrics).Value);
+        Assert.Null(Section(LyricToolsState.Empty, null, StatusText.NoLyrics).Status);
+        Assert.Equal("Searching…", Section(new LyricToolsState { IsSearching = true }, null).Status);
+        Assert.Equal("Searching…", Section(new LyricToolsState { IsSearching = true }, null).Value);
+        Assert.Equal("Chosen for this song", Section(Found with { Pinned = true }, FoundLrclib.Result).Status);
+    }
+
+    // Ported from MenuBarPanelTests.swift: testTheSourceMenuListsEveryLyricsFoundThenTheWaysOut
+    [Fact]
+    public void TheSourceMenuListsEveryLyricsFoundThenTheWaysOut()
+    {
+        var items = Section(Found, FoundLrclib.Result).Items;
+        Assert.Equal(["LRCLIB · Word-by-word", "NetEase Cloud Music · Line-synced", "Musixmatch · Line-synced — a live version", "Find lyrics in Settings…"],
+            items.Where(i => i.Kind != LyricSourceItemKind.Separator).Select(i => i.Title));
+        Assert.True(items[0].IsChecked);
+        Assert.False(items[0].IsEnabled); // the lyrics showing can't be picked again
+        Assert.Equal("Song · Artist · 3:34", items[0].ToolTip);
+        Assert.Contains("Return to automatic", Section(Found with { Pinned = true }, FoundLrclib.Result).Items.Select(i => i.Title));
+        Assert.Equal("No other lyrics found yet", Section(LyricToolsState.Empty, null, StatusText.NoLyrics).Items[0].Title);
     }
 
     [Fact]

@@ -61,6 +61,9 @@ public sealed record FlyoutLyricSources
 
     public IReadOnlyList<LyricSourceItem> Items { get; init; } = [];
 
+    /// <summary>The Source row's help: pick another, or (with no other to pick) search again or look in Settings.</summary>
+    public string SourceHelp { get; init; } = LyricToolsText.FlyoutSourceHelpNoOthers;
+
     /// <summary>A lookup or search is running.</summary>
     public bool IsSearching { get; init; }
 
@@ -111,13 +114,14 @@ public sealed record FlyoutLyricSources
             {
                 items.Add(new LyricSourceItem(LyricSourceItemKind.CloseMatch, LyricToolsText.CloseMatchItem(miss))
                 {
-                    ToolTip = $"{LyricToolsText.MatchToolTip(miss.Candidate)} · {LyricToolsText.SourceLine(miss.Candidate)}",
+                    ToolTip = LyricToolsText.MatchToolTip(miss.Candidate),
                     Candidate = miss.Candidate,
                 });
             }
         }
 
-        if (others == 0)
+        // The note only when nothing at all was found (the Mac: no choices and no close matches).
+        if (tools.Candidates.Count == 0 && tools.Rejected.Count == 0)
             items.Add(new LyricSourceItem(LyricSourceItemKind.Note, searching ? LyricToolsText.StillLooking : LyricToolsText.NoOtherLyricsYet) { IsEnabled = false });
 
         items.Add(new LyricSourceItem(LyricSourceItemKind.Separator));
@@ -130,6 +134,7 @@ public sealed record FlyoutLyricSources
             Status = statusText,
             Value = value,
             Items = items,
+            SourceHelp = others > 0 ? LyricToolsText.FlyoutSourceHelp : LyricToolsText.FlyoutSourceHelpNoOthers,
             IsSearching = searching,
             SearchAgainEnabled = canSearch && !searching,
         };
