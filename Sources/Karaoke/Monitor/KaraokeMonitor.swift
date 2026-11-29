@@ -123,9 +123,11 @@ final class KaraokeMonitor: ObservableObject {
         }
     }
 
-    /// Restarts after a mic's engine stopped by itself, per mic, until
-    /// hearing is next turned on.
+    /// Restarts after a mic's engine stopped by itself, in a row: a run of
+    /// `stableRun` seconds or more (an output switched an evening later)
+    /// starts the count again.
     static let maximumRestarts = 3
+    static let stableRun: TimeInterval = 60
 
     @Published private(set) var status: Status = .off
     /// Why a heard mic isn't playing, by `KaraokeMicPick.id`.
@@ -137,6 +139,7 @@ final class KaraokeMonitor: ObservableObject {
     private let effects: @MainActor () -> [String: KaraokeMicEffects]
     private let makeChain: @MainActor (KaraokeMicPick) -> KaraokeMonitorChain
     private let levels: KaraokeMicLevels?
+    private let clock: () -> TimeInterval
     private let changes: AnyPublisher<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
@@ -144,6 +147,7 @@ final class KaraokeMonitor: ObservableObject {
         let chain: KaraokeMonitorChain
         var applied: KaraokeEffectParameters?
         var restarts = 0
+        var startedAt: TimeInterval = 0
         init(chain: KaraokeMonitorChain) { self.chain = chain }
     }
     /// By `KaraokeMicPick.id`.
@@ -156,13 +160,15 @@ final class KaraokeMonitor: ObservableObject {
          picks: @escaping @MainActor () -> [KaraokeMicPick],
          effects: @escaping @MainActor () -> [String: KaraokeMicEffects],
          makeChain: @escaping @MainActor (KaraokeMicPick) -> KaraokeMonitorChain,
-         levels: KaraokeMicLevels? = nil, changes: AnyPublisher<Void, Never>? = nil) {
+         levels: KaraokeMicLevels? = nil, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         changes: AnyPublisher<Void, Never>? = nil) {
         self.hearMics = hearMics
         self.karaoke = karaoke
         self.picks = picks
         self.effects = effects
         self.makeChain = makeChain
         self.levels = levels
+        self.clock = clock
         self.changes = changes
     }
 
@@ -232,6 +238,7 @@ final class KaraokeMonitor: ObservableObject {
                                         MainActor.assumeIsolated { self?.stoppedByItself(id) }
                                     })
                 mic.applied = parameters
+                mic.startedAt = clock()
                 playing += 1
             } catch {
                 mic.chain.stop()
@@ -285,6 +292,7 @@ final class KaraokeMonitor: ObservableObject {
     /// is opened again, up to `maximumRestarts` times.
     private func stoppedByItself(_ id: String) {
         guard let mic = heard[id] else { return }
+        if clock() - mic.startedAt >= Self.stableRun { mic.restarts = 0 }
         mic.restarts += 1
         mic.applied = nil
         refresh()

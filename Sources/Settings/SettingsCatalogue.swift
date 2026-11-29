@@ -143,7 +143,7 @@ enum SettingsCatalogue {
         "custom.karaoke.screenDeclined": "Full screen was turned off on purpose, so Karaoke picks no display by itself again.",
         "custom.karaoke.scoring": "Karaoke scoring, switched in the menu-bar panel while Karaoke is on.",
         "custom.karaoke.microphone": "The one microphone Karaoke scoring listened to before several could be picked; read once to migrate to custom.karaoke.microphones, then removed.",
-        "custom.karaoke.microphones": "The microphones Karaoke scoring listens to, each with its name, picked in the menu-bar panel (Microphones ›).",
+        "custom.karaoke.microphones": "The microphones Karaoke scoring listens to and Hear mics plays, each with its name, picked in the menu-bar panel (Microphones ›) or Karaoke Controls.",
         "custom.karaoke.ranking": "Karaoke's top scores of the last 30 days (score, song, who sang, date), kept by KaraokeRanking and emptied by Clear Ranking.",
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
         "custom.karaoke.hearMics": "Hear mics through this Mac, switched in Karaoke Controls (off by default).",

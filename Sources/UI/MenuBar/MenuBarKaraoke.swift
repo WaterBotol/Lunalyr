@@ -126,7 +126,7 @@ private struct MenuBarKaraokeRows: View {
                         KaraokeMicMenu.choose($0, options: options)
                     }
                 }
-                .help("Pick each microphone to score; use mics alone, such as a mixer's AUX send into a USB interface")
+                .help("Pick each microphone to score or hear; use mics alone, such as a mixer's AUX send into a USB interface")
                 if options.scoring, let caption = scoringStatus.caption { MenuPanelCaption(caption) }
                 MenuPanelCaption(MenuBarKaraokeSection.privacyLine)
             }

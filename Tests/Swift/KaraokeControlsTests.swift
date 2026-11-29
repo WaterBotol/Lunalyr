@@ -205,6 +205,22 @@ final class KaraokeControlsTests: XCTestCase {
         XCTAssertEqual(rig.monitor.status, .failed("Mic 1: the microphone stopped. Check it is connected, then turn Hear mics off and on."))
     }
 
+    func testALongRunStartsTheRestartCountAgain() throws {
+        let rig = MonitorRig()
+        rig.hear = true
+        rig.picks = [KaraokeMicPick(uid: "usb")]
+        rig.effects = ["usb": KaraokeMicEffects(volume: 1)]
+        rig.monitor.refresh()
+        let chain = try XCTUnwrap(rig.chains["usb"])
+        // Headphones swapped every few minutes all evening: never given up.
+        for _ in 0..<(KaraokeMonitor.maximumRestarts * 3) {
+            rig.time += KaraokeMonitor.stableRun
+            chain.endByItself()
+        }
+        XCTAssertEqual(rig.monitor.status, .hearing(1))
+        XCTAssertEqual(chain.started.count, 1 + KaraokeMonitor.maximumRestarts * 3)
+    }
+
     func testLevelsComeFromTheChainAndFallAway() {
         let levels = KaraokeMicLevels()
         levels.report(0.2, for: "usb", now: 10)
@@ -400,6 +416,14 @@ final class KaraokeControlsTests: XCTestCase {
     }
 
     func testThePanelsMicrophonesValue() {
+        // A pick saved before device names (the old single mic) reads its
+        // device's name while connected.
+        let old = KaraokeMicPick(uid: "shure")
+        XCTAssertEqual(KaraokeControlsCopy.source(old, index: 0, device: "Shure MV7", connected: true), "Mic 1 · Shure MV7")
+        XCTAssertEqual(KaraokeControlsCopy.source(old, index: 0, device: nil, connected: false),
+                       "Mic 1 · Unknown Microphone (not connected)")
+        XCTAssertEqual(KaraokeControlsCopy.source(KaraokeControlsTests.altoPick, index: 1, device: nil, connected: false),
+                       "Mic 2 · Scarlett 4i4 · Input 2 (not connected)")
         XCTAssertEqual(MenuBarKaraokeSection.microphonesValue([]), "None")
         XCTAssertEqual(MenuBarKaraokeSection.microphonesValue([KaraokeMicPick(uid: "a", device: "Shure MV7")]), "Shure MV7")
         XCTAssertEqual(MenuBarKaraokeSection.microphonesValue([KaraokeMicPick(uid: "a", name: "Lead")]), "Lead")
@@ -489,6 +513,8 @@ final class KaraokeControlsTests: XCTestCase {
 
     // MARK: Helpers
 
+    static let altoPick = KaraokeMicPick(uid: "scarlett", channel: 1, device: "Scarlett 4i4")
+
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let suite = "karaoke-controls-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -507,6 +533,7 @@ private final class MonitorRig {
     var granted = true
     var failing: Set<String> = []
     var authorizations = 0
+    var time: TimeInterval = 1_000
     var chains: [String: FakeChain] = [:]
     lazy var monitor = KaraokeMonitor(hearMics: { [unowned self] in self.hear }, karaoke: { [unowned self] in self.karaoke },
                                       picks: { [unowned self] in self.picks }, effects: { [unowned self] in self.effects },
@@ -514,7 +541,7 @@ private final class MonitorRig {
                                           let chain = FakeChain(rig: self)
                                           self.chains[pick.id] = chain
                                           return chain
-                                      })
+                                      }, clock: { [unowned self] in self.time })
 
     final class FakeChain: KaraokeMonitorChain {
         unowned let rig: MonitorRig

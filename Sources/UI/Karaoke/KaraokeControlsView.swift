@@ -85,6 +85,13 @@ enum KaraokeControlsCopy {
         }
     }
 
+    /// The line under a mic's name: "Mic 2 · Scarlett 4i4 · Input 2", by
+    /// the device's name now (`device`) or the one saved with the pick,
+    /// and "(not connected)" while it isn't.
+    static func source(_ pick: KaraokeMicPick, index: Int, device: String?, connected: Bool) -> String {
+        pick.sourceLine(index: index, connected: device) + (connected ? "" : " (not connected)")
+    }
+
     /// "70%", or "Off" at 0.
     static func percent(_ value: Double) -> String { value < 0.005 ? "Off" : SettingsFormat.percent(value) }
 
@@ -248,7 +255,8 @@ struct KaraokeControlsView: View {
                     if options.hearMics, let caption = monitor.status.caption { WarningCaption(caption) }
                 }
                 ForEach(Array(picks.enumerated()), id: \.element.id) { index, pick in
-                    micRow(pick, index: index, connected: connected.contains(pick.id))
+                    micRow(pick, index: index, connected: connected.contains(pick.id),
+                           device: devices.first { $0.uid == pick.uid }?.name)
                 }
             }
             addButton
@@ -256,7 +264,7 @@ struct KaraokeControlsView: View {
         }
     }
 
-    private func micRow(_ pick: KaraokeMicPick, index: Int, connected: Bool) -> some View {
+    private func micRow(_ pick: KaraokeMicPick, index: Int, connected: Bool, device: String?) -> some View {
         let effects = options.effects(for: pick)
         let name = pick.displayName(index: index)
         let hearing = options.hearMics
@@ -270,7 +278,7 @@ struct KaraokeControlsView: View {
                     KaraokeMicNameField(id: pick.id, name: pick.name ?? "", placeholder: KaraokeMicPick.defaultName(index: index),
                                         options: options)
                         .frame(width: 130)
-                    Text(pick.sourceLine(index: index) + (connected ? "" : " (not connected)"))
+                    Text(KaraokeControlsCopy.source(pick, index: index, device: device, connected: connected))
                         .font(LunalyrDesign.Studio.TypeScale.caption)
                         .foregroundStyle(Color.studio(.ink2))
                         .lineLimit(1)
