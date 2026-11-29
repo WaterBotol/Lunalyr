@@ -126,6 +126,35 @@ public sealed class AirPlayMediaSessionTests : IDisposable
     }
 
     [Fact]
+    public void ANewCoverForTheSameSongIsSaidSo()
+    {
+        var session = new AirPlayMediaSession(_feed, _time);
+        var covers = 0;
+        session.ArtworkChanged += (s, _) => { Assert.Same(session, s); covers++; };
+        _feed.Cast(artwork: null);
+        session.Apply(_feed.Current);
+        Assert.Equal(0, covers); // the sender arriving: its cover is read with its song
+        Assert.Equal(0, session.ArtworkRevision);
+
+        _feed.Cast(artwork: Png); // the cover a moment after the title
+        session.Apply(_feed.Current);
+        Assert.Equal(1, covers);
+        Assert.Equal(1, session.ArtworkRevision);
+        _feed.Cast(artwork: [.. Png]); // the same picture again, in a new array
+        session.Apply(_feed.Current);
+        Assert.Equal(1, covers);
+        Assert.Equal(1, session.ArtworkRevision);
+        _feed.Cast(artwork: null); // cleared
+        session.Apply(_feed.Current);
+        Assert.Equal(2, covers);
+        Assert.Equal(2, session.ArtworkRevision);
+        _feed.Cast(title: "Harujion", artwork: Png); // a new song with its cover: read with the song, not as a cover change
+        session.Apply(_feed.Current);
+        Assert.Equal(2, covers);
+        Assert.Equal(3, session.ArtworkRevision);
+    }
+
+    [Fact]
     public void TheSessionIsListedOnlyWhileASenderIsConnected()
     {
         var music = _windows.Add(new FakeMediaSession(AppleMusicId, _time).SetTrack("First Light").SetPlayback(PlaybackStatus.Paused));

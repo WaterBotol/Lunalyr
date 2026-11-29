@@ -45,6 +45,51 @@ public sealed partial class AppController
         UpdateFloating();
     }
 
+    // The followed AirPlay session, watched for a new cover while the same song plays (none for GSMTC players).
+    private AirPlayMediaSession? _artworkWatched;
+
+    /// <summary>Watches <paramref name="session"/> for a cover-only change when it is AirPlay's; lets the previous one go.</summary>
+    private void WatchArtwork(IMediaSession? session)
+    {
+        var next = session as AirPlayMediaSession;
+        AirPlayMediaSession? old;
+        lock (_gate)
+        {
+            old = _artworkWatched;
+            if (ReferenceEquals(old, next)) return;
+            _artworkWatched = _disposed ? null : next;
+        }
+
+        if (old is not null) old.ArtworkChanged -= OnSessionArtworkChanged;
+        if (next is not null && !_disposed) next.ArtworkChanged += OnSessionArtworkChanged;
+    }
+
+    /// <summary>
+    /// AirPlay sent a new cover (or cleared it) for the song showing: it is read again as if the song had just started,
+    /// its old colours and cover dropped from the cache. With no cover any more, the usual fallback follows (the default
+    /// colours, no picture) once the reads come back empty.
+    /// </summary>
+    private void OnSessionArtworkChanged(object? sender, EventArgs e)
+    {
+        if (sender is not IMediaSession session || !ReferenceEquals(session, Monitor.Session) || Monitor.Track is not { } track) return;
+        var key = track.TrackKey;
+        lock (_gate)
+        {
+            // Only the song whose cover is showing (or loading); a song not yet taken in reads its cover when it is.
+            if (_disposed || key.Length == 0 || key != _artworkKey) return;
+            CancelArtworkLocked();
+            if (_palettes.Remove(key))
+            {
+                var order = _paletteOrder.Where(k => k != key).ToList();
+                _paletteOrder.Clear();
+                foreach (var k in order) _paletteOrder.Enqueue(k);
+            }
+        }
+
+        _player.Debug("AirPlay sent a new cover for this song: reading it again.");
+        BeginArtwork(track, session);
+    }
+
     private void BeginArtwork(MediaTrackInfo track, IMediaSession? session)
     {
         var key = track.TrackKey;

@@ -3,6 +3,8 @@ using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Core.NowPlaying;
 using Lunalyr.Core.Playback;
+using Lunalyr.Render.Scene;
+using Lunalyr.Shell.Demo;
 using Lunalyr.Platform.Windows.Tests.NowPlaying;
 using Lunalyr.Shell.Settings;
 using Lunalyr.Shell.Tests.Fakes;
@@ -173,5 +175,51 @@ public sealed class AppControllerAirPlayTests : IAsyncDisposable
         await controller.WhenIdleAsync();
         Assert.Same(music, controller.Monitor.Session);
         Assert.Empty(music.Commands);
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        for (var i = 0; i < 400 && !condition(); i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.True(condition(), "Timed out waiting for the controller.");
+    }
+
+    // AirPlay sends the cover after the title, and may change or clear it while the song plays: each new cover is read
+    // again for the song showing (GSMTC players keep their usual track-change reads and retries).
+    [Fact]
+    public async Task ACoverSentLaterOrChangedOrClearedIsShown()
+    {
+        byte[] red = DemoCover.Paint(new(210, 30, 40), new(190, 20, 50), new(220, 40, 30), new(200, 30, 60), new(230, 50, 50), 64);
+        byte[] blue = DemoCover.Paint(new(30, 40, 210), new(20, 50, 190), new(40, 30, 220), new(30, 60, 200), new(50, 50, 230), 64);
+        _lyrics.Answer("Encore", TestLyrics.Found(TestLyrics.Synced("LRCLIB", "A line")));
+        var controller = Controller(new AppSettings().WithAirPlayReceiver(true));
+        controller.Start();
+        await controller.WhenAirPlaySettledAsync();
+
+        // The title first: no cover yet, so the default colours and no picture (no retries in these tests).
+        _receiver.Cast(artwork: null);
+        await controller.WhenIdleAsync();
+        await WaitUntil(() => controller.Scene.Title == "Encore");
+        Assert.Null(controller.Scene.Cover);
+        Assert.Same(PaletteMapper.Fallback, controller.Scene.Palette);
+
+        // Ten seconds later the cover comes: it is shown, with its colours.
+        _time.AdvanceSeconds(10);
+        _receiver.Cast(elapsed: 25, artwork: red);
+        await WaitUntil(() => controller.Scene.Cover is not null && !ReferenceEquals(controller.Scene.Palette, PaletteMapper.Fallback));
+        var redPalette = controller.Scene.Palette;
+        var redAccent = redPalette.Accents[0];
+        Assert.True(redAccent.X > redAccent.Z + 0.2f, $"the red cover's colours: {redAccent}");
+
+        // The same picture sent again changes nothing; a new one replaces it.
+        _receiver.Cast(elapsed: 26, artwork: [.. red]);
+        await controller.WhenIdleAsync();
+        Assert.Same(redPalette, controller.Scene.Palette);
+        _receiver.Cast(elapsed: 27, artwork: blue);
+        await WaitUntil(() => controller.Scene.Cover is not null && controller.Scene.Palette.Accents[0] is var a && a.Z > a.X + 0.2f);
+
+        // Cleared: the usual fallback, the default colours and no picture.
+        _receiver.Cast(elapsed: 28, artwork: null);
+        await WaitUntil(() => controller.Scene.Cover is null && ReferenceEquals(controller.Scene.Palette, PaletteMapper.Fallback));
+        Assert.Equal("Encore", controller.Scene.Title);
     }
 }

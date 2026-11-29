@@ -29,6 +29,7 @@ public sealed class AirPlayMediaSession : IMediaSession
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private AirPlaySenderSnapshot _snapshot = AirPlaySenderSnapshot.None;
+    private long _artworkRevision;
 
     /// <param name="feed">The receiver (or a fake).</param>
     /// <param name="time">The wall clock for the timeline's <see cref="MediaTimeline.LastUpdatedTime"/>.</param>
@@ -55,15 +56,36 @@ public sealed class AirPlayMediaSession : IMediaSession
 
     public event EventHandler? TimelinePropertiesChanged;
 
+    /// <summary>
+    /// How many times the cover has changed (new bytes, or cleared) during this connection. AirPlay senders often send
+    /// the cover after the song's title, and may change it while the song plays.
+    /// </summary>
+    public long ArtworkRevision
+    {
+        get { lock (_gate) return _artworkRevision; }
+    }
+
+    /// <summary>
+    /// The cover changed (new bytes, or cleared) while the song stayed the same: whoever shows it reads it again. Raised
+    /// after <see cref="MediaPropertiesChanged"/>, only for a cover-only change (a new song's cover is read with the song).
+    /// GSMTC sessions have no such event: their covers are read on a track change, with retries.
+    /// </summary>
+    public event EventHandler? ArtworkChanged;
+
     /// <summary>Takes in what the receiver says now and raises the events for what changed.</summary>
     public void Apply(AirPlaySenderSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         AirPlaySenderSnapshot old;
+        bool artworkOnly;
         lock (_gate)
         {
             old = _snapshot;
             _snapshot = snapshot;
+            var artwork = !SameBytes(old.Artwork, snapshot.Artwork);
+            if (artwork) _artworkRevision++;
+            artworkOnly = artwork && old.IsConnected && snapshot.IsConnected && old.Title == snapshot.Title
+                          && old.Artist == snapshot.Artist && old.Album == snapshot.Album;
         }
 
         var song = old.IsConnected != snapshot.IsConnected || old.Title != snapshot.Title || old.Artist != snapshot.Artist
@@ -71,9 +93,14 @@ public sealed class AirPlayMediaSession : IMediaSession
         var playback = old.IsConnected != snapshot.IsConnected || old.IsPlaying != snapshot.IsPlaying
                        || old.SongStartedAt != snapshot.SongStartedAt;
         if (song) MediaPropertiesChanged?.Invoke(this, EventArgs.Empty);
+        if (artworkOnly) ArtworkChanged?.Invoke(this, EventArgs.Empty);
         if (playback) PlaybackInfoChanged?.Invoke(this, EventArgs.Empty);
         TimelinePropertiesChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    // The receiver hands over a new array for each cover it is sent, even the same picture again: only new bytes count.
+    private static bool SameBytes(byte[]? a, byte[]? b) =>
+        ReferenceEquals(a, b) || (a is not null && b is not null && a.AsSpan().SequenceEqual(b));
 
     public Task<MediaTrackInfo?> GetMediaPropertiesAsync(CancellationToken cancellationToken = default)
     {

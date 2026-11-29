@@ -512,6 +512,7 @@ public sealed partial class AppController : IAsyncDisposable
         Monitor.PlaybackChanged -= OnPlaybackChanged;
         if (_connectivity is not null) _connectivity.Restored -= OnConnectivityRestored;
         Monitor.Dispose();
+        WatchArtwork(null);
         _followed.Dispose(); // the inner source belongs to whoever made it
         await DisposeAirPlayAsync().ConfigureAwait(false);
         DisposeFloating();
@@ -561,6 +562,7 @@ public sealed partial class AppController : IAsyncDisposable
         }
 
         _player.Info(session is null ? "No player is sharing what it plays." : $"Following {session.SourceApp.DisplayName} ({session.SourceAppUserModelId}).");
+        WatchArtwork(session);
         MusicVideoTrackChanging(nothingPlaying: session is null);
         UpdateMotionArtwork();
         PublishScene();
