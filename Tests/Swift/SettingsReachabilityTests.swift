@@ -251,6 +251,8 @@ private enum SourceKeys {
         "custom.installedFontFamily",
         "custom.karaoke",
         "custom.karaoke.background",
+        "custom.karaoke.cheerAuto",
+        "custom.karaoke.cheerVolume",
         "custom.karaoke.guideHidden",
         "custom.karaoke.hearMics",
         "custom.karaoke.look",

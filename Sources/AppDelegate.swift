@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // tonight's scores start when Karaoke is turned on.
         KaraokeMonitor.shared.start()
         _ = KaraokeScoringModel.shared
+        // The Cheer pad follows scoring's results for its automatic cheer
+        // (off by default); it makes no sound until asked.
+        KaraokeCheer.shared.start()
         MusicVideoController.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()

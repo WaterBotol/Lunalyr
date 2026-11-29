@@ -27,6 +27,8 @@ struct KaraokeControlsSources {
     var devices: () -> [KaraokeInputDevice]
     var displays: () -> [KaraokeScreen.Display]
     var chooseDisplay: (KaraokeScreen.Display?) -> Void
+    /// The Cheer pad (its sounds, emoji and automatic cheer).
+    var cheer: KaraokeCheer = .shared
     var now: () -> Date = Date.init
     var locale: Locale = .current
     var timeZone: TimeZone = .current
@@ -185,6 +187,7 @@ struct KaraokeControlsView: View {
                     KaraokeControlsNowPlaying()
                     scoringRow
                     microphones
+                    KaraokeCheerSection(options: options, cheer: sources.cheer)
                 }
                 .frame(width: Self.leftWidth, alignment: .topLeading)
                 .padding(.leading, 28).padding(.trailing, 24)
