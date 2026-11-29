@@ -2290,6 +2290,7 @@ struct LyricStage: View, Equatable {
     @ObservedObject private var songOffsets = SongOffsets.shared
     @ObservedObject private var scrubPreview = ScrubPreview.shared
     @StateObject private var pace = LyricPace()
+    @Environment(\.textThreadDocked) private var threadDocked
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.size == rhs.size && lhs.mood == rhs.mood && lhs.accent == rhs.accent && lhs.trackSeed == rhs.trackSeed
@@ -2311,8 +2312,11 @@ struct LyricStage: View, Equatable {
             let time = previewed.map { $0 + offsets } ?? LyricClock.shared.time(wall: now,
                 raw: nowPlaying.playbackTime() + offsets,
                 playing: nowPlaying.isPlaying)
-            LyricLayer(time: time, baseSize: layout.baseSize, maxWidth: layout.stageSize.width,
-                       maxHeight: layout.stageSize.height, mood: mood, accent: accent, trackSeed: trackSeed,
+            // The chat screen's thread fills its chat, laid out as a chat
+            // app lays out a conversation (`TextThread.dock`).
+            let stage = threadDocked ? size : layout.stageSize
+            LyricLayer(time: time, baseSize: layout.baseSize, maxWidth: stage.width,
+                       maxHeight: stage.height, mood: mood, accent: accent, trackSeed: trackSeed,
                        wall: now, palette: palette, measuredBackdrop: backdrop, drawnBackdrop: drawnBackdrop, animating: !paused, pace: pace,
                        titleMode: titleMode)
         }
