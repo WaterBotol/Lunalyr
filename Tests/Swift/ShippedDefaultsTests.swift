@@ -282,7 +282,8 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNil(extras.lyricCardComposition)
         XCTAssertFalse(MachineTranslationOptions(defaults: d).enabled)
         let rotation = LyricLayoutRotation(defaults: d)
-        XCTAssertTrue(LyricLayoutRotation.order.allSatisfy { rotation.count(for: $0) == 1 })
+        // Layouts added since are left out until the user adds them.
+        XCTAssertTrue(LyricLayoutRotation.order.allSatisfy { rotation.count(for: $0) == (LyricLayoutRotation.optIn.contains($0) ? 0 : 1) })
         XCTAssertFalse(OpeningTitle.keeps(in: d))
         XCTAssertEqual(OpeningTitle.keptStrength(d), OpeningTitle.restOpacity)
         XCTAssertNil(OpeningTitle.Placement.stored(d).corner, "the place worked out from the screen")

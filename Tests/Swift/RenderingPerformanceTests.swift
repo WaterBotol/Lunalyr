@@ -133,7 +133,9 @@ final class RenderingPerformanceTests: XCTestCase {
             let centred = abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 10
             return (count, centred && width > 30 && abs(width - height) < 0.2 * max(width, height))
         }
-        for layout in [nil] + LyricComposition.allCases.map(Optional.some) {
+        // Text messages shows its typing bubble in the thread instead
+        // (`TextMessagesLayoutTests`).
+        for layout in [nil] + LyricComposition.allCases.filter({ $0 != .textMessages }).map(Optional.some) {
             settings.lyricComposition = layout
             let shown = try orb(show: true)
             XCTAssertGreaterThan(shown.lit, 60, layout?.title ?? "Automatic")

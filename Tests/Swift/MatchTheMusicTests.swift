@@ -37,7 +37,8 @@ final class MatchTheMusicTests: XCTestCase {
         let rotation = LyricLayoutRotation(defaults: suite)
         var seen = Set<LyricComposition>()
         for index in 0..<24 { seen.insert(rotation.layout(for: "A|\(index)", mood: .neutral)) }
-        XCTAssertEqual(seen, Set(LyricComposition.allCases))
+        // Every layout but those the user adds themselves (Text messages).
+        XCTAssertEqual(seen, Set(LyricComposition.allCases).subtracting(LyricLayoutRotation.optIn))
     }
 
     /// Cascade and Constellation skipped slow songs; both were merged

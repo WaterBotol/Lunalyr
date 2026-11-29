@@ -1,0 +1,687 @@
+import SwiftUI
+
+/// Text messages: the lyrics as a chat thread (owner note 4, picked 29 Nov
+/// 2026). Each line is a message bubble that grows word by word as it is
+/// sung, each word making its entrance. Earlier bubbles scroll up and fade
+/// at the top. The singer's bubbles are violet, on the right. Bracketed
+/// backing vocals reply from the left as smaller grey bubbles. A gap in the
+/// singing shows a typing bubble with three dots before the next line.
+/// Word symbols become one colour-emoji reaction per bubble, on its corner.
+///
+/// The bubble's shape and the reaction badge follow a common chat look:
+/// big round corners, tight corners where one side's bubbles stack, and a
+/// round badge overlapping the bubble's outer bottom corner, ringed by a
+/// gap cut through the bubble. Nothing else is borrowed: no names, avatars,
+/// header, input bar or receipts.
+///
+/// Pure model first (`TextThread`), then the views. Every motion is a
+/// function of the song's time, so a frame is the same however it is drawn.
+enum TextThread {
+    /// One word or glued run in a bubble.
+    struct Word: Equatable {
+        var text: String
+        var start: Double
+        var end: Double
+        /// The key its accent and reading are planned under (the run's first visible token).
+        var key: TimedWordKey
+        var accent: WordAccent? = nil
+        var reading: String? = nil
+
+        var source: LyricsFetcher.Word { LyricsFetcher.Word(text: text, start: start, end: end) }
+    }
+
+    /// One bubble: a line's lead words, or one of its backing groups.
+    struct Message: Equatable {
+        var line: Int
+        /// 0 for the lead words; 1, 2… for backing groups.
+        var part: Int
+        var words: [Word]
+        var backing: Bool
+        var wordTimed: Bool
+        var translation: String? = nil
+
+        var start: Double { words.first?.start ?? 0 }
+        var end: Double { words.map(\.end).max() ?? start }
+        var id: Int { line &* 32 &+ part }
+    }
+
+    struct Reaction: Equatable {
+        var symbol: String
+        var start: Double
+        /// The word's action, if any: the emoji makes that action's symbol entrance.
+        var action: WordAction? = nil
+        var emoji: String? { TextThread.emoji(for: symbol) }
+    }
+
+    enum Element: Equatable {
+        case message(Int)
+        case typing(from: Double, to: Double)
+    }
+
+    // MARK: Building
+
+    /// One line's bubbles: its lead words, then each bracketed backing
+    /// group as a reply of its own (when the Backing vocals setting lifts
+    /// them out). `accents` and `readings` are keyed as the line's planner
+    /// keys them: by the first visible token of each glued run.
+    static func messages(line index: Int, words: [LyricsFetcher.Word], glue: [Bool], wordTimed: Bool,
+                         liftsBacking: Bool, accents: WordAccentPlan = .none, readings: [TimedWordKey: String] = [:],
+                         translation: String? = nil) -> [Message] {
+        let parts: [(words: [LyricsFetcher.Word], glue: [Bool], backing: Bool)]
+        if liftsBacking && wordTimed {
+            let split = BackingVocals.split(words, glue: glue)
+            parts = [(split.main, split.mainGlue, false)] + split.backing.map { ($0.words, $0.glue, true) }
+        } else {
+            parts = [(words, glue, false)]
+        }
+        var out: [Message] = []
+        for (offset, part) in parts.enumerated() {
+            let runs = Self.runs(part.words, glue: part.glue, accents: part.backing ? .none : accents,
+                                 readings: part.backing ? [:] : readings)
+            guard !runs.isEmpty else { continue }
+            let note = translation?.trimmingCharacters(in: .whitespacesAndNewlines)
+            out.append(Message(line: index, part: offset, words: runs, backing: part.backing, wordTimed: wordTimed,
+                               translation: part.backing || note?.isEmpty != false ? nil : note))
+        }
+        return out
+    }
+
+    /// Glued tokens joined into one bubble word each (a syllable-timed
+    /// "beau·ti·ful", a character-timed 夜空に); runs with nothing to read
+    /// are left out.
+    static func runs(_ words: [LyricsFetcher.Word], glue: [Bool], accents: WordAccentPlan,
+                     readings: [TimedWordKey: String]) -> [Word] {
+        LyricRuns.ranges(glue, count: words.count).compactMap { range in
+            let tokens = Array(words[range])
+            let text = tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces)
+            guard LyricRuns.isVisible(text), let first = tokens.first, let last = tokens.last else { return nil }
+            let lead = tokens.first { LyricRuns.isVisible($0.text) } ?? first
+            let reading = tokens.compactMap { readings[$0.presentationID] }.joined(separator: " ")
+            return Word(text: text, start: first.start, end: max(last.end, first.start), key: lead.presentationID,
+                        accent: accents[lead.presentationID] ?? accents[first.presentationID],
+                        reading: reading.isEmpty ? nil : reading)
+        }
+    }
+
+    /// The bubble's one reaction: of its words with a symbol, the first
+    /// with a strong one (`LyricWordIcons.strong`), else the first. Backing
+    /// replies wear none.
+    static func reaction(for message: Message) -> Reaction? {
+        guard !message.backing else { return nil }
+        let marked = message.words.filter { $0.accent?.symbol != nil }
+        let strong = marked.first { LyricWordIcons.entry(for: $0.text)?.strong == true }
+        guard let word = strong ?? marked.first, let symbol = word.accent?.symbol else { return nil }
+        return Reaction(symbol: symbol, start: word.start, action: word.accent?.action)
+    }
+
+    // MARK: Timing
+
+    /// A gap before a sung line at least this long shows the typing bubble.
+    static let typingGap = 2.2
+    /// The typing bubble arrives this long after the last line ends.
+    static let typingDelay = 0.45
+
+    /// When a bubble pops in: just ahead of its first word.
+    static func appear(_ message: Message) -> Double { message.start - 0.12 }
+
+    /// The thread's elements in order: each bubble, with a typing bubble
+    /// before a lead bubble that follows a long enough gap (and before the
+    /// song's first line). Backing replies never get one.
+    static func elements(_ messages: [Message], typing: Bool, songStart: Bool) -> [Element] {
+        var out: [Element] = []
+        var previousEnd: Double? = songStart ? 0 : nil
+        for (index, message) in messages.enumerated() {
+            let arrives = appear(message)
+            if typing, !message.backing, let previousEnd, arrives - previousEnd >= typingGap {
+                out.append(.typing(from: previousEnd + typingDelay, to: arrives))
+            }
+            out.append(.message(index))
+            previousEnd = max(previousEnd ?? message.end, message.end)
+        }
+        return out
+    }
+
+    /// Whether the typing bubble is up at `time` (the frame clock keeps its
+    /// dots moving): between two sung lines far enough apart.
+    static func typing(_ lines: [LyricsFetcher.Line], at time: Double) -> Bool {
+        let sung = lines.filter { !$0.isInstrumental && $0.credit != true && !$0.words.isEmpty }
+        guard let next = sung.firstIndex(where: { $0.start > time }) else { return false }
+        let end = next > 0 ? sung[next - 1].words.map(\.end).max() ?? sung[next - 1].end : 0
+        let arrives = sung[next].start - 0.12
+        return arrives - end >= typingGap && time >= end + typingDelay && time < arrives + 0.2
+    }
+
+    /// 1 - (1 - from) e^(-9t) cos(13t): a quick spring with a small overshoot.
+    static func spring(_ elapsed: Double, from: Double) -> Double {
+        guard elapsed > 0 else { return from }
+        return 1 - (1 - from) * exp(-9 * elapsed) * cos(13 * elapsed)
+    }
+
+    /// A bubble's or typing bubble's pose at `time`: the room it takes in
+    /// the thread, its opacity and scale, and whether it is drawn at all.
+    struct Pose: Equatable {
+        var room: Double
+        var opacity: Double
+        var scale: Double
+        var shown: Bool
+    }
+
+    static func pose(_ element: Element, messages: [Message], time: Double, reduceMotion: Bool) -> Pose {
+        switch element {
+        case .message(let index):
+            let elapsed = time - appear(messages[index])
+            let room = Easing.smoothstep(elapsed / 0.14)
+            return Pose(room: room, opacity: Easing.smoothstep(elapsed / (reduceMotion ? 0.25 : 0.1)),
+                        scale: reduceMotion ? 1 : spring(elapsed, from: 0.8), shown: elapsed >= 0)
+        case .typing(let from, let to):
+            let arrive = Easing.smoothstep((time - from) / 0.3), leave = 1 - Easing.smoothstep((time - to) / 0.18)
+            return Pose(room: arrive * leave, opacity: arrive * leave, scale: reduceMotion ? 1 : 0.8 + 0.2 * arrive,
+                        shown: time >= from && time < to + 0.18)
+        }
+    }
+
+    // MARK: Look
+
+    /// The singer's bubble: the colour the owner picked (29 Nov 2026), drawn as picked.
+    static let violet = Color(.sRGB, red: 0x74 / 255.0, green: 0x7A / 255.0, blue: 0xF2 / 255.0)
+    /// The backing replies' bubble and the reaction badge.
+    static let glass = Color(white: 0.15)
+    static let badge = Color(white: 0.3)
+    /// Bubble type against the stage's base size.
+    static let typeShare: CGFloat = 0.54
+    /// Backing replies against the singer's type.
+    static let backingShare: CGFloat = 0.78
+    /// The widest bubble: at most this share of the stage, or this many ems.
+    static let bubbleStageShare: CGFloat = 0.62
+    static let bubbleEms: CGFloat = 17.3
+    /// The thread's column against the widest bubble: room on the left for
+    /// backing replies.
+    static let columnShare: CGFloat = 1.3
+
+    /// The widest bubble, the column, and how far the column sits left of
+    /// the stage's centre: the singer's widest bubble is centred on the
+    /// stage (they are most of the thread), and replies reach further left.
+    static func geometry(stage: CGSize, em: CGFloat) -> (maxBubble: CGFloat, column: CGFloat, offset: CGFloat) {
+        let maxBubble = min(stage.width * bubbleStageShare, em * bubbleEms)
+        let column = min(stage.width * 0.9, maxBubble * columnShare)
+        return (maxBubble, column, -(column - maxBubble) / 2)
+    }
+
+    /// The emoji's entrance starts this long after its badge's pop.
+    static let emojiDelay = 0.08
+
+    /// A colour emoji for a word symbol: the default lists' SF Symbols
+    /// (`LyricWordIcons`, `defaultSymbolList`), outline or filled alike.
+    /// Nil for a symbol of the user's own with no match: the badge then
+    /// shows the symbol itself.
+    static func emoji(for symbol: String) -> String? {
+        let base = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
+        return emojiByBase[base]
+    }
+
+    /// Keyed by the symbol's name without ".fill". The phone is the red ☎️:
+    /// 📞 is a dark receiver that disappears on the dark badge.
+    static let emojiByBase: [String: String] = [
+        "airplane": "✈️", "beach.umbrella": "🏖️", "bed.double": "🛏️", "bell": "🔔", "bird": "🐦", "bolt": "⚡️",
+        "book": "📖", "bubble.left": "💬", "building.2": "🏙️", "camera": "📷", "camera.macro": "🌸", "car": "🚗",
+        "cat": "🐱", "clock": "⏰", "cloud": "☁️", "cloud.bolt": "🌩️", "cloud.bolt.rain": "⛈️", "cloud.rain": "🌧️",
+        "crown": "👑", "cup.and.saucer": "☕️", "diamond": "💎", "dog": "🐶", "dollarsign": "💵",
+        "door.left.hand.open": "🚪", "drop": "💧", "envelope": "✉️", "eye": "👀", "ferry": "🛳️", "figure.dance": "💃",
+        "figure.run": "🏃", "figure.stand": "👨", "figure.stand.dress": "👩", "figure.walk": "🚶", "flame": "🔥",
+        "gamecontroller": "🎮", "gift": "🎁", "globe": "🌍", "hand.raised": "✋", "heart": "❤️", "heart.slash": "💔",
+        "house": "🏠", "iphone": "📱", "key": "🔑", "leaf": "🍃", "lightbulb": "💡", "link": "🔗", "lock": "🔒",
+        "message": "💬", "moon": "🌙", "moon.stars": "🌙", "moon.zzz": "💤", "mountain.2": "⛰️", "mouth": "💋",
+        "music.note": "🎵", "party.popper": "🎉", "person": "🧍", "phone": "☎️", "photo": "🖼️", "radio": "📻",
+        "rainbow": "🌈", "road.lanes": "🛣️", "sailboat": "⛵️", "smoke": "🌫️", "snowflake": "❄️", "sparkles": "✨",
+        "star": "⭐️", "sun.max": "☀️", "theatermasks": "🎭", "tram": "🚆", "tree": "🌳", "wand.and.stars": "🪄",
+        "water.waves": "🌊", "waveform.path": "〰️", "wind": "💨", "window.vertical.closed": "🪟", "wineglass": "🍷",
+    ]
+}
+
+// MARK: - Layouts
+
+private struct ThreadSide: LayoutValueKey { static let defaultValue = 0 }
+private struct ThreadRoom: LayoutValueKey { static let defaultValue: CGFloat = 1 }
+private struct ThreadGap: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+
+/// Stacks the thread upwards from the bottom. Each element takes room by
+/// its pose, so a new bubble pushes the thread up smoothly. 0 is the left
+/// side, 1 the right.
+struct ThreadStack: Layout {
+    var maxBubble: CGFloat
+    var bottomInset: CGFloat = 0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.maxY - bottomInset
+        for sub in subviews.reversed() {
+            let offer = ProposedViewSize(width: maxBubble, height: nil)
+            let size = sub.sizeThatFits(offer)
+            // Placed with the width it was measured at (a tighter one can wrap
+            // a line that only just fitted), from its own edge.
+            let right = sub[ThreadSide.self] == 1
+            sub.place(at: CGPoint(x: right ? bounds.maxX : bounds.minX, y: y - size.height),
+                      anchor: right ? .topTrailing : .topLeading,
+                      proposal: ProposedViewSize(width: maxBubble, height: size.height))
+            y -= (size.height + sub[ThreadGap.self]) * sub[ThreadRoom.self]
+        }
+    }
+}
+
+/// A bubble's words, wrapped into rows from the leading edge.
+struct ThreadFlow: Layout {
+    var spacing: CGFloat
+    var rowSpacing: CGFloat
+
+    static func rows(_ widths: [CGFloat], maxWidth: CGFloat, spacing: CGFloat) -> [[Int]] {
+        var rows: [[Int]] = [[]]
+        var used: CGFloat = 0
+        for (index, width) in widths.enumerated() {
+            let add = (rows[rows.count - 1].isEmpty ? 0 : spacing) + width
+            if !rows[rows.count - 1].isEmpty, used + add > maxWidth {
+                rows.append([index]); used = width
+            } else {
+                rows[rows.count - 1].append(index); used += add
+            }
+        }
+        return rows
+    }
+
+    private func measure(_ maxWidth: CGFloat, _ sizes: [CGSize]) -> (rows: [[Int]], widths: [CGFloat], heights: [CGFloat]) {
+        let rows = Self.rows(sizes.map(\.width), maxWidth: maxWidth, spacing: spacing)
+        let widths = rows.map { row in row.map { sizes[$0].width }.reduce(0, +) + spacing * CGFloat(max(0, row.count - 1)) }
+        let heights = rows.map { row in row.map { sizes[$0].height }.max() ?? 0 }
+        return (rows, widths, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let m = measure(proposal.width ?? .infinity, sizes)
+        return CGSize(width: m.widths.max() ?? 0,
+                      height: m.heights.reduce(0, +) + rowSpacing * CGFloat(max(0, m.rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let m = measure(bounds.width + 0.5, sizes)
+        var y = bounds.minY
+        for (r, row) in m.rows.enumerated() {
+            var x = bounds.minX
+            for index in row {
+                subviews[index].place(at: CGPoint(x: x, y: y + m.heights[r] - sizes[index].height), anchor: .topLeading,
+                                      proposal: ProposedViewSize(sizes[index]))
+                x += sizes[index].width + spacing
+            }
+            y += m.heights[r] + rowSpacing
+        }
+    }
+}
+
+// MARK: - Views
+
+/// The colours of one side's bubbles.
+struct ThreadBubbleStyle {
+    var fill: Color
+    var stroke: Color
+    /// A word before the sweep reaches it, and once it has.
+    var rest: Color
+    var sung: Color
+    var reading: Color
+    var dots: Color
+    var sweeps: Bool
+
+    /// The singer: violet, white type, or with Custom gradient the user's
+    /// own first colour as they picked it. With Sung sweep the type is
+    /// faint until swept white, as on Cutout's labels. The type stays white:
+    /// lyrics are never darkened automatically.
+    static func lead(_ ink: LyricInk) -> ThreadBubbleStyle {
+        let sweeps = ink.mode == .sungSweep
+        let fill = ink.mode == .customGradient ? Perceptual.color(ink.gradient(slot: 0)) : TextThread.violet
+        return ThreadBubbleStyle(fill: fill, stroke: .clear,
+                                 rest: sweeps ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: .white,
+                                 reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
+    }
+
+    /// Backing replies: dark glass in the lyric colours (Sung sweep's grey to white).
+    static func backing(_ ink: LyricInk) -> ThreadBubbleStyle {
+        let sample = ink.sample(slot: 0.5)
+        return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
+                                 rest: sample.rest, sung: sample.sung, reading: sample.reading,
+                                 dots: sample.rest, sweeps: sample.sweeps)
+    }
+}
+
+/// One word in a bubble: its entrance, Sung sweep, action and lift.
+private struct ThreadWordView: View {
+    let word: TextThread.Word
+    let time: Double
+    let font: Font
+    let readingFont: Font
+    let style: ThreadBubbleStyle
+    let size: CGFloat
+    let presentation: WordPresentation
+    let arrival: WordArrival
+    /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
+    let release: Double
+    @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let progress = min(1, max(0, (time - word.start) / max(0.12, word.end - word.start)))
+        // "Cutout · Highlight": a tile presses in behind the sung word and
+        // leaves as the bubble's line ends (`LyricHighlightTiming`).
+        let tile = arrival.highlightsSungWords
+            ? LyricHighlightTiming.pose(time: time, onset: word.start, release: release, reduceMotion: reduceMotion) : .hidden
+        let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
+        VStack(spacing: size * 0.02) {
+            ZStack {
+                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).fixedSize()
+                if style.sweeps {
+                    Text(word.text).font(font).foregroundStyle(style.sung).fixedSize()
+                        .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
+                }
+                if onTile > 0.001 {
+                    Text(word.text).font(font).foregroundStyle(ink.tileText).fixedSize().opacity(onTile)
+                }
+            }
+            .background {
+                if tile.isVisible {
+                    RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                        .fill(ink.tileColour)
+                        .padding(.horizontal, -size * 0.1)
+                        .scaleEffect(x: CGFloat(tile.width), y: 1, anchor: .leading)
+                        .scaleEffect(CGFloat(tile.scale))
+                        .blur(radius: CGFloat(tile.blur) * size)
+                        .opacity(tile.opacity)
+                }
+            }
+            .wordAction(word.accent, start: word.start, end: word.end, time: time, size: size, glow: style.sung)
+            if let reading = word.reading {
+                Text(reading).font(readingFont).foregroundStyle(style.reading).fixedSize()
+            }
+        }
+        .modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
+                               visibility: presentation.opacity, arrival: presentation.arrival))
+    }
+}
+
+private struct ThreadCorners {
+    var topLeading: CGFloat, bottomLeading: CGFloat, bottomTrailing: CGFloat, topTrailing: CGFloat
+    var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: topLeading, bottomLeadingRadius: bottomLeading,
+                               bottomTrailingRadius: bottomTrailing, topTrailingRadius: topTrailing, style: .continuous)
+    }
+}
+
+/// The round reaction badge: the word's colour emoji (its symbol where
+/// there is none).
+private struct ReactionBadge: View {
+    let reaction: TextThread.Reaction
+    let size: CGFloat
+    let time: Double
+
+    var body: some View {
+        ZStack {
+            Circle().fill(TextThread.badge)
+            ReactionGlyph(reaction: reaction, size: size, elapsed: time - reaction.start - TextThread.emojiDelay)
+        }
+        .frame(width: size * 1.2, height: size * 1.2)
+    }
+}
+
+/// The emoji (or symbol) in a badge, making the word symbols' entrance
+/// (`SymbolEntrancePose`: a pop with a wobble, or its word's action's own)
+/// just after the badge pops; under Reduce Motion it fades in.
+private struct ReactionGlyph: View {
+    let reaction: TextThread.Reaction
+    let size: CGFloat
+    let elapsed: Double
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let glyph = Group {
+            if let emoji = reaction.emoji {
+                Text(emoji).font(.system(size: size * 0.8))
+            } else {
+                Image(systemName: reaction.symbol).font(.system(size: size * 0.54, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        // Travel in ems of the glyph (`SymbolEntranceEffect` takes ems of half its size).
+        glyph
+            .modifier(SymbolEntranceEffect(action: reaction.action,
+                                           elapsed: reduceMotion ? SymbolEntrancePose.duration : max(1e-9, elapsed),
+                                           size: size * 1.6))
+            .opacity(reduceMotion ? Easing.smoothstep(elapsed / 0.25) : Easing.smoothstep(elapsed / 0.08))
+    }
+}
+
+/// One message bubble.
+private struct MessageBubble: View {
+    let message: TextThread.Message
+    let time: Double
+    let size: CGFloat
+    let style: ThreadBubbleStyle
+    let corners: ThreadCorners
+    /// 0 left, 1 right: the reaction sits on the outer corner.
+    let side: Int
+    let mood: TrackMood
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let settings = Settings.shared
+        let font = settings.lyricFont(size: size, hero: false, mood: mood)
+        let readingFont = settings.lyricFont(size: size * 0.46, hero: false, mood: mood)
+        let entries = shownWords(settings)
+        let reaction = TextThread.reaction(for: message)
+        let badge = size * 1.2, ring = size * 0.13
+        let pop = reaction.map { r in time < r.start ? 0 : reduceMotion ? Easing.smoothstep((time - r.start) / 0.2)
+            : TextThread.spring(time - r.start, from: 0) } ?? 0
+        let room = reaction.map { r in badge * 0.6 * CGFloat(Easing.smoothstep((time - r.start) / 0.2)) } ?? 0
+        let left = side == 0
+        VStack(alignment: .leading, spacing: size * 0.12) {
+            ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
+                                   size: size, presentation: entry.presentation, arrival: entry.arrival,
+                                   release: message.end)
+                }
+            }
+            if let translation = message.translation, !entries.isEmpty {
+                Text(translation)
+                    .font(settings.lyricFont(size: size * 0.5, hero: false, mood: mood))
+                    .foregroundStyle(style.sung.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, size * 0.66)
+        .padding(.vertical, size * 0.4)
+        .frame(minWidth: size * 1.6, minHeight: size * 2.04)
+        .background {
+            ZStack {
+                corners.shape.fill(style.fill)
+                corners.shape.strokeBorder(style.stroke, lineWidth: 1)
+            }
+        }
+        .overlay(alignment: left ? .bottomLeading : .bottomTrailing) {
+            if let reaction, pop > 0.001 {
+                ZStack {
+                    // The ring is a gap cut through the bubble, so it is the
+                    // wallpaper's own colour, whatever is behind.
+                    Circle().frame(width: badge + ring * 2, height: badge + ring * 2).blendMode(.destinationOut)
+                    ReactionBadge(reaction: reaction, size: size, time: time)
+                }
+                .scaleEffect(pop)
+                .offset(x: left ? size * 0.35 : -size * 0.35, y: badge * 0.74)
+            }
+        }
+        .compositingGroup()
+        .padding(.bottom, room)
+    }
+
+    private struct Entry {
+        var word: TextThread.Word
+        var presentation: WordPresentation
+        var arrival: WordArrival
+    }
+
+    /// The words in the bubble so far: a word-timed bubble grows word by
+    /// word (a previewed next word joins faintly), each with its entrance;
+    /// a line-timed one shows whole.
+    private func shownWords(_ settings: Settings) -> [Entry] {
+        var out: [Entry] = []
+        for (index, word) in message.words.enumerated() {
+            let source = word.source
+            let arrival = settings.arrival(in: .textMessages, for: source)
+            guard message.wordTimed else {
+                out.append(Entry(word: word, presentation: .init(progress: 1, arrival: 1, opacity: 1, preview: false),
+                                 arrival: arrival))
+                continue
+            }
+            let eligible = index > 0 ? message.words[index - 1].start : TextThread.appear(message)
+            let presentation = WordPresentation.make(word: source, index: index, nextIndex: nil, time: time,
+                                                     composition: .textMessages, eligibleSince: eligible,
+                                                     settings: settings)
+            guard time >= word.start || presentation.opacity > 0.001 else { break }
+            out.append(Entry(word: word, presentation: presentation, arrival: arrival))
+        }
+        return out
+    }
+}
+
+/// The typing bubble: three dots, in turn.
+private struct TypingBubble: View {
+    let time: Double
+    let since: Double
+    let size: CGFloat
+    let style: ThreadBubbleStyle
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let dot = size * 0.3
+        HStack(spacing: size * 0.2) {
+            ForEach(0..<3, id: \.self) { index in
+                let phase = (time - since - Double(index) * 0.16) / 1.1
+                let wave = max(0, sin(2 * .pi * phase))
+                Circle().fill(style.dots)
+                    .frame(width: dot, height: dot)
+                    .opacity(0.4 + 0.6 * wave)
+                    .offset(y: reduceMotion ? 0 : -size * 0.16 * CGFloat(wave))
+            }
+        }
+        .frame(height: size * 1.2)
+        .padding(.horizontal, size * 0.62)
+        .padding(.vertical, size * 0.4)
+        .background(RoundedRectangle(cornerRadius: size, style: .continuous).fill(style.fill))
+    }
+}
+
+/// The thread at `time`: its bubbles stacked up from the stage's foot in a
+/// centred column, fading out at the top.
+struct TextThreadView: View {
+    let messages: [TextThread.Message]
+    let time: Double
+    let stageSize: CGSize
+    /// The stage's base type size (the size slider included).
+    let baseSize: CGFloat
+    var mood: TrackMood = .neutral
+    /// Typing bubbles in the gaps (the Interludes setting).
+    var typing = true
+    /// Whether `messages` begins with the song's first line: a typing bubble
+    /// waits in the lead-in.
+    var songStart = false
+    @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    /// How many of the newest elements are kept laid out.
+    static let kept = 9
+
+    var body: some View {
+        let em = baseSize * TextThread.typeShare
+        let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
+        let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
+        let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
+        let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
+        let lead = ThreadBubbleStyle.lead(ink), backing = ThreadBubbleStyle.backing(ink)
+        ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75) {
+            ForEach(visible, id: \.self) { index in
+                ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
+                                  messages: messages, time: time, em: em, lead: lead, backing: backing, mood: mood)
+            }
+        }
+        .frame(width: column, height: max(0, stageSize.height - em * 0.5))
+        .mask {
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.32),
+                                   .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+        .offset(x: offset)
+        .frame(width: stageSize.width, height: stageSize.height)
+    }
+
+    /// The singer on the right, backing replies on the left.
+    static func side(_ message: TextThread.Message) -> Int { message.backing ? 0 : 1 }
+}
+
+/// One element of the thread: a bubble with its grouped corners, or the
+/// typing bubble. (A view of its own: a branching helper returning
+/// `some View` inside a body can crash the Release compiler.)
+private struct ThreadElementView: View {
+    let index: Int
+    let elements: [TextThread.Element]
+    let poses: [TextThread.Pose]
+    let isTop: Bool
+    let messages: [TextThread.Message]
+    let time: Double
+    let em: CGFloat
+    let lead: ThreadBubbleStyle
+    let backing: ThreadBubbleStyle
+    let mood: TrackMood
+
+    var body: some View {
+        let pose = poses[index]
+        switch elements[index] {
+        case .message(let m):
+            let message = messages[m]
+            let side = TextThreadView.side(message)
+            let sameAbove = Self.sameSide(isTop ? nil : elements[index - 1], side: side, messages: messages)
+            let below: Double = index + 1 < elements.count
+                && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
+            let size = message.backing ? em * TextThread.backingShare : em
+            MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
+                          corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
+                          side: side, mood: mood)
+                .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
+                .opacity(pose.opacity)
+                .layoutValue(key: ThreadSide.self, value: side)
+                .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
+                .layoutValue(key: ThreadGap.self, value: sameAbove ? em * 0.12 : em * 0.5)
+        case .typing(let from, _):
+            TypingBubble(time: time, since: from, size: em, style: lead)
+                .scaleEffect(pose.scale, anchor: .bottomTrailing)
+                .opacity(pose.opacity)
+                .layoutValue(key: ThreadSide.self, value: 1)
+                .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
+                .layoutValue(key: ThreadGap.self, value: em * 0.5)
+        }
+    }
+
+    /// Whether `element` is a bubble on `side` (consecutive bubbles there group).
+    static func sameSide(_ element: TextThread.Element?, side: Int, messages: [TextThread.Message]) -> Bool {
+        if case .message(let m)? = element { return TextThreadView.side(messages[m]) == side }
+        return false
+    }
+
+    /// Big round corners; tight ones on the sender's side where the bubble
+    /// meets another from the same side (easing in as the one below arrives).
+    static func corners(side: Int, size: CGFloat, sameAbove: Bool, sameBelow: Double) -> ThreadCorners {
+        let big = size * 0.98, tight = size * 0.24
+        let top = sameAbove ? tight : big
+        let bottom = big + (tight - big) * CGFloat(sameBelow)
+        return side == 0
+            ? ThreadCorners(topLeading: top, bottomLeading: bottom, bottomTrailing: big, topTrailing: big)
+            : ThreadCorners(topLeading: big, bottomLeading: big, bottomTrailing: bottom, topTrailing: top)
+    }
+}

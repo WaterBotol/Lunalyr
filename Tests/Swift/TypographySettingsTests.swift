@@ -120,7 +120,8 @@ final class TypographySettingsTests: XCTestCase {
                     let unveils = { (arrival: WordArrival) in
                         arrival.requiresReveal && EntranceSupport.appliesToSungWords(arrival, in: style)
                     }
-                    let required = style.arrivalOnly || unveils(selected) || (selected == .mix
+                    // Text messages grows its bubbles from the sung words.
+                    let required = style.arrivalOnly || style == .textMessages || unveils(selected) || (selected == .mix
                         && mix.contains { WordArrival(rawValue: $0).map(unveils) == true })
                     XCTAssertEqual(settings.requiresWordEntrances(in: style), required, "\(style) \(arrival) \(mix)")
                     XCTAssertEqual(settings.wordRevealLock(in: style) != nil, required)

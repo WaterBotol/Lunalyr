@@ -420,6 +420,10 @@ struct LyricLayer: View {
                     return .active
                 }
             }
+            if composition(at: index) == .textMessages {
+                if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
+                return drifting ? .ambient : .still
+            }
             if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
                 // The orb answers the music within 60 ms while audio is
@@ -552,14 +556,23 @@ struct LyricLayer: View {
             let cues = style.creditCues
                 ? LyricCreditCues.cues(in: lines.lines, title: content.title, artist: content.artist,
                                        notBefore: openingSchedule(content, key: key)?.clears ?? 0) : []
-            currentLine(lines, time: time, live: live, energy: energy,
-                lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
+            let thread = threadShown(lines, time: time, live: live)
+            Group {
+                if thread {
+                    // Text messages: the whole thread, its typing bubble in
+                    // place of the interlude orb.
+                    textThread(lines, time: time, live: live)
+                } else {
+                    currentLine(lines, time: time, live: live, energy: energy,
+                        lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
+                }
+            }
                 .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
                 .overlay {
                     creditsOverlay(lines, cues: cues, content: content, time: time)
                 }
                 .overlay {
-                    if let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
+                    if !thread, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
                                                       audio: cache.orbAudio(wall: wall)) {
                         // In a floating window drawing its own title the
                         // opening title takes the middle, where the dots
@@ -877,6 +890,57 @@ struct LyricLayer: View {
             OpeningTitle.stageFootInset(layer: layer, stage: stage, baseSize: baseSize, placement: .stored(),
                                         span: Self.translationWidth)
         }
+    }
+
+    /// The line showing at `time`, as the stage counts it.
+    private func shownIndex(_ scene: SceneLines, time: Double, live: Bool) -> Int? {
+        live ? lyricsVM.activeLineIndex(at: time)
+            : cache.lineIndex(for: scene.lines, fingerprint: scene.fingerprint).line(at: time)
+    }
+
+    /// Whether the scene is drawn as a Text messages thread.
+    private func threadShown(_ scene: SceneLines, time: Double, live: Bool) -> Bool {
+        composition(at: shownIndex(scene, time: time, live: live) ?? 0) == .textMessages
+    }
+
+    /// How many lines back the thread is built from: more than it can show.
+    static let threadLines = 10
+
+    /// Text messages (`TextThreadView`): the lines up to the one after the
+    /// current, as bubbles with their backing replies, reactions, readings
+    /// and translations.
+    private func textThread(_ scene: SceneLines, time: Double, live: Bool) -> some View {
+        let lines = scene.lines
+        let index = shownIndex(scene, time: time, live: live) ?? 0
+        var messages: [TextThread.Message] = []
+        var first = lines.count
+        if !lines.isEmpty {
+            let low = max(0, index - Self.threadLines), high = min(lines.count - 1, index + 1)
+            for row in low...max(low, high) {
+                let line = lines[row]
+                guard !line.isInstrumental, line.credit != true, !line.words.isEmpty else { continue }
+                first = min(first, row)
+                let readings = scene.romanized[row]
+                let words = readingDisplay == .replace ? readings ?? line.words : line.words
+                let glue = glue(row, words: words, scene: scene, live: live)
+                let accents = line.wordTimed ? wordAccents(row, words: words, glue: glue, rolling: nil, scene: scene) : .none
+                let pairs = readingDisplay == .below
+                    ? readingPairs(row, readings: readings, words: line.words, glue: glue, scene: scene, live: live) : [:]
+                let translation = style.showsTranslations ? line.translation ?? scene.machineTranslations[row] : nil
+                messages += TextThread.messages(line: row, words: words, glue: glue, wordTimed: line.wordTimed,
+                                                liftsBacking: style.backingVocals, accents: accents, readings: pairs,
+                                                translation: translation)
+            }
+        }
+        // The song's first sung line: the typing bubble waits in its lead-in.
+        let songStart = !lines.isEmpty && !lines[0..<min(first, lines.count)].contains {
+            !$0.isInstrumental && $0.credit != true && !$0.words.isEmpty
+        }
+        let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
+        return TextThreadView(messages: messages, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
+                              baseSize: baseSize * userScale, mood: mood, typing: settings.showInterludes,
+                              songStart: songStart)
+            .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
     }
 
     /// Outgoing ink finishes its exit after a line boundary: every word of
