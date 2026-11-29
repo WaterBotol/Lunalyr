@@ -136,6 +136,7 @@ Choose what the lyrics sit on in **Settings › Wallpaper**:
 - **Colour only**: a moving gradient of the album's colours.
 - **Visualisers** that move with your Mac's sound: Silk Ribbons, Spectral Aurora, Spectrum Tunnel, Aurora Curtains, Fosfora Aurora, Star Trails, Wavefield, Wavecore, Light 3D, Colour Strata, Overprint and more. The sound is analysed in memory on your Mac and never recorded.
 - **Music video**: the song's own music video, muted and kept in time with the music. Lunalyr looks in your Music library first and, if you allow it, searches YouTube. You can pick a different video, paste a link, or line it up yourself by tapping or dragging.
+- **Karaoke's drama backdrop**: in Karaoke mode, a song with no music video gets a muted, random part of a long official K-drama compilation, cutting to another part every 20–30 seconds, with the burned-in captions cropped off. It streams from YouTube in its embedded player.
 - **Your wallpaper**: just the lyrics, over the desktop picture you already have. Other wallpaper apps keep working underneath, so a live wallpaper from an app such as Vinyl stays on show.
 - **Image or video**: a picture or looping video of your own.
 
