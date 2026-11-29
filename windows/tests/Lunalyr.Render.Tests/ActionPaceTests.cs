@@ -6,10 +6,10 @@ using Lunalyr.Render.Compositions;
 namespace Lunalyr.Render.Tests;
 
 /// <summary>
-/// Action words fit the time the word has (the Mac's Test Build 177, ported from its handoff notes; the Mac's
-/// ActionPaceTests.swift was not yet pushed, so its test bodies were not available and these follow the notes' cases:
-/// held = 1, quick runs ≤ 1.2 s, caps, bounds, ends at rest). A quickly sung word's action runs at elapsed × pace
-/// against its unchanged duration and hold, so it is over at duration / pace.
+/// Action words fit the time the word has (the Mac's Test Build 177, 735fe85). The first five tests were written from
+/// the Mac's handoff notes before its code was pushed (held = 1, quick runs ≤ 1.2 s, caps, bounds, ends at rest); the
+/// last five are the Mac's own ActionPaceTests.swift, ported as written. A quickly sung word's action runs at elapsed ×
+/// pace against its unchanged duration and hold, so it is over at duration / pace.
 /// </summary>
 public sealed class ActionPaceTests
 {
@@ -130,5 +130,75 @@ public sealed class ActionPaceTests
                 else Assert.Fail($"{label}: no letters mid-action");
                 Assert.Equal(0.5 * duration, LivelyWord.Paced(action, 0.5 * end, hold), 9);
             }
+    }
+
+    // ---- The Mac's ActionPaceTests.swift (735fe85), as written there ----
+
+    // Ported from ActionPaceTests.swift: testHeldWordsKeepTheirPace
+    [Fact]
+    public void HeldWordsKeepTheirPace()
+    {
+        foreach (var action in WordAccents.AllActions)
+            foreach (var hold in new[] { 1.1, 1.2, 1.6, 2.5, 4.0 })
+                Assert.Equal(1.0, LivelyAction.Pace(action, hold));
+    }
+
+    // Ported from ActionPaceTests.swift: testQuickWordsFitTheirTime
+    [Fact]
+    public void QuickWordsFitTheirTime()
+    {
+        foreach (var action in WordAccents.AllActions)
+        {
+            var pace = LivelyAction.Pace(action, 0.25);
+            Assert.True(pace >= 1, $"{action}");
+            var run = LivelyAction.Duration(action, 0.25) / pace;
+            // At most the longest floor over its cap (Bleed 2.4 s / 2.2).
+            Assert.True(run <= 1.2, $"{action} runs {run} s for a 0.25 s word");
+        }
+        Assert.Equal(2.3 / 2.2, LivelyAction.Duration(WordAction.Dissolve, 0.25) / LivelyAction.Pace(WordAction.Dissolve, 0.25), 1e-9);
+        Assert.Equal(0.75, LivelyAction.Duration(WordAction.Hop, 0.25) / LivelyAction.Pace(WordAction.Hop, 0.25), 1e-9);
+    }
+
+    // Ported from ActionPaceTests.swift: testRatesThatWouldStrobeAreCapped
+    [Fact]
+    public void RatesThatWouldStrobeAreCapped()
+    {
+        Assert.Equal(1.5, LivelyAction.Pace(WordAction.Spin, 0.2), 1e-9);
+        Assert.Equal(1.4, LivelyAction.Pace(WordAction.Flicker, 0.2), 1e-9);
+        Assert.Equal(1.2, LivelyAction.Pace(WordAction.Shatter, 0.2), 1e-9);
+        foreach (var action in new[] { WordAction.Shake, WordAction.Pulse, WordAction.Glitch })
+            Assert.Equal(1.0, LivelyAction.Pace(action, 0.2));
+    }
+
+    // Ported from ActionPaceTests.swift: testPaceStaysWithinItsCap. Never slower than before and never past its cap, at
+    // any hold (Spin's two-turn version, from 0.9 s, may start a touch faster than the one-turn version just below it).
+    [Fact]
+    public void PaceStaysWithinItsCap()
+    {
+        var quickest = WordAccents.AllActions.ToDictionary(a => a, a => LivelyAction.Pace(a, 0.2));
+        foreach (var action in WordAccents.AllActions)
+            for (var step = 0; step <= 120; step++)
+            {
+                var pace = LivelyAction.Pace(action, step * 0.02);
+                Assert.True(pace >= 1, $"{action}");
+                Assert.True(pace <= Math.Max(quickest[action], 1.2) + 1e-9, $"{action}");
+            }
+    }
+
+    // Ported from ActionPaceTests.swift: testSpedUpMotionEndsAtRest. The motion still starts and ends at rest: the clock
+    // is only scaled.
+    [Fact]
+    public void SpedUpMotionEndsAtRest()
+    {
+        foreach (var action in WordAccents.AllActions.Where(a => a != WordAction.Hide))
+        {
+            const double hold = 0.25;
+            var run = LivelyAction.Duration(action, hold) / LivelyAction.Pace(action, hold);
+            var d = LivelyAction.Duration(action, hold);
+            var a = LivelyAction.Intensity(1, hold);
+            var end = LivelyPose.Make(action, (run - 0.001) * LivelyAction.Pace(action, hold), d, a, hold);
+            Assert.True(Math.Abs(end.Dx) <= 0.02, $"{action}");
+            Assert.True(Math.Abs(end.Dy) <= 0.02, $"{action}");
+        }
     }
 }
