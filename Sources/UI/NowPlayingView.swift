@@ -596,6 +596,10 @@ struct NowPlayingView: View {
                     .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
                     .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
+                    // The chat screen's chat: the thread docked as a chat
+                    // app's conversation, the song's cover as the singer's picture.
+                    .environment(\.textThreadDocked, chat)
+                    .environment(\.textThreadAvatar, chat ? nowPlaying.currentTrackArtwork : nil)
                     }
                     // Shortcut confirmations stay sharp over that blur.
                     WallpaperNoteLayer(size: area, mood: mood, interval: frameInterval)
