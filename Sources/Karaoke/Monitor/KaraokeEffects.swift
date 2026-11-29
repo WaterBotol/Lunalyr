@@ -58,7 +58,9 @@ enum KaraokeEffectPreset: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// One mic's monitoring settings: each 0…1, Off (0) by default.
+/// One mic's monitoring settings, each 0…1. A mic with nothing saved is
+/// heard at `fresh` (70 %, no effects), so turning Hear mics on plays it
+/// at once (the owner's choice, 30 Nov).
 struct KaraokeMicEffects: Codable, Equatable {
     var volume = 0.0
     var echo = 0.0
@@ -66,6 +68,8 @@ struct KaraokeMicEffects: Codable, Equatable {
     var preset = KaraokeEffectPreset.none
 
     static let off = KaraokeMicEffects()
+    /// A mic that has no settings of its own yet.
+    static let fresh = KaraokeMicEffects(volume: 0.7)
 
     init(volume: Double = 0, echo: Double = 0, reverb: Double = 0, preset: KaraokeEffectPreset = .none) {
         self.volume = Self.unit(volume)
@@ -161,7 +165,7 @@ enum KaraokeMonitorRule {
     static func heard(hearMics: Bool, karaoke: Bool, picks: [KaraokeMicPick],
                       effects: [String: KaraokeMicEffects]) -> [KaraokeMicPick] {
         guard hearMics, karaoke else { return [] }
-        return KaraokeMicPick.unique(picks).filter { (effects[$0.id]?.volume ?? 0) > 0 }
+        return KaraokeMicPick.unique(picks).filter { (effects[$0.id] ?? .fresh).volume > 0 }
     }
 }
 

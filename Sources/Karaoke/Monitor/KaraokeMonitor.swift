@@ -215,7 +215,7 @@ final class KaraokeMonitor: ObservableObject {
         let effects = effects()
         var playing = 0
         for pick in wanted {
-            let parameters = KaraokeEffectParameters(effects[pick.id] ?? .off)
+            let parameters = KaraokeEffectParameters(effects[pick.id] ?? .fresh)
             if let mic = heard[pick.id], mic.chain.isRunning {
                 if mic.applied != parameters { mic.chain.apply(parameters); mic.applied = parameters }
                 playing += 1

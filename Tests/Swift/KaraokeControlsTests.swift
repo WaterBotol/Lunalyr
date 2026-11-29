@@ -129,8 +129,11 @@ final class KaraokeControlsTests: XCTestCase {
         XCTAssertEqual(KaraokeMonitorRule.heard(hearMics: true, karaoke: false, picks: [lead, alto], effects: loud), [])
         XCTAssertEqual(KaraokeMonitorRule.heard(hearMics: true, karaoke: true, picks: [], effects: loud), [])
         XCTAssertEqual(KaraokeMonitorRule.heard(hearMics: true, karaoke: true, picks: [lead, alto],
-                                                effects: ["usb": KaraokeMicEffects(volume: 0.5)]), [lead],
-                       "a mic at Off isn't opened")
+                                                effects: ["usb": KaraokeMicEffects(volume: 0.5)]), [lead, alto],
+                       "a mic with no settings is heard at 70 %")
+        XCTAssertEqual(KaraokeMonitorRule.heard(hearMics: true, karaoke: true, picks: [lead, alto],
+                                                effects: ["usb": KaraokeMicEffects(volume: 0.5), "iface#1": .off]), [lead],
+                       "a mic turned down to Off isn't opened")
     }
 
     func testTheMonitorOpensRetunesAndClosesChains() {
@@ -255,15 +258,19 @@ final class KaraokeControlsTests: XCTestCase {
             XCTAssertEqual(options.micEffects, [:])
             let lead = KaraokeMicPick(uid: "usb", device: "USB Mic")
             options.addMicrophone(lead)
-            XCTAssertEqual(options.effects(for: lead), .off)
+            XCTAssertEqual(options.effects(for: lead), .fresh, "a new mic is heard at 70 %")
+            XCTAssertEqual(KaraokeMicEffects.fresh.volume, 0.7)
             options.hearMics = true
             options.setEffects(KaraokeMicEffects(volume: 0.7, echo: 0.2, reverb: 0.35, preset: .hall), for: lead)
             let reread = KaraokeOptions(defaults: defaults)
             XCTAssertTrue(reread.hearMics)
             XCTAssertEqual(reread.effects(for: lead), KaraokeMicEffects(volume: 0.7, echo: 0.2, reverb: 0.35, preset: .hall))
             XCTAssertEqual(reread.microphones, [lead])
-            // Back to Off: nothing kept for it.
+            // Turned down to Off: kept, so it stays off.
             reread.setEffects(.off, for: lead)
+            XCTAssertEqual(KaraokeOptions(defaults: defaults).effects(for: lead), .off)
+            // Back to a fresh mic's settings: nothing kept for it.
+            reread.setEffects(.fresh, for: lead)
             XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.micEffects))
         }
     }
@@ -303,7 +310,7 @@ final class KaraokeControlsTests: XCTestCase {
             let options = KaraokeOptions(defaults: defaults)
             XCTAssertEqual(options.microphones, [KaraokeMicPick(uid: "old-usb")])
             XCTAssertFalse(options.hearMics)
-            XCTAssertEqual(options.effects(for: options.microphones[0]), .off)
+            XCTAssertEqual(options.effects(for: options.microphones[0]), .fresh)
         }
     }
 

@@ -198,12 +198,13 @@ final class KaraokeOptions: ObservableObject {
 
     // MARK: Hearing the mics
 
-    /// A pick's monitoring settings (Off when it has none).
-    func effects(for pick: KaraokeMicPick) -> KaraokeMicEffects { micEffects[pick.id] ?? .off }
+    /// A pick's monitoring settings (`fresh`, 70 %, when it has none).
+    func effects(for pick: KaraokeMicPick) -> KaraokeMicEffects { micEffects[pick.id] ?? .fresh }
 
     func setEffects(_ effects: KaraokeMicEffects, for pick: KaraokeMicPick) {
-        guard micEffects[pick.id] != effects else { return }
-        micEffects[pick.id] = effects == .off ? nil : effects
+        guard self.effects(for: pick) != effects else { return }
+        // Only what differs from a fresh mic is kept, so Off is remembered.
+        micEffects[pick.id] = effects == .fresh ? nil : effects
     }
 
     /// Adds a pick at the end (the next Mic number), unless it is picked.
