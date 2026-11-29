@@ -84,7 +84,9 @@ public sealed class SungSweepStageRenderTests : IDisposable
     public void An_action_word_is_part_white_while_it_acts(string id, WordAction action)
     {
         var onset = 10.0 + 4 * WordAccents.AllActions.ToList().IndexOf(action) + 0.8;
-        var start = Frame(id, onset - 0.05, actions: true);
+        // Measured from just after the word before has handed over (Torque and Fable show a word that is no longer live at
+        // 0.86 of its sung white, the Mac's settled colour), when this word's wipe has only begun.
+        var start = Frame(id, onset + 0.17, actions: true);
         var mid = Frame(id, onset + 0.4, actions: true);
         Assert.True(mid.White > start.White + 100, $"{id} {action}: {start} then {mid} (white, grey)");
         Assert.True(mid.Grey > 100, $"{id} {action}: {mid} (white, grey): no grey left a third of the way through");

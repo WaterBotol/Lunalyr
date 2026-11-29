@@ -58,7 +58,9 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
             var size = TorqueGeometry.Size(role, u);
             var sample = Sample(line, run);
             var sung = Colour(sample.Sung);
-            var spec = WithReading(new WordSpec(size, [Colour(sample.Rest, 0.86), sung])
+            // Third, in Sung sweep: the settled colour of a word the sweep has crossed (the Mac's settled, at 0.86).
+            Vector4[] colours = sample.Sweeps ? [Colour(sample.Rest, 0.86), sung, Colour(sample.Sung, 0.86)] : [Colour(sample.Rest, 0.86), sung];
+            var spec = WithReading(new WordSpec(size, colours)
             {
                 Accent = Accent(source, i),
                 MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.28, Math.Max(3, u * 0.1 / Pt), u * 0.05 / Pt), Raster = 1.15f,
@@ -210,22 +212,13 @@ internal sealed class TorqueLayer(IWordBreaker breaker, Logger? logger) : StageL
         }
         var labelNudge = line.LabelAt[id] - word.LabelOffset;
         var readingUnit = Matrix4x4.CreateTranslation(0, line.ReadingAt[id].Y - word.ReadingOffset.Y, 0) * unit;
-        if (Sweeps(line))
-        {
-            // Sung sweep (the Mac's Test Build 177): grey, wiped white across the word as it is sung.
-            DrawSwept(dc, line, word, run, 0, 1, time, unit, alpha, blur, 1, labelNudge);
-            if (word.HasReading) DrawSweptReading(dc, line, word, run, 0, 1, time, readingUnit, alpha, blur);
-            return;
-        }
-        // The live word takes the sung colour whole. Once it is wholly that colour, that layer draws the action's effects
-        // round the word, which came only with the rest colour (so Dark's ink, Hide's hole and Frost's crystals went
-        // missing once the word was sung).
-        if (live < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur, 1, labelNudge);
-        if (live > 0.001)
-            DrawLabel(dc, line, word, run, 1, time, unit, live * alpha, blur, live < 0.999 ? 0 : 1, labelNudge, particles: live >= 0.999);
+        // The live word takes the sung colour (in Sung sweep, wiped across it as it is sung, the grey under it; the Mac's
+        // 8249b92). Once it is wholly that colour, that layer draws the action's effects round the word, which came only
+        // with the rest colour (so Dark's ink, Hide's hole and Frost's crystals went missing once the word was sung).
+        DrawLive(dc, line, word, run, 0, word.Labels.Length > 2 ? 2 : 0, 1, time, unit, live, alpha, blur, labelNudge);
         if (word.HasReading)
         {
-            // The reading takes the sung colour while its word is being sung.
+            // The reading takes the sung colour while its word is being sung (as the Mac's withReading, in every mode).
             if (live < 0.999) DrawReading(dc, line, word, run, 0, time, readingUnit, alpha, blur);
             if (live > 0.001) DrawReading(dc, line, word, run, 1, time, readingUnit, live * alpha, blur);
         }

@@ -101,9 +101,13 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
             // Some pills are only outlined.
             var outlined = StageShared.Chance(seed, run.Id, 12) < 0.25;
             var live = outlined ? tile : tileText;
-            // Third: the sung colour, for the trail's reached words in Sung sweep.
+            // Third: the sung colour, for the trail's sung words in Sung sweep; fourth, the pill's text before the sweep
+            // crosses it (the Mac's tileRest, 8249b92: the pill's text at 0.4).
             // The action word moves its pill (its symbol lives in the pill's disc, so none beside the word).
-            var spec = WithReading(new WordSpec(size, [Colour(sample.Rest, 0.85), live, Colour(sample.Sung, 0.85)])
+            Vector4[] colours = sample.Sweeps
+                ? [Colour(sample.Rest, 0.85), live, Colour(sample.Sung, 0.85), Faded(live, LyricHighlight.UnsweptText)]
+                : [Colour(sample.Rest, 0.85), live, Colour(sample.Sung, 0.85)];
+            var spec = WithReading(new WordSpec(size, colours)
                                    {
                                        MaxWidth = Stage.Width * 0.7, MinimumScale = StageWordFit.Floor, Raster = 1.2f, Accent = Accent(source, i) with { Symbol = null },
                                    },
@@ -368,14 +372,23 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
         var unit = Homography.Of(Matrix3x2.CreateTranslation((float)wordX, 0) * pill);
         if (live < 0.999)
         {
-            // In Sung sweep a word off the pill is grey, wiped white across as it is sung (the Mac's Test Build 177).
-            if (Sweeps(line)) DrawSwept(dc, line, word, run, 0, 2, time, unit, opacity, blur, poseInUnit: true);
-            else DrawLabel(dc, line, word, run, 0, time, unit, opacity, blur, poseInUnit: true, particles: true);
+            // Off the pill a word is its settled colour: in Sung sweep grey until it has been sung, white after (the Mac's
+            // settled, 8249b92; the sweep itself is on the pill).
+            var settled = Sweeps(line) && time >= run.End && word.Labels.Length > 2 ? 2 : 0;
+            DrawLabel(dc, line, word, run, settled, time, unit, opacity, blur, poseInUnit: true, particles: true);
             DrawReading(dc, line, word, run, 0, time, unit, opacity, blur);
         }
         if (live > 0.001)
         {
-            DrawLabel(dc, line, word, run, 1, time, unit, live * opacity, blur, poseInUnit: true, particles: live >= 0.999);
+            // In Sung sweep the pill's text is faint (0.4) until the sweep crosses it, wiped to full as it is sung (the
+            // Mac's tileRest and stageSweep on the pill, 8249b92); the pill keeps its colour.
+            var progress = SungSweep.StageProgress(run.Start, run.End, time);
+            if (Sweeps(line) && word.Labels.Length > 3 && progress < 1)
+            {
+                DrawLabel(dc, line, word, run, 3, time, unit, live * opacity, blur, poseInUnit: true, particles: live >= 0.999);
+                DrawLabel(dc, line, word, run, 1, time, unit, live * opacity, blur, 0, poseInUnit: true, particles: false, sweep: progress);
+            }
+            else DrawLabel(dc, line, word, run, 1, time, unit, live * opacity, blur, poseInUnit: true, particles: live >= 0.999);
             DrawReading(dc, line, word, run, 1, time, unit, live * opacity, blur);
         }
     }

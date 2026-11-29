@@ -73,7 +73,11 @@ internal sealed class FableLayer(IWordBreaker breaker, Logger? logger) : StageLa
             var role = i < plan.Roles.Length ? plan.Roles[i] : FableRole.Content;
             var size = FableGeometry.Size(role, runs.Count, u);
             line.Size[i] = size;
-            var spec = new WordSpec(size, [Colour(sample.Rest, 0.86), Colour(sample.Sung)]) { Shadow = shadow, Raster = 1.15f, Accent = Accent(source, i) };
+            // Third, in Sung sweep: the settled colour of a word the sweep has crossed (the Mac's settled, at 0.86).
+            Vector4[] colours = sample.Sweeps
+                ? [Colour(sample.Rest, 0.86), Colour(sample.Sung), Colour(sample.Sung, 0.86)]
+                : [Colour(sample.Rest, 0.86), Colour(sample.Sung)];
+            var spec = new WordSpec(size, colours) { Shadow = shadow, Raster = 1.15f, Accent = Accent(source, i) };
             if (source.Readings[i] is { } reading)
             {
                 spec = spec with
@@ -208,18 +212,9 @@ internal sealed class FableLayer(IWordBreaker breaker, Logger? logger) : StageLa
         }
         try
         {
-            if (Sweeps(line))
-            {
-                // Sung sweep (the Mac's Test Build 177): grey, wiped white across the word as it is sung.
-                DrawSwept(dc, line, word, run, 0, 1, time, unit, alpha, blur);
-            }
-            else
-            {
-                // The live word takes the sung colour whole; wholly that colour, that layer draws the action's effects
-                // round the word.
-                if (live < 0.999) DrawLabel(dc, line, word, run, 0, time, unit, alpha, blur);
-                if (live > 0.001) DrawLabel(dc, line, word, run, 1, time, unit, live * alpha, blur, live < 0.999 ? 0 : 1, particles: live >= 0.999);
-            }
+            // The live word takes the sung colour (in Sung sweep, wiped across it as it is sung, the grey under it; the
+            // Mac's 8249b92); wholly that colour, that layer draws the action's effects round the word.
+            DrawLive(dc, line, word, run, 0, word.Labels.Length > 2 ? 2 : 0, 1, time, unit, live, alpha, blur);
             DrawReading(dc, line, word, run, 0, time, unit, alpha, blur);
         }
         finally

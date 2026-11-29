@@ -72,7 +72,10 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             else if (kind == 1)
             {
                 // White on a colour bar; a reading is printed on the bar under its word.
-                var spec = WithReading(new WordSpec(size, [tileText])
+                // In Sung sweep its text is faint (0.4) on the bar until the sweep crosses it, wiped to full as it is sung (the
+                // Mac's tileRest and stageSweep, 8249b92); the bar keeps its colour.
+                Vector4[] onBar = sample.Sweeps ? [Faded(tileText, LyricHighlight.UnsweptText), tileText] : [tileText];
+                var spec = WithReading(new WordSpec(size, onBar)
                 {
                     MaxWidth = Stage.Width * 0.7, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.25, 8, 3), Raster = 1.1f, Accent = Accent(source, i),
                 }, reading, size, [Faded(tileText, LyricHighlight.ReadingOpacity)], shadow: false, maxWidth: Stage.Width * 0.7);
@@ -85,10 +88,10 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                 words[i] = Bake(run, run.Text, new WordSpec(size, []) { MaxWidth = Stage.Width * 0.8, MinimumScale = StageWordFit.Floor, Accent = Accent(source, i) with { Symbol = null } });
                 BakeLetters(line, i, run, size, Colour(sample.Sung), reading, Colour(sample.Reading));
             }
-            // The small version it becomes, taking over once the big one has shrunk to its size (in Sung sweep, white once
-            // its word has been sung).
+            // The small version it becomes, taking over once the big one has shrunk to its size, in the word's resting colour
+            // (in Sung sweep its grey, as the Mac's stack keeps sample.rest after 8249b92).
             var small = MosaicGeometry.SmallSize(u);
-            Vector4[] smallColours = sample.Sweeps ? [Colour(sample.Rest, 0.75), Colour(sample.Sung, 0.75)] : [Colour(sample.Rest, 0.75)];
+            Vector4[] smallColours = [Colour(sample.Rest, 0.75)];
             line.Small[i] = Bake(run, run.Text, WithReading(new WordSpec(small, smallColours)
             {
                 MaxWidth = Stage.Width * 0.4, MinimumScale = StageWordFit.Floor, Shadow = Shadow(0.2, 6, 2),
@@ -214,7 +217,8 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                     var landed = StageShared.Glide((time - (run.Start + 0.1)) / 0.2) * bigOpacity;
                     var unit = Homography.Of(Matrix3x2.CreateRotation(Radians(tilt))
                         * Matrix3x2.CreateTranslation((float)((1 - wipe) * size * 0.5 * side), 0) * big);
-                    DrawLabel(dc, line, word, run, 0, time, unit, landed, blur);
+                    if (word.Labels.Length > 1) DrawSwept(dc, line, word, run, 0, 1, time, unit, landed, blur);
+                    else DrawLabel(dc, line, word, run, 0, time, unit, landed, blur);
                     DrawReading(dc, line, word, run, 0, time, unit, landed, blur);
                     // A star above the word, which a reading under it lifts.
                     var lift = word.HasReading ? StageShared.ReadingSlot(size, point: Pt) / 2 : 0;
@@ -266,8 +270,7 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
             {
                 var fade = Math.Max(0, 1 - (rank - 1.5) * 0.6);
                 var o = morph.SmallOpacity * fade * whole;
-                if (small.Labels.Length > 1) DrawSwept(dc, line, small, run, 0, 1, time, Homography.Of(at), o, blur);
-                else DrawLabel(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
+                DrawLabel(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
                 DrawReading(dc, line, small, run, 0, time, Homography.Of(at), o, blur);
             }
         }

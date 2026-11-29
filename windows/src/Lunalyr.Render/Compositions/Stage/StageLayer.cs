@@ -590,13 +590,26 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
                       particles: progress >= 1, sweep: progress);
     }
 
-    /// <summary>A stage word's reading in Sung sweep: its <paramref name="rest"/> colour, turning to its <paramref name="sung"/> one as the word is sung.</summary>
-    protected void DrawSweptReading(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int rest, int sung,
-                                    double time, in Matrix4x4 unit, double opacity, float blur = 0)
+    /// <summary>
+    /// A stage word that has a live layer (Torque and Fable, the Mac's torqueWord and fableFace after 8249b92): its resting
+    /// layer, then its <paramref name="sung"/> layer at <paramref name="live"/>'s strength. In Sung sweep the sung layer
+    /// wipes across the word as it is sung (<see cref="SungSweep.StageProgress"/>), the resting layer stays under it until
+    /// the wipe is done, and the resting layer is the word's settled colour: <paramref name="rest"/> until the word has
+    /// ended, <paramref name="settled"/> after (the Mac's <c>settled</c>: the sung colour once the sweep has crossed it).
+    /// In every other mode it is the same two layers without the wipe. The action's effects round the word are drawn once:
+    /// with the resting layer while it shows, else with the sung layer.
+    /// </summary>
+    protected void DrawLive(ID2D1DeviceContext dc, StageLine line, StageWord word, StageRun run, int rest, int settled, int sung,
+                            double time, in Matrix4x4 unit, double live, double opacity, float blur = 0, Vector2 nudge = default)
     {
-        var progress = SungSweep.StageProgress(run.Start, run.End, time);
-        if (progress < 1) DrawReading(dc, line, word, run, rest, time, unit, opacity, blur);
-        if (progress > 0) DrawReading(dc, line, word, run, sung, time, unit, opacity * progress, blur);
+        var sweeps = Sweeps(line);
+        var progress = sweeps ? SungSweep.StageProgress(run.Start, run.End, time) : 1;
+        var restShown = live < 0.999 || progress < 1;
+        if (restShown)
+            DrawLabel(dc, line, word, run, sweeps && time >= run.End ? settled : rest, time, unit, opacity, blur, 1, nudge, particles: true);
+        if (live > 0.001)
+            DrawLabel(dc, line, word, run, sung, time, unit, live * opacity, blur, restShown ? 0 : 1, nudge, particles: !restShown,
+                      sweep: progress);
     }
 
     protected Vector4 Tile(double inkTime) => LyricInks.Vector(InkAt(inkTime).TileColour);
