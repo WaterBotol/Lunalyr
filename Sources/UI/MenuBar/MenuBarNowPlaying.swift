@@ -37,7 +37,6 @@ struct MenuBarNowPlaying: View {
                            value: track?.title)
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
-                MenuBarChatScreenButton()
                 TransportControls(size: .panel)
             }
             if let track, track.duration > 0 {

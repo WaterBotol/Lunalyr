@@ -108,55 +108,84 @@ final class ChatScreenTests: XCTestCase {
         XCTAssertEqual(queued.count, 2, "an album is never queued")
     }
 
-    func testUpNextIsReadOnlyWhileTheWindowIsOpen() {
+    func testUpNextIsReadWhileADisplayShowsTheChatScreen() {
         let state = ChatScreenState.shared
         let reader = MusicQueueReader.shared
-        let saved = reader.wantedByPlayer
-        defer { state.setOpen(false); reader.wantedByPlayer = saved }
-        state.setOpen(true)
-        XCTAssertTrue(state.isOpen)
-        XCTAssertTrue(reader.wantedByPlayer, "Up next is read while the window is open")
-        state.setOpen(false)
+        let saved = (reader.wantedByPlayer, state.displays)
+        defer { state.update(displays: saved.1); reader.wantedByPlayer = saved.0 }
+        state.update(displays: ["display-a"])
+        XCTAssertTrue(state.isShowing)
+        XCTAssertTrue(reader.wantedByPlayer, "Up next is read while a chat screen shows")
+        state.update(displays: [])
+        XCTAssertFalse(state.isShowing)
         XCTAssertEqual(reader.wantedByPlayer, DesktopPlayerModel.shared.pane == .queue)
-        XCTAssertEqual(MenuBarChatScreenButton.label, "Chat screen")
     }
 
-    /// The live window (scroll views, the search field) lays out in a
+    /// Where the parts sit: the sidebar below the menu bar down the left,
+    /// the header across the rest of the top, the chat under it.
+    func testTheChatScreensPartsTileTheDisplay() {
+        let wide = ChatScreen.layout(in: CGSize(width: 1512, height: 982), top: 33, sidebarShown: true)
+        XCTAssertFalse(wide.compact)
+        XCTAssertEqual(wide.sidebar, CGRect(x: 0, y: 33, width: ChatScreen.sidebarWidth, height: 949))
+        XCTAssertEqual(wide.header, CGRect(x: ChatScreen.sidebarWidth, y: 33, width: 1512 - ChatScreen.sidebarWidth,
+                                           height: ChatScreen.headerHeight))
+        XCTAssertEqual(wide.pane.minY, wide.header.maxY)
+        XCTAssertEqual(wide.pane.maxY, 982)
+        XCTAssertEqual(wide.pane.minX, wide.sidebar!.maxX)
+        let hidden = ChatScreen.layout(in: CGSize(width: 1512, height: 982), top: 33, sidebarShown: false)
+        XCTAssertNil(hidden.sidebar)
+        XCTAssertEqual(hidden.header.minX, 0)
+        XCTAssertEqual(hidden.pane.width, 1512)
+        let narrow = ChatScreen.layout(in: CGSize(width: 800, height: 600), top: 0, sidebarShown: true)
+        XCTAssertTrue(narrow.compact)
+        XCTAssertEqual(narrow.sidebar?.width, ChatScreen.compactSidebarWidth)
+        let tiny = ChatScreen.layout(in: CGSize(width: 50, height: 40), top: 60, sidebarShown: true)
+        XCTAssertGreaterThanOrEqual(tiny.pane.height, 0)
+        XCTAssertGreaterThanOrEqual(tiny.header.height, 0)
+    }
+
+    /// The live chrome (scroll views, the search field) lays out in a
     /// hosting view at both widths, with and without the sidebar.
-    func testTheLiveWindowLaysOut() {
+    func testTheLiveChromeLaysOut() {
         let defaults = UserDefaults.standard
-        let saved = defaults.object(forKey: "custom.chatScreen.sidebar")
-        defer { defaults.set(saved, forKey: "custom.chatScreen.sidebar") }
+        let saved = defaults.object(forKey: ChatScreen.sidebarKey)
+        defer { defaults.set(saved, forKey: ChatScreen.sidebarKey) }
         for shown in [true, false] {
-            defaults.set(shown, forKey: "custom.chatScreen.sidebar")
+            defaults.set(shown, forKey: ChatScreen.sidebarKey)
             for size in [CGSize(width: 1280, height: 800), CGSize(width: 700, height: 480)] {
-                let host = NSHostingView(rootView: ChatScreenView(search: ChatSearch(debounce: 0))
+                let host = NSHostingView(rootView: ChatChrome(size: size, top: 24, search: ChatSearch(debounce: 0))
                     .environmentObject(NowPlayingMonitor.shared))
                 host.frame = CGRect(origin: .zero, size: size)
                 host.layoutSubtreeIfNeeded()
-                XCTAssertEqual(host.fittingSize.width > 0, true)
                 XCTAssertFalse(host.subviews.isEmpty)
             }
         }
     }
 
-    /// The window draws at a desk size and folds its sidebar to covers when narrow.
-    func testTheWindowDrawsWideAndNarrow() throws {
+    /// The chrome draws at a desk size and folds its sidebar to covers when narrow.
+    func testTheChromeDrawsWideAndNarrow() throws {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: ChatScreen.sidebarKey)
+        defer { defaults.set(saved, forKey: ChatScreen.sidebarKey) }
+        defaults.set(true, forKey: ChatScreen.sidebarKey)
         for (size, compact) in [(CGSize(width: 1280, height: 800), false), (CGSize(width: 700, height: 480), true)] {
             XCTAssertEqual(size.width < ChatScreen.compactWidth, compact)
             let painter = StageLayoutVideoTests.Painter(size: size, renderer: .image)
             defer { painter.close() }
-            let rep = try painter.draw(ChatScreenView(search: ChatSearch(debounce: 0))
+            let rep = try painter.draw(ChatChrome(size: size, search: ChatSearch(debounce: 0))
                 .environmentObject(NowPlayingMonitor.shared)
                 .environment(\.chatScreenStill, true)
-                .frame(width: size.width, height: size.height))
+                .background(Color.red))
             // The sidebar's panel (white 0.05) runs down the left edge.
             let sidebar = try XCTUnwrap(rep.colorAt(x: 10, y: Int(size.height) - 20)?.usingColorSpace(.sRGB))
             XCTAssertEqual(sidebar.redComponent, 0.05, accuracy: 0.03)
-            // The header's divider sits 96 pt down, right of the sidebar.
+            // The header's divider sits at its foot, right of the sidebar.
             let right = Int(compact ? ChatScreen.compactSidebarWidth : ChatScreen.sidebarWidth) + 40
-            let divider = try XCTUnwrap(rep.colorAt(x: right, y: 95)?.usingColorSpace(.sRGB))
+            let divider = try XCTUnwrap(rep.colorAt(x: right, y: Int(ChatScreen.headerHeight) - 1)?.usingColorSpace(.sRGB))
             XCTAssertGreaterThan(divider.redComponent, 0.08)
+            // The chat is left to the wallpaper: nothing drawn there.
+            let chat = try XCTUnwrap(rep.colorAt(x: right + 100, y: Int(size.height) - 40)?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(chat.redComponent, 0.9, "the chat area is the wallpaper's")
         }
     }
 }

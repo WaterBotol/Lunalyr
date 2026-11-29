@@ -26,6 +26,12 @@ struct NowPlayingView: View {
     /// This display's look (`lyricDisplay`): its wallpaper, scenes and
     /// text backing; the monitor Settings edits when no display is set.
     @SurfaceStyle(.wallpaper) private var look
+    /// The chat screen (`ChatScreen`): on displays whose lyrics use Text
+    /// messages, the wallpaper and its lyrics fill the chat, under a header
+    /// and beside a sidebar.
+    @ObservedObject private var chatState = ChatScreenState.shared
+    @AppStorage(ChatScreen.sidebarKey) private var chatSidebarShown = true
+    @Environment(\.karaokeTopInset) private var chatTop
     private var wall: Settings { settings === Settings.shared ? look.settings : settings }
     private var scenes: VisualizerPreferences {
         visualizerPreferences === VisualizerPreferences.shared ? look.visualizer : visualizerPreferences
@@ -509,8 +515,12 @@ struct NowPlayingView: View {
         let clockIdle = FrameClockPolicy.isIdle(quietAfter: quietAfter, now: Date())
         // Power state is read once per update, never once per frame.
         let economical = wall.sparesGPU
+        let chat = !isSettingsPreview && chatState.displays.contains(FloatingFrame.cachedKey(displayID))
         GeometryReader { geometry in
             let mood = self.mood
+            let chatLayout = chat ? ChatScreen.layout(in: geometry.size, top: chatTop, sidebarShown: chatSidebarShown) : nil
+            // The wallpaper and its lyrics: the whole display, or the chat.
+            let area = chatLayout?.pane.size ?? geometry.size
 
             // One timeline drives the gradient and the pattern so they share a
             // frame clock; the lyrics keep their own (see LyricStage). It stops
@@ -544,14 +554,15 @@ struct NowPlayingView: View {
                                          visualizer: visualizerPhase, economical: economical)
                 let stage = stagePresence(at: Date())
 
-                WallpaperViewport(size: geometry.size) {
+                ZStack(alignment: .topLeading) {
+                WallpaperViewport(size: area) {
                   ZStack {
                     // Keyed by the layer itself, so the outgoing layer stays
                     // the same view -- and the same video or web page -- for
                     // the whole fade instead of being rebuilt in a new slot.
                     ForEach(layers, id: \.layer) { drawn in
                         crossfaded(drawn.layer, opacity: drawn.opacity,
-                                   phases: phases, size: geometry.size, cover: cover, stage: stage)
+                                   phases: phases, size: area, cover: cover, stage: stage)
                     }
                   }
                 } lyrics: {
@@ -563,7 +574,7 @@ struct NowPlayingView: View {
                     // still shows the style being edited).
                     if drawsLyrics {
                     LyricStage(
-                        size: geometry.size,
+                        size: area,
                         mood: mood,
                         accent: lyricAccent,
                         trackSeed: trackSeed,
@@ -576,22 +587,38 @@ struct NowPlayingView: View {
                         backdrop: lyricBackdrop(for: cover),
                         // What a GPU effect or visualiser really drew there.
                         drawnBackdrop: drawnBackdrop(for: currentLayer),
-                        displayID: effectDisplay
+                        displayID: effectDisplay,
+                        // The chat screen's header names the song.
+                        titleMode: chat ? .none : .inline
                     )
                     .equatable()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .frame(width: area.width, height: area.height)
                     .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
                     .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
                     }
                     // Shortcut confirmations stay sharp over that blur.
-                    WallpaperNoteLayer(size: geometry.size, mood: mood, interval: frameInterval)
+                    WallpaperNoteLayer(size: area, mood: mood, interval: frameInterval)
                         .equatable()
                   }
                 }
                 // The words, copies and echoes on screen are decoration for
                 // assistive technology; the element below speaks for them.
                 .accessibilityHidden(true)
+                .frame(width: area.width, height: area.height)
+                .clipped()
+                .offset(x: chatLayout?.pane.minX ?? 0, y: chatLayout?.pane.minY ?? 0)
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .background(chatLayout != nil ? Color.black : Color.clear)
+            }
+            // The chat screen's sidebar and header, off the frame clock.
+            // Drawn here too; the panels over them take the clicks.
+            .overlay(alignment: .topLeading) {
+                if chatLayout != nil {
+                    ChatChrome(size: geometry.size, top: chatTop, search: .shared)
+                        .allowsHitTesting(false)
+                }
             }
             // One element per surface for assistive technology: the line being
             // sung. It keeps its own slow clock, because the background clock
