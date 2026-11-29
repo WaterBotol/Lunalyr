@@ -25,6 +25,7 @@ import XCTest
 //   OnboardingSnapshots.swift    UISnapshotCatalogue.onboarding  (first run)
 //   DesignSystemSnapshots.swift  UISnapshotCatalogue.designSystem (Sources/UI/Design)
 //   LyricCardSnapshots.swift     UISnapshotCatalogue.lyricCard   (the lyric card window)
+//   KaraokeLyricsSnapshots.swift UISnapshotCatalogue.karaokeLyrics (karaoke lyrics at 1080p)
 // A case is a name (its path under the outdir, no extension), a note for the
 // index, the chrome and size to draw in, the fake player state, a `prepare`
 // that sets the isolated stores up, and the view:
@@ -189,7 +190,8 @@ final class UISnapshotTests: XCTestCase {
 /// Every case, surface by surface; each list lives in its own file.
 @MainActor
 enum UISnapshotCatalogue {
-    static var all: [UISnapshotCase] { settings + menuBar + onboarding + designSystem + lyricCard + pages + extras + karaokeControls }
+    static var all: [UISnapshotCase] { settings + menuBar + onboarding + designSystem + lyricCard + pages + extras + karaokeControls
+        + karaokeLyrics }
 }
 
 /// One snapshot: a surface in one state, drawn in each of `looks`.
