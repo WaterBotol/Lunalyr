@@ -79,6 +79,35 @@ final class ChatScreenTests: XCTestCase {
         XCTAssertEqual(search.status, .message("Nothing found for \u{201C}snow\u{201D}"))
     }
 
+    /// Play next puts a song after the playing one without playing it, and
+    /// keeps the search open; it says when it couldn't.
+    func testPlayNextQueuesASongWithoutPlayingIt() async {
+        var played: [String] = [], queued: [String] = [], refreshed = 0
+        var accepts = true
+        let search = ChatSearch(searcher: { StubSearch() }, play: { played.append($0.title) },
+                                queueNext: { queued.append($0.title); return accepts },
+                                canQueueNext: { $0.kind == .song }, afterQueueing: { refreshed += 1 }, debounce: 0)
+        let song = PlayerSearchResult(id: "1", kind: .song, title: "Rain on Tin", artist: "Mara Quill", album: "Kites",
+                                      artworkURL: nil, target: .libraryTrack(persistentID: "A1"), inLibrary: true)
+        let album = PlayerSearchResult(id: "2", kind: .album, title: "Kites", artist: "Mara Quill", album: "Kites",
+                                       artworkURL: nil, target: .address(URL(string: "music://x")!), inLibrary: false)
+        search.query = "rain"
+        XCTAssertTrue(search.canQueueNext(song))
+        XCTAssertFalse(search.canQueueNext(album), "albums only play")
+        await search.queueNext(song)
+        XCTAssertEqual(queued, ["Rain on Tin"])
+        XCTAssertTrue(played.isEmpty, "nothing plays")
+        XCTAssertEqual(refreshed, 1)
+        XCTAssertEqual(search.note, "\u{201C}Rain on Tin\u{201D} plays next")
+        XCTAssertEqual(search.query, "rain", "the search stays open")
+        accepts = false
+        await search.queueNext(song)
+        XCTAssertEqual(search.note, "Couldn\u{2019}t add \u{201C}Rain on Tin\u{201D} to Up next")
+        XCTAssertEqual(refreshed, 1)
+        await search.queueNext(album)
+        XCTAssertEqual(queued.count, 2, "an album is never queued")
+    }
+
     func testUpNextIsReadOnlyWhileTheWindowIsOpen() {
         let state = ChatScreenState.shared
         let reader = MusicQueueReader.shared

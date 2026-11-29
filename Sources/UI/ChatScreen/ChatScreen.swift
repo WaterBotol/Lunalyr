@@ -87,16 +87,38 @@ final class ChatSearch: ObservableObject {
     @Published var query = ""
     @Published private(set) var results: [PlayerSearchResult] = []
     @Published private(set) var status: DesktopPlayerModel.Status = .idle
+    /// What Play next did with the last song: added, or why not.
+    @Published private(set) var note: String?
     private let searcher: () -> any PlayerSearching
     private let playing: (PlayerSearchResult) -> Void
+    private let queuing: (PlayerSearchResult) async -> Bool
+    private let queueable: (PlayerSearchResult) -> Bool
+    private let queued: () -> Void
     private var task: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
-    /// `searcher` and `play` default to the desktop player's.
+    /// `searcher` and `play` default to the desktop player's; `queueNext`
+    /// (and `canQueueNext`) to Music's Play Next (`MusicPlayNext`), which
+    /// puts a song after the playing one without skipping to it.
     init(searcher: (() -> any PlayerSearching)? = nil, play: ((PlayerSearchResult) -> Void)? = nil,
-         debounce: Int = 300) {
+         queueNext: ((PlayerSearchResult) async -> Bool)? = nil, canQueueNext: ((PlayerSearchResult) -> Bool)? = nil,
+         afterQueueing: (() -> Void)? = nil, debounce: Int = 300) {
         self.searcher = searcher ?? { DesktopPlayerModel.shared.searcher }
         playing = play ?? { DesktopPlayerModel.shared.play($0) }
+        queuing = queueNext ?? { result in
+            guard let song = MusicPlayNext.song(for: result) else { return false }
+            return await MusicPlayNext.insert(song) == .next
+        }
+        queueable = canQueueNext ?? { result in
+            DesktopPlayerModel.shared.player == .appleMusic && MusicPlayNext.song(for: result) != nil
+        }
+        queued = afterQueueing ?? {
+            // Up next shows it once Music's queue is read again.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                DesktopPlayerModel.shared.refreshQueue()
+            }
+        }
         $query.removeDuplicates().debounce(for: .milliseconds(debounce), scheduler: DispatchQueue.main)
             .sink { [weak self] text in self?.run(text) }.store(in: &cancellables)
     }
@@ -105,6 +127,7 @@ final class ChatSearch: ObservableObject {
 
     func run(_ raw: String) {
         task?.cancel()
+        note = nil
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 2 else {
             results = []
@@ -124,6 +147,22 @@ final class ChatSearch: ObservableObject {
                 self?.results = []
                 self?.status = .message(DesktopPlayerModel.words(for: error, player: searcher.kind))
             }
+        }
+    }
+
+    /// Whether a result can be put next in Up next (Apple Music songs).
+    func canQueueNext(_ result: PlayerSearchResult) -> Bool { queueable(result) }
+
+    /// Puts a result after the song playing, without skipping to it; the
+    /// search stays open for more.
+    func queueNext(_ result: PlayerSearchResult) async {
+        guard queueable(result) else { return }
+        note = "Adding \u{201C}\(result.title)\u{201D}…"
+        if await queuing(result) {
+            note = "\u{201C}\(result.title)\u{201D} plays next"
+            queued()
+        } else {
+            note = "Couldn\u{2019}t add \u{201C}\(result.title)\u{201D} to Up next"
         }
     }
 

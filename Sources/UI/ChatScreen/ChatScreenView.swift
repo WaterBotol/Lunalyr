@@ -239,13 +239,28 @@ private struct ChatSearchResults: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(search.results) { result in
-                Button { search.play(result) } label: {
-                    ChatRow(title: result.title,
-                            detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
-                                .filter { !$0.isEmpty }.joined(separator: " · "),
-                            cover: ChatCover(title: result.title, size: 52), selected: false)
+                HStack(spacing: 0) {
+                    Button { search.play(result) } label: {
+                        ChatRow(title: result.title,
+                                detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "),
+                                cover: ChatCover(title: result.title, size: 52), selected: false)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Play \(result.title) now")
+                    if search.canQueueNext(result) {
+                        ChatIconButton(symbol: "text.line.first.and.arrowtriangle.forward",
+                                       label: "Play \(result.title) next") {
+                            Task { await search.queueNext(result) }
+                        }
+                        .foregroundStyle(.white.opacity(0.8))
+                        .padding(.trailing, 12)
+                    }
                 }
-                .buttonStyle(.plain)
+            }
+            if let note = search.note {
+                Text(note).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+                    .padding(.horizontal, 18).padding(.top, 10)
             }
             switch search.status {
             case .searching:
@@ -256,7 +271,7 @@ private struct ChatSearchResults: View {
                     .padding(.horizontal, 18).padding(.top, 10)
             case .idle:
                 if !search.results.isEmpty {
-                    Text("Return plays the first").font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
+                    Text("Return plays the first now").font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
                         .padding(.horizontal, 18).padding(.top, 8)
                 }
             }
