@@ -256,6 +256,7 @@ private enum SourceKeys {
         "custom.karaoke.lyricFont",
         "custom.karaoke.microphone",
         "custom.karaoke.playerBefore",
+        "custom.karaoke.ranking",
         "custom.karaoke.scene",
         "custom.karaoke.scoring",
         "custom.karaoke.screen",

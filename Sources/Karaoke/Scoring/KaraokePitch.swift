@@ -127,6 +127,17 @@ enum KaraokePitch {
     static func cents(_ hz: Double, from reference: Double) -> Double {
         1200 * log2(hz / reference)
     }
+
+    /// The fractional MIDI note of `hz`: 69 + 12·log2(hz / 440), so A4 =
+    /// 440 Hz = 69 and C4 = 261.63 Hz = 60.
+    static func midi(_ hz: Double) -> Double {
+        69 + 12 * log2(hz / 440)
+    }
+
+    /// The pitch (Hz) of a fractional MIDI note.
+    static func hz(midi: Double) -> Double {
+        440 * pow(2, (midi - 69) / 12)
+    }
 }
 
 // MARK: - Smoothing

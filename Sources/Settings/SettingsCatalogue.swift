@@ -143,6 +143,7 @@ enum SettingsCatalogue {
         "custom.karaoke.screenDeclined": "Full screen was turned off on purpose, so Karaoke picks no display by itself again.",
         "custom.karaoke.scoring": "Karaoke scoring, switched in the menu-bar panel while Karaoke is on.",
         "custom.karaoke.microphone": "The microphone Karaoke scoring listens to, chosen in the menu-bar panel.",
+        "custom.karaoke.ranking": "Karaoke's top scores of the last 30 days (score, song, who sang, date), kept by KaraokeRanking and emptied by Clear Ranking.",
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",

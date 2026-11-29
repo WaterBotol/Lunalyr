@@ -56,12 +56,17 @@ struct KaraokeLiveState: Equatable {
         var time: Double
         /// Cents from the singer's own median pitch; nil while unvoiced.
         var cents: Double?
+        /// The absolute note, as a fractional MIDI number (69 = A4 = 440 Hz,
+        /// `KaraokePitch.midi`); nil while unvoiced. What the note lanes draw.
+        var midi: Double? = nil
     }
 
     var time: Double = 0
     var voiced = false
     /// The newest pitch, in cents from the singer's median.
     var cents: Double?
+    /// The newest pitch as a fractional MIDI note (nil while unvoiced).
+    var midi: Double?
     /// The singer's median pitch so far (Hz), the trail's zero line.
     var reference: Double?
     /// The last `KaraokeScoring.trailSeconds` of pitch, oldest first.
@@ -365,9 +370,11 @@ final class KaraokeScorer {
         let cents = voiced ? reference.flatMap { ref in frame.hz.map { KaraokePitch.cents($0, from: ref) } } : nil
         live.time = frame.time
         live.voiced = voiced
+        let midi = voiced ? frame.hz.map(KaraokePitch.midi) : nil
         live.cents = cents
+        live.midi = midi
         live.reference = reference
-        live.trail.append(.init(time: frame.time, cents: cents))
+        live.trail.append(.init(time: frame.time, cents: cents, midi: midi))
         let cutoff = frame.time - KaraokeScoring.trailSeconds
         if let keep = live.trail.firstIndex(where: { $0.time >= cutoff }), keep > 0 { live.trail.removeFirst(keep) }
         noticeTechniques(frame, voiced: voiced)
