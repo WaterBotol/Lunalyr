@@ -152,7 +152,7 @@ struct LyricLayer: View {
     }
 
     private func sceneContent(key: LyricSceneKey, loadingSince: Double?) -> LyricSceneContent {
-        plainLetters(LyricSceneContent(lines: lyricsVM.lines, romanized: lyricsVM.romanized(for: readingDisplay),
+        plainLetters(LyricSceneContent(lines: lyricsVM.lines, romanized: lyricsVM.romanized(for: sceneReadingDisplay),
             machineTranslations: lyricsVM.machineTranslations, plainLines: lyricsVM.plainLines,
             title: nowPlaying.current?.title ?? "", artist: nowPlaying.current?.artist ?? "",
             album: nowPlaying.current?.album ?? "", artwork: nowPlaying.currentTrackArtwork,
@@ -576,25 +576,34 @@ struct LyricLayer: View {
     }
 
     private func karaoke(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, layer: CGSize) -> some View {
-        let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: readingDisplay)
+        let (lines, readings) = Self.karaokeLines(content.lines, romanized: content.romanized, display: karaokeReadingDisplay)
         let settings = self.settings, mood = self.mood
         let schedule = cache.karaokeSchedule(lines, fingerprint: key.fingerprint)
         // Scroll takes the lyrics' own colours, exactly as chosen.
         let base = karaokeOptions.look == .scroll ? ink(wall: wall).base : nil
         let scrollColours = base.map { (rest: $0.rest, sung: $0.sung) }
-        // Karaoke's own heavy face, or the lyric font (`KaraokeFont`).
+        // Karaoke's own type (`KaraokeType`), or the lyric font.
         let ownFace = !karaokeOptions.usesLyricFont
-        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: true)
+        let font: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.lyric, size: $0)
             : settings.lyricFace(size: $0, hero: true, mood: mood) }
-        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeFont.face(size: $0, hero: false)
+        let readingFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.reading, size: $0)
             : settings.lyricFace(size: $0, hero: false, mood: mood) }
+        let translationFont: (CGFloat) -> CTFont = { ownFace ? KaraokeType.font(.translation, size: $0)
+            : settings.lyricFace(size: $0, hero: false, mood: mood) }
+        // Lyrics round 3: translations, duet colours, the voice (KaraokeLyricOptions.swift).
+        let translations = Self.karaokeTranslations(content, mode: karaokeReadings, look: karaokeOptions.look)
+        let partColours = KaraokeDuet.colours(lines, schedule: schedule, parts: karaokeOptions.duetParts,
+                                              duet: karaokeOptions.duetSung)
+        let voice = karaokeVoice(time: time)
         return ZStack {
             KaraokeStage(lines: lines, readings: readings, schedule: schedule, time: time,
                          look: karaokeOptions.look, scrollColours: scrollColours,
                          reduceMotion: reduceMotion,
                          font: font, readingFont: readingFont,
                          scale: Self.karaokeScale(settings.lyricScale),
-                         cache: cache.karaokeTexts)
+                         cache: cache.karaokeTexts,
+                         translations: translations, translationFont: translationFont,
+                         partColours: partColours, voice: voice)
             if showsKaraokeExtras, karaokeOptions.scoring {
                 // Feeds the scorer the song's lines and time, and draws its
                 // live ribbon and end card (`KaraokeScoringModel`).
@@ -612,6 +621,46 @@ struct LyricLayer: View {
             }
         }
         .frame(width: layer.width, height: layer.height)
+    }
+
+    // MARK: Karaoke lyrics round 3: readings, translations, the voice
+
+    /// Readings › in force (`KaraokeReadingsMode.effective`).
+    private var karaokeReadings: KaraokeReadingsMode {
+        KaraokeReadingsMode.effective(karaokeOptions.readings, settings: readingDisplay)
+    }
+
+    /// How karaoke asks for romanisations: under the line when Readings ›
+    /// romanises (even with Settings' readings off), in place of the line
+    /// when Settings says so.
+    private var karaokeReadingDisplay: RomanizationOptions.Display {
+        KaraokeReadingsMode.display(karaokeReadings, settings: readingDisplay)
+    }
+
+    /// The readings the scene carries: karaoke's while Karaoke is on.
+    private var sceneReadingDisplay: RomanizationOptions.Display {
+        extras.karaoke ? karaokeReadingDisplay : readingDisplay
+    }
+
+    /// Each line's translation, the source's or one made on this Mac, when
+    /// Readings › translates and the look shows them (Stage and Neon).
+    nonisolated static func karaokeTranslations(_ content: LyricSceneContent, mode: KaraokeReadingsMode,
+                                                look: KaraokeLook) -> [Int: String] {
+        guard mode.translates, look == .stage || look == .neon else { return [:] }
+        var out: [Int: String] = [:]
+        for (index, line) in content.lines.enumerated() {
+            if let text = line.translation ?? content.machineTranslations[index] { out[index] = text }
+        }
+        return out
+    }
+
+    /// The singer's voice for voice-lit lyrics: only while Scoring listens
+    /// to a picked mic, on the wallpaper and the karaoke screen.
+    private func karaokeVoice(time: Double) -> KaraokeVoiceLight? {
+        guard showsKaraokeExtras, karaokeOptions.scoring, karaokeOptions.voiceLit, !karaokeOptions.microphones.isEmpty,
+              case .listening = KaraokeScoringModel.shared.status else { return nil }
+        // Read, not observed: the frame is drawn on the layer's own clock.
+        return cache.karaokeVoice.light(KaraokeScoringModel.shared.live, at: time, motion: !reduceMotion)
     }
 
     /// The karaoke title is drawn on the wallpaper (and the karaoke screen),
@@ -1593,6 +1642,8 @@ final class LyricLayerCache: ObservableObject {
     /// Karaoke mode's lines already set, and its schedule for the lyrics
     /// showing (by fingerprint and the lines' times).
     let karaokeTexts = KaraokeTextCache()
+    /// The singer's level, smoothed, for voice-lit lyrics.
+    let karaokeVoice = KaraokeVoiceMeter()
     private var karaoke: (key: [Double], schedule: KaraokeSchedule)?
 
     func karaokeSchedule(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> KaraokeSchedule {

@@ -201,7 +201,9 @@ struct KaraokeSchedule: Equatable {
             // From a little before, as a still stage ticks only 12 times a second.
             let early = 0.15
             let wiping = time >= entry.wipeFrom - early && time <= entry.sungUntil + 0.05
-            let arriving = time >= entry.appear - early && time <= entry.appear + Self.fadeIn + 0.05
+            // Its romanisation and translation come in up to 0.12 s after it.
+            let arriving = time >= entry.appear - early
+                && time <= entry.appear + Self.fadeIn + 2 * KaraokeStage.subStagger + 0.05
             let going = time >= entry.leave - early && time <= entry.leave + Self.fadeOut + 0.05
             let counting = entry.countdown.map { time >= $0 - early && time <= entry.start + 0.25 } ?? false
             return wiping || arriving || going || counting
@@ -295,6 +297,15 @@ final class KaraokeText {
         x1 = words.last?.x1 ?? width
     }
 
+    /// Words already set (`replacing`, for a voice-lit word).
+    init(words: [Word], width: CGFloat, size: CGFloat, x0: CGFloat, x1: CGFloat) {
+        self.words = words
+        self.width = width
+        self.size = size
+        self.x0 = x0
+        self.x1 = x1
+    }
+
     /// How far along the line the wipe has reached at `time`: steadily
     /// through each word as it is sung, resting at its end until the next
     /// begins. Before the first word it is a size short of the line (so no
@@ -336,6 +347,17 @@ final class KaraokeTextCache {
         if texts.count >= Self.capacity { texts.removeAll() }
         let made = KaraokeText(text: string, words: words, start: start, end: end, font: face)
         texts[key] = made
+        return made
+    }
+
+    /// The song's row spacing (`KaraokeStackPlan`), kept for the song.
+    private var plans: [Int: KaraokeStackPlan] = [:]
+
+    func stackPlan(_ key: Int, make: () -> KaraokeStackPlan) -> KaraokeStackPlan {
+        if let found = plans[key] { return found }
+        if plans.count >= 8 { plans.removeAll() }
+        let made = make()
+        plans[key] = made
         return made
     }
 }
@@ -409,6 +431,17 @@ struct KaraokeStage: View {
     /// Lifts the rows clear of a title card kept at the foot.
     var footInset: CGFloat = 0
     let cache: KaraokeTextCache
+    // Lyrics round 3: translations, duet colours and voice-lit words.
+    /// Per line, its translation: a smaller line under the romanisation,
+    /// never wiped (Stage and Neon; Band and Scroll show romaji only).
+    var translations: [Int: String] = [:]
+    /// The translation's face at a size (the romanisation's when nil).
+    var translationFont: ((CGFloat) -> CTFont)? = nil
+    /// Per line, the duet colour it is sung in (`KaraokeDuet`); lines
+    /// without one keep the look's sung colour.
+    var partColours: [Int: Color] = [:]
+    /// The singer's live voice, lighting the word being sung.
+    var voice: KaraokeVoiceLight? = nil
 
     /// The type size, as a share of the layer's height (`KaraokeType.Size`).
     static var typeShare: CGFloat { KaraokeType.Size.stage }
@@ -434,7 +467,8 @@ struct KaraokeStage: View {
         max(12, (height * typeShare * scale).rounded())
     }
 
-    /// Where each row's baseline sits in a layer of `height`.
+    /// Where each row's baseline sits in a layer of `height`, with a fixed
+    /// pitch (before stack-aware spacing; `baselines(height:type:plan:footInset:)`).
     static func baselines(height: CGFloat, type: CGFloat, readings: Bool, footInset: CGFloat) -> [CGFloat] {
         let pitch = type * (readings ? 1.85 : 1.42)
         let bottom = height - height * 0.085 - (readings ? type * 0.62 : 0) - footInset
@@ -445,39 +479,55 @@ struct KaraokeStage: View {
         let type = Self.typeSize(height: stage.height, scale: scale)
         let margin = stage.width * Self.margin
         let room = stage.width - 2 * margin
-        // Readings and backing lines both take the wider row pitch.
-        let spaced = !schedule.backing.isEmpty || schedule.entries.contains { readings[$0.line] != nil }
-        let baselines = Self.baselines(height: stage.height, type: type, readings: spaced, footInset: footInset)
+        // The rows part by the deepest stack any line of the song hangs
+        // under itself, worked out once per song so they never jump.
+        let plan = stackPlan()
+        let baselines = Self.baselines(height: stage.height, type: type, plan: plan, footInset: footInset)
         for entry in schedule.entries where time >= entry.appear - 0.05
             && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
             let presence = KaraokeSchedule.presence(entry, at: time)
             guard presence > 0.002 else { continue }
             let line = schedule.lead(entry, in: lines)
-            let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
+            var text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
             let fit = min(1, room / max(text.width, 1))
             let x = entry.row == 0 ? margin : stage.width - margin - text.width * fit
             let baseline = baselines[entry.row]
+            // A duet line is sung in the duet colour, fixed as it comes in.
+            var colours = self.colours
+            if let part = partColours[entry.line] { colours.sung = part }
+            if let lit = voiceLit(text) {
+                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: x, y: baseline), scale: fit,
+                              opacity: presence, size: text.size, colour: colours.sung, in: context)
+                text = lit.text
+            }
             KaraokePainter.draw(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence,
                                 wipe: text.wipe(at: time), colours: colours, in: context)
-            var hasReading = false
-            if let words = readings[entry.line] {
-                let joined = words.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
-                if LyricReadingPairs.isDistinct(joined, from: line.text) {
-                    hasReading = true
-                    let reading = cache.text(joined, words: words, start: entry.start, end: entry.end,
-                                             size: type * Self.readingShare, font: readingFont)
-                    let readingFit = min(fit, room / max(reading.width, 1))
-                    let rx = entry.row == 0 ? x : stage.width - margin - reading.width * readingFit
-                    KaraokePainter.draw(reading, at: CGPoint(x: rx, y: baseline + type * 0.62), scale: readingFit,
-                                        opacity: presence, wipe: reading.wipe(at: time), colours: colours, in: context)
-                }
+            let stack = plan.stacks[entry.line] ?? KaraokeStack(reading: false, translation: false, backing: false)
+            if let (joined, words) = readingWords(entry, line: line) {
+                let reading = cache.text(joined, words: words, start: entry.start, end: entry.end,
+                                         size: type * Self.readingShare, font: readingFont)
+                let readingFit = min(fit, room / max(reading.width, 1))
+                let rx = entry.row == 0 ? x : stage.width - margin - reading.width * readingFit
+                let y = baseline + type * stack.reading + subDrop(entry, order: 1, type: type)
+                KaraokePainter.draw(reading, at: CGPoint(x: rx, y: y), scale: readingFit,
+                                    opacity: subPresence(entry, order: 1), wipe: reading.wipe(at: time),
+                                    colours: colours, in: context)
+            }
+            if let words = translation(entry) {
+                // Set whole and never wiped: it says what the line means, not when.
+                let set = translationText(words, type: type)
+                let setFit = min(fit, room / max(set.width, 1))
+                let tx = entry.row == 0 ? x : stage.width - margin - set.width * setFit
+                let y = baseline + type * stack.translation + subDrop(entry, order: 2, type: type)
+                KaraokePainter.draw(set, at: CGPoint(x: tx, y: y), scale: setFit, opacity: subPresence(entry, order: 2),
+                                    wipe: set.x0 - set.size * 2, colours: colours, in: context)
             }
             drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
-                        below: Self.backingDrop(type: type, reading: hasReading), margin: margin,
+                        below: type * stack.backing, margin: margin,
                         align: entry.row == 0 ? .leading : .trailing, opacity: presence, in: context, width: stage.width)
         }
         // A verse's first line takes the top row, from the left margin.
-        drawCountdowns(context, type: type, fill: colours.sung) { entry in
+        drawCountdowns(context, type: type, fill: self.colours.sung) { entry in
             KaraokeStage.badgeCentre(x: margin, baseline: baselines[entry.row], type: type)
         }
     }
