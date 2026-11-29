@@ -121,8 +121,9 @@ enum TextThread {
     /// The typing bubble arrives this long after the last line ends.
     static let typingDelay = 0.45
 
-    /// When a bubble pops in: just ahead of its first word.
-    static func appear(_ message: Message) -> Double { message.start - 0.12 }
+    /// When a bubble pops in: with its first word's entrance, so it is never
+    /// an empty pill for long.
+    static func appear(_ message: Message) -> Double { message.start - 0.04 }
 
     /// The thread's elements in order: each bubble, with a typing bubble
     /// before a lead bubble that follows a long enough gap (and before the
@@ -147,7 +148,7 @@ enum TextThread {
         let sung = lines.filter { !$0.isInstrumental && $0.credit != true && !$0.words.isEmpty }
         guard let next = sung.firstIndex(where: { $0.start > time }) else { return false }
         let end = next > 0 ? sung[next - 1].words.map(\.end).max() ?? sung[next - 1].end : 0
-        let arrives = sung[next].start - 0.12
+        let arrives = sung[next].start - 0.04
         return arrives - end >= typingGap && time >= end + typingDelay && time < arrives + 0.2
     }
 
@@ -189,6 +190,13 @@ enum TextThread {
     static let badge = Color(white: 0.3)
     /// Bubble type against the stage's base size.
     static let typeShare: CGFloat = 0.54
+
+    /// The bubbles' type size: `typeShare` of the base, but small enough
+    /// that a small stage (the floating lyrics, a narrow display) still
+    /// holds a readable bubble and a few of them.
+    static func typeSize(base: CGFloat, stage: CGSize) -> CGFloat {
+        min(base * typeShare, stage.width / 18, stage.height / 7)
+    }
     /// Backing replies against the singer's type.
     static let backingShare: CGFloat = 0.78
     /// The widest bubble: at most this share of the stage, or this many ems.
@@ -297,15 +305,22 @@ struct ThreadFlow: Layout {
         return (rows, widths, heights)
     }
 
+    /// Each word offered the whole row: a word wider than the bubble
+    /// shrinks to fit it (`ThreadWordView`), others take their own width.
+    private func sizes(_ subviews: Subviews, width: CGFloat) -> [CGSize] {
+        let offer = ProposedViewSize(width: width.isFinite ? width : nil, height: nil)
+        return subviews.map { $0.sizeThatFits(offer) }
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let sizes = sizes(subviews, width: proposal.width ?? .infinity)
         let m = measure(proposal.width ?? .infinity, sizes)
         return CGSize(width: m.widths.max() ?? 0,
                       height: m.heights.reduce(0, +) + rowSpacing * CGFloat(max(0, m.rows.count - 1)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let sizes = sizes(subviews, width: bounds.width + 0.5)
         let m = measure(bounds.width + 0.5, sizes)
         var y = bounds.minY
         for (r, row) in m.rows.enumerated() {
@@ -334,12 +349,12 @@ struct ThreadBubbleStyle {
     var sweeps: Bool
 
     /// The singer: violet, white type, or with Custom gradient the user's
-    /// own first colour as they picked it. With Sung sweep the type is
+    /// own first colour (held, not drifting through the others). With Sung sweep the type is
     /// faint until swept white, as on Cutout's labels. The type stays white:
     /// lyrics are never darkened automatically.
     static func lead(_ ink: LyricInk) -> ThreadBubbleStyle {
         let sweeps = ink.mode == .sungSweep
-        let fill = ink.mode == .customGradient ? Perceptual.color(ink.gradient(slot: 0)) : TextThread.violet
+        let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
         return ThreadBubbleStyle(fill: fill, stroke: .clear,
                                  rest: sweeps ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: .white,
                                  reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
@@ -378,13 +393,13 @@ private struct ThreadWordView: View {
         let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
         VStack(spacing: size * 0.02) {
             ZStack {
-                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).fixedSize()
+                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
                 if style.sweeps {
-                    Text(word.text).font(font).foregroundStyle(style.sung).fixedSize()
+                    Text(word.text).font(font).foregroundStyle(style.sung).modifier(FitWord())
                         .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
                 }
                 if onTile > 0.001 {
-                    Text(word.text).font(font).foregroundStyle(ink.tileText).fixedSize().opacity(onTile)
+                    Text(word.text).font(font).foregroundStyle(ink.tileText).modifier(FitWord()).opacity(onTile)
                 }
             }
             .background {
@@ -400,11 +415,19 @@ private struct ThreadWordView: View {
             }
             .wordAction(word.accent, start: word.start, end: word.end, time: time, size: size, glow: style.sung)
             if let reading = word.reading {
-                Text(reading).font(readingFont).foregroundStyle(style.reading).fixedSize()
+                Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
             }
         }
         .modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
                                visibility: presentation.opacity, arrival: presentation.arrival))
+    }
+}
+
+/// One line, its own width, shrunk (never wrapped) when it is wider than
+/// the bubble: a very long word or link.
+private struct FitWord: ViewModifier {
+    func body(content: Content) -> some View {
+        content.lineLimit(1).minimumScaleFactor(0.25).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -542,7 +565,9 @@ private struct MessageBubble: View {
                 continue
             }
             let eligible = index > 0 ? message.words[index - 1].start : TextThread.appear(message)
-            let presentation = WordPresentation.make(word: source, index: index, nextIndex: nil, time: time,
+            // The word after the last begun may preview faintly (Show next word).
+            let next = message.words.firstIndex { $0.start > time }
+            let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
                                                      composition: .textMessages, eligibleSince: eligible,
                                                      settings: settings)
             guard time >= word.start || presentation.opacity > 0.001 else { break }
@@ -593,6 +618,8 @@ struct TextThreadView: View {
     /// Whether `messages` begins with the song's first line: a typing bubble
     /// waits in the lead-in.
     var songStart = false
+    /// Room kept at the foot, clear of a kept title card.
+    var footInset: CGFloat = 0
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
@@ -600,13 +627,13 @@ struct TextThreadView: View {
     static let kept = 9
 
     var body: some View {
-        let em = baseSize * TextThread.typeShare
+        let em = TextThread.typeSize(base: baseSize, stage: stageSize)
         let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(Self.kept))
         let lead = ThreadBubbleStyle.lead(ink), backing = ThreadBubbleStyle.backing(ink)
-        ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75) {
+        ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
             ForEach(visible, id: \.self) { index in
                 ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                   messages: messages, time: time, em: em, lead: lead, backing: backing, mood: mood)

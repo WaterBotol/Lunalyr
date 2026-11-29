@@ -199,13 +199,11 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertTrue(LyricCompositionGroup.playful.layouts.contains(.textMessages))
         XCTAssertTrue(LyricLayoutRotation.order.contains(.textMessages))
         // In the rotation's list, but left out of a mix until the user adds it.
-        let defaults = UserDefaults(suiteName: "TextMessagesRotation")!
-        defaults.removePersistentDomain(forName: "TextMessagesRotation")
+        let defaults = LunalyrTestEnvironment.isolatedDefaults("TextMessagesRotation")
         XCTAssertEqual(LyricLayoutRotation(defaults: defaults).count(for: .textMessages), 0)
         XCTAssertFalse(LyricLayoutRotation(defaults: defaults).sequence.contains(.textMessages))
         defaults.set(["textMessages": 2], forKey: LyricLayoutRotation.countsKey)
         XCTAssertEqual(LyricLayoutRotation(defaults: defaults).count(for: .textMessages), 2)
-        defaults.removePersistentDomain(forName: "TextMessagesRotation")
         XCTAssertEqual(LyricComposition.saved("textMessages"), .textMessages)
         XCTAssertEqual(Settings.shared.wordRevealLock(in: .textMessages), .layout(.textMessages))
         XCTAssertTrue(Settings.shared.revealsWords(in: .textMessages))
@@ -228,6 +226,33 @@ final class TextMessagesLayoutTests: XCTestCase {
                 .environment(\.lyricInk, LayoutColourMatrixTests.ink(.sungSweep))
                 .environment(\.lyricReduceMotion, false)
         )
+    }
+
+    /// Violet bubble pixels (every second row and column).
+    static func violetPixels(_ rep: NSBitmapImageRep) -> Int {
+        var count = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if abs(c.redComponent - 0x74 / 255.0) < 0.06, abs(c.greenComponent - 0x7A / 255.0) < 0.06,
+                   abs(c.blueComponent - 0xF2 / 255.0) < 0.06 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    /// Clearly violet-blue pixels, whatever colour space the renderer used.
+    static func bluePixels(_ rep: NSBitmapImageRep) -> Int {
+        var count = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else { continue }
+                if c.blueComponent > 0.6, c.blueComponent - c.redComponent > 0.25, c.blueComponent - c.greenComponent > 0.2 {
+                    count += 1
+                }
+            }
+        }
+        return count
     }
 
     /// Columns holding violet bubble pixels.
@@ -299,6 +324,94 @@ final class TextMessagesLayoutTests: XCTestCase {
         }
         XCTAssertGreaterThan(matches, 500, "the bubble is the colour as picked")
         XCTAssertTrue(Self.violetColumns(rep).isEmpty, "no violet with the user's own colour")
+    }
+
+    func testTypeFitsASmallStage() {
+        XCTAssertEqual(TextThread.typeSize(base: 64, stage: CGSize(width: 1400, height: 520)), 64 * TextThread.typeShare)
+        // The floating lyrics' small window: narrower type, so a bubble holds words.
+        let small = TextThread.typeSize(base: 60, stage: CGSize(width: 350, height: 180))
+        XCTAssertLessThanOrEqual(small, 350 / 18)
+        XCTAssertLessThanOrEqual(small, 180 / 7)
+    }
+
+    func testAVeryLongWordShrinksIntoItsBubble() throws {
+        let messages = Self.message("supercalifragilisticexpialidociousandthensome", at: 1)
+        let columns = Self.violetColumns(try Self.render(messages, time: 4))
+        let em = TextThread.typeSize(base: 64, stage: Self.stage)
+        let widest = TextThread.geometry(stage: Self.stage, em: em).maxBubble
+        let drawn = CGFloat((columns.max() ?? 0) - (columns.min() ?? 0))
+        XCTAssertGreaterThan(drawn, 0)
+        XCTAssertLessThanOrEqual(drawn, widest + 4)
+    }
+
+    /// The wallpaper's own lyric layer draws the thread: nothing before the
+    /// first line, the thread through a gap (over instrumental rows) with
+    /// its typing bubble, and still there after the last line.
+    func testTheLyricLayerDrawsTheThread() throws {
+        let music = FakeMusicApp()
+        music.queue = [.init(id: "00000000000000A7", name: "Thread", duration: 40)]
+        music.position = 10
+        let harness = PlayerHarness(music: music)
+        harness.start()
+        let model = LyricsViewModel.shared, settings = Settings.shared, extras = LunalyrExtras.shared
+        let saved = (lines: model.lines, plain: model.plainLines, notFound: model.notFound, loading: model.isLoading,
+                     mode: settings.backgroundMode, dots: settings.showInterludes, hidden: extras.lyricsHidden,
+                     layout: settings.lyricComposition)
+        defer {
+            model.lines = saved.lines
+            model.plainLines = saved.plain
+            model.notFound = saved.notFound
+            model.isLoading = saved.loading
+            settings.backgroundMode = saved.mode
+            settings.showInterludes = saved.dots
+            extras.lyricsHidden = saved.hidden
+            settings.lyricComposition = saved.layout
+        }
+        let rest = { (start: Double) in
+            LyricsFetcher.Line(start: start, end: start + 2, text: "", words: [], isInstrumental: true)
+        }
+        model.lines = [StageLayoutVideoTests.line(Self.words("one two three", at: 1)), rest(4), rest(6),
+                       StageLayoutVideoTests.line(Self.words("four five six", at: 12))]
+        model.plainLines = []
+        model.notFound = false
+        model.isLoading = false
+        extras.lyricsHidden = false
+        settings.backgroundMode = .desktop
+        settings.lyricComposition = .textMessages
+        /// Bluish pixels, and how many separate bands of rows hold them (one per bubble or pill).
+        func thread(_ time: Double, dots: Bool = true) throws -> (pixels: Int, bands: Int) {
+            settings.showInterludes = dots
+            let renderer = ImageRenderer(content: LyricLayer(time: time, baseSize: 60, maxWidth: 700, maxHeight: 300,
+                mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
+                .environmentObject(harness.monitor)
+                .frame(width: 760, height: 360)
+                .background(Color.black))
+            renderer.scale = 1
+            let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            var pixels = 0, bands = 0, inBand = false
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                var row = 0
+                for x in stride(from: 380, to: rep.pixelsWide, by: 2) {
+                    guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if c.blueComponent > 0.3, c.blueComponent - c.redComponent > 0.15, c.blueComponent - c.greenComponent > 0.12 {
+                        row += 1
+                    }
+                }
+                pixels += row
+                if row > 3, !inBand { bands += 1 }
+                inBand = row > 3
+            }
+            return (pixels, bands)
+        }
+        XCTAssertEqual(try thread(0.3).pixels, 0, "nothing before the first line")
+        let sung = try thread(2.0)
+        XCTAssertGreaterThan(sung.pixels, 200, "the first bubble")
+        XCTAssertEqual(sung.bands, 1)
+        // Over the instrumental rows the thread stays, and the typing bubble
+        // joins it, waiting for the next sung line (past the rest rows).
+        XCTAssertEqual(try thread(5, dots: false).bands, 1, "the thread holds through the gap")
+        XCTAssertEqual(try thread(5).bands, 2, "the typing bubble under it")
+        XCTAssertGreaterThan(try thread(30).pixels, sung.pixels, "both bubbles after the last line")
     }
 
     func testNothingIsDrawnBeforeTheFirstBubbleWithoutALeadIn() throws {

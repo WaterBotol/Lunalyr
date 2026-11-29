@@ -915,7 +915,13 @@ struct LyricLayer: View {
         var messages: [TextThread.Message] = []
         var first = lines.count
         if !lines.isEmpty {
-            let low = max(0, index - Self.threadLines), high = min(lines.count - 1, index + 1)
+            let low = max(0, index - Self.threadLines)
+            // Up to the next sung line, past any instrumental rows, so its
+            // typing bubble and bubble arrive on time.
+            var high = min(lines.count - 1, index + 1)
+            while high < lines.count - 1, lines[high].isInstrumental || lines[high].credit == true || lines[high].words.isEmpty {
+                high += 1
+            }
             for row in low...max(low, high) {
                 let line = lines[row]
                 guard !line.isInstrumental, line.credit != true, !line.words.isEmpty else { continue }
@@ -939,7 +945,7 @@ struct LyricLayer: View {
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return TextThreadView(messages: messages, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
                               baseSize: baseSize * userScale, mood: mood, typing: settings.showInterludes,
-                              songStart: songStart)
+                              songStart: songStart, footInset: scene.cardInset)
             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
     }
 
