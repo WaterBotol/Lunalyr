@@ -68,9 +68,15 @@ final class ChatScreenWindowController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Closing lets the window go, video player and all: a window kept
+    /// closed would keep its video streaming while a wallpaper still wants
+    /// one. Its frame is remembered for the next `show()`.
     func windowWillClose(_ notification: Notification) {
         search.query = ""
         ChatScreenState.shared.setOpen(false)
+        let closing = window
+        window = nil
+        DispatchQueue.main.async { closing?.contentViewController = nil }
     }
 }
 

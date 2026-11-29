@@ -108,7 +108,8 @@ extension EnvironmentValues {
 /// sheet. Takes no room while there is nothing to list.
 /// Opens the chat screen's window (Up next as conversations, the song
 /// playing with its video, the lyrics as a text thread). A small button
-/// beside the lyric sheet's, so the panel keeps its height.
+/// beside the transport, so the panel keeps its height and it is there
+/// with nothing playing too.
 struct MenuBarChatScreenButton: View {
     static let label = "Chat screen"
 

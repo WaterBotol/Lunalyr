@@ -79,7 +79,7 @@ final class ChatScreenTests: XCTestCase {
         XCTAssertEqual(search.status, .message("Nothing found for \u{201C}snow\u{201D}"))
     }
 
-    func testTheWindowWantsTheVideoCoverAndQueueOnlyWhileOpen() {
+    func testUpNextIsReadOnlyWhileTheWindowIsOpen() {
         let state = ChatScreenState.shared
         let reader = MusicQueueReader.shared
         let saved = reader.wantedByPlayer
@@ -90,6 +90,25 @@ final class ChatScreenTests: XCTestCase {
         state.setOpen(false)
         XCTAssertEqual(reader.wantedByPlayer, DesktopPlayerModel.shared.pane == .queue)
         XCTAssertEqual(MenuBarChatScreenButton.label, "Chat screen")
+    }
+
+    /// The live window (scroll views, the search field) lays out in a
+    /// hosting view at both widths, with and without the sidebar.
+    func testTheLiveWindowLaysOut() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: "custom.chatScreen.sidebar")
+        defer { defaults.set(saved, forKey: "custom.chatScreen.sidebar") }
+        for shown in [true, false] {
+            defaults.set(shown, forKey: "custom.chatScreen.sidebar")
+            for size in [CGSize(width: 1280, height: 800), CGSize(width: 700, height: 480)] {
+                let host = NSHostingView(rootView: ChatScreenView(search: ChatSearch(debounce: 0))
+                    .environmentObject(NowPlayingMonitor.shared))
+                host.frame = CGRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                XCTAssertEqual(host.fittingSize.width > 0, true)
+                XCTAssertFalse(host.subviews.isEmpty)
+            }
+        }
     }
 
     /// The window draws at a desk size and folds its sidebar to covers when narrow.

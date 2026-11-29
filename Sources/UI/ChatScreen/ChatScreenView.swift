@@ -469,24 +469,31 @@ private struct ChatBackdrop: View {
     }
 }
 
-/// The lyrics as the Text messages thread, on the lyric clock, whatever
-/// layout the wallpaper uses.
+/// The lyrics as the Text messages thread, on the lyric clock and pace the
+/// wallpaper's stage runs on (`LyricStage`), in the cover's colours (as the
+/// floating lyrics take them), whatever layout the wallpaper uses.
 private struct ChatThreadStage: View {
     let size: CGSize
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyrics = LyricsViewModel.shared
     @ObservedObject private var settings = Settings.shared
     @ObservedObject private var songOffsets = SongOffsets.shared
+    @ObservedObject private var palette = FloatingLyricsPalette.shared
+    @StateObject private var pace = LyricPace()
 
     var body: some View {
         let base = LyricViewportMetrics(size: size).baseSize
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !nowPlaying.isPlaying)) { timeline in
-            let now = timeline.date.timeIntervalSinceReferenceDate
+        let look = FloatingLyricsLook(grid: palette.grid, track: nowPlaying.current,
+                                      wordsPerSecond: lyrics.wordsPerSecond)
+        let interval = settings.effectiveAnimationRate.interval
+        TimelineView(.animation(minimumInterval: pace.interval(full: interval), paused: pace.rests)) { timeline in
+            let now = pace.wall(timeline.date.timeIntervalSinceReferenceDate)
             let offsets = settings.lyricOffset + songOffsets.offset(for: lyrics.currentQuery)
             let time = LyricClock.shared.time(wall: now, raw: nowPlaying.playbackTime() + offsets,
                                               playing: nowPlaying.isPlaying)
             LyricLayer(time: time, baseSize: base, maxWidth: size.width * 0.94, maxHeight: size.height * 0.96,
-                       mood: .neutral, accent: .white, trackSeed: 0, wall: now, titleMode: .none,
+                       mood: look.mood, accent: look.accent, trackSeed: look.seed, wall: now,
+                       palette: look.cover.artworkStops, pace: pace, titleMode: .none,
                        reportsLayout: false, sceneLayout: .textMessages)
                 .frame(width: size.width, height: size.height)
         }
