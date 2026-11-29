@@ -126,11 +126,26 @@ public sealed class MusicVideoMatchTests
         Assert.Equal("AAAAAAAAAAA", Pick([new("AAAAAAAAAAA", title, "IU Official")], "Love Wins All", "IU"));
     }
 
-    // Ported from MusicVideoMatchTests.swift: testASymbolWrittenForALetterStillNamesTheArtist (from the Mac's handoff
-    // notes; the Mac test itself was not yet pushed). "Ke$ha" was read "keha", not "kesha".
+    // Ported from MusicVideoMatchTests.swift: testASymbolWrittenForALetterStillNamesTheArtist (6cf06e4). "Ke$ha" was read
+    // "keha", not "kesha". The Mac's own cases first, then Windows' earlier ones written from the handoff notes.
     [Fact]
     public void ASymbolWrittenForALetterStillNamesTheArtist()
     {
+        YouTubeVideoResult kesha = new("BBBBBBBBBBB", "Ke$ha - We R Who We R (Official Video)", "kesha");
+        Assert.Equal("BBBBBBBBBBB", Pick([kesha], "We R Who We R", "Kesha"));
+        Assert.Equal("BBBBBBBBBBB", Pick([kesha], "We R Who We R", "Ke$ha")); // either spelling
+        Assert.Equal("BBBBBBBBBBB", Pick([kesha with { Channel = "KeshaVEVO" }], "We R Who We R", "Kesha"));
+        YouTubeVideoResult pink = new("CCCCCCCCCCC", "P!nk - So What (Official Video)", "PinkVEVO");
+        Assert.Equal("CCCCCCCCCCC", Pick([pink], "So What", "P!nk"));
+        Assert.Equal("CCCCCCCCCCC", Pick([pink], "So What", "Pink"));
+        YouTubeVideoResult asap = new("DDDDDDDDDDD", "A$AP Rocky - Praise The Lord (Da Shine) (Official Video)", "ASAPROCKYUPTOWNVEVO");
+        Assert.Equal("DDDDDDDDDDD", Pick([asap], "Praise The Lord (Da Shine)", "A$AP Rocky"));
+        Assert.Equal("suicideboys", MusicVideoTitleMatch.LettersForSymbols("$uicideboy$"));
+        Assert.Equal("Ty Dolla sign", MusicVideoTitleMatch.LettersForSymbols("Ty Dolla $ign"));
+        // Not a letter: "Mamma Mia!" still equals "Mamma Mia", and "$5" stays.
+        Assert.Equal(MusicVideoTitleMatch.SongKey("Mamma Mia"), MusicVideoTitleMatch.SongKey("Mamma Mia!"));
+        Assert.Equal("$5 Shake", MusicVideoTitleMatch.LettersForSymbols("$5 Shake"));
+
         // Ke$ha against "kesha" and "KeshaVEVO", whichever side writes the $.
         Assert.Equal("kesha", MusicVideoTitleMatch.Folded("Ke$ha"));
         Assert.True(YouTubeSearch.Channel(MusicVideoTitleMatch.Folded("kesha"), MusicVideoTitleMatch.Folded("Ke$ha")));
