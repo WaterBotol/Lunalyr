@@ -531,8 +531,9 @@ internal sealed unsafe partial class DesktopPlayer : IDisposable
         var m = _model;
         m.HasSong = song.HasSong;
         m.Title = song.Title is { Length: > 0 } title ? title : Lunalyr.Shell.Flyout.FlyoutText.NothingPlaying;
-        // The prompt the tray flyout and the welcome use too.
-        m.Artist = song.HasSong ? song.Artist : Lunalyr.Shell.Flyout.FlyoutText.IdlePrompt;
+        // The prompt the tray flyout uses too (AirPlay's own with Player set to AirPlay).
+        var settings = _settings();
+        m.Artist = song.HasSong ? song.Artist : Lunalyr.Shell.Flyout.FlyoutText.IdlePromptFor(settings.Player, settings.AirPlayReceiver);
         m.Album = song.Album is { Length: > 0 } album && album != song.Title ? album : null;
         m.PlayerName = song.Player ?? "";
         m.CommandsOff = _commands.AreOff;

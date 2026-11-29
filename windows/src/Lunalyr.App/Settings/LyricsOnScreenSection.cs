@@ -1,6 +1,7 @@
 using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using static Lunalyr.App.Settings.SettingsKit;
 
@@ -19,8 +20,17 @@ internal static class LyricsOnScreenSection
     {
         page.Children.Add(Card(LyricsOnScreenCopy.HideLyrics, LyricsOnScreenCopy.HideLyricsDescription, "",
             Toggle(ctx, s => s.LyricsHidden, (s, v) => s with { LyricsHidden = v })));
-        page.Children.Add(Card(LyricsOnScreenCopy.Karaoke, LyricsOnScreenCopy.KaraokeDescription, "",
-            Toggle(ctx, s => s.Karaoke, (s, v) => s with { Karaoke = v })));
+        // Karaoke, with its how-to beside the switch (the Mac's "How to Sing Along…"); the caption mentions AirPlay only
+        // while Karaoke switches Player to it (Receive AirPlay on).
+        var singAlong = Button(KaraokeGuideCopy.Reopen, () => App.CurrentHost?.ShowKaraokeGuide());
+        ToolTipService.SetToolTip(singAlong, Lunalyr.Shell.Flyout.FlyoutText.HowToSingAlongHelp);
+        AutomationProperties.SetHelpText(singAlong, Lunalyr.Shell.Flyout.FlyoutText.HowToSingAlongHelp);
+        var karaokeControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        karaokeControls.Children.Add(singAlong);
+        karaokeControls.Children.Add(Toggle(ctx, s => s.Karaoke, (s, v) => s with { Karaoke = v }));
+        var karaoke = Card(LyricsOnScreenCopy.Karaoke, LyricsOnScreenCopy.KaraokeDescription, "", karaokeControls);
+        ctx.OnRefresh(s => karaoke.Description = LyricsOnScreenCopy.KaraokeDescriptionFor(KaraokePlayerSwap.Applies(s)));
+        page.Children.Add(karaoke);
         AddMirroring(page, ctx, mirroring);
     }
 

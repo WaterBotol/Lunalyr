@@ -4,6 +4,7 @@ using Lunalyr.Shell.LyricTools;
 using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using static Lunalyr.App.Settings.SettingsGroups;
 using static Lunalyr.App.Settings.SettingsKit;
@@ -28,15 +29,26 @@ internal static class GeneralPage
         // ---- Music: which player is followed (the Mac's custom.player; a chosen player's session is the only one read) ----
         Section(page, "Music");
         var player = Card("Music player", null, "", PlayerChoiceCombo.Build(ctx, sharing));
-        ctx.OnRefresh(_ =>
+        ctx.OnRefresh(s =>
         {
             var status = controller()?.Status;
-            var now = status?.Player is { } name
-                ? $"Following {name}{(status.Title is { } title ? $": {title}" : "")}."
-                : "No player is sharing what it plays right now.";
-            player.Description = $"{now} Automatic follows whichever player is playing.";
+            player.Description = MusicPlayersCopy.PlayerDescription(status?.Player, status?.Title, s.Player, s.AirPlayReceiver);
         });
         page.Children.Add(player);
+        // Receive AirPlay (Windows only): Lunalyr's own receiver, switched by the controller off the UI thread. A short
+        // note under it says why it isn't receiving (a port in use, or off for this run).
+        page.Children.Add(Card(MusicPlayersCopy.ReceiveAirPlay, MusicPlayersCopy.ReceiveAirPlayDescription, "",
+            Toggle(ctx, s => s.AirPlayReceiver, (s, v) => s.WithAirPlayReceiver(v))));
+        var airPlayNote = Caption("");
+        airPlayNote.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(airPlayNote, AutomationLiveSetting.Polite);
+        ctx.OnRefresh(s =>
+        {
+            var note = s.AirPlayReceiver ? MusicPlayersCopy.ReceiveAirPlayNote(controller()?.AirPlayProblem) : null;
+            airPlayNote.Text = note ?? "";
+            airPlayNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        });
+        page.Children.Add(Indented(airPlayNote));
         page.Children.Add(Caption("Lunalyr only reads the song and its position. It controls playback only when you use its own buttons."));
 
         // ---- Lyrics on screen ----
