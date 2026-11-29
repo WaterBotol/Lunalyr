@@ -387,13 +387,18 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
     }
 
     // One line per request: "AirPlay: 192.168.1.20:50123 POST /pair-setup → 200 (pair-setup M2 sent)". /feedback comes
-    // every ~2 s while a stream is up, so after the first one per connection it goes to the debug log.
+    // every ~2 s while a stream is up, so after the first one per connection it goes to the debug log. SET_PARAMETER
+    // comes in bursts (an iPhone sent 107 in 15 s as a song started): the first three answered with 200 are logged at
+    // Info with their content type, the rest at Debug; metadata, progress and artwork have their own lines.
     private void LogRequest(SessionState state, RtspRequest request, AirPlayReply reply)
     {
-        var line = $"AirPlay: {state.Session.SenderAddress} {request.Method} {request.Path} → {reply.Response.Status}"
+        var kind = request.Method == RtspMethods.SetParameter && request.Headers["Content-Type"] is { } type ? $" [{type}]" : "";
+        var line = $"AirPlay: {state.Session.SenderAddress} {request.Method} {request.Path}{kind} → {reply.Response.Status}"
                    + (reply.Note is { } note ? $" ({note})" : "");
         var feedback = request.Method == RtspMethods.Post && request.Path.EndsWith("/feedback", StringComparison.Ordinal);
-        if (feedback && Interlocked.Increment(ref state.Feedbacks) > 1) _log.Debug(line);
+        var quiet = (feedback && Interlocked.Increment(ref state.Feedbacks) > 1)
+            || (request.Method == RtspMethods.SetParameter && reply.Response.Status == 200 && Interlocked.Increment(ref state.SetParameters) > 3);
+        if (quiet) _log.Debug(line);
         else _log.Info(line);
     }
 
@@ -746,6 +751,9 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
 
         /// <summary>/feedback requests so far (only the first is logged at Info).</summary>
         public int Feedbacks;
+
+        /// <summary>SET_PARAMETER requests answered 200 so far (only the first three are logged at Info).</summary>
+        public int SetParameters;
     }
 
     private sealed class StreamResources(AirPlayStreamSetup setup, AirPlayStreamPlayer player, CancellationTokenSource cancel) : IClosable

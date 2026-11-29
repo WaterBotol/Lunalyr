@@ -6,6 +6,8 @@
 // timestamp leaving the speakers. Pause stops the node; Flush replaces the source and node; Dispose tears down the graph.
 // Not exercised by tests (it would make sound); only AirPlayReceiver.Start's default factory creates one.
 
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.Logging;
@@ -97,6 +99,7 @@ public sealed class AudioGraphAirPlayOutput(Logger? logger = null) : IAirPlayAud
             {
                 source.Waiting = null;
                 answer = new Answer(waiting, Sample(source, frame));
+                NoteWait(source, Stopwatch.GetElapsedTime(waiting.Since));
             }
             else
             {
@@ -336,7 +339,11 @@ public sealed class AudioGraphAirPlayOutput(Logger? logger = null) : IAirPlayAud
             }
             else
             {
-                source.Waiting = new Waiting(request, request.GetDeferral());
+                source.Waiting = new Waiting(request, request.GetDeferral(), Stopwatch.GetTimestamp());
+                // Ask for more now, off this thread: the player may already hold minutes of audio (a buffered sender
+                // sends far ahead, then pauses), and waiting for the sender's next packet instead would leave the
+                // speakers silent in the meantime.
+                ThreadPool.QueueUserWorkItem(static output => output.FramesWanted?.Invoke(), this, preferLocal: false);
                 return;
             }
         }
@@ -427,9 +434,25 @@ public sealed class AudioGraphAirPlayOutput(Logger? logger = null) : IAirPlayAud
         public MediaSourceAudioInputNode? Node { get; set; }
         public uint? BaseRtp { get; set; }
         public Waiting? Waiting { get; set; }
+        public int Gaps { get; set; }
     }
 
-    private sealed record Waiting(MediaStreamSourceSampleRequest Request, MediaStreamSourceSampleRequestDeferral Deferral);
+    private sealed record Waiting(MediaStreamSourceSampleRequest Request, MediaStreamSourceSampleRequestDeferral Deferral, long Since);
+
+    // The decoder waited for audio: past ~40 ms (a 1024-sample AAC frame is 23 ms) that can be a gap you hear. The
+    // first five per stream are logged, then every 50th, so a cut-out can be told from one downstream (e.g. Parsec).
+    private void NoteWait(Source source, TimeSpan waited)
+    {
+        if (source.BaseRtp is null || waited < GapThreshold) return; // the very first sample always waits
+        var gaps = ++source.Gaps;
+        if (gaps <= 5 || gaps % 50 == 0)
+        {
+            _log.Info(string.Create(CultureInfo.InvariantCulture,
+                $"AirPlay: the decoder waited {waited.TotalMilliseconds:0} ms for audio ({gaps} such waits on this stream)"));
+        }
+    }
+
+    private static readonly TimeSpan GapThreshold = TimeSpan.FromMilliseconds(40);
 
     private sealed record Answer(Waiting Waiting, MediaStreamSample? Sample)
     {

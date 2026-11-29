@@ -365,6 +365,25 @@ public sealed class AirPlayReceiverSessionTests
         Assert.Equal(400, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rate", 1 } }).Status);
     }
 
+    // An iPhone on iOS 27.2.1 pauses with a SETRATEANCHORTIME that has no rtpTime; answering 400 left the music playing.
+    [Fact]
+    public void APauseNeedsNoAnchor()
+    {
+        var (sender, host) = Streaming();
+        using var _1 = sender;
+        Assert.Equal(200, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rate", 1 }, { "rtpTime", 7 } }).Status);
+        Assert.True(host.Last<AirPlayRateAnchored>().IsPlaying);
+
+        Assert.Equal(200, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rate", 0 } }).Status);
+        Assert.False(host.Last<AirPlayRateAnchored>().IsPlaying);
+
+        Assert.Equal(200, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rate", 1.0 }, { "rtpTime", 9 } }).Status);
+        Assert.True(host.Last<AirPlayRateAnchored>().IsPlaying);
+        Assert.Equal(200, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rate", 0.0 } }).Status);
+        Assert.False(host.Last<AirPlayRateAnchored>().IsPlaying);
+        Assert.Equal(400, sender.SendPlist("SETRATEANCHORTIME", "rtsp://x/1", new PlistDictionary { { "rtpTime", 9 } }).Status);
+    }
+
     [Fact]
     public void SetParameterDeliversMetadataProgressVolumeAndArtwork()
     {

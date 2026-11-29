@@ -272,10 +272,16 @@ public sealed class AirPlayReceiverSession : IDisposable
     private AirPlayReply SetRateAnchorTime(RtspRequest request)
     {
         var body = BinaryPlistReader.ReadDictionary(request.Body);
-        if (body.GetUInt64("rate") is not { } rate || body.GetUInt64("rtpTime") is not { } rtp) return Reply(RtspStatus.BadRequest);
-        Deliver(new AirPlayRateAnchored(rate, (uint)rtp, body.GetUInt64("networkTimeSecs"), body.GetUInt64("networkTimeFrac"),
+        // A pause (rate 0) comes without an anchor: an iPhone on iOS 27.2.1 sends no rtpTime with it, and refusing it
+        // left the music playing. The rate may come as an integer or a real; only playing needs the anchor.
+        ulong? rate = body.GetUInt64("rate") ?? (body.GetDouble("rate") is { } real ? (real > 0 ? 1UL : 0UL) : null);
+        if (rate is not { } r) return Reply(RtspStatus.BadRequest);
+        var rtp = body.GetUInt64("rtpTime");
+        var playing = (r & 1) != 0;
+        if (playing && rtp is null) return Reply(RtspStatus.BadRequest) with { Note = "a play without an rtpTime" };
+        Deliver(new AirPlayRateAnchored(r, (uint)(rtp ?? 0), body.GetUInt64("networkTimeSecs"), body.GetUInt64("networkTimeFrac"),
             body.GetUInt64("networkTimeTimelineID")));
-        return Reply(RtspStatus.Ok);
+        return Reply(RtspStatus.Ok) with { Note = playing ? null : "pause" };
     }
 
     private AirPlayReply FlushBuffered(RtspRequest request)
