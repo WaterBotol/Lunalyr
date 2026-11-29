@@ -290,51 +290,50 @@ enum TextThread {
     /// follow the lyric font.
     static func font(size: CGFloat) -> Font { .system(size: size, weight: .regular) }
 
-    /// A word typed into its bubble (Match the style here; owner, 30 Nov:
-    /// "a nicer word transitioning"): it is written in left to right, in
-    /// place, behind a soft edge, over most of its own length (0.12 to
-    /// 0.32 s), settling the last hair upward. 0 before its onset, 1 once
-    /// written.
-    static func typed(_ word: Word, at time: Double) -> Double {
-        let duration = min(typingSpan.upperBound, max(typingSpan.lowerBound, (word.end - word.start) * 0.7))
-        return min(1, max(0, (time - word.start) / duration))
-    }
-    static let typingSpan = 0.12...0.32
+    /// How a word comes into its bubble with Match the style (owner, 30
+    /// Nov: soft, "not springy", in "continual motion rather than just
+    /// stopping before the word's even sung"): it fades in softly and keeps
+    /// gliding up into place, and growing the last hair, for as long as it
+    /// is sung, arriving as it ends. The span is the word's own length,
+    /// 0.2 to 1.6 s.
+    static let glideSpan = 0.2...1.6
+    /// Where it starts: this far below its place, at this size.
+    static let glideDrop: CGFloat = 0.28
+    static let glideFrom: CGFloat = 0.94
+    /// How much of the span the fade takes.
+    static let glideFade = 0.45
 
-    /// Typed in livelier (owner, 30 Nov): each letter pops up in turn
-    /// across the word's typing span, from under its baseline, overshooting
-    /// a little and settling (the bubbles' spring from `letterFrom`).
-    struct LetterPose: Equatable {
+    struct WordGlide: Equatable {
         var scale: CGFloat
         /// In ems, downward.
         var drop: CGFloat
         var opacity: Double
     }
-    static let letterFrom = 0.15
-    static let letterDrop: CGFloat = 0.35
-    /// Words longer than this are typed behind the soft edge instead.
-    static let letteredLimit = 18
 
-    static func letter(_ index: Int, of count: Int, word: Word, at time: Double) -> LetterPose {
-        let span = min(typingSpan.upperBound, max(typingSpan.lowerBound, (word.end - word.start) * 0.7))
-        let step = count > 1 ? span / Double(count) : 0
-        let t = time - word.start - Double(index) * step
-        guard t > 0 else { return LetterPose(scale: 0, drop: letterDrop, opacity: 0) }
-        let pop = spring(t, from: letterFrom)
-        return LetterPose(scale: CGFloat(max(0, pop)), drop: letterDrop * CGFloat(max(0, 1 - pop)),
-                          opacity: Easing.smoothstep(t / 0.05))
+    /// The word's progress through its glide: 0 at its onset, 1 as it ends.
+    static func glide(_ word: Word, at time: Double) -> Double {
+        let span = min(glideSpan.upperBound, max(glideSpan.lowerBound, word.end - word.start))
+        return min(1, max(0, (time - word.start) / span))
     }
-    /// The soft edge the word is written behind, against its width.
-    static let typingEdge: CGFloat = 0.35
+
+    /// Eased out all the way (no overshoot, no stop before the end).
+    static func glidePose(_ progress: Double) -> WordGlide {
+        guard progress > 0 else { return WordGlide(scale: glideFrom, drop: glideDrop, opacity: 0) }
+        let eased = 1 - pow(1 - progress, 3)
+        let fade = 1 - pow(1 - min(1, progress / glideFade), 2)
+        return WordGlide(scale: glideFrom + (1 - glideFrom) * CGFloat(eased),
+                         drop: glideDrop * CGFloat(1 - eased), opacity: fade)
+    }
 
     /// Docked: the thread laid out as a chat app lays out a desktop
     /// conversation (the chat screen; owner, 30 Nov: "lined up" with
-    /// Instagram's messages, "about 1.4x" their size). Received bubbles
+    /// Instagram's messages, "about 1.4x" their size, then "too small by a
+    /// bit": 1.6x). Received bubbles
     /// start after a picture column at the chat's left edge, sent ones end
     /// at its right edge, the newest at the foot, nothing faded. Sizes are
     /// the chat app's (15 pt text, 16 pt margins, a 28 pt picture 8 pt from
     /// its bubble) times `dockScale`.
-    static let dockScale: CGFloat = 1.4
+    static let dockScale: CGFloat = 1.6
     static let dockType: CGFloat = 15 * dockScale
     static let dockEdge: CGFloat = 16 * dockScale
     static let dockAvatar: CGFloat = 28 * dockScale
@@ -563,7 +562,7 @@ private struct ThreadWordView: View {
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
-    /// Typed in (`TextThread.typed`), as Match the style has it here,
+    /// Glided in (`TextThread.glidePose`), as Match the style has it here,
     /// rather than the chosen entrance.
     var typed = false
     /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
@@ -578,16 +577,9 @@ private struct ThreadWordView: View {
         let tile = arrival.highlightsSungWords
             ? LyricHighlightTiming.pose(time: time, onset: word.start, release: release, reduceMotion: reduceMotion) : .hidden
         let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
-        // Typed letter by letter where nothing else draws over the word.
-        let lettered = typed && !reduceMotion && !style.sweeps && !arrival.highlightsSungWords
-            && word.text.count <= TextThread.letteredLimit
         VStack(spacing: size * 0.02) {
             ZStack {
-                if lettered {
-                    TypedLetters(word: word, time: time, font: font, colour: style.sung, size: size)
-                } else {
-                    Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
-                }
+                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
                 if style.sweeps {
                     Text(word.text).font(font).foregroundStyle(style.sung).modifier(FitWord())
                         .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
@@ -612,7 +604,7 @@ private struct ThreadWordView: View {
                 Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
             }
         }
-        .modifier(ThreadWordEntrance(typed: typed, lettered: lettered, reveal: TextThread.typed(word, at: time),
+        .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time),
                                      size: size, presentation: presentation, arrival: arrival))
     }
 }
@@ -811,6 +803,7 @@ private struct MessageBubble: View {
         .overlay(alignment: left ? .bottomLeading : .bottomTrailing) {
             if let avatar {
                 ThreadAvatar(image: avatar.image, size: avatar.size)
+                    .opacity(avatar.opacity)
                     .offset(x: (avatar.size + avatar.gap) * (left ? -1 : 1))
             }
         }
@@ -907,8 +900,8 @@ struct TextThreadView: View {
 
     /// How many of the newest elements are kept laid out.
     static let kept = 9
-    /// Docked, more fit: the chat is taller than the centred column.
-    static let keptDocked = 14
+    /// Docked, enough to fill a tall chat to its top.
+    static let keptDocked = 40
 
     var body: some View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
@@ -979,6 +972,26 @@ private struct ThreadElementView: View {
         var image: NSImage?
         var size: CGFloat
         var gap: CGFloat
+        /// Fades over to the next bubble of the run as that one arrives,
+        /// rather than jumping there.
+        var opacity: Double = 1
+    }
+
+    /// The singer's picture on this element: the last of a run of the
+    /// singer's bubbles (a typing bubble after them carries it on), fading
+    /// out as the next one of the run comes in.
+    private func avatarHere(side: Int, backing: Bool) -> Avatar? {
+        guard var avatar, !backing, side == TextThread.singerSide else { return nil }
+        guard index + 1 < elements.count else { return avatar }
+        let next = elements[index + 1]
+        let continues: Bool
+        switch next {
+        case .typing: continues = true
+        case .message(let m): continues = TextThreadView.side(messages[m]) == side && !messages[m].backing
+        }
+        guard continues else { return avatar }
+        avatar.opacity = max(0, 1 - poses[index + 1].opacity)
+        return avatar.opacity > 0.001 ? avatar : nil
     }
 
     var body: some View {
@@ -991,10 +1004,9 @@ private struct ThreadElementView: View {
             let below: Double = index + 1 < elements.count
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = message.backing ? em * TextThread.backingShare : em
-            let lastOfRun = !(index + 1 < elements.count && Self.sameSide(elements[index + 1], side: side, messages: messages))
             MessageBubble(message: message, time: time, size: size, style: message.backing ? backing : lead,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side, avatar: message.backing || !lastOfRun ? nil : avatar)
+                          side: side, avatar: avatarHere(side: side, backing: message.backing))
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
@@ -1003,6 +1015,13 @@ private struct ThreadElementView: View {
         case .typing(let from, _):
             let side = TextThread.singerSide
             TypingBubble(time: time, since: from, size: em, style: lead)
+                .overlay(alignment: .bottomLeading) {
+                    if let avatar = avatarHere(side: side, backing: false) {
+                        ThreadAvatar(image: avatar.image, size: avatar.size)
+                            .opacity(avatar.opacity)
+                            .offset(x: -(avatar.size + avatar.gap))
+                    }
+                }
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
@@ -1065,62 +1084,26 @@ private struct ThreadAvatar: View {
     }
 }
 
-/// A word's entrance in a bubble: typed in (`TextThread.typed`) behind a
-/// soft left-to-right edge, or the chosen word entrance. A word not yet
-/// begun shows only as Show next word previews it.
+/// A word's entrance in a bubble: the glide (`TextThread.glidePose`) with
+/// Match the style, else the chosen word entrance.
 private struct ThreadWordEntrance: ViewModifier {
     let typed: Bool
-    /// Its letters pop in themselves (`TypedLetters`).
-    let lettered: Bool
-    let reveal: Double
+    let glide: Double
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if lettered {
-            content.opacity(reveal > 0 ? 1 : 0)
-        } else if typed {
-            let edge = TextThread.typingEdge
-            let front = CGFloat(Easing.smoothstep(reveal)) * (1 + edge)
+        if typed {
+            let pose = TextThread.glidePose(glide)
             content
-                .mask {
-                    LinearGradient(stops: [.init(color: .black, location: 0),
-                                           .init(color: .black, location: max(0, front - edge)),
-                                           .init(color: .clear, location: max(0.0001, front))],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .opacity(reveal > 0 && !reduceMotion ? 1 : 0)
-                        .background(Color.black.opacity(reveal > 0 && !reduceMotion ? 0 : 1))
-                }
-                .offset(y: reduceMotion ? 0 : size * 0.05 * CGFloat(1 - Easing.smoothstep(reveal)))
-                .opacity(reveal > 0 ? (reduceMotion ? Easing.smoothstep(reveal) : 1) : presentation.opacity)
+                .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
+                .offset(y: reduceMotion ? 0 : pose.drop * size)
+                .opacity(pose.opacity)
         } else {
             content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
                                           visibility: presentation.opacity, arrival: presentation.arrival))
         }
-    }
-}
-
-/// A word's letters, each popping up in turn (`TextThread.letter`).
-private struct TypedLetters: View {
-    let word: TextThread.Word
-    let time: Double
-    let font: Font
-    let colour: Color
-    let size: CGFloat
-
-    var body: some View {
-        let letters = Array(word.text)
-        HStack(spacing: 0) {
-            ForEach(letters.indices, id: \.self) { index in
-                let pose = TextThread.letter(index, of: letters.count, word: word, at: time)
-                Text(String(letters[index])).font(font).foregroundStyle(colour)
-                    .scaleEffect(pose.scale, anchor: .bottom)
-                    .offset(y: pose.drop * size)
-                    .opacity(pose.opacity)
-            }
-        }
-        .fixedSize()
     }
 }
