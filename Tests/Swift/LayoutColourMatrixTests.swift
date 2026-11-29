@@ -106,7 +106,9 @@ final class LayoutColourMatrixTests: XCTestCase {
                 if mode == .standard, ![.cutout, .portal, .textMessages].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
-                if mode != .standard {
+                // Text messages sets plain white type in its bubbles, as a chat
+                // app does (owner, 30 Nov); its own test holds that.
+                if mode != .standard, composition != .textMessages {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }

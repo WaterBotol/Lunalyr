@@ -94,8 +94,7 @@ final class MusicVideoController: ObservableObject {
     /// delegate, never in the test host.
     /// A video is looked for while any monitor's wallpaper is Music video
     /// (each monitor has its own type); it plays where "Show the video on" says.
-    /// Karaoke mode with "Music Video, Else a Scene" looks for one too, and
-    /// so does the chat screen while it is open (its chat is the video).
+    /// Karaoke mode with "Music Video, Else a Scene" looks for one too.
     func start() {
         let styles = LyricStyles.shared
         let karaoke = LunalyrExtras.shared.$karaoke.combineLatest(KaraokeOptions.shared.$background)
@@ -103,8 +102,8 @@ final class MusicVideoController: ObservableObject {
         let wanted = styles.changes
             .map { styles.anyWallpaper { $0.backgroundMode == .musicVideo } }
             .prepend(styles.anyWallpaper { $0.backgroundMode == .musicVideo })
-            .combineLatest(karaoke, ChatScreenState.shared.$isOpen)
-            .map { $0 || $1 || $2 }
+            .combineLatest(karaoke)
+            .map { $0 || $1 }
             .eraseToAnyPublisher()
         start(monitor: .shared, settings: .shared, wanted: wanted)
     }

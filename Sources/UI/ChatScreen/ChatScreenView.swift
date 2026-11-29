@@ -1,34 +1,37 @@
 import AppKit
 import SwiftUI
 
-/// The chat screen: Up next on the left (hideable, folding to covers in a
-/// narrow window), the song playing at the top, and the music video with
-/// the lyrics' thread filling the rest.
-struct ChatScreenView: View {
+/// The chat screen's chrome on a display `size` big: the sidebar and the
+/// header, where `ChatScreen.layout` puts them. The wallpaper draws all of
+/// it (`NowPlayingView`); the panels that take clicks over it each draw
+/// their part (`ChatChromeController`).
+struct ChatChrome: View {
+    enum Part { case all, sidebar, header }
+    var part: Part = .all
+    let size: CGSize
+    /// The menu bar's height on this display.
+    var top: CGFloat = 0
     @ObservedObject var search: ChatSearch
     /// The player whose queue is listed: the desktop player's (a preview's in tests).
     var player: DesktopPlayerModel = .shared
-    @AppStorage("custom.chatScreen.sidebar") private var sidebarShown = true
+    @AppStorage(ChatScreen.sidebarKey) private var sidebarShown = true
 
     var body: some View {
-        GeometryReader { geo in
-            let compact = geo.size.width < ChatScreen.compactWidth
-            HStack(spacing: 0) {
-                if sidebarShown {
-                    ChatSidebar(search: search, player: player, compact: compact, hide: { sidebarShown = false })
-                        .frame(width: compact ? ChatScreen.compactSidebarWidth : ChatScreen.sidebarWidth)
-                        .transition(.move(edge: .leading))
-                }
-                VStack(spacing: 0) {
-                    ChatHeader(sidebarHidden: !sidebarShown, showSidebar: { sidebarShown = true })
-                    ChatPane()
-                }
+        let layout = ChatScreen.layout(in: size, top: top, sidebarShown: sidebarShown)
+        ZStack(alignment: .topLeading) {
+            if part != .header, let sidebar = layout.sidebar {
+                ChatSidebar(search: search, player: player, compact: layout.compact, hide: { sidebarShown = false })
+                    .frame(width: sidebar.width, height: sidebar.height)
+                    .offset(x: sidebar.minX, y: sidebar.minY)
             }
-            .animation(.easeOut(duration: 0.2), value: sidebarShown)
+            if part != .sidebar {
+                ChatHeader(sidebarHidden: !sidebarShown, showSidebar: { sidebarShown = true })
+                    .frame(width: layout.header.width, height: layout.header.height)
+                    .offset(x: layout.header.minX, y: layout.header.minY)
+            }
         }
-        .background(Color.black)
-        .preferredColorScheme(.dark)
-        .ignoresSafeArea()
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -64,24 +67,46 @@ private struct ChatScroll<Content: View>: View {
 
 /// A round cover: the artwork when there is one, else a gradient picked
 /// from the title, with its first letter.
+/// A song's square cover (owner, 30 Nov: album covers as the pictures,
+/// square): the artwork given; else the desktop player's queue cover
+/// (`RemoteCover`: the library's, else the catalogue's, as its strip does);
+/// else a gradient picked from the title with its first letter.
 struct ChatCover: View {
     let title: String
+    /// With an artist (or an address), a song with no artwork given has its
+    /// cover looked up.
+    var artist = ""
+    var persistentID: String? = nil
+    var url: URL? = nil
     var image: NSImage? = nil
     var motion: URL? = nil
     let size: CGFloat
     var ring = false
 
+    static func corner(_ size: CGFloat) -> CGFloat { size * 0.16 }
+
+    /// Looked up, not drawn from a stand-in: never in the test host (no
+    /// library, no network).
+    private var looksUp: Bool { image == nil && (!artist.isEmpty || url != nil) && !AppRuntime.isUnitTesting }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.corner(size), style: .continuous)
         ZStack {
             ChatCoverFill(title: title, image: image, size: size)
+            if looksUp {
+                RemoteCover(url: url, symbol: "music.note", lookup: (title, artist), persistentID: persistentID)
+            }
             if let motion {
                 MotionArtworkView(url: motion, placement: .fill)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
+        .clipShape(shape)
         .overlay {
-            if ring { Circle().strokeBorder(Color.white.opacity(0.9), lineWidth: max(1.5, size * 0.035)).padding(-size * 0.08) }
+            if ring {
+                RoundedRectangle(cornerRadius: Self.corner(size) * 1.4, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.9), lineWidth: max(1.5, size * 0.035)).padding(-size * 0.08)
+            }
         }
         .accessibilityHidden(true)
     }
@@ -111,7 +136,7 @@ private struct ChatCoverFill: View {
 
 // MARK: - Sidebar
 
-private struct ChatSidebar: View {
+struct ChatSidebar: View {
     @ObservedObject var search: ChatSearch
     @ObservedObject var player: DesktopPlayerModel
     let compact: Bool
@@ -131,9 +156,12 @@ private struct ChatSidebar: View {
                     Spacer()
                     ChatIconButton(symbol: "sidebar.left", label: "Hide the sidebar", action: hide)
                 }
-                .padding(.horizontal, 18).padding(.top, 40)
+                .padding(.horizontal, 18).padding(.top, 18)
                 ChatSearchField(search: search, focused: $searchFocused)
                     .padding(.horizontal, 12).padding(.top, 14)
+                    .onChange(of: searchFocused) { _, focused in
+                        if !focused { ChatChromeController.shared.releaseKeyboard() }
+                    }
                 ChatScroll {
                     VStack(alignment: .leading, spacing: 0) {
                         if search.isSearching {
@@ -154,7 +182,7 @@ private struct ChatSidebar: View {
                             ForEach(Array(upNext.enumerated()), id: \.element.id) { position, item in
                                 Button { player.play(item) } label: {
                                     ChatRow(title: item.title, detail: ChatScreen.detail(item, position: position),
-                                            cover: ChatCover(title: item.title, size: 52), selected: false)
+                                            cover: ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 52), selected: false)
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(!item.isPlayable)
@@ -184,11 +212,11 @@ private struct ChatCompactSidebar: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            ChatIconButton(symbol: "sidebar.left", label: "Hide the sidebar", action: hide).padding(.top, 40)
+            ChatIconButton(symbol: "sidebar.left", label: "Hide the sidebar", action: hide).padding(.top, 18)
             ChatScroll {
                 VStack(spacing: 12) {
                     ForEach(upNext) { item in
-                        Button { player.play(item) } label: { ChatCover(title: item.title, size: 48) }
+                        Button { player.play(item) } label: { ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 48) }
                             .buttonStyle(.plain)
                             .disabled(!item.isPlayable)
                             .help("\(item.title) · \(item.artist)")
@@ -217,7 +245,15 @@ private struct ChatSearchField: View {
                 TextField("Search songs", text: $search.query)
                     .textFieldStyle(.plain)
                     .focused(focused)
-                    .onSubmit { if let first = search.results.first { search.play(first) } }
+                    .onSubmit {
+                        if let first = search.results.first { search.play(first) }
+                        ChatChromeController.shared.releaseKeyboard()
+                    }
+                    // Esc clears the search and gives the keyboard back.
+                    .onExitCommand {
+                        search.query = ""
+                        ChatChromeController.shared.releaseKeyboard()
+                    }
             }
             if search.isSearching {
                 Button { search.query = "" } label: {
@@ -240,11 +276,14 @@ private struct ChatSearchResults: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(search.results) { result in
                 HStack(spacing: 0) {
-                    Button { search.play(result) } label: {
+                    Button {
+                        search.play(result)
+                        ChatChromeController.shared.releaseKeyboard()
+                    } label: {
                         ChatRow(title: result.title,
                                 detail: [result.artist, result.inLibrary ? "In your library" : (result.kind == .album ? "Album" : "")]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),
-                                cover: ChatCover(title: result.title, size: 52), selected: false)
+                                cover: ChatCover(title: result.title, artist: result.artist, url: result.artworkURL, size: 52), selected: false)
                     }
                     .buttonStyle(.plain)
                     .help("Play \(result.title) now")
@@ -295,7 +334,7 @@ private struct ChatPlayedRow: View {
                                 .padding(.horizontal, 8).padding(.vertical, 5)
                                 .background(Capsule().fill(Color.white.opacity(0.14)))
                                 .frame(maxWidth: 80)
-                            ChatCover(title: item.title, size: 58)
+                            ChatCover(title: item.title, artist: item.artist, persistentID: item.persistentID, size: 58)
                             Text(item.artist).font(.system(size: 11)).lineLimit(1).frame(width: 74)
                                 .foregroundStyle(.white.opacity(0.75))
                         }
@@ -368,7 +407,7 @@ private struct ChatIconButton: View {
 
 // MARK: - Header
 
-private struct ChatHeader: View {
+struct ChatHeader: View {
     let sidebarHidden: Bool
     let showSidebar: () -> Void
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
@@ -378,7 +417,6 @@ private struct ChatHeader: View {
         HStack(spacing: 14) {
             if sidebarHidden {
                 ChatIconButton(symbol: "sidebar.left", label: "Show the sidebar", action: showSidebar)
-                    .padding(.leading, 62)
             }
             ChatCover(title: track?.title ?? "", image: nowPlaying.currentTrackArtwork,
                       motion: nowPlaying.currentMotionArtwork?.square, size: 54, ring: track != nil)
@@ -401,8 +439,8 @@ private struct ChatHeader: View {
             .disabled(!nowPlaying.canControlPlayback)
         }
         .foregroundStyle(.white)
-        .padding(.leading, sidebarHidden ? 0 : 18).padding(.trailing, 18).padding(.top, 10)
-        .frame(height: 96)
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(white: 0.05))
         .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
     }
@@ -442,75 +480,5 @@ private struct ChatSeekBar: View {
         .accessibilityElement()
         .accessibilityLabel("Position")
         .accessibilityValue("\(ChatScreen.clock(nowPlaying.playbackPosition())) of \(ChatScreen.clock(duration))")
-    }
-}
-
-// MARK: - The chat
-
-/// The music video (else the cover, blurred) behind the lyrics' thread.
-private struct ChatPane: View {
-    @EnvironmentObject private var nowPlaying: NowPlayingMonitor
-    @ObservedObject private var video = MusicVideoController.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                ChatBackdrop(source: video.source(for: nowPlaying.current), artwork: nowPlaying.currentTrackArtwork,
-                             paused: !nowPlaying.isPlaying, still: reduceMotion)
-                ChatThreadStage(size: geo.size)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-        }
-    }
-}
-
-private struct ChatBackdrop: View {
-    let source: MusicVideoSource?
-    let artwork: NSImage?
-    let paused: Bool
-    let still: Bool
-
-    var body: some View {
-        if let source {
-            MusicVideoBackground(source: source, paused: paused, dim: 0, blur: 0, still: still, artwork: artwork)
-        } else {
-            ZStack {
-                LinearGradient(colors: [Color(white: 0.1), .black], startPoint: .top, endPoint: .bottom)
-                MusicVideoBackdropView(artwork: artwork, videoID: nil)
-            }
-        }
-    }
-}
-
-/// The lyrics as the Text messages thread, on the lyric clock and pace the
-/// wallpaper's stage runs on (`LyricStage`), in the cover's colours (as the
-/// floating lyrics take them), whatever layout the wallpaper uses.
-private struct ChatThreadStage: View {
-    let size: CGSize
-    @EnvironmentObject private var nowPlaying: NowPlayingMonitor
-    @ObservedObject private var lyrics = LyricsViewModel.shared
-    @ObservedObject private var settings = Settings.shared
-    @ObservedObject private var songOffsets = SongOffsets.shared
-    @ObservedObject private var palette = FloatingLyricsPalette.shared
-    @StateObject private var pace = LyricPace()
-
-    var body: some View {
-        let base = LyricViewportMetrics(size: size).baseSize
-        let look = FloatingLyricsLook(grid: palette.grid, track: nowPlaying.current,
-                                      wordsPerSecond: lyrics.wordsPerSecond)
-        let interval = settings.effectiveAnimationRate.interval
-        TimelineView(.animation(minimumInterval: pace.interval(full: interval), paused: pace.rests)) { timeline in
-            let now = pace.wall(timeline.date.timeIntervalSinceReferenceDate)
-            let offsets = settings.lyricOffset + songOffsets.offset(for: lyrics.currentQuery)
-            let time = LyricClock.shared.time(wall: now, raw: nowPlaying.playbackTime() + offsets,
-                                              playing: nowPlaying.isPlaying)
-            LyricLayer(time: time, baseSize: base, maxWidth: size.width * 0.94, maxHeight: size.height * 0.96,
-                       mood: look.mood, accent: look.accent, trackSeed: look.seed, wall: now,
-                       palette: look.cover.artworkStops, pace: pace, titleMode: .none,
-                       reportsLayout: false, sceneLayout: .textMessages)
-                .frame(width: size.width, height: size.height)
-        }
     }
 }

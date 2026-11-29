@@ -159,7 +159,10 @@ final class HoverState: ObservableObject {
         let held = buttons != 0
         let inHotZone = vc_hover_hot_zone(screen.frame).rect.contains(location)
         let potentialHover = (!held && inHotZone) || session.activeDisplayID == screen.displayID
-        let blocked = potentialHover && !isExposed(at: location, moved: moved)
+        // A display showing the chat screen has its own controls: the hover
+        // player stays away there.
+        let chatHere = ChatScreenState.shared.displays.contains(FloatingFrame.cachedKey(screen.displayID))
+        let blocked = potentialHover && (chatHere || !isExposed(at: location, moved: moved))
         let previous = session.activeDisplayID
         let stepped = displays.withUnsafeBufferPointer {
             vc_hover_step(&session, $0.baseAddress, Int32($0.count), point,
@@ -225,6 +228,7 @@ final class HoverState: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         if !moved, let lastHit, now - lastHit.at < 1 { return lastHit.exposed }
         let ignored = DesktopWallpaperController.shared.windowIDs.union(ControlPanelController.shared.windowIDs)
+            .union(ChatChromeController.shared.windowIDs)
         let number = NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0)
         if let lastHit, lastHit.window == number, now - lastHit.at < 2 { return lastHit.exposed }
         let exposed = DesktopVisibility.isExposed(windowNumber: number, ignoring: ignored)

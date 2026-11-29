@@ -2,81 +2,53 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The chat screen: a window of its own laid out like a chat app's desktop
-/// screen (owner, 29 Nov). Up next is the list of conversations, the song
-/// playing is the conversation open, with its cover and seek bar at the
-/// top, and the music video fills the chat, the lyrics' Text messages
-/// thread over it. It takes the structure of a chat app only: no app's
-/// name, logo or icons.
+/// The chat screen: the wallpaper laid out like a chat app's desktop
+/// screen (owner, 29-30 Nov), shown on a display whose wallpaper lyrics use
+/// the Text messages layout. Up next is the list of conversations down the
+/// left, the song playing is the conversation open, with its cover and
+/// seek bar at the top, and the wallpaper itself (the music video, when
+/// that is the wallpaper) fills the chat, the lyrics' thread over it. The
+/// sidebar and header take clicks and typing the way the desktop player
+/// does (`ChatChromeController`). It takes the structure of a chat app
+/// only: no app's name, logo or icons.
 @MainActor
 final class ChatScreenState: ObservableObject {
     static let shared = ChatScreenState()
-    /// The window is open: the video and the animated cover are looked up,
-    /// and Music's Up Next is read, while it is.
-    @Published private(set) var isOpen = false
+    /// The displays (`FloatingFrame.cachedKey`) whose wallpaper is the chat
+    /// screen. While any is, the animated cover is looked up and Music's Up
+    /// Next is read.
+    @Published private(set) var displays: Set<String> = []
+    var isShowing: Bool { !displays.isEmpty }
+    private var cancellables: Set<AnyCancellable> = []
 
-    func setOpen(_ open: Bool) {
-        guard open != isOpen else { return }
-        isOpen = open
+    private init() {
+        guard !AppRuntime.isUnitTesting else { return }
+        LyricStyles.shared.changes.map { _ in () }
+            .merge(with: LunalyrExtras.shared.$karaoke.map { _ in () },
+                   FloatingLyricsOptions.shared.objectWillChange.map { _ in () })
+            .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &cancellables)
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
+    }
+
+    /// Works out again whether any display shows it.
+    func refresh() {
+        update(displays: Set(LyricStyles.connectedDisplays().filter { ChatScreen.shows(display: $0) }))
+    }
+
+    func update(displays: Set<String>) {
+        guard displays != self.displays else { return }
+        let was = isShowing
+        self.displays = displays
         Self.syncQueueReading()
+        if isShowing, !was { DesktopPlayerModel.shared.refreshQueue() }
     }
 
-    /// Music's Up Next is read while the desktop player's queue or this
-    /// window wants it.
+    /// Music's Up Next is read while the desktop player's queue or the
+    /// chat screen wants it.
     static func syncQueueReading() {
-        MusicQueueReader.shared.wantedByPlayer = DesktopPlayerModel.shared.pane == .queue || shared.isOpen
-    }
-}
-
-/// Opens and keeps the chat screen's window.
-@MainActor
-final class ChatScreenWindowController: NSObject, NSWindowDelegate {
-    static let shared = ChatScreenWindowController()
-    static let title = "Chat screen"
-    static let size = NSSize(width: 1280, height: 800)
-    static let minimumSize = NSSize(width: 640, height: 420)
-
-    private var window: NSWindow?
-    private lazy var search = ChatSearch()
-
-    /// Opens the window (closing the menu-bar panel first, so it doesn't sit
-    /// over it) and brings it to the front.
-    func show() {
-        LunalyrNavigation.dismissMenuBarPanel()
-        if window == nil {
-            let root = ChatScreenView(search: search)
-                .environmentObject(NowPlayingMonitor.shared)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: root))
-            window.title = Self.title
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = .black
-            window.collectionBehavior.insert(.fullScreenPrimary)
-            window.setContentSize(Self.size)
-            window.contentMinSize = Self.minimumSize
-            window.isReleasedWhenClosed = false
-            window.setFrameAutosaveName("LunalyrChatScreen")
-            window.delegate = self
-            if !window.setFrameUsingName("LunalyrChatScreen") { window.center() }
-            self.window = window
-        }
-        ChatScreenState.shared.setOpen(true)
-        DesktopPlayerModel.shared.refreshQueue()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    /// Closing lets the window go, video player and all: a window kept
-    /// closed would keep its video streaming while a wallpaper still wants
-    /// one. Its frame is remembered for the next `show()`.
-    func windowWillClose(_ notification: Notification) {
-        search.query = ""
-        ChatScreenState.shared.setOpen(false)
-        let closing = window
-        window = nil
-        DispatchQueue.main.async { closing?.contentViewController = nil }
+        MusicQueueReader.shared.wantedByPlayer = DesktopPlayerModel.shared.pane == .queue || shared.isShowing
     }
 }
 
@@ -84,6 +56,8 @@ final class ChatScreenWindowController: NSObject, NSWindowDelegate {
 /// from the player's own box so typing here doesn't open its search.
 @MainActor
 final class ChatSearch: ObservableObject {
+    /// The chat screen's: one search for every display.
+    static let shared = ChatSearch()
     @Published var query = ""
     @Published private(set) var results: [PlayerSearchResult] = []
     @Published private(set) var status: DesktopPlayerModel.Status = .idle
@@ -175,8 +149,42 @@ final class ChatSearch: ObservableObject {
     }
 }
 
-/// What the chat screen lists, worked out from the player's queue.
+/// What the chat screen lists, worked out from the player's queue, and
+/// where its parts sit on a display.
 enum ChatScreen {
+    /// Whether `display`'s wallpaper is the chat screen: its desktop lyrics
+    /// are shown in the Text messages layout, outside Karaoke mode.
+    @MainActor static func shows(display: String) -> Bool {
+        guard !LunalyrExtras.shared.karaoke, FloatingLyricsOptions.shared.choice(for: display).onDesktop else { return false }
+        return LyricStyles.shared.style(for: .desktop, display: display).settings.lyricComposition == .textMessages
+    }
+
+    /// Whether the sidebar is shown (the hide button), for every display.
+    static let sidebarKey = "custom.chatScreen.sidebar"
+    static let headerHeight: CGFloat = 96
+
+    /// Where the parts sit on a display `size` big, below `top` (the menu
+    /// bar): the sidebar down the left (when shown), the header across the
+    /// rest of the top, and the chat (the wallpaper and its lyrics) under it.
+    struct Layout: Equatable {
+        var sidebar: CGRect?
+        var header: CGRect
+        var pane: CGRect
+        /// The sidebar folded to covers.
+        var compact: Bool
+    }
+
+    static func layout(in size: CGSize, top: CGFloat, sidebarShown: Bool) -> Layout {
+        let compact = size.width < compactWidth
+        let side = sidebarShown ? (compact ? compactSidebarWidth : sidebarWidth) : 0
+        let top = max(0, min(top, size.height))
+        let sidebar = sidebarShown ? CGRect(x: 0, y: top, width: side, height: max(0, size.height - top)) : nil
+        let width = max(0, size.width - side)
+        let header = CGRect(x: side, y: top, width: width, height: min(headerHeight, size.height - top))
+        let pane = CGRect(x: side, y: header.maxY, width: width, height: max(0, size.height - header.maxY))
+        return Layout(sidebar: sidebar, header: header, pane: pane, compact: compact)
+    }
+
     /// The songs after the one playing, in order.
     static func upNext(_ queue: [PlayerQueueItem]) -> [PlayerQueueItem] {
         guard let now = queue.firstIndex(where: \.isCurrent) else { return [] }
@@ -215,3 +223,4 @@ enum ChatScreen {
         return Double(hash % 360) / 360
     }
 }
+
