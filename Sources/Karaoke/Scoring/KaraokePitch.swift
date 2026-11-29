@@ -142,37 +142,62 @@ enum KaraokePitch {
 
 // MARK: - Smoothing
 
-/// A short running median over the raw readings' pitch, with octave errors
-/// folded back (YIN's typical slip is to twice or half the period). It also
-/// holds voicing back until two frames in a row agree, so one stray frame in
-/// a breath doesn't count as singing. Not thread-safe: one per stream.
+/// A short running median over the raw readings' pitch, with octave slips
+/// folded back (YIN's typical slip is to twice or half the period, for one
+/// or two frames). A new octave that lasts `octaveAccept` frames in a row is
+/// taken as sung, not a slip: the frames folded on the way are unfolded, so
+/// a legato octave leap shows as a leap. It also holds voicing back until two
+/// frames in a row agree, so one stray frame in a breath doesn't count as
+/// singing. Not thread-safe: one per stream.
 struct KaraokePitchSmoother {
     /// Frames in the median (50 ms at the 10 ms hop).
     static let window = 5
     /// A new pitch this close (cents) to an octave of the recent median is
-    /// taken as an octave slip and folded back.
+    /// taken as an octave slip and folded back...
     static let octaveTolerance = 60.0
+    /// ...unless the octave lasts this many frames in a row (30 ms).
+    static let octaveAccept = 3
 
-    private var recent: [Double?] = []
+    /// The window's pitches as used (folded) and as read (raw).
+    private var recent: [(used: Double?, raw: Double?)] = []
     private var voicedRun = 0
+    /// Frames in a row an octave off the median, and which way (+1 up, −1 down).
+    private var octaveRun = 0
+    private var octaveSide = 0
 
-    mutating func reset() { recent.removeAll(); voicedRun = 0 }
+    mutating func reset() { recent.removeAll(); voicedRun = 0; octaveRun = 0; octaveSide = 0 }
 
     /// The smoothed reading for `reading`, the newest frame.
     mutating func push(_ reading: KaraokePitchReading) -> KaraokePitchReading {
         var hz = reading.hz
-        let history = recent.compactMap { $0 }
+        let history = recent.compactMap(\.used)
+        var side = 0
         if let raw = hz, history.count >= 3 {
-            let median = Self.median(history)
-            let away = KaraokePitch.cents(raw, from: median)
-            if abs(away - 1200) < Self.octaveTolerance { hz = raw / 2 }
-            else if abs(away + 1200) < Self.octaveTolerance { hz = raw * 2 }
+            let away = KaraokePitch.cents(raw, from: Self.median(history))
+            if abs(away - 1200) < Self.octaveTolerance { side = 1 }
+            else if abs(away + 1200) < Self.octaveTolerance { side = -1 }
         }
-        recent.append(hz)
+        if side != 0, let raw = hz {
+            octaveRun = side == octaveSide ? octaveRun + 1 : 1
+            octaveSide = side
+            if octaveRun >= Self.octaveAccept {
+                // The new octave has lasted: it was sung. Unfold the frames
+                // folded on the way, so the median moves with it.
+                for index in recent.indices.suffix(octaveRun - 1) { recent[index].used = recent[index].raw }
+                octaveRun = 0
+                octaveSide = 0
+            } else {
+                hz = side > 0 ? raw / 2 : raw * 2
+            }
+        } else {
+            octaveRun = 0
+            octaveSide = 0
+        }
+        recent.append((hz, reading.hz))
         if recent.count > Self.window { recent.removeFirst(recent.count - Self.window) }
         voicedRun = hz == nil ? 0 : voicedRun + 1
         guard hz != nil, voicedRun >= 2 else { return KaraokePitchReading(hz: nil, clarity: reading.clarity, rms: reading.rms) }
-        let voiced = recent.compactMap { $0 }
+        let voiced = recent.compactMap(\.used)
         return KaraokePitchReading(hz: Self.median(voiced), clarity: reading.clarity, rms: reading.rms)
     }
 

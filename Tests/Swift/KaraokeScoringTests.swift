@@ -119,6 +119,26 @@ final class KaraokeScoringTests: XCTestCase {
         for value in out.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
     }
 
+    /// One or two frames an octave off are slips and folded; a third in a
+    /// row is a sung octave, and the smoother moves to it.
+    func testSmootherFoldsSlipsButTakesALastingOctave() {
+        func run(_ pitches: [Double]) -> [Double?] {
+            var smoother = KaraokePitchSmoother()
+            return pitches.map { smoother.push(KaraokePitchReading(hz: $0, clarity: 0.9, rms: 0.1)).hz }
+        }
+        let twoSlips = run([220, 220, 220, 220, 440, 440, 220, 220])
+        for value in twoSlips.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
+        let down = run([220, 220, 220, 220, 110, 110, 220])
+        for value in down.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.01) }
+        let leap = run([220, 220, 220, 220, 440, 440, 440, 440, 440])
+        XCTAssertEqual(leap[5] ?? 0, 220, accuracy: 0.01, "two frames: still folded")
+        XCTAssertEqual(leap[6] ?? 0, 440, accuracy: 0.01, "the third: taken, the folded two unfolded")
+        XCTAssertEqual(leap[8] ?? 0, 440, accuracy: 0.01)
+        let dive = run([440, 440, 440, 440, 220, 220, 220, 220])
+        XCTAssertEqual(dive[6] ?? 0, 220, accuracy: 0.01, "and down")
+        XCTAssertEqual(KaraokePitchSmoother.octaveAccept, 3)
+    }
+
     // MARK: A song and synthetic singers
 
     /// Eight word-timed lines: three short words then a held one (1.2 s),

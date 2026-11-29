@@ -137,4 +137,73 @@ final class KaraokeCaptureTests: XCTestCase {
             for note in notes { XCTAssertEqual(note, expected, accuracy: 0.5) }
         }
     }
+
+    // MARK: Octave leaps and glides, from samples, through the real smoother
+
+    /// A phase-continuous sine following `hz(t)`, at a steady level.
+    static func sweep(seconds: Double, rate: Double, amplitude: Double = 0.3, hz: (Double) -> Double) -> [Float] {
+        var phase = 0.0
+        return (0..<Int(seconds * rate)).map { index in
+            phase += 2 * .pi * hz(Double(index) / rate) / rate
+            return Float(amplitude * sin(phase))
+        }
+    }
+
+    /// Plays `signal` through a fake input into the real session (smoother
+    /// and scorer) and returns the trail: (song time, MIDI) of voiced points.
+    static func trail(of signal: [Float], rate: Double) throws -> [(time: Double, midi: Double)] {
+        let input = SampleInput()
+        let session = KaraokeScoringSession(lines: KaraokeScoringTests.song, input: input,
+                                            songTime: { $0 - 100 }, onLive: { _ in })
+        try session.start(pick: KaraokeMicPick(uid: "fake"))
+        input.play([signal], rate: rate, from: 100)
+        session.drain()
+        XCTAssertLessThan(Double(signal.count) / rate, KaraokeScoring.trailSeconds, "the whole signal is in the trail")
+        return session.live.trail.compactMap { point in point.midi.map { (point.time, $0) } }
+    }
+
+    /// The settle window after a leap (s): the 2048-sample analysis frame
+    /// straddles the leap for about ±23 ms, then the smoother takes 3 frames
+    /// to accept the new octave and its 5-frame median moves over. Points
+    /// from 30 ms before to 100 ms after a leap are not checked.
+    static let settleBefore = 0.03
+    static let settleAfter = 0.10
+
+    /// A legato octave leap up and back down (A3 → A4 → A3, no gap, no dip):
+    /// the trail follows within ±50 cents of the true note outside the
+    /// settle window. Before round 3 the smoother folded the A4 back to A3
+    /// for as long as it was held.
+    func testALegatoOctaveLeapIsFollowed() throws {
+        for rate in [44_100.0, 48_000.0] {
+            let leaps = [0.6, 1.2]
+            let truth: (Double) -> Double = { t in t >= leaps[0] && t < leaps[1] ? 69 : 57 }
+            let signal = Self.sweep(seconds: 1.8, rate: rate) { KaraokePitch.hz(midi: truth($0)) }
+            let points = try Self.trail(of: signal, rate: rate)
+            var checked = 0, high = 0
+            for point in points {
+                guard !leaps.contains(where: { point.time > $0 - Self.settleBefore && point.time < $0 + Self.settleAfter })
+                else { continue }
+                XCTAssertEqual(point.midi, truth(point.time), accuracy: 0.5, "at \(point.time) s, \(rate) Hz")
+                checked += 1
+                if truth(point.time) == 69 { high += 1 }
+            }
+            XCTAssertGreaterThan(checked, 130, "\(rate) Hz")
+            XCTAssertGreaterThan(high, 45, "the held A4 is in the trail, \(rate) Hz")
+        }
+    }
+
+    /// A glide over two octaves (A2 to A4 in 2.4 s, 10 cents a frame), held
+    /// at each end: the trail follows within ±50 cents all the way.
+    func testATwoOctaveGlideIsFollowed() throws {
+        let rate = 44_100.0
+        let truth: (Double) -> Double = { t in 45 + 24 * min(1, max(0, (t - 0.3) / 2.4)) }
+        let signal = Self.sweep(seconds: 3.0, rate: rate) { KaraokePitch.hz(midi: truth($0)) }
+        let points = try Self.trail(of: signal, rate: rate)
+        XCTAssertGreaterThan(points.count, 270)
+        for point in points {
+            XCTAssertEqual(point.midi, truth(point.time), accuracy: 0.5, "at \(point.time) s")
+        }
+        XCTAssertEqual(points.last?.midi ?? 0, 69, accuracy: 0.1)
+        XCTAssertEqual(points.first?.midi ?? 0, 45, accuracy: 0.1)
+    }
 }
