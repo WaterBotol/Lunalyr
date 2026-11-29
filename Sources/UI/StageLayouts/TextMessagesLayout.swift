@@ -427,21 +427,16 @@ struct ThreadBubbleStyle {
     var dots: Color
     var sweeps: Bool
 
-    /// Backing replies (the sent side): violet, white type, or with Custom
-    /// gradient the user's own first colour (held, not drifting through the
-    /// others). With Sung sweep the type is faint until swept, as on
-    /// Cutout's labels. The type stays white: lyrics are never darkened
-    /// automatically.
+    /// Backing replies (the sent side): violet, or with Custom gradient the
+    /// user's own first colour (held, not drifting through the others).
+    /// The type is plain white, as a chat app sets it (owner, 30 Nov: "text
+    /// colour boring like Instagram"): no lyric colours, no sweep. Karaoke
+    /// still sweeps, faint to white: the words ahead are the ones to sing.
     static func violet(_ ink: LyricInk, karaoke: Bool = false) -> ThreadBubbleStyle {
-        // Karaoke always sweeps: the words ahead are the ones to sing.
-        let sweeps = karaoke || ink.mode == .sungSweep
         let fill = ink.mode == .customGradient ? Perceptual.color(ink.stops.0) : TextThread.violet
-        // Sung sweep fills the words with the ink's own sung colour (white
-        // today, the cover's pastels once that lands); Karaoke keeps white.
-        let sung = sweeps && !karaoke ? ink.sample(slot: 0.5).sung : Color.white
         return ThreadBubbleStyle(fill: fill, stroke: .clear,
-                                 rest: sweeps ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: sung,
-                                 reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: sweeps)
+                                 rest: karaoke ? .white.opacity(LyricHighlight.unsweptText) : .white, sung: .white,
+                                 reading: .white.opacity(0.75), dots: .white.opacity(0.8), sweeps: karaoke)
     }
 
     /// Karaoke's singer: dark glass, Sung sweep's grey swept white.
@@ -452,13 +447,13 @@ struct ThreadBubbleStyle {
                                  dots: colours.rest, sweeps: true)
     }
 
-    /// The singer (the received side): dark glass in the lyric colours
-    /// (Sung sweep's grey to its sung colour; the user's own colours as picked).
+    /// The singer (the received side): dark glass with plain white type, as
+    /// a chat app sets it, whatever the lyric colours (owner, 30 Nov). Words
+    /// still come in one by one as they are sung.
     static func grey(_ ink: LyricInk) -> ThreadBubbleStyle {
-        let sample = ink.sample(slot: 0.5)
-        return ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
-                                 rest: sample.rest, sung: sample.sung, reading: sample.reading,
-                                 dots: sample.rest, sweeps: sample.sweeps)
+        ThreadBubbleStyle(fill: TextThread.glass.opacity(0.85), stroke: .white.opacity(0.07),
+                          rest: .white, sung: .white, reading: .white.opacity(0.7),
+                          dots: .white.opacity(0.55), sweeps: false)
     }
 }
 
