@@ -13,8 +13,11 @@ namespace Lunalyr.Shell.Tests;
 /// </summary>
 public sealed partial class SurfacesCopyTests
 {
-    /// <summary>Two capitalised words in a row that aren't names (Lunalyr, Windows, Apple Music, YouTube…).</summary>
-    [GeneratedRegex(@"\b(?!Custom Mix\b|Lunalyr\b|Windows\b|Apple\b|Music\b|YouTube\b|Spotify\b|SoundCloud\b|Discord\b|Settings\b|LRCLIB\b|Match\b|Chinese\b|Japanese\b|Korean\b|Start\b|Explorer\b|GIF\b|PNG\b|MP4\b)[A-Z][a-z]+ (?!Lunalyr\b|Windows\b|Music\b|YouTube\b|Settings\b|Spotify\b|Discord\b|LRCLIB\b)[A-Z][a-z]+")]
+    /// <summary>
+    /// Two capitalised words in a row that aren't names (Lunalyr, Windows, Apple Music, YouTube, AirPlay as the Mac's own
+    /// sweep has it since TB179, so the Receive AirPlay switch too), and the Mac's "How to Sing Along…" row as it is.
+    /// </summary>
+    [GeneratedRegex(@"\b(?!Custom Mix\b|Sing Along\b|Lunalyr\b|Windows\b|Apple\b|Music\b|YouTube\b|Spotify\b|SoundCloud\b|Discord\b|Settings\b|LRCLIB\b|Match\b|Chinese\b|Japanese\b|Korean\b|Start\b|Explorer\b|GIF\b|PNG\b|MP4\b)[A-Z][a-z]+ (?!Lunalyr\b|Windows\b|Music\b|YouTube\b|Settings\b|Spotify\b|Discord\b|LRCLIB\b|AirPlay\b)[A-Z][a-z]+")]
     private static partial Regex TitleCase();
 
     public static TheoryData<string, string> Constants()

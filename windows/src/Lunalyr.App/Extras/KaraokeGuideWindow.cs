@@ -47,19 +47,19 @@ internal sealed class KaraokeGuideWindow : Window
         AppWindow.Move(new Windows.Graphics.PointInt32(work.X + Math.Max(0, (work.Width - AppWindow.Size.Width) / 2),
             work.Y + Math.Max(0, (work.Height - AppWindow.Size.Height) / 2)));
 
-        var secondary = Resource<Brush>("TextFillColorSecondaryBrush");
         var content = new StackPanel { Spacing = 20, Padding = new Thickness(28, 24, 28, 12) };
         var heading = new TextBlock { Text = KaraokeGuideCopy.Title, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("SubtitleTextBlockStyle") };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         var intro = new StackPanel { Spacing = 8 };
         intro.Children.Add(heading);
-        intro.Children.Add(new TextBlock { Text = KaraokeGuideCopy.Lead, TextWrapping = TextWrapping.Wrap, Foreground = secondary });
+        // Settings' secondary styles (theme resources), so the words follow the window's own light or dark.
+        intro.Children.Add(new TextBlock { Text = KaraokeGuideCopy.Lead, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("SettingsValue") });
         content.Children.Add(intro);
 
         var steps = new StackPanel { Spacing = 14 };
-        for (var i = 0; i < KaraokeGuideCopy.Steps.Count; i++) steps.Children.Add(Step(i, secondary));
+        for (var i = 0; i < KaraokeGuideCopy.Steps.Count; i++) steps.Children.Add(Step(i));
         content.Children.Add(steps);
-        content.Children.Add(new TextBlock { Text = KaraokeGuideCopy.Video, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("CaptionTextBlockStyle"), Foreground = secondary });
+        content.Children.Add(new TextBlock { Text = KaraokeGuideCopy.Video, Style = Resource<Style>("SettingsCaption") });
 
         _dontShow.IsChecked = host.Settings.Current.KaraokeGuideHidden;
         _done.Style = Resource<Style>("AccentButtonStyle");
@@ -95,7 +95,7 @@ internal sealed class KaraokeGuideWindow : Window
     public bool IsOpen => !_closed;
 
     /// <summary>One numbered step: an accent disc with its number, the step's title and what to do.</summary>
-    private static Grid Step(int index, Brush secondary)
+    private static Grid Step(int index)
     {
         var step = KaraokeGuideCopy.Steps[index];
         var row = new Grid { ColumnSpacing = 12 };
@@ -121,7 +121,7 @@ internal sealed class KaraokeGuideWindow : Window
         };
         var words = new StackPanel { Spacing = 2 };
         words.Children.Add(new TextBlock { Text = step.Title, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("BodyStrongTextBlockStyle") });
-        words.Children.Add(new TextBlock { Text = step.Detail, TextWrapping = TextWrapping.Wrap, Foreground = secondary });
+        words.Children.Add(new TextBlock { Text = step.Detail, TextWrapping = TextWrapping.Wrap, Style = Resource<Style>("SettingsValue") });
         Grid.SetColumn(words, 1);
         row.Children.Add(disc);
         row.Children.Add(words);
