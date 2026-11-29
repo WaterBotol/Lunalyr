@@ -67,6 +67,39 @@ public sealed class SungSweepStageRenderTests : IDisposable
         Assert.True(late.Grey > 150, $"{id}: {late} (white, grey): no grey left mid-word");
     }
 
+    // Portal's pill and Mosaic's bar (the Mac's 8249b92: their text sweeps from 0.4 to full, and Portal's trail and
+    // Mosaic's stack keep their settled colours): drawn in Sung sweep through the first two lines, every word on and
+    // off its card, with their extra layers, the frame changing as the words are sung. A smoke test: it only shows these
+    // paths run.
+    [Theory]
+    [InlineData("portal")]
+    [InlineData("mosaic")]
+    public void Cards_draw_their_sweep_through_the_lines(string id)
+    {
+        var sink = new Sink();
+        using var layer = StageFactories.All(Breaker, new Logger(LogLevel.Warn, sink)).Single(f => f.Id == id).Create();
+        layer.CreateResources(_stage.Dc, _stage.DWrite, new Vector2(Width, Height), 1);
+        var style = LyricStyle.Default with { ColourMode = LyricColourMode.SungSweep, WordSymbols = false, ActionWords = false };
+        var scene = Fixtures.English(style);
+        byte[]? before = null;
+        var changed = 0;
+        for (var t = 9.0; t < 16.8; t += 0.05)
+        {
+            _stage.Render(layer, scene, t, 100 + t, 1, Background);
+            var pixels = _stage.Pixels();
+            if (before is not null && !pixels.AsSpan().SequenceEqual(before)) changed++;
+            before = pixels;
+        }
+        Assert.True(changed > 100, $"{id}: {changed} frames changed");
+        Assert.Empty(sink.Entries);
+    }
+
+    private sealed class Sink : ILogSink
+    {
+        public List<string> Entries { get; } = [];
+        public void Write(in LogEntry entry) => Entries.Add(entry.ToString() ?? "");
+    }
+
     /// <summary>
     /// Action words, a third of the way through being sung (each is sung for 1.2 s). Actions that tint their word (Frost,
     /// Dark) are left out: their colour cue takes the white off the white.
