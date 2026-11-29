@@ -555,7 +555,10 @@ final class LyricColourTests: XCTestCase {
         }
         let words: [LyricsFetcher.Word] = [.init(text: "Green", start: 1, end: 1.4), .init(text: "light", start: 1.4, end: 2.6),
                                            .init(text: "tonight", start: 2.6, end: 3.1)]
-        for style in LyricComposition.allCases {
+        // Text messages sets its type plain white, as a chat app does (owner,
+        // 30 Nov); the user's colour fills its replies' bubbles instead
+        // (TextMessagesLayoutTests).
+        for style in LyricComposition.allCases where style != .textMessages {
             let view = LyricLineView(words: words, time: 2.0, stageSize: CGSize(width: 700, height: 360), baseSize: 44,
                                      composition: style, seed: 1)
                 .environment(\.lyricInk, ink)
