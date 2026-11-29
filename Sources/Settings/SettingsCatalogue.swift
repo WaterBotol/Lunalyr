@@ -146,6 +146,8 @@ enum SettingsCatalogue {
         "custom.karaoke.microphones": "The microphones Karaoke scoring listens to, each with its name, picked in the menu-bar panel (Microphones ›).",
         "custom.karaoke.ranking": "Karaoke's top scores of the last 30 days (score, song, who sang, date), kept by KaraokeRanking and emptied by Clear Ranking.",
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
+        "custom.karaoke.hearMics": "Hear mics through this Mac, switched in Karaoke Controls (off by default).",
+        "custom.karaoke.micEffects": "Each picked microphone's volume, echo, reverb and preset for Hear mics, set in Karaoke Controls.",
         "custom.screenAudioPermissionDeclined": "Remembers a declined Screen Recording prompt.",
         "custom.defaults.ownerDefaults2026": "One-time migration that kept an existing install's old defaults.",
         "custom.defaults.layoutCuts": "One-time migration that moved each cut layout's settings to the layout it became.",
@@ -184,6 +186,7 @@ enum SettingsCatalogue {
         "custom.settingsPage": "The page Settings last showed.",
         "custom.settingsStyleChosen": "Whether a look was picked in the welcome.",
         "custom.settingsWindow": "The Settings window's frame.",
+        "custom.karaokeControlsWindow": "The Karaoke Controls window's frame.",
         "custom.updates.adoptedDailyChecks": "One-time migration to daily update checks.",
     ]
 

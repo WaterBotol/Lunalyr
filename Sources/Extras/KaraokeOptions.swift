@@ -129,6 +129,11 @@ final class KaraokeOptions: ObservableObject {
         static let legacyMicrophone = "custom.karaoke.microphone"
         /// The karaoke typeface (`KaraokeFont`), or the lyric font.
         static let lyricFont = "custom.karaoke.lyricFont"
+        /// Hear mics through this Mac: off by default.
+        static let hearMics = "custom.karaoke.hearMics"
+        /// Each pick's volume, echo, reverb and preset
+        /// (`[KaraokeMicPick.id: KaraokeMicEffects]` as JSON).
+        static let micEffects = "custom.karaoke.micEffects"
     }
 
     enum Corner: String, CaseIterable, Identifiable {
@@ -162,6 +167,15 @@ final class KaraokeOptions: ObservableObject {
     @Published var microphones: [KaraokeMicPick] {
         didSet { Self.save(microphones, to: defaults) }
     }
+    /// Hear the picked mics through this Mac's output, with their effects.
+    /// Off by default; works with Scoring off too.
+    @Published var hearMics: Bool { didSet { defaults.set(hearMics, forKey: Keys.hearMics) } }
+    /// Each pick's monitoring settings, by `KaraokeMicPick.id`; a pick with
+    /// none is at Off. Kept apart from the picks, so a slider moving doesn't
+    /// look like a change of picks to scoring.
+    @Published var micEffects: [String: KaraokeMicEffects] {
+        didSet { Self.saveEffects(micEffects, to: defaults) }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -178,6 +192,54 @@ final class KaraokeOptions: ObservableObject {
         if !(AppRuntime.isUnitTesting && defaults === UserDefaults.standard) { Self.migrateMicrophones(defaults) }
         microphones = Self.loadMicrophones(defaults)
         usesLyricFont = defaults.bool(forKey: Keys.lyricFont)
+        hearMics = defaults.bool(forKey: Keys.hearMics)
+        micEffects = Self.loadEffects(defaults)
+    }
+
+    // MARK: Hearing the mics
+
+    /// A pick's monitoring settings (Off when it has none).
+    func effects(for pick: KaraokeMicPick) -> KaraokeMicEffects { micEffects[pick.id] ?? .off }
+
+    func setEffects(_ effects: KaraokeMicEffects, for pick: KaraokeMicPick) {
+        guard micEffects[pick.id] != effects else { return }
+        micEffects[pick.id] = effects == .off ? nil : effects
+    }
+
+    /// Adds a pick at the end (the next Mic number), unless it is picked.
+    func addMicrophone(_ pick: KaraokeMicPick) {
+        guard !microphones.contains(where: { $0.id == pick.id }) else { return }
+        microphones.append(pick)
+    }
+
+    /// Removes a pick, and its effects with it.
+    func removeMicrophone(id: String) {
+        microphones.removeAll { $0.id == id }
+        if micEffects[id] != nil { micEffects[id] = nil }
+    }
+
+    /// Renames a pick (blank: back to "Mic N").
+    func renameMicrophone(id: String, to name: String) {
+        guard let index = microphones.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let next: String? = trimmed.isEmpty ? nil : trimmed
+        guard microphones[index].name != next else { return }
+        microphones[index].name = next
+    }
+
+    /// The saved effects: none when nothing (or nothing readable) is saved,
+    /// each field read on its own (`KaraokeMicEffects`).
+    nonisolated static func loadEffects(_ defaults: UserDefaults) -> [String: KaraokeMicEffects] {
+        guard let data = defaults.data(forKey: Keys.micEffects),
+              let effects = try? JSONDecoder().decode([String: KaraokeMicEffects].self, from: data) else { return [:] }
+        return effects
+    }
+
+    nonisolated static func saveEffects(_ effects: [String: KaraokeMicEffects], to defaults: UserDefaults) {
+        if effects.isEmpty { defaults.removeObject(forKey: Keys.micEffects); return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        if let data = try? encoder.encode(effects) { defaults.set(data, forKey: Keys.micEffects) }
     }
 
     // MARK: Microphones
