@@ -8,12 +8,14 @@ import SwiftUI
 // renders (work/karaoke-lyrics-missing-renders/backing-B-*). The backing
 // words a line carries in brackets (KaraokeBacking.swift) leave the line
 // and are set together on a lane above the two rows, centred, at 0.8 of the
-// rows' size, light grey wiping aqua. Each comes in with a 3, 2, 1 badge in
+// rows' size, light grey wiping aqua (Band: above the line being sung, on
+// its band, which reaches up over the lane in such a song). Each comes in with a 3, 2, 1 badge in
 // aqua beside it, counting into its first word as a verse's countdown
 // counts, so the backing singer knows when to come in. One backing line at
 // a time: the next takes the lane once the one before has been sung. A
 // line made only of backing words is still set in its row, where the lead
-// would go. Band, Scroll and Text messages keep theirs as before.
+// would go. Band joined Stage and Neon on the owner's "do whatever" (it is
+// their look); Scroll and Text messages keep theirs as before.
 
 struct KaraokeBackingLane: Equatable {
     struct Item: Equatable {
@@ -34,9 +36,10 @@ struct KaraokeBackingLane: Equatable {
     /// The lane's type, as a share of the rows'.
     static let size: CGFloat = 0.8
     /// The lane's baseline above the top row's, in the rows' type sizes:
-    /// clear of the top row's capitals. Neon's verse badge sits centred
-    /// above its top row, so Neon's lane goes above the badge.
-    static func rise(_ look: KaraokeLook) -> CGFloat { look == .neon ? 2.6 : 1.55 }
+    /// clear of the top row's capitals. Neon's and Band's verse badges sit
+    /// centred above the line, so their lane goes above the badge (Band's
+    /// above the line being sung, its band reaching over the lane).
+    static func rise(_ look: KaraokeLook) -> CGFloat { look == .neon || look == .band ? 2.6 : 1.55 }
     /// A backing line comes in this long before its first word: room for
     /// the whole countdown.
     static let lead = Double(KaraokeSchedule.countFrom) + 0.2
@@ -158,5 +161,5 @@ extension KaraokeStage {
 
 extension KaraokeLook {
     /// The looks that set backing words on a lane of their own.
-    var hasBackingLane: Bool { self == .stage || self == .neon }
+    var hasBackingLane: Bool { self == .stage || self == .neon || self == .band }
 }

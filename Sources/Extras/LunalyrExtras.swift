@@ -232,7 +232,9 @@ final class LunalyrExtras: ObservableObject {
     private var mirroringEndedAt: Double?
 
     /// Mirroring, not the user's own Hide, keeps the lyrics off screen.
-    var hiddenByMirroring: Bool { hidesWhileMirroring && mirroring && !showsWhileMirrored }
+    /// Not in Karaoke, whose TV is often a mirrored display: there the
+    /// lyrics are the point (the owner's "do whatever", 1 Dec 2026).
+    var hiddenByMirroring: Bool { hidesWhileMirroring && mirroring && !showsWhileMirrored && !karaoke }
     /// The user's own Hide keeps the lyrics off screen. Not in Karaoke,
     /// whose screen is the lyrics: Hide lyrics left on (or turned on by a
     /// stray shortcut) showed the karaoke video with no words (Test Build

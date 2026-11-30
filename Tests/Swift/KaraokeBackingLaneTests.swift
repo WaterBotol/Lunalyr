@@ -61,10 +61,12 @@ final class KaraokeBackingLaneTests: XCTestCase {
         XCTAssertNil(KaraokeBackingLane.count(second, at: second.start - 0.3))
     }
 
-    func testBandAndScrollKeepTheirBackingUnderTheLine() {
+    func testScrollAndTextMessagesKeepTheirBackingUnderTheLine() {
         XCTAssertTrue(KaraokeLook.stage.hasBackingLane)
         XCTAssertTrue(KaraokeLook.neon.hasBackingLane)
-        XCTAssertFalse(KaraokeLook.band.hasBackingLane)
+        XCTAssertTrue(KaraokeLook.band.hasBackingLane, "the owner's look")
+        XCTAssertGreaterThan(KaraokeBackingLane.rise(.band), KaraokeBackingLane.rise(.stage),
+                             "above Band's centred verse badge")
         XCTAssertFalse(KaraokeLook.scroll.hasBackingLane)
         XCTAssertFalse(KaraokeLook.textMessages.hasBackingLane)
     }

@@ -375,6 +375,26 @@ final class LyricExtrasTests: XCTestCase {
         XCTAssertTrue(extras.visibility.target > 0.5)
     }
 
+    /// Karaoke's TV is often a mirrored display: mirroring doesn't hide its
+    /// lyrics, and says nothing; out of Karaoke it hides them as before.
+    @MainActor
+    func testMirroringDoesntHideTheKaraokeLyrics() {
+        let (defaults, cleanUp) = isolated()
+        defer { cleanUp() }
+        defaults.set(true, forKey: "custom.karaoke")
+        let extras = LunalyrExtras(defaults: defaults)
+        XCTAssertTrue(extras.hidesWhileMirroring)
+        extras.updateMirroring(true)
+        XCTAssertFalse(extras.hiddenByMirroring)
+        XCTAssertTrue(extras.lyricsVisible)
+        XCTAssertNil(extras.note, "no 'hidden while mirrored' note")
+        extras.karaoke = false
+        XCTAssertTrue(extras.hiddenByMirroring)
+        XCTAssertFalse(extras.lyricsVisible)
+        extras.karaoke = true
+        XCTAssertTrue(extras.lyricsVisible)
+    }
+
     /// The owner, 1 Dec 2026: "the black shade at the bottom is not useful".
     func testTheTitleCardDarkensItsCornerOutsideKaraokeOnly() {
         XCTAssertFalse(OpeningTitle.shadesCorner(karaoke: true), "no dark corner behind the card in Karaoke")
