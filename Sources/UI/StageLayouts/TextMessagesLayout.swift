@@ -4,9 +4,10 @@ import SwiftUI
 /// Text messages: the lyrics as a chat thread (owner note 4, picked 29 Nov
 /// 2026). Each line is a message bubble that grows word by word as it is
 /// sung, each word making its entrance into a bubble already its whole
-/// size. Earlier bubbles scroll up and fade at the top. The singer's
-/// bubbles are grey, on the left as received messages. Bracketed backing
-/// vocals reply from the right as smaller violet bubbles, as sent ones. A gap in the
+/// size. Earlier bubbles scroll up and fade at the top. The singer changes
+/// side each verse or chorus (`Sides`): grey on the left, as received
+/// messages, violet on the right, as sent ones. Bracketed backing vocals
+/// reply at full size from across their line's bubble. A gap in the
 /// singing shows a typing bubble with three dots before the next line.
 /// Word symbols become one colour-emoji reaction per bubble, on its corner.
 ///
@@ -160,6 +161,10 @@ enum TextThread {
         var duet: Set<Int> = []
         /// Each sung row's chunk, counting from 0.
         var chunks: [Int: Int] = [:]
+        /// The row whose lead bubble a row's backing vocals answer: its own,
+        /// or, for a row that is all backing vocals, the last one sung with
+        /// lead words.
+        var leads: [Int: Int] = [:]
         /// The sung rows and their starts, in order: a credit has no row,
         /// so it goes by the line being sung when it comes.
         var rows: [Int] = []
@@ -181,12 +186,20 @@ enum TextThread {
             return message
         }
 
-        /// Whether `message` sits on the sent side.
+        /// Whether `message` sits on the sent side: a backing reply across
+        /// from the lead bubble it answers (owner, 2 Dec: "on the opposite
+        /// side to the corresponding main line"), whoever sings that one.
         func sent(_ message: Message) -> Bool {
             if message.line >= TextThread.creditLines { return !mainSent(at: message.start) }
-            let main = mainSent.contains(message.line)
-            if message.backing { return !main }
-            return duet.contains(message.line) ? !main : main
+            if message.backing { return !leadSent(leads[message.line] ?? message.line) }
+            return leadSent(message.line)
+        }
+
+        /// Whether `row`'s lead bubble is sent: the main voice's side, or the
+        /// other for a duet's second singer.
+        func leadSent(_ row: Int) -> Bool {
+            let main = mainSent.contains(row)
+            return duet.contains(row) ? !main : main
         }
     }
 
@@ -227,6 +240,7 @@ enum TextThread {
         var sent = false
         var current = false
         var chunk = 0
+        var lastLead: Int?
         for (i, row) in sung.enumerated() {
             if i == 0 {
                 current = kind(from: 0)
@@ -242,10 +256,20 @@ enum TextThread {
             result.chunks[row] = chunk
             if sent { result.mainSent.insert(row) }
             if lines[row].part == .duet { result.duet.insert(row) }
+            if hasLead(lines[row]) { lastLead = row }
+            result.leads[row] = hasLead(lines[row]) ? row : lastLead ?? row
             result.rows.append(row)
             result.starts.append(lines[row].start)
         }
         return result
+    }
+
+    /// Whether a line has words of its own outside its brackets (a line
+    /// that is all backing vocals has none).
+    static func hasLead(_ line: LyricsFetcher.Line) -> Bool {
+        guard line.wordTimed else { return true }
+        let split = BackingVocals.split(line.words, glue: LyricRuns.glue(line: line, words: line.words))
+        return split.main.contains { LyricRuns.isVisible($0.text) }
     }
 
     /// Lower-case letters and digits only: how lines are told apart.
@@ -430,8 +454,14 @@ enum TextThread {
     static func typeSize(base: CGFloat, stage: CGSize) -> CGFloat {
         min(base * typeShare, stage.width / 18, stage.height / 7)
     }
-    /// Backing replies against the singer's type.
+    /// Credits against the singer's type. Backing replies are full size
+    /// (owner, 2 Dec: "why cant it just be normal sized").
     static let backingShare: CGFloat = 0.78
+
+    /// The type size of `message`'s bubble.
+    static func size(of message: Message, em: CGFloat) -> CGFloat {
+        message.line >= creditLines ? em * backingShare : em
+    }
     /// The widest bubble: at most this share of the stage, or this many ems.
     static let bubbleStageShare: CGFloat = 0.62
     static let bubbleEms: CGFloat = 17.3
@@ -1209,7 +1239,7 @@ private struct ThreadElementView: View {
             let sameAbove = Self.sameSide(isTop ? nil : elements[index - 1], side: side, messages: messages)
             let below: Double = index + 1 < elements.count
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
-            let size = message.backing ? em * TextThread.backingShare : em
+            let size = TextThread.size(of: message, em: em)
             MessageBubble(message: message, time: time, size: size, style: side == TextThread.singerSide ? lead : backing,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
                           side: side, avatar: avatarHere(side: side, backing: message.backing),

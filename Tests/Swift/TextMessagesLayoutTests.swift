@@ -365,7 +365,7 @@ final class TextMessagesLayoutTests: XCTestCase {
         // Second chunk: everything flips.
         XCTAssertEqual(messages(3).map { TextThreadView.side($0) }, [1, 0])
         XCTAssertEqual(messages(4).map { TextThreadView.side($0) }, [0])
-        XCTAssertTrue(messages(3)[1].backing, "a reply on the left is still a small backing bubble")
+        XCTAssertTrue(messages(3)[1].backing, "a reply on the left is still a backing bubble")
         // A credit goes across from whoever is singing when it comes.
         let cue = { (id: Int, at: Double) in
             LyricCreditCues.Cue(id: id, text: "Written by Juniper Hale", start: at, end: at + 2,
@@ -380,6 +380,39 @@ final class TextMessagesLayoutTests: XCTestCase {
         let alone = Self.message("are you coming home (coming home)", at: 1)
         XCTAssertEqual(alone.map { TextThreadView.side($0) }, [0, 1])
         XCTAssertEqual(TextThreadView.side(TextThread.credits([cue(0, 0.5)])[0]), 1)
+    }
+
+    /// Every backing vocal replies at full size from across the bubble of
+    /// the line it belongs to, whoever sings that line (owner, 2 Dec: "why
+    /// cant it just be normal sized but on the opposite side to the
+    /// corresponding main line?"). Credits stay small.
+    func testBackingRepliesAcrossFromTheirOwnLineAtFullSize() {
+        let song = [Self.songLine("hear my thoughts in every note (yeah yeah come on)", 0, part: .duet),
+                    Self.songLine("(uh huh)", 2.6, part: .duet),
+                    Self.songLine("make me your radio (turn it up)", 3.4),
+                    Self.songLine("(turn it up)", 5.6)]
+        let sides = TextThread.sides(song)
+        XCTAssertEqual(sides.leads, [0: 0, 1: 0, 2: 2, 3: 2], "a line of backing vocals answers the line before it")
+        func placed(_ row: Int) -> [Int] {
+            let line = song[row]
+            return TextThread.messages(line: row, words: line.words, glue: Self.flat(line.words), wordTimed: true,
+                                       liftsBacking: true).map { TextThreadView.side(sides.placed($0)) }
+        }
+        // The second singer's line on the right, its backing vocals on the left.
+        XCTAssertEqual(placed(0), [1, 0])
+        XCTAssertEqual(placed(1), [0], "a line of backing vocals: across from the line it follows")
+        // The main voice on the left, its backing vocals on the right.
+        XCTAssertEqual(placed(2), [0, 1])
+        XCTAssertEqual(placed(3), [1])
+        // Full size, like the line; a credit stays small.
+        let em: CGFloat = 40
+        let backing = TextThread.messages(line: 2, words: song[2].words, glue: Self.flat(song[2].words), wordTimed: true,
+                                          liftsBacking: true)[1]
+        XCTAssertTrue(backing.backing)
+        XCTAssertEqual(TextThread.size(of: backing, em: em), em)
+        let credit = TextThread.credits([LyricCreditCues.Cue(id: 0, text: "Written by Juniper Hale", start: 0, end: 2,
+            words: LyricsFetcher.distributeWords(in: "Written by Juniper Hale", from: 0, to: 1.5))])[0]
+        XCTAssertEqual(TextThread.size(of: credit, em: em), em * TextThread.backingShare)
     }
 
     /// A run of identical lines wears its reaction once, and no emoji
