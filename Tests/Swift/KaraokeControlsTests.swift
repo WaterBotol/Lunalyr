@@ -249,6 +249,28 @@ final class KaraokeControlsTests: XCTestCase {
         XCTAssertFalse(chain.isRunning)
     }
 
+    // MARK: The route (no device is opened)
+
+    func testAHeardMicIsJoinedToTheMacsOutputMicFirst() throws {
+        let description = try XCTUnwrap(KaraokeMonitorRoute.description(micUID: "usb-mic", outputUID: "speakers", uid: "route"))
+        XCTAssertEqual(description[kAudioAggregateDeviceIsPrivateKey] as? Bool, true, "no other app sees it")
+        XCTAssertEqual(description[kAudioAggregateDeviceMainSubDeviceKey] as? String, "speakers", "the output is the clock")
+        let subs = try XCTUnwrap(description[kAudioAggregateDeviceSubDeviceListKey] as? [[String: Any]])
+        XCTAssertEqual(subs.compactMap { $0[kAudioSubDeviceUIDKey] as? String }, ["usb-mic", "speakers"],
+                       "the engine reads its input from the first device, so the mic comes first")
+        XCTAssertEqual(subs[0][kAudioSubDeviceDriftCompensationKey] as? Bool, true, "the mic follows the output's clock")
+        XCTAssertNil(KaraokeMonitorRoute.description(micUID: "headset", outputUID: "headset", uid: "route"),
+                     "a mic that is the output is used as it is")
+    }
+
+    func testTheMixNeverPlaysIntoTheMicsOwnOutputs() {
+        XCTAssertEqual(KaraokeMonitorRoute.outputMap(micOutputs: 0, outputs: 2), [0, 1], "a mic without outputs")
+        XCTAssertEqual(KaraokeMonitorRoute.outputMap(micOutputs: 2, outputs: 2), [-1, -1, 0, 1], "a mic with a headphone jack")
+        XCTAssertEqual(KaraokeMonitorRoute.outputMap(micOutputs: 1, outputs: 1), [-1, 0], "a mono output")
+        XCTAssertEqual(KaraokeMonitorRoute.outputMap(micOutputs: 0, outputs: 8), [0, 1, -1, -1, -1, -1, -1, -1],
+                       "a TV's surround output gets the stereo mix on its front pair")
+    }
+
     // MARK: Saved settings
 
     func testHearMicsAndEffectsDefaultToOffAndAreSaved() throws {
