@@ -45,7 +45,8 @@ extension UISnapshotCatalogue {
                      scene.settings.musicVideoOnline = true
                  }, lookPart: .video),
             step("onboarding/5-lyrics", "Lyrics: sources, timing, readings and translations", .lyrics, looks: every),
-            step("onboarding/6-karaoke", "Karaoke: the Stage look, three steps, AirPlay from iPhone", .karaoke),
+            step("onboarding/6-karaoke", "Karaoke: the Stage look's recording (its countdown frame)", .karaoke),
+            step("onboarding/6-karaoke-neon", "Karaoke: the Neon look's recording", .karaoke, karaokeLook: .neon),
             step("onboarding/7-extras", "Everywhere else, first run: extras and the menu bar; Open Settings is the default",
                  .extras, looks: every, player: .playing),
             step("onboarding/7-extras-on", "Everywhere else: the line in the menu bar, floating lyrics, Discord on",
@@ -65,11 +66,11 @@ extension UISnapshotCatalogue {
                              prepare: @escaping @MainActor (UISnapshotScene) -> Void = { _ in },
                              lookPart: OnboardingFlow.LookPart = .wallpaper,
                              sound: (MicrophoneAccess, SystemAudioAccess) = (.notDetermined, .notAsked),
-                             floating: Bool = false) -> UISnapshotCase {
+                             floating: Bool = false, karaokeLook: KaraokeLook = .stage) -> UISnapshotCase {
         UISnapshotCase(name, note: note, chrome: .onboardingWindow, size: .frame(LunalyrDesign.Layout.onboarding),
                        looks: looks, player: player, prepare: prepare,
                        view: { scene in onboardingView(scene, step: step, firstRun: firstRun, lookPart: lookPart,
-                                                       sound: sound, floating: floating) })
+                                                       sound: sound, floating: floating, karaokeLook: karaokeLook) })
     }
 
     /// The window onboarding draws in, configured as the app configures it.
@@ -83,10 +84,11 @@ extension UISnapshotCatalogue {
     static func onboardingView(_ scene: UISnapshotScene, step: OnboardingFlow.Step, firstRun: Bool = true,
                                lookPart: OnboardingFlow.LookPart = .wallpaper,
                                sound: (MicrophoneAccess, SystemAudioAccess) = (.notDetermined, .notAsked),
-                               floating: Bool = false) -> some View {
+                               floating: Bool = false, karaokeLook: KaraokeLook = .stage) -> some View {
         let flow = OnboardingFlow(models: scene.models, firstRun: firstRun, step: step,
                                   soundAccess: .fixed(microphone: sound.0, systemAudio: sound.1))
         flow.lookPart = lookPart
+        flow.karaokeLook = karaokeLook
         flow.floatingLyrics = .fixed(floating)
         flow.machineTranslation = .fixed(true)
         return OnboardingView(flow: flow, previewDisplay: SettingsPreviewDisplay(size: UISnapshotDisplay.screen))

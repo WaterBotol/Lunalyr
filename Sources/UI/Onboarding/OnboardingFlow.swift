@@ -78,6 +78,9 @@ final class OnboardingFlow: ObservableObject {
     @Published private(set) var step: Step
     /// Which part of the look step is showing; kept here so Back returns to it.
     @Published var lookPart: LookPart = .wallpaper
+    /// The karaoke look whose recording the karaoke step shows (a picture
+    /// only: choosing it sets nothing).
+    @Published var karaokeLook: KaraokeLook = .stage
     /// First run: finishing can open Settings. Shown again from Settings ›
     /// General, the same steps run and finishing just closes.
     let firstRun: Bool

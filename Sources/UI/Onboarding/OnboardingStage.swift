@@ -53,7 +53,8 @@ enum Onstage {
     static func picture(_ step: OnboardingFlow.Step) -> CGFloat {
         switch step {
         case .welcome: return 340
-        case .music: return 60
+        // The access list needs the room; the chat screen is in the welcome.
+        case .music: return 0
         case .sound: return 112
         case .look: return 0
         case .lyrics: return 170

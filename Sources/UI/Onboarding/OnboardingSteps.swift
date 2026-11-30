@@ -41,8 +41,6 @@ struct MusicStep: View {
 
     var body: some View {
         OnstageSpread(step: .music) {
-            OnboardingClipView(clip: .chatScreen, cornerRadius: 0)
-        } content: {
             OnstageHead(step: .music, title: OnboardingCopy.musicHeadline,
                         text: OnboardingCopy.permissionNote(installed: flow.models.installedPlayers) + " "
                             + OnboardingCopy.permissionPromise, focus: focus)
@@ -389,11 +387,13 @@ struct OnboardingSwitchView: View {
 }
 
 /// 6. Karaoke: what it is and how it goes, over a recording of a look (Stage
-/// or Neon, chosen above the words). No switch here: turning Karaoke on
-/// changes the player, so it stays in the menu bar.
+/// or Neon, chosen above the words; choosing only swaps the recording, it
+/// sets nothing). No switch here: turning Karaoke on changes the player, so
+/// it stays in the menu bar.
 struct KaraokeStep: View {
+    @ObservedObject var flow: OnboardingFlow
     var focus: OnboardingTitleFocus
-    @State private var look: KaraokeLook = .stage
+    private var look: KaraokeLook { flow.karaokeLook }
 
     static func clip(_ look: KaraokeLook) -> OnboardingClip { look == .neon ? .karaokeNeon : .karaokeStage }
 
@@ -406,7 +406,7 @@ struct KaraokeStep: View {
                 OnstageHeadline(step: .karaoke, text: OnboardingCopy.karaokeHeadline, focus: focus)
                 Spacer(minLength: 16)
                 OnstageTabs(items: OnboardingCopy.karaokeRecorded, title: \.title, selection: look,
-                            select: { look = $0 }, underline: false)
+                            select: { flow.karaokeLook = $0 }, underline: false)
                     .fixedSize()
                     .accessibilityLabel("Karaoke look")
             }

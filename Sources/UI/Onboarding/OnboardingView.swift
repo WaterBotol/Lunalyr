@@ -114,7 +114,7 @@ struct OnboardingView: View {
         case .sound: SoundStep(flow: flow, focus: title)
         case .look: LookStep(flow: flow, previewDisplay: previewDisplay, focus: title)
         case .lyrics: LyricsStep(flow: flow, focus: title)
-        case .karaoke: KaraokeStep(focus: title)
+        case .karaoke: KaraokeStep(flow: flow, focus: title)
         case .extras: ExtrasStep(flow: flow, focus: title)
         }
     }
