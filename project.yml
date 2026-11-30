@@ -32,7 +32,7 @@ targets:
         LSUIElement: true
         NSHumanReadableCopyright: © 2026
         NSAppleEventsUsageDescription: Lunalyr reads the playing song and its position from Music, Spotify, VLC, Swinsian, VOX or a web player in your browser to show its lyrics, and controls playback only when you use its buttons. Enabled lyric services receive song metadata.
-        NSAudioCaptureUsageDescription: Optional live wallpaper response analyses system output locally. No audio is recorded or uploaded.
+        NSAudioCaptureUsageDescription: Lunalyr analyses what this Mac plays, on this Mac, for the visualiser wallpapers and Karaoke's Pitch score. No audio is recorded or uploaded.
         NSMicrophoneUsageDescription: Lunalyr listens to the microphones you pick only while Karaoke scoring or Hear mics is on, to score your singing or play it through this Mac. Audio stays on this Mac and is never saved or uploaded.
         SUFeedURL: "https://github.com/WaterBotol/Lunalyr/releases/latest/download/appcast.xml"
         SUPublicEDKey: "7jKIfrh09CHJcYReGfz14ICbU1+cqaveBRzn16fCwpY="
