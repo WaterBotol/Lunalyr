@@ -1,9 +1,11 @@
 # Lunalyr documentation
 
-Installing and using Lunalyr is covered in the main [README](../README.md). The contributor workflow is in [CONTRIBUTING.md](../CONTRIBUTING.md). This folder holds the longer reference material.
+Installing Lunalyr is covered in the main [README](../README.md), and using it in the [help page](HELP.md). The contributor workflow is in [CONTRIBUTING.md](../CONTRIBUTING.md). This folder holds the longer reference material.
 
 | Document | What it covers |
 | --- | --- |
+| [Help](HELP.md) | Every feature and where to find it in Settings, permissions, updating and uninstalling, and troubleshooting. |
+| [Building from source](BUILDING.md) | Tools, build and test commands, and why the project is still called `VersoCustom`. |
 | [Architecture](ARCHITECTURE.md) | The source tree, how data flows from the Music app to the desktop, the visualiser pipeline, settings and storage, and building and testing. |
 | [Releasing](RELEASING.md) | Versioning, the update feed, signing keys, and publishing preview and stable releases. For maintainers. |
 | [Validation records](VALIDATION.md) | What was actually tested for each release, and what was not. |

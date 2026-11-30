@@ -37,6 +37,6 @@ With **Look ahead in the queue** on (on by default, in **Settings â€º General â€
 
 ## Where your data is stored
 
-Preferences are stored in the `local.verso.custom` defaults domain. Lyrics, fonts and imported wallpapers are stored in the folders listed under [Updating and uninstalling](README.md#updating-and-uninstalling).
+Preferences are stored in the `local.verso.custom` defaults domain. Lyrics, fonts and imported wallpapers are stored in the folders listed under [Updating and uninstalling](docs/HELP.md#updating-and-uninstalling).
 
 Lunalyr's files and settings still use its original project name, Verso Custom, and the identifier `local.verso.custom`; those folders and settings belong to Lunalyr.

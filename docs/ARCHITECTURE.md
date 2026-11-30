@@ -2,9 +2,9 @@
 
 Lunalyr is a single macOS app target written in Swift with SwiftUI and AppKit, plus Metal shaders and a few small, portable C modules. It runs as a menu-bar accessory app: there is no Dock icon except while the workspace window is open, and its main output is one borderless window per display, placed just above the desktop picture and below the desktop icons.
 
-This document maps the source tree and follows the data from the Music app to the pixels on your desktop. For build commands, see the [README](../README.md#build-from-source) and [CONTRIBUTING.md](../CONTRIBUTING.md).
+This document maps the source tree and follows the data from the Music app to the pixels on your desktop. For build commands, see the [build guide](BUILDING.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-> The Xcode target and Swift module are still called `VersoCustom`, and many types and helpers keep Verso-era names (`VersoApp`, `Verso` palette, `versoDisplayID`, `VC…` C types). The [README explains why](../README.md#build-from-source).
+> The Xcode target and Swift module are still called `VersoCustom`, and many types and helpers keep Verso-era names (`VersoApp`, `Verso` palette, `versoDisplayID`, `VC…` C types). The [build guide explains why](BUILDING.md#why-versocustom).
 
 ## Overview
 

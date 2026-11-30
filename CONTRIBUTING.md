@@ -36,7 +36,7 @@ xcodegen generate --spec project.yml
 open VersoCustom.xcodeproj
 ```
 
-[`project.yml`](project.yml) is the source of truth. The generated `VersoCustom.xcodeproj` is ignored by Git, so change targets, settings or packages in `project.yml` and regenerate. Swift Package Manager resolves the two dependencies, Yams and Sparkle, at pinned versions. The project and target are still named `VersoCustom` for compatibility; the [README explains why](README.md#build-from-source).
+[`project.yml`](project.yml) is the source of truth. The generated `VersoCustom.xcodeproj` is ignored by Git, so change targets, settings or packages in `project.yml` and regenerate. Swift Package Manager resolves the two dependencies, Yams and Sparkle, at pinned versions. The project and target are still named `VersoCustom` for compatibility; the [build guide explains why](docs/BUILDING.md#why-versocustom).
 
 Build and run the **VersoCustom** scheme. A few things to know when running from Xcode:
 
