@@ -48,7 +48,7 @@ Run [**Publish preview release**](https://github.com/WaterBotol/Lunalyr/actions/
 
 1. In Actions, open **Build Lunalyr for Mac**, choose **Run workflow** and enable **Prepare a signed draft GitHub release**.
 2. The workflow runs the tests, builds the app with the public key, packages it with `ditto` to keep the framework symlinks intact, signs the archive with Sparkle's tools, and creates a draft release `v<version>` with the ZIP and `appcast.xml`. An existing release or tag is never overwritten.
-3. The draft's notes are the whole of `CHANGELOG.md`. Trim them to the new version's section.
+3. The draft's notes are the new version's section of `CHANGELOG.md` (GitHub caps release notes at 125,000 characters). Add a short summary on top if you like.
 4. Test the new app, and an upgrade from an older updater-enabled build if you can.
 5. Publish the draft as the latest release. Updater-enabled copies see it at their next daily check (or at once with **Check for updates…** in the menu-bar panel or under **Settings → General**). Copies built without a configured updater need one manual installation.
 
