@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The guide's window. Optional by design: nothing opens it but the person,
-/// from the ? on the menu-bar panel's Settings… row, Help › Lunalyr Guide, Settings
+/// from Lunalyr Guide in the menu-bar panel, Help › Lunalyr Guide, Settings
 /// › General or the welcome's last step (`LunalyrNavigation.openGuide`).
 ///
 /// While it is up, Lunalyr is a regular app (Dock icon, working menu bar,

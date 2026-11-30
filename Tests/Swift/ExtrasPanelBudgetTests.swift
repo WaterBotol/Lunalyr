@@ -19,7 +19,11 @@ final class ExtrasPanelBudgetTests: XCTestCase {
             let width = CGFloat(image.width) / UISnapshotRenderer.scale
             let height = CGFloat(image.height) / UISnapshotRenderer.scale
             XCTAssertEqual(width, LunalyrDesign.Layout.menuPanelWidth, "\(snapshot.name) is \(width) points wide")
-            XCTAssertLessThan(height, MenuBarView.maximumPanelHeight(screens: [UISnapshotDisplay.visibleFrame]),
+            // One row over: the owner chose a Lunalyr Guide row of its own
+            // over fitting these states exactly (30 Nov 2026), so with lyrics
+            // found the panel scrolls a little on a 13-inch Air.
+            XCTAssertLessThan(height, MenuBarView.maximumPanelHeight(screens: [UISnapshotDisplay.visibleFrame])
+                                  + MenuPanel.rowHeight,
                               "\(snapshot.name) is \(height) points tall")
         }
     }
