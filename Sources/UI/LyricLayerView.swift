@@ -683,7 +683,7 @@ struct LyricLayer: View {
                                schedule: KaraokeSchedule, time: Double, layer: CGSize, fingerprint: Int) -> some View {
         let thread = TextThread.karaoke(lines, readings: readings, schedule: schedule, time: time,
                                         keep: Self.threadLines,
-                                        sent: cache.threadSides(lines, fingerprint: fingerprint, liftsBacking: true))
+                                        sides: cache.threadSides(lines, fingerprint: fingerprint))
         let type = min(KaraokeStage.typeSize(.textMessages, height: layer.height,
                                              scale: Self.karaokeScale(settings.lyricScale)),
                        layer.width / 18, layer.height / 7)
@@ -1019,9 +1019,15 @@ struct LyricLayer: View {
                             credits: [LyricCreditCues.Cue] = []) -> some View {
         let lines = scene.lines
         let index = shownIndex(scene, time: time, live: live) ?? 0
-        // Every other verse or chorus is sent, in a song with no backing vocals.
-        let sent = cache.threadSides(lines, fingerprint: scene.fingerprint, liftsBacking: style.backingVocals)
+        // The main voice changes side every verse or chorus; backing
+        // replies, credits and a duet's second singer sit across from it.
+        let sides = cache.threadSides(lines, fingerprint: scene.fingerprint)
+        let sung = { (row: Int) -> Bool in
+            !lines[row].isInstrumental && lines[row].credit != true && !lines[row].words.isEmpty
+        }
         var messages: [TextThread.Message] = []
+        // The lead bubbles just before the thread's first: only for its reactions.
+        var context: [TextThread.Message] = []
         var first = lines.count
         if !lines.isEmpty {
             let low = max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines))
@@ -1031,10 +1037,15 @@ struct LyricLayer: View {
             while high < lines.count - 1, lines[high].isInstrumental || lines[high].credit == true || lines[high].words.isEmpty {
                 high += 1
             }
-            for row in low...max(low, high) {
+            var from = low, back = 0
+            while from > 0, back < TextThread.reactionRun {
+                from -= 1
+                if sung(from) { back += 1 }
+            }
+            for row in from...max(low, high) {
                 let line = lines[row]
-                guard !line.isInstrumental, line.credit != true, !line.words.isEmpty else { continue }
-                first = min(first, row)
+                guard sung(row) else { continue }
+                if row >= low { first = min(first, row) }
                 let readings = scene.romanized[row]
                 let words = readingDisplay == .replace ? readings ?? line.words : line.words
                 let glue = glue(row, words: words, scene: scene, live: live)
@@ -1042,20 +1053,20 @@ struct LyricLayer: View {
                 let pairs = readingDisplay == .below
                     ? readingPairs(row, readings: readings, words: line.words, glue: glue, scene: scene, live: live) : [:]
                 let translation = style.showsTranslations ? line.translation ?? scene.machineTranslations[row] : nil
-                messages += TextThread.messages(line: row, words: words, glue: glue, wordTimed: line.wordTimed,
+                let built = TextThread.messages(line: row, words: words, glue: glue, wordTimed: line.wordTimed,
                                                 liftsBacking: style.backingVocals, accents: accents, readings: pairs,
                                                 translation: translation).map { message in
-                    var message = message
-                    message.sent = !message.backing && sent.contains(row)
-                    return message
+                    sides.placed(message)
                 }
+                if row >= low { messages += built } else { context += built }
             }
         }
+        let reactions = TextThread.reactions(context + messages)
         // The song's credits reply in the thread, among the lines they came with.
         if !credits.isEmpty {
             let from = lines.indices.contains(max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines)))
                 ? lines[max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines))].start : 0
-            let replies = TextThread.credits(credits).filter { $0.start >= from - 30 && $0.start <= time + 1 }
+            let replies = TextThread.credits(credits).filter { $0.start >= from - 30 && $0.start <= time + 1 }.map(sides.placed)
             if !replies.isEmpty {
                 messages = (messages + replies).enumerated()
                     .sorted { (TextThread.appear($0.element), $0.offset) < (TextThread.appear($1.element), $1.offset) }
@@ -1069,7 +1080,7 @@ struct LyricLayer: View {
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return TextThreadView(messages: messages, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
                               baseSize: baseSize * userScale, mood: mood, typing: settings.showInterludes,
-                              songStart: songStart, footInset: scene.cardInset)
+                              songStart: songStart, footInset: scene.cardInset, reactions: reactions)
             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
     }
 
@@ -1791,15 +1802,15 @@ final class LyricLayerCache: ObservableObject {
     let karaokeVoice = KaraokeVoiceMeter()
     private var karaoke: (key: [Double], schedule: KaraokeSchedule)?
 
-    /// Text messages' sent chunks (`TextThread.alternatingSides`), worked
-    /// out once per song rather than every frame.
-    private var threadSidesMemo: (key: [Double], value: Set<Int>)?
+    /// Text messages' sides (`TextThread.sides`), worked out once per song
+    /// rather than every frame.
+    private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
 
-    func threadSides(_ lines: [LyricsFetcher.Line], fingerprint: Int, liftsBacking: Bool) -> Set<Int> {
+    func threadSides(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> TextThread.Sides {
         let ends: [Double] = [lines.first?.start ?? 0, lines.last?.end ?? 0]
-        let key: [Double] = [Double(fingerprint), Double(lines.count), liftsBacking ? 1 : 0] + ends
+        let key: [Double] = [Double(fingerprint), Double(lines.count)] + ends
         if let threadSidesMemo, threadSidesMemo.key == key { return threadSidesMemo.value }
-        let value = TextThread.alternatingSides(lines, liftsBacking: liftsBacking)
+        let value = TextThread.sides(lines)
         threadSidesMemo = (key, value)
         return value
     }
