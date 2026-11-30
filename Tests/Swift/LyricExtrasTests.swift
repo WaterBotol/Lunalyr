@@ -375,6 +375,12 @@ final class LyricExtrasTests: XCTestCase {
         XCTAssertTrue(extras.visibility.target > 0.5)
     }
 
+    /// The owner, 1 Dec 2026: "the black shade at the bottom is not useful".
+    func testTheTitleCardDarkensItsCornerOutsideKaraokeOnly() {
+        XCTAssertFalse(OpeningTitle.shadesCorner(karaoke: true), "no dark corner behind the card in Karaoke")
+        XCTAssertTrue(OpeningTitle.shadesCorner(karaoke: false), "the wallpaper's card keeps its shade")
+    }
+
     @MainActor
     func testEveryHideAndShowControlFollowsWhatIsOnScreenWhileMirroring() {
         let (defaults, cleanUp) = isolated()

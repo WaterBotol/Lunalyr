@@ -857,7 +857,8 @@ struct LyricLayer: View {
                              coverPending: !gaveUp && content.coverPending && style.openingTitleCover,
                              coverFade: coverFade.map { key.track == $0.track ? $0.value : 1 } ?? 1,
                              baseSize: baseSize, mood: mood,
-                             floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only)
+                             floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only,
+                             cornerShade: OpeningTitle.shadesCorner(karaoke: extras.karaoke))
         }
     }
 

@@ -898,6 +898,14 @@ final class OpeningTitleMemory: ObservableObject {
 }
 
 /// The card itself.
+extension OpeningTitle {
+    /// Whether the title card darkens the corner it sits in. Not in Karaoke:
+    /// over its video or scene the shade read as a black smudge at the
+    /// bottom (the owner, 1 Dec 2026: "the black shade at the bottom is not
+    /// useful"); the card's own words keep their shadow.
+    static func shadesCorner(karaoke: Bool) -> Bool { !karaoke }
+}
+
 struct OpeningTitleCard: View {
     let phase: OpeningTitle.Phase
     let title: String
@@ -926,6 +934,8 @@ struct OpeningTitleCard: View {
     /// desktop's stacked card filling the window and scaling with it, or
     /// one row where the window is too small for it (`FloatingTitleFrame.layout`).
     var window = false
+    /// The soft dark corner behind the card (`shadesCorner`).
+    var cornerShade = true
     @SurfaceStyle private var style
     private var settings: Settings { style.settings }
     @Environment(\.lyricReduceMotion) private var reduceMotion
@@ -982,7 +992,8 @@ struct OpeningTitleCard: View {
                     // Legible over a bright or busy video: the picture
                     // darkens softly towards the corner the card is in, like
                     // a film's grade, rather than a patch behind the words.
-                    let shade = Color.black
+                    // Not in Karaoke (`shadesCorner`).
+                    let shade = Color.black.opacity(cornerShade ? 1 : 0)
                     EllipticalGradient(stops: [.init(color: shade.opacity(0.4), location: 0),
                                                .init(color: shade.opacity(0.28), location: 0.3),
                                                .init(color: shade.opacity(0.1), location: 0.65),
