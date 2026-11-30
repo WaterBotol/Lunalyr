@@ -31,7 +31,7 @@ extension UISnapshotCatalogue {
             redo("C-1-welcome", "C Stage: the lyric on a dark stage, title below", looks: [.dark]) { RedoC.Welcome() },
             redo("C-2-look", "C Stage: the preview, tabs and a filmstrip of layouts", looks: [.dark]) { RedoC.Look() },
             redo("C-3-karaoke", "C Stage: the Stage look edge to edge, three facts", looks: [.dark]) {
-                RedoC.Karaoke(stage: redoStage(CGSize(width: 640, height: 300)))
+                RedoC.Karaoke(stage: redoStage(CGSize(width: 640, height: 330)))
             },
         ]
     }

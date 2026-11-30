@@ -39,7 +39,7 @@ enum OnboardingRedo {
 
     /// The wallpaper types and lyric typefaces the Look steps list.
     static let wallpapers = ["Custom Mix", "Visualisers", "GPU effects", "Your wallpaper", "Music video", "Image or video"]
-    static let layouts: [LyricComposition] = [.hinge, .portal, .mosaic, .textMessages]
+    static let layouts: [LyricComposition] = [.portal, .mosaic, .torque, .textMessages]
     static let faces: [Settings.FontChoice] = [.appleMusic, .sans, .serif, .slab, .soft]
 
     static func hex(_ value: UInt32, _ alpha: Double = 1) -> Color {
@@ -70,7 +70,7 @@ enum RedoCopy {
 
     static let welcomeTitleB = "Your desktop sings along."
     static let welcomeB = "Lunalyr puts the lyrics of whatever you’re playing on your desktop, timed word by word, over your wallpaper, a visualiser or the song’s own music video."
-    static let welcomeB2 = "This is Sung sweep: each word waits in grey, then fills with soft colours from the album cover as it’s sung."
+    static let welcomeB2 = "This is Sung sweep: each word waits in grey, then fills with soft colours from the cover as it’s sung."
 
     static let welcomeKickerC = "Lunalyr"
     static let welcomeTitleC = "Every word, right on time."
@@ -84,7 +84,7 @@ enum RedoCopy {
     static let videos = "Play the song’s video behind its lyrics, muted."
 
     static let lookTitleB = "Make it yours."
-    static let lookB = "Text messages sets the lyrics as a chat thread and turns the wallpaper into the chat screen. Change any of it later in Settings › Look."
+    static let lookB = "Text messages sets the lyrics as a chat thread and turns the wallpaper into the chat screen. All of it stays in Settings › Look."
 
     static let lookTitleC = "Your look"
     static let lookC = "Text messages: the lyrics as a chat thread, the wallpaper as the chat screen."
@@ -797,20 +797,20 @@ enum RedoB {
             Shell(step: 3, pictureHeight: 226) {
                 RedoChatScreen(menuBar: true)
             } content: {
-                HStack(alignment: .top, spacing: 28) {
+                HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(RedoCopy.lookTitleB).font(RedoB.display(28)).foregroundStyle(RedoB.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(RedoCopy.lookB).font(RedoB.small).foregroundStyle(RedoB.ink2).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(width: 200, alignment: .leading)
+                    .frame(width: 188, alignment: .leading)
                     VStack(alignment: .leading, spacing: 14) {
                         list("Wallpaper", OnboardingRedo.wallpapers.prefix(5).map { ($0, Font.system(size: 13.5)) },
                              chosen: "Custom Mix")
                         list("Layout", OnboardingRedo.layouts.map { ($0.title, Font.system(size: 13.5)) } + [("6 more", .system(size: 13.5))],
                              chosen: LyricComposition.textMessages.title)
-                        list("Typeface", OnboardingRedo.faces.map { (OnboardingTypefaces.name($0), OnboardingTypefaces.font($0, size: 15)) },
+                        list("Typeface", OnboardingRedo.faces.map { (OnboardingTypefaces.name($0), OnboardingTypefaces.font($0, size: 14)) },
                              chosen: "SF Pro")
                     }
                 }
@@ -820,7 +820,7 @@ enum RedoB {
         private func list(_ title: String, _ items: [(String, Font)], chosen: String) -> some View {
             VStack(alignment: .leading, spacing: 5) {
                 RedoB.label(title)
-                RedoFlow(spacing: 14, lineSpacing: 4) {
+                RedoFlow(spacing: 12, lineSpacing: 4) {
                     ForEach(items, id: \.0) { item in
                         let isChosen = item.0 == chosen
                         Text(item.0)
@@ -1042,7 +1042,7 @@ enum RedoC {
         var body: some View {
             Shell(step: 5) {
                 VStack(alignment: .leading, spacing: 0) {
-                    stage.frame(width: OnboardingRedo.window.width, height: 300).clipped()
+                    stage.frame(width: OnboardingRedo.window.width, height: 330).clipped()
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(RedoCopy.karaokeTitleC).font(RedoC.title(24)).foregroundStyle(RedoC.ink)
