@@ -342,6 +342,10 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
     /// The room loaded, so a slider moving doesn't reload it.
     private var room: AVAudioUnitReverbPreset?
     private var observer: NSObjectProtocol?
+    /// The mic joined to the Mac's output; removed in `stop()`.
+    private var route: KaraokeMonitorRoute?
+    /// Listens for the Mac's default output changing.
+    private var outputChanged: AudioObjectPropertyListenerBlock?
 
     var isRunning: Bool { engine?.isRunning ?? false }
 
@@ -360,17 +364,35 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
     func start(pick: KaraokeMicPick, parameters: KaraokeEffectParameters,
                level: @escaping (Double) -> Void, stopped: @escaping () -> Void) throws {
         stop()
-        guard var device = KaraokeMicrophone.deviceID(uid: pick.uid) else {
+        guard let mic = KaraokeMicrophone.deviceID(uid: pick.uid) else {
             throw KaraokeMicrophoneError(message: "The microphone isn't connected.")
         }
+        // The mic's input and the Mac's output as one device (see
+        // `KaraokeMonitorRoute`). Kept before anything can throw, so `stop()`
+        // (here, or the monitor's after a throw) removes it.
+        let route = try KaraokeMonitorRoute(mic: mic, micUID: pick.uid)
+        self.route = route
+        var device = route.device
         let engine = AVAudioEngine()
         let input = engine.inputNode
         guard let unit = input.audioUnit else { throw KaraokeMicrophoneError(message: "The microphone isn't available.") }
-        // The picked device, before any format is read.
+        // The device, before any format is read.
         var status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                           &device, UInt32(MemoryLayout<AudioDeviceID>.size))
         guard status == noErr else {
             throw KaraokeMicrophoneError(message: "Choosing the microphone failed (Core Audio \(status)).")
+        }
+        if var map = route.outputMap {
+            // Before any format is read or node connected (setting it on a
+            // connected engine changes its configuration, which stops it).
+            // Device channel i plays client channel map[i]: the mic's own
+            // outputs (a headphone jack) get nothing, the Mac's output the
+            // stereo mix.
+            status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Output, 0,
+                                          &map, UInt32(MemoryLayout<Int32>.size * map.count))
+            guard status == noErr else {
+                throw KaraokeMicrophoneError(message: "Choosing this Mac's output failed (Core Audio \(status)).")
+            }
         }
         var frames = Self.ioFrames
         _ = AudioUnitSetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0,
@@ -380,13 +402,26 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
               let stereo = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: 2) else {
             throw KaraokeMicrophoneError(message: "The microphone isn't available.")
         }
+        // The mic's own inputs: on a joined route the output's inputs (a
+        // headset's mic, say) follow them and are left out.
+        let micInputs = route.micInputs ?? Int(hardware.channelCount)
         var source = input.outputFormat(forBus: 0)
+        var inputMap: [Int32]?
         if let channel = pick.channel {
-            guard channel >= 0, channel < Int(hardware.channelCount),
+            guard channel >= 0, channel < micInputs,
                   let mono = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: 1) else {
                 throw KaraokeMicrophoneError(message: "Input \(channel + 1) isn't on this device.")
             }
             source = mono
+            inputMap = [Int32(channel)]
+        } else if route.micInputs != nil {
+            guard micInputs > 0,
+                  let mic = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate,
+                                          channels: AVAudioChannelCount(micInputs)) else {
+                throw KaraokeMicrophoneError(message: "The microphone isn't available.")
+            }
+            source = mic
+            inputMap = (0..<micInputs).map(Int32.init)
         }
         let gain = AVAudioMixerNode(), delay = AVAudioUnitDelay(), reverb = AVAudioUnitReverb()
         [gain, delay, reverb].forEach(engine.attach)
@@ -396,13 +431,14 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
         engine.connect(gain, to: delay, format: stereo)
         engine.connect(delay, to: reverb, format: stereo)
         engine.connect(reverb, to: engine.mainMixerNode, format: stereo)
-        if let channel = pick.channel {
-            // The client side is one channel: device channel `channel` goes there.
-            var map = [Int32(channel)]
+        if var map = inputMap {
+            // Client channel i is device channel map[i]: one input of an
+            // interface, or the mic's own inputs.
             status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Output, 1,
                                           &map, UInt32(MemoryLayout<Int32>.size * map.count))
             guard status == noErr else {
-                throw KaraokeMicrophoneError(message: "Choosing Input \(channel + 1) failed (Core Audio \(status)).")
+                let what = pick.channel.map { "Input \($0 + 1)" } ?? "the microphone"
+                throw KaraokeMicrophoneError(message: "Choosing \(what) failed (Core Audio \(status)).")
             }
         }
         self.gain = gain
@@ -424,11 +460,29 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             // The device went away or the output changed: close, from the
-            // main queue, and let the monitor open it again.
+            // main queue, and let the monitor open it again (once, even if
+            // the output listener below heard the same change). A real
+            // change stops the engine; a joined route whose mic has outputs
+            // of its own posts one while it settles and keeps running, and
+            // that one is let be.
             DispatchQueue.main.async {
-                self?.stop()
+                guard let self, let engine = self.engine, !engine.isRunning else { return }
+                self.stop()
                 stopped()
             }
+        }
+        // The Mac's output changed (headphones, AirPlay, a TV): the route
+        // still plays to the old one, so close and let the monitor open it
+        // again on the new output.
+        let outputChanged: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self, self.engine != nil else { return }
+            self.stop()
+            stopped()
+        }
+        var address = KaraokeMonitorRoute.defaultOutputAddress
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
+                                               DispatchQueue.main, outputChanged) == noErr {
+            self.outputChanged = outputChanged
         }
         engine.prepare()
         do {
@@ -463,14 +517,157 @@ final class KaraokeMonitorEngine: KaraokeMonitorChain {
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        if let outputChanged {
+            var address = KaraokeMonitorRoute.defaultOutputAddress
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address,
+                                                   DispatchQueue.main, outputChanged)
+        }
+        outputChanged = nil
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
         }
         engine = nil
+        // After the engine, which was playing through it.
+        route?.close()
+        route = nil
         gain = nil
         delay = nil
         reverb = nil
         room = nil
+    }
+}
+
+// MARK: - The route: the mic in, the Mac's output out
+
+/// Where a heard mic plays. On a Mac an `AVAudioEngine`'s input and output
+/// are one audio unit on one device, so pointing the engine at a mic alone
+/// also sends its output to the mic: a mic with no output (most USB and
+/// wireless mics) fails with Core Audio -10875, and one with a headphone jack
+/// plays there instead of through the Mac. So a private aggregate device
+/// joins the two: the mic first (drift-compensated), then the Mac's default
+/// output (the clock). The engine only reads the mic's input when the mic
+/// comes first. An aggregate keeps every channel of both (the sub-device
+/// channel keys are ignored), so the engine's channel maps pick the mic's
+/// inputs (`micInputs`, the first ones) and send the mix to the output's
+/// channels only (`outputMap`, after the mic's own outputs). A mic that is
+/// itself the default output (a headset) is used as it is. Private: no other
+/// app and no Audio MIDI Setup sees it, and it goes when Lunalyr quits.
+final class KaraokeMonitorRoute {
+    /// The device the engine opens: the aggregate, or the mic itself.
+    let device: AudioDeviceID
+    /// On a joined route: how many inputs are the mic's (channels 0..<n).
+    /// Nil when the mic is used as it is.
+    let micInputs: Int?
+    /// On a joined route, the output channel map: -1 for each of the mic's
+    /// own outputs, then the output's channels playing the stereo mix.
+    let outputMap: [Int32]?
+    private var aggregate: AudioDeviceID?
+
+    static var defaultOutputAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                   mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// `output` is the Mac's default output unless given (a check that
+    /// plays to a virtual device instead).
+    init(mic: AudioDeviceID, micUID: String, output given: AudioDeviceID? = nil) throws {
+        var address = Self.defaultOutputAddress
+        var output = given ?? 0
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        if given == nil {
+            _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &output)
+        }
+        guard output != 0, let outputUID = Self.uid(of: output) else {
+            throw KaraokeMicrophoneError(message: "No sound output is available.")
+        }
+        guard let description = Self.description(micUID: micUID, outputUID: outputUID,
+                                                 uid: "local.verso.custom.hearmics.\(UUID().uuidString)") else {
+            device = mic
+            micInputs = nil
+            outputMap = nil
+            return
+        }
+        micInputs = Self.channels(mic, kAudioObjectPropertyScopeInput)
+        outputMap = Self.outputMap(micOutputs: Self.channels(mic, kAudioObjectPropertyScopeOutput),
+                                   outputs: Self.channels(output, kAudioObjectPropertyScopeOutput))
+        var made = AudioDeviceID(0)
+        let status = AudioHardwareCreateAggregateDevice(description as CFDictionary, &made)
+        guard status == noErr, made != 0 else {
+            throw KaraokeMicrophoneError(message: "Joining the microphone to this Mac's output failed (Core Audio \(status)).")
+        }
+        aggregate = made
+        device = made
+        // Made asynchronously by the HAL: wait (briefly) until it is alive.
+        guard Self.waitUntilAlive(made) else {
+            close()
+            throw KaraokeMicrophoneError(message: "The microphone wasn't ready. Turn Hear mics off and on.")
+        }
+    }
+
+    deinit { close() }
+
+    func close() {
+        if let aggregate { AudioHardwareDestroyAggregateDevice(aggregate) }
+        aggregate = nil
+    }
+
+    /// The private aggregate's description, or nil when the mic is the
+    /// output (nothing to join). The mic comes first; the output is the
+    /// clock, and the mic follows it.
+    static func description(micUID: String, outputUID: String, uid: String) -> [String: Any]? {
+        guard micUID != outputUID else { return nil }
+        return [
+            kAudioAggregateDeviceNameKey: "Lunalyr Hear Mics",
+            kAudioAggregateDeviceUIDKey: uid,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+            kAudioAggregateDeviceSubDeviceListKey: [
+                [kAudioSubDeviceUIDKey: micUID, kAudioSubDeviceDriftCompensationKey: true],
+                [kAudioSubDeviceUIDKey: outputUID]
+            ]
+        ]
+    }
+
+    /// Silence on the mic's own outputs, then the stereo mix on the
+    /// output's first two channels (one, for a mono output).
+    static func outputMap(micOutputs: Int, outputs: Int) -> [Int32] {
+        Array(repeating: -1, count: max(micOutputs, 0)) + (0..<max(outputs, 0)).map { $0 < 2 ? Int32($0) : -1 }
+    }
+
+    private static func channels(_ device: AudioDeviceID, _ scope: AudioObjectPropertyScope) -> Int {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
+                                                 mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, raw) == noErr else { return 0 }
+        return UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+            .reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+
+    private static func uid(of device: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    /// Up to half a second, on the caller's (main) queue; it is usually
+    /// alive at once.
+    private static func waitUntilAlive(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        for _ in 0..<25 {
+            var alive: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &alive) == noErr, alive != 0 { return true }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        return false
     }
 }
