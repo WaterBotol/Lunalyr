@@ -368,7 +368,7 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .notes([
                 GuideNote("Bubbles typed as they’re sung", "Each line arrives as a grey bubble, word by word."),
-                GuideNote("Replies on the right", "Backing vocals and credits reply in violet; with none, verse and chorus take turns."),
+                GuideNote("Sides that take turns", "The singer changes sides each verse; backing vocals, credits and duet lines reply from the other side."),
                 GuideNote("Typing dots in the gaps", "The dots fill instrumental breaks until the next line."),
                 GuideNote("Reactions", "Word symbols become one emoji reaction on a bubble."),
             ]),
@@ -470,7 +470,7 @@ enum GuideBook {
             .label("The looks"),
             .karaokeLooks,
             .beside(.still("GuideMenuKaraoke"), size: CGSize(width: 200, height: 398), notes: [
-                GuideNote("Backing vocals and duets", "Backing vocals get their own line under the word they echo. Duets colour the second singer’s lines."),
+                GuideNote("Backing vocals and duets", "In Stage, Neon and Band, backing vocals get a lane of their own with an aqua 3-2-1 before they come in. Duets colour the second singer’s lines."),
                 GuideNote("Readings", "Readings › adds romanisation, a translation, or both."),
                 GuideNote("Backgrounds", "The song’s music video; without one, muted K-drama clips, a drawn scene (City at Night, Rain on Glass, Sunset Sea, Aurora, Highway), a folder of your videos, or your wallpaper."),
                 GuideNote("Between songs", "Karaoke pauses at the end of each song so the next singer can get ready."),
