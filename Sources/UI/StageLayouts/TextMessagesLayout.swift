@@ -50,6 +50,9 @@ enum TextThread {
         /// song's `Sides`; on its own a lead bubble is received and a
         /// backing reply or credit sent.
         var sent = false
+        /// The song's chunk (verse or chorus) it belongs to (`Sides`): a
+        /// reaction looks back only within it.
+        var chunk = 0
 
         var start: Double { words.first?.start ?? 0 }
         /// Shown whole when it arrives (karaoke, or timed only by the line);
@@ -138,7 +141,7 @@ enum TextThread {
                                              wordTimed: line.wordTimed, liftsBacking: true, readings: pairs) {
                 message.arrive = entry.appear
                 message.countdown = message.backing ? nil : entry.countdown
-                if let sides { message.sent = sides.sent(message) }
+                if let sides { message = sides.placed(message) }
                 messages.append(message)
             }
         }
@@ -155,6 +158,8 @@ enum TextThread {
         var mainSent: Set<Int> = []
         /// Rows sung by a duet's second singer (`Line.Part.duet`).
         var duet: Set<Int> = []
+        /// Each sung row's chunk, counting from 0.
+        var chunks: [Int: Int] = [:]
         /// The sung rows and their starts, in order: a credit has no row,
         /// so it goes by the line being sung when it comes.
         var rows: [Int] = []
@@ -166,6 +171,14 @@ enum TextThread {
             guard let first = rows.first else { return false }
             let index = starts.lastIndex { $0 <= time + 0.05 }
             return mainSent.contains(index.map { rows[$0] } ?? first)
+        }
+
+        /// `message` with its side and chunk set.
+        func placed(_ message: Message) -> Message {
+            var message = message
+            message.sent = sent(message)
+            message.chunk = message.line >= TextThread.creditLines ? 0 : chunks[message.line] ?? 0
+            return message
         }
 
         /// Whether `message` sits on the sent side.
@@ -213,16 +226,20 @@ enum TextThread {
         var result = Sides()
         var sent = false
         var current = false
+        var chunk = 0
         for (i, row) in sung.enumerated() {
             if i == 0 {
                 current = kind(from: 0)
             } else if startsBlock[i] {
                 sent.toggle()
+                chunk += 1
                 current = kind(from: i)
             } else if chorus[i] != current, pairs(i) {
                 sent.toggle()
+                chunk += 1
                 current = chorus[i]
             }
+            result.chunks[row] = chunk
             if sent { result.mainSent.insert(row) }
             if lines[row].part == .duet { result.duet.insert(row) }
             result.rows.append(row)
@@ -267,8 +284,10 @@ enum TextThread {
     /// The thread's reactions, by message id (owner, 1 Dec: the same ☎️
     /// under eight "Send the call out" bubbles in a row). A lead bubble
     /// that repeats, word for word, one of the `reactionRun` lead bubbles
-    /// before it wears none; any other wears its first strong word's emoji
-    /// (else its first's) that none of those bubbles would wear, or none.
+    /// before it in its chunk wears none; any other wears its first strong
+    /// word's emoji (else its first's) that none of those bubbles would
+    /// wear, or none. A new chunk starts afresh: a chorus coming back
+    /// after a verse wears its emoji again.
     /// Each bubble is judged by what the ones before it would wear on their
     /// own (`reaction(for:)`), not by what they show, so a bubble's
     /// reaction never changes as earlier lines scroll out of the thread:
@@ -276,7 +295,10 @@ enum TextThread {
     static func reactions(_ messages: [Message]) -> [Int: Reaction] {
         var out: [Int: Reaction] = [:]
         var recent: [(text: String, emoji: String?)] = []
+        var chunk: Int?
         for message in messages where !message.backing {
+            if message.chunk != chunk { recent.removeAll() }
+            chunk = message.chunk
             let text = normalised(message.words.map(\.text).joined(separator: " "))
             let worn = Set(recent.compactMap(\.emoji))
             if !recent.contains(where: { $0.text == text }) {

@@ -326,6 +326,7 @@ final class TextMessagesLayoutTests: XCTestCase {
                     rest,
                     line("this is the hook", 12), line("sing it back", 13.5)]   // chorus, after a rest
         XCTAssertEqual(TextThread.sides(song).mainSent, [2, 3, 7, 8], "verse, chorus, verse, then the chorus again after the break")
+        XCTAssertEqual(TextThread.sides(song).chunks, [0: 0, 1: 0, 2: 1, 3: 1, 4: 2, 5: 2, 7: 3, 8: 3])
         // A gap long enough for the typing bubble starts a chunk too.
         let gapped = [line("one line here", 0), line("another line", 1.5), line("after a long wait", 8)]
         XCTAssertEqual(TextThread.sides(gapped).mainSent, [2])
@@ -407,6 +408,18 @@ final class TextMessagesLayoutTests: XCTestCase {
             + texts[4...7].enumerated().flatMap { i, text in Self.message(text, at: Double(i + 1) * 3, line: i + 1) }
             + Self.message("send the call out", at: 15, line: 5)
         XCTAssertNotNil(TextThread.reactions(back)[back.last!.id])
+        // A chorus coming back after a short verse wears it again: the
+        // look-back starts afresh with each chunk.
+        func chunked(_ text: String, _ line: Int, _ chunk: Int) -> TextThread.Message {
+            var message = Self.message(text, at: Double(line) * 3, line: line)[0]
+            message.chunk = chunk
+            return message
+        }
+        let returning = [chunked("send the call out", 0, 0), chunked("send the call out", 1, 0),
+                         chunked("nothing much here", 2, 1), chunked("the night goes on", 3, 1),
+                         chunked("send the call out", 4, 2), chunked("send the call out", 5, 2)]
+        let again = TextThread.reactions(returning)
+        XCTAssertEqual(returning.filter { again[$0.id] != nil }.map(\.line), [0, 3, 4], "once per chorus, and the verse's moon")
         // A bubble's reaction doesn't change as the lines before it leave
         // the thread, as long as `reactionRun` lead bubbles come before it.
         let all = TextThread.reactions(mixed), tail = TextThread.reactions(Array(mixed[4...]))

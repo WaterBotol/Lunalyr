@@ -1056,9 +1056,7 @@ struct LyricLayer: View {
                 let built = TextThread.messages(line: row, words: words, glue: glue, wordTimed: line.wordTimed,
                                                 liftsBacking: style.backingVocals, accents: accents, readings: pairs,
                                                 translation: translation).map { message in
-                    var message = message
-                    message.sent = sides.sent(message)
-                    return message
+                    sides.placed(message)
                 }
                 if row >= low { messages += built } else { context += built }
             }
@@ -1068,11 +1066,7 @@ struct LyricLayer: View {
         if !credits.isEmpty {
             let from = lines.indices.contains(max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines)))
                 ? lines[max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines))].start : 0
-            let replies = TextThread.credits(credits).filter { $0.start >= from - 30 && $0.start <= time + 1 }.map { reply in
-                var reply = reply
-                reply.sent = sides.sent(reply)
-                return reply
-            }
+            let replies = TextThread.credits(credits).filter { $0.start >= from - 30 && $0.start <= time + 1 }.map(sides.placed)
             if !replies.isEmpty {
                 messages = (messages + replies).enumerated()
                     .sorted { (TextThread.appear($0.element), $0.offset) < (TextThread.appear($1.element), $1.offset) }
