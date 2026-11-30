@@ -102,6 +102,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: WelcomeStep(focus: title)
         case .music: MusicStep(flow: flow, focus: title)
+        case .sound: SoundStep(flow: flow, focus: title)
         case .look: LookStep(flow: flow, previewDisplay: previewDisplay, focus: title)
         case .typeface: TypefaceStep(flow: flow, focus: title)
         case .videos: VideosStep(focus: title)

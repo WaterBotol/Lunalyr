@@ -3,19 +3,20 @@ import Combine
 
 // MARK: - Onboarding: the steps and what moving between them does
 //
-// Nine steps, one window (`OnboardingWindowController`). The flow is a plain
+// Ten steps, one window (`OnboardingWindowController`). The flow is a plain
 // model, so the order of things -- and above all when macOS may ask about a
 // player -- can be tested without a window:
 //
 //     let flow = OnboardingFlow(models: models, firstRun: true) { ending in … }
 //     flow.advance()      // Welcome → Your music: starts following the players, silently
-//     flow.advance()      // Your music → Pick a look: macOS asks about players it hasn't yet
+//     flow.advance()      // Your music → Sound: macOS asks about players it hasn't yet
+//     flow.advance()      // Sound → Pick a look: macOS asks about the microphone, then system audio
 //     flow.finish(.openSettings)
 //
 // Nothing here asks a permission on its own: following the players starts
-// without prompts, macOS's prompt comes only from Continue on the music step
-// (which says so) or from Allow Access…, and System Settings opens only from
-// Open Privacy Settings.
+// without prompts, macOS's prompts come only from Continue on the music and
+// Sound steps (which say so) or from Allow Access…, and System Settings
+// opens only from Open Privacy Settings.
 
 /// How onboarding ended.
 enum OnboardingEnding: Equatable {
@@ -30,7 +31,7 @@ enum OnboardingEnding: Equatable {
 @MainActor
 final class OnboardingFlow: ObservableObject {
     enum Step: Int, CaseIterable, Identifiable, Comparable {
-        case welcome, music, look, typeface, videos, lyrics, extras, menuBar, done
+        case welcome, music, sound, look, typeface, videos, lyrics, extras, menuBar, done
 
         var id: Int { rawValue }
 
@@ -39,6 +40,7 @@ final class OnboardingFlow: ObservableObject {
             switch self {
             case .welcome: return "Welcome"
             case .music: return "Your music"
+            case .sound: return "Sound & microphone"
             case .look: return "Pick a look"
             case .typeface: return "Pick a typeface"
             case .videos: return "Music videos"
@@ -49,7 +51,7 @@ final class OnboardingFlow: ObservableObject {
             }
         }
 
-        /// "Step 2 of 9": the step dots, to VoiceOver.
+        /// "Step 2 of 10": the step dots, to VoiceOver.
         var position: String { "Step \(rawValue + 1) of \(Self.allCases.count)" }
 
         static func < (lhs: Step, rhs: Step) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -69,6 +71,8 @@ final class OnboardingFlow: ObservableObject {
     /// General, the same steps run and finishing just closes.
     let firstRun: Bool
     let models: LunalyrModels
+    /// The microphone and system audio (the models' unless given).
+    let soundAccess: SoundAccess
     /// Closes the window, saying how it ended.
     var onFinish: (OnboardingEnding) -> Void
 
@@ -78,11 +82,12 @@ final class OnboardingFlow: ObservableObject {
     /// Rereads the style not being edited after the typeface step wrote it.
     private let reloadStyles: @MainActor () -> Void
 
-    init(models: LunalyrModels, firstRun: Bool, step: Step = .welcome,
+    init(models: LunalyrModels, firstRun: Bool, step: Step = .welcome, soundAccess: SoundAccess? = nil,
          styleDefaults: UserDefaults = .standard,
          reloadStyles: @escaping @MainActor () -> Void = { LyricStyles.shared.reloadParked() },
          onFinish: @escaping (OnboardingEnding) -> Void = { _ in }) {
         self.models = models
+        self.soundAccess = soundAccess ?? models.soundAccess
         self.firstRun = firstRun
         self.step = step
         self.styleDefaults = styleDefaults
@@ -103,10 +108,12 @@ final class OnboardingFlow: ObservableObject {
     var isLastStep: Bool { step == .done }
 
     /// Continue. Leaving the music step lets macOS ask about every running
-    /// player it hasn't asked about yet, as the step says it will.
+    /// player it hasn't asked about yet, and leaving the Sound step about
+    /// the microphone and system audio, as each step says it will.
     func advance() {
         guard let next = Step(rawValue: step.rawValue + 1) else { return }
         if step == .music { askAboutUndecidedPlayers() }
+        if step == .sound { soundAccess.askUndecided() }
         go(to: next)
     }
 
@@ -116,6 +123,9 @@ final class OnboardingFlow: ObservableObject {
     }
 
     func finish(_ ending: OnboardingEnding) {
+        // The quiet tap that had macOS ask about system audio stops with
+        // onboarding (macOS's answer stands).
+        soundAccess.stopAsking()
         onFinish(firstRun ? ending : (ending == .openSettings ? .done : ending))
     }
 
@@ -199,6 +209,18 @@ enum OnboardingCopy {
     static func asksOnContinue(_ players: [PlayerKind]) -> String {
         "macOS asks about \(players.map(\.displayName).joined(separator: " and ")) when you continue."
     }
+
+    static let soundTitle = "Let Lunalyr hear the music"
+    static let sound = "Two more things macOS asks about, both for features you can leave off. Audio stays on this Mac and is never recorded or uploaded."
+    static let systemAudioPurpose = "What this Mac plays, for the visualisers and Karaoke’s Pitch score."
+    static let microphonePurpose = "For Karaoke: scoring your singing, and Hear mics."
+    /// Under the rows, naming what Continue will ask about.
+    static func soundAsksOnContinue(microphone: Bool, systemAudio: Bool) -> String? {
+        let names = (microphone ? ["the microphone"] : []) + (systemAudio ? ["system audio"] : [])
+        guard !names.isEmpty else { return nil }
+        return "macOS asks about \(list(names)) when you continue."
+    }
+    static let soundDetail = "Neither listens until you use it: system audio only for a visualiser wallpaper or Karaoke’s Pitch score, the microphone only while Karaoke scores or Hear mics is on."
 
     static let lookTitle = "Pick a look"
     /// Under the layouts: what the chosen one does (its name is on its

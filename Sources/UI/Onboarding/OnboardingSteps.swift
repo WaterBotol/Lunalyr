@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// MARK: - The nine steps (the typeface step is in OnboardingTypefaces.swift)
+// MARK: - The ten steps (the typeface step is in OnboardingTypefaces.swift)
 //
 // Each reads its stores through `@Model`, so the snapshot harness can draw
 // it against isolated ones; the choices made here are the real settings.
@@ -52,6 +52,45 @@ struct MusicStep: View {
                     .accessibilityElement(children: .combine)
             }
             Text(OnboardingCopy.permissionDetail(installed: flow.models.installedPlayers))
+                .onboardingCaption()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, LunalyrDesign.Spacing.medium)
+        }
+    }
+}
+
+/// 2b. The microphone and system audio: what each is for, its access with
+/// its fix, and what Continue will ask.
+struct SoundStep: View {
+    @ObservedObject var flow: OnboardingFlow
+    var focus: OnboardingTitleFocus
+
+    var body: some View {
+        SoundStepContent(access: flow.soundAccess, flow: flow, focus: focus)
+    }
+}
+
+private struct SoundStepContent: View {
+    @ObservedObject var access: SoundAccess
+    @ObservedObject var flow: OnboardingFlow
+    var focus: OnboardingTitleFocus
+
+    var body: some View {
+        OnboardingPage(step: .sound, title: OnboardingCopy.soundTitle, message: OnboardingCopy.sound, focus: focus) {
+            OnboardingCard {
+                SoundAccessList(access: access,
+                                openSettings: { flow.models.navigation.openSystemSettings($0) })
+            }
+            let todo = access.undecided
+            if let asking = OnboardingCopy.soundAsksOnContinue(microphone: todo.microphone,
+                                                               systemAudio: todo.systemAudio) {
+                Label(asking, systemImage: "info.circle")
+                    .labelStyle(CaptionLabelStyle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, LunalyrDesign.Spacing.small)
+                    .accessibilityElement(children: .combine)
+            }
+            Text(OnboardingCopy.soundDetail)
                 .onboardingCaption()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, LunalyrDesign.Spacing.medium)

@@ -148,6 +148,12 @@ struct AudioCaptureEnvironment {
     /// count). Karaoke's Key fit starts a tap only then.
     var tapConfirmed: @MainActor () -> Bool = { false }
     var confirmTap: @MainActor () -> Void = {}
+    /// macOS has been asked about System Audio Recording for this copy of
+    /// Lunalyr (onboarding's Allow Access…), whatever the answer: a tap
+    /// started now raises no prompt. Without sound heard yet it may still
+    /// have been refused, and then the tap hears silence.
+    var tapAsked: @MainActor () -> Bool = { false }
+    var markTapAsked: @MainActor () -> Void = {}
 }
 
 extension AudioCaptureEnvironment {
@@ -183,13 +189,17 @@ extension AudioCaptureEnvironment {
             captureConfirmed: { UserDefaults.standard.bool(forKey: confirmedKey) },
             confirmCapture: { UserDefaults.standard.set(true, forKey: confirmedKey) },
             tapConfirmed: { UserDefaults.standard.bool(forKey: tapConfirmedKey) },
-            confirmTap: { UserDefaults.standard.set(true, forKey: tapConfirmedKey) })
+            confirmTap: { UserDefaults.standard.set(true, forKey: tapConfirmedKey) },
+            tapAsked: { UserDefaults.standard.bool(forKey: tapAskedKey) },
+            markTapAsked: { UserDefaults.standard.set(true, forKey: tapAskedKey) })
     }
 
     /// Set once capture has delivered audio on this Mac.
     static let confirmedKey = "custom.audioCaptureConfirmed"
     /// Set once the system-audio tap itself has delivered audio.
     static let tapConfirmedKey = "custom.audioCaptureConfirmed.tap"
+    /// Set once macOS has been asked about the tap (`tapAsked`).
+    static let tapAskedKey = "custom.audioCaptureAsked.tap"
 
     /// A main-run-loop timer, which also fires while a menu tracks.
     static func scheduleOnMain(after delay: Double, repeating: Double?,

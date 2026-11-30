@@ -607,6 +607,75 @@ extension AudioCaptureControllerTests {
         XCTAssertTrue(controller.listenerPermitted)
     }
 
+    /// Onboarding's Allow Access… for system audio: a quiet tap of its own
+    /// before the permission is known, so macOS asks; once it is running,
+    /// macOS has asked, and later listeners (Key fit) may start a tap with
+    /// no prompt. The visuals' switch is never touched.
+    @MainActor
+    func testAskingToListenStartsAQuietTapAndRemembersMacOSAsked() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        XCTAssertFalse(controller.listenerAsked)
+        XCTAssertFalse(controller.listenerConfirmed)
+        controller.askToListen(as: "onboarding.ask")
+        await controller.pendingStart?.value
+        XCTAssertEqual(world.requests.count, 1)
+        XCTAssertEqual(world.requests.first?.tap, true)
+        XCTAssertTrue(controller.listenerOnly)
+        XCTAssertTrue(world.tapAsked)
+        XCTAssertTrue(controller.listenerAsked)
+        XCTAssertTrue(controller.listenerPermitted, "asked: a listener's tap raises no prompt now")
+        XCTAssertFalse(controller.listenerConfirmed, "nothing heard yet: maybe refused")
+        XCTAssertFalse(world.preferences.enabled, "the user's switch is untouched")
+        XCTAssertEqual(controller.state, .off)
+        let session = try XCTUnwrap(world.sessions.first)
+        controller.listen(false, as: "onboarding.ask")
+        XCTAssertFalse(controller.running)
+        XCTAssertEqual(session.stops, 1)
+        // Key fit, later, listens without asking.
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        XCTAssertEqual(world.requests.count, 2)
+        XCTAssertTrue(controller.running)
+    }
+
+    /// An asked-for tap held up by macOS's prompt past the watchdog: the
+    /// prompt has been shown, so it counts as asked; the session closes
+    /// quietly.
+    @MainActor
+    func testAnAskedForTapHeldUpByThePromptCountsAsAsked() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        world.holdsConnections = true
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        controller.askToListen(as: "onboarding.ask")
+        await world.settle()
+        XCTAssertEqual(world.requests.count, 1)
+        XCTAssertFalse(world.tapAsked)
+        world.advance(13)
+        await world.settle()
+        XCTAssertTrue(world.tapAsked)
+        XCTAssertEqual(controller.state, .off, "never 'needs attention'")
+    }
+
+    /// Without the user asking, a listener still never starts a tap whose
+    /// permission macOS hasn't been asked about.
+    @MainActor
+    func testOnlyAnAskedListenerStartsBeforeThePermissionIsKnown() async throws {
+        let world = CaptureWorld()
+        world.preferences.enabled = false
+        let controller = try makeController(world)
+        defer { controller.stop() }
+        controller.listen(true, as: "keyfit")
+        await controller.pendingStart?.value
+        await world.settle()
+        XCTAssertTrue(world.requests.isEmpty)
+        XCTAssertFalse(world.tapAsked)
+    }
+
     /// System audio off, no visualiser: a listener with the tap's
     /// permission known runs a session of its own, out of sight.
     @MainActor
@@ -733,6 +802,8 @@ private final class CaptureWorld {
     var captureConfirmed = false
     /// The tap itself has delivered audio here before.
     var tapConfirmed = false
+    /// macOS has asked about the tap (onboarding).
+    var tapAsked = false
     /// Thrown by connection attempts.
     var openError: Error?
     /// Connection attempts wait, as behind an open permission prompt.
@@ -776,7 +847,9 @@ private final class CaptureWorld {
             captureConfirmed: { self.captureConfirmed },
             confirmCapture: { self.captureConfirmed = true },
             tapConfirmed: { self.tapConfirmed },
-            confirmTap: { self.tapConfirmed = true })
+            confirmTap: { self.tapConfirmed = true },
+            tapAsked: { self.tapAsked },
+            markTapAsked: { self.tapAsked = true })
     }
 
     var pendingTimers: Int { scheduled.count }
