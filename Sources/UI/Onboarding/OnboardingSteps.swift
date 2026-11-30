@@ -430,6 +430,7 @@ struct ExtrasStep: View {
     @Model(\.extras) private var extras
     @Model(\.desktop) private var desktop
     @Model(\.settings) private var settings
+    @Environment(\.lunalyrModels) private var models
 
     static let panel = CGSize(width: 138, height: 230)
 
@@ -468,6 +469,14 @@ struct ExtrasStep: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel("Warning: \(error)")
                     }
+                    // The guide, for later: optional, never opened for them.
+                    HStack(spacing: 6) {
+                        Text(OnboardingCopy.guideNote).font(Onstage.caption).foregroundStyle(Onstage.ink2)
+                        Button(OnboardingCopy.guideButton) { models.resolved.navigation.openGuide() }
+                            .buttonStyle(GuideLinkStyle())
+                            .help(OnboardingCopy.guideHint)
+                    }
+                    .padding(.top, 2)
                 }
                 .frame(width: 176, alignment: .topLeading)
             }

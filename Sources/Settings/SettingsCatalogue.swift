@@ -584,6 +584,8 @@ enum SettingsCatalogue {
                   keywords: ["calm", "bold", "standard", "look", "theme", "appearance", "style", "windows"]),
             .init(.general, "App", "Check for Updates…", .action,
                   keywords: ["updates", "update", "version"]),
+            .init(.general, "App", "Lunalyr Guide…", .action,
+                  keywords: ["guide", "help", "manual", "how to", "faq", "troubleshooting", "documentation"]),
             .init(.general, "App", "Show Welcome Again…", .action,
                   keywords: ["welcome", "onboarding", "setup"]),
             .init(.general, "App", "About Lunalyr…", .action,

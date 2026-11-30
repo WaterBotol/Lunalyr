@@ -47,6 +47,12 @@ struct VersoApp: App {
                 Button("Lunalyr Settings…") { LunalyrNavigation.shared.openSettings() }
                     .keyboardShortcut(",", modifiers: .command)
             }
+            // Help › Lunalyr Guide (while a window keeps Lunalyr in the Dock;
+            // the menu-bar panel has it always).
+            CommandGroup(replacing: .help) {
+                Button(GuideWindowController.title) { LunalyrNavigation.shared.openGuide() }
+                    .keyboardShortcut("?", modifiers: .command)
+            }
             // The Window menu (while a window keeps Lunalyr in the Dock).
             CommandGroup(before: .windowList) {
                 Button(KaraokeControlsWindowController.title + "…") { KaraokeControlsWindowController.shared.show() }

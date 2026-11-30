@@ -375,6 +375,10 @@ enum OnboardingCopy {
     static let menuBarLineCaption = "The line being sung, beside Lunalyr’s icon."
     static let launchAtLogin = "Launch at login"
     static let launchAtLoginCaption = "Starts quietly in the menu bar."
+    /// The last step's way into the guide, which never opens by itself.
+    static let guideNote = "Every feature:"
+    static let guideButton = "Lunalyr Guide"
+    static let guideHint = "Opens the guide beside the welcome. It’s in the menu-bar panel any time."
     static let doneFirstRun = "Open Settings for the rest: lyric style, timing, shortcuts and more."
     static let doneAgain = "You can change all of this in Settings."
 }

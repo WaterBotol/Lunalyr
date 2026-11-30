@@ -94,6 +94,7 @@ final class UISnapshotScene {
         navigation.presentSettings = { [weak self] in self?.navigated.append("settings:\(self?.navigation.settingsRequest?.destination.rawValue ?? "")") }
         navigation.presentOnboarding = { [weak self] in self?.navigated.append("onboarding") }
         navigation.openURL = { [weak self] url in self?.navigated.append("url:\(url.absoluteString)") }
+        navigation.presentGuide = { [weak self] topic in self?.navigated.append("guide:\(topic?.rawValue ?? "")") }
     }
 
     var colours: LyricColourOptions { models.colours }

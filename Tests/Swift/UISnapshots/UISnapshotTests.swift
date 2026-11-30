@@ -26,6 +26,7 @@ import XCTest
 //   DesignSystemSnapshots.swift  UISnapshotCatalogue.designSystem (Sources/UI/Design)
 //   LyricCardSnapshots.swift     UISnapshotCatalogue.lyricCard   (the lyric card window)
 //   KaraokeLyricsSnapshots.swift UISnapshotCatalogue.karaokeLyrics (karaoke lyrics at 1080p)
+//   GuideSnapshots.swift         UISnapshotCatalogue.guide       (the Lunalyr Guide window)
 // A case is a name (its path under the outdir, no extension), a note for the
 // index, the chrome and size to draw in, the fake player state, a `prepare`
 // that sets the isolated stores up, and the view:
@@ -191,7 +192,7 @@ final class UISnapshotTests: XCTestCase {
 @MainActor
 enum UISnapshotCatalogue {
     static var all: [UISnapshotCase] { settings + menuBar + onboarding + designSystem + lyricCard + pages + extras + karaokeControls
-        + karaokeCheer + karaokeBackdrop + karaokeScore + karaokeLyrics + karaokeBacking + karaokeCardTiming }
+        + karaokeCheer + karaokeBackdrop + karaokeScore + karaokeLyrics + karaokeBacking + karaokeCardTiming + guide }
 }
 
 /// One snapshot: a surface in one state, drawn in each of `looks`.
