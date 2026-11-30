@@ -202,14 +202,18 @@ struct MenuBarToggles: View {
                 MenuPanelCaption(Self.pausedNote)
                     .transition(.opacity)
             }
-            QuickToggle("Hide lyrics", isOn: !extras.lyricsVisible, detail: shortcut(.toggleLyrics),
-                        accessibilityTitle: extras.lyricsActionTitle,
-                        state: extras.hiddenByMirroring ? "Lyrics hidden while mirroring" : "Lyrics hidden") {
-                extras.toggleLyrics()
+            // Karaoke's screen is the lyrics, so Karaoke has no Hide lyrics
+            // (mirroring's own banner still offers Show Anyway).
+            if !extras.karaoke {
+                QuickToggle("Hide lyrics", isOn: !extras.lyricsVisible, detail: shortcut(.toggleLyrics),
+                            accessibilityTitle: extras.lyricsActionTitle,
+                            state: extras.hiddenByMirroring ? "Lyrics hidden while mirroring" : "Lyrics hidden") {
+                    extras.toggleLyrics()
+                }
+                .accessibilityHint(extras.lyricsVisible ? "Hides the lyrics on every wallpaper"
+                                   : extras.hiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
+                                   : "Shows the lyrics again")
             }
-            .accessibilityHint(extras.lyricsVisible ? "Hides the lyrics on every wallpaper"
-                               : extras.hiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
-                               : "Shows the lyrics again")
             if !karaokePanel {
                 MenuBarKaraokeSwitch()
             }

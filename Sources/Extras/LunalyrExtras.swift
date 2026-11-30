@@ -151,7 +151,12 @@ final class LunalyrExtras: ObservableObject {
     /// (`KaraokeStage`) in place of the layout, on the wallpaper and in
     /// Floating lyrics. The layout is kept for when it is turned off.
     @Published var karaoke: Bool {
-        didSet { if karaoke != oldValue { defaults.set(karaoke, forKey: Keys.karaoke) } }
+        didSet {
+            guard karaoke != oldValue else { return }
+            defaults.set(karaoke, forKey: Keys.karaoke)
+            // Karaoke keeps the lyrics on (`hiddenByUser`).
+            updateVisibility()
+        }
     }
     func toggleKaraoke() { karaoke.toggle() }
     @Published var lyricsHidden: Bool {
@@ -228,7 +233,12 @@ final class LunalyrExtras: ObservableObject {
 
     /// Mirroring, not the user's own Hide, keeps the lyrics off screen.
     var hiddenByMirroring: Bool { hidesWhileMirroring && mirroring && !showsWhileMirrored }
-    var lyricsVisible: Bool { !lyricsHidden && !hiddenByMirroring }
+    /// The user's own Hide keeps the lyrics off screen. Not in Karaoke,
+    /// whose screen is the lyrics: Hide lyrics left on (or turned on by a
+    /// stray shortcut) showed the karaoke video with no words (Test Build
+    /// 191). The choice is kept, and holds again once Karaoke is off.
+    var hiddenByUser: Bool { lyricsHidden && !karaoke }
+    var lyricsVisible: Bool { !hiddenByUser && !hiddenByMirroring }
     /// The first time mirroring hides the lyrics, the menu bar asks whether
     /// it should keep doing so.
     var asksAboutMirroring: Bool { hiddenByMirroring && !mirroringChoiceMade }
@@ -239,7 +249,7 @@ final class LunalyrExtras: ObservableObject {
     /// lyric layer and the text backing to read when they draw the preview;
     /// until the lyric layer does, it reads `visibility` everywhere, so
     /// mirroring blanks the preview too (and the Settings header says why).
-    var lyricsVisibleInPreview: Bool { !lyricsHidden }
+    var lyricsVisibleInPreview: Bool { !hiddenByUser }
     /// The preview's fade, as `visibility` is the wallpapers'.
     private(set) var previewVisibility: LyricVisibility
 
@@ -309,7 +319,7 @@ final class LunalyrExtras: ObservableObject {
         mirroringChoiceMade = defaults.object(forKey: Keys.hideWhileMirroring) != nil
         showsTranslations = defaults.object(forKey: Keys.translations) as? Bool ?? true
         translationPlacement = TranslationPlacement.stored(in: defaults)
-        visibility = LyricVisibility(visible: !defaults.bool(forKey: Keys.lyricsHidden))
+        visibility = LyricVisibility(visible: !(defaults.bool(forKey: Keys.lyricsHidden) && !defaults.bool(forKey: Keys.karaoke)))
         previewVisibility = visibility
     }
 
@@ -405,9 +415,18 @@ final class LunalyrExtras: ObservableObject {
     }
 
     func hideLyrics() {
+        // Karaoke's screen is the lyrics: the shortcut, a link or a
+        // Shortcuts action can't hide them there.
+        guard !karaoke else {
+            post(Self.karaokeKeepsLyrics, symbol: "music.mic")
+            return
+        }
         lyricsHidden = true
         post("Lyrics hidden", symbol: "eye.slash")
     }
+
+    /// Said when something asks Karaoke to hide its lyrics.
+    static let karaokeKeepsLyrics = "Karaoke keeps the lyrics on"
 
     /// Shows the lyrics, even while a mirrored display would hide them.
     func showLyrics() {

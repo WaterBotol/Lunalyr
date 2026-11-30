@@ -556,7 +556,10 @@ struct ExtrasInspector: View {
 
     private var onScreen: some View {
         ThemedSection("On screen") {
+            // Karaoke's screen is the lyrics: Hide lyrics waits until it is off.
             Toggle("Hide lyrics", isOn: $extras.lyricsHidden)
+                .disabled(extras.karaoke)
+                .help(extras.karaoke ? LunalyrExtras.karaokeKeepsLyrics : "")
             if extras.hiddenByMirroring {
                 Button(LunalyrExtras.Titles.showLyricsAnyway) { extras.showLyrics() }
                     .controlSize(.small)
