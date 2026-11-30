@@ -3,39 +3,45 @@ import AVFoundation
 import SwiftUI
 
 /// A short screen recording of Lunalyr itself, shown in onboarding: the
-/// desktop with lyrics, Japanese readings, floating lyrics. Each is an
-/// H.264 file with no audio track (`Sources/Resources/Onboarding`), with its
-/// first frame beside it as a JPEG poster.
+/// welcome's montage (the chat screen, Fable, karaoke's Stage, Hinge),
+/// karaoke's Stage and Neon looks, and
+/// Japanese readings. Each is an H.264 file with no audio
+/// track (`Sources/Resources/Onboarding`), at most 8 s and 960 px wide, with
+/// a frame of it beside it as a JPEG poster (the first, or for Stage the
+/// countdown into its line).
 ///
 /// It plays muted and looping only while its step is on screen and the
 /// window is active; under Reduce Motion, in snapshots and in the unit-test
 /// host only the poster shows and no player is made.
 enum OnboardingClip: String, CaseIterable, Identifiable {
-    case hero = "OnboardingHero"
+    case welcome = "OnboardingWelcome"
+    case karaokeStage = "OnboardingKaraokeStage"
+    case karaokeNeon = "OnboardingKaraokeNeon"
     case readings = "OnboardingReadings"
-    case floating = "OnboardingFloating"
 
     var id: String { rawValue }
 
-    /// The recordings are 960 x 620.
-    static let aspect: CGFloat = 960.0 / 620.0
+    /// The recordings' shapes: 960 x 598, and the readings' 960 x 620.
+    var aspect: CGFloat {
+        switch self {
+        case .readings: return 960.0 / 620.0
+        default: return 960.0 / 598.0
+        }
+    }
 
-    /// Where in the frame to look, and how far in, when the picture is
-    /// smaller than the recording's detail: the lyrics, not the margins.
+    /// Where in the frame to look when the picture is a different shape:
+    /// the lyrics, not the margins.
     var focus: UnitPoint {
         switch self {
-        case .hero: return .center
-        case .readings: return UnitPoint(x: 0.5, y: 0.53)
-        case .floating: return UnitPoint(x: 0.47, y: 0.62)
+        // Low, so the chat screen's last bubble and the countdown show.
+        case .welcome: return UnitPoint(x: 0.5, y: 0.62)
+        case .karaokeStage: return UnitPoint(x: 0.5, y: 0.6)
+        case .karaokeNeon: return UnitPoint(x: 0.5, y: 0.8)
+        case .readings: return UnitPoint(x: 0.5, y: 0.51)
         }
     }
 
-    var zoom: CGFloat {
-        switch self {
-        case .hero, .floating: return 1
-        case .readings: return 1.6
-        }
-    }
+    var zoom: CGFloat { 1 }
 
     var videoURL: URL? { Self.url(rawValue, "mp4") }
     var posterURL: URL? { Self.url(rawValue, "jpg") }
@@ -64,9 +70,10 @@ enum OnboardingClip: String, CaseIterable, Identifiable {
     /// The recording's rectangle in a box of `size`: filling it, `zoom`
     /// times larger, moved so `focus` sits as near the centre as the edges
     /// allow. Top-left origin.
-    func frame(in size: CGSize) -> CGRect {
-        let fill = max(size.width / Self.aspect, size.height) * zoom
-        let content = CGSize(width: fill * Self.aspect, height: fill)
+    func frame(in size: CGSize, focus: UnitPoint? = nil) -> CGRect {
+        let focus = focus ?? self.focus
+        let fill = max(size.width / aspect, size.height) * zoom
+        let content = CGSize(width: fill * aspect, height: fill)
         let x = Self.clamp(size.width / 2 - content.width * focus.x, lower: size.width - content.width)
         let y = Self.clamp(size.height / 2 - content.height * focus.y, lower: size.height - content.height)
         return CGRect(origin: CGPoint(x: x, y: y), size: content)
@@ -82,6 +89,8 @@ enum OnboardingClip: String, CaseIterable, Identifiable {
 struct OnboardingClipView: View {
     let clip: OnboardingClip
     var cornerRadius: CGFloat = LunalyrDesign.Radius.card
+    /// Where to look instead of the clip's own focus.
+    var focus: UnitPoint?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.lunalyrRendersLiveContent) private var live
     @Environment(\.controlActiveState) private var activeState
@@ -89,7 +98,7 @@ struct OnboardingClipView: View {
     var body: some View {
         let plays = OnboardingClip.plays(live: live, reduceMotion: reduceMotion, windowActive: activeState != .inactive)
         GeometryReader { proxy in
-            let frame = clip.frame(in: proxy.size)
+            let frame = clip.frame(in: proxy.size, focus: focus)
             ZStack(alignment: .topLeading) {
                 if let poster = clip.poster {
                     Image(nsImage: poster)
@@ -99,7 +108,7 @@ struct OnboardingClipView: View {
                         .offset(x: frame.minX, y: frame.minY)
                 }
                 if let url = clip.videoURL, plays {
-                    LoopingClipVideo(url: url, clip: clip)
+                    LoopingClipVideo(url: url, clip: clip, focus: focus)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
             }
@@ -119,9 +128,10 @@ struct OnboardingClipView: View {
 struct LoopingClipVideo: NSViewRepresentable {
     let url: URL
     let clip: OnboardingClip
+    var focus: UnitPoint?
 
     func makeNSView(context: Context) -> LoopingClipVideoView {
-        let view = LoopingClipVideoView(clip: clip)
+        let view = LoopingClipVideoView(clip: clip, focus: focus)
         view.play(url)
         return view
     }
@@ -136,12 +146,14 @@ struct LoopingClipVideo: NSViewRepresentable {
 @MainActor
 final class LoopingClipVideoView: NSView {
     private let clip: OnboardingClip
+    private let focus: UnitPoint?
     private let player = AVQueuePlayer()
     private let playerLayer = AVPlayerLayer()
     private var looper: AVPlayerLooper?
 
-    init(clip: OnboardingClip) {
+    init(clip: OnboardingClip, focus: UnitPoint? = nil) {
         self.clip = clip
+        self.focus = focus
         super.init(frame: .zero)
         player.isMuted = true
         player.volume = 0
@@ -162,7 +174,7 @@ final class LoopingClipVideoView: NSView {
 
     override func layout() {
         super.layout()
-        let frame = clip.frame(in: bounds.size)
+        let frame = clip.frame(in: bounds.size, focus: focus)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // Layers count from the bottom; the frame from the top.

@@ -33,8 +33,8 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(OnboardingCopy.asksOnContinue([.appleMusic, .spotify]),
                        "macOS asks about Music and Spotify when you continue.")
         XCTAssertTrue(OnboardingCopy.timing(earlier: "⌃⌥⌘[", later: "⌃⌥⌘]").contains("⌃⌥⌘[ and ⌃⌥⌘]"))
-        XCTAssertEqual(OnboardingCopy.done(playing: nil, idlePrompt: "Play a song in Music"),
-                       "Play a song in Music and its lyrics appear on your desktop.")
+        XCTAssertTrue(OnboardingCopy.doneFirstRun.hasPrefix("Open Settings"))
+        XCTAssertTrue(OnboardingCopy.airPlay.contains("Automatic"), "AirPlay is followed under Player › Automatic")
     }
 
     func testPermissionStatusesMapFromAppleEventResults() {
@@ -60,16 +60,16 @@ final class WelcomeTests: XCTestCase {
             visited.append(flow.step)
         }
         XCTAssertEqual(visited, OnboardingFlow.Step.allCases)
-        XCTAssertEqual(visited, [.welcome, .music, .sound, .look, .typeface, .videos, .lyrics, .extras, .menuBar, .done])
-        XCTAssertEqual(visited.map(\.title), ["Welcome", "Your music", "Sound & microphone", "Pick a look", "Pick a typeface", "Music videos", "Lyrics & readings",
-                                              "Extras", "The menu bar", "Done"])
+        XCTAssertEqual(visited, [.welcome, .music, .sound, .look, .lyrics, .karaoke, .extras])
+        XCTAssertEqual(visited.map(\.title), ["Welcome", "Your music", "Sound & microphone", "Look", "Lyrics", "Karaoke",
+                                              "Extras & menu bar"])
         flow.advance()
-        XCTAssertEqual(flow.step, .done, "Continue stops at the end")
+        XCTAssertEqual(flow.step, .extras, "Continue stops at the end")
         flow.back()
-        XCTAssertEqual(flow.step, .menuBar)
+        XCTAssertEqual(flow.step, .karaoke)
         XCTAssertTrue(flow.canGoBack)
-        XCTAssertEqual(OnboardingFlow.Step.music.position, "Step 2 of 10")
-        XCTAssertEqual(OnboardingFlow.Step.done.position, "Step 10 of 10")
+        XCTAssertEqual(OnboardingFlow.Step.music.position, "Step 2 of 7")
+        XCTAssertEqual(OnboardingFlow.Step.extras.position, "Step 7 of 7")
     }
 
     /// The access step starts following the players without asking, so
@@ -179,10 +179,10 @@ final class WelcomeTests: XCTestCase {
         let rig = OnboardingRig()
         defer { rig.tearDown() }
         var endings: [OnboardingEnding] = []
-        let firstRun = OnboardingFlow(models: rig.models, firstRun: true, step: .done) { endings.append($0) }
+        let firstRun = OnboardingFlow(models: rig.models, firstRun: true, step: .extras) { endings.append($0) }
         firstRun.finish(.openSettings)
         firstRun.finish(.done)
-        let again = OnboardingFlow(models: rig.models, firstRun: false, step: .done) { endings.append($0) }
+        let again = OnboardingFlow(models: rig.models, firstRun: false, step: .extras) { endings.append($0) }
         again.finish(.openSettings)
         again.finish(.done)
         XCTAssertEqual(endings, [.openSettings, .done, .done, .done])
@@ -222,15 +222,24 @@ final class WelcomeTests: XCTestCase {
         let scene = UISnapshotScene(player: .needsConsent)
         defer { scene.tearDown() }
         let shared = VersoCustom.Settings.shared.hasOnboarded
-        for step in OnboardingFlow.Step.allCases {
+        let floating = FloatingLyricsOptions.shared.floats(among: FloatingFrame.connectedKeys())
+        let translating = MachineTranslationOptions.shared.enabled
+        // Every step, every part of the look step, and the last step both ways.
+        var pages: [(OnboardingFlow.Step, OnboardingFlow.LookPart, Bool)] = OnboardingFlow.Step.allCases.map { ($0, .wallpaper, true) }
+        pages += OnboardingFlow.LookPart.allCases.dropFirst().map { (.look, $0, true) }
+        pages.append((.extras, .wallpaper, false))
+        for (step, part, firstRun) in pages {
             let image = try UISnapshotRenderer.render(
-                UISnapshotCatalogue.onboardingView(scene, step: step).lunalyrModels(scene.models)
-                    .defaultAppStorage(scene.defaults),
+                UISnapshotCatalogue.onboardingView(scene, step: step, firstRun: firstRun, lookPart: part)
+                    .lunalyrModels(scene.models).defaultAppStorage(scene.defaults),
                 chrome: UISnapshotCatalogue.onboardingWindowChrome, size: .frame(LunalyrDesign.Layout.onboarding),
                 look: .light, pump: scene.pump)
-            XCTAssertEqual(image.width, 1280, "\(step.title): drawn at 2x, 640 points wide")
-            XCTAssertTrue(UISnapshotTests.hasContent(image), step.title)
+            XCTAssertEqual(image.width, 1280, "\(step.title) \(part): drawn at 2x, 640 points wide")
+            XCTAssertTrue(UISnapshotTests.hasContent(image), "\(step.title) \(part)")
         }
+        XCTAssertEqual(FloatingLyricsOptions.shared.floats(among: FloatingFrame.connectedKeys()), floating,
+                       "drawing never touches the app's floating lyrics")
+        XCTAssertEqual(MachineTranslationOptions.shared.enabled, translating, "nor its on-device translation")
         XCTAssertEqual(scene.harness.permission.prompts(musicID), 0, "drawing never raises macOS's prompt")
         XCTAssertEqual(scene.navigated, [], "nor opens Settings or System Settings")
         XCTAssertEqual(VersoCustom.Settings.shared.hasOnboarded, shared)
@@ -239,14 +248,17 @@ final class WelcomeTests: XCTestCase {
 
     @MainActor
     func testEverySymbolOnboardingNamesExists() {
-        let symbols = ["checkmark.circle.fill", "info.circle", "leaf.fill", "pause.fill", "battery.75percent", "wifi",
-                       "switch.2"]
+        let symbols = ["checkmark.circle.fill", "info.circle", "leaf.fill", "airplayaudio", "shuffle"]
         for symbol in symbols {
             XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), symbol)
         }
-        XCTAssertNotNil(NSImage(named: "MenuBarIconTemplate"), "the menu-bar icon the illustration lights")
         let recording = try? XCTUnwrap(DiscordStatusRecording.image, "the Discord status recording is in the bundle")
-        XCTAssertEqual(recording?.representations.first?.pixelsWide, 254, "drawn at 2x: 127 points wide")
+        XCTAssertEqual(recording?.representations.first?.pixelsWide, 254)
+        // A recorded still for every layout, and of today's menu-bar panel.
+        for composition in LyricComposition.allCases {
+            XCTAssertNotNil(OnboardingStill.layout(composition), "OnboardingLayout-\(composition.rawValue).jpg")
+        }
+        XCTAssertEqual(OnboardingStill.menuPanel?.representations.first?.pixelsWide, 480)
     }
     // MARK: The reworked steps
 
@@ -255,7 +267,7 @@ final class WelcomeTests: XCTestCase {
     func testTheNewStepsSayWhatIsSentAndWhere() {
         XCTAssertEqual(OnboardingCopy.youTubePrivacy, MusicVideoSection.privacyCaption)
         XCTAssertTrue(OnboardingCopy.youTubePrivacy.hasPrefix("Off by default"))
-        XCTAssertTrue(OnboardingCopy.videos.contains("need nothing sent"))
+        XCTAssertTrue(OnboardingCopy.videoWallpaperCaption.contains("need nothing sent"))
         XCTAssertTrue(OnboardingCopy.discordPrivacy.hasPrefix("Off by default"))
         XCTAssertTrue(OnboardingCopy.discordPrivacy.contains("only to the Discord app on this Mac"))
         XCTAssertTrue(OnboardingCopy.discordPrivacy.contains("clears when playback stops"))
@@ -263,6 +275,7 @@ final class WelcomeTests: XCTestCase {
         XCTAssertEqual(MusicVideoFraming.allCases.map(\.title), ["Fill the screen", "Show the whole video", "Whole video, ambient glow"])
         XCTAssertEqual(OnboardingCopy.layoutCaption(nil), "Custom Mix picks a layout to suit each song.")
         XCTAssertEqual(OnboardingCopy.layoutCaption(.hinge), LyricComposition.hinge.detail)
+        XCTAssertEqual(OnboardingFlow.LookPart.allCases.map(\.title), ["Wallpaper", "Layout", "Typeface", "Video"])
         // Sentence case, no periods in titles.
         for step in OnboardingFlow.Step.allCases {
             XCTAssertFalse(step.title.hasSuffix("."), step.title)
@@ -289,7 +302,7 @@ final class WelcomeTests: XCTestCase {
         let settings = rig.models.settings
         XCTAssertFalse(settings.musicVideoOnline, "searching YouTube is off by default")
         settings.backgroundMode = .pattern
-        let videos = VideosStep.videoWallpaper(settings)
+        let videos = LookStep.videoWallpaper(settings)
         XCTAssertFalse(videos.wrappedValue)
         videos.wrappedValue = true
         XCTAssertEqual(settings.backgroundMode, .musicVideo)
@@ -304,12 +317,13 @@ final class WelcomeTests: XCTestCase {
     /// among them; the chosen one plays its line a few times, then holds.
     @MainActor
     func testTheLookStepShowsTheLayoutInUse() {
-        XCTAssertEqual(LayoutChoices.featured, [.hinge, .portal, .mosaic, .torque], "Torque took Cascade's tile")
+        XCTAssertEqual(LayoutChoices.featured, [.portal, .mosaic, .torque, .textMessages])
         XCTAssertEqual(LayoutChoices.shown(current: nil), LayoutChoices.featured)
         XCTAssertEqual(LayoutChoices.shown(current: .portal), LayoutChoices.featured)
         let withEcho = LayoutChoices.shown(current: .echo)
-        XCTAssertEqual(withEcho.first, .echo)
-        XCTAssertEqual(withEcho.count, LayoutChoices.featured.count)
+        XCTAssertEqual(withEcho, [.echo, .portal, .mosaic, .textMessages], "the one in use leads; Text messages stays")
+        XCTAssertEqual(LayoutChoices.more(shown: LayoutChoices.featured),
+                       LookChoices.layouts.count - 1 - LayoutChoices.featured.count, "the rest, Custom Mix aside")
         XCTAssertEqual(LayoutThumbnail.time(after: 0), 0)
         XCTAssertEqual(LayoutThumbnail.time(after: LayoutThumbnail.cycle + 1), 1, accuracy: 0.0001)
         XCTAssertEqual(LayoutThumbnail.time(after: LayoutThumbnail.cycle * Double(LayoutThumbnail.plays) + 1),
@@ -320,16 +334,18 @@ final class WelcomeTests: XCTestCase {
         defer { rig.tearDown() }
         let flow = OnboardingFlow(models: rig.models, firstRun: true, step: .look)
         XCTAssertEqual(flow.lookPart, .wallpaper)
-        flow.lookPart = .lyrics
+        flow.lookPart = .typeface
         flow.advance()
         flow.back()
-        XCTAssertEqual(flow.lookPart, .lyrics, "Back returns to the half that was showing")
+        XCTAssertEqual(flow.lookPart, .typeface, "Back returns to the part that was showing")
     }
 
     // MARK: Recordings and the opening
 
     /// Every recording and its poster is in the app, with no audio track at
-    /// all, and onboarding's media together stay small.
+    /// all, at most 8 s and 960 px wide, and onboarding's media together
+    /// (recordings, stills, the Discord recording and the opening) stay
+    /// under 6 MB.
     func testTheRecordingsAreBundledSilentAndSmall() async throws {
         var bytes = 0
         for clip in OnboardingClip.allCases {
@@ -344,15 +360,21 @@ final class WelcomeTests: XCTestCase {
             XCTAssertLessThanOrEqual(duration.seconds, 8.05, "\(clip.rawValue): 8 s at most")
             let size = try await picture[0].load(.naturalSize)
             XCTAssertLessThanOrEqual(size.width, 960, clip.rawValue)
-            XCTAssertEqual(size.width / size.height, OnboardingClip.aspect, accuracy: 0.01, clip.rawValue)
+            XCTAssertEqual(size.width / size.height, clip.aspect, accuracy: 0.01, clip.rawValue)
             for url in [video, poster] {
                 bytes += try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
             }
         }
+        let stills = LyricComposition.allCases.map { "OnboardingLayout-\($0.rawValue)" } + [OnboardingStill.menuPanelName]
+        for name in stills {
+            let still = try XCTUnwrap(OnboardingStill.url(name), "\(name).jpg is bundled")
+            bytes += try XCTUnwrap(still.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        }
         let gif = try XCTUnwrap(Bundle.main.url(forResource: DiscordStatusRecording.resource, withExtension: "gif"))
         bytes += try XCTUnwrap(gif.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        XCTAssertLessThanOrEqual(bytes, 6_000_000, "onboarding's media: \(bytes) bytes")
         let glass = try XCTUnwrap(WelcomeGlass.url)
+        bytes += try XCTUnwrap(glass.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        XCTAssertLessThanOrEqual(bytes, 6_000_000, "onboarding's media: \(bytes) bytes")
         let glassAudio = try await AVURLAsset(url: glass).loadTracks(withMediaType: .audio)
         XCTAssertTrue(glassAudio.isEmpty, "the opening has no audio track either")
     }
@@ -374,7 +396,7 @@ final class WelcomeTests: XCTestCase {
                 XCTAssertLessThanOrEqual(frame.minY, 0.001, "\(clip) \(box)")
                 XCTAssertGreaterThanOrEqual(frame.maxX, box.width - 0.001, "\(clip) \(box)")
                 XCTAssertGreaterThanOrEqual(frame.maxY, box.height - 0.001, "\(clip) \(box)")
-                XCTAssertEqual(frame.width / frame.height, OnboardingClip.aspect, accuracy: 0.001)
+                XCTAssertEqual(frame.width / frame.height, clip.aspect, accuracy: 0.001)
             }
         }
     }
@@ -420,8 +442,7 @@ final class WelcomeTests: XCTestCase {
         let rig = OnboardingRig()
         defer { rig.tearDown() }
         XCTAssertEqual(rig.models.settings.fontChoice, .appleMusic, "the default is preselected")
-        XCTAssertEqual(OnboardingCopy.typefaceLater, "You can change this later in Settings › Text.")
-        XCTAssertEqual(OnboardingFlow.Step.typeface.title, "Pick a typeface")
+        XCTAssertEqual(OnboardingCopy.lookLater, "All of it stays in Settings › Look.")
     }
 
     /// The choice is both styles' typeface: the one being edited, and the
@@ -437,7 +458,7 @@ final class WelcomeTests: XCTestCase {
             settings: settings, colours: rig.models.colours, highlights: rig.models.highlightColours, defaults: defaults),
             notifications: NotificationCenter())
         var reloads = 0
-        let flow = OnboardingFlow(models: rig.models, firstRun: true, step: .typeface, styleDefaults: defaults,
+        let flow = OnboardingFlow(models: rig.models, firstRun: true, step: .look, styleDefaults: defaults,
                                   reloadStyles: { reloads += 1; styles.reloadParked() })
         flow.chooseTypeface(.serif)
         XCTAssertEqual(settings.fontChoice, .serif)
@@ -473,12 +494,79 @@ final class WelcomeTests: XCTestCase {
         let styles = LyricStyles(defaults: defaults, edited: LyricStyle(
             settings: rig.models.settings, colours: rig.models.colours, highlights: rig.models.highlightColours,
             defaults: defaults), notifications: NotificationCenter())
-        let flow = OnboardingFlow(models: rig.models, firstRun: false, step: .typeface, styleDefaults: defaults,
+        let flow = OnboardingFlow(models: rig.models, firstRun: false, step: .look, styleDefaults: defaults,
                                   reloadStyles: { styles.reloadParked() })
         XCTAssertEqual(styles.style(for: .floating).settings.fontChoice, .manrope, "the old default, kept")
         flow.chooseTypeface(.sans)
         XCTAssertNil(LyricStyleProfiles(defaults: defaults).saved(.floating))
         XCTAssertEqual(styles.style(for: .floating).settings.fontChoice, .sans)
+    }
+}
+
+extension WelcomeTests {
+    /// The names onboarding gives things are the app's own: the karaoke
+    /// window, the lyric card row, the translation switch, the looks.
+    @MainActor
+    func testOnboardingNamesThingsAsTheAppDoes() {
+        XCTAssertEqual(OnboardingCopy.karaokeControls, KaraokeControlsWindowController.title)
+        XCTAssertEqual(OnboardingCopy.cardRow, LunalyrExtras.Titles.copyCard)
+        XCTAssertEqual(OnboardingCopy.cardRow, MenuBarLyricCardRow.title)
+        XCTAssertEqual(OnboardingCopy.translateOnMac, MachineTranslationCopy.toggle)
+        XCTAssertEqual(OnboardingCopy.karaokeRecorded.map(\.title), ["Stage", "Neon"])
+        for look in KaraokeLook.allCases where !OnboardingCopy.karaokeRecorded.contains(look) {
+            XCTAssertTrue(OnboardingCopy.karaokeOtherLooks.contains(look.title), look.title)
+        }
+        XCTAssertEqual(KaraokeStep.clip(.stage), .karaokeStage)
+        XCTAssertEqual(KaraokeStep.clip(.neon), .karaokeNeon)
+        XCTAssertTrue(OnboardingCopy.karaoke.contains("menu bar"), "Karaoke is turned on in the menu bar, not here")
+        XCTAssertEqual(OnboardingCopy.discordPrivacy.hasPrefix("Off by default"), true)
+    }
+
+    /// Discord's choice: Off, or what the status shows, written to the same
+    /// two settings as Settings › Extras' Status shows.
+    @MainActor
+    func testTheDiscordChoiceWritesTheRealSettings() {
+        let rig = OnboardingRig()
+        defer { rig.tearDown() }
+        let extras = rig.models.extras
+        XCTAssertEqual(ExtrasStep.discordChoices.count, DiscordStatusChoice.allCases.count + 1)
+        XCTAssertNil(ExtrasStep.discord(extras), "off by default")
+        ExtrasStep.setDiscord(.song, extras: extras)
+        XCTAssertTrue(extras.showsDiscordPresence)
+        XCTAssertEqual(extras.discordStatusText, .song)
+        XCTAssertFalse(extras.discordShowsLyric)
+        XCTAssertEqual(ExtrasStep.discord(extras), .song)
+        ExtrasStep.setDiscord(.songAndLyric, extras: extras)
+        XCTAssertEqual(ExtrasStep.discord(extras), .songAndLyric)
+        ExtrasStep.setDiscord(nil, extras: extras)
+        XCTAssertFalse(extras.showsDiscordPresence)
+        XCTAssertNil(ExtrasStep.discord(extras))
+        XCTAssertEqual(rig.defaults.object(forKey: "custom.discordPresence") as? Bool, false)
+        XCTAssertFalse(extras.shortcutsEnabled, "global shortcuts are off by default")
+    }
+
+    /// Floating lyrics and on-device translation are kept outside the
+    /// models: a fixed switch only remembers, and a live one reads and
+    /// writes through what it is given.
+    @MainActor
+    func testOutsideSwitchesWriteOnlyThroughWhatTheyAreGiven() {
+        let fixed = OnboardingSwitch.fixed(false)
+        XCTAssertFalse(fixed.isOn)
+        fixed.isOn = true
+        XCTAssertTrue(fixed.isOn)
+        var stored = false
+        var writes = 0
+        let live = OnboardingSwitch(read: { stored }, write: { stored = $0; writes += 1 })
+        live.isOn = false
+        XCTAssertEqual(writes, 0, "setting what it already is writes nothing (Floating toggles)")
+        live.isOn = true
+        XCTAssertTrue(stored)
+        XCTAssertEqual(writes, 1)
+        let rig = OnboardingRig()
+        defer { rig.tearDown() }
+        let flow = OnboardingFlow(models: rig.models, firstRun: true)
+        flow.floatingLyrics = .fixed(true)
+        XCTAssertTrue(flow.floatingLyrics.isOn)
     }
 }
 

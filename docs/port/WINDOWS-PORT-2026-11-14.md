@@ -79,12 +79,12 @@ list. Map it to Fluent via winui-design.
 - A two-layer album-colour glow on the type, plus one on the cover (`glowStrength`: 1 on dark, 0.35 on light).
 
 ## 7. Onboarding (`Sources/UI/Onboarding/*`)
-- Eight steps: Welcome, Your music, Pick a look (Wallpaper/Lyrics tabs), Music videos, Lyrics & readings, Extras
-  (desktop player, floating lyrics, Discord status GIF), Menu bar, Done.
+- Seven steps, always dark ("Stage", 30 Nov): Welcome, Your music, Sound & microphone, Look (Wallpaper /
+  Layout / Typeface / Video tabs), Lyrics, Karaoke, Encore (extras and the menu bar, then Done / Open Settings).
+  Tokens, copy and measurements: the 30 Nov "Onboarding rebuilt" entry of the Windows hand-off log.
 - A full-window glass logo opening (`WelcomeGlass.mp4`, silent), once per launch; a click or Return skips it.
-- Real recordings: `Sources/Resources/Onboarding/*.mp4`, muted, looping, playing only while the step is on screen.
-- Before any release: `OnboardingHero.mp4` shows a real album cover (OneRepublic "Native"). The user said keep it for
-  now; re-record it before shipping.
+- Real recordings and stills of the app: `Sources/Resources/Onboarding/*` (.mp4 muted and looping while the
+  step is on screen, .jpg posters and layout / menu-panel stills).
 
 ## 8. Settings loader (`Sources/Settings/SettingsLoader.swift`)
 - First Settings open per launch: the glass logo plays at 2× while the window builds behind it (about 0.46 s measured).
