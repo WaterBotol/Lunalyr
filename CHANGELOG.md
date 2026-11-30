@@ -12,6 +12,8 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+## [2.3.0] - 2026-11-30
+
 ### Added
 
 - After updating to a version whose onboarding is new, Lunalyr shows onboarding once at the first launch (as **Show Welcome Again…** does: finishing just closes it). Closing it counts; quitting with it open shows it again next launch. That launch skips the "See what's new in the menu bar" note; the What's new card still waits in the menu-bar panel. Fresh installs have the first run as before.
@@ -912,7 +914,9 @@ Development build 4; not published. Date not recorded.
 
 Earlier history belongs to upstream Verso; see [docs/upstream](docs/upstream/README.md).
 
-[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.2.0...v2.3.0
+[2.2.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/WaterBotol/Lunalyr/releases/tag/v2.1.0
 [2.0.2]: https://github.com/WaterBotol/Lunalyr/releases/tag/v2.0.2
 [2.0.1]: https://github.com/WaterBotol/Lunalyr/releases/tag/v2.0.1
