@@ -12,6 +12,10 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+### Added
+
+- **Text messages** chat screen in full screen: on a display that isn't your main one, the chat screen now covers the menu bar and the Dock and fills the whole display, like a full-screen app (app windows on that display stay behind it). On your main display, or a Mac with one display, the new full-screen button at the right of the chat's header turns it on, so your menu bar and Lunalyr's icon don't disappear unasked. The same button, or Esc after clicking the chat, leaves full screen. A display you leave stays out of full screen, even after relaunching, until you press its button again. With Your wallpaper as the background, the chat behind the bubbles is black in full screen, because the desktop picture can't show through.
+
 ### Changed
 
 - **Text messages**: the singer now changes sides at every verse or chorus, in every song, not only songs without backing vocals. Backing vocals, credits and a duet's second singer always reply from the other side, and switch with the singer. Bubbles on the right are violet and bubbles on the left are grey, so a backing reply on the left is a small grey bubble.

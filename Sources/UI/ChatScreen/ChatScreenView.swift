@@ -15,6 +15,7 @@ struct ChatChrome: View {
     /// The player whose queue is listed: the desktop player's (a preview's in tests).
     var player: DesktopPlayerModel = .shared
     @AppStorage(ChatScreen.sidebarKey) private var sidebarShown = true
+    @Environment(\.lyricDisplay) private var display
 
     var body: some View {
         let layout = ChatScreen.layout(in: size, top: top, sidebarShown: sidebarShown)
@@ -25,7 +26,7 @@ struct ChatChrome: View {
                     .offset(x: sidebar.minX, y: sidebar.minY)
             }
             if part != .sidebar {
-                ChatHeader(sidebarHidden: !sidebarShown, showSidebar: { sidebarShown = true })
+                ChatHeader(sidebarHidden: !sidebarShown, showSidebar: { sidebarShown = true }, display: display)
                     .frame(width: layout.header.width, height: layout.header.height)
                     .offset(x: layout.header.minX, y: layout.header.minY)
             }
@@ -410,7 +411,11 @@ private struct ChatIconButton: View {
 struct ChatHeader: View {
     let sidebarHidden: Bool
     let showSidebar: () -> Void
+    /// The display it heads (`FloatingFrame.cachedKey`), for its
+    /// full-screen button (`ChatFullScreen`); none without one.
+    var display: String? = nil
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
+    @ObservedObject private var fullScreen = ChatFullScreen.shared
 
     var body: some View {
         let track = nowPlaying.current
@@ -437,6 +442,13 @@ struct ChatHeader: View {
                 ChatIconButton(symbol: "forward.fill", label: "Next", action: { nowPlaying.nextTrack() })
             }
             .disabled(!nowPlaying.canControlPlayback)
+            if let display {
+                // Full screen: over the menu bar and the Dock (`ChatFullScreen`).
+                let full = fullScreen.raised.contains(display)
+                ChatIconButton(symbol: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                               label: full ? "Exit Full Screen" : "Full Screen",
+                               action: { ChatFullScreen.shared.toggle(display) })
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 18)
