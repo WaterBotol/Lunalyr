@@ -309,7 +309,7 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .notes(notes),
             .label("Using this guide"),
-            .text("Pick a page on the left or search for a word. The guide never opens by itself: open it again from Lunalyr Guide in the menu-bar panel, from Help › Lunalyr Guide, or from Settings › General."),
+            .text("Pick a page on the left or search for a word. The guide never opens by itself: open it again with the ? beside Settings… in the menu-bar panel (or ⌘? while the panel is open), from Help › Lunalyr Guide, or from Settings › General."),
             .tip("Want the short tour instead? Settings › General › Show Welcome Again… walks you through the basics in a few steps."),
         ]
         return GuidePage(topic: .welcome, hero: .clip(.welcome),
