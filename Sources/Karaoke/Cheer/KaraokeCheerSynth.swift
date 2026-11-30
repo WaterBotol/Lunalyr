@@ -1,11 +1,14 @@
 import Foundation
 
-// MARK: - The Cheer pad's sounds, made in code
+// MARK: - The Cheer pad's sounds
 //
-// Four short crowd sounds for Karaoke Controls' Cheer pad, synthesised here
-// the first time one plays: no recording, sample or downloaded file is used,
-// so nothing needs a licence. Each is drawn from a fixed seed, so the same
-// sound comes out every time (and the tests can check it as plain numbers).
+// Karaoke Controls' Cheer pad plays four real crowd recordings, bundled as
+// `Cheer-<Title>.m4a` (CC0 from Freesound; see THIRD_PARTY_NOTICES.md):
+// trimmed, faded and levelled to the same loudness, mono at 44.1 kHz.
+//
+// The synthesised versions below are only a fallback, played if a recording
+// can't be read. Each is drawn from a fixed seed, so the same sound comes out
+// every time (and the tests can check it as plain numbers).
 //
 // - Applause: sixteen clappers, each a train of short noise bursts through
 //   a band-pass of its own (900–2600 Hz), clapping at 3.4–5.2 a second with
@@ -34,6 +37,9 @@ enum KaraokeCheerSound: String, CaseIterable, Identifiable, Sendable {
         case .wow: return "Wow"
         }
     }
+
+    /// The bundled recording's name (without `.m4a`).
+    var recording: String { "Cheer-\(title)" }
 
     /// The tile's SF Symbol (features README §5).
     var symbol: String {
