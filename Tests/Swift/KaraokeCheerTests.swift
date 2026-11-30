@@ -317,6 +317,23 @@ final class KaraokeCheerTests: XCTestCase {
         XCTAssertTrue(KaraokeCheer.livePlayer() is KaraokeCheerSilentPlayer, "the app's player plays nothing here")
     }
 
+    // MARK: The recordings (read from the app bundle, never played)
+
+    func testEveryTileHasARealRecordingOfTheRightShape() throws {
+        let format = try XCTUnwrap(KaraokeCheerEnginePlayer.format)
+        for sound in KaraokeCheerSound.allCases {
+            let buffer = try XCTUnwrap(KaraokeCheerEnginePlayer.recording(sound, format: format),
+                                       "\(sound.recording).m4a is bundled and readable")
+            let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
+            XCTAssertTrue((2...6).contains(seconds), "\(sound) is a short sound, not \(seconds) s")
+            let samples = UnsafeBufferPointer(start: try XCTUnwrap(buffer.floatChannelData)[0], count: Int(buffer.frameLength))
+            let peak = samples.reduce(Float(0)) { max($0, abs($1)) }
+            XCTAssertLessThan(peak, 0.8, "\(sound) has headroom (about −3 dBFS)")
+            XCTAssertGreaterThan(peak, 0.4, "\(sound) is levelled up, not quiet")
+            XCTAssertLessThan(abs(samples.last ?? 1), 0.02, "\(sound) fades out, no click at the end")
+        }
+    }
+
     // MARK: The sounds, as numbers
 
     func testEverySoundIsTheRightLengthLoudButNeverClipping() {

@@ -31,3 +31,12 @@ Light 3D bundles Corey Epstein's MIT-licensed Cymatic preset and its renderer. S
 ## thinking-orbs
 
 The instrumental-break orb ports the dot engine of [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs), copyright (c) 2026 Jakub Antalik, under MIT. Pinned commit: de85557ca220332586d070d8788c0e1d6e877a0d. The engine is transcribed in Sources/UI/ThinkingOrbEngine.swift, which carries the notice in its header; the library's spec and golden vectors are kept with the [adaptation manifest](ThirdParty/ThinkingOrbs/SOURCE.md). The full notice is bundled as Sources/Resources/ThinkingOrbs-LICENSE.txt.
+
+## Cheer pad sounds
+
+Karaoke's Cheer pad plays four crowd recordings from [Freesound](https://freesound.org), each released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required; credited here as thanks). They were trimmed, faded, mixed to mono and levelled for Lunalyr, and are bundled as Sources/Resources/Cheer-*.m4a.
+
+- Applause: ["Applause"](https://freesound.org/people/Kubuzz/sounds/334941/) by Kubuzz.
+- Cheer: ["Crowd Cheering Yahoo"](https://freesound.org/people/Kinoton/sounds/511788/) by Kinoton.
+- Laugh: ["Crowd laughters & clap.wav"](https://freesound.org/people/deleted_user_2104797/sounds/346688/) by a since-deleted Freesound user.
+- Wow: ["Crowd aah.wav"](https://freesound.org/people/deleted_user_2104797/sounds/324896/) by the same since-deleted Freesound user.

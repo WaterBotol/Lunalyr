@@ -45,8 +45,8 @@ final class KaraokeCheerEnginePlayer: KaraokeCheerPlaying {
     private var changeObserver: NSObjectProtocol?
     private let log = Logger(subsystem: "local.verso.custom", category: "KaraokeCheer")
 
-    /// The sounds' own format: mono at the synth's rate. The mixer converts
-    /// it to the output's.
+    /// The sounds' own format: mono at 44.1 kHz (the recordings', and the
+    /// synth's). The mixer converts it to the output's.
     static let format = AVAudioFormat(standardFormatWithSampleRate: KaraokeCheerSynth.sampleRate, channels: 1)
 
     func play(_ sound: KaraokeCheerSound, volume: Double) {
@@ -65,14 +65,20 @@ final class KaraokeCheerEnginePlayer: KaraokeCheerPlaying {
         node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
         node.play()
         let now = ProcessInfo.processInfo.systemUptime
-        quietFrom = max(quietFrom, now + KaraokeCheerSynth.duration(sound))
+        quietFrom = max(quietFrom, now + Double(buffer.frameLength) / buffer.format.sampleRate)
         stopWhenQuiet(after: quietFrom - now + Self.idleStop)
     }
 
-    /// The sound as a buffer, made once.
+    /// The sound as a buffer, read once: its recording, or the synthesised
+    /// one if the recording can't be read.
     private func buffer(for sound: KaraokeCheerSound) -> AVAudioPCMBuffer? {
         if let buffer = buffers[sound] { return buffer }
         guard let format = Self.format else { return nil }
+        if let recording = Self.recording(sound, format: format) {
+            buffers[sound] = recording
+            return recording
+        }
+        log.error("Cheer sound \(sound.rawValue, privacy: .public) recording unreadable; using the synthesised one")
         let samples = KaraokeCheerSynth.samples(sound)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
               let channel = buffer.floatChannelData?[0] else { return nil }
@@ -83,6 +89,21 @@ final class KaraokeCheerEnginePlayer: KaraokeCheerPlaying {
         }
         buffers[sound] = buffer
         return buffer
+    }
+
+    /// The bundled recording (`KaraokeCheerSound.recording`), as a buffer
+    /// in `format`: the files are mono at 44.1 kHz, so it is read as is.
+    static func recording(_ sound: KaraokeCheerSound, format: AVAudioFormat,
+                          bundle: Bundle = .main) -> AVAudioPCMBuffer? {
+        guard let url = bundle.url(forResource: sound.recording, withExtension: "m4a"),
+              let file = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false),
+              file.processingFormat.sampleRate == format.sampleRate,
+              file.processingFormat.channelCount == format.channelCount,
+              file.length > 0,
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
+        else { return nil }
+        do { try file.read(into: buffer) } catch { return nil }
+        return buffer.frameLength > 0 ? buffer : nil
     }
 
     /// The engine and its player nodes, built at the first sound.
