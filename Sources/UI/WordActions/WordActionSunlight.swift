@@ -23,7 +23,16 @@ extension LivelyAction {
 
     /// The tint the letters warm (or cool) to, and the sheen's brighter core.
     static func sunInk(cool: Bool) -> (tint: (r: Float, g: Float, b: Float), sheen: (r: Float, g: Float, b: Float)) {
-        cool ? ((0.80, 0.88, 1.0), (0.95, 0.98, 1.0)) : ((1.0, 0.84, 0.5), (1.0, 0.97, 0.86))
+        // Spelled out with types: Xcode 16.4 can't infer the nested tuple literals.
+        typealias RGB = (r: Float, g: Float, b: Float)
+        if cool {
+            let tint: RGB = (r: 0.80, g: 0.88, b: 1.0)
+            let sheen: RGB = (r: 0.95, g: 0.98, b: 1.0)
+            return (tint: tint, sheen: sheen)
+        }
+        let tint: RGB = (r: 1.0, g: 0.84, b: 0.5)
+        let sheen: RGB = (r: 1.0, g: 0.97, b: 0.86)
+        return (tint: tint, sheen: sheen)
     }
 }
 
