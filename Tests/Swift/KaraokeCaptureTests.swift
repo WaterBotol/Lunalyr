@@ -62,10 +62,10 @@ final class KaraokeCaptureTests: XCTestCase {
         let channels: [[Float]] = [[1, 1, 1], [0, 2, 4], [-1, -1, -1]]
         XCTAssertEqual(Self.split(channels, channel: 1), [0, 2, 4])
         XCTAssertEqual(Self.split(channels, channel: 2), [-1, -1, -1])
-        XCTAssertEqual(Self.split(channels, channel: nil), [0, 2.0 / 3, 4.0 / 3])
+        XCTAssertEqual(Self.split(channels, channel: nil), [0, 2.0 / 3, 4.0 / 3] as [Float])
         XCTAssertNil(Self.split(channels, channel: 3), "no Input 4 on this device")
         XCTAssertNil(Self.split(channels, channel: -1))
-        XCTAssertEqual(Self.split([[0.5, 0.25]], channel: nil), [0.5, 0.25], "one channel is not scaled")
+        XCTAssertEqual(Self.split([[0.5, 0.25]] as [[Float]], channel: nil), [0.5, 0.25] as [Float], "one channel is not scaled")
     }
 
     // MARK: Cutting frames

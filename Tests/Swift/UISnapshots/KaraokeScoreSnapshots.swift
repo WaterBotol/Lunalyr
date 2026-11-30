@@ -342,46 +342,49 @@ enum KaraokeScoreFixture {
     // MARK: Frames
 
     static func backdrop(_ t: Double) -> some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                Gradient(colors: [Color(hue: 0.75 + 0.04 * sin(t * 0.3), saturation: 0.8, brightness: 0.35),
-                                  Color(hue: 0.62, saturation: 0.85, brightness: 0.18),
-                                  Color(hue: 0.92, saturation: 0.7, brightness: 0.28)]),
-                startPoint: .zero, endPoint: CGPoint(x: w, y: h)))
-            for i in 0..<6 {
-                var beam = context
-                beam.translateBy(x: w * (0.1 + 0.16 * Double(i)), y: -10)
-                beam.rotate(by: .radians(sin(t * (0.5 + 0.13 * Double(i)) + Double(i)) * 0.55))
-                let hue = [0.55, 0.85, 0.12, 0.6, 0.95, 0.3][i]
-                beam.fill(Path(CGRect(x: -w * 0.03, y: 0, width: w * 0.06, height: h * 1.3)), with: .linearGradient(
-                    Gradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 1).opacity(0.85), .clear]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 1.2)))
-            }
-            for i in 0..<4 {
-                let c = CGPoint(x: w * (0.5 + 0.38 * sin(t * 0.4 + Double(i) * 1.7)), y: h * (0.55 + 0.35 * cos(t * 0.33 + Double(i))))
-                let r = h * (0.22 + 0.05 * sin(t + Double(i)))
-                context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                             with: .radialGradient(Gradient(colors: [.white.opacity(0.95),
-                                                                     Color(hue: 0.1 * Double(i), saturation: 0.6, brightness: 1).opacity(0.6),
-                                                                     .clear]), center: c, startRadius: 0, endRadius: r))
-            }
-            for i in 0..<40 {
-                let seed = Double(i) * 12.9898
-                let x = (sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
-                let y = (sin(seed * 1.7) * 24634.6345).truncatingRemainder(dividingBy: 1)
-                let c = CGPoint(x: w * abs(x) + 30 * sin(t * 0.6 + seed), y: h * abs(y) + 20 * cos(t * 0.5 + seed))
-                let r = h * (0.015 + 0.03 * abs(sin(seed * 3)))
-                context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                             with: .color(Color(hue: abs(x), saturation: 0.5, brightness: 1).opacity(0.45)))
-            }
-            for i in 0..<22 {
-                let x = w * Double(i) / 21, bob = 6 * h / 1080 * sin(t * 4 + Double(i) * 1.3), head = h * 0.05
-                context.fill(Path(ellipseIn: CGRect(x: x - head / 2, y: h * 0.80 + bob, width: head, height: head)),
-                             with: .color(.black.opacity(0.85)))
-                context.fill(Path(roundedRect: CGRect(x: x - head, y: h * 0.84 + bob, width: head * 2, height: h * 0.3),
-                                  cornerRadius: head / 2), with: .color(.black.opacity(0.85)))
-            }
+        // A function of its own: Xcode 16.4 cannot type-check the drawing as one closure.
+        Canvas { (context: inout GraphicsContext, size: CGSize) in paintBackdrop(t, context: &context, size: size) }
+    }
+
+    private static func paintBackdrop(_ t: Double, context: inout GraphicsContext, size: CGSize) {
+        let w = size.width, h = size.height
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+            Gradient(colors: [Color(hue: 0.75 + 0.04 * sin(t * 0.3), saturation: 0.8, brightness: 0.35),
+                              Color(hue: 0.62, saturation: 0.85, brightness: 0.18),
+                              Color(hue: 0.92, saturation: 0.7, brightness: 0.28)]),
+            startPoint: .zero, endPoint: CGPoint(x: w, y: h)))
+        for i in 0..<6 {
+            var beam = context
+            beam.translateBy(x: w * (0.1 + 0.16 * Double(i)), y: -10)
+            beam.rotate(by: .radians(sin(t * (0.5 + 0.13 * Double(i)) + Double(i)) * 0.55))
+            let hue = [0.55, 0.85, 0.12, 0.6, 0.95, 0.3][i]
+            beam.fill(Path(CGRect(x: -w * 0.03, y: 0, width: w * 0.06, height: h * 1.3)), with: .linearGradient(
+                Gradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 1).opacity(0.85), .clear]),
+                startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 1.2)))
+        }
+        for i in 0..<4 {
+            let c = CGPoint(x: w * (0.5 + 0.38 * sin(t * 0.4 + Double(i) * 1.7)), y: h * (0.55 + 0.35 * cos(t * 0.33 + Double(i))))
+            let r = h * (0.22 + 0.05 * sin(t + Double(i)))
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                         with: .radialGradient(Gradient(colors: [.white.opacity(0.95),
+                                                                 Color(hue: 0.1 * Double(i), saturation: 0.6, brightness: 1).opacity(0.6),
+                                                                 .clear]), center: c, startRadius: 0, endRadius: r))
+        }
+        for i in 0..<40 {
+            let seed = Double(i) * 12.9898
+            let x = (sin(seed) * 43758.5453).truncatingRemainder(dividingBy: 1)
+            let y = (sin(seed * 1.7) * 24634.6345).truncatingRemainder(dividingBy: 1)
+            let c = CGPoint(x: w * abs(x) + 30 * sin(t * 0.6 + seed), y: h * abs(y) + 20 * cos(t * 0.5 + seed))
+            let r = h * (0.015 + 0.03 * abs(sin(seed * 3)))
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                         with: .color(Color(hue: abs(x), saturation: 0.5, brightness: 1).opacity(0.45)))
+        }
+        for i in 0..<22 {
+            let x = w * Double(i) / 21, bob = 6 * h / 1080 * sin(t * 4 + Double(i) * 1.3), head = h * 0.05
+            context.fill(Path(ellipseIn: CGRect(x: x - head / 2, y: h * 0.80 + bob, width: head, height: head)),
+                         with: .color(.black.opacity(0.85)))
+            context.fill(Path(roundedRect: CGRect(x: x - head, y: h * 0.84 + bob, width: head * 2, height: h * 0.3),
+                              cornerRadius: head / 2), with: .color(.black.opacity(0.85)))
         }
     }
 
