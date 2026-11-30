@@ -3,73 +3,25 @@ import SwiftUI
 
 // MARK: Lyric layouts
 
-/// A row of lyric layouts drawn live through `LyricLineView`, as the
-/// wallpaper draws them; clicking one chooses it. The chosen one plays the
-/// sample line a few times, the others hold mid-line.
-struct LayoutChoices: View {
-    @Model(\.settings) private var settings
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// The layouts the look step shows after Custom Mix, each as a still: a
+/// few of the reworked ones and Text messages, the one in use always among
+/// them.
+enum LayoutChoices {
+    static let featured: [LyricComposition] = [.portal, .mosaic, .torque, .textMessages]
 
-    /// A few of the reworked layouts; the one in use leads when it is another.
-    static let featured: [LyricComposition] = [.hinge, .portal, .mosaic, .torque]
-
+    /// The featured layouts, or, when another is in use, that one first in
+    /// place of the last reworked one (Text messages always stays).
     static func shown(current: LyricComposition?) -> [LyricComposition] {
         guard let current, !featured.contains(current) else { return featured }
-        return [current] + featured.dropLast()
+        var rest = featured
+        rest.remove(at: rest.count - 2)
+        return [current] + rest
     }
 
-    var body: some View {
-        let current = settings.lyricComposition
-        let layouts = Self.shown(current: current)
-        VStack(spacing: LunalyrDesign.Spacing.small) {
-            HStack(alignment: .top, spacing: LunalyrDesign.Spacing.small) {
-                ForEach(layouts) { layout in
-                    tile(layout, selected: layout == current)
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Lyric layout")
-            Text(OnboardingCopy.layoutCaption(current))
-                .onboardingCaption()
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .id(current)
-                .transition(.opacity)
-            Text(OnboardingCopy.moreLayouts(LyricComposition.allCases.count - layouts.count))
-                .onboardingCaption()
-        }
-        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: current)
-    }
-
-    private func choose(_ layout: LyricComposition) {
-        settings.lyricComposition = layout
-    }
-
-    private func tile(_ layout: LyricComposition, selected: Bool) -> some View {
-        Button {
-            choose(layout)
-        } label: {
-            VStack(spacing: LunalyrDesign.Spacing.xSmall) {
-                LayoutThumbnail(composition: layout, plays: selected)
-                    .clipShape(RoundedRectangle(cornerRadius: LunalyrDesign.Radius.artwork, style: .continuous))
-                    // The selection ring: a state, like a chosen desktop picture.
-                    .modifier(OnboardingChosenRing(chosen: selected, radius: LunalyrDesign.Radius.artwork))
-                Text(layout.title)
-                    .font(LunalyrDesign.Studio.TypeScale.caption)
-                    .fontWeight(selected ? .semibold : .regular)
-                    .foregroundStyle(selected ? Color.studio(.ink) : Color.studio(.ink2))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2, reservesSpace: true)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(width: LunalyrDesign.Onboarding.layoutThumb.width)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(layout.title)
-        .accessibilityHint(layout.detail)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(layout.detail)
+    /// How many more Settings › Look offers than `shown`.
+    static func more(shown: [LyricComposition]) -> Int {
+        let all = LyricCompositionGroup.allCases.flatMap(\.layouts)
+        return all.filter { !shown.contains($0) }.count
     }
 }
 

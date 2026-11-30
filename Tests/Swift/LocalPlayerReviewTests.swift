@@ -112,8 +112,8 @@ final class LocalPlayersOptInTests: XCTestCase {
         XCTAssertEqual(PlayerAccessList.shown(installed: [.appleMusic, .vlc, .safari], followed: [.appleMusic, .spotify]),
                        [.appleMusic], "no row offering to ask for control of an unfollowed VLC")
 
-        // The line under the title names the apps; the caption under the
-        // list, what else can be followed once turned on.
+        // The paragraph beside the title names the apps; Other players under
+        // the list, what else can be followed once turned on.
         let musicOnly = OnboardingCopy.permissionNote(installed: [.appleMusic])
             + OnboardingCopy.permissionDetail(installed: [.appleMusic])
         for absent in ["Spotify", "VLC", "Swinsian", "VOX"] {
@@ -124,7 +124,7 @@ final class LocalPlayersOptInTests: XCTestCase {
 
         XCTAssertTrue(OnboardingCopy.permissionNote(installed: [.appleMusic, .spotify, .vox]).contains("Music and Spotify"))
         let withVox = OnboardingCopy.permissionDetail(installed: [.appleMusic, .spotify, .vox])
-        XCTAssertTrue(withVox.contains("Once you turn them on in Settings, it also follows VOX"))
+        XCTAssertTrue(withVox.contains("Once you turn them on in Settings › General, it also follows VOX"))
         XCTAssertFalse(withVox.contains("VLC"))
         XCTAssertFalse(OnboardingCopy.permissionNote(installed: []).isEmpty)
         XCTAssertEqual(OnboardingCopy.list(["A", "B", "C"]), "A, B and C")

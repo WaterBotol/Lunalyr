@@ -9,12 +9,18 @@ struct DiscordStatusPicture: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.lunalyrRendersLiveContent) private var live
 
+    /// The recording: 254 x 44 pixels, shown at 1.2 times its 2x size so its
+    /// 11-point name and line read as 13.
+    static let size = CGSize(width: 152.4, height: 26.4)
+    /// Discord's dark member list, behind the recording.
+    static let backing = Color(.sRGB, red: 0.169, green: 0.176, blue: 0.192, opacity: 1)
+
     var body: some View {
         DiscordStatusRecording(animates: live && !reduceMotion && !AppRuntime.isUnitTesting)
-            .frame(width: LunalyrDesign.Onboarding.discordStatus.width, height: LunalyrDesign.Onboarding.discordStatus.height)
+            .frame(width: Self.size.width, height: Self.size.height)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: LunalyrDesign.Radius.control, style: .continuous)
-                .fill(LunalyrDesign.Onboarding.discordBacking))
+                .fill(Self.backing))
             .overlay(RoundedRectangle(cornerRadius: LunalyrDesign.Radius.control, style: .continuous)
                 .strokeBorder(Color.lunalyrContrastBorder, lineWidth: 1))
     }

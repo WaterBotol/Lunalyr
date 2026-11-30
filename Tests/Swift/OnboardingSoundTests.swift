@@ -9,7 +9,7 @@ final class OnboardingSoundTests: XCTestCase {
         let steps = OnboardingFlow.Step.allCases
         XCTAssertEqual(steps.firstIndex(of: .sound), steps.firstIndex(of: .music).map { $0 + 1 })
         XCTAssertEqual(OnboardingFlow.Step.sound.title, "Sound & microphone")
-        XCTAssertEqual(OnboardingFlow.Step.sound.position, "Step 3 of 10")
+        XCTAssertEqual(OnboardingFlow.Step.sound.position, "Step 3 of 7")
     }
 
     /// Reaching and showing the step asks nothing; Continue asks about the

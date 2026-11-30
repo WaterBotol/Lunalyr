@@ -113,9 +113,10 @@ first.
 **Key characteristics**
 
 - Colour comes from the album and the lyrics. Chrome is 90 % neutral.
-- One accent per surface: the studio blue in Settings, onboarding and the menu-bar panel; violet in
-  the lyric card and music-video search windows; the album's accent on the desktop. Never two in
-  one window.
+- One accent per surface: the studio blue in Settings and the menu-bar panel; violet in
+  the lyric card and music-video search windows; peach (#FFB89E, from Sung sweep) in onboarding,
+  which is always dark (`Sources/UI/Onboarding/OnboardingStage.swift`); the album's accent on the
+  desktop. Never two in one window.
 - Three type weights (regular, medium, semibold). Sentence case everywhere; no tracked capitals.
 - A fixed ladder of ink (four levels of white on the desktop) instead of ad-hoc opacities.
 - No borders on containers, one shadow per surface; no gradients, rims, sheens or glows in chrome.
