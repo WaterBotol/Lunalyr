@@ -534,9 +534,10 @@ final class KaraokeScoringModelTests: XCTestCase {
         let model = model()
         play(model, at: 0.5)
         let input = try XCTUnwrap(inputs.first)
-        let card = try XCTUnwrap(model.cardStart)
-        let last = KaraokeSchedule(lines: KaraokeScoringTests.song).entries.last!
-        XCTAssertEqual(card, last.leave + KaraokeSchedule.fadeOut, accuracy: 1e-9)
+        // No player to pause the song at its end: the card comes as the
+        // last line goes, and only then is its time set.
+        let card = KaraokeScoringTests.lastLineGone
+        XCTAssertNil(model.cardStart, "not set before the singing is over")
         for frame in KaraokeScoringTests.perform(KaraokeScoringTests.song, .init()) {
             input.onFrame?(KaraokeInputFrame(hostTime: frame.time + 1000,
                                              reading: KaraokePitchReading(hz: frame.hz, clarity: 1, rms: frame.rms)))
@@ -544,6 +545,7 @@ final class KaraokeScoringModelTests: XCTestCase {
         play(model, at: card - 0.5)
         XCTAssertNil(model.result)
         play(model, at: card + 0.1)
+        XCTAssertEqual(try XCTUnwrap(model.cardStart), card, accuracy: 1e-9)
         let result = try XCTUnwrap(model.result)
         XCTAssertGreaterThanOrEqual(result.total, 85)
         XCTAssertFalse(input.isRunning, "the mic closes once the singing is over")
@@ -554,9 +556,8 @@ final class KaraokeScoringModelTests: XCTestCase {
     func testNoCardWhenNothingWasSung() throws {
         let model = model()
         play(model, at: 0.5)
-        let card = try XCTUnwrap(model.cardStart)
-        play(model, at: card + 0.1)
-        XCTAssertNil(model.result)
+        play(model, at: KaraokeScoringTests.lastLineGone + 0.1)
+        XCTAssertNil(model.result, "no result, so no card is drawn")
     }
 
     func testARomanisationArrivingKeepsTheScore() throws {
@@ -583,8 +584,7 @@ final class KaraokeScoringModelTests: XCTestCase {
             first.onFrame?(KaraokeInputFrame(hostTime: frame.time + 1000,
                                              reading: KaraokePitchReading(hz: frame.hz, clarity: 1, rms: frame.rms)))
         }
-        let card = try XCTUnwrap(model.cardStart)
-        play(model, at: card + 0.1)
+        play(model, at: KaraokeScoringTests.lastLineGone + 0.1)
         XCTAssertNotNil(model.result)
         play(model, at: 0.2)
         XCTAssertNil(model.result, "back at the start: a fresh score")
@@ -636,5 +636,14 @@ final class KaraokeScoringModelTests: XCTestCase {
             let image = try XCTUnwrap(renderer.cgImage)
             XCTAssertEqual(image.width, 640)
         }
+    }
+}
+
+extension KaraokeScoringTests {
+    /// When the song's last line has gone: the singing is over, the mics
+    /// close and the song is scored (with no end pause to wait for, the
+    /// card comes in then too).
+    static var lastLineGone: Double {
+        KaraokeSchedule(lines: song).entries.last!.leave + KaraokeSchedule.fadeOut
     }
 }
