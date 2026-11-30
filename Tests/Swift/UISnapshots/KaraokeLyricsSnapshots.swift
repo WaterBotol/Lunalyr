@@ -74,6 +74,10 @@ extension UISnapshotCatalogue {
             frame("E1n-duet-neon-band-scroll", "The duet colour in Neon, Band and Scroll (each look's own colour for main lines)") {
                 K.looksStrip()
             },
+            frame("S1-karaoke-screen-display-choice",
+                  "The karaoke screen on a display set to Floating lyrics or None: no lyrics before, the lyrics now") {
+                K.screenChoiceStrip()
+            },
             frame("V2-voice-lit", "Voice-lit: level 0.76, vibrato, the singer's own pitch shape") {
                 K.tv(K.stage(K.english, at: K.voiceTime, voice: K.voice(level: 0.76, vibrato: 0.6, shape: true)), at: K.voiceTime)
             },
@@ -327,6 +331,33 @@ enum KaraokeLyricsRenders {
         return VStack(spacing: 0) {
             HStack(spacing: 0) { cell(.stage, "Stage"); cell(.neon, "Neon") }
             HStack(spacing: 0) { cell(.band, "Band"); cell(.scroll, "Scroll") }
+        }
+    }
+
+    // MARK: The karaoke screen on a display set to Floating or None
+
+    /// The karaoke screen (Band, the owner's look) on a display whose lyrics
+    /// are set to Floating or None, through the wallpaper's own gate
+    /// (`NowPlayingView.drawsLyrics`): the top row as 2.3.0 drew it (no
+    /// lyrics), the bottom row now.
+    static func screenChoiceStrip() -> some View {
+        let half = CGSize(width: size.width / 2, height: size.height / 2)
+        let time = wordTime(english, line: 1, word: 2, share: 0.5)
+        func cell(_ choice: DisplayLyrics, fixed: Bool, _ label: String) -> some View {
+            let draws = NowPlayingView.drawsLyrics(settingsPreview: false, choice: choice, karaokeScreen: fixed)
+            return tv(Group {
+                if draws { stage(english, at: time, look: .band).frame(width: half.width, height: half.height) }
+            }, at: time, caption: label, size: half)
+        }
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell(.floating, fixed: false, "Before · Floating lyrics")
+                cell(.none, fixed: false, "Before · None")
+            }
+            HStack(spacing: 0) {
+                cell(.floating, fixed: true, "Now · Floating lyrics")
+                cell(.none, fixed: true, "Now · None")
+            }
         }
     }
 

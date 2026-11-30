@@ -469,17 +469,22 @@ struct NowPlayingView: View {
     }
 
     /// Whether this wallpaper draws the lyrics: as its display's choice
-    /// says (`DisplayLyrics`).
+    /// says (`DisplayLyrics`), and always as the raised karaoke screen.
     private var drawsLyrics: Bool {
         Self.drawsLyrics(settingsPreview: isSettingsPreview,
-                         choice: floatingOptions.choice(for: FloatingFrame.cachedKey(displayID)))
+                         choice: floatingOptions.choice(for: FloatingFrame.cachedKey(displayID)),
+                         karaokeScreen: !isSettingsPreview && karaokeScreen.raised == displayID)
     }
 
     /// A wallpaper draws the lyrics when its display is set to Desktop
     /// lyrics or Both; the Settings preview always does, to show the style
-    /// being edited.
-    nonisolated static func drawsLyrics(settingsPreview: Bool, choice: DisplayLyrics) -> Bool {
-        settingsPreview || choice.onDesktop
+    /// being edited. So does the karaoke screen (`KaraokeScreen`), whatever
+    /// its display is set to: raised over everything, it covers that
+    /// display's floating lyrics, and with Floating lyrics or None chosen
+    /// there it showed the video or scene with no lyrics at all.
+    nonisolated static func drawsLyrics(settingsPreview: Bool, choice: DisplayLyrics,
+                                        karaokeScreen: Bool = false) -> Bool {
+        settingsPreview || karaokeScreen || choice.onDesktop
     }
 
     private var prefersTallArtwork: Bool {
