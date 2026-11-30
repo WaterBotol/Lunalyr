@@ -62,6 +62,11 @@ struct GeneralPage: View {
                 if updates.badge.pendingVersion == nil {
                     versionRow
                 }
+                LabeledContent("Every feature, explained") {
+                    Button("Lunalyr Guide…") { models.resolved.navigation.openGuide() }
+                        .controlSize(.small)
+                        .help("Open the guide: layouts, Karaoke, readings, shortcuts, permissions and help")
+                }
                 LabeledContent("Music access, a look and the menu bar") {
                     Button("Show Welcome Again…") { models.resolved.navigation.openOnboarding() }
                         .controlSize(.small)

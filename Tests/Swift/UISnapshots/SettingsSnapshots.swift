@@ -73,6 +73,10 @@ extension UISnapshotCatalogue {
             open("wallpaper-patterns", "Wallpaper, Line patterns", .wallpaper,
                  prepare: { $0.settings.backgroundMode = .pattern }),
             open("performance", "Performance", .performance),
+            UISnapshotCase("settings/general-more-options", note: "General, every More options open: Lunalyr Guide… beside Show Welcome Again…",
+                           chrome: .plain, size: .fitting(width: SettingsDetail.columnWidth + 2 * SettingsDetail.formPadding),
+                           player: .playing,
+                           view: { _ in SettingsInspectorProbe(page: .general).environment(\.moreOptionsOpen, true) }),
             // Discord & sharing with no relay set: Listen along's Relay field
             // sits under More options (C12).
             UISnapshotCase("settings/share-more-options", note: "Discord & sharing, no relay, every More options open",

@@ -10,6 +10,7 @@ import Combine
 ///
 ///     navigation.openSettings(.wallpaper)          // menu panel, "Scene settings…"
 ///     navigation.openOnboarding()                  // Settings, "Show Welcome Again…"
+///     navigation.openGuide(.karaoke)               // the guide, at a page
 ///     navigation.openSystemSettings(.automation)   // only ever from a button the user clicked
 ///
 /// The Settings window shows `settingsRequest` when it changes and calls
@@ -44,6 +45,9 @@ final class LunalyrNavigation: ObservableObject {
     var bringOnboardingForward: @MainActor () -> Void
     /// Opens a URL outside Lunalyr: System Settings panes, the project page.
     var openURL: @MainActor (URL) -> Void
+    /// Opens the guide, at a page when one is given. Only ever because the
+    /// person asked: the guide never opens by itself.
+    var presentGuide: @MainActor (GuideTopic?) -> Void
 
     // ONBOARDING BUILDER: the three onboarding defaults below are the
     // onboarding window's (Sources/UI/Onboarding/OnboardingWindow.swift).
@@ -51,12 +55,14 @@ final class LunalyrNavigation: ObservableObject {
          presentOnboarding: @escaping @MainActor () -> Void = { OnboardingWindowController.shared.presentAgain() },
          onboardingIsVisible: @escaping @MainActor () -> Bool = { OnboardingWindowController.shared.isVisible },
          bringOnboardingForward: @escaping @MainActor () -> Void = { OnboardingWindowController.shared.bringToFront() },
-         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+         openURL: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) },
+         presentGuide: @escaping @MainActor (GuideTopic?) -> Void = { GuideWindowController.shared.show($0) }) {
         self.presentSettings = presentSettings
         self.presentOnboarding = presentOnboarding
         self.onboardingIsVisible = onboardingIsVisible
         self.bringOnboardingForward = bringOnboardingForward
         self.openURL = openURL
+        self.presentGuide = presentGuide
     }
 
     /// Opens Settings, at `destination` when one is given.
@@ -83,6 +89,13 @@ final class LunalyrNavigation: ObservableObject {
     func consumeSettingsRequest() -> SettingsDestination? {
         defer { settingsRequest = nil }
         return settingsRequest?.destination
+    }
+
+    /// Opens the guide (Lunalyr Guide in the menu-bar panel, Help, Settings
+    /// › General, the welcome's last step), at `topic` when one is given.
+    func openGuide(_ topic: GuideTopic? = nil) {
+        Self.dismissMenuBarPanel()
+        presentGuide(topic)
     }
 
     func openOnboarding() {
