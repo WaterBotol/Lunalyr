@@ -665,7 +665,8 @@ struct LyricLayer: View {
                     lyricTop: KaraokeCheerLane.lyricTop(look: karaokeOptions.look, height: layer.height,
                                                         scale: Self.karaokeScale(settings.lyricScale),
                                                         spaced: KaraokeCheerLane.spaced(schedule, readings: readings),
-                                                        plan: cache.karaokeTexts.latestPlan),
+                                                        plan: cache.karaokeTexts.latestPlan,
+                                                        lane: !schedule.lane.items.isEmpty),
                     titleTopRight: showsKaraokeTitle && karaokeOptions.title.corner && karaokeOptions.corner == .topTrailing,
                     topInset: karaokeTopInset))
             }

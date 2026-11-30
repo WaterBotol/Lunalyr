@@ -145,6 +145,7 @@ extension KaraokeStage {
         hasher.combine(schedule.entries.last?.end)
         hasher.combine(readingDrop)
         hasher.combine(translated)
+        hasher.combine(look.hasBackingLane)
         for entry in schedule.entries {
             hasher.combine(readings[entry.line]?.count ?? -1)
             hasher.combine(readings[entry.line]?.first?.text)
@@ -159,7 +160,8 @@ extension KaraokeStage {
                 let line = schedule.lead(entry, in: lines)
                 let reading = readingWords(entry, line: line) != nil
                 let hasTranslation = translated && translation(entry) != nil
-                let backing = schedule.backing[entry.line] != nil
+                // On the lane (Stage, Neon), backing words hang under no line.
+                let backing = backingUnderLine(entry)
                 spaced = spaced || reading || hasTranslation || backing
                 stacks[entry.line] = KaraokeStack(reading: reading, translation: hasTranslation, backing: backing,
                                                   readingDrop: readingDrop)

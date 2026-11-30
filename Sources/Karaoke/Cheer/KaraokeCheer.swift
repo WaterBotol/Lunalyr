@@ -84,18 +84,22 @@ struct KaraokeCheerLane: Equatable {
     /// for Band. Scroll's lines end at 0.7·w, short of the lane: nil.
     /// `plan` is the song's row spacing as the stage set it, when known
     /// (deep stacks of readings, translations and backing lift the rows).
+    /// A song with backing words on their own lane (Stage, Neon) reaches
+    /// up to the lane's capitals (`lane`).
     static func lyricTop(look: KaraokeLook, height: CGFloat, scale: CGFloat, spaced: Bool,
-                         plan: KaraokeStackPlan? = nil) -> CGFloat? {
+                         plan: KaraokeStackPlan? = nil, lane: Bool = false) -> CGFloat? {
         let type = KaraokeStage.typeSize(look, height: height, scale: scale)
         func topRow() -> CGFloat {
             if let plan { return KaraokeStage.baselines(height: height, type: type, plan: plan, footInset: 0)[0] }
             return KaraokeStage.baselines(height: height, type: type, readings: spaced, footInset: 0)[0]
         }
+        let laneTop = lane && look.hasBackingLane
+            ? type * (KaraokeBackingLane.rise(look) + KaraokeBackingLane.size * 0.9) : 0
         switch look {
         case .stage:
-            return topRow() - type * 0.9
+            return topRow() - max(type * 0.9, laneTop)
         case .neon:
-            return topRow() - type * 1.0
+            return topRow() - max(type * 1.0, laneTop)
         case .band:
             return height * (1 - KaraokeStage.bandShare * scale.squareRoot()) - height * 0.05
         case .scroll, .textMessages:

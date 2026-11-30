@@ -98,7 +98,7 @@ extension KaraokeSchedule {
     func moves(at time: Double, look: KaraokeLook) -> Bool {
         switch look {
         case .stage, .neon:
-            return moves(at: time)
+            return moves(at: time) || lane.moves(at: time)
         case .textMessages:
             // Its bubbles arrive and sweep on the same schedule; its typing
             // dots move through the gaps.
@@ -320,10 +320,13 @@ extension KaraokeStage {
                                         scale: setFit, opacity: subPresence(entry, order: 2), wipe: set.x0 - set.size * 2,
                                         glow: glow, in: context)
             }
-            drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
-                        below: type * stack.backing, margin: margin, align: .centre,
-                        opacity: presence, in: context, width: stage.width)
+            if backingUnderLine(entry) {
+                drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
+                            below: type * stack.backing, margin: margin, align: .centre,
+                            opacity: presence, in: context, width: stage.width)
+            }
         }
+        drawLane(context, stage: stage, type: type, topBaseline: baselines[0])
         drawCountdowns(context, type: type, fill: neon, glow: neon) { entry in
             KaraokeStage.badgeCentre(x: stage.width / 2 - type * 0.68, baseline: baselines[entry.row], type: type)
         }
