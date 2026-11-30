@@ -60,16 +60,16 @@ final class WelcomeTests: XCTestCase {
             visited.append(flow.step)
         }
         XCTAssertEqual(visited, OnboardingFlow.Step.allCases)
-        XCTAssertEqual(visited, [.welcome, .music, .look, .typeface, .videos, .lyrics, .extras, .menuBar, .done])
-        XCTAssertEqual(visited.map(\.title), ["Welcome", "Your music", "Pick a look", "Pick a typeface", "Music videos", "Lyrics & readings",
+        XCTAssertEqual(visited, [.welcome, .music, .sound, .look, .typeface, .videos, .lyrics, .extras, .menuBar, .done])
+        XCTAssertEqual(visited.map(\.title), ["Welcome", "Your music", "Sound & microphone", "Pick a look", "Pick a typeface", "Music videos", "Lyrics & readings",
                                               "Extras", "The menu bar", "Done"])
         flow.advance()
         XCTAssertEqual(flow.step, .done, "Continue stops at the end")
         flow.back()
         XCTAssertEqual(flow.step, .menuBar)
         XCTAssertTrue(flow.canGoBack)
-        XCTAssertEqual(OnboardingFlow.Step.music.position, "Step 2 of 9")
-        XCTAssertEqual(OnboardingFlow.Step.done.position, "Step 9 of 9")
+        XCTAssertEqual(OnboardingFlow.Step.music.position, "Step 2 of 10")
+        XCTAssertEqual(OnboardingFlow.Step.done.position, "Step 10 of 10")
     }
 
     /// The access step starts following the players without asking, so
@@ -98,7 +98,7 @@ final class WelcomeTests: XCTestCase {
 
         flow.advance()
         rig.harness.scheduler.drain()
-        XCTAssertEqual(flow.step, .look)
+        XCTAssertEqual(flow.step, .sound)
         XCTAssertEqual(rig.harness.permission.prompts(musicID), 1, "Continue raised macOS's prompt once")
 
         // Every later Continue leaves the players alone.
@@ -486,7 +486,7 @@ final class WelcomeTests: XCTestCase {
 /// launch before onboarding's music step: a preferences suite of its own,
 /// fake players (no Apple event is ever sent) and navigation that records.
 @MainActor
-private final class OnboardingRig {
+final class OnboardingRig {
     let suite = "LunalyrOnboardingTests-\(UUID().uuidString)"
     let defaults: UserDefaults
     let players: PlayerOptions

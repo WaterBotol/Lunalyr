@@ -95,6 +95,9 @@ final class AudioReactiveController: ObservableObject {
     private var screenCaptureAllowed: Bool?
     /// Listeners that want the audio now, by id.
     private var listeners: Set<String> = []
+    /// Listeners the user started to have macOS ask (`askToListen`): they
+    /// listen before the permission is known.
+    private var askingListeners: Set<String> = []
     /// A listener-only session failed: tried again when a listener comes
     /// back, the route changes or the Mac wakes.
     private var listenerBlocked = false
@@ -137,14 +140,41 @@ final class AudioReactiveController: ObservableObject {
 
     /// Whether a listener may have the audio without any permission prompt:
     /// a tap only once a tap has delivered sound on this Mac
-    /// (`AudioCaptureEnvironment.tapConfirmed`), compatibility capture only
-    /// while Screen Recording is allowed. A remembered flag, not a live
-    /// check: if access was withdrawn since, the tap hears silence.
+    /// (`AudioCaptureEnvironment.tapConfirmed`) or macOS has already asked
+    /// about it (`tapAsked`, onboarding), compatibility capture only while
+    /// Screen Recording is allowed. A remembered flag, not a live check: if
+    /// access was refused or withdrawn, the tap hears silence.
     var listenerPermitted: Bool {
-        let tap: Bool
-        if #available(macOS 14.2, *) { tap = environment.preferences().method != .screenRecording && !preferCompatibility }
-        else { tap = false }
-        return tap ? environment.tapConfirmed() : environment.screenRecordingAllowed()
+        return listenerUsesTap ? environment.tapConfirmed() || environment.tapAsked()
+            : environment.screenRecordingAllowed()
+    }
+
+    /// Whether a listener's session would be a tap (else compatibility capture).
+    private var listenerUsesTap: Bool {
+        if #available(macOS 14.2, *) { return environment.preferences().method != .screenRecording && !preferCompatibility }
+        return false
+    }
+
+    /// Whether capture is known to work on this Mac for a listener: a tap
+    /// has delivered sound (or, for compatibility capture, Screen Recording
+    /// is allowed). Onboarding's System audio row says Allowed only then.
+    var listenerConfirmed: Bool {
+        listenerUsesTap ? environment.tapConfirmed() : environment.screenRecordingAllowed()
+    }
+
+    /// Whether macOS has already asked about the listener's capture.
+    var listenerAsked: Bool {
+        listenerUsesTap ? environment.tapAsked() || environment.tapConfirmed() : environment.screenRecordingAllowed()
+    }
+
+    /// The user asked for system audio (onboarding's Allow Access…): listen
+    /// as `id` even before the permission is known, so macOS asks now, in
+    /// context. The session is the listeners' own quiet one; it never turns
+    /// System audio on for the visuals. Stop with `listen(false, as: id)`.
+    func askToListen(as id: String) {
+        askingListeners.insert(id)
+        listenerBlocked = false
+        if listeners.contains(id) { reconcile() } else { listen(true, as: id) }
     }
 
     /// A listener (`id`) starts or stops wanting the audio. Cheap when
@@ -157,6 +187,7 @@ final class AudioReactiveController: ObservableObject {
             observeSettings()
         } else {
             listeners.remove(id)
+            askingListeners.remove(id)
         }
         reconcile()
     }
@@ -369,7 +400,7 @@ final class AudioReactiveController: ObservableObject {
         observeSystem(preferences.enabled && preferences.visualiserChosen && !preferences.musicVideoShowing)
         refreshSurfaces(at: now, preferences)
         var decision = AudioCaptureGate.decide(demand(at: now, preferences))
-        let listening = !listeners.isEmpty && !listenerBlocked && listenerPermitted
+        let listening = !listeners.isEmpty && !listenerBlocked && (listenerPermitted || !askingListeners.isEmpty)
         if observePlayback(decision.followsPlayback || listening) {
             // Playback is known now; decide with it.
             decision = AudioCaptureGate.decide(demand(at: now, preferences))
@@ -506,6 +537,9 @@ final class AudioReactiveController: ObservableObject {
                 let session = try await open(request)
                 guard ticket == generation, !Task.isCancelled else { session.stop(); return }
                 startupWatchdog = nil
+                // The tap is running, so macOS has asked about it (or had
+                // already): a listener may start one again without a prompt.
+                if tap, listenerOnly, !askingListeners.isEmpty, !environment.tapAsked() { environment.markTapAsked() }
                 capture = session; starting = false; running = true
                 startedAt = uptime
                 startHealthTimer()
@@ -540,7 +574,12 @@ final class AudioReactiveController: ObservableObject {
     }
 
     private func startupTimedOut(method: AudioCaptureMethod) {
-        if listenerOnly { listenerFailed(); return }
+        if listenerOnly {
+            // An asked-for start held up this long is likely behind macOS's
+            // prompt, which has then been shown.
+            if usingTap, !askingListeners.isEmpty, !environment.tapAsked() { environment.markTapAsked() }
+            listenerFailed(); return
+        }
         guard usingTap, method == .automatic else {
             fail(.failed, "Audio startup timed out. Check capture permission for this copy of Lunalyr, then Reconnect.")
             return
@@ -749,6 +788,8 @@ final class AudioReactiveController: ObservableObject {
             firstPrompt: userStartedAt.map { now - $0 < AudioCaptureRecovery.userStartGrace } ?? false,
             note: recoveryNote)
         if listenerOnly {
+            // Sound heard proves the permission, as it does for the visuals.
+            if status.state == .receiving { confirmReceiving() }
             // Close only a session that delivers nothing. Digital silence
             // (a withdrawn permission, or a long silent start) keeps it: the
             // listener then finds nothing heard.
@@ -761,10 +802,15 @@ final class AudioReactiveController: ObservableObject {
     private func setState(_ next: AudioCaptureState, _ message: String) {
         if state != next {
             state = next
-            if next == .receiving, !environment.captureConfirmed() { environment.confirmCapture() }
-            if next == .receiving, usingTap, !environment.tapConfirmed() { environment.confirmTap() }
+            if next == .receiving { confirmReceiving() }
         }
         if status != message { status = message }
+    }
+
+    /// Capture delivered sound: its permission is granted on this Mac.
+    private func confirmReceiving() {
+        if !environment.captureConfirmed() { environment.confirmCapture() }
+        if usingTap, !environment.tapConfirmed() { environment.confirmTap() }
     }
 
     // MARK: - Observation

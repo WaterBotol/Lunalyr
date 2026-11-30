@@ -46,6 +46,9 @@ final class LunalyrModels {
     let audio: AudioReactiveController
     let updates: AppUpdates
     let navigation: LunalyrNavigation
+    /// The microphone and system audio, for onboarding's Sound step. Unless
+    /// given, fixed answers that never ask (only `live` asks macOS).
+    let soundAccess: SoundAccess
     /// Lyric lookup and the lyric options below have no injectable stores
     /// yet (their files belong to the lyrics work), so every set of models
     /// shares the app's. Read them; never write them from a test.
@@ -63,7 +66,7 @@ final class LunalyrModels {
          styleMemory: StyleMemory, extras: LunalyrExtras,
          hotkeys: GlobalHotkeys, desktop: DesktopOptions, players: PlayerOptions, visualizer: VisualizerPreferences,
          offsets: SongOffsets, nowPlaying: NowPlayingMonitor, audio: AudioReactiveController, updates: AppUpdates,
-         navigation: LunalyrNavigation, lyrics: LyricsViewModel? = nil, sources: LyricSourceOptions? = nil,
+         navigation: LunalyrNavigation, soundAccess: SoundAccess? = nil, lyrics: LyricsViewModel? = nil, sources: LyricSourceOptions? = nil,
          localLyrics: LocalLyricOptions? = nil, readings: RomanizationOptions? = nil,
          installedPlayers: [PlayerKind], lyricNow: @escaping @MainActor (LunalyrModels) -> LyricNow = LyricNow.live) {
         self.settings = settings
@@ -80,6 +83,7 @@ final class LunalyrModels {
         self.audio = audio
         self.updates = updates
         self.navigation = navigation
+        self.soundAccess = soundAccess ?? .fixed()
         // Nil: the app's own (see above).
         self.lyrics = lyrics ?? .shared
         self.sources = sources ?? .shared
@@ -94,7 +98,7 @@ final class LunalyrModels {
     static let live = LunalyrModels(
         settings: .shared, colours: .shared, highlightColours: .shared, styleMemory: .shared, extras: .shared, hotkeys: .shared,
         desktop: .shared, players: .shared, visualizer: .shared, offsets: .shared, nowPlaying: .shared,
-        audio: .shared, updates: .shared, navigation: .shared,
+        audio: .shared, updates: .shared, navigation: .shared, soundAccess: .live,
         installedPlayers: PlayerKind.allCases.filter(PlayerOptions.installedPlayers.contains))
 
     /// The recording playing now, as lyrics and offsets key it; nil with

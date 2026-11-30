@@ -16,6 +16,11 @@ extension UISnapshotCatalogue {
             step("onboarding/2-music-denied", "Your music: Music refused in Automation, with its fix", .music,
                  looks: every, player: .denied),
             step("onboarding/2-music-not-running", "Your music: no player open", .music, player: .notRunning),
+            step("onboarding/2b-sound", "Sound: macOS hasn't asked about either; Continue will", .sound),
+            step("onboarding/2b-sound-allowed", "Sound: system audio heard and the microphone allowed", .sound,
+                 sound: (.granted, .heard)),
+            step("onboarding/2b-sound-refused", "Sound: system audio asked (maybe refused), the microphone refused",
+                 .sound, looks: every, sound: (.denied, .asked)),
             step("onboarding/3-look", "Pick a look: Custom Mix over the live preview", .look, player: .playing),
             step("onboarding/3-look-your-wallpaper", "Pick a look: Your wallpaper (lyrics only)", .look,
                  prepare: { $0.settings.backgroundMode = .desktop }),
@@ -56,10 +61,12 @@ extension UISnapshotCatalogue {
                              looks: [UISnapshotRenderer.Look] = [.light, .dark], player: UISnapshotScene.Player = .idle,
                              firstRun: Bool = true,
                              prepare: @escaping @MainActor (UISnapshotScene) -> Void = { _ in },
-                             lookPart: OnboardingFlow.LookPart = .wallpaper) -> UISnapshotCase {
+                             lookPart: OnboardingFlow.LookPart = .wallpaper,
+                             sound: (MicrophoneAccess, SystemAudioAccess) = (.notDetermined, .notAsked)) -> UISnapshotCase {
         UISnapshotCase(name, note: note, chrome: .onboardingWindow, size: .frame(LunalyrDesign.Layout.onboarding),
                        looks: looks, player: player, prepare: prepare,
-                       view: { scene in onboardingView(scene, step: step, firstRun: firstRun, lookPart: lookPart) })
+                       view: { scene in onboardingView(scene, step: step, firstRun: firstRun, lookPart: lookPart,
+                                                       sound: sound) })
     }
 
     /// The window onboarding draws in, configured as the app configures it.
@@ -68,8 +75,10 @@ extension UISnapshotCatalogue {
     }
 
     static func onboardingView(_ scene: UISnapshotScene, step: OnboardingFlow.Step, firstRun: Bool = true,
-                               lookPart: OnboardingFlow.LookPart = .wallpaper) -> some View {
-        let flow = OnboardingFlow(models: scene.models, firstRun: firstRun, step: step)
+                               lookPart: OnboardingFlow.LookPart = .wallpaper,
+                               sound: (MicrophoneAccess, SystemAudioAccess) = (.notDetermined, .notAsked)) -> some View {
+        let flow = OnboardingFlow(models: scene.models, firstRun: firstRun, step: step,
+                                  soundAccess: .fixed(microphone: sound.0, systemAudio: sound.1))
         flow.lookPart = lookPart
         return OnboardingView(flow: flow, previewDisplay: SettingsPreviewDisplay(size: UISnapshotDisplay.screen))
     }

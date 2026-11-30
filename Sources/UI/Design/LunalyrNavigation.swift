@@ -149,6 +149,8 @@ enum SystemSettingsPane: String, CaseIterable {
     case systemAudioRecording
     /// Privacy & Security › Screen & System Audio Recording (compatibility capture).
     case screenRecording
+    /// Privacy & Security › Microphone (Karaoke scoring and Hear mics).
+    case microphone
     /// Accessibility › Display (Reduce Motion, Increase Contrast…).
     case displayAccessibility
 
@@ -157,6 +159,7 @@ enum SystemSettingsPane: String, CaseIterable {
         case .automation: return Self.privacy("Privacy_Automation")
         case .systemAudioRecording: return Self.privacy("Privacy_AudioCapture")
         case .screenRecording: return Self.privacy("Privacy_ScreenCapture")
+        case .microphone: return Self.privacy("Privacy_Microphone")
         case .displayAccessibility:
             return URL(string: "x-apple.systempreferences:com.apple.preference.universalaccess?Seeing_Display")!
         }
