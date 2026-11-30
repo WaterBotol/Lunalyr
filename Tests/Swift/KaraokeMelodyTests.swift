@@ -436,7 +436,7 @@ final class KaraokeMelodyModelTests: XCTestCase {
                                              reading: KaraokePitchReading(hz: frame.hz, clarity: 1, rms: frame.rms)))
         }
         model.drain()
-        let card = try XCTUnwrap(model.cardStart)
+        let card = KaraokeScoringTests.lastLineGone
         host = card + 1000.1
         model.update(song: "a", lines: KaraokeScoringTests.song, time: card + 0.1, playing: true)
         let score = try XCTUnwrap(model.result?.mics.first?.score)
