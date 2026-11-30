@@ -104,8 +104,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// The first run's last word, however it ended: it counts as done, the
     /// players are followed (silently, if the music step was never reached)
     /// and Open Settings opens Settings.
-    static func completeFirstRun(_ ending: OnboardingEnding, models: LunalyrModels) {
+    static func completeFirstRun(_ ending: OnboardingEnding, models: LunalyrModels,
+                                 defaults: UserDefaults = .standard) {
         models.settings.hasOnboarded = true
+        OnboardingRevision.markSeen(in: defaults)
         models.nowPlaying.start()
         if ending == .openSettings { models.navigation.openSettings() }
     }
