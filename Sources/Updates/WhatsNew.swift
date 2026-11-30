@@ -123,14 +123,15 @@ final class WhatsNewState: ObservableObject {
     /// missed when the panel isn't opened; the note under the menu bar
     /// comes with the first of those launches only.
     @discardableResult
-    func launched(hasOnboarded: Bool) -> Bool {
+    func launched(hasOnboarded: Bool, announces mayAnnounce: Bool = true) -> Bool {
         let seen = defaults.string(forKey: WhatsNew.seenKey)
         announces = false
         switch WhatsNew.decide(hasOnboarded: hasOnboarded, seen: seen, running: running(), notes: notes.version) {
         case .show:
             showsCard = true
             let announced = defaults.string(forKey: WhatsNew.announcedKey)
-            announces = announced.map { WhatsNew.compare($0, notes.version) == .orderedAscending } ?? true
+            announces = mayAnnounce
+                && (announced.map { WhatsNew.compare($0, notes.version) == .orderedAscending } ?? true)
             if announces { defaults.set(notes.version, forKey: WhatsNew.announcedKey) }
         case .markSeen:
             markSeen()
@@ -158,9 +159,15 @@ final class WhatsNewState: ObservableObject {
         "Lunalyr \(notes.version) is here. See what’s new in the menu bar."
     }
 
-    /// Called from the app delegate.
-    static func appLaunched(hasOnboarded: Bool) {
+    /// Called from the app delegate. `announces` false keeps the note under
+    /// the menu bar back (onboarding is showing after the update instead);
+    /// the card still shows, and the note waits for a later launch.
+    static func appLaunched(hasOnboarded: Bool, announces: Bool = true) {
         let state = WhatsNewState.shared
+        guard announces else {
+            state.launched(hasOnboarded: hasOnboarded, announces: false)
+            return
+        }
         guard state.launched(hasOnboarded: hasOnboarded), state.announces else { return }
         // A moment after launch, so the menu bar has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {

@@ -164,7 +164,7 @@ final class WelcomeTests: XCTestCase {
             defer { rig.tearDown() }
             rig.harness.permission.statuses[musicID] = OSStatus(AppleEventCode.wouldRequireConsent)
             XCTAssertFalse(rig.models.settings.hasOnboarded)
-            OnboardingWindowController.completeFirstRun(ending, models: rig.models)
+            OnboardingWindowController.completeFirstRun(ending, models: rig.models, defaults: rig.defaults)
             rig.harness.scheduler.drain()
             XCTAssertTrue(rig.models.settings.hasOnboarded, "\(ending)")
             XCTAssertTrue(rig.defaults.bool(forKey: "hasOnboarded"), "saved under the same key")

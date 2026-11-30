@@ -33,8 +33,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KaraokeDramaReel.shared.start()
         QueueLookAhead.shared.start()
         AppUpdates.shared.startIfConfigured()
-        // Before the welcome: a fresh install never sees What's new.
-        WhatsNewState.appLaunched(hasOnboarded: Settings.shared.hasOnboarded)
+        let onboarding = OnboardingRevision.decide(hasOnboarded: Settings.shared.hasOnboarded,
+                                                   seen: OnboardingRevision.seen(in: .standard))
+        // Before the welcome: a fresh install never sees What's new, and an
+        // update that shows onboarding again skips the note under the menu
+        // bar (the card still waits in the panel).
+        WhatsNewState.appLaunched(hasOnboarded: Settings.shared.hasOnboarded, announces: onboarding != .afterUpdate)
+        if onboarding == .afterUpdate {
+            // Onboarding changed since this Mac went through it: shown once
+            // after the update, as Show Welcome Again… shows it. Closing it
+            // counts; quit with it open, and it shows again next launch.
+            OnboardingWindowController.shared.present(firstRun: false) { _ in
+                OnboardingRevision.markSeen(in: .standard)
+            }
+        }
         if !Settings.shared.hasOnboarded {
             // Onboarding explains the permission prompt before anything can
             // raise it: its music step starts following the players without
