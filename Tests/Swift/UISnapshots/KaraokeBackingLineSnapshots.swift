@@ -30,7 +30,28 @@ extension UISnapshotCatalogue {
             frame("B-backing-lane", "B: a lane of its own above the rows, smaller, aqua, its own 3-2-1 beside it") {
                 B.storyboard(.lane)
             },
-        ]
+        ] + big
+    }
+
+    /// Each direction as one 1080p frame: the backing line counting in, then being sung.
+    private static var big: [UISnapshotCase] {
+        typealias B = KaraokeBackingLineRenders
+        let directions: [(B.Direction, String)] = [(.today, "0"), (.ownRow, "A"), (.lane, "B")]
+        let moments: [(Double, String, String)] = [(B.backingStart - 0.6, "count", "1 to go"),
+                                                   (B.backingStart + 0.9, "sung", "being sung")]
+        var cases: [UISnapshotCase] = []
+        for (direction, name) in directions {
+            for (time, tag, words) in moments {
+                cases.append(UISnapshotCase("karaoke-backing/\(name)-big-\(tag)",
+                                            note: "\(name), one 1080p frame, the backing line \(words)",
+                                            chrome: .plain, size: .frame(KaraokeLyricsRenders.size), looks: [.dark],
+                                            view: { _ in
+                    KaraokeLyricsRenders.tv(B.scene(direction, at: time, size: KaraokeLyricsRenders.size), at: time,
+                                            caption: "\(B.label(direction)) · backing line \(words)")
+                }))
+            }
+        }
+        return cases
     }
 }
 
@@ -40,13 +61,22 @@ enum KaraokeBackingLineRenders {
 
     enum Direction { case today, ownRow, lane }
 
+    static func label(_ direction: Direction) -> String {
+        switch direction {
+        case .today: return "Today"
+        case .ownRow: return "A · own row"
+        case .lane: return "B · own lane"
+        }
+    }
+
     static func words(_ s: String) -> [String] { s.split(separator: " ").map(String.init) }
 
     /// The lead line, its backing answer 0.2 s after it, then two more lines.
     static let lead = K.timed("Calling out your name", words("Calling out your name"), start: 3.0, each: 0.4, hold: 1.2)
     static let backingStart = (lead.words.last?.end ?? 5.4) + 0.2
     static let backing: LyricsFetcher.Line = {
-        var line = K.timed("calling out", ["calling", "out"], start: backingStart, each: 0.6, hold: 0.8)
+        var line = K.timed("ooh, calling out your name", ["ooh,", "calling", "out", "your", "name"], start: backingStart,
+                           each: 0.45, hold: 0.9)
         line.end = line.words.last?.end ?? line.end
         return line
     }()
@@ -58,9 +88,13 @@ enum KaraokeBackingLineRenders {
     /// Today's lines: the backing in brackets inside the lead line.
     static let bracketed: [LyricsFetcher.Line] = {
         var line = lead
-        line.text += " (calling out)"
-        line.words.append(LyricsFetcher.Word(text: "(calling", start: backing.words[0].start, end: backing.words[0].end))
-        line.words.append(LyricsFetcher.Word(text: "out)", start: backing.words[1].start, end: backing.words[1].end))
+        line.text += " (" + backing.text + ")"
+        for (index, word) in backing.words.enumerated() {
+            var text = word.text
+            if index == 0 { text = "(" + text }
+            if index == backing.words.count - 1 { text += ")" }
+            line.words.append(LyricsFetcher.Word(text: text, start: word.start, end: word.end))
+        }
         line.end = backing.end + 0.3
         return [line, next, last]
     }()
@@ -116,8 +150,12 @@ enum KaraokeBackingLineRenders {
                                       size: type, font: K.font)
                 let fit = min(1, (stage.width - 2 * margin) / max(text.width, 1))
                 let x = entry.row == 0 ? margin : stage.width - margin - text.width * fit
-                badge(at: KaraokeStage.badgeCentre(x: x, baseline: baselines[entry.row], type: type),
-                      start: entry.start, time: time, type: type, cache: cache, in: context)
+                // Above a top-row line, as a verse's badge; beside a
+                // bottom-row one, clear of the line above it.
+                let centre = entry.row == 0
+                    ? KaraokeStage.badgeCentre(x: x, baseline: baselines[0], type: type)
+                    : CGPoint(x: x - type * 0.95, y: baselines[1] - type * 0.36)
+                badge(at: centre, start: entry.start, time: time, type: type, cache: cache, in: context)
             }
         }
         .frame(width: size.width, height: size.height)
