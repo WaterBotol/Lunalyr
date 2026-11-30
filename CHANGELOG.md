@@ -12,6 +12,15 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+### Changed
+
+- **Text messages**: the singer now changes sides at every verse or chorus, in every song, not only songs without backing vocals. Backing vocals, credits and a duet's second singer always reply from the other side, and switch with the singer. Bubbles on the right are violet and bubbles on the left are grey, so a backing reply on the left is a small grey bubble.
+- **Text messages**: reactions no longer repeat. A line sung again straight after itself gets no reaction, and an emoji isn't shown again until four bubbles have passed. If a bubble's first emoji was just used, it takes another of its words' emoji.
+
+### Fixed
+
+- **Text messages**: with Show next word on, a word that hasn't been sung yet now waits faintly where its entrance starts (a little lower and smaller), then glides up into place. Before, it sat in its final spot and a second copy rose from below. This affected the wallpaper and the preview in Settings.
+
 ## [2.3.0] - 2026-11-30
 
 ### Added

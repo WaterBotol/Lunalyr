@@ -46,8 +46,9 @@ enum TextThread {
         var arrive: Double? = nil
         /// Karaoke: when the count of 3, 2, 1 into this line starts.
         var countdown: Double? = nil
-        /// Lead words drawn on the sent side, full size: every other chunk
-        /// of a song with no backing vocals (`alternatingSides`).
+        /// On the sent side (the right, violet). The thread sets it from the
+        /// song's `Sides`; on its own a lead bubble is received and a
+        /// backing reply or credit sent.
         var sent = false
 
         var start: Double { words.first?.start ?? 0 }
@@ -94,7 +95,7 @@ enum TextThread {
             guard !runs.isEmpty else { continue }
             let note = translation?.trimmingCharacters(in: .whitespacesAndNewlines)
             out.append(Message(line: index, part: offset, words: runs, backing: part.backing, wordTimed: wordTimed,
-                               translation: part.backing || note?.isEmpty != false ? nil : note))
+                               translation: part.backing || note?.isEmpty != false ? nil : note, sent: part.backing))
         }
         return out
     }
@@ -123,7 +124,7 @@ enum TextThread {
     /// words in Karaoke. `songStart`: the first line is among them.
     static func karaoke(_ lines: [LyricsFetcher.Line], readings: [Int: [LyricsFetcher.Word]],
                         schedule: KaraokeSchedule, time: Double, keep: Int,
-                        sent: Set<Int> = []) -> (messages: [Message], songStart: Bool) {
+                        sides: Sides? = nil) -> (messages: [Message], songStart: Bool) {
         let entries = schedule.entries
         let arrived = entries.lastIndex { $0.appear <= time } ?? -1
         let low = max(0, arrived - keep), high = min(entries.count - 1, arrived + 1)
@@ -137,54 +138,113 @@ enum TextThread {
                                              wordTimed: line.wordTimed, liftsBacking: true, readings: pairs) {
                 message.arrive = entry.appear
                 message.countdown = message.backing ? nil : entry.countdown
-                message.sent = !message.backing && sent.contains(entry.line)
+                if let sides { message.sent = sides.sent(message) }
                 messages.append(message)
             }
         }
         return (messages, low == 0)
     }
 
-    /// A song with no backing vocals or duet goes back and forth instead
-    /// (owner, 30 Nov: "alternate every chorus/verse chunk"): its sung lines
-    /// fall into chunks, and every other chunk is sent. A chunk ends at an
-    /// instrumental or blank row, a gap of `typingGap` or more, or where the
-    /// lines turn from a chorus (lines the song sings more than once) to a
-    /// verse or back. Empty for a song with backing vocals: they reply.
-    static func alternatingSides(_ lines: [LyricsFetcher.Line], liftsBacking: Bool) -> Set<Int> {
-        let sung = lines.indices.filter { !lines[$0].isInstrumental && lines[$0].credit != true && !lines[$0].words.isEmpty }
-        if liftsBacking, sung.contains(where: { row in
-            let words = lines[row].words
-            return lines[row].wordTimed && !BackingVocals.split(words, glue: LyricRuns.glue(line: lines[row], words: words)).backing.isEmpty
-        }) { return [] }
-        func key(_ row: Int) -> String {
-            String(lines[row].text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    /// Which side each bubble of a song takes (owner, 1 Dec: "always
+    /// alternate every like verse", and "credits, backing, duet always the
+    /// opposite side of the main"). The main voice goes back and forth by
+    /// chunk (`mainSent`); a backing reply, a credit and a duet's second
+    /// singer always sit across from wherever the main voice is.
+    struct Sides: Equatable {
+        /// Sung rows whose main voice is on the sent side.
+        var mainSent: Set<Int> = []
+        /// Rows sung by a duet's second singer (`Line.Part.duet`).
+        var duet: Set<Int> = []
+        /// The sung rows and their starts, in order: a credit has no row,
+        /// so it goes by the line being sung when it comes.
+        var rows: [Int] = []
+        var starts: [Double] = []
+
+        /// Whether the main voice is on the sent side at `time`: the last
+        /// sung row begun by then (the first, before the song starts).
+        func mainSent(at time: Double) -> Bool {
+            guard let first = rows.first else { return false }
+            let index = starts.lastIndex { $0 <= time + 0.05 }
+            return mainSent.contains(index.map { rows[$0] } ?? first)
         }
+
+        /// Whether `message` sits on the sent side.
+        func sent(_ message: Message) -> Bool {
+            if message.line >= TextThread.creditLines { return !mainSent(at: message.start) }
+            let main = mainSent.contains(message.line)
+            if message.backing { return !main }
+            return duet.contains(message.line) ? !main : main
+        }
+    }
+
+    /// The song's sides. Its sung lines fall into chunks, and every other
+    /// chunk's main voice is sent. A chunk ends at an instrumental or blank
+    /// row, a gap of `typingGap` or more, or where the lines turn from a
+    /// chorus (lines the song sings more than once) to a verse or back for
+    /// at least two lines: a lone repeated line in a verse (or a lone new
+    /// one in a chorus) stays with its chunk, so the sides don't ping-pong.
+    /// A duet's singers never start a chunk: the second singer just takes
+    /// the other side.
+    static func sides(_ lines: [LyricsFetcher.Line]) -> Sides {
+        let sung = lines.indices.filter { !lines[$0].isInstrumental && lines[$0].credit != true && !lines[$0].words.isEmpty }
+        func key(_ row: Int) -> String { normalised(lines[row].text) }
         var counts: [String: Int] = [:]
         for row in sung { counts[key(row), default: 0] += 1 }
-        let chorus = { (row: Int) in (counts[key(row)] ?? 0) > 1 }
-        var result = Set<Int>()
-        var sent = false
-        var previous: Int?
-        for row in sung {
-            if let previous {
-                let rest = (previous + 1..<row).contains { lines[$0].isInstrumental || lines[$0].text.trimmingCharacters(in: .whitespaces).isEmpty }
-                let gap = lines[row].start - lines[previous].end >= typingGap
-                if rest || gap || chorus(row) != chorus(previous) { sent.toggle() }
+        let chorus = sung.map { (counts[key($0)] ?? 0) > 1 }
+        // Where a block (between rests and long gaps) begins.
+        var startsBlock = [Bool](repeating: false, count: sung.count)
+        for i in sung.indices.dropFirst() {
+            let previous = sung[i - 1], row = sung[i]
+            let rest = (previous + 1..<row).contains { lines[$0].isInstrumental || lines[$0].text.trimmingCharacters(in: .whitespaces).isEmpty }
+            startsBlock[i] = rest || lines[row].start - lines[previous].end >= typingGap
+        }
+        /// Whether line `i` and the next, in the same block, are alike.
+        func pairs(_ i: Int) -> Bool { i + 1 < sung.count && !startsBlock[i + 1] && chorus[i + 1] == chorus[i] }
+        /// A block's kind (chorus or verse): its first run of two or more
+        /// alike, else its first line's.
+        func kind(from start: Int) -> Bool {
+            var j = start
+            while j + 1 < sung.count, !startsBlock[j + 1] {
+                if pairs(j) { return chorus[j] }
+                j += 1
             }
-            if sent { result.insert(row) }
-            previous = row
+            return chorus[start]
+        }
+        var result = Sides()
+        var sent = false
+        var current = false
+        for (i, row) in sung.enumerated() {
+            if i == 0 {
+                current = kind(from: 0)
+            } else if startsBlock[i] {
+                sent.toggle()
+                current = kind(from: i)
+            } else if chorus[i] != current, pairs(i) {
+                sent.toggle()
+                current = chorus[i]
+            }
+            if sent { result.mainSent.insert(row) }
+            if lines[row].part == .duet { result.duet.insert(row) }
+            result.rows.append(row)
+            result.starts.append(lines[row].start)
         }
         return result
     }
 
+    /// Lower-case letters and digits only: how lines are told apart.
+    static func normalised(_ text: String) -> String {
+        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+    }
+
     /// The song's credits as replies (owner, 30 Nov: "the same as backing
-    /// vocals"): each credit cue (`LyricCreditCues`) a small sent bubble,
+    /// vocals"): each credit cue (`LyricCreditCues`) a small bubble across
+    /// from the main voice (`Sides`),
     /// its words arriving as the cue spells them.
     static func credits(_ cues: [LyricCreditCues.Cue]) -> [Message] {
         cues.compactMap { cue in
             let runs = Self.runs(cue.words, glue: [Bool](repeating: false, count: cue.words.count), accents: .none, readings: [:])
             guard !runs.isEmpty else { return nil }
-            return Message(line: creditLines + cue.id, part: 0, words: runs, backing: true, wordTimed: true)
+            return Message(line: creditLines + cue.id, part: 0, words: runs, backing: true, wordTimed: true, sent: true)
         }
     }
     /// Credit bubbles' line numbers start here, clear of the song's.
@@ -199,6 +259,45 @@ enum TextThread {
         let strong = marked.first { LyricWordIcons.entry(for: $0.text)?.strong == true }
         guard let word = strong ?? marked.first, let symbol = word.accent?.symbol else { return nil }
         return Reaction(symbol: symbol, start: word.start, action: word.accent?.action)
+    }
+
+    /// How many lead bubbles back a reaction looks.
+    static let reactionRun = 4
+
+    /// The thread's reactions, by message id (owner, 1 Dec: the same ☎️
+    /// under eight "Send the call out" bubbles in a row). A lead bubble
+    /// that repeats, word for word, one of the `reactionRun` lead bubbles
+    /// before it wears none; any other wears its first strong word's emoji
+    /// (else its first's) that none of those bubbles would wear, or none.
+    /// Each bubble is judged by what the ones before it would wear on their
+    /// own (`reaction(for:)`), not by what they show, so a bubble's
+    /// reaction never changes as earlier lines scroll out of the thread:
+    /// give it the `reactionRun` lead bubbles before the first drawn.
+    static func reactions(_ messages: [Message]) -> [Int: Reaction] {
+        var out: [Int: Reaction] = [:]
+        var recent: [(text: String, emoji: String?)] = []
+        for message in messages where !message.backing {
+            let text = normalised(message.words.map(\.text).joined(separator: " "))
+            let worn = Set(recent.compactMap(\.emoji))
+            if !recent.contains(where: { $0.text == text }) {
+                let marked = message.words.filter { $0.accent?.symbol != nil }
+                let ordered = marked.filter { LyricWordIcons.entry(for: $0.text)?.strong == true }
+                    + marked.filter { LyricWordIcons.entry(for: $0.text)?.strong != true }
+                if let word = ordered.first(where: { !worn.contains(reactionKey($0.accent?.symbol ?? "")) }),
+                   let symbol = word.accent?.symbol {
+                    out[message.id] = Reaction(symbol: symbol, start: word.start, action: word.accent?.action)
+                }
+            }
+            recent.append((text, reaction(for: message).map { reactionKey($0.symbol) }))
+            if recent.count > reactionRun { recent.removeFirst() }
+        }
+        return out
+    }
+
+    /// What a reaction looks like: its emoji (moon and moon.stars are both
+    /// 🌙), else its symbol without ".fill".
+    static func reactionKey(_ symbol: String) -> String {
+        emoji(for: symbol) ?? (symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol)
     }
 
     // MARK: Timing
@@ -318,8 +417,10 @@ enum TextThread {
     /// backing replies.
     static let columnShare: CGFloat = 1.3
 
-    /// The singer's side: 0, the left, where a chat's received messages
-    /// sit (the song is sent to the listener). Backing replies take the other.
+    /// The song's first side: 0, the left, where a chat's received messages
+    /// sit (the song is sent to the listener). The main voice changes side
+    /// by chunk (`Sides`); backing replies, credits and a duet's second
+    /// singer take whichever side it is not on.
     static let singerSide = 0
 
     /// The widest bubble, the column, and how far the column sits right of
@@ -348,7 +449,8 @@ enum TextThread {
     /// is sung, arriving as it ends. The span is the word's own length,
     /// 0.2 to 1.6 s.
     static let glideSpan = 0.2...1.6
-    /// How faint a previewed word's copy is as the word glides in over it.
+    /// A previewed word glides in from its preview: at least this faint
+    /// (and no more than its preview was) until its fade passes it.
     static let previewGhost = 0.3
     /// Where it starts: this far below its place, at this size.
     static let glideDrop: CGFloat = 0.6
@@ -780,6 +882,8 @@ private struct MessageBubble: View {
     let side: Int
     /// Docked: the singer's picture beside this bubble, at its foot.
     var avatar: ThreadElementView.Avatar? = nil
+    /// Its reaction, as the thread decides it (`TextThread.reactions`).
+    let reaction: TextThread.Reaction?
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -791,7 +895,6 @@ private struct MessageBubble: View {
         // Match the style types each word in; a chosen entrance plays as chosen.
         let typed = !message.whole && settings.arrival(in: .textMessages) == .automatic
         let previewed = settings.previewsNextWord(in: .textMessages)
-        let reaction = TextThread.reaction(for: message)
         let badge = size * TextThread.reactionHeight, ring = size * 0.13
         // The badge pops as the flying emoji lands in it.
         let pop = reaction.map { r in
@@ -959,6 +1062,10 @@ struct TextThreadView: View {
     /// The type size, when the caller sets it (Karaoke's); nil works it
     /// out from `baseSize` and the stage.
     var typeSize: CGFloat? = nil
+    /// The bubbles' reactions by message id, worked out with the bubbles
+    /// before `messages` (`TextThread.reactions`); nil works them out from
+    /// `messages` alone.
+    var reactions: [Int: TextThread.Reaction]? = nil
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.textThreadDocked) private var docked
@@ -973,7 +1080,8 @@ struct TextThreadView: View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
         let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(docked ? Self.keptDocked : Self.kept))
-        // Received grey for the singer, sent violet for the backing replies.
+        let reactions = reactions ?? TextThread.reactions(messages)
+        // Received grey on the left, sent violet on the right.
         let lead = karaoke ? ThreadBubbleStyle.karaokeGrey : ThreadBubbleStyle.grey(ink)
         let backing = ThreadBubbleStyle.violet(ink, karaoke: karaoke)
         if docked {
@@ -985,7 +1093,7 @@ struct TextThreadView: View {
                 ForEach(visible, id: \.self) { index in
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
-                                      avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
+                                      reactions: reactions, avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
                                                                        gap: TextThread.dockAvatarGap * em / TextThread.dockType))
                 }
             }
@@ -999,7 +1107,8 @@ struct TextThreadView: View {
             ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
                 ForEach(visible, id: \.self) { index in
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
-                                      messages: messages, time: time, em: em, lead: lead, backing: backing)
+                                      messages: messages, time: time, em: em, lead: lead, backing: backing,
+                                      reactions: reactions)
                 }
             }
             .frame(width: column, height: max(0, stageSize.height - em * 0.5))
@@ -1012,9 +1121,10 @@ struct TextThreadView: View {
         }
     }
 
-    /// The singer on the received side (the left), backing replies on the other.
+    /// The received side (the left) or the sent one, as the song's sides
+    /// have it (`TextThread.Sides`).
     static func side(_ message: TextThread.Message) -> Int {
-        message.backing || message.sent ? 1 - TextThread.singerSide : TextThread.singerSide
+        message.sent ? 1 - TextThread.singerSide : TextThread.singerSide
     }
 }
 
@@ -1029,8 +1139,10 @@ private struct ThreadElementView: View {
     let messages: [TextThread.Message]
     let time: Double
     let em: CGFloat
+    /// The received side's colours and the sent side's.
     let lead: ThreadBubbleStyle
     let backing: ThreadBubbleStyle
+    let reactions: [Int: TextThread.Reaction]
     /// Docked: the singer's picture, beside the last bubble of each run.
     var avatar: Avatar? = nil
 
@@ -1076,9 +1188,10 @@ private struct ThreadElementView: View {
             let below: Double = index + 1 < elements.count
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = message.backing ? em * TextThread.backingShare : em
-            MessageBubble(message: message, time: time, size: size, style: message.backing || message.sent ? backing : lead,
+            MessageBubble(message: message, time: time, size: size, style: side == TextThread.singerSide ? lead : backing,
                           corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side, avatar: avatarHere(side: side, backing: message.backing))
+                          side: side, avatar: avatarHere(side: side, backing: message.backing),
+                          reaction: reactions[message.id])
                 .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
@@ -1170,22 +1283,20 @@ private struct ThreadWordEntrance: ViewModifier {
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if typed, glide <= 0 {
-            // Before its onset: in place, as faint as Show next word has it.
-            content.opacity(presentation.opacity)
-        } else if typed {
+        if typed {
+            // Before its onset (Show next word): faintly where its glide
+            // starts, below its place and small, not where it will settle
+            // (owner, 1 Dec). From its onset that same copy glides up into
+            // place, no fainter than its preview was. It is already there to
+            // read, so it doesn't come out of a blur.
             let pose = TextThread.glidePose(glide)
-            ZStack {
-                // A previewed word's faint copy gives way as it glides in.
-                if previewed {
-                    content.opacity(TextThread.previewGhost * (1 - pose.opacity))
-                }
-                content
-                    .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
-                    .offset(y: reduceMotion ? 0 : pose.drop * size)
-                    .blur(radius: reduceMotion ? 0 : pose.blur * size)
-                    .opacity(pose.opacity)
-            }
+            let opacity = glide <= 0 ? presentation.opacity
+                : previewed ? max(pose.opacity, min(presentation.opacity, TextThread.previewGhost)) : pose.opacity
+            content
+                .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
+                .offset(y: reduceMotion ? 0 : pose.drop * size)
+                .blur(radius: reduceMotion || previewed ? 0 : pose.blur * size)
+                .opacity(opacity)
         } else {
             content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
                                           visibility: presentation.opacity, arrival: presentation.arrival))

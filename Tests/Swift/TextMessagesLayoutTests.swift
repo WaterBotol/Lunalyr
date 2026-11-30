@@ -308,45 +308,143 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(TextThread.glidePose(TextThread.glideFade).opacity, 1, accuracy: 1e-9)
     }
 
-    /// A song with no backing vocals goes back and forth by verse and
-    /// chorus; one with backing vocals keeps its singer on one side.
-    func testASongWithoutRepliesAlternatesByChunk() {
-        func line(_ text: String, _ start: Double) -> LyricsFetcher.Line {
-            StageLayoutVideoTests.line(Self.words(text, at: start))
-        }
+    static func songLine(_ text: String, _ start: Double, part: LyricsFetcher.Line.Part? = nil) -> LyricsFetcher.Line {
+        var line = StageLayoutVideoTests.line(Self.words(text, at: start))
+        line.part = part
+        return line
+    }
+
+    /// The main voice goes back and forth by verse and chorus, with or
+    /// without backing vocals (owner, 1 Dec: "always alternate every like
+    /// verse").
+    func testTheMainVoiceAlternatesByChunkAlways() {
+        let line = { (text: String, start: Double) in Self.songLine(text, start) }
         let rest = LyricsFetcher.Line(start: 9, end: 11, text: "", words: [], isInstrumental: true)
         let song = [line("first verse line", 0), line("second verse line", 1.5),   // verse
                     line("this is the hook", 3), line("sing it back", 4.5),      // chorus (repeated below)
                     line("a quieter verse", 6), line("still the verse", 7.2),    // verse
                     rest,
                     line("this is the hook", 12), line("sing it back", 13.5)]   // chorus, after a rest
-        let sent = TextThread.alternatingSides(song, liftsBacking: true)
-        XCTAssertEqual(sent, [2, 3, 7, 8], "verse, chorus, verse, then the chorus again after the break")
+        XCTAssertEqual(TextThread.sides(song).mainSent, [2, 3, 7, 8], "verse, chorus, verse, then the chorus again after the break")
         // A gap long enough for the typing bubble starts a chunk too.
         let gapped = [line("one line here", 0), line("another line", 1.5), line("after a long wait", 8)]
-        XCTAssertEqual(TextThread.alternatingSides(gapped, liftsBacking: true), [2])
-        // Backing vocals reply instead.
-        let backed = [line("are you coming home (coming home)", 0), line("this is the hook", 8)]
-        XCTAssertTrue(TextThread.alternatingSides(backed, liftsBacking: true).isEmpty)
-        XCTAssertEqual(TextThread.alternatingSides(backed, liftsBacking: false), [1], "brackets left in the line")
+        XCTAssertEqual(TextThread.sides(gapped).mainSent, [2])
+        // Backing vocals no longer hold the singer on one side.
+        let backed = [line("are you coming home (coming home)", 0), line("still out on the road", 1.5),
+                      line("after a long wait (wait)", 8)]
+        XCTAssertEqual(TextThread.sides(backed).mainSent, [2])
+        // One repeated line inside a verse (or a new one inside a chorus)
+        // stays with its chunk rather than flipping on its own.
+        let lone = [line("walking down the street", 0), line("this is the hook", 1.5), line("a verse goes on", 3),
+                    line("and on it goes", 4.5), line("this is the hook", 6), line("this is the hook", 7.5),
+                    line("one new line here", 9), line("this is the hook", 10.5)]
+        XCTAssertEqual(TextThread.sides(lone).mainSent, [4, 5, 6, 7],
+                       "the verse holds through its lone hook; the chorus holds through its one new line")
     }
 
-    /// A sent chunk sits on the sent side at full size; a credit replies
-    /// like a backing vocal.
-    func testSentChunksAndCreditsSitOnTheSentSide() {
-        var lead = Self.message("this is the hook", at: 1)[0]
-        XCTAssertEqual(TextThreadView.side(lead), TextThread.singerSide)
-        lead.sent = true
-        XCTAssertEqual(TextThreadView.side(lead), 1 - TextThread.singerSide)
-        XCTAssertFalse(lead.backing, "full size, with its reaction")
-        let cue = LyricCreditCues.Cue(id: 0, text: "Written by Juniper Hale", start: 0.5, end: 9,
-                                      words: LyricsFetcher.distributeWords(in: "Written by Juniper Hale", from: 0.7, to: 2))
-        let credit = TextThread.credits([cue])
-        XCTAssertEqual(credit.count, 1)
-        XCTAssertTrue(credit[0].backing)
-        XCTAssertEqual(credit[0].words.map(\.text), ["Written", "by", "Juniper", "Hale"])
-        XCTAssertEqual(TextThreadView.side(credit[0]), 1 - TextThread.singerSide)
-        XCTAssertGreaterThanOrEqual(credit[0].line, TextThread.creditLines)
+    /// Backing replies, credits and a duet's second singer always sit
+    /// across from the main voice, and flip with it (owner, 1 Dec).
+    func testBackingCreditsAndDuetSitAcrossFromTheMainVoice() {
+        let song = [Self.songLine("are you coming home (coming home)", 0),
+                    Self.songLine("I hear you from the bay", 1.5, part: .duet),
+                    Self.songLine("both of us together", 3, part: .both),
+                    Self.songLine("after a long wait (wait)", 8),
+                    Self.songLine("I am on my way", 9.5, part: .duet)]
+        let sides = TextThread.sides(song)
+        XCTAssertEqual(sides.mainSent, [3, 4], "the duet's parts don't start a chunk")
+        func messages(_ row: Int) -> [TextThread.Message] {
+            let line = song[row]
+            return TextThread.messages(line: row, words: line.words, glue: Self.flat(line.words), wordTimed: true,
+                                       liftsBacking: true).map { var m = $0; m.sent = sides.sent(m); return m }
+        }
+        // First chunk: main received, its backing reply and the duet sent; both sing on the main side.
+        XCTAssertEqual(messages(0).map { TextThreadView.side($0) }, [0, 1])
+        XCTAssertEqual(messages(1).map { TextThreadView.side($0) }, [1])
+        XCTAssertEqual(messages(2).map { TextThreadView.side($0) }, [0])
+        // Second chunk: everything flips.
+        XCTAssertEqual(messages(3).map { TextThreadView.side($0) }, [1, 0])
+        XCTAssertEqual(messages(4).map { TextThreadView.side($0) }, [0])
+        XCTAssertTrue(messages(3)[1].backing, "a reply on the left is still a small backing bubble")
+        // A credit goes across from whoever is singing when it comes.
+        let cue = { (id: Int, at: Double) in
+            LyricCreditCues.Cue(id: id, text: "Written by Juniper Hale", start: at, end: at + 2,
+                                words: LyricsFetcher.distributeWords(in: "Written by Juniper Hale", from: at, to: at + 1.5))
+        }
+        let credits = TextThread.credits([cue(0, 0.5), cue(1, 8.6)]).map { var m = $0; m.sent = sides.sent(m); return m }
+        XCTAssertEqual(credits.map { TextThreadView.side($0) }, [1, 0])
+        XCTAssertTrue(credits.allSatisfy(\.backing))
+        XCTAssertEqual(credits[0].words.map(\.text), ["Written", "by", "Juniper", "Hale"])
+        XCTAssertGreaterThanOrEqual(credits[0].line, TextThread.creditLines)
+        // On their own (a preview), the lead is received and replies sent.
+        let alone = Self.message("are you coming home (coming home)", at: 1)
+        XCTAssertEqual(alone.map { TextThreadView.side($0) }, [0, 1])
+        XCTAssertEqual(TextThreadView.side(TextThread.credits([cue(0, 0.5)])[0]), 1)
+    }
+
+    /// A run of identical lines wears its reaction once, and no emoji
+    /// shows twice within a few bubbles (owner, 1 Dec: ☎️ under eight
+    /// "Send the call out" bubbles).
+    func testReactionsDontRepeatBackToBack() {
+        var thread: [TextThread.Message] = []
+        for i in 0..<8 { thread += Self.message("send the call out, send the call out", at: Double(i) * 3, line: i) }
+        XCTAssertNotNil(TextThread.reaction(for: thread[1]), "each would wear the phone on its own")
+        let reactions = TextThread.reactions(thread)
+        XCTAssertEqual(reactions.map(\.key), [thread[0].id], "only the first of the run")
+        XCTAssertEqual(reactions[thread[0].id]?.emoji, "☎️")
+        // Different lines with the same emoji: once in a run of a few.
+        let texts = ["I call your name", "you call me back", "we call it off", "the call is lost",
+                     "nothing much here", "the night goes on", "a quiet street", "another long road", "call me again"]
+        let mixed = texts.enumerated().flatMap { i, text in Self.message(text, at: Double(i) * 3, line: i) }
+        let worn = TextThread.reactions(mixed)
+        XCTAssertNotNil(worn[mixed[0].id])
+        XCTAssertNil(worn[mixed[1].id]); XCTAssertNil(worn[mixed[2].id]); XCTAssertNil(worn[mixed[3].id])
+        XCTAssertEqual(worn[mixed[8].id]?.emoji, "☎️", "four bubbles without it, and it can come back")
+        // A bubble with another symbol wears that one instead of a repeat.
+        let two = Self.message("I call your name", at: 0, line: 0) + Self.message("call me under the moon", at: 3, line: 1)
+        XCTAssertEqual(TextThread.reactions(two)[two[1].id]?.emoji, "🌙")
+        // The same line after a verse in between wears it again.
+        let back = Self.message("send the call out", at: 0, line: 0)
+            + texts[4...7].enumerated().flatMap { i, text in Self.message(text, at: Double(i + 1) * 3, line: i + 1) }
+            + Self.message("send the call out", at: 15, line: 5)
+        XCTAssertNotNil(TextThread.reactions(back)[back.last!.id])
+        // A bubble's reaction doesn't change as the lines before it leave
+        // the thread, as long as `reactionRun` lead bubbles come before it.
+        let all = TextThread.reactions(mixed), tail = TextThread.reactions(Array(mixed[4...]))
+        for message in mixed[(4 + TextThread.reactionRun)...] { XCTAssertEqual(all[message.id], tail[message.id]) }
+    }
+
+    /// Show next word: a word not sung yet waits faintly where its glide
+    /// starts, below its place, not settled in it (owner, 1 Dec).
+    func testAPreviewedWordWaitsWhereItsGlideStarts() throws {
+        XCTAssertTrue(VersoCustom.Settings.shared.previewsNextWord(in: .textMessages))
+        let tokens = ["Come", "back", "to", "me"]
+        let words = tokens.enumerated().map { i, t in Word(text: t, start: 1 + Double(i) * 0.6, end: 1.5 + Double(i) * 0.6) }
+        let messages = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true, liftsBacking: true)
+        let early = try Self.render(messages, time: words[1].start - 0.1), late = try Self.render(messages, time: 6)
+        func luma(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Double {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 0 }
+            return Double(0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent)
+        }
+        // "Come" is sung white: "back" starts just right of it.
+        var comeEnd = 0
+        for x in 0..<early.pixelsWide { for y in 0..<early.pixelsHigh where luma(early, x, y) > 0.7 { comeEnd = max(comeEnd, x) } }
+        XCTAssertGreaterThan(comeEnd, 0)
+        let band = (comeEnd + 10)..<min(early.pixelsWide, comeEnd + 40)
+        /// The text's centre, down the band: luma over the bubble's grey.
+        func centre(_ rep: NSBitmapImageRep) -> Double {
+            var buckets: [Int: Int] = [:]
+            for x in band { for y in 0..<rep.pixelsHigh { let l = luma(rep, x, y); if l > 0.05 { buckets[Int(l * 100), default: 0] += 1 } } }
+            let grey = Double(buckets.max { $0.value < $1.value }?.key ?? 0) / 100
+            var weight = 0.0, sum = 0.0
+            for x in band { for y in 0..<rep.pixelsHigh {
+                let excess = luma(rep, x, y) - grey - 0.02
+                if excess > 0 { weight += excess; sum += excess * Double(y) }
+            } }
+            XCTAssertGreaterThan(weight, 0.5, "text in the band")
+            return sum / max(weight, 1e-9)
+        }
+        let em = Double(TextThread.typeSize(base: 64, stage: Self.stage))
+        XCTAssertGreaterThan(centre(early), centre(late) + 0.25 * em, "the preview sits lower than the settled word")
     }
 
     func testWordsWrapIntoRowsWithinTheBubble() {
