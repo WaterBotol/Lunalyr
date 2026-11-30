@@ -9,6 +9,15 @@ import SwiftUI
 private final class ChatChromePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Esc, when the search box isn't taking it: out of full screen.
+    override func cancelOperation(_ sender: Any?) {
+        guard !(firstResponder is NSText), let display = screen?.versoDisplayID else { return }
+        Task { @MainActor in
+            let key = FloatingFrame.cachedKey(display)
+            if ChatFullScreen.shared.raised.contains(key) { ChatFullScreen.shared.leave(key) }
+        }
+    }
 }
 
 /// The first click on a song or a button acts, rather than only bringing
@@ -48,6 +57,10 @@ final class ChatChromeController {
         guard !started else { return }
         started = true
         ChatScreenState.shared.$displays.removeDuplicates().dropFirst()
+            .sink { _ in Task { @MainActor in ChatChromeController.shared.rebuild() } }
+            .store(in: &cancellables)
+        // Full screen moves the panels up into the menu bar's room, above the raised wallpaper.
+        ChatFullScreen.shared.$raised.removeDuplicates().dropFirst()
             .sink { _ in Task { @MainActor in ChatChromeController.shared.rebuild() } }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -91,28 +104,34 @@ final class ChatChromeController {
         guard !showing.isEmpty else { return }
         for screen in NSScreen.screens {
             guard let displayID = screen.versoDisplayID, showing.contains(FloatingFrame.cachedKey(displayID)) else { continue }
-            let top = Self.menuBarHeight(frame: screen.frame, visibleFrame: screen.visibleFrame)
+            let key = FloatingFrame.cachedKey(displayID)
+            let full = ChatFullScreen.shared.raised.contains(key)
+            let top = full ? 0 : Self.menuBarHeight(frame: screen.frame, visibleFrame: screen.visibleFrame)
             let layout = ChatScreen.layout(in: screen.frame.size, top: top, sidebarShown: sidebarShown)
             let sidebar = layout.sidebar.map { rect in
-                Self.panel(Self.frame(of: rect, on: screen.frame), screen: screen,
+                Self.panel(Self.frame(of: rect, on: screen.frame), screen: screen, fullScreen: full,
                            content: ChatSidebar(search: .shared, player: .shared, compact: layout.compact,
                                                 hide: { UserDefaults.standard.set(false, forKey: ChatScreen.sidebarKey) }))
             }
-            let header = Self.panel(Self.frame(of: layout.header, on: screen.frame), screen: screen,
+            let header = Self.panel(Self.frame(of: layout.header, on: screen.frame), screen: screen, fullScreen: full,
                                     content: ChatHeader(sidebarHidden: layout.sidebar == nil,
-                                                        showSidebar: { UserDefaults.standard.set(true, forKey: ChatScreen.sidebarKey) }))
+                                                        showSidebar: { UserDefaults.standard.set(true, forKey: ChatScreen.sidebarKey) },
+                                                        display: key))
             panels[displayID] = Panels(sidebar: sidebar, header: header)
         }
     }
 
-    private static func panel(_ frame: CGRect, screen: NSScreen, content: some View) -> NSPanel {
+    /// Over a full-screen chat screen: just above its raised wallpaper.
+    static let fullScreenLevel = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+
+    private static func panel(_ frame: CGRect, screen: NSScreen, fullScreen: Bool, content: some View) -> NSPanel {
         let panel = ChatChromePanel(contentRect: NSRect(origin: .zero, size: frame.size),
                                     styleMask: [.borderless, .nonactivatingPanel],
                                     backing: .buffered, defer: false, screen: screen)
         panel.setFrame(frame, display: false)
         // Where the desktop player's panel sits: over the desktop icons,
-        // under every app window.
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        // under every app window; full screen, over the raised wallpaper.
+        panel.level = fullScreen ? fullScreenLevel : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         panel.becomesKeyOnlyIfNeeded = true
         panel.isOpaque = true
         panel.backgroundColor = .black

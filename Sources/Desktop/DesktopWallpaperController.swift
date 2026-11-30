@@ -55,8 +55,10 @@ final class DesktopWallpaperController {
             .merge(with: KaraokeOptions.shared.$background.removeDuplicates().dropFirst().map { _ in () })
             .sink { [weak self] in Task { @MainActor [weak self] in self?.applyOpacity() } }
             .store(in: &karaokeCancellables)
-        KaraokeScreen.shared.$raised.removeDuplicates()
-            .sink { [weak self] raised in Task { @MainActor [weak self] in self?.applyKaraokeScreen(raised) } }
+        // So is a full-screen chat screen's (`ChatFullScreen`): one set for both.
+        KaraokeScreen.shared.$raised.removeDuplicates().map { _ in () }
+            .merge(with: ChatFullScreen.shared.$raised.removeDuplicates().map { _ in () })
+            .sink { [weak self] in Task { @MainActor [weak self] in self?.applyRaisedScreens() } }
             .store(in: &karaokeCancellables)
         // A paused wallpaper cannot run its fade; resuming lets it finish.
         pauseCancellable = LunalyrExtras.shared.$wallpaperPaused.removeDuplicates().dropFirst().sink { [weak self] paused in
@@ -149,17 +151,19 @@ final class DesktopWallpaperController {
     /// raised this display as its screen.
     private static func transparent(_ settings: Settings, display: CGDirectDisplayID) -> Bool {
         guard needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback) else { return false }
-        if KaraokeScreen.shared.raised == display { return false }
+        if RaisedScreens.displays.contains(display) { return false }
         return !(LunalyrExtras.shared.karaoke && KaraokeOptions.shared.background != .wallpaper)
     }
 
-    /// Raises `raised`'s wallpaper as the karaoke screen, over the menu bar
-    /// and the Dock, taking clicks (so Esc can leave it); every other one
-    /// stays under the desktop icons.
-    private func applyKaraokeScreen(_ raised: CGDirectDisplayID?) {
+    /// Raises the karaoke screen's and the full-screen chat screens'
+    /// wallpapers (`RaisedScreens`) over the menu bar and the Dock, taking
+    /// clicks (so Esc can leave); every other one stays under the desktop
+    /// icons.
+    private func applyRaisedScreens() {
+        let raised = RaisedScreens.displays
         for (id, surface) in surfaces {
             let window = surface.window
-            if id == raised {
+            if raised.contains(id) {
                 window.level = .screenSaver
                 window.ignoresMouseEvents = false
                 window.isOpaque = true
@@ -257,7 +261,7 @@ final class DesktopWallpaperController {
             surfaces[displayID] = (window, activity)
             SongStartLog.note("display \(displayID): wallpaper window created")
         }
-        applyKaraokeScreen(KaraokeScreen.shared.raised)
+        applyRaisedScreens()
     }
 }
 

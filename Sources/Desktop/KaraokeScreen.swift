@@ -136,13 +136,14 @@ final class KaraokeScreen: ObservableObject {
     func leave() { choose(nil) }
 }
 
-/// The wallpaper's window. Raised as the karaoke screen it takes clicks, and
-/// Esc leaves full screen.
+/// The wallpaper's window. Raised as the karaoke screen or a full-screen
+/// chat screen it takes clicks, and Esc leaves full screen (that mode's).
 final class WallpaperWindow: NSWindow {
     override var canBecomeKey: Bool { !ignoresMouseEvents }
 
     override func cancelOperation(_ sender: Any?) {
-        Task { @MainActor in KaraokeScreen.shared.leave() }
+        let display = screen?.versoDisplayID
+        Task { @MainActor in RaisedScreens.leave(display) }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -150,15 +151,18 @@ final class WallpaperWindow: NSWindow {
     }
 }
 
-/// The menu bar's shade and the karaoke title's room at the top: none on
-/// the raised karaoke screen, where there is no menu bar.
+/// The menu bar's shade and the room kept for it at the top (the karaoke
+/// title's, the chat screen's): none on a raised display, where there is
+/// no menu bar.
 struct KaraokeAwareTop<Content: View>: View {
     let displayID: CGDirectDisplayID
     let menuBarHeight: CGFloat
     @ViewBuilder let content: (CGFloat) -> Content
     @ObservedObject private var screen = KaraokeScreen.shared
+    @ObservedObject private var chat = ChatFullScreen.shared
 
     var body: some View {
-        content(screen.raised == displayID ? 0 : menuBarHeight)
+        let raised = screen.raised == displayID || chat.raised.contains(FloatingFrame.cachedKey(displayID))
+        content(raised ? 0 : menuBarHeight)
     }
 }

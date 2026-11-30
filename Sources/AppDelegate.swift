@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DesktopWallpaperController.shared.start()
         ControlPanelController.shared.start()
         ChatChromeController.shared.start()
+        ChatFullScreen.shared.start()
         FloatingLyricsController.shared.start()
         // System audio is on by default, and macOS asks before Lunalyr may
         // hear it: on a first run that prompt waits until the welcome ends.
