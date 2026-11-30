@@ -303,8 +303,10 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
         let early = stage(lines, at: 1.5, readings: readings).stackPlan()
         let late = stage(lines, at: 31, readings: readings).stackPlan()
         XCTAssertEqual(early, late)
-        XCTAssertEqual(early.depth, KaraokeStack(reading: false, translation: false, backing: true).depth,
-                       accuracy: 1e-6, "the backing line later in the song is counted from the start")
+        // Stage sets backing words on their own lane (KaraokeBackingLane),
+        // so the deepest stack is the first line's reading, counted at 31 s too.
+        XCTAssertEqual(late.depth, KaraokeStack(reading: true, translation: false, backing: false).depth,
+                       accuracy: 1e-6, "the reading early in the song is counted at its end")
     }
 
     @MainActor

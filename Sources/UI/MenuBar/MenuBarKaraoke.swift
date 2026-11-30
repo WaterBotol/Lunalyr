@@ -6,8 +6,8 @@ import SwiftUI
 // Karaoke on: the middle of the panel turns into karaoke settings
 // (work/karaoke-mode-renders/round2/README.md §2): the switch, Layout ›,
 // Title ›, Background ›, Full screen › and How to Sing Along…; then Lyric
-// timing, the video's rows while a music video is the background, Pause,
-// Hide lyrics and Floating, and Player ›. Hidden meanwhile: Discord, Search
+// timing, the video's rows while a music video is the background, Pause
+// and Floating (no Hide lyrics: Karaoke keeps its lyrics on), and Player ›. Hidden meanwhile: Discord, Search
 // and Queue, Open Lyric Card, Listen along and the usual Layout list.
 
 /// The Karaoke switch, as the normal panel shows it.

@@ -74,6 +74,9 @@ struct KaraokeSchedule: Equatable {
     /// The lines that had backing words, by line: their lead and the
     /// backing lifted out of it (KaraokeBacking.swift).
     var backing: [Int: KaraokeBacking] = [:]
+    /// Those backing words on a lane of their own (Stage, Neon;
+    /// KaraokeBackingLane.swift).
+    var lane = KaraokeBackingLane()
 
     /// A gap at least this long between lines starts a new verse: the
     /// stage clears, and the verse comes back with a countdown (5 s in
@@ -175,6 +178,7 @@ struct KaraokeSchedule: Equatable {
         }
         self.entries = entries
         self.backing = backing
+        lane = KaraokeBackingLane(backing: backing)
     }
 
     /// The line `entry` sets: its lead, without the backing words lifted out.
@@ -558,10 +562,14 @@ struct KaraokeStage: View {
                 KaraokePainter.draw(set, at: CGPoint(x: tx, y: y), scale: setFit, opacity: subPresence(entry, order: 2),
                                     wipe: set.x0 - set.size * 2, colours: colours, in: context)
             }
-            drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
-                        below: type * stack.backing, margin: margin,
-                        align: entry.row == 0 ? .leading : .trailing, opacity: presence, in: context, width: stage.width)
+            if backingUnderLine(entry) {
+                drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
+                            below: type * stack.backing, margin: margin,
+                            align: entry.row == 0 ? .leading : .trailing, opacity: presence, in: context, width: stage.width)
+            }
         }
+        // Backing words on their own lane above the rows (KaraokeBackingLane.swift).
+        drawLane(context, stage: stage, type: type, topBaseline: baselines[0])
         // A verse's first line takes the top row, from the left margin.
         drawCountdowns(context, type: type, fill: self.colours.sung) { entry in
             KaraokeStage.badgeCentre(x: margin, baseline: baselines[entry.row], type: type)

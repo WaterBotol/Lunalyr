@@ -338,6 +338,49 @@ final class LyricExtrasTests: XCTestCase {
 
     // MARK: Hide, mirroring and pause
 
+    /// Test Build 191: Hide lyrics left on hid the karaoke screen's lyrics.
+    /// Karaoke keeps them on: a saved Hide, the shortcut, a link or a
+    /// Shortcuts action can't hide them, and Hide holds again after Karaoke.
+    @MainActor
+    func testKaraokeKeepsItsLyricsOnWhateverHideSays() {
+        let (defaults, cleanUp) = isolated()
+        defer { cleanUp() }
+        defaults.set(true, forKey: "custom.lyricsHidden")
+        defaults.set(true, forKey: "custom.karaoke")
+        let extras = LunalyrExtras(defaults: defaults)
+        XCTAssertTrue(extras.lyricsHidden, "the saved choice is kept")
+        XCTAssertTrue(extras.lyricsVisible, "a Hide saved on before Karaoke doesn't hide the karaoke lyrics")
+        XCTAssertTrue(extras.visibility.target > 0.5, "the karaoke screen starts with its lyrics shown")
+
+        // The shortcut, the menu-bar menu, a link and Shortcuts all toggle.
+        extras.toggleLyrics()
+        XCTAssertTrue(extras.lyricsVisible)
+        XCTAssertEqual(extras.note?.text, LunalyrExtras.karaokeKeepsLyrics)
+        extras.hideLyrics()
+        XCTAssertTrue(extras.lyricsVisible, "a link or Shortcuts action (both hide through here) can't either")
+        XCTAssertEqual(MenuBarLyricTicker.menuEntries(extras: extras, hotkeys: .shared).compactMap { $0?.title }
+                        .filter { $0.contains("Lyrics") && ($0.contains("Hide") || $0.contains("Show")) }, [],
+                       "the menu-bar menu offers no Hide Lyrics in Karaoke")
+
+        // Karaoke off: the user's own Hide holds again.
+        extras.karaoke = false
+        XCTAssertFalse(extras.lyricsVisible)
+        extras.toggleLyrics()
+        XCTAssertTrue(extras.lyricsVisible)
+        extras.hideLyrics()
+        XCTAssertFalse(extras.lyricsVisible)
+        // Karaoke on again: back on screen.
+        extras.karaoke = true
+        XCTAssertTrue(extras.lyricsVisible)
+        XCTAssertTrue(extras.visibility.target > 0.5)
+    }
+
+    /// The owner, 1 Dec 2026: "the black shade at the bottom is not useful".
+    func testTheTitleCardDarkensItsCornerOutsideKaraokeOnly() {
+        XCTAssertFalse(OpeningTitle.shadesCorner(karaoke: true), "no dark corner behind the card in Karaoke")
+        XCTAssertTrue(OpeningTitle.shadesCorner(karaoke: false), "the wallpaper's card keeps its shade")
+    }
+
     @MainActor
     func testEveryHideAndShowControlFollowsWhatIsOnScreenWhileMirroring() {
         let (defaults, cleanUp) = isolated()

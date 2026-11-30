@@ -467,9 +467,11 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
                                             action: #selector(MenuBarLyricTicker.undoTapSync), key: nil))
             }
         }
-        return [
+        // Karaoke keeps its lyrics on: no Hide Lyrics while they show.
+        let lyricsEntry: [MenuEntry?] = extras.map { $0.karaoke && $0.lyricsVisible } == true ? [] : [
             MenuEntry(title: extras?.lyricsActionTitle ?? LunalyrExtras.Titles.hideLyrics,
-                      action: #selector(MenuBarLyricTicker.toggleLyrics), key: key(.toggleLyrics)),
+                      action: #selector(MenuBarLyricTicker.toggleLyrics), key: key(.toggleLyrics))]
+        return lyricsEntry + [
             MenuEntry(title: extras?.pauseActionTitle ?? LunalyrExtras.Titles.pauseWallpaper,
                       action: #selector(MenuBarLyricTicker.togglePause), key: key(.pauseWallpaper)),
             MenuEntry(title: LunalyrExtras.Titles.copyCard, action: #selector(MenuBarLyricTicker.copyCard), key: key(.copyCard)),

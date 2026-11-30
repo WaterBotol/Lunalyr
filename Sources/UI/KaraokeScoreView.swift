@@ -140,6 +140,26 @@ final class KaraokeScoreStage {
 
     private(set) var clock = KaraokeInterludeClock()
     private(set) var leaving: Leaving?
+    /// The last song's card, kept up over the next song while Karaoke holds
+    /// that one paused at its start (its pause landed after the track had
+    /// moved on): from the card clock it had reached at the change, until
+    /// the new song has played for `grace` (`played`: since when) or the
+    /// card's own time is up.
+    struct Carried: Equatable {
+        var card: KaraokeEndCard
+        var clock: Double
+        var at: Double
+        var played: Double?
+
+        /// The next song plays for a moment before Karaoke's pause reaches
+        /// the player: only playing on past this lets the card go.
+        static let grace = 1.5
+
+        /// When the card starts to leave for the next song playing, if it does.
+        var leavesAt: Double? { played.map { $0 + Self.grace } }
+        func cardClock(wall: Double) -> Double { clock + (min(wall, leavesAt ?? wall) - at) }
+    }
+    private(set) var carried: Carried?
     private(set) var card: KaraokeEndCard?
     private(set) var stats: KaraokeNightStats?
     private(set) var previousStats: KaraokeNightStats?
@@ -164,9 +184,13 @@ final class KaraokeScoreStage {
             if clock.song != nil {
                 let old = cardClock(wall: wall)
                 let statsUp = KaraokeInterlude.statsAge(clock: old, allowed: atEnd(wall: wall)) != nil ? stats : nil
-                let cardUp = old.map { $0 >= 0 && $0 < KaraokeCardTimeline.exitAt + KaraokeExit.clear } ?? false
-                leaving = (cardUp && card != nil) || statsUp != nil
-                    ? Leaving(at: wall, clock: old, card: cardUp ? card : nil, stats: statsUp) : nil
+                let cardUp = old.map { $0 >= 0 && $0 < KaraokeCardTimeline.exitAt } ?? false
+                // A card still up goes on over the next song while that one
+                // stands still at its start; a card already leaving leaves.
+                carried = cardUp ? card.flatMap { card in old.map { Carried(card: card, clock: $0, at: wall) } } : nil
+                let leavingCard = carried == nil && (old.map { $0 >= 0 && $0 < KaraokeCardTimeline.exitAt + KaraokeExit.clear } ?? false)
+                leaving = (leavingCard && card != nil) || statsUp != nil
+                    ? Leaving(at: wall, clock: old, card: leavingCard ? card : nil, stats: statsUp) : nil
             }
             clock.update(song: facts.song, playing: true, wall: wall)
             card = nil
@@ -177,6 +201,14 @@ final class KaraokeScoreStage {
             night.beginSong()
         }
         if let leaving, wall - leaving.at > KaraokeExit.clear + 0.1 || wall < leaving.at { self.leaving = nil }
+        if var carried {
+            // Paused again within the grace (Karaoke's pause arriving): held.
+            if facts.playing { if carried.played == nil { carried.played = wall } }
+            else if let leaves = carried.leavesAt, wall < leaves { carried.played = nil }
+            let gone = carried.leavesAt.map { wall - $0 > KaraokeExit.clear + 0.1 } ?? false
+                || carried.cardClock(wall: wall) > KaraokeCardTimeline.exitAt + KaraokeExit.clear + 0.1 || wall < carried.at
+            self.carried = gone ? nil : carried
+        }
         // Lines: when the strip comes in and goes.
         let timing = KaraokeScoringModel.timing(of: facts.lines)
         if timing != linesKey {
@@ -274,6 +306,11 @@ final class KaraokeScoreStage {
         var cardState: KaraokeCardState?
         if let card, let phase = KaraokeInterlude.card(clock: clock, reduced: reduced) {
             cardState = KaraokeCardState(card: card, motion: phase.motion, exit: phase.exit)
+        } else if live, let carried, let phase = KaraokeInterlude.card(clock: carried.cardClock(wall: wall), reduced: reduced) {
+            // The last song's card, until this one plays.
+            let played = carried.leavesAt.flatMap { wall >= $0 ? KaraokeExit(age: wall - $0, reduced: reduced) : nil }
+            let exit = [phase.exit, played].compactMap { $0 }.max { ($0.age ?? -1) < ($1.age ?? -1) } ?? phase.exit
+            if !exit.done { cardState = KaraokeCardState(card: carried.card, motion: phase.motion, exit: exit) }
         }
         var statsState: KaraokeStatsState?
         if let stats, KaraokeInterlude.statsAllowed(scoring: true, songsTonight: stats.songsTonight),
@@ -291,6 +328,7 @@ final class KaraokeScoreStage {
     /// a change in the stats, and a last song's overlays leaving.
     func moves(wall: Double, listening: Bool) -> Bool {
         if listening { return true }
+        if carried != nil { return true }
         if let leaving, wall >= leaving.at, wall - leaving.at <= KaraokeExit.clear + 0.1 { return true }
         guard let clock = cardClock(wall: wall) else { return false }
         let statsDue = stats != nil && atEnd(wall: wall)

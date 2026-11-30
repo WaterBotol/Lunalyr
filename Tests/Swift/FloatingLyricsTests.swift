@@ -93,6 +93,16 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertFalse(NowPlayingView.drawsLyrics(settingsPreview: false, choice: .none))
         XCTAssertTrue(NowPlayingView.drawsLyrics(settingsPreview: true, choice: .none),
                       "the Settings preview shows the style being edited")
+        // The karaoke screen covers its display's floating window: whatever
+        // the display is set to, it draws the lyrics itself (Test Build 191:
+        // Karaoke full screen on a display set to Floating or None showed
+        // the video with no lyrics).
+        for choice in DisplayLyrics.allCases {
+            XCTAssertTrue(NowPlayingView.drawsLyrics(settingsPreview: false, choice: choice, karaokeScreen: true),
+                          "the karaoke screen draws the lyrics with \(choice) chosen for its display")
+        }
+        XCTAssertFalse(NowPlayingView.drawsLyrics(settingsPreview: false, choice: .floating, karaokeScreen: false),
+                       "a display that is not the karaoke screen keeps its choice")
         XCTAssertEqual(DisplayLyrics.allCases.filter(\.onDesktop), [.desktop, .both])
         XCTAssertEqual(DisplayLyrics.allCases.filter(\.floats), [.floating, .both])
         var input = playing

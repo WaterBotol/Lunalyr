@@ -406,6 +406,41 @@ final class KaraokeScoreViewTests: XCTestCase {
         XCTAssertNotNil(frame(501, time: 32).card)
     }
 
+    /// The owner, 1 Dec 2026: "sometimes the pause happens on the next song
+    /// ... does that still show the card". The card, up as the track moves
+    /// on, stays over the next song while Karaoke holds that one paused.
+    func testACardUpAsTheTrackMovesOnStaysWhileTheNextSongIsHeldPaused() throws {
+        let stage = KaraokeScoreStage(), night = KaraokeNight()
+        let result = try XCTUnwrap(KaraokeSongResult(mics: [.init(id: "0", index: 0, name: "Lead", score: F.score(90))]))
+        let entry = F.entry(90, "City Lights", ["Lead"], F.now)
+        func feed(_ song: String, time: Double, playing: Bool, wall: Double, sung: Bool = true) {
+            stage.feed(.init(song: song, lines: F.lines, time: time, playing: playing, wall: wall,
+                             cardStart: sung ? 30 : nil, result: sung ? result : nil, entry: sung ? entry : nil,
+                             entries: [entry], tonightSince: F.tonight, now: F.now, upNext: nil), night: night)
+        }
+        func card(_ wall: Double, time: Double) -> KaraokeCardState? {
+            stage.frame(board: KaraokeLiveBoard(), time: time, wall: wall, listening: false, reduced: false).card
+        }
+        // The card came in 2 s before the track ended; the track moves on by itself.
+        feed("a", time: 30, playing: true, wall: 100)
+        feed("a", time: 32, playing: true, wall: 102)
+        XCTAssertNotNil(card(102, time: 32))
+        // The next song plays a moment, then Karaoke's pause reaches it.
+        feed("b", time: 0.1, playing: true, wall: 102.2, sung: false)
+        feed("b", time: 0.4, playing: false, wall: 102.6, sung: false)
+        let held = try XCTUnwrap(card(104, time: 0.4), "the last song's card stays over the paused next song")
+        XCTAssertNil(held.exit.age)
+        XCTAssertEqual(held.motion.age ?? -1, 2 + (104 - 102.2), accuracy: 1e-9, "its clock runs on from where it was")
+        XCTAssertTrue(stage.moves(wall: 104, listening: false))
+        // Play goes on: after the grace, it leaves.
+        feed("b", time: 0.4, playing: true, wall: 106, sung: false)
+        XCTAssertNil(try XCTUnwrap(card(107, time: 1.4)).exit.age, "within the grace")
+        let leaving = try XCTUnwrap(card(106 + KaraokeScoreStage.Carried.grace + 0.1, time: 2))
+        XCTAssertEqual(leaving.exit.age ?? -1, 0.1, accuracy: 1e-9)
+        feed("b", time: 3, playing: true, wall: 106 + KaraokeScoreStage.Carried.grace + KaraokeExit.clear + 0.2, sung: false)
+        XCTAssertNil(stage.carried, "gone")
+    }
+
     // MARK: Up next
 
     func testUpNextOnlyWhenTheNextSongIsKnown() {

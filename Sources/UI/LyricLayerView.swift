@@ -665,7 +665,8 @@ struct LyricLayer: View {
                     lyricTop: KaraokeCheerLane.lyricTop(look: karaokeOptions.look, height: layer.height,
                                                         scale: Self.karaokeScale(settings.lyricScale),
                                                         spaced: KaraokeCheerLane.spaced(schedule, readings: readings),
-                                                        plan: cache.karaokeTexts.latestPlan),
+                                                        plan: cache.karaokeTexts.latestPlan,
+                                                        lane: !schedule.lane.items.isEmpty),
                     titleTopRight: showsKaraokeTitle && karaokeOptions.title.corner && karaokeOptions.corner == .topTrailing,
                     topInset: karaokeTopInset))
             }
@@ -857,7 +858,8 @@ struct LyricLayer: View {
                              coverPending: !gaveUp && content.coverPending && style.openingTitleCover,
                              coverFade: coverFade.map { key.track == $0.track ? $0.value : 1 } ?? 1,
                              baseSize: baseSize, mood: mood,
-                             floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only)
+                             floating: backdropOverride != nil && titleMode == .inline, window: titleMode == .only,
+                             cornerShade: OpeningTitle.shadesCorner(karaoke: extras.karaoke))
         }
     }
 

@@ -43,6 +43,10 @@ extension UISnapshotCatalogue {
                 let time = K.wordTime(K.japanese, line: 3, word: 2, share: 0.5)
                 return K.tv(K.stage(K.japanese, at: time, look: .band, readings: .both), at: time)
             },
+            frame("R2b-band-bright-beach", "Band over round 2f's very bright frame: its lines' legibility without a band") {
+                let time = K.wordTime(K.japanese, line: 3, word: 2, share: 0.5)
+                return K.tv(K.stage(K.japanese, at: time, look: .band, readings: .both), at: time, bright: true)
+            },
             frame("R3-scroll-romaji", "Scroll, romaji only") {
                 let time = K.wordTime(K.japanese, line: 3, word: 2, share: 0.5)
                 return K.tv(K.stage(K.japanese, at: time, look: .scroll, readings: .both), at: time)
@@ -73,6 +77,16 @@ extension UISnapshotCatalogue {
             },
             frame("E1n-duet-neon-band-scroll", "The duet colour in Neon, Band and Scroll (each look's own colour for main lines)") {
                 K.looksStrip()
+            },
+            UISnapshotCase("karaoke-lyrics/T1-title-card-corner-shade", note: "The title card in Karaoke over a dim video: "
+                           + "with the dark corner shade (2.3.0, left) and without it (now, right)", chrome: .plain,
+                           size: .frame(K.storyboard), looks: [.dark], view: { _ in K.titleCardStrip(bright: false) }),
+            UISnapshotCase("karaoke-lyrics/T1b-title-card-corner-shade-bright", note: "The same over a very bright video",
+                           chrome: .plain, size: .frame(K.storyboard), looks: [.dark],
+                           view: { _ in K.titleCardStrip(bright: true) }),
+            frame("S1-karaoke-screen-display-choice",
+                  "The karaoke screen on a display set to Floating lyrics or None: no lyrics before, the lyrics now") {
+                K.screenChoiceStrip()
             },
             frame("V2-voice-lit", "Voice-lit: level 0.76, vibrato, the singer's own pitch shape") {
                 K.tv(K.stage(K.english, at: K.voiceTime, voice: K.voice(level: 0.76, vibrato: 0.6, shape: true)), at: K.voiceTime)
@@ -327,6 +341,62 @@ enum KaraokeLyricsRenders {
         return VStack(spacing: 0) {
             HStack(spacing: 0) { cell(.stage, "Stage"); cell(.neon, "Neon") }
             HStack(spacing: 0) { cell(.band, "Band"); cell(.scroll, "Scroll") }
+        }
+    }
+
+    // MARK: The title card's corner shade
+
+    /// The title card in a 1080p frame (half size), over the dim backdrop or
+    /// the very bright one: left with the corner shade 2.3.0 drew in Karaoke
+    /// too, right as Karaoke draws it now.
+    static func titleCardStrip(bright: Bool) -> some View {
+        let cover: NSImage = {
+            let image = NSImage(size: NSSize(width: 240, height: 240))
+            image.lockFocus()
+            NSGradient(colors: [NSColor(red: 0.95, green: 0.55, blue: 0.35, alpha: 1),
+                                NSColor(red: 0.35, green: 0.2, blue: 0.55, alpha: 1)])?
+                .draw(in: NSRect(x: 0, y: 0, width: 240, height: 240), angle: -90)
+            image.unlockFocus()
+            return image
+        }()
+        func cell(shade: Bool, _ label: String) -> some View {
+            let card = OpeningTitleCard(phase: OpeningTitle.Phase(age: 10, exit: 0, size: .full, moving: false),
+                                        title: "Golden Hour Static", artist: "Lunar Tides", album: nil, reading: nil,
+                                        cover: cover, baseSize: LyricViewportMetrics(size: size).baseSize, mood: .neutral,
+                                        cornerShade: shade)
+                .environment(\.lyricReduceMotion, true)
+            return tv(card.frame(width: size.width, height: size.height), at: 2, caption: label, bright: bright)
+        }
+        return HStack(spacing: 0) {
+            cell(shade: true, "Before (2.3.0)")
+            cell(shade: OpeningTitle.shadesCorner(karaoke: true), "Now, in Karaoke")
+        }
+    }
+
+    // MARK: The karaoke screen on a display set to Floating or None
+
+    /// The karaoke screen (Band, the owner's look) on a display whose lyrics
+    /// are set to Floating or None, through the wallpaper's own gate
+    /// (`NowPlayingView.drawsLyrics`): the top row as 2.3.0 drew it (no
+    /// lyrics), the bottom row now.
+    static func screenChoiceStrip() -> some View {
+        let half = CGSize(width: size.width / 2, height: size.height / 2)
+        let time = wordTime(english, line: 1, word: 2, share: 0.5)
+        func cell(_ choice: DisplayLyrics, fixed: Bool, _ label: String) -> some View {
+            let draws = NowPlayingView.drawsLyrics(settingsPreview: false, choice: choice, karaokeScreen: fixed)
+            return tv(Group {
+                if draws { stage(english, at: time, look: .band).frame(width: half.width, height: half.height) }
+            }, at: time, caption: label, size: half)
+        }
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                cell(.floating, fixed: false, "Before · Floating lyrics")
+                cell(.none, fixed: false, "Before · None")
+            }
+            HStack(spacing: 0) {
+                cell(.floating, fixed: true, "Now · Floating lyrics")
+                cell(.none, fixed: true, "Now · None")
+            }
         }
     }
 

@@ -107,10 +107,16 @@ final class KaraokeScoringModel: ObservableObject {
     @Published private(set) var result: KaraokeSongResult?
     /// The ranking entry the result made, for "New #N!" (`ranking.rank(of:)`).
     @Published private(set) var rankedEntry: KaraokeRankingEntry?
-    /// The song time the end card comes in at: the last line gone, or, when
-    /// the song stops at its end first, `endCardSettle` before that moment
-    /// (song time stands still there, so the card is already in).
+    /// The song time the end card comes in at: when Karaoke pauses the song
+    /// at its end, `endCardSettle` before that moment (song time stands
+    /// still there, so the card is already in). The owner, 1 Dec 2026:
+    /// "Yes, at the pause". A song Karaoke won't pause (a stream, a short
+    /// track, an unknown player) gets it as its last line goes, as before.
+    /// Nil until then: the score is made as the last line goes either way.
     @Published private(set) var cardStart: Double?
+    /// When the singing is over: the last line gone. The mics close and the
+    /// song is scored and ranked here.
+    private var singingEnd: Double?
 
     /// The 30-day ranking each result is added to.
     let ranking: KaraokeRanking
@@ -273,10 +279,19 @@ final class KaraokeScoringModel: ObservableObject {
         lastPlaying = playing
         if let time { clock.set(song: time, host: hostNow(), playing: playing) }
         else { clock.set(song: 0, host: hostNow(), playing: false) }
-        if let time, !finished {
-            if let card = cardStart, time >= card { finish() }
-            else if let playing = nowPlaying(), Self.atEnd(playing), time >= playing.duration - Self.endLyricSlack {
+        if let time {
+            if !finished, let end = singingEnd, time >= end { finish() }
+            // At the end with no card yet: the pause (or its signal lost,
+            // the player's own end) brings it in.
+            if cardStart == nil, let playing = nowPlaying(), Self.atEnd(playing),
+               time >= playing.duration - Self.endLyricSlack {
                 finishAtEnd(time)
+            } else if cardStart == nil, finished, let playing = nowPlaying(), Self.cardDue(playing),
+                      time >= playing.duration - Self.endLyricSlack {
+                // Where the pause would place it: in by the song's last
+                // moments even when the pause lands on the next song (the
+                // card then stays up over it, `KaraokeScoreStage.carried`).
+                cardStart = time
             }
         }
         refresh()
@@ -285,9 +300,17 @@ final class KaraokeScoringModel: ObservableObject {
     /// The song stopped at its end (Karaoke's pause before the next song):
     /// the singing is over, if it wasn't already. Once per play of the song.
     func songReachedEnd() {
-        guard songID != nil, let time = lastTime, !finished else { return }
+        guard songID != nil, let time = lastTime else { return }
         finishAtEnd(time)
         refresh()
+    }
+
+    /// Whether the card is due by the player's position: as far from the
+    /// end as Karaoke's pause would place it (`KaraokeSongEndRule.lead` and
+    /// `endCardSettle`), on a song Karaoke pauses.
+    static func cardDue(_ playing: KaraokeNowPlaying) -> Bool {
+        !playing.isStream && playing.duration >= KaraokeSongEndRule.shortest && playing.position.isFinite
+            && playing.position >= playing.duration - KaraokeSongEndRule.lead - endCardSettle
     }
 
     /// Whether the player is at the song's end: a song of known length (not
@@ -401,7 +424,15 @@ final class KaraokeScoringModel: ObservableObject {
         result = nil
         rankedEntry = nil
         if status == .listening || status == .asking || status.isFailure { status = .waiting }
-        cardStart = KaraokeSchedule(lines: lines).entries.last.map { $0.leave + KaraokeSchedule.fadeOut }
+        singingEnd = KaraokeSchedule(lines: lines).entries.last.map { $0.leave + KaraokeSchedule.fadeOut }
+        cardStart = nil
+    }
+
+    /// Whether Karaoke will pause this song at its end (`KaraokeSongEndRule`):
+    /// a track of known length, not a stream, long enough.
+    private func pausesAtEnd() -> Bool {
+        guard let playing = nowPlaying() else { return false }
+        return !playing.isStream && playing.duration >= KaraokeSongEndRule.shortest
     }
 
     /// Asks macOS once (one permission covers every device), then opens the
@@ -477,6 +508,8 @@ final class KaraokeScoringModel: ObservableObject {
     private func finish() {
         guard !finished else { return }
         finished = true
+        // No pause to wait for: the card comes in now, as the singing ends.
+        if cardStart == nil, !pausesAtEnd() { cardStart = singingEnd ?? lastTime }
         listenToMusic(false)
         // One harmony and one reference for every mic (neither: Pitch is left out).
         let track = harmony?.track()
@@ -521,8 +554,9 @@ final class KaraokeScoringModel: ObservableObject {
         return "voice isolation ran; \(share) % of its frames confident"
     }
 
-    /// The song reached its end before its card: the card is placed so it
-    /// is already in at `time` (song time stops there).
+    /// The song reached its end (Karaoke's pause): the card is placed so it
+    /// is already in at `time` (song time stops there), once per play of
+    /// the song; the singing is scored now if it wasn't already.
     private func finishAtEnd(_ time: Double) {
         if cardStart.map({ $0 > time - Self.endCardSettle }) ?? true { cardStart = time - Self.endCardSettle }
         finish()
