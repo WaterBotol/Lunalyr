@@ -286,6 +286,12 @@ final class KaraokeScoringModel: ObservableObject {
             if cardStart == nil, let playing = nowPlaying(), Self.atEnd(playing),
                time >= playing.duration - Self.endLyricSlack {
                 finishAtEnd(time)
+            } else if cardStart == nil, finished, let playing = nowPlaying(), Self.cardDue(playing),
+                      time >= playing.duration - Self.endLyricSlack {
+                // Where the pause would place it: in by the song's last
+                // moments even when the pause lands on the next song (the
+                // card then stays up over it, `KaraokeScoreStage.carried`).
+                cardStart = time
             }
         }
         refresh()
@@ -297,6 +303,14 @@ final class KaraokeScoringModel: ObservableObject {
         guard songID != nil, let time = lastTime else { return }
         finishAtEnd(time)
         refresh()
+    }
+
+    /// Whether the card is due by the player's position: as far from the
+    /// end as Karaoke's pause would place it (`KaraokeSongEndRule.lead` and
+    /// `endCardSettle`), on a song Karaoke pauses.
+    static func cardDue(_ playing: KaraokeNowPlaying) -> Bool {
+        !playing.isStream && playing.duration >= KaraokeSongEndRule.shortest && playing.position.isFinite
+            && playing.position >= playing.duration - KaraokeSongEndRule.lead - endCardSettle
     }
 
     /// Whether the player is at the song's end: a song of known length (not

@@ -254,6 +254,25 @@ final class KaraokeMultiMicModelTests: XCTestCase {
         XCTAssertEqual(ranking.entries.count, 1, "still once")
     }
 
+    /// When the pause lands after the track has moved on, the card is still
+    /// in by the song's last moments (the stage keeps it over the next song).
+    func testTheCardIsInByTheEndEvenWhenThePauseNeverComes() throws {
+        let duration = cardStart + 40
+        playing = KaraokeNowPlaying(title: "Long Outro", artist: "Band", duration: duration, position: 0)
+        picks = [KaraokeMicPick(uid: "usb")]
+        let model = model()
+        play(model, at: 0.5)
+        sing(try input("usb"))
+        model.drain()
+        play(model, at: cardStart + 0.1)
+        play(model, at: duration - 3)
+        XCTAssertNil(model.cardStart, "not yet")
+        let due = duration - KaraokeSongEndRule.lead - KaraokeScoringModel.endCardSettle + 0.05
+        play(model, at: due)
+        XCTAssertEqual(try XCTUnwrap(model.cardStart), due, accuracy: 1e-9, "in where the pause would have put it")
+        XCTAssertEqual(ranking.entries.count, 1)
+    }
+
     func testASongKaraokeWontPauseGetsItsCardAsTheLastLineGoes() throws {
         for now in [KaraokeNowPlaying(title: "Radio", artist: "", duration: 0, position: 0, isStream: true),
                     KaraokeNowPlaying(title: "Jingle", artist: "", duration: 20, position: 0), nil] {
