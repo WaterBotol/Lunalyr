@@ -101,7 +101,14 @@ struct KaraokeCheerLane: Equatable {
         case .neon:
             return topRow() - max(type * 1.0, laneTop)
         case .band:
-            return height * (1 - KaraokeStage.bandShare * scale.squareRoot()) - height * 0.05
+            let bandTop = height * (1 - KaraokeStage.bandShare * scale.squareRoot())
+            // The band reaches over a backing lane (KaraokeBackingLane).
+            if lane, let plan {
+                let main = KaraokeStage.bandMain(top: bandTop, foot: height, type: type, plan: plan)
+                return min(bandTop, main - type * (KaraokeBackingLane.rise(.band) + KaraokeBackingLane.size * 1.15))
+                    - height * 0.05
+            }
+            return bandTop - height * 0.05
         case .scroll, .textMessages:
             // Text messages' thread fills the layer, rows and all: the
             // floats rise from the foot, as over Scroll.

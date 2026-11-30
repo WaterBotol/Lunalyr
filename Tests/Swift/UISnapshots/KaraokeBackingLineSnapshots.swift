@@ -36,7 +36,7 @@ extension UISnapshotCatalogue {
     /// Each direction as one 1080p frame: the backing line counting in, then being sung.
     private static var big: [UISnapshotCase] {
         typealias B = KaraokeBackingLineRenders
-        let directions: [(B.Direction, String)] = [(.today, "built-stage"), (.builtNeon, "built-neon"),
+        let directions: [(B.Direction, String)] = [(.today, "built-stage"), (.builtNeon, "built-neon"), (.builtBand, "built-band"),
                                                    (.ownRow, "A"), (.lane, "B")]
         let moments: [(Double, String, String)] = [(B.backingStart - 0.6, "count", "1 to go"),
                                                    (B.backingStart + 0.9, "sung", "being sung")]
@@ -63,12 +63,13 @@ enum KaraokeBackingLineRenders {
     /// `today` and `builtNeon` draw the bracketed song through the real
     /// stage, which now sets its backing on the lane; `ownRow` and `lane`
     /// are the mock-ups the owner picked from.
-    enum Direction { case today, builtNeon, ownRow, lane }
+    enum Direction { case today, builtNeon, builtBand, ownRow, lane }
 
     static func label(_ direction: Direction) -> String {
         switch direction {
         case .today: return "Built · Stage"
         case .builtNeon: return "Built · Neon"
+        case .builtBand: return "Built · Band"
         case .ownRow: return "A · own row"
         case .lane: return "B · own lane"
         }
@@ -132,6 +133,8 @@ enum KaraokeBackingLineRenders {
             K.stage(bracketed, at: time).frame(width: size.width, height: size.height)
         case .builtNeon:
             K.stage(bracketed, at: time, look: .neon).frame(width: size.width, height: size.height)
+        case .builtBand:
+            K.stage(bracketed, at: time, look: .band).frame(width: size.width, height: size.height)
         case .ownRow:
             ownRow(at: time, size: size)
         case .lane:

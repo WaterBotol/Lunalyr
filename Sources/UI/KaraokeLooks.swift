@@ -108,6 +108,7 @@ extension KaraokeSchedule {
             let duration = Self.rollDuration(look)
             // Scroll's lift runs at least 0.15 s from a word's start.
             let tail = look == .scroll ? 0.2 : 0.05
+            if look.hasBackingLane, lane.moves(at: time) { return true }
             return entries.indices.contains { ordinal in
                 let entry = entries[ordinal]
                 let previous = ordinal > 0 ? entries[ordinal - 1] : nil
@@ -342,7 +343,12 @@ extension KaraokeStage {
         // whose stacks move the line up takes the band up with it.
         let bandMain = Self.bandMain(top: bandTop, foot: foot, type: type,
                                      plan: stackPlan(readingDrop: Self.bandReadingDrop, translated: false))
-        let fillTop = min(bandTop, bandMain - type * Self.bandHeadroom)
+        var fillTop = min(bandTop, bandMain - type * Self.bandHeadroom)
+        // A song with backing on the lane: the band reaches over it, all song long.
+        if !schedule.lane.items.isEmpty {
+            let lane = bandMain - type * KaraokeBackingLane.rise(.band)
+            fillTop = min(fillTop, lane - type * KaraokeBackingLane.size * 1.15)
+        }
         let level = schedule.entries.map { KaraokeSchedule.versePresence($0, at: time) }.max() ?? 0
         if level > 0.001 {
             let soft = stage.height * 0.05
@@ -360,6 +366,7 @@ extension KaraokeStage {
             drawBandLines(context, stage: stage, type: type, focus: arrangement.focus, roll: arrangement.roll,
                           weight: arrangement.weight, main: main, next: next)
         }
+        drawLane(context, stage: stage, type: type, topBaseline: main)
         drawCountdowns(context, type: type, fill: KaraokeColours.bandGold) { _ in
             KaraokeStage.badgeCentre(x: stage.width / 2 - type * 0.68, baseline: main, type: type)
         }
@@ -415,6 +422,7 @@ extension KaraokeStage {
                                          shadow: 0.25, in: context)
             }
             let x = (stage.width - text.width * fit) / 2
+            guard backingUnderLine(entry) else { continue }
             drawBacking(entry, lead: text, at: CGPoint(x: x, y: baseline), fit: fit, type: type,
                         below: reading != nil ? type * fit * (0.6 + Self.readingShare * 1.1) : type * 0.66 * fit,
                         margin: (stage.width - room) / 2, align: .centre, opacity: near, lineScale: shrink,
