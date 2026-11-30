@@ -70,7 +70,12 @@ final class NativeGroupingPreviewTests: XCTestCase {
                     let first = sample.words.map(\.start).min() ?? 1
                     let last = sample.words.map(\.end).max() ?? 1
                     // Seven moments across the line, offset so most fall part way into a token.
-                    let times = (0..<columns).map { first + 0.13 + (last - first) * Double($0) / Double(columns - 1) }
+                    let span: Double = last - first
+                    let steps = Double(columns - 1)
+                    let times: [Double] = (0..<columns).map { (index: Int) -> Double in
+                        let offset: Double = span * Double(index) / steps
+                        return first + 0.13 + offset
+                    }
                     for (column, time) in times.enumerated() {
                         let view = ZStack {
                             LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.32),
@@ -141,7 +146,11 @@ final class NativeGroupingPreviewTests: XCTestCase {
 
     static func moments(_ sample: Sample) -> [Double] {
         let first = sample.words.map(\.start).min() ?? 1, last = sample.words.map(\.end).max() ?? 1
-        return (0..<6).map { first + 0.13 + (last + 0.6 - first) * Double($0) / 5 }
+        let span: Double = last + 0.6 - first
+        return (0..<6).map { (index: Int) -> Double in
+            let offset: Double = span * Double(index) / 5
+            return first + 0.13 + offset
+        }
     }
 
     private func flowCell(_ composition: LyricComposition, sample: Sample, parted: Bool, time: Double, stage: CGSize,
