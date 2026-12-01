@@ -84,6 +84,19 @@ extension UISnapshotCatalogue {
             UISnapshotCase("karaoke-lyrics/T1b-title-card-corner-shade-bright", note: "The same over a very bright video",
                            chrome: .plain, size: .frame(K.storyboard), looks: [.dark],
                            view: { _ in K.titleCardStrip(bright: true) }),
+            // Dense kanji at karaoke sizes (Test Build 192): invented lines, not lyrics.
+            frame("C1-cjk-japanese-band", "Japanese in Band, dense kanji (舞 野 晒 愛 鬱 龍) mid-wipe") {
+                K.cjk(K.cjkJapanese, script: .japanese)
+            },
+            frame("C2-cjk-chinese-band", "Simplified Chinese in Band, dense characters mid-wipe") {
+                K.cjk(K.cjkChinese, script: .simplifiedChinese)
+            },
+            frame("C3-cjk-korean-band", "Korean in Band (a real heavy face, no added weight)") {
+                K.cjk(K.cjkKorean, script: .korean)
+            },
+            frame("C4-cjk-japanese-stage", "Japanese in Stage, dense kanji mid-wipe") {
+                K.cjk(K.cjkJapanese, script: .japanese, look: .stage)
+            },
             frame("S1-karaoke-screen-display-choice",
                   "The karaoke screen on a display set to Floating lyrics or None: no lyrics before, the lyrics now") {
                 K.screenChoiceStrip()
@@ -342,6 +355,32 @@ enum KaraokeLyricsRenders {
             HStack(spacing: 0) { cell(.stage, "Stage"); cell(.neon, "Neon") }
             HStack(spacing: 0) { cell(.band, "Band"); cell(.scroll, "Scroll") }
         }
+    }
+
+    // MARK: Dense CJK at karaoke sizes
+
+    /// Invented lines (not lyrics), dense characters first.
+    static let cjkJapanese: [LyricsFetcher.Line] = [
+        timed("野原の舞台で愛を歌う", ["野原", "の", "舞台", "で", "愛", "を", "歌う"], start: 3.0, each: 0.45, hold: 1.4),
+        timed("鬱蒼とした森に龍が舞う", ["鬱蒼", "と", "した", "森", "に", "龍", "が", "舞う"], start: 7.4, each: 0.45, hold: 1.4),
+    ]
+    static let cjkChinese: [LyricsFetcher.Line] = [
+        timed("舞台上的爱与梦", ["舞台", "上", "的", "爱", "与", "梦"], start: 3.0, each: 0.5, hold: 1.4),
+        timed("龙在夜空中飞舞", ["龙", "在", "夜空", "中", "飞舞"], start: 7.0, each: 0.5, hold: 1.4),
+    ]
+    static let cjkKorean: [LyricsFetcher.Line] = [
+        timed("무대 위에서 노래해", ["무대", "위에서", "노래해"], start: 3.0, each: 0.6, hold: 1.4),
+        timed("밤하늘을 날아올라", ["밤하늘을", "날아올라"], start: 6.6, each: 0.6, hold: 1.4),
+    ]
+
+    /// Two invented lines in `script`'s faces, the first one half sung.
+    static func cjk(_ lines: [LyricsFetcher.Line], script: KaraokeType.Script, look: KaraokeLook = .band) -> some View {
+        let time = wordTime(lines, line: 0, word: lines[0].words.count / 2, share: 0.5)
+        let lyric: (CGFloat) -> CTFont = { KaraokeType.font(.lyric, size: $0, script: script) }
+        let reading: (CGFloat) -> CTFont = { KaraokeType.font(.reading, size: $0, script: script) }
+        let stage = KaraokeStage(lines: lines, schedule: KaraokeSchedule(lines: lines), time: time, look: look,
+                                 font: lyric, readingFont: reading, cache: KaraokeTextCache())
+        return tv(stage.frame(width: size.width, height: size.height), at: time)
     }
 
     // MARK: The title card's corner shade
