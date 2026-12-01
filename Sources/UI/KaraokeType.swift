@@ -16,8 +16,8 @@ import NaturalLanguage
 // - Faces: SF Pro Rounded Heavy for the lines, Rounded Bold for the
 //   romanisation, Rounded Semibold for the translation. Japanese in
 //   Hiragino Maru Gothic ProN W4, which ships at one weight only, thickened
-//   0.075 em by unioning each glyph with a stroke of itself (advances and
-//   the wipe are untouched). Korean in Apple SD Gothic Neo, Chinese in
+//   up to 0.075 em by unioning each glyph with a stroke of itself (advances
+//   and the wipe are untouched), less for a dense kanji (`emboldenShare`). Korean in Apple SD Gothic Neo, Chinese in
 //   PingFang SC or TC, each first in the cascade for a song in that
 //   language, so shared Han characters take that language's forms.
 // - Finish: no edge; a shadow-only drop shadow, black 65 %, blur 0.07 em,
@@ -99,6 +99,38 @@ enum KaraokeType {
     static let embolden: [String: CGFloat] = [
         "HiraMaruProN-W4": 0.075, "PingFangSC-Semibold": 0.03, "PingFangTC-Semibold": 0.03,
     ]
+
+    /// How much of `embolden` a glyph takes, by its `density` (outline
+    /// length per em): all of it up to a kana's or a simple kanji's (5.5),
+    /// down to a quarter for a dense one (10 and over: 舞, 愛, 鬱). The
+    /// whole 0.075 em ran the strokes of dense kanji together into blobs
+    /// at karaoke sizes (Test Build 192: "ya cant even tell what the
+    /// characters are"); heavy Japanese faces thin their dense glyphs too.
+    static func emboldenShare(density: CGFloat) -> CGFloat {
+        let light: CGFloat = 5.5, dense: CGFloat = 10, least: CGFloat = 0.25
+        let into = min(1, max(0, (density - light) / (dense - light)))
+        return 1 - into * (1 - least)
+    }
+
+    /// A glyph's outline length per em of `size`: how much stroke edge it
+    /// has, which grows with its strokes (kana about 3–6, dense kanji 9–15).
+    static func density(_ outline: CGPath, size: CGFloat) -> CGFloat {
+        guard size > 0 else { return 0 }
+        var length: CGFloat = 0, last = CGPoint.zero, start = CGPoint.zero
+        outline.applyWithBlock { element in
+            let e = element.pointee
+            func to(_ p: CGPoint) { length += hypot(p.x - last.x, p.y - last.y); last = p }
+            switch e.type {
+            case .moveToPoint: last = e.points[0]; start = last
+            case .addLineToPoint: to(e.points[0])
+            case .addQuadCurveToPoint: to(e.points[1])
+            case .addCurveToPoint: to(e.points[2])
+            case .closeSubpath: to(start)
+            @unknown default: break
+            }
+        }
+        return length / size
+    }
 
     /// Letter spacing, as a share of the size.
     static let tracking: CGFloat = 0.01

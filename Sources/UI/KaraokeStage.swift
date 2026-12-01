@@ -292,8 +292,11 @@ final class KaraokeText {
                 // A light East Asian face thickened to meet the heavy Latin
                 // one (`KaraokeType.embolden`): the outline unioned with a
                 // stroke of itself, so its advance stays.
+                // Thinned for a dense glyph, whose strokes would run together.
                 if let bold = KaraokeType.embolden[CTFontCopyPostScriptName(runFont) as String], bold > 0 {
-                    outline = outline.union(outline.copy(strokingWithWidth: CTFontGetSize(runFont) * bold, lineCap: .round,
+                    let size = CTFontGetSize(runFont)
+                    let width = size * bold * KaraokeType.emboldenShare(density: KaraokeType.density(outline, size: size))
+                    outline = outline.union(outline.copy(strokingWithWidth: width, lineCap: .round,
                                                          lineJoin: .round, miterLimit: 2))
                 }
                 let owner = owned.lastIndex { $0.location <= indices[glyph] } ?? 0
