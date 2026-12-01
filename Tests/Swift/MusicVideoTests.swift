@@ -313,6 +313,64 @@ final class MusicVideoTests: XCTestCase {
         XCTAssertTrue(http.urls.isEmpty)
     }
 
+    // MARK: YouTube refusing this network (its "not a bot" check)
+
+    func testRefusalsForSeveralSongsAreABlockNotTheSongs() async {
+        let http = FakeHTTP()
+        var time: TimeInterval = 0
+        let resolver = resolver(http: http, clock: { time })
+        // The first is the song the fake results page has a video for.
+        let songs = [song] + (2...3).map { MusicVideoSong(title: "Song \($0)", artist: "Band", album: nil, duration: 200) }
+        resolver.markNotEmbeddable(songs[0])
+        time += 60
+        resolver.markNotEmbeddable(songs[1])
+        XCTAssertFalse(resolver.isYouTubeBlocked, "two songs can each be unembeddable")
+        let first = await resolver.resolve(songs[0], online: true)
+        XCTAssertEqual(first, .missing(.notEmbeddable), "remembered until it reads as a block")
+        time += 60
+        XCTAssertFalse(resolver.markNotEmbeddable(songs[2], videoID: "4NRXx6U8ABQ"), "nothing tried next in a block")
+        XCTAssertTrue(resolver.isYouTubeBlocked)
+        http.replies["www.youtube.com"] = officialPage()
+        for song in songs {
+            let during = await resolver.resolve(song, online: true)
+            XCTAssertEqual(during, .missing(.youTubeBlocked), "YouTube is left alone")
+        }
+        XCTAssertTrue(http.urls.isEmpty, "nothing is sent during a block")
+        let ahead = await resolver.lookAhead(songs[1])
+        XCTAssertNil(ahead)
+        time += MusicVideoResolver.blockPause + 1
+        XCTAssertFalse(resolver.isYouTubeBlocked)
+        let after = await resolver.resolve(songs[0], online: true)
+        XCTAssertEqual(after, .found(.youTube("4NRXx6U8ABQ")), "the block's refusals were not kept as the song's")
+    }
+
+    func testRefusalsSpreadOutAreNotABlock() {
+        var time: TimeInterval = 0
+        let resolver = resolver(clock: { time })
+        for index in 1...3 {
+            resolver.markNotEmbeddable(MusicVideoSong(title: "Song \(index)", artist: "Band", album: nil, duration: 200))
+            time += MusicVideoResolver.blockWindow
+        }
+        XCTAssertFalse(resolver.isYouTubeBlocked)
+    }
+
+    func testCantBeEmbeddedStoredBeforeTheBlockFixIsLookedUpAgain() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        defaults.set(["old": ["at": start.timeIntervalSince1970, "miss": "embed", "v": 8],
+                      "none": ["at": start.timeIntervalSince1970, "miss": "none", "v": 8]],
+                     forKey: MusicVideoCache.key)
+        let cache = MusicVideoCache(defaults: defaults)
+        XCTAssertNil(cache.lookup("old", now: start), "1 Dec's block may be behind it")
+        XCTAssertEqual(cache.lookup("none", now: start), .missing(.notFound), "nothing official stays as it was")
+        cache.store(.missing(.notEmbeddable), for: "new", now: start)
+        XCTAssertEqual(cache.lookup("new", now: start), .missing(.notEmbeddable))
+    }
+
+    func testTheBlockHasItsOwnNote() {
+        let note = MusicVideoController.note(for: .missing(.youTubeBlocked, title: "Pompeii"), online: true, fallback: "the pattern")
+        XCTAssertEqual(note?.contains("isn’t a bot"), true)
+    }
+
     // MARK: Failures and rate limits
 
     func testOfflineIsNotCachedAndReportsLookupFailed() async {
