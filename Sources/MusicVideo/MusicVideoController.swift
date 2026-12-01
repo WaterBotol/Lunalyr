@@ -272,6 +272,8 @@ final class MusicVideoController: ObservableObject {
             guard resolver.links.videoID(for: song.key) != id else { return }
             // A found video: the song's next official video, if it has one.
             if resolver.markNotEmbeddable(song, videoID: online ? id : nil) { relook(song) }
+            // Several songs refused in a row: YouTube is refusing this network.
+            if resolver.isYouTubeBlocked { status = .missing(.youTubeBlocked, title: song.title) }
         }
     }
 
@@ -660,6 +662,9 @@ final class MusicVideoController: ObservableObject {
             case .notFound: return "No official video found for “\(title)”. \(instead) You can paste a YouTube link for it below."
             case .notEmbeddable: return "The video for “\(title)” can’t be shown outside YouTube. \(instead)"
             case .rateLimited: return "Too many lookups just now; trying again shortly. \(instead)"
+            case .youTubeBlocked:
+                return "YouTube is asking this network to prove it isn’t a bot, so its videos won’t play in apps for now. "
+                    + "Lunalyr leaves YouTube alone for half an hour, then tries again. \(instead)"
             case .lookupFailed: return "Couldn’t search YouTube just now. \(instead) You can paste a YouTube link for it below."
             case .notASong: return "Radio and adverts have no video. \(instead)"
             case .playerUnreachable:

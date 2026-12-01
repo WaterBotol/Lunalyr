@@ -50,6 +50,12 @@ final class MusicVideoCache {
     /// paired across scripts and label channels ("[MV] IU(아이유) _ Through
     /// the Night(밤편지)" on 1theK for 밤편지).
     static let missVersion = 8
+    /// "Can't be embedded" stored before 9 is looked up again: on 1 Dec 2026
+    /// YouTube's bot check ("Sign in to confirm you're not a bot") made its
+    /// player refuse nearly every video, and those refusals were stored as
+    /// the songs' own (`MusicVideoResolver.isYouTubeBlocked` now tells them
+    /// apart).
+    static let embedVersion = 9
 
     private let defaults: UserDefaults
     private var entries: [String: [String: Any]]
@@ -88,8 +94,10 @@ final class MusicVideoCache {
             let checked = (entry["v"] as? Int ?? 1) >= Self.version
             return checked && age < Self.foundLifetime ? .found(.youTube(id)) : nil
         }
-        guard age < Self.missingLifetime, (entry["v"] as? Int ?? 1) >= Self.missVersion else { return nil }
-        return .missing(entry["miss"] as? String == "embed" ? .notEmbeddable : .notFound)
+        let embed = entry["miss"] as? String == "embed"
+        let current = embed ? Self.embedVersion : Self.missVersion
+        guard age < Self.missingLifetime, (entry["v"] as? Int ?? 1) >= current else { return nil }
+        return .missing(embed ? .notEmbeddable : .notFound)
     }
 
     func store(_ resolution: MusicVideoResolution, for songKey: String, now: Date) {
@@ -97,7 +105,7 @@ final class MusicVideoCache {
         var entry: [String: Any] = ["at": now.timeIntervalSince1970]
         switch resolution {
         case .found(.youTube(let id)): entry["video"] = id; entry["v"] = Self.version
-        case .missing(.notEmbeddable): entry["miss"] = "embed"; entry["v"] = Self.missVersion
+        case .missing(.notEmbeddable): entry["miss"] = "embed"; entry["v"] = Self.embedVersion
         default: entry["miss"] = "none"; entry["v"] = Self.missVersion
         }
         entries[songKey] = entry
@@ -107,6 +115,9 @@ final class MusicVideoCache {
         }
         defaults.set(entries, forKey: Self.key)
     }
+
+    /// Whether the song's stored answer is "can't be embedded".
+    func isNotEmbeddable(_ songKey: String) -> Bool { entries[songKey]?["miss"] as? String == "embed" }
 
     func remove(_ songKey: String) {
         guard entries.removeValue(forKey: songKey) != nil else { return }
@@ -398,6 +409,8 @@ final class MusicVideoResolver {
         let key = song.key
         if let pasted = links.videoID(for: key) { return .found(.youTube(pasted)) }
         guard online else { return .missing(libraryMiss) }
+        // YouTube is refusing this network: leave it alone for now.
+        if isYouTubeBlocked { return .missing(.youTubeBlocked) }
         if let cached = cache.lookup(key, now: now()) { return cached }
         // Skipped past while the library was asked: nothing is sent.
         guard !Task.isCancelled else { return .missing(.lookupFailed) }
@@ -434,6 +447,7 @@ final class MusicVideoResolver {
         guard !song.title.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let key = song.key
         if let pasted = links.videoID(for: key) { return .found(.youTube(pasted)) }
+        guard !isYouTubeBlocked else { return nil }
         if let cached = cache.lookup(key, now: now()) { return cached }
         // Without room, nothing is asked, not even the library: a later plan tries again.
         guard hasLookAheadHeadroom else { return nil }
@@ -468,6 +482,8 @@ final class MusicVideoResolver {
     /// link never comes here: the user may want to fix it.
     @discardableResult
     func markNotEmbeddable(_ song: MusicVideoSong, videoID: String? = nil) -> Bool {
+        // A block, not the song: nothing remembered, nothing tried next.
+        if noteRefusal(song.key) { return false }
         if let videoID {
             if refused.count > 200 { refused.removeAll() }
             refused[song.key, default: []].insert(videoID)
@@ -478,6 +494,42 @@ final class MusicVideoResolver {
         }
         cache.store(.missing(.notEmbeddable), for: song.key, now: now())
         return false
+    }
+
+    // MARK: YouTube refusing this network
+
+    /// YouTube sometimes stops serving a network it takes for a bot ("Sign
+    /// in to confirm you're not a bot"). Its embedded player then refuses
+    /// nearly every video with error 150, which reads like "can't be
+    /// embedded". Refusals for `blockSongs` different songs within
+    /// `blockWindow` are taken as that block, not as the songs' own: their
+    /// stored "can't be embedded" answers are taken back, and YouTube is
+    /// left alone (no search, no video) for `blockPause`. A video that
+    /// really can't be embedded is rare (none in a month of the owner's
+    /// listening), so three songs in a few minutes is not one.
+    static let blockSongs = 3
+    static let blockWindow: TimeInterval = 10 * 60
+    static let blockPause: TimeInterval = 30 * 60
+
+    private var refusals: [(key: String, at: TimeInterval)] = []
+    private var blockedUntil: TimeInterval?
+
+    /// Whether YouTube is taken to be refusing this network right now.
+    var isYouTubeBlocked: Bool { blockedUntil.map { uptime() < $0 } ?? false }
+
+    /// Notes a refusal for `key`; true when YouTube is (now) taken to be
+    /// blocking.
+    private func noteRefusal(_ key: String) -> Bool {
+        if isYouTubeBlocked { return true }
+        let time = uptime()
+        refusals = refusals.filter { time - $0.at < Self.blockWindow } + [(key, time)]
+        let songs = Set(refusals.map(\.key))
+        guard songs.count >= Self.blockSongs else { return false }
+        blockedUntil = time + Self.blockPause
+        for key in songs where cache.isNotEmbeddable(key) { cache.remove(key) }
+        refusals.removeAll()
+        refused.removeAll()
+        return true
     }
 
     private enum FetchError: Error { case rateLimited, failed }

@@ -522,6 +522,10 @@ enum MusicVideoMiss: Equatable, Sendable {
     case notEmbeddable
     /// Too many lookups for now; tried again later.
     case rateLimited
+    /// YouTube is refusing this network for now (its "not a bot" check):
+    /// nothing is looked up or remembered until it has been left alone a
+    /// while (`MusicVideoResolver.blockPause`).
+    case youTubeBlocked
     /// The lookup failed (offline, or a service did not answer).
     case lookupFailed
     /// YouTube's player did not load or stopped (offline, blocked, a
