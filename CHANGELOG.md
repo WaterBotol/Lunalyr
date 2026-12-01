@@ -18,7 +18,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
-- **Text messages**: the singer now changes sides at every verse or chorus, in every song, not only songs without backing vocals. Backing vocals, credits and a duet's second singer always reply from the other side, and switch with the singer. Bubbles on the right are violet and bubbles on the left are grey, so a backing reply on the left is a small grey bubble.
+- **Text messages**: the singer now changes sides at every verse or chorus, in every song, not only songs without backing vocals. A duet's second singer and credits always reply from the other side, and switch with the singer. Backing vocals are now full-size bubbles, always across from the line they belong to, whoever sings it; a line made only of backing vocals answers the line before it. Bubbles on the right are violet and bubbles on the left are grey.
 - **Text messages**: reactions no longer repeat. Within a verse or chorus, a line repeated from the last four bubbles gets no reaction, and an emoji doesn't show again within four bubbles. If a bubble's first emoji was just used, it takes another of its words' emoji. A chorus that comes back after a verse gets its reaction again.
 
 ### Fixed
