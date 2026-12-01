@@ -5,6 +5,18 @@ import XCTest
 /// inputs". The meters can move from Hear mics alone, and nothing said what
 /// scoring's own capture delivered, so each song now logs it per mic.
 final class KaraokeCaptureLogTests: XCTestCase {
+    /// The cause (found by the build session on the owner's USB mic): macOS
+    /// sends a configuration notice about a second after the engine starts,
+    /// with the engine still running. Closing on it closed every capture
+    /// right after it opened. Only a notice that stopped the engine closes.
+    func testASettlingNoticeKeepsTheCaptureOpen() {
+        XCTAssertFalse(KaraokeDeviceCapture.closesOnConfigurationChange(engineRunning: true))
+        XCTAssertTrue(KaraokeDeviceCapture.closesOnConfigurationChange(engineRunning: false))
+        let capture = KaraokeDeviceCapture(uid: "test-device")
+        XCTAssertFalse(capture.configurationChanged(engineRunning: true), "still running: kept")
+        XCTAssertTrue(capture.configurationChanged(engineRunning: false), "stopped: closed, so the model reopens it")
+    }
+
     func testTheStatsCountFramesVoicingAndLevel() throws {
         var stats = KaraokeCaptureStats()
         stats.add(KaraokePitchReading(hz: 220, clarity: 0.95, rms: 0.1))

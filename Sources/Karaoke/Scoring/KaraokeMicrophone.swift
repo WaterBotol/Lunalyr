@@ -281,12 +281,12 @@ final class KaraokeDeviceCapture {
         KaraokeLog.event("scoring capture opened: \(Int(hardware.sampleRate)) Hz, \(hardware.channelCount) channel(s)")
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            KaraokeLog.event("scoring capture closed: the device's configuration changed")
-            // The device went away or changed format: close rather than
-            // misread, from the main queue (tearing the engine down inside
-            // this notification can deadlock). Every pick on it then reads
-            // `isRunning` false, which `KaraokeScoringModel.refresh` notices.
-            DispatchQueue.main.async { self?.close() }
+            // From the main queue: tearing the engine down inside this
+            // notification can deadlock.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.configurationChanged(engineRunning: self.engine?.isRunning ?? false)
+            }
         }
         engine.prepare()
         do {
@@ -307,6 +307,30 @@ final class KaraokeDeviceCapture {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         self.engine = nil
+    }
+
+    /// Whether a configuration notice closes the capture: only when it
+    /// stopped the engine (the device went away or changed format). macOS
+    /// also sends one as a device settles, about a second after the engine
+    /// starts, with the engine still running; closing on that closed every
+    /// capture right after it opened, so scoring never heard a voiced frame
+    /// (Test Build 192: "pitch by none", 0/100). Hear mics keeps the same
+    /// rule (`KaraokeMonitorEngine`).
+    static func closesOnConfigurationChange(engineRunning: Bool) -> Bool { !engineRunning }
+
+    /// A configuration notice, on the main queue: closes if the engine
+    /// stopped (every pick on it then reads `isRunning` false, which
+    /// `KaraokeScoringModel.refresh` notices), else carries on. Returns
+    /// whether it closed.
+    @discardableResult
+    func configurationChanged(engineRunning: Bool) -> Bool {
+        guard Self.closesOnConfigurationChange(engineRunning: engineRunning) else {
+            KaraokeLog.event("scoring capture kept: a configuration notice came while it was running")
+            return false
+        }
+        KaraokeLog.event("scoring capture closed: the device's configuration changed and the engine stopped")
+        close()
+        return true
     }
 
     /// On the audio thread: copy each pick's samples and hand them off.
