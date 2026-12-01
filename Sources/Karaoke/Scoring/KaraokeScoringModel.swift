@@ -180,6 +180,8 @@ final class KaraokeScoringModel: ObservableObject {
     private final class Mic {
         var session: KaraokeScoringSession?
         var running = false
+        /// Times its input was opened this song (for the log).
+        var opens = 0
         var restarts = 0
         var failure: String?
         var live = KaraokeLiveState()
@@ -268,9 +270,13 @@ final class KaraokeScoringModel: ObservableObject {
     func update(song id: String?, lines: [LyricsFetcher.Line], time: Double?, playing: Bool) {
         let timing = lines == self.lines ? self.timing : Self.timing(of: lines)
         if id != songID || timing != self.timing {
+            if id == songID, id != nil, !mics.isEmpty {
+                KaraokeLog.event("scoring started over: the song's lyric timing changed (a source swap or caption offset)")
+            }
             begin(song: id, lines: lines, timing: timing)
         } else if let time, let first = firstStart, time < first - 1, let last = lastTime, last >= first {
             // Back to the start (played again, or sought back): score afresh.
+            KaraokeLog.event("scoring started over: the song went back to its start")
             begin(song: id, lines: lines, timing: timing)
         } else {
             self.lines = lines
@@ -477,8 +483,10 @@ final class KaraokeScoringModel: ObservableObject {
                 do {
                     try session.start(pick: pick)
                     mic.running = true
+                    mic.opens += 1
                 } catch {
                     mic.failure = "\(pick.displayName(index: picks.firstIndex(of: pick) ?? 0)): \(error.localizedDescription)"
+                    KaraokeLog.event("scoring capture failed to open: \(error.localizedDescription)")
                 }
             }
         }
@@ -528,7 +536,17 @@ final class KaraokeScoringModel: ObservableObject {
             rankedEntry = ranking.add(score: result.total, title: playing?.title ?? "", artist: playing?.artist ?? "",
                                       singers: result.singerNames)
         }
-        // The log: the first mic that sang (or listened), per line and in sum.
+        // The log: what each mic's input delivered, then the first mic that
+        // sang (or listened), per line and in sum.
+        for (index, pick) in picks.enumerated() {
+            guard let mic = mics[pick.id], let session = mic.session else {
+                KaraokeLog.event("mic \(index + 1): never opened this song (status \(status))")
+                continue
+            }
+            KaraokeLog.event(KaraokeLog.captureText(mic: index + 1, stats: session.captureStats, opens: mic.opens,
+                                                    restarts: mic.restarts, failure: mic.failure,
+                                                    hearMics: micsAudible()))
+        }
         if let first = result?.singers.first ?? scored.first, let session = mics[first.id]?.session {
             KaraokeLog.song(title: playing?.title ?? "", total: result?.total ?? first.score.total, score: first.score,
                             lines: KaraokeLog.lines(song: session.song, reference: reference, score: first.score),

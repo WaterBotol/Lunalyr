@@ -278,8 +278,10 @@ final class KaraokeDeviceCapture {
         input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, time in
             self?.deliver(buffer, time: time)
         }
+        KaraokeLog.event("scoring capture opened: \(Int(hardware.sampleRate)) Hz, \(hardware.channelCount) channel(s)")
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            KaraokeLog.event("scoring capture closed: the device's configuration changed")
             // The device went away or changed format: close rather than
             // misread, from the main queue (tearing the engine down inside
             // this notification can deadlock). Every pick on it then reads
@@ -491,6 +493,8 @@ final class KaraokeScoringSession {
     private let scorer: KaraokeScorer
     private var smoother = KaraokePitchSmoother()
     private var sinceLive = 0
+    /// What the input delivered this song, for the log (touched on `queue`).
+    private var heard = KaraokeCaptureStats()
     /// Frames between live updates (3 × 10 ms ≈ 33 per second).
     static let liveEvery = 3
 
@@ -533,6 +537,9 @@ final class KaraokeScoringSession {
     /// The song as scored (for the per-line log).
     var song: KaraokeScoringSong { scorer.song }
 
+    /// What the input delivered this song (for the log).
+    var captureStats: KaraokeCaptureStats { queue.sync { heard } }
+
     /// The live state now (what `onLive` last handed on, or newer).
     var live: KaraokeLiveState { queue.sync { scorer.live } }
 
@@ -541,7 +548,8 @@ final class KaraokeScoringSession {
 
     private func receive(_ frame: KaraokeInputFrame) {
         let reading = smoother.push(frame.reading)
-        guard let time = songTime(frame.hostTime) else { return }
+        guard let time = songTime(frame.hostTime) else { heard.dropped += 1; return }
+        heard.add(frame.reading)
         scorer.add(KaraokeFrame(time: time, hz: reading.hz, rms: reading.rms))
         sinceLive += 1
         guard sinceLive >= Self.liveEvery else { return }

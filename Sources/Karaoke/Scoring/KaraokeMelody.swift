@@ -374,6 +374,33 @@ struct KaraokeReferencePoint: Equatable {
 
 // MARK: - Diagnostics
 
+/// What a mic's input delivered over a song (`KaraokeScoringSession`), for
+/// the log: frames, voiced ones, their level, and the clarity of the rest.
+struct KaraokeCaptureStats: Equatable {
+    var frames = 0
+    var voiced = 0
+    /// Frames that came while the song was paused or its time unknown.
+    var dropped = 0
+    private(set) var levels: [Float] = []
+    private(set) var unvoicedClarity: [Float] = []
+
+    mutating func add(_ reading: KaraokePitchReading) {
+        frames += 1
+        if reading.hz != nil { voiced += 1 } else { unvoicedClarity.append(Float(reading.clarity)) }
+        levels.append(Float(reading.rms))
+    }
+
+    var medianRMS: Double? { Self.median(levels) }
+    var maxRMS: Double? { levels.max().map(Double.init) }
+    var medianUnvoicedClarity: Double? { Self.median(unvoicedClarity) }
+
+    private static func median(_ values: [Float]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        return Double(sorted[sorted.count / 2])
+    }
+}
+
 /// What the reference did, per line and per song, in the system log on this
 /// Mac only (Console, subsystem `local.verso.custom`, category `karaoke`),
 /// so the owner's first real nights tell how well it works. Numbers only,
@@ -422,6 +449,29 @@ enum KaraokeLog {
                         medianConfidence: KaraokeScorer.median(confident.map(\.confidence)),
                         medianMargin: KaraokeScorer.median(margins), scoredBy: scoredBy)
         }
+    }
+
+    /// A line of its own (capture events, per-mic figures).
+    static func event(_ text: String) {
+        guard !AppRuntime.isUnitTesting else { return }
+        logger.notice("\(text, privacy: .public)")
+    }
+
+    /// One mic's input over the song: how many frames reached the scorer,
+    /// how many were voiced, their level, and how its capture went. Numbers
+    /// only. "0 voiced" with frames says the voice was never pitched (level
+    /// or clarity); "0 frames" says the input delivered nothing.
+    static func captureText(mic: Int, stats: KaraokeCaptureStats, opens: Int, restarts: Int, failure: String?,
+                            hearMics: Bool) -> String {
+        func db(_ rms: Double?) -> String {
+            guard let rms, rms > 0 else { return "-" }
+            return String(format: "%.0f dBFS", 20 * log10(rms))
+        }
+        let clarity = stats.medianUnvoicedClarity.map { String(format: "%.2f", $0) } ?? "-"
+        return "mic \(mic): \(stats.frames) frames, \(stats.voiced) voiced, \(stats.dropped) while paused; "
+            + "level median \(db(stats.medianRMS)), loudest \(db(stats.maxRMS)); unvoiced clarity median \(clarity); "
+            + "opened \(opens), restarts \(restarts), failure \(failure == nil ? "none" : "yes"); "
+            + "Hear mics \(hearMics ? "on" : "off")"
     }
 
     static func song(title: String, total: Int, score: KaraokeScore, lines: [Line], referenceNote: String) {
