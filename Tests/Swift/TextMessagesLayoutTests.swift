@@ -98,7 +98,8 @@ final class TextMessagesLayoutTests: XCTestCase {
                                            glue: [false, false, false], wordTimed: true, liftsBacking: true, translation: "Open it")
         XCTAssertEqual(japanese.last?.quote, "窓を開けて baby")
         XCTAssertNil(TextThread.reaction(for: reply))
-        XCTAssertEqual(TextThread.size(of: reply, em: 40), 40, "as large as the line")
+        XCTAssertEqual(TextThread.size(of: reply, em: 40), 40 * TextThread.translationShare, "small beside the line")
+        XCTAssertLessThan(TextThread.translationShare, 0.65)
         // A backing reply already there comes first.
         XCTAssertEqual(build("Je t’aime", Self.words("(ooh) I love you", at: 1)).map(\.part), [0, 1, TextThread.translationPart])
         // None for nothing, for a line said again, or for a line of backing vocals.

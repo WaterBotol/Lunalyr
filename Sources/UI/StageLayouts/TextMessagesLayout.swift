@@ -620,10 +620,14 @@ enum TextThread {
     /// Credits against the singer's type. Backing replies are full size
     /// (owner, 2 Dec: "why cant it just be normal sized").
     static let backingShare: CGFloat = 0.78
+    /// Translations against the line's type (owner, 3 Dec: "quite small
+    /// compared to the normal lyric line").
+    static let translationShare: CGFloat = 0.58
 
     /// The type size of `message`'s bubble.
     static func size(of message: Message, em: CGFloat) -> CGFloat {
-        message.line >= creditLines ? em * backingShare : em
+        if message.translation != nil { return em * translationShare }
+        return message.line >= creditLines ? em * backingShare : em
     }
     /// The widest bubble: at most this share of the stage, or this many ems.
     static let bubbleStageShare: CGFloat = 0.62
@@ -1260,13 +1264,13 @@ private struct ReplyQuote: View {
         let left = side == 0
         VStack(alignment: left ? .leading : .trailing, spacing: size * 0.16) {
             Text(left ? "Replied to you" : "You replied")
-                .font(TextThread.font(size: size * 0.36))
+                .font(TextThread.font(size: size * 0.54))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, size * 0.42)
             HStack(spacing: size * 0.2) {
                 if left { bar }
                 Text(text)
-                    .font(TextThread.font(size: size * 0.62))
+                    .font(TextThread.font(size: size * 0.8))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.white.opacity(0.6))
