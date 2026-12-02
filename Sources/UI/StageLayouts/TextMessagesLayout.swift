@@ -472,10 +472,14 @@ enum TextThread {
     static let openLead = 0.16
     static let openSpan = 0.36
     static let flySpan = 0.46
+    /// One that flies in has further to go, so it sets off sooner.
+    static let flyLead = 0.3
 
     /// When a bubble starts to come in. Karaoke's and a translation's
     /// arrive on their own time, with nothing sung as they land.
-    static func opens(_ message: Message) -> Double { message.arrive ?? message.start - openLead }
+    static func opens(_ message: Message, flies: Bool = false) -> Double {
+        message.arrive ?? message.start - (flies ? flyLead : openLead)
+    }
 
     /// Where a thread's sections (verses and choruses, `Message.chunk`)
     /// turn over: the old section's bubbles whip up and away together, and
@@ -493,11 +497,13 @@ enum TextThread {
 
     /// The old section goes this long before the new one's first word (or
     /// once its own last word is sung, if that is later), over this long.
-    static let leaveLead = 0.34
+    static let leaveLead = 0.44
     static let leaveSpan = 0.36
 
     /// `songStart`: the first message is the song's first, and flies in.
-    static func sections(_ messages: [Message], songStart: Bool = false) -> Sections {
+    /// `clears`: the old section leaves; the chat screen keeps it, as a chat
+    /// keeps its history.
+    static func sections(_ messages: [Message], songStart: Bool = false, clears: Bool = true) -> Sections {
         var out = Sections(leaves: [Double?](repeating: nil, count: messages.count))
         // A credit has no chunk of its own: it goes with the bubbles it came among.
         var chunk = messages.first { $0.line < creditLines }?.chunk ?? 0
@@ -510,7 +516,7 @@ enum TextThread {
                     .map { messages[$0].translates ?? messages[$0].end }.max() ?? -.infinity
                 let leave = max(appear(message) - leaveLead, sung + 0.04)
                 // A credit still being spelled out finishes first.
-                for i in old { out.leaves[i] = messages[i].line < creditLines ? leave : max(leave, messages[i].end + 0.3) }
+                if clears { for i in old { out.leaves[i] = messages[i].line < creditLines ? leave : max(leave, messages[i].end + 0.3) } }
                 old.removeAll()
                 out.flies.insert(index)
             }
@@ -527,14 +533,14 @@ enum TextThread {
         switch element {
         case .message(let index):
             let message = messages[index]
-            let elapsed = time - opens(message)
+            let flies = sections.flies.contains(index)
+            let elapsed = time - opens(message, flies: flies)
             guard elapsed >= 0 else { return Pose(room: 0, opacity: 0, shown: false) }
             var pose = Pose()
             if reduceMotion {
                 pose.room = Easing.smoothstep(elapsed / 0.14)
                 pose.opacity = Easing.smoothstep(elapsed / 0.25)
             } else {
-                let flies = sections.flies.contains(index)
                 let left = 1 - glideOut(elapsed / (flies ? flySpan : openSpan))
                 pose.room = 1 - left
                 pose.opacity = Easing.smoothstep(elapsed / 0.12)
@@ -568,17 +574,23 @@ enum TextThread {
             }
             return pose
         case .typing(let from, let to):
-            // Out of the way as its bubble opens (`openLead` before `to`,
-            // which is when that one's words begin).
-            let out = reduceMotion ? to : to - 0.04
+            // It gives up its room exactly as its bubble takes it, so the
+            // thread above doesn't hop.
+            let next = messages.firstIndex { !$0.backing && appear($0) == to }
+            let flies = next.map { sections.flies.contains($0) } ?? false
+            let out: Double = next.map { opens(messages[$0], flies: flies) } ?? to
+            let span: Double = reduceMotion ? 0.14 : flies ? flySpan : openSpan
             let arrive = reduceMotion ? Easing.smoothstep((time - from) / 0.3) : glideOut((time - from) / 0.4)
-            let leave = 1 - Easing.smoothstep((time - out) / 0.18)
-            var pose = Pose(room: arrive * leave, opacity: Easing.smoothstep((time - from) / 0.2) * leave,
-                            shown: time >= from && time < out + 0.18)
+            let taken = reduceMotion ? Easing.smoothstep((time - out) / span) : glideOut((time - out) / span)
+            let leave = 1 - Easing.smoothstep((time - out) / 0.12)
+            var pose = Pose(room: arrive * (1 - taken), opacity: Easing.smoothstep((time - from) / 0.2) * leave,
+                            shown: time >= from && time < out + span)
             if !reduceMotion {
                 pose.width = 0.5 + 0.5 * arrive
                 pose.height = (0.6 + 0.4 * arrive) * (0.7 + 0.3 * leave)
-                pose.dropEms = 0.6 * (1 - arrive)
+                // Going, it stays where it was rather than riding up on its
+                // bubble into the one above.
+                pose.dropEms = 0.6 * (1 - arrive) + 2.5 * taken
                 pose.blur = 0.25 * (1 - arrive)
             }
             return pose
@@ -589,6 +601,8 @@ enum TextThread {
     /// one recedes whole as it nears the top, its middle `y` down a thread
     /// `height` tall, rather than being cut across by a fade.
     static let recede = 0.3
+    /// In the chat screen, over this many ems under its header.
+    static let dockRecedeEms: CGFloat = 2.6
     static func presence(y: CGFloat, height: CGFloat) -> Double {
         Easing.smoothstep(Double(y / max(1, height)) / recede)
     }
@@ -714,7 +728,7 @@ enum TextThread {
     /// Instagram's messages, "about 1.4x" their size, then "too small by a
     /// bit": 1.6x). Received bubbles
     /// start after a picture column at the chat's left edge, sent ones end
-    /// at its right edge, the newest at the foot, nothing faded. Sizes are
+    /// at its right edge, the newest at the foot, the oldest going back under the header. Sizes are
     /// the chat app's (15 pt text, 16 pt margins, a 28 pt picture 8 pt from
     /// its bubble) times `dockScale`.
     static let dockScale: CGFloat = 2
@@ -1264,7 +1278,7 @@ private struct ReplyQuote: View {
         let left = side == 0
         VStack(alignment: left ? .leading : .trailing, spacing: size * 0.16) {
             Text(left ? "Replied to you" : "You replied")
-                .font(TextThread.font(size: size * 0.54))
+                .font(TextThread.font(size: size * 0.62))
                 .foregroundStyle(.white.opacity(0.55))
                 .padding(.horizontal, size * 0.42)
             HStack(spacing: size * 0.2) {
@@ -1354,9 +1368,9 @@ struct TextThreadView: View {
 
     var body: some View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
-        // Karaoke and the chat screen keep what was sung: a singer looks
-        // back at it, and a chat's history scrolls.
-        let sections = karaoke || docked ? TextThread.Sections.none : TextThread.sections(messages, songStart: songStart)
+        // Karaoke keeps still around the singer.
+        let sections = karaoke ? TextThread.Sections.none
+            : TextThread.sections(messages, songStart: songStart, clears: !docked)
         let poses = elements.map {
             TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion, sections: sections)
         }
@@ -1367,7 +1381,7 @@ struct TextThreadView: View {
         let backing = ThreadBubbleStyle.violet(ink, karaoke: karaoke)
         if docked {
             // A chat app's conversation: the edges, the picture column, the
-            // newest at the foot, older ones scrolling off the top unfaded.
+            // newest at the foot, older ones going back under the header.
             let em = TextThread.dockType * LyricLayer.karaokeScale(Settings.shared.lyricScale)
             let dock = TextThread.dockGeometry(width: stageSize.width, em: em)
             ThreadStack(maxBubble: dock.maxBubble, bottomInset: TextThread.dockEdge * em / TextThread.dockType + footInset) {
@@ -1375,10 +1389,14 @@ struct TextThreadView: View {
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
                                       reactions: reactions, avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
-                                                                       gap: TextThread.dockAvatarGap * em / TextThread.dockType))
+                                                                       gap: TextThread.dockAvatarGap * em / TextThread.dockType),
+                                      sections: sections, stageHeight: stageSize.height)
+                        // Going back under the header, over a bubble's height or so.
+                        .modifier(ThreadRecede(height: em * TextThread.dockRecedeEms / TextThread.recede, em: em, still: reduceMotion))
                 }
             }
             .frame(width: dock.column, height: stageSize.height)
+            .coordinateSpace(.named(ThreadRecede.space))
             .padding(.leading, dock.leading)
             .frame(width: stageSize.width, height: stageSize.height, alignment: .leading)
             .clipped()

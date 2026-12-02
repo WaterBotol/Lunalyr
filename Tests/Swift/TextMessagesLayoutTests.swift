@@ -211,8 +211,8 @@ final class TextMessagesLayoutTests: XCTestCase {
     /// but landed as its first word is sung, and exactly itself after that.
     func testABubbleGlidesInWithoutABounceAndSettles() {
         let messages = Self.message("hi", at: 2)
-        let opens = TextThread.opens(messages[0])
         for flies in [false, true] {
+            let opens = TextThread.opens(messages[0], flies: flies)
             let sections = TextThread.Sections(leaves: [nil], flies: flies ? [0] : [])
             func pose(_ time: Double, still: Bool = false) -> TextThread.Pose {
                 TextThread.pose(.message(0), messages: messages, time: time, reduceMotion: still, sections: sections)
@@ -235,6 +235,8 @@ final class TextMessagesLayoutTests: XCTestCase {
             let sung = pose(2)
             XCTAssertGreaterThan(sung.width, flies ? 0.97 : 0.9)
             XCTAssertLessThan(abs(sung.tilt), 1.7)
+            XCTAssertLessThan(abs(sung.out), 0.1)
+            XCTAssertLessThan(sung.dropEms, 0.1)
             XCTAssertEqual(sung.opacity, 1)
             // Reduce Motion: a fade.
             let still = pose(opens + 0.05, still: true)
@@ -279,6 +281,25 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(credited.leave(0), leave)
         XCTAssertGreaterThan(try XCTUnwrap(credited.leave(2)), 4.2)
         XCTAssertNil(credited.leave(3))
+    }
+
+    /// The dots give up their room exactly as their bubble takes it, so the
+    /// thread above doesn't hop between them.
+    func testTheDotsHandTheirRoomToTheirBubble() {
+        let messages = Self.message("hello there", at: 1) + Self.message("after the break", at: 8, line: 1).map { var m = $0; m.chunk = 1; return m }
+        for sections in [TextThread.Sections.none, TextThread.sections(messages)] {
+            let elements = TextThread.elements(messages, typing: true, songStart: false)
+            XCTAssertEqual(elements.count, 3)
+            for still in [false, true] {
+                for step in 0...90 {
+                    let time = 7.4 + Double(step) / 90
+                    let rooms = elements[1...].map {
+                        TextThread.pose($0, messages: messages, time: time, reduceMotion: still, sections: sections).room
+                    }
+                    XCTAssertEqual(rooms.reduce(0, +), 1, accuracy: 1e-9, "\(time)")
+                }
+            }
+        }
     }
 
     /// Karaoke and the chat screen keep the sections before.
