@@ -345,7 +345,8 @@ struct RollingTokenState {
                                     intensity, reduceMotion ? 1 : 0)
         let presentation = WordPresentation.make(word: word, index: token.index, nextIndex: next,
                                                   time: time, composition: composition, motion: motion,
-                                                  eligibleSince: eligibleSince, settings: settings)
+                                                  eligibleSince: eligibleSince, inRuns: token.parts.count > 1,
+                                                  settings: settings)
         // The shared rolling styles (`vc_rolling_pose`): 0 Spoken, 2 Cutout
         // (1 was Cascade's).
         let style: Int32 = composition == .spoken ? 0 : 2

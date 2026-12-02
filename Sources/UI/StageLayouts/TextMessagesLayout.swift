@@ -1057,7 +1057,7 @@ private struct MessageBubble: View {
             // The word after the last begun may preview faintly (Show next word).
             let next = message.words.firstIndex { $0.start > time }
             let presentation = WordPresentation.make(word: source, index: index, nextIndex: next, time: time,
-                                                     composition: .textMessages, eligibleSince: eligible,
+                                                     composition: .textMessages, eligibleSince: eligible, inRuns: true,
                                                      settings: settings)
             out.append(Entry(word: word, presentation: presentation, arrival: arrival,
                              shown: time >= word.start || presentation.opacity > 0.001))

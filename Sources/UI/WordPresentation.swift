@@ -264,16 +264,22 @@ struct WordPresentation: Equatable {
     /// `eligibleSince` is when this word could first be previewed: the
     /// onset of the word before it, or when its line's preview was allowed.
     /// The preview ramps in from then, so it never appears part-way up.
+    /// `inRuns`: the word is a run of a script written without spaces, as
+    /// its layout sets it (a bubble's 夕焼けの帰り道, a rolling 窓辺に). It is
+    /// previewed though it reads as more than one word: counted as a phrase,
+    /// most of a Japanese song, and its romanisation, had no preview.
     @MainActor
     static func make(word: LyricsFetcher.Word, index: Int, nextIndex: Int?, time: Double,
                      composition: LyricComposition, motion: VCWordMotion? = nil,
-                     eligibleSince: Double = -.infinity, settings: Settings = .shared) -> WordPresentation {
+                     eligibleSince: Double = -.infinity, inRuns: Bool = false,
+                     settings: Settings = .shared) -> WordPresentation {
         guard settings.revealsWords(in: composition) else {
             return .init(progress: 1, arrival: 1, opacity: 1, preview: false)
         }
         let motion = motion ?? vc_word_motion(time, word.start, word.end, word.end - word.start,
             .infinity, 0, word.presentationID.visualSeed, 0, 0)
         let ahead = settings.previewsNextWord(in: composition)
+        let oneLabel = { LyricRuns.isPreviewWord(word.text) || (inRuns && LyricRuns.writtenWithoutSpaces(word.text)) }
         // The faint preview ramps up to a quarter and hands over, without a
         // blink, to the word's own reveal at its onset.
         let opacity: Double
@@ -282,9 +288,9 @@ struct WordPresentation: Equatable {
                 index == nextIndex ? 1 : 0, settings.nextWordPreviewLead)
                 * Easing.smoothstep((time - eligibleSince) / Self.previewRamp(start: word.start,
                                                                               eligibleSince: eligibleSince))
-            opacity = hint > 0 && LyricRuns.isPreviewWord(word.text) ? hint : 0
+            opacity = hint > 0 && oneLabel() ? hint : 0
         } else {
-            let carriesPreview = ahead && (motion.reveal == 1 || LyricRuns.isPreviewWord(word.text))
+            let carriesPreview = ahead && (motion.reveal == 1 || oneLabel())
             opacity = carriesPreview ? 0.25 + 0.75 * motion.reveal : motion.reveal
         }
         return .init(progress: motion.reveal, arrival: motion.enter, opacity: opacity,

@@ -178,6 +178,77 @@ final class ReadingSyllableRevealTests: XCTestCase {
         }
     }
 
+    /// A rolling word set as a run (窓辺に) previews, with its reading, as a
+    /// single word does: its first character, then up from the onset with
+    /// no step. A phrase given as one token still waits for its onset.
+    func testARunOfUnspacedWordsPreviewsOnTheRollingStages() throws {
+        let settings = Settings.shared
+        let saved = (settings.nextWordPreviewByStyle, settings.nextWordPreviewLead)
+        defer { (settings.nextWordPreviewByStyle, settings.nextWordPreviewLead) = saved }
+        settings.nextWordPreviewLead = 0.45
+        // An invented line.
+        let words = [LyricsFetcher.Word(text: "青い", start: 10, end: 11), .init(text: "窓", start: 12, end: 12.3),
+                     .init(text: "辺", start: 12.3, end: 12.6), .init(text: "に", start: 12.6, end: 13)]
+        let readings = zip(words, ["aoi", "mado", "be", "ni"]).map { LyricsFetcher.Word(text: $1, start: $0.start, end: $0.end) }
+        let line = LyricsFetcher.Line(start: 10, end: 13, text: "青い 窓辺に", words: words, isInstrumental: false, wordTimed: true)
+        for composition in [LyricComposition.spoken, .cutout] {
+            settings.nextWordPreviewByStyle[composition.rawValue] = true
+            settings.nextWordPreviewByStyle[settings.wordControlsKey] = true
+            let window = LyricLayerCache.rollingWindow(around: 0, lines: [line], romanized: [0: readings], time: 11.9,
+                                                       lead: 1.2, display: .below)
+            let prepared = SpokenTypography.prepare(.init(words: window.words, baseSize: 60, mood: .neutral,
+                composition: composition, fontIdentity: LyricFontIdentity(settings: settings), readings: window.readings,
+                parts: window.parts), settings: settings)
+            let token = try XCTUnwrap(prepared.first { $0.source.text == "窓辺に" }, "\(prepared.map(\.source.text))")
+            XCTAssertNotNil(token.reading)
+            XCTAssertFalse(LyricRuns.isPreviewWord(token.source.text), "the run that had no preview")
+            func shown(_ time: Double) -> Double {
+                RollingTokenState.make(token, next: token.source.start > time ? token.index : nil, rank: 0, time: time,
+                    composition: composition, baseSize: 60, stageWidth: 1200, intensity: 0, reduceMotion: false,
+                    arrival: .glide, eligibleSince: 10, settings: settings).shown
+            }
+            XCTAssertEqual(shown(11.3), 0, accuracy: 1e-6)
+            XCTAssertEqual(shown(11.95), 0.25, accuracy: 0.01, "\(composition)")
+            var last = shown(11.4)
+            for time in stride(from: 11.4, through: 13, by: 1.0 / 120) {
+                let now = shown(time)
+                XCTAssertGreaterThan(now, last - 0.01, "\(composition): no dip at \(time)")
+                XCTAssertLessThan(now - last, 0.12, "\(composition): no step at \(time)")
+                last = now
+            }
+            let phrase = LyricsFetcher.Word(text: "夕焼けの帰り道", start: 12, end: 13)
+            XCTAssertEqual(WordPresentation.make(word: phrase, index: 1, nextIndex: 1, time: 11.95, composition: composition,
+                                                 settings: settings).opacity, 0)
+        }
+    }
+
+    /// A line-timed line's previewed first word shows its reading with it,
+    /// and only its own; held as the line arrives, the line's own copy of
+    /// both is hidden.
+    func testALineTimedPreviewDrawsTheFirstReading() throws {
+        let words = [LyricsFetcher.Word(text: "青い", start: 10, end: 11), .init(text: "窓", start: 11, end: 12)]
+        func ink(_ readings: [TimedWordKey: String], first: Double?, hides: Bool = false) throws -> Int {
+            let view = LyricLineView(words: words, time: 10.5, stageSize: CGSize(width: 600, height: 240), baseSize: 70,
+                                     composition: .scattered, seed: 1, readings: readings, wordTimed: false,
+                                     glue: [false, false], firstRunOnly: first, hidesFirstRun: hides)
+                .frame(width: 600, height: 240).background(.black).environment(\.lyricInk, LyricInk())
+            let renderer = ImageRenderer(content: view)
+            let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            var total = 0
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                for x in stride(from: 0, to: rep.pixelsWide, by: 2) where (rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0) > 0.3 { total += 1 }
+            }
+            return total
+        }
+        // Clear readings of the same width keep the layout the same.
+        let both = [words[0].presentationID: "aoi", words[1].presentationID: "mado"]
+        let second = [words[1].presentationID: "mado"]
+        XCTAssertGreaterThan(try ink(both, first: 1), try ink(second, first: 1), "the first word's reading shows with it")
+        XCTAssertLessThan(try ink(both, first: nil, hides: true), try ink(both, first: nil))
+        XCTAssertEqual(try ink(both, first: 1) + ink(both, first: nil, hides: true), try ink(both, first: nil), accuracy: 12,
+                       "the held word and the rest make up the line, nothing twice")
+    }
+
     /// The fade matches the stage layouts': a share is clear before its
     /// onset, fades in over `StageMotion.syllableFade`, then holds.
     func testShareFadesInAsAStageSyllableDoes() throws {
