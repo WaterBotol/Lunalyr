@@ -6,7 +6,8 @@ import SwiftUI
 //
 // Left: Now Playing, Scoring, Microphones (Hear mics through this Mac, then
 // each pick with its name, level, effects and sliders, then Add
-// Microphone ›). Right: Karaoke Settings and Top Scores · last 30 days.
+// Microphone ›). Right: Karaoke Settings, Song Melodies (the tunes known
+// ahead and the UltraStar charts) and Top Scores · last 30 days.
 // Standard controls in the Settings window's language, in the system font.
 // Every store comes in through `KaraokeControlsSources`, so the snapshot
 // draws it from isolated ones and never lists the real devices or displays.
@@ -29,6 +30,12 @@ struct KaraokeControlsSources {
     var chooseDisplay: (KaraokeScreen.Display?) -> Void
     /// The Cheer pad (its sounds, emoji and automatic cheer).
     var cheer: KaraokeCheer = .shared
+    /// The tunes kept on this Mac, what is known of this song's, the song
+    /// playing, and what to call when the kept tunes change.
+    var guides: KaraokeTuneStore = .shared
+    var guideStatus: AnyPublisher<KaraokeScoringModel.GuideStatus, Never> = Empty().eraseToAnyPublisher()
+    var song: () -> (title: String, artist: String)? = { nil }
+    var guidesChanged: () -> Void = {}
     var now: () -> Date = Date.init
     var locale: Locale = .current
     var timeZone: TimeZone = .current
@@ -42,7 +49,13 @@ struct KaraokeControlsSources {
                                       newest: scoring.$rankedEntry.map { $0?.id }.removeDuplicates().eraseToAnyPublisher(),
                                       devices: KaraokeMicrophone.inputDevices,
                                       displays: { KaraokeScreen.displays() },
-                                      chooseDisplay: { KaraokeScreen.shared.choose($0) })
+                                      chooseDisplay: { KaraokeScreen.shared.choose($0) },
+                                      guideStatus: scoring.$guideStatus.removeDuplicates().eraseToAnyPublisher(),
+                                      song: {
+                                          guard let track = NowPlayingMonitor.shared.current, !track.title.isEmpty else { return nil }
+                                          return (track.title, track.artist)
+                                      },
+                                      guidesChanged: { scoring.guidesChanged() })
     }
 }
 
@@ -198,6 +211,7 @@ struct KaraokeControlsView: View {
                 Rectangle().fill(Color.studio(.separator)).frame(width: 1).padding(.bottom, 16)
                 VStack(alignment: .leading, spacing: 26) {
                     settings
+                    KaraokeMelodiesSection(sources: sources)
                     rankingSection
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)

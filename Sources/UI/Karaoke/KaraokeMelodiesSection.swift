@@ -1,0 +1,113 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - Karaoke Controls › Song Melodies
+//
+// What the pitch strip knows of the songs' tunes ahead (`KaraokeTuneStore`):
+// those learned as songs play, and the UltraStar charts added here. In the
+// right column, between Karaoke Settings and Top Scores.
+
+enum KaraokeMelodiesCopy {
+    static let title = "Song Melodies"
+    static let caption = "The pitch strip shows the notes ahead for songs it knows. Lunalyr learns a song’s tune the first time you sing it with the vocal audible. It saves notes, never sound, on this Mac."
+    static let add = "Add UltraStar Charts…"
+    static let addForSong = "Add for This Song…"
+    static let find = "Find Charts on USDB"
+    static let site = URL(string: "https://usdb.animux.de/")!
+    static let clear = "Clear…"
+    static let clearTitle = "Clear every song melody?"
+    static let clearMessage = "The learned melodies and the added charts are removed from this Mac. Your original chart files stay where they are."
+
+    /// "12 learned, 3 charts".
+    static func count(learned: Int, charts: Int) -> String? {
+        let parts = [learned > 0 ? "\(learned) learned" : nil, charts > 0 ? "\(charts) chart\(charts == 1 ? "" : "s")" : nil]
+        let text = parts.compactMap { $0 }.joined(separator: ", ")
+        return text.isEmpty ? nil : text
+    }
+
+    /// What is known of the song being scored.
+    static func status(_ status: KaraokeScoringModel.GuideStatus) -> String? {
+        switch status {
+        case .none: return nil
+        case .chart: return "This song: notes from your UltraStar chart."
+        case .learned: return "This song: notes learned from an earlier play."
+        case .chartDoesNotFit(let learned):
+            return "This song: your chart’s timing doesn’t fit this version, so it isn’t used."
+                + (learned ? " The notes learned from an earlier play are." : "")
+        }
+    }
+
+    /// What adding charts did.
+    static func added(_ result: (added: Int, problems: [String])) -> String {
+        let added = result.added == 1 ? "1 chart added." : "\(result.added) charts added."
+        guard !result.problems.isEmpty else { return added }
+        let shown = result.problems.prefix(3).joined(separator: "; ")
+        let more = result.problems.count > 3 ? "; and \(result.problems.count - 3) more" : ""
+        return (result.added > 0 ? added + " Not added: " : "Not added: ") + shown + more + "."
+    }
+}
+
+struct KaraokeMelodiesSection: View {
+    let sources: KaraokeControlsSources
+    @ObservedObject private var guides: KaraokeTuneStore
+    @State private var status = KaraokeScoringModel.GuideStatus.none
+    @State private var result: String?
+    @State private var confirmClear = false
+
+    init(sources: KaraokeControlsSources) {
+        self.sources = sources
+        _guides = ObservedObject(wrappedValue: sources.guides)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ThemedSectionHeader(KaraokeMelodiesCopy.title,
+                                value: KaraokeMelodiesCopy.count(learned: guides.learnedCount, charts: guides.chartCount))
+            InspectorCaption(KaraokeMelodiesCopy.caption)
+            if let line = KaraokeMelodiesCopy.status(status) { InspectorCaption(line) }
+            HStack(spacing: 8) {
+                Button(KaraokeMelodiesCopy.add) { add(forSong: false) }
+                    .help("Choose UltraStar .txt files, or a folder of them. Each is matched to songs by its title and artist.")
+                Button(KaraokeMelodiesCopy.addForSong) { add(forSong: true) }
+                    .help("Choose the chart for the song playing now, even if its title is spelled another way")
+            }
+            HStack(spacing: 8) {
+                Button(KaraokeMelodiesCopy.find) { NSWorkspace.shared.open(KaraokeMelodiesCopy.site) }
+                    .help("Opens USDB, a community library of UltraStar charts, in your browser. It needs a free account.")
+                Spacer(minLength: 8)
+                Button(KaraokeMelodiesCopy.clear) { confirmClear = true }
+                    .disabled(guides.learnedCount + guides.chartCount == 0)
+            }
+            if let result { InspectorCaption(result) }
+        }
+        .onReceive(sources.guideStatus) { status = $0 }
+        .alert(KaraokeMelodiesCopy.clearTitle, isPresented: $confirmClear) {
+            Button("Clear Melodies", role: .destructive) {
+                guides.clear()
+                result = nil
+                sources.guidesChanged()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(KaraokeMelodiesCopy.clearMessage)
+        }
+    }
+
+    private func add(forSong: Bool) {
+        let song = forSong ? sources.song() : nil
+        if forSong, song == nil { result = "Play the song first, then add its chart."; return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = !forSong
+        panel.allowsMultipleSelection = !forSong
+        panel.allowedContentTypes = [.plainText]
+        panel.prompt = "Add"
+        panel.message = song.map { "Choose the UltraStar chart (.txt) for “\($0.title)”." }
+            ?? "Choose UltraStar charts (.txt), or a folder of them."
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK else { return }
+        result = KaraokeMelodiesCopy.added(guides.addCharts(panel.urls, as: song))
+        sources.guidesChanged()
+    }
+}

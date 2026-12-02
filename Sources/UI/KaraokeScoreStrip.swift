@@ -10,8 +10,10 @@ import SwiftUI
 // only its colour (`KaraokeMicSwatch`): its held notes as bars on their
 // lanes, a thin line for the rest, a head dot at "now" and its note ("G3")
 // beside it. A voice outside the window shows as a chevron on the edge it
-// left by, with its note. The song's own melody, when the engine has one
-// (`KaraokeLiveBoard.reference`), runs under the trails as a faint white
+// left by, with its note. When the song's tune is known ahead
+// (`KaraokeLiveBoard.guide`), "now" moves towards the middle and its notes
+// come in from the right as pale bars on their lanes. Otherwise the song's
+// own melody as heard (`reference`) runs under the trails as a faint white
 // line. A pure function of the board and the song time.
 
 struct KaraokeStripDrawing {
@@ -39,6 +41,12 @@ struct KaraokeStripDrawing {
         static let lean = 7.0
         /// "Now" along the strip, and the seconds shown.
         static let now: CGFloat = 0.84
+        /// "Now" when the notes ahead are known: the same speed, about two
+        /// seconds behind and three ahead.
+        static let guidedNow: CGFloat = 0.42
+        /// The notes ahead: their fill, sung past and still to come.
+        static let guidePast = 0.16
+        static let guideAhead = 0.42
         static let seconds = 4.0
         /// The note names' gutter (share of h).
         static let gutter: CGFloat = 0.055
@@ -53,6 +61,9 @@ struct KaraokeStripDrawing {
         static let noteSize: CGFloat = 0.026
         static let noteGap: CGFloat = 10
         static let noteSpacing: CGFloat = 0.026
+        /// With the notes ahead known, the head note is lifted this much
+        /// (share of h), off the bar being sung.
+        static let guidedNoteLift: CGFloat = 0.03
         /// Bars: their height as a share of a lane.
         static let barShare: CGFloat = 0.8
         /// The reference melody: its opacity at full confidence, its width
@@ -131,10 +142,12 @@ struct KaraokeStripDrawing {
         let lane = whole.height / CGFloat(span)
         let gutter = h * Layout.gutter
         let plot = CGRect(x: whole.minX + gutter, y: whole.minY, width: whole.width - gutter, height: whole.height)
-        let nowX = whole.minX + whole.width * Layout.now
+        let guided = board.guide != nil
+        let nowX = whole.minX + whole.width * (guided ? Layout.guidedNow : Layout.now)
+        let speed = (whole.width * Layout.now - gutter) / CGFloat(Layout.seconds)
         let line = max(2, h * Layout.line)
         func y(_ midi: Double) -> CGFloat { whole.midY - CGFloat(midi - centre) * lane }
-        func x(_ t: Double) -> CGFloat { nowX - CGFloat((time - t) / Layout.seconds) * (nowX - plot.minX) }
+        func x(_ t: Double) -> CGFloat { nowX - CGFloat(time - t) * speed }
         // Labels and notes upright at their leaned place.
         func place(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + (whole.maxY - p.y) * k, y: p.y) }
 
@@ -143,7 +156,11 @@ struct KaraokeStripDrawing {
 
         var plotContext = leaned
         plotContext.clip(to: Path(plot.insetBy(dx: 0, dy: -1)))
-        drawReference(plotContext, line: line, y: y, x: x)
+        if let guide = board.guide {
+            drawGuide(plotContext, guide, lane: lane, x: x, y: y)
+        } else {
+            drawReference(plotContext, line: line, y: y, x: x)
+        }
         for mic in mics {
             drawTrail(plotContext, mic: mic, lane: lane, line: line, y: y, x: x)
         }
@@ -231,6 +248,26 @@ struct KaraokeStripDrawing {
         }
         let octave = KaraokeNoteName.octave(note)
         c.draw(c.resolve(Text("\(octave)").font(font).foregroundColor(colour)), at: CGPoint(x: x, y: point.y), anchor: .leading)
+    }
+
+    /// The notes known ahead: pale bars on their lanes, dimmer once past
+    /// "now" (a note being sung is split there).
+    private func drawGuide(_ context: GraphicsContext, _ notes: [KaraokeTuneNote], lane: CGFloat, x: (Double) -> CGFloat,
+                           y: (Double) -> CGFloat) {
+        let height = lane * Layout.barShare
+        for note in notes {
+            let left = x(note.start), width = max(height * 0.6, x(note.end) - left - 1)
+            let bar = CGRect(x: left, y: y(note.midi.rounded()) - height / 2, width: width, height: height)
+            let shape = Path(roundedRect: bar, cornerRadius: min(height, width) / 2)
+            for past in [true, false] {
+                let half = past ? CGRect(x: bar.minX, y: bar.minY, width: max(0, x(time) - bar.minX), height: bar.height)
+                    : CGRect(x: max(bar.minX, x(time)), y: bar.minY, width: max(0, bar.maxX - max(bar.minX, x(time))), height: bar.height)
+                guard half.width > 0 else { continue }
+                var c = context
+                c.clip(to: Path(half))
+                c.fill(shape, with: .color(.white.opacity(past ? Layout.guidePast : Layout.guideAhead)))
+            }
+        }
     }
 
     /// The song's melody, faint white, under the singers' trails: each
@@ -370,7 +407,8 @@ struct KaraokeStripDrawing {
             }
             placed.append(noteY)
             tag(base, KaraokeNoteName.name(midi: head), colour: colour, size: h * Layout.noteSize,
-                at: place(CGPoint(x: nowX + r + Layout.noteGap * s, y: noteY)), opacity: Double(min(1, scale)))
+                at: place(CGPoint(x: nowX + r + Layout.noteGap * s, y: noteY - (board.guide == nil ? 0 : h * Layout.guidedNoteLift))),
+                opacity: Double(min(1, scale)))
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
         guard mics.count == 1, let mic = mics.first else { return }

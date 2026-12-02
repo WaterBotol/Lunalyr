@@ -14,7 +14,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
-- **Text messages** chat screen in full screen: on a display that isn't your main one, the chat screen now covers the menu bar and the Dock and fills the whole display, like a full-screen app (app windows on that display stay behind it). On your main display, or a Mac with one display, the new full-screen button at the right of the chat's header turns it on, so your menu bar and Lunalyr's icon don't disappear unasked. The same button, or Esc after clicking the chat, leaves full screen. A display you leave stays out of full screen, even after relaunching, until you press its button again. With Your wallpaper as the background, the chat behind the bubbles is black in full screen, because the desktop picture can't show through.
+- **Karaoke: the notes ahead.** For a song whose tune Lunalyr knows, the pitch strip shows the notes coming, as pale bars you sing along, and Pitch is judged by them. It learns a song's tune the first time you sing it with the song's own vocal audible, and knows it the next time, even with the vocal turned down. Only notes are saved, never sound, on this Mac.
+- **Karaoke: UltraStar charts.** Karaoke Controls › **Song Melodies** adds UltraStar .txt charts, matched by title and artist or added for the song playing. Each is lined up with the lyrics' timing, and left out if it doesn't fit the version you're playing.
+- **Text messages** chat screen in full screen: the chat screen now covers the menu bar and the Dock and fills the whole display, like a full-screen app (app windows on that display stay behind it). The full-screen button at the right of the chat's header, or Esc after clicking the chat, leaves full screen. A display you leave stays out of full screen, even after relaunching, until you press its button again. With Your wallpaper as the background, the chat behind the bubbles is black in full screen, because the desktop picture can't show through.
 
 ### Changed
 

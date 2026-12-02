@@ -97,6 +97,10 @@ struct KaraokeLiveBoard: Equatable {
     /// reference of the last `KaraokeScoring.trailSeconds`, oldest first,
     /// for a guide line the UI may draw (nothing draws it yet).
     var reference: [KaraokeReferencePoint] = []
+    /// The song's tune known ahead (`KaraokeTune`): its notes around now,
+    /// in song time and in the octave nearest the window. Nil when the song
+    /// has none; empty in a break.
+    var guide: [KaraokeTuneNote]?
 
     /// The newest frame time across the mics (song seconds).
     var time: Double { mics.map(\.state.time).max() ?? 0 }

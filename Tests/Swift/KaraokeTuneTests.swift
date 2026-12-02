@@ -1,0 +1,335 @@
+import XCTest
+@testable import VersoCustom
+
+/// A song's tune known ahead: learning it, UltraStar charts, placing them,
+/// keeping them, and the model's use of them.
+@MainActor
+final class KaraokeTuneTests: XCTestCase {
+    private func store() -> KaraokeTuneStore {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KaraokeTuneTests-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return KaraokeTuneStore(folder: folder)
+    }
+
+    // MARK: Learning
+
+    private func frames(_ from: Double, _ to: Double, _ midi: (Double) -> Double) -> [KaraokeMelody.Frame] {
+        stride(from: from, to: to - 1e-9, by: 0.01).map {
+            .init(time: $0, midi: midi($0), confidence: 1, confident: true, margin: -3)
+        }
+    }
+
+    func testNotesAreLearnedFromWhatWasHeard() {
+        // A held note with vibrato, a step, a breath, a leap, then a blip.
+        var heard = frames(1, 2) { 60.2 + 0.5 * sin(2 * .pi * 5.6 * $0) }
+        heard += frames(2, 2.5) { _ in 62.2 }
+        heard += frames(3, 3.5) { _ in 62.2 }
+        heard += frames(3.5, 4) { _ in 70.2 }
+        heard += frames(5, 5.04) { _ in 50 }
+        let notes = KaraokeTune.notes(heard, shift: 0.5)
+        XCTAssertEqual(notes.map { $0.midi.rounded() }, [60, 62, 62, 70], "vibrato is one note; the blip is none: \(notes)")
+        XCTAssertEqual(notes[0].start, 0.5, accuracy: 0.02, "in the player's time")
+        XCTAssertEqual(notes[1].start, 1.5, accuracy: 0.1)
+        XCTAssertEqual(notes[3].start, 3.0, accuracy: 0.02)
+        XCTAssertEqual(notes[1].midi, 62.2, accuracy: 0.05, "the song's own tuning is kept")
+        // Frames that weren't confident teach nothing.
+        var unsure = heard
+        for k in unsure.indices { unsure[k].confident = false }
+        XCTAssertTrue(KaraokeTune.notes(unsure).isEmpty)
+        XCTAssertTrue(KaraokeTune.notes([]).isEmpty)
+    }
+
+    // MARK: Charts
+
+    static let text = """
+    #TITLE:Neon Harbour
+    #ARTIST:The Lanterns
+    #BPM:300,5
+    #GAP:1500
+    : 0 4 0 Ne
+    * 4 4 2 on
+    : 8 2 4 ~
+    F 12 4 0 hey
+    - 20
+    R 24 4 0  yo
+    : 30 6 -3  night
+    E
+    : 99 4 0 after
+    """
+
+    func testAChartIsRead() throws {
+        let chart = try KaraokeUltraStar.chart(Self.text)
+        let beat = 60 / (300.5 * 4)
+        XCTAssertEqual(chart.title, "Neon Harbour")
+        XCTAssertEqual(chart.artist, "The Lanterns")
+        XCTAssertEqual(chart.notes.map(\.midi), [60, 62, 64, 57], "rap and freestyle have no pitch; nothing after E")
+        XCTAssertEqual(chart.notes[1].start, 1.5 + 4 * beat, accuracy: 1e-9)
+        XCTAssertEqual(chart.notes[1].end, 1.5 + 8 * beat, accuracy: 1e-9)
+        XCTAssertEqual(chart.phrases, [1.5, 1.5 + 24 * beat])
+        XCTAssertEqual(chart.syllables.count, 5, "a held “~” is no new syllable")
+        // Windows line ends, a byte-order mark, and an old encoding.
+        let windows = Self.text.replacingOccurrences(of: "\n", with: "\r\n").replacingOccurrences(of: "Neon", with: "Néon")
+        XCTAssertEqual(try KaraokeUltraStar.chart(Data([0xEF, 0xBB, 0xBF]) + Data(windows.utf8)).notes, chart.notes)
+        let old = try KaraokeUltraStar.chart(XCTUnwrap(windows.data(using: .windowsCP1252)))
+        XCTAssertEqual(old.title, "Néon Harbour")
+        XCTAssertEqual(old.notes, chart.notes)
+    }
+
+    func testDuetsAndRelativeCharts() throws {
+        let duet = "#TITLE:A\n#ARTIST:B\n#BPM:300\nP1\n: 0 4 0 a\n- 8\n: 10 4 1 b\nP2\n: 2 4 7 c\nE"
+        XCTAssertEqual(try KaraokeUltraStar.chart(duet).notes.map(\.midi), [60, 67, 61], "both singers, in time order")
+        let relative = "#TITLE:A\n#ARTIST:B\n#BPM:300\n#RELATIVE:yes\n: 0 4 0 a\n- 8 10\n: 0 4 1 b\n- 6 8\n: 1 4 2 c\nE"
+        XCTAssertEqual(try KaraokeUltraStar.chart(relative).notes.map { ($0.start / 0.05).rounded() }, [0, 10, 19])
+    }
+
+    func testWhatIsNoChartIsRefused() {
+        func failure(_ text: String) -> KaraokeUltraStar.Failure? {
+            do { _ = try KaraokeUltraStar.chart(text); return nil } catch { return error as? KaraokeUltraStar.Failure }
+        }
+        XCTAssertEqual(failure("Dear diary"), .notAChart)
+        XCTAssertEqual(failure(""), .notAChart)
+        XCTAssertEqual(failure("- a list\n- of things"), .notAChart)
+        XCTAssertEqual(failure("#TITLE:A\n: 0 4 0 a\nE"), .noTiming)
+        XCTAssertEqual(failure("#TITLE:A\n#BPM:0\n: 0 4 0 a\nE"), .noTiming)
+        XCTAssertEqual(failure("#TITLE:A\n#BPM:nan\n: 0 4 0 a\nE"), .noTiming)
+        XCTAssertEqual(failure("#TITLE:A\n#BPM:300\nF 0 4 0 a\nE"), .noNotes)
+        XCTAssertEqual(failure("#TITLE:A\n#BPM:300\n: 0 4 0 a\nB 8 200\nE"), .changesSpeed)
+        XCTAssertNil(failure("#TITLE:A\n#BPM:300\n: x y z a\n: 1e99 4 0 b\n: 0 4 0 c\nE"), "a bad line is skipped")
+    }
+
+    // MARK: Placing a chart
+
+    struct Random {
+        var state: UInt64
+        mutating func next(_ low: Double, _ high: Double) -> Double {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return low + (high - low) * Double(state >> 33) / Double(1 << 31)
+        }
+    }
+
+    /// A song of `count` lines with irregular words, as lyrics.
+    static func song(seed: UInt64, lines count: Int = 30, wordTimed: Bool = true) -> [LyricsFetcher.Line] {
+        var random = Random(state: seed)
+        var time = random.next(5, 20)
+        return (0..<count).map { _ in
+            let start = time
+            var words: [LyricsFetcher.Word] = []
+            for _ in 0..<Int(random.next(3, 9)) {
+                let length = random.next(0.15, 0.7)
+                words.append(.init(text: "la", start: time, end: time + length))
+                time += length + random.next(0, 0.08)
+            }
+            let end = time
+            time += random.next(0.2, 2.5)
+            return .init(start: start, end: end, text: words.map(\.text).joined(separator: " "), words: words,
+                         isInstrumental: false, wordTimed: wordTimed)
+        }
+    }
+
+    /// Someone's chart of `lines`: `late` s later, `jitter` s off here and
+    /// there, some words of two syllables, every `joined`th phrase run on.
+    static func chart(of lines: [LyricsFetcher.Line], late: Double, jitter: Double, seed: UInt64 = 5,
+                      joined: Int = 6) -> KaraokeTune {
+        var random = Random(state: seed)
+        var guide = KaraokeTune(source: .chart, title: "Song", artist: "Singer", duration: nil, notes: [])
+        for (n, line) in lines.enumerated() {
+            for (k, word) in line.words.enumerated() {
+                let start = word.start + late + random.next(-jitter, jitter)
+                if k == 0, n % joined != joined - 1 { guide.phrases.append(start) }
+                guide.syllables.append(start)
+                let middle = (start + word.end + late) / 2
+                if random.next(0, 1) < 0.35 { guide.syllables.append(middle) }
+                guide.notes.append(.init(start: start, end: max(start + 0.05, word.end + late), midi: 60 + Double(k % 5)))
+            }
+        }
+        guide.phrases.sort()
+        guide.syllables.sort()
+        return guide
+    }
+
+    func testAChartOfTheSongIsPlacedWithinAFewHundredths() throws {
+        for seed in 1...12 as ClosedRange<UInt64> {
+            for wordTimed in [true, false] {
+                let lines = Self.song(seed: seed, wordTimed: wordTimed)
+                let chart = Self.chart(of: lines, late: Double(seed) * 2.1 - 13, jitter: 0.05, seed: seed)
+                let fit = try XCTUnwrap(KaraokeChartFit.best(chart, on: KaraokeScoringSong(lines: lines)))
+                XCTAssertTrue(fit.accepted, "seed \(seed), words \(wordTimed): \(fit)")
+                XCTAssertEqual(fit.offset, 13 - Double(seed) * 2.1, accuracy: 0.05, "seed \(seed), words \(wordTimed)")
+            }
+        }
+    }
+
+    func testAnotherSongsChartIsNotUsed() throws {
+        for seed in 1...20 as ClosedRange<UInt64> {
+            for wordTimed in [true, false] {
+                let other = Self.chart(of: Self.song(seed: seed + 100), late: 0, jitter: 0.03)
+                let fit = try XCTUnwrap(KaraokeChartFit.best(other, on: KaraokeScoringSong(lines: Self.song(seed: seed, wordTimed: wordTimed))))
+                XCTAssertFalse(fit.accepted, "seed \(seed), words \(wordTimed): \(fit)")
+            }
+        }
+        // The same song at another speed (a live take) fits nowhere either.
+        let lines = Self.song(seed: 3)
+        var slower = Self.chart(of: lines, late: 0, jitter: 0)
+        slower.phrases = slower.phrases.map { $0 * 1.04 }
+        slower.syllables = slower.syllables.map { $0 * 1.04 }
+        XCTAssertFalse(try XCTUnwrap(KaraokeChartFit.best(slower, on: KaraokeScoringSong(lines: lines))).accepted)
+        XCTAssertNil(KaraokeChartFit.best(slower, on: KaraokeScoringSong(lines: Array(lines.prefix(3)))), "too little to go by")
+    }
+
+    // MARK: Keeping
+
+    func testLearnedTunesAreKeptPerRecording() {
+        let store = store()
+        func guide(_ seconds: Double, duration: Double = 200) -> KaraokeTune {
+            KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: duration,
+                         notes: [.init(start: 10, end: 10 + seconds, midi: 60)])
+        }
+        XCTAssertTrue(store.keepLearned(guide(20)))
+        XCTAssertFalse(store.keepLearned(guide(15)), "a fuller one is kept")
+        XCTAssertEqual(store.learned(title: "neon harbour", artist: "The Lanterns", duration: 201)?.seconds, 20)
+        XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 240), "a music video: other timing")
+        XCTAssertNil(store.learned(title: "Another", artist: "The Lanterns", duration: 200))
+        XCTAssertTrue(store.keepLearned(guide(5, duration: 240)), "the recording played last")
+        XCTAssertFalse(store.keepLearned(KaraokeTune(source: .learned, title: "x", artist: "y", duration: 9, notes: [])))
+        XCTAssertEqual(store.learnedCount, 1)
+        XCTAssertEqual(KaraokeTuneStore(folder: store.folder).learnedCount, 1, "kept across launches")
+        store.clear()
+        XCTAssertEqual(store.learnedCount, 0)
+        XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 240))
+    }
+
+    func testChartsAreAddedFromFilesAndFolders() throws {
+        let store = store()
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("Charts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Data(Self.text.utf8).write(to: source.appendingPathComponent("a.txt"))
+        try Data("Dear diary".utf8).write(to: source.appendingPathComponent("b.txt"))
+        try Data("not looked at".utf8).write(to: source.appendingPathComponent("c.md"))
+        let result = store.addCharts([source])
+        XCTAssertEqual(result.added, 1)
+        XCTAssertEqual(result.problems, ["b.txt isn’t an UltraStar chart"])
+        XCTAssertEqual(store.chartCount, 1)
+        XCTAssertEqual(store.charts(title: "Neon Harbour (2011 Remaster)", artist: "The Lanterns").count, 1)
+        XCTAssertTrue(store.charts(title: "Neon Harbour", artist: "Someone Else").isEmpty)
+        XCTAssertTrue(store.charts(title: "Harbour", artist: "The Lanterns").isEmpty)
+        // Added for the song playing: a title spelled another way.
+        XCTAssertEqual(store.addCharts([source.appendingPathComponent("a.txt")], as: ("夜の港", "ランタンズ")).added, 1)
+        XCTAssertEqual(store.charts(title: "夜の港", artist: "ランタンズ").count, 1)
+        XCTAssertEqual(store.chartCount, 2)
+    }
+
+    func testTheControlsSayWhatHappened() {
+        typealias Copy = KaraokeMelodiesCopy
+        XCTAssertNil(Copy.count(learned: 0, charts: 0))
+        XCTAssertEqual(Copy.count(learned: 12, charts: 1), "12 learned, 1 chart")
+        XCTAssertEqual(Copy.added((2, [])), "2 charts added.")
+        XCTAssertEqual(Copy.added((1, ["b.txt has no notes"])), "1 chart added. Not added: b.txt has no notes.")
+        XCTAssertNil(Copy.status(.none))
+        XCTAssertNotNil(Copy.status(.chartDoesNotFit(learned: true)))
+    }
+
+    // MARK: Judging
+
+    func testLearnedNotesFillInWhereNothingWasHeard() {
+        let guide = KaraokeTune(source: .learned, title: "", artist: "", duration: 60,
+                                 notes: [.init(start: 1, end: 2, midi: 60), .init(start: 5, end: 6, midi: 64)])
+        let heard = KaraokeMelody.Reference(frames: frames(1, 2) { _ in 61 })
+        let filled = guide.reference(heard: heard)
+        XCTAssertTrue(filled.frames(in: 1.1...1.9).allSatisfy { $0.midi == 61 }, "what was heard this time counts")
+        XCTAssertTrue(filled.frames(in: 5.1...5.9).allSatisfy { $0.midi == 64 })
+        XCTAssertEqual(filled.frames(in: 5.1...5.9).count, 80, accuracy: 2)
+        var chart = guide
+        chart.source = .chart
+        XCTAssertTrue(chart.reference(heard: heard).frames(in: 1.1...1.9).allSatisfy { $0.midi == 60 }, "a chart stands alone")
+        XCTAssertEqual(chart.reference(heard: nil).confidentCount, 200, accuracy: 2)
+    }
+}
+
+/// The model learns a song's tune on one play and knows it on the next.
+@MainActor
+final class KaraokeTuneModelTests: XCTestCase {
+    typealias Fake = KaraokeScoringTests.FakeInput
+    var host = 0.0
+    var inputs: [Fake] = []
+    let music = FakeMusicSource()
+    var position = 0.5
+    var title = "Neon Harbour"
+
+    private func make(_ store: KaraokeTuneStore, hearing: @escaping @MainActor () -> Bool = { false }) -> KaraokeScoringModel {
+        music.permitted = true
+        return KaraokeScoringModel(enabled: { true }, picks: { [KaraokeMicPick(uid: "mic")] },
+                                   makeInput: { [unowned self] _ in let input = Fake(); self.inputs.append(input); return input },
+                                   nowPlaying: { [unowned self] in
+                                       KaraokeNowPlaying(title: self.title, artist: "The Lanterns", duration: 300, position: self.position)
+                                   },
+                                   hostNow: { [unowned self] in self.host }, music: music,
+                                   makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) }, micsAudible: hearing, guides: store)
+    }
+
+    /// Song time `time`, the lyrics 0.2 s ahead of the player.
+    private func play(_ model: KaraokeScoringModel, at time: Double, song: String = "a") {
+        host = time + 1000
+        position = time - 0.2
+        model.update(song: song, lines: KaraokeScoringTests.song, time: time, playing: true)
+    }
+
+    private func sing(_ model: KaraokeScoringModel, vocal: Bool, song: String) throws {
+        play(model, at: 0.5, song: song)
+        if vocal {
+            let seconds = (KaraokeScoringTests.song.last?.end ?? 40) + 2, rate = 48_000.0
+            let tone = (0..<Int(seconds * rate)).map { Float(0.2 * sin(2 * .pi * 392 * Double($0) / rate)) }
+            music.play(tone, rate: rate, host: 1000)
+        }
+        let input = try XCTUnwrap(inputs.last)
+        for frame in KaraokeScoringTests.perform(KaraokeScoringTests.song, .init()) {
+            input.onFrame?(KaraokeInputFrame(hostTime: frame.time + 1000,
+                                             reading: KaraokePitchReading(hz: frame.hz, clarity: 1, rms: frame.rms)))
+        }
+        model.drain()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    }
+
+    func testATuneHeardOnceIsKnownAheadTheNextTime() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KaraokeTuneModelTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = KaraokeTuneStore(folder: folder)
+        let model = make(store)
+        try sing(model, vocal: true, song: "a")
+        XCTAssertNil(model.live.guide, "nothing known the first time")
+        XCTAssertEqual(model.guideStatus, .none)
+        play(model, at: KaraokeScoringTests.lastLineGone + 0.1)
+        let kept = try XCTUnwrap(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 300))
+        XCTAssertEqual(kept.median ?? 0, 67, accuracy: 0.1, "G4, as the record's vocal held")
+        // Again, with no vocal in the sound: the notes are known, the strip
+        // has them, and Pitch is judged by them.
+        try sing(model, vocal: false, song: "b")
+        XCTAssertEqual(model.guideStatus, .learned)
+        let guide = try XCTUnwrap(model.live.guide)
+        XCTAssertFalse(guide.isEmpty)
+        XCTAssertEqual(guide[0].midi.truncatingRemainder(dividingBy: 12), 67.0.truncatingRemainder(dividingBy: 12), accuracy: 0.1)
+        XCTAssertLessThanOrEqual(abs(guide[0].midi - model.live.view.centre), 14, "in the octave nearest the window")
+        play(model, at: KaraokeScoringTests.lastLineGone + 0.1, song: "b")
+        let score = try XCTUnwrap(model.result?.mics.first?.score)
+        XCTAssertEqual(score.pitchDetail.melodyShare, 1)
+        XCTAssertEqual(model.referenceNote(), "the tune learned before was used")
+        // Another song knows nothing.
+        title = "Another"
+        play(model, at: 0.5, song: "c")
+        XCTAssertEqual(model.guideStatus, .none)
+    }
+
+    func testNothingIsLearnedWhileHearMicsPutsTheSingersInTheSound() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KaraokeTuneModelTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = KaraokeTuneStore(folder: folder)
+        var hearing = false
+        let model = make(store) { hearing }
+        try sing(model, vocal: true, song: "a")
+        hearing = true
+        play(model, at: 20)
+        hearing = false
+        play(model, at: KaraokeScoringTests.lastLineGone + 0.1)
+        XCTAssertEqual(store.learnedCount, 0)
+    }
+}

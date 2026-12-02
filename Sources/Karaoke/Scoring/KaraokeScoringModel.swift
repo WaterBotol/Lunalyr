@@ -162,6 +162,20 @@ final class KaraokeScoringModel: ObservableObject {
     /// from it (they would be the singer's own).
     private let micsAudible: @MainActor () -> Bool
     private var musicHeldForHearMics = false
+    /// The tunes kept on this Mac (nil: none used or saved).
+    private let guides: KaraokeTuneStore?
+    /// This song's tune known ahead, in song time (a learned one once the
+    /// lyrics' offset is known), and the song it was looked up for.
+    private var guide: KaraokeTune?
+    private var guideSong: String?
+    /// Song time minus the player's position (the lyric offsets), as last
+    /// seen while playing, and the one the guide was placed with.
+    private var lyricShifts: [Double] = []
+    private var guideShift = 0.0
+    /// Octaves the guide is drawn away from where it is written.
+    private var guideOctave = 0
+    /// What the strip knows of this song ahead, for Karaoke Controls.
+    @Published private(set) var guideStatus: GuideStatus = .none
     private let clock = KaraokeSongClock()
     private var cancellables: Set<AnyCancellable> = []
 
@@ -205,6 +219,7 @@ final class KaraokeScoringModel: ObservableObject {
     ///   - music: the Mac's own audio, for Pitch (none: it is left out).
     ///   - makeSeparator: the voice separator for the reference melody, made
     ///     on the analysis queue for the capture's rate (none: Key fit only).
+    ///   - guides: the tunes kept on this Mac, used and added to (none: neither).
     ///   - changes: fires when `enabled` or `picks` may have changed.
     init(enabled: @escaping @MainActor () -> Bool,
          picks: @escaping @MainActor () -> [KaraokeMicPick],
@@ -216,8 +231,10 @@ final class KaraokeScoringModel: ObservableObject {
          music: KaraokeMusicSource? = nil,
          makeSeparator: KaraokeHarmonyFeed.SeparatorMaker? = nil,
          micsAudible: @escaping @MainActor () -> Bool = { false },
+         guides: KaraokeTuneStore? = nil,
          changes: AnyPublisher<Void, Never>? = nil) {
         self.micsAudible = micsAudible
+        self.guides = guides
         self.music = music
         self.makeSeparator = makeSeparator
         self.enabled = enabled
@@ -247,6 +264,7 @@ final class KaraokeScoringModel: ObservableObject {
                   music: KaraokeSystemAudio(),
                   makeSeparator: { KaraokeSoundIsolation(sampleRate: $0) },
                   micsAudible: { if case .hearing = KaraokeMonitor.shared.status { return true } else { return false } },
+                  guides: .shared,
                   changes: Publishers.Merge4(options.$scoring.map { _ in () }, extras.$karaoke.map { _ in () },
                                              options.$microphones.map { _ in () },
                                              KaraokeMonitor.shared.$status.removeDuplicates().map { _ in () })
@@ -283,6 +301,7 @@ final class KaraokeScoringModel: ObservableObject {
         }
         lastTime = time
         lastPlaying = playing
+        findGuide(time: time, playing: playing)
         if let time { clock.set(song: time, host: hostNow(), playing: playing) }
         else { clock.set(song: 0, host: hostNow(), playing: false) }
         if let time {
@@ -417,6 +436,11 @@ final class KaraokeScoringModel: ObservableObject {
         }
         musicPermitted = nil
         musicHeldForHearMics = false
+        guide = nil
+        guideSong = nil
+        guideOctave = 0
+        lyricShifts = []
+        guideStatus = .none
         generation += 1
         songID = id
         self.lines = lines
@@ -521,7 +545,9 @@ final class KaraokeScoringModel: ObservableObject {
         listenToMusic(false)
         // One harmony and one reference for every mic (neither: Pitch is left out).
         let track = harmony?.track()
-        let reference = harmony?.reference()
+        let heard = harmony?.reference()
+        let reference = guide.map { $0.reference(heard: heard) } ?? heard
+        learn(heard)
         let picks = KaraokeMicPick.unique(self.picks())
         var scored: [KaraokeSongResult.Mic] = []
         for (index, pick) in picks.enumerated() {
@@ -556,6 +582,7 @@ final class KaraokeScoringModel: ObservableObject {
 
     /// Why the reference melody was, or wasn't, there, for the log.
     func referenceNote() -> String {
+        if let guide { return guide.source == .chart ? "an UltraStar chart was used" : "the tune learned before was used" }
         guard music != nil else { return "no system-audio source" }
         if musicHeldForHearMics && musicPermitted != true { return "not listened to: Hear mics was playing the singers through the Mac" }
         switch musicPermitted {
@@ -578,6 +605,108 @@ final class KaraokeScoringModel: ObservableObject {
     private func finishAtEnd(_ time: Double) {
         if cardStart.map({ $0 > time - Self.endCardSettle }) ?? true { cardStart = time - Self.endCardSettle }
         finish()
+    }
+
+    // MARK: The tune known ahead
+
+    /// What is known of the song's tune before it is sung.
+    enum GuideStatus: Equatable {
+        case none
+        /// An UltraStar chart that fits this version.
+        case chart
+        /// A chart by this name whose timing fits nowhere; a learned tune
+        /// may still be used.
+        case chartDoesNotFit(learned: Bool)
+        case learned
+    }
+
+    /// The notes around now that the board carries (s): what the strip shows
+    /// behind and ahead of it.
+    static let guideBehind = 4.5
+    static let guideAhead = 4.5
+    /// The lyric offset is the median of this many sightings; the guide is
+    /// moved only when it changes by more than `shiftSlack` s.
+    private static let shiftSamples = 25
+    private static let shiftSlack = 0.06
+    /// The guide changes octave only when the window's middle is this far
+    /// (semitones) from its own.
+    private static let octaveSlack = 8.0
+
+    /// Looks the song's tune up once its name is known, and keeps a learned
+    /// one on the lyrics' clock.
+    private func findGuide(time: Double?, playing: Bool) {
+        guard let guides, let now = nowPlaying(), !now.title.isEmpty, !now.isStream else { return }
+        if playing, let time, now.position.isFinite, abs(time - now.position) < Self.endLyricSlack {
+            lyricShifts.append(time - now.position)
+            if lyricShifts.count > Self.shiftSamples { lyricShifts.removeFirst(lyricShifts.count - Self.shiftSamples) }
+        }
+        let song = Self.guideKey(now)
+        if song != guideSong {
+            guideSong = song
+            guideOctave = 0
+            let timed = KaraokeScoringSong(lines: lines)
+            var fits = guides.charts(title: now.title, artist: now.artist).map { ($0, KaraokeChartFit.best($0, on: timed)) }
+            let tried = !fits.isEmpty
+            fits.removeAll { !($0.1?.accepted ?? false) }
+            let learned = guides.learned(title: now.title, artist: now.artist, duration: now.duration)
+            if let (chart, fit) = fits.max(by: { $0.1!.score < $1.1!.score }), let fit {
+                guide = chart.shifted(by: fit.offset)
+                guideStatus = .chart
+            } else {
+                guideShift = lyricShift
+                guide = learned?.shifted(by: guideShift)
+                guideStatus = tried ? .chartDoesNotFit(learned: learned != nil) : learned != nil ? .learned : .none
+            }
+        } else if let placed = guide, placed.source == .learned, abs(lyricShift - guideShift) > Self.shiftSlack {
+            guide = placed.shifted(by: lyricShift - guideShift)
+            guideShift = lyricShift
+        }
+    }
+
+    /// The song a guide is for: the track can move on before its score is made.
+    private static func guideKey(_ now: KaraokeNowPlaying) -> String {
+        "\(now.artist)\n\(now.title)\n\(Int(now.duration.rounded()))"
+    }
+
+    /// Looks again: a chart was added or the tunes were cleared.
+    func guidesChanged() {
+        guideSong = nil
+        guide = nil
+        guideStatus = .none
+        findGuide(time: lastTime, playing: lastPlaying)
+    }
+
+    private var lyricShift: Double { KaraokeScorer.median(lyricShifts) ?? 0 }
+
+    /// Saves what was heard of the song's own vocal (notes, no sound), unless
+    /// Hear mics was putting the singers into the same audio.
+    private func learn(_ heard: KaraokeMelody.Reference?) {
+        guard let guides, let heard, !musicHeldForHearMics, let now = nowPlaying(), !now.title.isEmpty, !now.isStream,
+              now.duration > 0, Self.guideKey(now) == guideSong else { return }
+        let notes = KaraokeTune.notes(heard.frames, shift: lyricShift)
+        let learned = KaraokeTune(source: .learned, title: now.title, artist: now.artist, duration: now.duration, notes: notes)
+        let sung = KaraokeScoringSong(lines: lines).words.reduce(0) { $0 + $1.end - $1.start }
+        // Scraps of a tune would only mislead next time.
+        guard learned.seconds >= Self.learnedShare * sung else {
+            KaraokeLog.event("tune not saved: heard \(Int(learned.seconds)) s of \(Int(sung)) s of singing")
+            return
+        }
+        let kept = guides.keepLearned(learned)
+        KaraokeLog.event("tune heard: \(notes.count) notes, \(Int(learned.seconds)) s of \(Int(sung)) s of singing; "
+            + (kept ? "saved" : "an earlier, fuller one was kept"))
+    }
+
+    /// The least of the song's singing a tune is saved with.
+    static let learnedShare = 0.25
+
+    private func guideNotes(around time: Double, centre: Double) -> [KaraokeTuneNote]? {
+        guard let guide, let median = guide.median else { return nil }
+        if abs(centre - (median + Double(12 * guideOctave))) > Self.octaveSlack {
+            guideOctave = Int(((centre - median) / 12).rounded())
+        }
+        let from = time - Self.guideBehind, to = time + Self.guideAhead
+        return guide.notes.filter { $0.end >= from && $0.start <= to }
+            .map { .init(start: $0.start, end: $0.end, midi: $0.midi + Double(12 * guideOctave)) }
     }
 
     // MARK: Live
@@ -623,6 +752,7 @@ final class KaraokeScoringModel: ObservableObject {
         }
         board.view = follow
         board.reference = harmony?.recentReference(in: (board.time - KaraokeScoring.trailSeconds)...board.time) ?? []
+        board.guide = guideNotes(around: board.time, centre: follow.centre)
         if board != live { live = board }
     }
 }
