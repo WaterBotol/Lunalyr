@@ -642,4 +642,21 @@ final class WordAccentsTests: XCTestCase {
             }
         }
     }
+
+    /// Owner, 3 Dec: a whole Japanese line, set as one run, was pulled wide
+    /// past its bubble by the one word in it that stretches.
+    func testStretchOpensALongUnspacedRunNoFurtherThanAWord() {
+        XCTAssertEqual(WordAccent.share(of: .stretch, in: "遠く"), 1)
+        XCTAssertEqual(WordAccent.share(of: .stretch, in: "distance"), 1, "a spaced script's word is a word")
+        for length in 4...20 {
+            let share = WordAccent.share(of: .stretch, in: String(repeating: "遠", count: length))
+            XCTAssertEqual(share * Double(length), 3, accuracy: 1e-9)
+        }
+        XCTAssertEqual(WordAccent.share(of: .shake, in: "遠くの窓ひらく"), 1, "other actions move in ems")
+        let words = [("遠く", 1.0), ("の窓", 1.5), ("ひらく", 2.0)].map { LyricsFetcher.Word(text: $0.0, start: $0.1, end: $0.1 + 0.5) }
+        let plan = WordAccentPlan.make(words: words, glue: [false, true, true], symbols: nil, actions: ["far": .stretch])
+        let accent = plan[words[0].presentationID]
+        if accent?.action == .stretch { XCTAssertEqual(accent?.share ?? 0, 3.0 / 7, accuracy: 1e-9) }
+        else { XCTFail("the line has its action: \(String(describing: accent))") }
+    }
 }

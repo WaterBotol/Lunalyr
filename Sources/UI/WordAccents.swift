@@ -419,6 +419,18 @@ struct WordAccent: Equatable {
     /// The action word reads right to left (Hebrew, Arabic): Rush dashes
     /// that way.
     var rightToLeft = false
+    /// How much of the action's strength a long run takes (`share(of:in:)`).
+    var share = 1.0
+
+    /// Stretch widens a word by a share of its own width, which is meant for
+    /// a word. A run of a script written without spaces can be a whole line:
+    /// 遠くへゆく was pulled out past its bubble. Such a run is widened no
+    /// further than a word of three characters is. Every other action moves
+    /// in ems, whatever the width.
+    static func share(of action: WordAction, in text: String) -> Double {
+        guard action == .stretch, LyricRuns.writtenWithoutSpaces(text) else { return 1 }
+        return min(1, 3 / Double(max(1, text.filter { !$0.isWhitespace }.count)))
+    }
 }
 
 /// The accents of one or more lines, by the key of each run's first token
@@ -467,6 +479,7 @@ struct WordAccentPlan: Equatable {
             }
             if let hit, hit.run == index {
                 accent.action = hit.action
+                accent.share = WordAccent.share(of: hit.action, in: text)
                 accent.gentle = gentle
                 accent.rightToLeft = LyricScript.isRightToLeft(text)
             }
@@ -616,6 +629,8 @@ struct WordActionEffect: ViewModifier {
     var start: Double = -.infinity
     /// The word reads right to left (`WordAccent.rightToLeft`).
     var rightToLeft = false
+    /// A long run's share of the strength (`WordAccent.share`).
+    var share = 1.0
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.lyricActionStrength) private var strength
     @Environment(\.lyricLineExit) private var lineExit
@@ -633,7 +648,7 @@ struct WordActionEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         let settling = Self.settling(at: start + elapsed, lineExit: lineExit)
-        let steady = strength * (gentle ? LivelyAction.gentleShare : 1)
+        let steady = strength * share * (gentle ? LivelyAction.gentleShare : 1)
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
                                             amount: steady * settling,
                                             size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
@@ -649,7 +664,7 @@ extension View {
         if let action = accent?.action {
             modifier(WordActionEffect(action: action, elapsed: time - start, size: size, glow: glow,
                                       hold: end.map { $0 - start }, gentle: accent?.gentle ?? false, start: start,
-                                      rightToLeft: accent?.rightToLeft ?? false))
+                                      rightToLeft: accent?.rightToLeft ?? false, share: accent?.share ?? 1))
                 .modifier(SungLift(start: start, end: end, time: time, size: size))
         } else {
             modifier(SungLift(start: start, end: end, time: time, size: size))

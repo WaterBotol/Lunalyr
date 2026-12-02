@@ -114,7 +114,11 @@ enum TextThread {
             let text = tokens.map(\.text).joined().trimmingCharacters(in: .whitespaces)
             guard LyricRuns.isVisible(text), let first = tokens.first, let last = tokens.last else { return nil }
             let lead = tokens.first { LyricRuns.isVisible($0.text) } ?? first
-            let reading = tokens.compactMap { readings[$0.presentationID] }.joined(separator: " ")
+            // Each share already carries the space before it
+            // (`LyricReadingPairs.shares`): joined with another, the romaji
+            // was set with double spaces.
+            let reading = tokens.compactMap { readings[$0.presentationID] }.joined()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return Word(text: text, start: first.start, end: max(last.end, first.start), key: lead.presentationID,
                         accent: accents[lead.presentationID] ?? accents[first.presentationID],
                         reading: reading.isEmpty ? nil : reading)
@@ -735,6 +739,8 @@ struct ThreadBubbleStyle {
     var reading: Color
     var dots: Color
     var sweeps: Bool
+    /// A reading's strength against its word's.
+    static let readingShare = 0.8
 
     /// Backing replies (the sent side): violet, or with Custom gradient the
     /// user's own first colour (held, not drifting through the others).
@@ -819,7 +825,19 @@ private struct ThreadWordView: View {
             }
             .wordAction(word.accent, start: word.start, end: word.end, time: time, size: size, glow: style.sung)
             if let reading = word.reading {
-                Text(reading).font(readingFont).foregroundStyle(style.reading).modifier(FitWord())
+                // Swept with its word: what is still to be sung waits as
+                // faint as the lyric over it, instead of standing lit from
+                // the first character.
+                ZStack {
+                    Text(reading).font(readingFont)
+                        .foregroundStyle(style.sweeps ? style.rest.opacity(ThreadBubbleStyle.readingShare) : style.reading)
+                        .modifier(FitWord())
+                    if style.sweeps {
+                        Text(reading).font(readingFont).foregroundStyle(style.sung.opacity(ThreadBubbleStyle.readingShare))
+                            .modifier(FitWord())
+                            .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
+                    }
+                }
             }
         }
         .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,

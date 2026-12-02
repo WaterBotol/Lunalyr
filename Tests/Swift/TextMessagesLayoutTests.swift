@@ -63,6 +63,22 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(messages[0].words[0].end, tokens[2].end, accuracy: 1e-9)
     }
 
+    /// Owner, 3 Dec: a bubble's romaji had double spaces between words and
+    /// single ones inside them ("touku e  yu ku"), each share joined with a
+    /// space on top of its own.
+    func testABubblesRomajiIsSpacedByWordHoweverItIsTimed() {
+        // An invented line.
+        for pieces in [["窓", "を", "開", "け", "て"], ["窓を", "開けて"], ["窓", "を", "開けて"]] {
+            let words = pieces.enumerated().map { Word(text: $1, start: 1 + Double($0) * 0.4, end: 1.4 + Double($0) * 0.4) }
+            let line = LyricsFetcher.Line(start: 1, end: 4, text: pieces.joined(), words: words, isInstrumental: false, wordTimed: true)
+            let options = RomanizationOptions.Snapshot(display: .below, language: .automatic, toneMarks: true, preferSaved: true)
+            let glue = LyricRuns.glue(line: line, words: words)
+            let pairs = LyricReadingPairs.shares(LyricRomanizer.readings([line], options: options)[0], to: words, glue: glue)
+            let messages = TextThread.messages(line: 0, words: words, glue: glue, wordTimed: true, liftsBacking: true, readings: pairs)
+            XCTAssertEqual(messages[0].words.map(\.reading), ["mado o akete"], "\(pieces)")
+        }
+    }
+
     func testATranslationRidesWithTheLeadBubbleOnly() {
         let words = Self.words("I love you (love you)", at: 1)
         let messages = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
