@@ -504,9 +504,9 @@ final class MusicVideoResolver {
     /// embedded". Refusals for `blockSongs` different songs within
     /// `blockWindow` are taken as that block, not as the songs' own: their
     /// stored "can't be embedded" answers are taken back, and YouTube is
-    /// left alone (no search, no video) for `blockPause`. A video that
-    /// really can't be embedded is rare (none in a month of the owner's
-    /// listening), so three songs in a few minutes is not one.
+    /// left alone (no search, no video) for `blockPause`. Three different
+    /// songs refused within minutes are taken as the block rather than as
+    /// three videos that can't be embedded.
     static let blockSongs = 3
     static let blockWindow: TimeInterval = 10 * 60
     static let blockPause: TimeInterval = 30 * 60
