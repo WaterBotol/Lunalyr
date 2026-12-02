@@ -10,14 +10,11 @@ import Combine
 // header panels go above it, laid out with no menu bar's room at the top.
 // No system setting changes.
 //
-// Where:
-// - Every display showing the chat screen except the main one (the display
-//   with the menu bar's own copy, where Lunalyr's menu-bar icon is) goes
-//   full screen by itself.
-// - The main display, and a Mac with one display, only when asked, with the
-//   header's full-screen button: covering it hides the menu bar, Lunalyr's
-//   icon and every app window there. That is never remembered, so a launch
-//   never comes up covered.
+// Where: every display showing the chat screen goes full screen by itself,
+// the main one too (the owner, 3 Dec: "Full screen by itself"; before, the
+// main display waited for the header's button). On the main display that
+// covers the menu bar, Lunalyr's icon and every app window there until it
+// is left.
 // Leaving: the header's button, or Esc once the chat has been clicked (it
 // must hold the keyboard). Left on purpose, a display stays out of full
 // screen, across launches, until its button is pressed again.
@@ -26,7 +23,9 @@ import Combine
 final class ChatFullScreen: ObservableObject {
     static let shared = ChatFullScreen()
     /// The displays (by `FloatingFrame.cachedKey`) left on purpose, kept.
-    static let offKey = "custom.chatScreen.fullScreenOff"
+    /// Not the test builds' "fullScreenOff": leaving the main display then
+    /// undid its button, and said nothing about it going up by itself.
+    static let offKey = "custom.chatScreen.fullScreenLeft"
 
     /// The displays raised now, by key.
     @Published private(set) var raised: Set<String> = []
@@ -42,34 +41,21 @@ final class ChatFullScreen: ObservableObject {
 
     // MARK: Rules (pure)
 
-    /// What was chosen on purpose: displays left (kept), and the main
-    /// display entered (for as long as it shows the chat screen).
+    /// What was chosen on purpose: the displays left (kept).
     struct Choices: Equatable {
         var off: Set<String> = []
-        var on: Set<String> = []
 
         /// The displays raised: those showing the chat screen, not left on
-        /// purpose, and (the main one) only when entered on purpose.
-        func raised(showing: Set<String>, main: String?) -> Set<String> {
-            showing.filter { !off.contains($0) && ($0 != main || on.contains($0)) }
-        }
+        /// purpose.
+        func raised(showing: Set<String>) -> Set<String> { showing.subtracting(off) }
 
         /// The header's button on `display`: out of full screen if it is
         /// in, else in.
         mutating func toggle(_ display: String, raised: Bool) {
-            if raised { leave(display) } else { off.remove(display); on.insert(display) }
+            if raised { leave(display) } else { off.remove(display) }
         }
 
-        mutating func leave(_ display: String) {
-            off.insert(display)
-            on.remove(display)
-        }
-
-        /// A display no longer showing the chat screen forgets being entered
-        /// (not being left).
-        mutating func forget(notShowing showing: Set<String>) {
-            on.formIntersection(showing)
-        }
+        mutating func leave(_ display: String) { off.insert(display) }
     }
 
     // MARK: Following
@@ -88,14 +74,9 @@ final class ChatFullScreen: ObservableObject {
 
     func update() {
         let showing = ChatScreenState.shared.displays
-        choices.forget(notShowing: showing)
-        let next = choices.raised(showing: showing, main: FloatingFrame.connectedKeys().first)
+        let next = choices.raised(showing: showing)
         if next != raised { raised = next }
     }
-
-    /// Whether `display` (a key) is the main display: its button enters
-    /// full screen only on purpose.
-    func isMain(_ display: String) -> Bool { FloatingFrame.connectedKeys().first == display }
 
     /// The header's button.
     func toggle(_ display: String) {

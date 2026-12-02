@@ -211,24 +211,13 @@ final class ChatScreenTests: XCTestCase {
 
     // MARK: Full screen (owner, 1 Dec: "hide the menubar on that screen and be fullscreen")
 
-    /// Every display showing the chat screen goes full screen except the
-    /// main one, which only does when its button asks.
-    func testFullScreenCoversEveryChatDisplayButTheMainOne() {
-        typealias Choices = ChatFullScreen.Choices
-        var choices = Choices()
-        // One display (a laptop alone): it is the main one, so not by itself.
-        XCTAssertEqual(choices.raised(showing: ["laptop"], main: "laptop"), [])
-        // Two displays, the chat on the external one: that one only.
-        XCTAssertEqual(choices.raised(showing: ["external"], main: "laptop"), ["external"])
-        XCTAssertEqual(choices.raised(showing: ["laptop", "external"], main: "laptop"), ["external"])
-        // Nothing showing it: nothing raised.
-        XCTAssertEqual(choices.raised(showing: [], main: "laptop"), [])
-        // The main display's button enters it...
-        choices.toggle("laptop", raised: false)
-        XCTAssertEqual(choices.raised(showing: ["laptop", "external"], main: "laptop"), ["laptop", "external"])
-        // ...and once it stops showing the chat screen, that is forgotten.
-        choices.forget(notShowing: ["external"])
-        XCTAssertEqual(choices.raised(showing: ["laptop", "external"], main: "laptop"), ["external"])
+    /// Every display showing the chat screen goes full screen by itself, the
+    /// main one too (owner, 3 Dec: "Full screen by itself").
+    func testFullScreenCoversEveryChatDisplay() {
+        let choices = ChatFullScreen.Choices()
+        XCTAssertEqual(choices.raised(showing: ["laptop"]), ["laptop"])
+        XCTAssertEqual(choices.raised(showing: ["laptop", "external"]), ["laptop", "external"])
+        XCTAssertEqual(choices.raised(showing: []), [])
     }
 
     /// Left on purpose (Esc or the button), a display stays out, until its
@@ -236,13 +225,11 @@ final class ChatScreenTests: XCTestCase {
     func testLeavingFullScreenSticks() throws {
         var choices = ChatFullScreen.Choices()
         choices.leave("external")
-        XCTAssertEqual(choices.raised(showing: ["external"], main: "laptop"), [])
-        choices.forget(notShowing: [])
-        XCTAssertEqual(choices.raised(showing: ["external"], main: "laptop"), [], "unplugged or switched away: still left")
+        XCTAssertEqual(choices.raised(showing: ["external"]), [])
         choices.toggle("external", raised: false)
-        XCTAssertEqual(choices.raised(showing: ["external"], main: "laptop"), ["external"])
+        XCTAssertEqual(choices.raised(showing: ["external"]), ["external"])
         choices.toggle("external", raised: true)
-        XCTAssertEqual(choices.raised(showing: ["external"], main: "laptop"), [])
+        XCTAssertEqual(choices.raised(showing: ["external"]), [])
         // Kept in the defaults it was given.
         let suite = "ChatFullScreenTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
