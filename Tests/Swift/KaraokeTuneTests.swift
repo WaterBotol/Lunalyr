@@ -203,7 +203,10 @@ final class KaraokeTuneTests: XCTestCase {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("Charts-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: source) }
-        try Data(Self.text.utf8).write(to: source.appendingPathComponent("a.txt"))
+        // A folder per song, as UltraStar libraries keep them.
+        let song = source.appendingPathComponent("The Lanterns - Neon Harbour")
+        try FileManager.default.createDirectory(at: song, withIntermediateDirectories: true)
+        try Data(Self.text.utf8).write(to: song.appendingPathComponent("a.txt"))
         try Data("Dear diary".utf8).write(to: source.appendingPathComponent("b.txt"))
         try Data("not looked at".utf8).write(to: source.appendingPathComponent("c.md"))
         let result = store.addCharts([source])
@@ -214,7 +217,7 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertTrue(store.charts(title: "Neon Harbour", artist: "Someone Else").isEmpty)
         XCTAssertTrue(store.charts(title: "Harbour", artist: "The Lanterns").isEmpty)
         // Added for the song playing: a title spelled another way.
-        XCTAssertEqual(store.addCharts([source.appendingPathComponent("a.txt")], as: ("夜の港", "ランタンズ")).added, 1)
+        XCTAssertEqual(store.addCharts([song.appendingPathComponent("a.txt")], as: ("夜の港", "ランタンズ")).added, 1)
         XCTAssertEqual(store.charts(title: "夜の港", artist: "ランタンズ").count, 1)
         XCTAssertEqual(store.chartCount, 2)
     }
@@ -312,7 +315,7 @@ final class KaraokeTuneModelTests: XCTestCase {
         play(model, at: KaraokeScoringTests.lastLineGone + 0.1, song: "b")
         let score = try XCTUnwrap(model.result?.mics.first?.score)
         XCTAssertEqual(score.pitchDetail.melodyShare, 1)
-        XCTAssertEqual(model.referenceNote(), "the tune learned before was used")
+        XCTAssertTrue(model.referenceNote().hasPrefix("the tune learned before was used; "), model.referenceNote())
         // Another song knows nothing.
         title = "Another"
         play(model, at: 0.5, song: "c")

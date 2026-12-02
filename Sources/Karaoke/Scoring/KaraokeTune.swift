@@ -370,15 +370,21 @@ final class KaraokeTuneStore: ObservableObject {
         return write(chart)
     }
 
-    /// Reads and adds the .txt files at `urls`; a folder adds those directly
-    /// in it. Returns how many were added and why the others weren't.
+    /// The most files one Add reads (a wrong folder chosen, such as Home).
+    static let maximumCharts = 5_000
+
+    /// Reads and adds the .txt files at `urls`; a folder adds those in it and
+    /// in the folders inside it. Returns how many were added and why the others weren't.
     func addCharts(_ urls: [URL], as song: (title: String, artist: String)? = nil) -> (added: Int, problems: [String]) {
         var files: [URL] = []
         for url in urls {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-                let inside = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,
-                                                                           options: [.skipsHiddenFiles])) ?? []
-                files += inside.filter { $0.pathExtension.lowercased() == "txt" }
+                // UltraStar libraries keep a folder per song.
+                let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil,
+                                                            options: [.skipsHiddenFiles, .skipsPackageDescendants])
+                while files.count < Self.maximumCharts, let file = inside?.nextObject() as? URL {
+                    if file.pathExtension.lowercased() == "txt" { files.append(file) }
+                }
             } else {
                 files.append(url)
             }

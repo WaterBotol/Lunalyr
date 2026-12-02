@@ -582,7 +582,12 @@ final class KaraokeScoringModel: ObservableObject {
 
     /// Why the reference melody was, or wasn't, there, for the log.
     func referenceNote() -> String {
-        if let guide { return guide.source == .chart ? "an UltraStar chart was used" : "the tune learned before was used" }
+        guard let guide else { return heardNote() }
+        return (guide.source == .chart ? "an UltraStar chart was used" : "the tune learned before was used") + "; " + heardNote()
+    }
+
+    /// What was heard of the song's own vocal this time, for the log.
+    private func heardNote() -> String {
         guard music != nil else { return "no system-audio source" }
         if musicHeldForHearMics && musicPermitted != true { return "not listened to: Hear mics was playing the singers through the Mac" }
         switch musicPermitted {
