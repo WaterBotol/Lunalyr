@@ -79,12 +79,59 @@ final class TextMessagesLayoutTests: XCTestCase {
         }
     }
 
-    func testATranslationRidesWithTheLeadBubbleOnly() {
+    /// Owner, 3 Dec: "for translations of other languages, make it reply to
+    /// the original on the other side instead of being under it".
+    func testATranslationRepliesFromAcrossItsLine() throws {
         let words = Self.words("I love you (love you)", at: 1)
-        let messages = TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
-                                           liftsBacking: true, translation: " Je t’aime ")
-        XCTAssertEqual(messages.first?.translation, "Je t’aime")
-        XCTAssertNil(messages.last?.translation)
+        func build(_ translation: String?, _ words: [Word] = words) -> [TextThread.Message] {
+            TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                liftsBacking: true, translation: translation)
+        }
+        let messages = build(" Je t’aime ")
+        XCTAssertEqual(messages.map(\.translation), [nil, "Je t’aime", nil], "after its line, before a later backing reply")
+        let reply = messages[1]
+        XCTAssertEqual(Set(messages.map(\.id)).count, 3)
+        XCTAssertEqual(TextThread.appear(reply), 1 + TextThread.translationDelay, accuracy: 1e-9)
+        XCTAssertEqual(reply.quote, "I love you", "the line it answers over it, without the backing vocals")
+        let japanese = TextThread.messages(line: 0, words: [Word(text: "窓を", start: 1, end: 2), Word(text: "開けて", start: 2, end: 3),
+                                                            Word(text: "baby", start: 3, end: 4)],
+                                           glue: [false, false, false], wordTimed: true, liftsBacking: true, translation: "Open it")
+        XCTAssertEqual(japanese.last?.quote, "窓を開けて baby")
+        XCTAssertNil(TextThread.reaction(for: reply))
+        XCTAssertEqual(TextThread.size(of: reply, em: 40), 40, "as large as the line")
+        // A backing reply already there comes first.
+        XCTAssertEqual(build("Je t’aime", Self.words("(ooh) I love you", at: 1)).map(\.part), [0, 1, TextThread.translationPart])
+        // None for nothing, for a line said again, or for a line of backing vocals.
+        XCTAssertEqual(build("  ").count, 2)
+        XCTAssertEqual(build("I love you, love you!").count, 2)
+        XCTAssertEqual(build("Oh", Self.words("(ooh)", at: 1)).count, 1)
+        // Across from its line, whoever sings it.
+        let song = [Self.songLine("dejé la puerta abierta", 0), Self.songLine("ya te escucho desde el mar", 2, part: .duet),
+                    Self.songLine("después de tanto esperar", 12)]
+        let sides = TextThread.sides(song)
+        for (row, expected) in [[0, 1], [1, 0], [1, 0]].enumerated() {
+            let line = song[row]
+            let placed = TextThread.messages(line: row, words: line.words, glue: Self.flat(line.words), wordTimed: true,
+                                             liftsBacking: true, translation: "said in English").map(sides.placed)
+            XCTAssertEqual(placed.map { TextThreadView.side($0) }, expected, "row \(row)")
+        }
+        // It neither makes a typing bubble nor puts one off.
+        let late = Self.message("after the break", at: 8, line: 1)
+        XCTAssertEqual(TextThread.elements(build("Je t’aime") + late, typing: true, songStart: false),
+                       [.message(0), .message(1), .message(2), .typing(from: words.last!.end + TextThread.typingDelay, to: 8 - 0.04),
+                        .message(3)])
+    }
+
+    /// A translation with no spaces wraps into its bubble at the size of the rest.
+    func testALongTranslationWithoutSpacesWraps() throws {
+        let words = Self.words("hi", at: 1)
+        func height(_ translation: String) throws -> Int {
+            let rep = try Self.render(TextThread.messages(line: 0, words: words, glue: Self.flat(words), wordTimed: true,
+                                                          liftsBacking: true, translation: translation), time: 5)
+            return Self.violetPixels(rep)
+        }
+        // An invented line.
+        XCTAssertGreaterThan(try height("窓をあけて海の音を聞きながら朝まで君の手紙を読んでいた夏の夜"), try height("窓をあけて") * 3)
     }
 
     func testOneReactionPerBubbleStrongestFirst() {
@@ -158,24 +205,109 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertFalse(TextThread.typing(lines, at: 9))
     }
 
-    func testABubblePopsInWithASmallSpringAndSettles() {
+    /// Owner, 3 Dec: "i dont like how they come in n out". It opens or flies
+    /// in and glides to a stop: no bounce, no step from frame to frame, all
+    /// but landed as its first word is sung, and exactly itself after that.
+    func testABubbleGlidesInWithoutABounceAndSettles() {
         let messages = Self.message("hi", at: 2)
-        let appear = TextThread.appear(messages[0])
-        let before = TextThread.pose(.message(0), messages: messages, time: appear - 0.01, reduceMotion: false)
-        XCTAssertFalse(before.shown)
-        let peak = stride(from: 0.0, through: 0.6, by: 0.01).map {
-            TextThread.pose(.message(0), messages: messages, time: appear + $0, reduceMotion: false).scale
-        }.max()!
-        XCTAssertGreaterThan(peak, 1.0)
-        XCTAssertLessThan(peak, 1.08)
-        let settled = TextThread.pose(.message(0), messages: messages, time: appear + 1.5, reduceMotion: false)
-        XCTAssertEqual(settled.scale, 1, accuracy: 0.001)
-        XCTAssertEqual(settled.room, 1)
-        XCTAssertEqual(settled.opacity, 1)
-        // Reduce Motion: no spring, a fade.
-        let still = TextThread.pose(.message(0), messages: messages, time: appear + 0.05, reduceMotion: true)
-        XCTAssertEqual(still.scale, 1)
-        XCTAssertLessThan(still.opacity, 1)
+        let opens = TextThread.opens(messages[0])
+        for flies in [false, true] {
+            let sections = TextThread.Sections(leaves: [nil], flies: flies ? [0] : [])
+            func pose(_ time: Double, still: Bool = false) -> TextThread.Pose {
+                TextThread.pose(.message(0), messages: messages, time: time, reduceMotion: still, sections: sections)
+            }
+            XCTAssertFalse(pose(opens - 0.01).shown)
+            XCTAssertEqual(pose(opens).opacity, 0)
+            XCTAssertEqual(pose(opens).room, 0)
+            var last = pose(opens)
+            for step in 1...120 {
+                let next = pose(opens + Double(step) / 120)
+                XCTAssertGreaterThanOrEqual(next.width, last.width)
+                XCTAssertLessThanOrEqual(next.width, 1)
+                XCTAssertLessThanOrEqual(next.height, 1)
+                XCTAssertGreaterThanOrEqual(next.room, last.room)
+                XCTAssertLessThanOrEqual(abs(next.dropEms - last.dropEms), 0.45)
+                last = next
+            }
+            XCTAssertEqual(pose(opens + 0.6), TextThread.Pose())
+            // The first word is sung in a bubble that is there to read.
+            let sung = pose(2)
+            XCTAssertGreaterThan(sung.width, flies ? 0.97 : 0.9)
+            XCTAssertLessThan(abs(sung.tilt), 1.7)
+            XCTAssertEqual(sung.opacity, 1)
+            // Reduce Motion: a fade.
+            let still = pose(opens + 0.05, still: true)
+            XCTAssertEqual([still.width, still.height, still.tilt, still.out, still.drop, still.dropEms, still.blur], [1, 1, 0, 0, 0, 0, 0])
+            XCTAssertLessThan(still.opacity, 1)
+        }
+    }
+
+    /// At a new verse or chorus the old one's bubbles leave together, once
+    /// they are sung, and the first new one flies in.
+    func testASectionLeavesTogetherOnceItIsSung() throws {
+        func at(_ text: String, _ start: Double, line: Int, chunk: Int) -> [TextThread.Message] {
+            Self.message(text, at: start, line: line).map { var m = $0; m.chunk = chunk; return m }
+        }
+        let verse = at("one two three", 1, line: 0, chunk: 0) + at("four five six", 2, line: 1, chunk: 0)
+        let chorus = at("seven eight", 4, line: 2, chunk: 1) + at("nine ten", 5, line: 3, chunk: 1)
+        let messages = verse + chorus
+        let sections = TextThread.sections(messages, songStart: true)
+        XCTAssertEqual(sections.flies, [0, 2])
+        let leave = try XCTUnwrap(sections.leave(0))
+        XCTAssertEqual(leave, TextThread.appear(chorus[0]) - TextThread.leaveLead, accuracy: 1e-9)
+        XCTAssertEqual(sections.leaves, [leave, leave, nil, nil])
+        // Sung up to (or past) the chorus: not before its last word.
+        let tight = TextThread.sections(at("one two three", 3.2, line: 0, chunk: 0) + chorus)
+        XCTAssertEqual(try XCTUnwrap(tight.leave(0)), 3.2 + 0.855 + 0.04, accuracy: 1e-9)
+        XCTAssertEqual(tight.flies, [1], "a thread picked up mid-song starts as it is")
+        // Up, fading, and gone; from nothing, without a step.
+        func pose(_ time: Double, still: Bool = false) -> TextThread.Pose {
+            TextThread.pose(.message(1), messages: messages, time: time, reduceMotion: still, sections: sections)
+        }
+        XCTAssertEqual(pose(leave), TextThread.Pose())
+        XCTAssertLessThan(pose(leave + 1 / 60.0).lift, 0.01)
+        XCTAssertGreaterThan(pose(leave + TextThread.leaveSpan * 0.8).lift, 0.3)
+        XCTAssertLessThan(pose(leave + TextThread.leaveSpan * 0.98).opacity, 0.02)
+        XCTAssertFalse(pose(leave + TextThread.leaveSpan + 0.001).shown)
+        XCTAssertEqual(pose(leave + 0.2, still: true).lift, 0)
+        // A credit goes with the bubbles it came among, whatever its chunk,
+        // and is spelled out first.
+        let cue = LyricCreditCues.Cue(id: 0, text: "Written by Juniper Hale", start: 2.5, end: 5,
+                                      words: LyricsFetcher.distributeWords(in: "Written by Juniper Hale", from: 2.5, to: 4.2))
+        let credited = TextThread.sections(verse + TextThread.credits([cue]) + chorus)
+        XCTAssertEqual(credited.leave(0), leave)
+        XCTAssertGreaterThan(try XCTUnwrap(credited.leave(2)), 4.2)
+        XCTAssertNil(credited.leave(3))
+    }
+
+    /// Karaoke and the chat screen keep the sections before.
+    func testOnlyTheLyricLayoutClearsASection() throws {
+        func at(_ text: String, _ start: Double, line: Int, chunk: Int) -> [TextThread.Message] {
+            Self.message(text, at: start, line: line, symbols: false).map { var m = $0; m.chunk = chunk; m.sent = chunk == 1; return m }
+        }
+        let messages = at("one two three four", 1, line: 0, chunk: 0) + at("five six", 4, line: 1, chunk: 1)
+        func grey(karaoke: Bool = false, docked: Bool = false) throws -> Int {
+            let painter = StageLayoutVideoTests.Painter(size: Self.stage, renderer: .image)
+            defer { painter.close() }
+            let rep = try painter.draw(
+                TextThreadView(messages: messages, time: 6, stageSize: Self.stage, baseSize: 64, typing: false, karaoke: karaoke)
+                    .background(Color.black)
+                    .environment(\.textThreadDocked, docked)
+                    .environment(\.lyricInk, LayoutColourMatrixTests.ink(.sungSweep))
+                    .environment(\.lyricReduceMotion, false))
+            return Self.singerColumns(rep).count
+        }
+        XCTAssertLessThan(try grey(), 5)
+        XCTAssertGreaterThan(try grey(karaoke: true), 100)
+        XCTAssertGreaterThan(try grey(docked: true), 100)
+    }
+
+    /// Near the top a bubble fades whole, not cut across.
+    func testABubbleRecedesWholeNearTheTop() {
+        XCTAssertEqual(TextThread.presence(y: 0, height: 500), 0)
+        XCTAssertEqual(TextThread.presence(y: 200, height: 500), 1)
+        let part = TextThread.presence(y: 75, height: 500)
+        XCTAssertEqual(part, 0.5, accuracy: 0.001)
     }
 
     func testTheThreadIsCentredOnTheSingersWidestBubble() {

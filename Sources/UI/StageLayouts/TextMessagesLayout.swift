@@ -41,7 +41,14 @@ enum TextThread {
         var words: [Word]
         var backing: Bool
         var wordTimed: Bool
+        /// A translation's own bubble (`part` is `translationPart`): what it
+        /// says. It replies from across its line's bubble, so it counts as
+        /// `backing`, has no words, and arrives at `arrive`.
         var translation: String? = nil
+        /// When the line it translates is sung until.
+        var translates: Double? = nil
+        /// What that line says, shown faintly over its reply (`ReplyQuote`).
+        var quote: String? = nil
         /// Karaoke: when the whole bubble arrives, ahead of its singing
         /// (`KaraokeSchedule.Entry.appear`); nil arrives with its first word.
         var arrive: Double? = nil
@@ -55,7 +62,7 @@ enum TextThread {
         /// reaction looks back only within it.
         var chunk = 0
 
-        var start: Double { words.first?.start ?? 0 }
+        var start: Double { words.first?.start ?? arrive ?? 0 }
         /// Shown whole when it arrives (karaoke, or timed only by the line);
         /// otherwise it grows word by word.
         var whole: Bool { arrive != nil || !wordTimed }
@@ -82,6 +89,11 @@ enum TextThread {
     /// group as a reply of its own (when the Backing vocals setting lifts
     /// them out). `accents` and `readings` are keyed as the line's planner
     /// keys them: by the first visible token of each glued run.
+    /// Its translation is a reply too, across from the line (owner, 3 Dec:
+    /// "reply to the original on the other side instead of being under it"),
+    /// a moment after the line begins, in the order the replies come, with
+    /// what it answers over it, as Instagram shows a reply. One
+    /// that only repeats the line is left out.
     static func messages(line index: Int, words: [LyricsFetcher.Word], glue: [Bool], wordTimed: Bool,
                          liftsBacking: Bool, accents: WordAccentPlan = .none, readings: [TimedWordKey: String] = [:],
                          translation: String? = nil) -> [Message] {
@@ -97,12 +109,30 @@ enum TextThread {
             let runs = Self.runs(part.words, glue: part.glue, accents: part.backing ? .none : accents,
                                  readings: part.backing ? [:] : readings)
             guard !runs.isEmpty else { continue }
-            let note = translation?.trimmingCharacters(in: .whitespacesAndNewlines)
             out.append(Message(line: index, part: offset, words: runs, backing: part.backing, wordTimed: wordTimed,
-                               translation: part.backing || note?.isEmpty != false ? nil : note, sent: part.backing))
+                               sent: part.backing))
+        }
+        if let lead = out.first(where: { !$0.backing }),
+           let note = translation?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty,
+           normalised(note) != normalised(words.map(\.text).joined()) {
+            let reply = Message(line: index, part: translationPart, words: [], backing: true, wordTimed: false,
+                                translation: note, translates: lead.end, quote: quoted(lead), arrive: lead.start + translationDelay, sent: true)
+            out.insert(reply, at: out.firstIndex { $0.backing && $0.start > appear(reply) } ?? out.count)
         }
         return out
     }
+    /// A bubble's words as one line of text: no spaces inside Japanese,
+    /// Chinese or Thai.
+    static func quoted(_ message: Message) -> String {
+        message.words.reduce(into: "") { text, word in
+            let joins = text.isEmpty || (LyricRuns.writtenWithoutSpaces(word.text) && LyricRuns.writtenWithoutSpaces(String(text.suffix(1))))
+            text += (joins ? "" : " ") + word.text
+        }
+    }
+    /// A translation's reply comes this long after its line's first word.
+    static let translationDelay = 0.3
+    /// Its part in its line, past any backing group's.
+    static let translationPart = 31
 
     /// Glued tokens joined into one bubble word each (a syllable-timed
     /// "beau·ti·ful", a character-timed 夜空に); runs with nothing to read
@@ -390,7 +420,7 @@ enum TextThread {
                 out.append(.typing(from: previousEnd + typingDelay, to: arrives))
             }
             out.append(.message(index))
-            previousEnd = max(previousEnd ?? message.end, message.end)
+            if message.translation == nil { previousEnd = max(previousEnd ?? message.end, message.end) }
         }
         return out
     }
@@ -412,26 +442,155 @@ enum TextThread {
     }
 
     /// A bubble's or typing bubble's pose at `time`: the room it takes in
-    /// the thread, its opacity and scale, and whether it is drawn at all.
+    /// the thread, how it stands against its place, and whether it is drawn
+    /// at all. The defaults are a settled bubble.
     struct Pose: Equatable {
-        var room: Double
-        var opacity: Double
-        var scale: Double
-        var shown: Bool
+        var room = 1.0
+        var opacity = 1.0
+        /// Its size across and up, from its side's bottom corner.
+        var width = 1.0
+        var height = 1.0
+        /// Degrees, its inner end swinging down.
+        var tilt = 0.0
+        /// Ems towards its own edge of the stage.
+        var out = 0.0
+        /// Below its place: in its own heights, then in ems.
+        var drop = 0.0
+        var dropEms = 0.0
+        /// Above its place, in stage heights.
+        var lift = 0.0
+        /// Ems.
+        var blur = 0.0
+        var shown = true
     }
 
-    static func pose(_ element: Element, messages: [Message], time: Double, reduceMotion: Bool) -> Pose {
+    /// How a bubble comes in (owner, 3 Dec: "i dont like how they come in n
+    /// out"; 30 Nov: "not springy"). It opens from a small, tilted, blurred
+    /// sliver under its place while the thread glides up, and a section's
+    /// first bubble flies in from below and outside instead. It starts this
+    /// long before its first word, so it has all but landed as that is sung.
+    static let openLead = 0.16
+    static let openSpan = 0.36
+    static let flySpan = 0.46
+
+    /// When a bubble starts to come in. Karaoke's and a translation's
+    /// arrive on their own time, with nothing sung as they land.
+    static func opens(_ message: Message) -> Double { message.arrive ?? message.start - openLead }
+
+    /// Where a thread's sections (verses and choruses, `Message.chunk`)
+    /// turn over: the old section's bubbles whip up and away together, and
+    /// the new one's first flies in.
+    struct Sections: Equatable {
+        /// When each message starts to leave; nil stays.
+        var leaves: [Double?] = []
+        /// Messages that fly in.
+        var flies: Set<Int> = []
+
+        static let none = Sections()
+
+        func leave(_ index: Int) -> Double? { leaves.indices.contains(index) ? leaves[index] : nil }
+    }
+
+    /// The old section goes this long before the new one's first word (or
+    /// once its own last word is sung, if that is later), over this long.
+    static let leaveLead = 0.34
+    static let leaveSpan = 0.36
+
+    /// `songStart`: the first message is the song's first, and flies in.
+    static func sections(_ messages: [Message], songStart: Bool = false) -> Sections {
+        var out = Sections(leaves: [Double?](repeating: nil, count: messages.count))
+        // A credit has no chunk of its own: it goes with the bubbles it came among.
+        var chunk = messages.first { $0.line < creditLines }?.chunk ?? 0
+        var old: [Int] = []
+        if songStart, !messages.isEmpty { out.flies.insert(0) }
+        for (index, message) in messages.enumerated() {
+            if message.line < creditLines, message.chunk != chunk {
+                chunk = message.chunk
+                let sung = old.filter { messages[$0].line < creditLines }
+                    .map { messages[$0].translates ?? messages[$0].end }.max() ?? -.infinity
+                let leave = max(appear(message) - leaveLead, sung + 0.04)
+                // A credit still being spelled out finishes first.
+                for i in old { out.leaves[i] = messages[i].line < creditLines ? leave : max(leave, messages[i].end + 0.3) }
+                old.removeAll()
+                out.flies.insert(index)
+            }
+            old.append(index)
+        }
+        return out
+    }
+
+    /// Fast in, gliding to a stop: 1 - (1 - t)^4.
+    static func glideOut(_ t: Double) -> Double { 1 - pow(1 - min(1, max(0, t)), 4) }
+
+    static func pose(_ element: Element, messages: [Message], time: Double, reduceMotion: Bool,
+                     sections: Sections = .none) -> Pose {
         switch element {
         case .message(let index):
-            let elapsed = time - appear(messages[index])
-            let room = Easing.smoothstep(elapsed / 0.14)
-            return Pose(room: room, opacity: Easing.smoothstep(elapsed / (reduceMotion ? 0.25 : 0.1)),
-                        scale: reduceMotion ? 1 : spring(elapsed, from: 0.8), shown: elapsed >= 0)
+            let message = messages[index]
+            let elapsed = time - opens(message)
+            guard elapsed >= 0 else { return Pose(room: 0, opacity: 0, shown: false) }
+            var pose = Pose()
+            if reduceMotion {
+                pose.room = Easing.smoothstep(elapsed / 0.14)
+                pose.opacity = Easing.smoothstep(elapsed / 0.25)
+            } else {
+                let flies = sections.flies.contains(index)
+                let left = 1 - glideOut(elapsed / (flies ? flySpan : openSpan))
+                pose.room = 1 - left
+                pose.opacity = Easing.smoothstep(elapsed / 0.12)
+                if flies {
+                    pose.width = 1 - 0.12 * left
+                    pose.height = pose.width
+                    pose.tilt = 9 * left
+                    pose.out = 4 * left
+                    pose.dropEms = 5 * left
+                    pose.blur = 0.5 * left
+                } else {
+                    // Its top edge stays under the bubble above, which rises as it opens.
+                    pose.width = 1 - 0.6 * left
+                    pose.height = 1 - 0.45 * left
+                    pose.tilt = 4 * left
+                    pose.drop = 0.5 * left
+                    pose.dropEms = 0.5 * left
+                    pose.blur = 0.3 * left
+                }
+            }
+            if let leave = sections.leave(index), time > leave {
+                let gone = (time - leave) / leaveSpan
+                guard gone < 1 else { return Pose(room: pose.room, opacity: 0, shown: false) }
+                pose.opacity *= 1 - Easing.smoothstep((gone - (reduceMotion ? 0 : 0.3)) / (reduceMotion ? 1 : 0.7))
+                if !reduceMotion {
+                    // Faster all the way, stretched and blurred by its speed.
+                    pose.lift = 0.75 * pow(gone, 2.4)
+                    pose.height *= 1 + 0.22 * gone * gone
+                    pose.blur += 0.45 * pow(gone, 1.4)
+                }
+            }
+            return pose
         case .typing(let from, let to):
-            let arrive = Easing.smoothstep((time - from) / 0.3), leave = 1 - Easing.smoothstep((time - to) / 0.18)
-            return Pose(room: arrive * leave, opacity: arrive * leave, scale: reduceMotion ? 1 : 0.8 + 0.2 * arrive,
-                        shown: time >= from && time < to + 0.18)
+            // Out of the way as its bubble opens (`openLead` before `to`,
+            // which is when that one's words begin).
+            let out = reduceMotion ? to : to - 0.04
+            let arrive = reduceMotion ? Easing.smoothstep((time - from) / 0.3) : glideOut((time - from) / 0.4)
+            let leave = 1 - Easing.smoothstep((time - out) / 0.18)
+            var pose = Pose(room: arrive * leave, opacity: Easing.smoothstep((time - from) / 0.2) * leave,
+                            shown: time >= from && time < out + 0.18)
+            if !reduceMotion {
+                pose.width = 0.5 + 0.5 * arrive
+                pose.height = (0.6 + 0.4 * arrive) * (0.7 + 0.3 * leave)
+                pose.dropEms = 0.6 * (1 - arrive)
+                pose.blur = 0.25 * (1 - arrive)
+            }
+            return pose
         }
+    }
+
+    /// How present a bubble is that far up the thread, 0 (gone) to 1: each
+    /// one recedes whole as it nears the top, its middle `y` down a thread
+    /// `height` tall, rather than being cut across by a fade.
+    static let recede = 0.3
+    static func presence(y: CGFloat, height: CGFloat) -> Double {
+        Easing.smoothstep(Double(y / max(1, height)) / recede)
     }
 
     // MARK: Look
@@ -510,6 +669,9 @@ enum TextThread {
     static let previewGhost = 0.3
     /// Where it starts: this far below its place, at this size.
     static let glideDrop: CGFloat = 0.6
+    /// How much of that a word with a reading under it takes: the whole drop
+    /// put the reading over the bubble's foot.
+    static let readingDropShare: CGFloat = 0.45
     static let glideFrom: CGFloat = 0.8
     /// It comes out of a blur this wide (in ems), sharpening as it glides.
     static let glideBlur: CGFloat = 0.12
@@ -841,6 +1003,7 @@ private struct ThreadWordView: View {
             }
         }
         .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,
+                                     dropShare: word.reading == nil ? 1 : TextThread.readingDropShare,
                                      size: size, presentation: presentation, arrival: arrival))
     }
 }
@@ -976,23 +1139,24 @@ private struct MessageBubble: View {
             badge * 0.6 * CGFloat(Easing.smoothstep((time - r.start - (reduceMotion ? 0 : TextThread.reactionLand - 0.25)) / 0.2))
         } ?? 0
         let left = side == 0
-        VStack(alignment: .leading, spacing: size * 0.12) {
-            ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
-                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                    ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
-                                   size: size, presentation: entry.presentation, arrival: entry.arrival,
-                                   typed: typed, previewed: previewed, release: message.end)
-                        .opacity(entry.shown ? 1 : 0)
+        ZStack(alignment: .leading) {
+            if !entries.isEmpty {
+                ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                        ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
+                                       size: size, presentation: entry.presentation, arrival: entry.arrival,
+                                       typed: typed, previewed: previewed, release: message.end)
+                            .opacity(entry.shown ? 1 : 0)
+                    }
                 }
             }
             if let translation = message.translation {
-                // Laid out from the start, so the bubble keeps its size; it
-                // shows with the first word.
+                // Set as running text: a translation into Chinese or Thai
+                // has no spaces to wrap its rows at.
                 Text(translation)
-                    .font(TextThread.font(size: size * 0.5))
-                    .foregroundStyle(style.sung.opacity(0.7))
+                    .font(font)
+                    .foregroundStyle(style.sung)
                     .fixedSize(horizontal: false, vertical: true)
-                    .opacity(entries.contains { $0.shown } ? 1 : 0)
             }
         }
         .padding(.horizontal, size * 0.66)
@@ -1084,6 +1248,44 @@ private struct MessageBubble: View {
     }
 }
 
+/// What a reply answers, over its bubble, as Instagram shows it: a tiny
+/// label, then the line small and faint with a bar down its outer edge.
+private struct ReplyQuote: View {
+    let text: String
+    let size: CGFloat
+    /// 0 left, 1 right.
+    let side: Int
+
+    var body: some View {
+        let left = side == 0
+        VStack(alignment: left ? .leading : .trailing, spacing: size * 0.16) {
+            Text(left ? "Replied to you" : "You replied")
+                .font(TextThread.font(size: size * 0.36))
+                .foregroundStyle(.white.opacity(0.55))
+                .padding(.horizontal, size * 0.42)
+            HStack(spacing: size * 0.2) {
+                if left { bar }
+                Text(text)
+                    .font(TextThread.font(size: size * 0.62))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(.horizontal, size * 0.44)
+                    .padding(.vertical, size * 0.26)
+                    .background(RoundedRectangle(cornerRadius: size * 0.42, style: .continuous).fill(TextThread.glass.opacity(0.5)))
+                if !left { bar }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .shadow(color: .black.opacity(0.25), radius: size * 0.08)
+        .padding(.bottom, size * 0.14)
+    }
+
+    private var bar: some View {
+        Capsule().fill(.white.opacity(0.35)).frame(width: max(2, size * 0.08))
+    }
+}
+
 /// The typing bubble: three dots, in turn.
 private struct TypingBubble: View {
     let time: Double
@@ -1148,7 +1350,12 @@ struct TextThreadView: View {
 
     var body: some View {
         let elements = TextThread.elements(messages, typing: typing, songStart: songStart)
-        let poses = elements.map { TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion) }
+        // Karaoke and the chat screen keep what was sung: a singer looks
+        // back at it, and a chat's history scrolls.
+        let sections = karaoke || docked ? TextThread.Sections.none : TextThread.sections(messages, songStart: songStart)
+        let poses = elements.map {
+            TextThread.pose($0, messages: messages, time: time, reduceMotion: reduceMotion, sections: sections)
+        }
         let visible = Array(elements.indices.filter { poses[$0].shown }.suffix(docked ? Self.keptDocked : Self.kept))
         let reactions = reactions ?? TextThread.reactions(messages)
         // Received grey on the left, sent violet on the right.
@@ -1174,17 +1381,24 @@ struct TextThreadView: View {
         } else {
             let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
             let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
+            let height = max(0, stageSize.height - em * 0.5)
             ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
                 ForEach(visible, id: \.self) { index in
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
-                                      reactions: reactions)
+                                      reactions: reactions, sections: sections, stageHeight: stageSize.height)
+                        .modifier(ThreadRecede(height: height, em: em, still: reduceMotion))
                 }
             }
-            .frame(width: column, height: max(0, stageSize.height - em * 0.5))
+            .frame(width: column, height: height)
+            .coordinateSpace(.named(ThreadRecede.space))
             .mask {
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.32),
+                // Wider and deeper than the column: a bubble flies in from
+                // outside it.
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
                                        .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .padding(.horizontal, -stageSize.width)
+                    .padding(.bottom, -em * 8)
             }
             .offset(x: offset)
             .frame(width: stageSize.width, height: stageSize.height)
@@ -1195,6 +1409,45 @@ struct TextThreadView: View {
     /// have it (`TextThread.Sides`).
     static func side(_ message: TextThread.Message) -> Int {
         message.sent ? 1 - TextThread.singerSide : TextThread.singerSide
+    }
+}
+
+/// Near the thread's top a bubble goes back whole: fainter, a little
+/// smaller and softer the higher it is pushed (`TextThread.presence`).
+private struct ThreadRecede: ViewModifier {
+    static let space = "textThread"
+    let height: CGFloat
+    let em: CGFloat
+    /// Reduce Motion: it only fades.
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content.visualEffect { [height, em, still] bubble, geometry in
+            let here = TextThread.presence(y: geometry.frame(in: .named(Self.space)).midY, height: height)
+            return bubble
+                .scaleEffect(still ? 1 : 0.9 + 0.1 * here, anchor: .bottom)
+                .blur(radius: still ? 0 : em * 0.16 * (1 - here))
+                .opacity(here)
+        }
+    }
+}
+
+/// A bubble against its place, as its pose has it.
+private struct BubbleMotion: GeometryEffect {
+    let pose: TextThread.Pose
+    /// 0 left, 1 right.
+    let side: Int
+    let em: CGFloat
+    let stageHeight: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let outward: CGFloat = side == 0 ? -1 : 1
+        let anchor = CGPoint(x: side == 0 ? 0 : size.width, y: size.height)
+        let down = CGFloat(pose.drop) * size.height + CGFloat(pose.dropEms) * em - CGFloat(pose.lift) * stageHeight
+        return ProjectionTransform(CGAffineTransform(translationX: anchor.x + outward * CGFloat(pose.out) * em, y: anchor.y + down)
+            .rotated(by: -outward * CGFloat(pose.tilt) * .pi / 180)
+            .scaledBy(x: CGFloat(pose.width), y: CGFloat(pose.height))
+            .translatedBy(x: -anchor.x, y: -anchor.y))
     }
 }
 
@@ -1215,6 +1468,22 @@ private struct ThreadElementView: View {
     let reactions: [Int: TextThread.Reaction]
     /// Docked: the singer's picture, beside the last bubble of each run.
     var avatar: Avatar? = nil
+    var sections = TextThread.Sections.none
+    var stageHeight: CGFloat = 0
+
+    /// Whether the element above is drawn and in the same section: a
+    /// section leaves without changing the next one's corners or gaps.
+    private var joinsAbove: Bool {
+        guard !isTop, index > 0 else { return false }
+        guard case .message(let above) = elements[index - 1], case .message(let here) = elements[index] else { return true }
+        return messages[here].quote == nil && sections.leave(above) == sections.leave(here)
+    }
+
+    private var joinsBelow: Bool {
+        guard index + 1 < elements.count else { return false }
+        guard case .message(let below) = elements[index + 1], case .message(let here) = elements[index] else { return true }
+        return messages[below].quote == nil && sections.leave(below) == sections.leave(here)
+    }
 
     struct Avatar {
         var image: NSImage?
@@ -1254,15 +1523,19 @@ private struct ThreadElementView: View {
         case .message(let m):
             let message = messages[m]
             let side = TextThreadView.side(message)
-            let sameAbove = Self.sameSide(isTop ? nil : elements[index - 1], side: side, messages: messages)
-            let below: Double = index + 1 < elements.count
+            let sameAbove = Self.sameSide(joinsAbove ? elements[index - 1] : nil, side: side, messages: messages)
+            let below: Double = joinsBelow
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = TextThread.size(of: message, em: em)
-            MessageBubble(message: message, time: time, size: size, style: side == TextThread.singerSide ? lead : backing,
-                          corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
-                          side: side, avatar: avatarHere(side: side, backing: message.backing),
-                          reaction: reactions[message.id])
-                .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
+            VStack(alignment: side == 0 ? .leading : .trailing, spacing: 0) {
+                if let quote = message.quote { ReplyQuote(text: quote, size: size, side: side) }
+                MessageBubble(message: message, time: time, size: size, style: side == TextThread.singerSide ? lead : backing,
+                              corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
+                              side: side, avatar: avatarHere(side: side, backing: message.backing),
+                              reaction: reactions[message.id])
+            }
+                .blur(radius: pose.blur * em)
+                .modifier(BubbleMotion(pose: pose, side: side, em: em, stageHeight: stageHeight))
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
                 .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
@@ -1278,7 +1551,8 @@ private struct ThreadElementView: View {
                             .offset(x: -(avatar.size + avatar.gap))
                     }
                 }
-                .scaleEffect(pose.scale, anchor: side == 0 ? .bottomLeading : .bottomTrailing)
+                .blur(radius: pose.blur * em)
+                .modifier(BubbleMotion(pose: pose, side: side, em: em, stageHeight: stageHeight))
                 .opacity(pose.opacity)
                 .layoutValue(key: ThreadSide.self, value: side)
                 .layoutValue(key: ThreadRoom.self, value: CGFloat(pose.room))
@@ -1347,6 +1621,7 @@ private struct ThreadWordEntrance: ViewModifier {
     let glide: Double
     /// Show next word is on: the word was there faintly before.
     let previewed: Bool
+    var dropShare: CGFloat = 1
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
@@ -1364,7 +1639,7 @@ private struct ThreadWordEntrance: ViewModifier {
                 : previewed ? max(pose.opacity, min(presentation.opacity, TextThread.previewGhost)) : pose.opacity
             content
                 .scaleEffect(reduceMotion ? 1 : pose.scale, anchor: .bottomLeading)
-                .offset(y: reduceMotion ? 0 : pose.drop * size)
+                .offset(y: reduceMotion ? 0 : pose.drop * dropShare * size)
                 .blur(radius: reduceMotion || previewed ? 0 : pose.blur * size)
                 .opacity(opacity)
         } else {

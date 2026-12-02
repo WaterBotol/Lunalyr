@@ -369,6 +369,7 @@ enum GuideBook {
             .notes([
                 GuideNote("Bubbles typed as they’re sung", "Each line arrives as a grey bubble, word by word."),
                 GuideNote("Sides that take turns", "The singer changes sides each verse; backing vocals, credits and duet lines reply from the other side."),
+                GuideNote("Translations reply", "A line’s translation answers it in its own bubble from the other side."),
                 GuideNote("Typing dots in the gaps", "The dots fill instrumental breaks until the next line."),
                 GuideNote("Reactions", "Word symbols become one emoji reaction on a bubble."),
             ]),
