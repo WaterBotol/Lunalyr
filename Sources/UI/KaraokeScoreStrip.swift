@@ -111,6 +111,11 @@ struct KaraokeStripDrawing {
 
     func draw(_ context: GraphicsContext, size: CGSize) {
         guard opacity > 0.002 else { return }
+        let mics = board.mics.map { mic -> KaraokeMicLive in
+            var mic = mic
+            mic.state.trail = KaraokeSteadyTrail.steady(mic.state.trail)
+            return mic
+        }
         let h = size.height
         let s = h / 1080
         var base = context
@@ -121,7 +126,8 @@ struct KaraokeStripDrawing {
         var leaned = base
         leaned.concatenate(CGAffineTransform(a: 1, b: 0, c: -k, d: 1, tx: k * whole.maxY, ty: 0))
         let span = KaraokeViewFollow.span
-        let centre = board.view.centre
+        // Between the board's updates the window keeps gliding (`centre(after:)`).
+        let centre = board.view.centre(after: time - board.time)
         let lane = whole.height / CGFloat(span)
         let gutter = h * Layout.gutter
         let plot = CGRect(x: whole.minX + gutter, y: whole.minY, width: whole.width - gutter, height: whole.height)
@@ -138,7 +144,7 @@ struct KaraokeStripDrawing {
         var plotContext = leaned
         plotContext.clip(to: Path(plot.insetBy(dx: 0, dy: -1)))
         drawReference(plotContext, line: line, y: y, x: x)
-        for mic in board.mics {
+        for mic in mics {
             drawTrail(plotContext, mic: mic, lane: lane, line: line, y: y, x: x)
         }
 
@@ -147,7 +153,7 @@ struct KaraokeStripDrawing {
         nowLine.addLine(to: CGPoint(x: nowX, y: whole.maxY + lane * 0.3))
         edged(leaned, nowLine, width: line * 0.5, colour: .white.opacity(0.9), opacity: 0.8)
 
-        drawHeads(base, leaned: leaned, rect: whole, centre: centre, span: span, lane: lane, line: line, nowX: nowX,
+        drawHeads(base, mics: mics, leaned: leaned, rect: whole, centre: centre, span: span, lane: lane, line: line, nowX: nowX,
                   h: h, s: s, y: y, place: place)
     }
 
@@ -233,7 +239,8 @@ struct KaraokeStripDrawing {
         let points = board.reference.filter { $0.time >= time - Layout.seconds - 0.2 && $0.time <= time }
         guard points.count > 1 else { return }
         let width = max(1.5, line * Layout.referenceWidth)
-        for (a, b) in zip(points, points.dropFirst()) where b.time - a.time <= Layout.referenceGap {
+        for (a, b) in zip(points, points.dropFirst())
+        where b.time - a.time <= Layout.referenceGap && !KaraokeSteadyTrail.leaps(a.midi, b.midi) {
             let strength = Layout.referenceOpacity * min(1, max(0, (a.confidence + b.confidence) / 2))
             guard strength > 0.01 else { continue }
             var step = Path()
@@ -258,6 +265,9 @@ struct KaraokeStripDrawing {
         var drawing = false
         for k in trail.indices {
             guard let m = trail[k].midi else { drawing = false; continue }
+            // A leap is two notes: never a line up or down the lanes between them.
+            let leapt = k > 0 && trail[k - 1].midi.map { KaraokeSteadyTrail.leaps($0, m) } ?? false
+            if leapt { drawing = false }
             let p = CGPoint(x: x(trail[k].time), y: y(m))
             let isFresh = time - trail[k].time < Layout.fresh
             if inBar[k] {
@@ -266,7 +276,7 @@ struct KaraokeStripDrawing {
                 continue
             }
             if !drawing {
-                if k > 0, inBar[k - 1], let previous = trail[k - 1].midi {
+                if k > 0, !leapt, inBar[k - 1], let previous = trail[k - 1].midi {
                     let q = CGPoint(x: x(trail[k - 1].time), y: y(previous))
                     thin.move(to: q)
                     thin.addLine(to: p)
@@ -321,12 +331,12 @@ struct KaraokeStripDrawing {
     }
 
     /// Heads at "now", with their note; chevrons for voices outside.
-    private func drawHeads(_ base: GraphicsContext, leaned: GraphicsContext, rect: CGRect, centre: Double, span: Double,
+    private func drawHeads(_ base: GraphicsContext, mics: [KaraokeMicLive], leaned: GraphicsContext, rect: CGRect, centre: Double, span: Double,
                            lane: CGFloat, line: CGFloat, nowX: CGFloat, h: CGFloat, s: CGFloat,
                            y: (Double) -> CGFloat, place: (CGPoint) -> CGPoint) {
         let low = centre - span / 2, high = centre + span / 2
         var placed: [CGFloat] = []
-        for mic in board.mics {
+        for mic in mics {
             let colour = KaraokeMicSwatch.colour(index: mic.index)
             let state = mic.state
             let recent = state.trail.last { $0.midi != nil && time - $0.time < 0.3 }
@@ -363,7 +373,7 @@ struct KaraokeStripDrawing {
                 at: place(CGPoint(x: nowX + r + Layout.noteGap * s, y: noteY)), opacity: Double(min(1, scale)))
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
-        guard board.mics.count == 1, let mic = board.mics.first else { return }
+        guard mics.count == 1, let mic = mics.first else { return }
         let headY = mic.state.trail.last(where: { $0.midi != nil && time - $0.time < 0.3 })?.midi.map(y) ?? rect.midY
         let due = mic.state.events.filter { time - $0.time >= 0 && time - $0.time < 1.8 }
         for (n, event) in due.enumerated() {

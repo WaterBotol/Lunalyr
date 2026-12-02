@@ -102,7 +102,7 @@ extension UISnapshotCatalogue {
                 K.screenChoiceStrip()
             },
             frame("V2-voice-lit", "Voice-lit: level 0.76, vibrato, the singer's own pitch shape") {
-                K.tv(K.stage(K.english, at: K.voiceTime, voice: K.voice(level: 0.76, vibrato: 0.6, shape: true)), at: K.voiceTime)
+                K.tv(K.stage(K.english, at: K.voiceTime, voice: K.voice(level: 0.76, vibrato: 0.6)), at: K.voiceTime)
             },
             UISnapshotCase("karaoke-lyrics/V1-voice-lit-sheet", note: "Six 1:1 cuts: none, quiet, medium, loud, vibrato, pitch shape",
                            chrome: .plain, size: .frame(CGSize(width: 960, height: 540)), looks: [.dark],
@@ -445,27 +445,18 @@ enum KaraokeLyricsRenders {
     /// Most of the way through "loud".
     static var voiceTime: Double { voiceWord.start + 0.3 }
 
-    /// A synthetic singer: steady, or rising a semitone and back over the word.
-    static func voice(level: Double, vibrato: Double = 0, shape: Bool = false, motion: Bool = true) -> KaraokeVoiceLight {
-        let word = voiceWord
-        var trail: [KaraokeVoiceLight.Point] = []
-        var t = word.start - 1.4
-        while t <= voiceTime {
-            let into = max(0, min(1, (t - word.start) / (word.end - word.start)))
-            let rise = shape ? sin(Double.pi * into * 1.4) * 1.1 : 0
-            trail.append(.init(time: t, midi: 62 + rise))
-            t += 0.03
-        }
-        return KaraokeVoiceLight(level: level, vibrato: vibrato, vibratoRate: 5.6, trail: trail, motion: motion)
+    /// A synthetic singer.
+    static func voice(level: Double, vibrato: Double = 0, motion: Bool = true) -> KaraokeVoiceLight {
+        KaraokeVoiceLight(level: level, vibrato: vibrato, vibratoRate: 5.6, motion: motion)
     }
 
     /// Six 1:1 cuts of the 1080p frame on the same word at the same wipe:
-    /// no voice, quiet, medium, loud, vibrato, pitch shape.
+    /// no voice, quiet, medium, loud, vibrato, Reduce Motion.
     static func voiceSheet() -> some View {
         let cells: [(String, KaraokeVoiceLight?)] = [
             ("No voice", nil), ("Quiet · level 0.20", voice(level: 0.2)), ("Medium · 0.55", voice(level: 0.55)),
             ("Loud · 0.95", voice(level: 0.95)), ("Vibrato · 0.55, depth 0.8", voice(level: 0.55, vibrato: 0.8)),
-            ("Pitch shape · 0.55", voice(level: 0.55, shape: true)),
+            ("Reduce Motion · 0.55", voice(level: 0.55, vibrato: 0.8, motion: false)),
         ]
         let cut = CGSize(width: 480, height: 180)
         func cell(_ label: String, _ light: KaraokeVoiceLight?) -> some View {
@@ -549,8 +540,7 @@ enum KaraokeLyricsRenders {
             let time = start + offset
             var level = follower
             if time >= release { level.step(to: 0.2, at: release) }
-            var light = voice(level: level.level(at: time))
-            light.trail = []
+            let light = voice(level: level.level(at: time))
             return (String(format: "+%d ms · level %.2f", Int(offset * 1000), light.level),
                     AnyView(tv(stage(english, at: time, voice: light).frame(width: half.width, height: half.height),
                                at: time, size: half)))

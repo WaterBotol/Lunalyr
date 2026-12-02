@@ -34,6 +34,10 @@ enum KaraokeNoteName {
 /// night keeps their lowest and highest note. Pure.
 enum KaraokeHeldNotes {
     static let minimum = 0.12
+    /// A bar keeps the lane it was first put on (once `minimum` long) until
+    /// its median is this far (semitones) from it: a note held between two
+    /// semitones doesn't flip from one to the other as it goes on.
+    static let laneHold = 0.65
     static let band = 0.40
     static let wobbleWindow = 0.25
     static let wobbleCents = 15.0
@@ -60,6 +64,7 @@ enum KaraokeHeldNotes {
             guard let first = trail[i].midi, !wobble[i] else { i += 1; continue }
             var sorted = [first]
             var low = first, high = first
+            var lane: Int?
             var j = i
             while j + 1 < count, let next = trail[j + 1].midi, !wobble[j + 1] {
                 var candidate = sorted
@@ -71,9 +76,12 @@ enum KaraokeHeldNotes {
                 low = lo
                 high = hi
                 j += 1
+                if trail[j].time - trail[i].time >= minimum, lane.map({ abs(median - Double($0)) > laneHold }) ?? true {
+                    lane = Int(median.rounded())
+                }
             }
             if trail[j].time - trail[i].time >= minimum {
-                bars.append(Bar(start: trail[i].time, end: trail[j].time, lane: Int(sorted[sorted.count / 2].rounded()),
+                bars.append(Bar(start: trail[i].time, end: trail[j].time, lane: lane ?? Int(sorted[sorted.count / 2].rounded()),
                                 first: i, last: j))
                 i = j + 1
             } else {

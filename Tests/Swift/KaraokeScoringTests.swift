@@ -109,6 +109,52 @@ final class KaraokeScoringTests: XCTestCase {
         }
     }
 
+    /// A reading whose frame could be any of `periods` (Hz: d′); YIN's own
+    /// pick is `first`.
+    private static func reading(_ first: Double, _ periods: [(Double, Double)]) -> KaraokePitchReading {
+        KaraokePitchReading(hz: first, clarity: 0.9, rms: 0.1,
+                            candidates: periods.map { KaraokePitchCandidate(hz: $0.0, aperiodicity: $0.1) })
+    }
+
+    /// YIN's pick slips to a half or double for longer than the octave fold
+    /// waits, while the true period is still there: the note doesn't move.
+    func testALongOctaveSlipDoesNotMoveTheNote() {
+        // Down: twice the period is a little clearer (a creaky voice). Up:
+        // half the period gets under YIN's threshold, so it is picked first,
+        // but the whole one is clearer (it always is).
+        for (slip, whole, slipped) in [(110.0, 0.12, 0.08), (440, 0.03, 0.13)] {
+            var smoother = KaraokePitchSmoother()
+            var out: [Double?] = []
+            for frame in 0..<40 {
+                let slipping = (15..<23).contains(frame)
+                out.append(smoother.push(Self.reading(slipping ? slip : 220, slipping ? [(220, whole), (slip, slipped)]
+                                                      : [(220, 0.03), (110, 0.05)])).hz)
+            }
+            for value in out.dropFirst() { XCTAssertEqual(value ?? 0, 220, accuracy: 0.5, "slip to \(slip)") }
+        }
+    }
+
+    /// A note sung an octave up (its half is as clear as itself) and one a
+    /// fifth up are both reached within 0.12 s.
+    func testASungLeapIsFollowed() {
+        for target in [440.0, 330] {
+            var smoother = KaraokePitchSmoother()
+            var arrived: Int?
+            for frame in 0..<60 {
+                let after = frame >= 20
+                let reading = after ? Self.reading(target, [(target, 0.02), (target / 2, 0.02)])
+                    : Self.reading(220, [(220, 0.02), (110, 0.02)])
+                if after, arrived == nil, let hz = smoother.push(reading).hz {
+                    if abs(hz - target) < 1 { arrived = frame - 20 }
+                } else if !after || arrived != nil {
+                    let hz = smoother.push(reading).hz
+                    if arrived != nil { XCTAssertEqual(hz ?? 0, target, accuracy: 1) }
+                }
+            }
+            XCTAssertLessThanOrEqual(arrived ?? 99, 12, "to \(target)")
+        }
+    }
+
     func testSmootherFoldsOctaveSlips() {
         var smoother = KaraokePitchSmoother()
         var out: [Double?] = []

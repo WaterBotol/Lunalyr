@@ -315,15 +315,6 @@ final class KaraokeText {
         x1 = words.last?.x1 ?? width
     }
 
-    /// Words already set (`replacing`, for a voice-lit word).
-    init(words: [Word], width: CGFloat, size: CGFloat, x0: CGFloat, x1: CGFloat) {
-        self.words = words
-        self.width = width
-        self.size = size
-        self.x0 = x0
-        self.x1 = x1
-    }
-
     /// How far along the line the wipe has reached at `time`: steadily
     /// through each word as it is sung, resting at its end until the next
     /// begins. Before the first word it is a size short of the line (so no
@@ -332,10 +323,15 @@ final class KaraokeText {
         guard let first = words.first else { return 0 }
         if time <= first.start { return first.x0 - size }
         var reached = first.x0
-        for word in words {
+        for (index, word) in words.enumerated() {
             if time < word.start { return reached }
-            if time < word.end {
-                let share = CGFloat((time - word.start) / (word.end - word.start))
+            // Words timed over each other (a few sources): this one is
+            // through by the time the next begins, so the wipe never leaps
+            // into the middle of the next.
+            var end = word.end
+            if index + 1 < words.count, words[index + 1].start > word.start { end = min(end, words[index + 1].start) }
+            if time < end {
+                let share = CGFloat((time - word.start) / (end - word.start))
                 return word.x0 + (word.x1 - word.x0) * share
             }
             reached = word.x1
@@ -531,18 +527,15 @@ struct KaraokeStage: View {
             let presence = KaraokeSchedule.presence(entry, at: time)
             guard presence > 0.002 else { continue }
             let line = schedule.lead(entry, in: lines)
-            var text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
+            let text = cache.text(line.text, words: line.words, start: entry.start, end: entry.end, size: type, font: font)
             let fit = min(1, room / max(text.width, 1))
             let x = entry.row == 0 ? margin : stage.width - margin - text.width * fit
             let baseline = baselines[entry.row]
             // A duet line is sung in the duet colour, fixed as it comes in.
             var colours = self.colours
             if let part = partColours[entry.line] { colours.sung = part }
-            if let lit = voiceLit(text) {
-                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: x, y: baseline), scale: fit,
-                              opacity: presence, size: text.size, colour: colours.sung, in: context)
-                text = lit.text
-            }
+            drawVoiceGlow(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence, colour: colours.sung,
+                          in: context)
             KaraokePainter.draw(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence,
                                 wipe: text.wipe(at: time), colours: colours, in: context)
             let stack = plan.stacks[entry.line] ?? KaraokeStack(reading: false, translation: false, backing: false)

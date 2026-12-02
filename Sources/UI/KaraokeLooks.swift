@@ -290,16 +290,12 @@ extension KaraokeStage {
             && time <= entry.leave + KaraokeSchedule.fadeOut + 0.05 {
             let presence = KaraokeSchedule.presence(entry, at: time)
             guard presence > 0.002 else { continue }
-            var (text, reading) = set(entry, size: type)
+            let (text, reading) = set(entry, size: type)
             let glow = partColours[entry.line] ?? neon
             let fit = min(1, room / max(text.width, 1))
             let baseline = baselines[entry.row]
             let x = (stage.width - text.width * fit) / 2
-            if let lit = voiceLit(text) {
-                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: x, y: baseline), scale: fit,
-                              opacity: presence, size: text.size, colour: glow, in: context)
-                text = lit.text
-            }
+            drawVoiceGlow(text, at: CGPoint(x: x, y: baseline), scale: fit, opacity: presence, colour: glow, in: context)
             KaraokePainter.drawNeon(text, at: CGPoint(x: x, y: baseline), scale: fit,
                                     opacity: presence, wipe: text.wipe(at: time), glow: glow, in: context)
             let stack = plan.stacks[entry.line] ?? KaraokeStack(reading: false, translation: false, backing: false)
@@ -380,7 +376,7 @@ extension KaraokeStage {
         let gold = KaraokeColours.bandGold
         for ordinal in max(0, focus - 1)...min(entries.count - 1, focus + 1) {
             let entry = entries[ordinal]
-            var (text, reading) = set(entry, size: type)
+            let (text, reading) = set(entry, size: type)
             // -1 above (leaving), 0 the line being sung, 1 the next.
             let position = Double(ordinal - focus) + (1 - roll)
             let shrink = position <= 0 ? 1 : 1 - (1 - small) * CGFloat(min(1, position))
@@ -401,11 +397,9 @@ extension KaraokeStage {
             let unsung = upcoming ? Color.white.opacity(0.62) : .white
             let sung = partColours[entry.line] ?? gold
             let origin = CGPoint(x: (stage.width - text.width * fit) / 2, y: baseline)
-            if abs(position) < 0.5, let lit = voiceLit(text) {
-                drawVoiceGlow(lit.glow, strength: lit.strength, at: origin, scale: fit, opacity: presence,
-                              size: text.size, colour: sung, in: context)
-                text = lit.text
-            }
+            // Going as the line rolls away, not all at once.
+            drawVoiceGlow(text, at: origin, scale: fit, opacity: presence * max(0, 1 - abs(position) * 2), colour: sung,
+                          in: context)
             KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: origin,
                                                       scale: fit, opacity: presence, wipe: text.wipe(at: time),
                                                       unsung: unsung, sung: sung, wipes: position <= 0.5),
@@ -486,7 +480,7 @@ extension KaraokeStage {
         let readingRoom = spaced ? type * 0.55 : 0
         for ordinal in max(0, focus - 2)...min(entries.count - 1, focus + 3) {
             let entry = entries[ordinal]
-            var (text, reading) = set(entry, size: type)
+            let (text, reading) = set(entry, size: type)
             let position = Double(ordinal - focus) + (1 - roll)
             // Full size in focus, `small` a step away.
             let grow = max(0, 1 - abs(position))
@@ -510,11 +504,8 @@ extension KaraokeStage {
             let wipes = position < 0.5
             let lineSung = partColours[entry.line] ?? colours.sung
             let sung = position < -0.5 ? lineSung.opacity(0.55) : lineSung
-            if abs(position) < 0.5, let lit = voiceLit(text) {
-                drawVoiceGlow(lit.glow, strength: lit.strength, at: CGPoint(x: margin, y: baseline), scale: fit,
-                              opacity: presence, size: text.size, colour: lineSung, in: context)
-                text = lit.text
-            }
+            drawVoiceGlow(text, at: CGPoint(x: margin, y: baseline), scale: fit,
+                          opacity: presence * max(0, 1 - abs(position) * 2), colour: lineSung, in: context)
             let lifts = reduceMotion || !wipes ? [] : text.words.indices.map { text.lift($0, at: time) }
             KaraokePainter.drawPlain(KaraokePlainLine(text: text, origin: CGPoint(x: margin, y: baseline), scale: fit,
                                                       opacity: presence, wipe: text.wipe(at: time), lifts: lifts,

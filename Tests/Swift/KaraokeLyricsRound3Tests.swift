@@ -374,9 +374,6 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
             XCTAssertEqual(KaraokeVoiceLight.glowOpacity(level), opacity, accuracy: 0.001)
             XCTAssertEqual(Double(KaraokeVoiceLight.glowRadius(level) * 92), blur, accuracy: 0.1)
         }
-        XCTAssertEqual(KaraokeVoiceLight.bend(cents: 100), 0.05, accuracy: 1e-9)
-        XCTAssertEqual(KaraokeVoiceLight.bend(cents: 400), 0.065, accuracy: 1e-9, "capped at 6 px on 92 px type")
-        XCTAssertEqual(KaraokeVoiceLight.bend(cents: -400), -0.065, accuracy: 1e-9)
     }
 
     func testTheLevelRisesOnTheAttackAndFallsOnTheRelease() {
@@ -399,31 +396,62 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
     }
 
     @MainActor
-    func testOnlyTheWordBeingSungLightsAndItsGlowFades() throws {
-        let lines = [line("one two three", 4, 7)]
-        let voice = KaraokeVoiceLight(level: 0.8)
-        let set = stage(lines, at: 0)
-        let entry = set.schedule.entries[0]
-        let lead = set.schedule.lead(entry, in: lines)
-        let text = set.cache.text(lead.text, words: lead.words, start: entry.start, end: entry.end, size: 92, font: Self.font)
-        XCTAssertNil(KaraokeStage.litWord(text, voice: voice, at: 3.9), "nothing before the first word")
-        XCTAssertEqual(KaraokeStage.litWord(text, voice: voice, at: 5.5)?.index, 1)
-        XCTAssertEqual(KaraokeStage.litWord(text, voice: voice, at: 5.5)?.strength ?? 0, 0.8, accuracy: 1e-9)
-        let after = try XCTUnwrap(KaraokeStage.litWord(text, voice: voice, at: text.words[2].end + 0.25))
-        XCTAssertEqual(after.strength, 0.8 * exp(-1), accuracy: 1e-6, "the glow fades on the release")
-        XCTAssertNil(KaraokeStage.litWord(text, voice: voice, at: text.words[2].end + 2), "gaps light nothing")
-        XCTAssertNil(KaraokeStage.litWord(text, voice: KaraokeVoiceLight(level: 0), at: 5.5))
+    private func setText(_ lines: [LyricsFetcher.Line]) -> KaraokeText {
+        let set = stage(lines, at: 0), entry = set.schedule.entries[0], lead = set.schedule.lead(entry, in: lines)
+        return set.cache.text(lead.text, words: lead.words, start: entry.start, end: entry.end, size: 92, font: Self.font)
     }
 
-    func testThePitchShapeIsTheSingersOwnAroundTheirMedian() {
-        var voice = KaraokeVoiceLight(level: 0.5)
-        voice.trail = (0..<31).map { KaraokeVoiceLight.Point(time: 9 + Double($0) * 0.05, midi: $0 < 24 ? 60 : 61) }
-        let contour = voice.contour(start: 10, end: 11, at: 10.5)
-        XCTAssertEqual(contour.count, KaraokeVoiceLight.contourSamples)
-        XCTAssertEqual(contour.first ?? 1, 0, accuracy: 1e-9, "at the median")
-        XCTAssertEqual(contour[4], 100, accuracy: 1e-9, "a semitone up")
-        XCTAssertEqual(contour.last ?? 0, 100, accuracy: 1e-9, "held at the latest after now")
-        XCTAssertTrue(KaraokeVoiceLight(level: 0.5).contour(start: 10, end: 11, at: 10.5).isEmpty)
+    @MainActor
+    func testTheWordBeingSungLightsAndItsGlowFades() throws {
+        let text = setText([line("one two three", 4, 7)])
+        let voice = KaraokeVoiceLight(level: 0.8)
+        XCTAssertTrue(KaraokeStage.litWords(text, voice: voice, at: 3.9).isEmpty, "nothing before the first word")
+        let lit = KaraokeStage.litWords(text, voice: voice, at: 5.5)
+        XCTAssertEqual(lit.last?.index, 1)
+        XCTAssertEqual(lit.last?.strength ?? 0, 0.8, accuracy: 1e-9)
+        let after = try XCTUnwrap(KaraokeStage.litWords(text, voice: voice, at: text.words[2].end + 0.25).last)
+        XCTAssertEqual(after.strength, 0.8 * exp(-1), accuracy: 1e-6, "the glow fades on the release")
+        XCTAssertTrue(KaraokeStage.litWords(text, voice: voice, at: text.words[2].end + 2).isEmpty, "gaps light nothing")
+        XCTAssertTrue(KaraokeStage.litWords(text, voice: KaraokeVoiceLight(level: 0), at: 5.5).isEmpty)
+    }
+
+    /// No word's glow snaps on or off as the next begins.
+    @MainActor
+    func testGlowsComeInAndGoWithoutAStep() {
+        let text = setText([line("one two three", 4, 7)])
+        let voice = KaraokeVoiceLight(level: 1)
+        var last = [Int: Double](), largest = 0.0
+        for frame in 0..<300 {
+            var now = [Int: Double]()
+            for lit in KaraokeStage.litWords(text, voice: voice, at: 3.9 + Double(frame) / 60) { now[lit.index] = lit.strength }
+            for word in 0..<3 { largest = max(largest, abs((now[word] ?? 0) - (last[word] ?? 0))) }
+            last = now
+        }
+        XCTAssertLessThan(largest, 0.25, "over at least a few frames, each way")
+    }
+
+    /// The glow lights what the sweep has passed, never the letters ahead.
+    @MainActor
+    func testTheGlowNeverRunsAheadOfTheSweep() throws {
+        let lines = [line("HHHHHHHHHHHH", 1, 3)]
+        let plain = try render(stage(lines, at: 2))
+        let lit = try render(stage(lines, at: 2, voice: KaraokeVoiceLight(level: 1)))
+        var furthest = 0, columns = [Int]()
+        for x in 0..<plain.pixelsWide {
+            let changed = (0..<plain.pixelsHigh).contains { y in
+                guard let a = plain.colorAt(x: x, y: y), let b = lit.colorAt(x: x, y: y) else { return false }
+                return b.blueComponent > a.blueComponent + 0.02 || b.greenComponent > a.greenComponent + 0.02
+                    || b.redComponent > a.redComponent + 0.02
+            }
+            if changed { furthest = x; columns.append(x) }
+        }
+        let text = setText(lines)
+        XCTAssertGreaterThan(columns.count, 20, "something lights")
+        let set = stage(lines, at: 2)
+        let size = CGSize(width: plain.pixelsWide, height: plain.pixelsHigh)
+        let type = KaraokeStage.typeSize(height: size.height, scale: 1)
+        let wipe = size.width * KaraokeStage.margin + text.wipe(at: 2) * type / 92
+        XCTAssertLessThanOrEqual(CGFloat(furthest), wipe + 2, "\(set.look)")
     }
 
     func testVibratoIsReadFromTheNoteBeingHeld() {
@@ -444,7 +472,6 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
         let plain = try render(stage(lines, at: 2.5))
         var voice = KaraokeVoiceLight(level: 0.9, vibrato: 0.8)
         voice.motion = false
-        voice.trail = (0..<20).map { KaraokeVoiceLight.Point(time: 1.5 + Double($0) * 0.05, midi: 60 + Double($0 % 3)) }
         let lit = try render(stage(lines, at: 2.5, voice: voice))
         var brighter = 0, darker = 0
         for y in 0..<plain.pixelsHigh {
@@ -460,25 +487,22 @@ final class KaraokeLyricsRound3Tests: XCTestCase {
         XCTAssertGreaterThan(brighter, 100, "the word being sung lights")
     }
 
+    /// Words timed over each other: the wipe never leaps or goes back.
     @MainActor
-    func testTheSungWordSwellsAndBendsWithMotion() throws {
-        let lines = [line("HHHH", 1, 3)]
-        var voice = KaraokeVoiceLight(level: 1)
-        voice.trail = (0..<40).map { KaraokeVoiceLight.Point(time: 0.5 + Double($0) * 0.05, midi: $0 < 30 ? 60 : 61) }
-        let set = stage(lines, at: 2.4, voice: voice)
-        let entry = set.schedule.entries[0]
-        let lead = set.schedule.lead(entry, in: lines)
-        let text = set.cache.text(lead.text, words: lead.words, start: entry.start, end: entry.end, size: 92, font: Self.font)
-        let lit = try XCTUnwrap(set.voiceLit(text))
-        let before = text.words[0].path.boundingBoxOfPath, after = lit.text.words[0].path.boundingBoxOfPath
-        XCTAssertGreaterThan(after.width, before.width * 1.03, "swelled by up to 4 %")
-        XCTAssertLessThanOrEqual(after.width, before.width * 1.0401)
-        XCTAssertLessThan(after.minY, before.minY * 1.04 - 1, "bent up with the pitch")
-        XCTAssertGreaterThanOrEqual(after.minY, before.minY * 1.04 - 0.065 * 92 - 1, "by at most 6 px")
-        var still = voice
-        still.motion = false
-        let reduced = try XCTUnwrap(stage(lines, at: 2.4, voice: still).voiceLit(text))
-        XCTAssertEqual(reduced.text.words[0].path.boundingBoxOfPath, before, "Reduce Motion: glow only")
+    func testTheWipeRunsSmoothlyThroughOverlappingWords() {
+        var sung = line("alpha bravo", 1, 3)
+        sung.words[0].end = 2.6
+        sung.words[1].start = 2.0
+        sung.words[1].end = 3
+        let text = setText([sung])
+        var last = text.wipe(at: 1.001), largest: CGFloat = 0
+        for frame in 1..<119 {
+            let now = text.wipe(at: 1.001 + Double(frame) / 60)
+            XCTAssertGreaterThanOrEqual(now, last)
+            largest = max(largest, now - last)
+            last = now
+        }
+        XCTAssertLessThan(largest, text.width * 0.1)
     }
 
     // MARK: Type tokens

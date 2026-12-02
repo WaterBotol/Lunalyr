@@ -105,6 +105,38 @@ struct KaraokeLiveBoard: Equatable {
     var first: KaraokeLiveState { mics.first?.state ?? KaraokeLiveState() }
 }
 
+// MARK: - What of a trail is a note
+
+/// A trail without its blips, for the strip and the window it sits in: a
+/// stretch of pitch that leaps in from its neighbours and is gone within
+/// `shortest` is a slip of the tracker or a consonant, not a note. Display
+/// only; the scorer keeps every frame. Pure.
+enum KaraokeSteadyTrail {
+    /// Neighbouring points further apart than this (semitones) are a leap:
+    /// separate notes, never joined by a line.
+    static let leap = 2.5
+    /// A stretch between leaps or silences lasts at least this long (s). A
+    /// new note therefore shows this much after it begins.
+    static let shortest = 0.06
+
+    static func leaps(_ a: Double, _ b: Double) -> Bool { abs(a - b) > leap }
+
+    static func steady(_ trail: [KaraokeLiveState.Point]) -> [KaraokeLiveState.Point] {
+        var out = trail
+        var i = 0
+        while i < trail.count {
+            guard var last = trail[i].midi else { i += 1; continue }
+            var j = i
+            while j + 1 < trail.count, let next = trail[j + 1].midi, !leaps(last, next) { last = next; j += 1 }
+            if trail[j].time - trail[i].time + KaraokePitch.hopSeconds < shortest - 1e-6 {
+                for k in i...j { out[k].midi = nil; out[k].cents = nil }
+            }
+            i = j + 1
+        }
+        return out
+    }
+}
+
 // MARK: - The shared note window (round 2c follow rule)
 
 /// The note window every mic's trail is drawn on: `span` semitones, centred
@@ -165,6 +197,17 @@ struct KaraokeViewFollow: Equatable {
     private(set) var started = false
     /// Voices outside the window after the last step.
     private(set) var chevrons: [Chevron] = []
+    /// Where the last step was heading, and how fast (for `centre(after:)`).
+    private var aim = KaraokeViewFollow.startCentre
+    private var aimTau = KaraokeViewFollow.tau
+
+    /// The centre `dt` seconds after the last step, still heading where that
+    /// step was: the board comes about 30 times a second, and a window drawn
+    /// only where the steps left it would jerk the whole strip.
+    func centre(after dt: Double) -> Double {
+        guard started, dt.isFinite else { return centre }
+        return centre + (aim - centre) * (1 - exp(-min(0.2, max(0, dt)) / aimTau))
+    }
 
     var low: Double { centre - Self.span / 2 }
     var high: Double { centre + Self.span / 2 }
@@ -172,7 +215,9 @@ struct KaraokeViewFollow: Equatable {
     /// The voice for one mic's live state at `now` (song s), or nil when it
     /// hasn't been voiced in the last `window` s.
     static func voice(id: String, index: Int, state: KaraokeLiveState, now: Double) -> Voice? {
-        let notes = state.trail.filter { $0.time >= now - window && $0.time <= now + 1e-9 }.compactMap(\.midi)
+        let steady = KaraokeSteadyTrail.steady(state.trail)
+        let trail = steady.contains { $0.midi != nil && $0.time >= now - window } ? steady : state.trail
+        let notes = trail.filter { $0.time >= now - window && $0.time <= now + 1e-9 }.compactMap(\.midi)
         guard let head = notes.last else { return nil }
         return Voice(id: id, index: index, median: KaraokePitchSmoother.median(notes), head: head)
     }
@@ -202,10 +247,13 @@ struct KaraokeViewFollow: Equatable {
             if !started {
                 centre = aim.target
                 started = true
+                self.aim = aim.target
             } else {
                 let tau = Self.isFast(voices, centre: centre, fits: aim.fits) ? Self.fastTau : Self.tau
                 let elapsed = dt.isFinite ? max(0, dt) : 0
                 centre += (aim.target - centre) * (1 - exp(-elapsed / tau))
+                self.aim = aim.target
+                aimTau = tau
             }
         }
         let low = self.low, high = self.high

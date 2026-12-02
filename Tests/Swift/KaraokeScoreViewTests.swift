@@ -161,6 +161,24 @@ final class KaraokeScoreViewTests: XCTestCase {
                                                      + [Double?](repeating: 50, count: 15))).count, 2)
     }
 
+    /// A note held between two semitones keeps its lane as it goes on.
+    func testABarKeepsItsLane() {
+        let drifting = (0..<80).map { Double?(54.46 + 0.1 * min(1, Double($0) / 40)) }
+        let lanes = Set((20...80).compactMap { KaraokeHeldNotes.bars(points(Array(drifting.prefix($0)))).first?.lane })
+        XCTAssertEqual(lanes, [54])
+    }
+
+    /// Blips between leaps aren't notes; a note, a glide and a held leap are.
+    func testTheStripDropsBlipsOnly() {
+        let held = [Double?](repeating: 55, count: 20), blip = [Double?](repeating: 67, count: 3)
+        let steady = KaraokeSteadyTrail.steady(points(held + blip + held))
+        XCTAssertEqual(steady.map(\.midi), held + [nil, nil, nil] + held)
+        let leap = points(held + [Double?](repeating: 67, count: 8))
+        XCTAssertEqual(KaraokeSteadyTrail.steady(leap), leap)
+        let glide = points((0..<24).map { Double?(50 + Double($0) * 0.5) })
+        XCTAssertEqual(KaraokeSteadyTrail.steady(glide), glide)
+    }
+
     func testRangesAndTheSharedScale() {
         let lead = KaraokeNoteRange(low: 48, high: 62), alto = KaraokeNoteRange(low: 60, high: 74)
         XCTAssertEqual(lead.text, "C3–D4")

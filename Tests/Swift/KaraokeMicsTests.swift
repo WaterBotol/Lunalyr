@@ -108,6 +108,27 @@ final class KaraokeMicsTests: XCTestCase {
         XCTAssertEqual(leap.chevrons, [], "63.8 ± 15 holds 78")
     }
 
+    /// Between the board's updates the window goes on as its next step will,
+    /// so the strip glides instead of jerking 30 times a second.
+    func testTheWindowGlidesBetweenUpdates() {
+        let voice = [KaraokeViewFollow.Voice(id: "a", index: 0, median: 66, head: 66)]
+        var follow = KaraokeViewFollow()
+        XCTAssertEqual(follow.centre(after: 0.02), 63, "before anyone sings")
+        follow.step([.init(id: "a", index: 0, median: 60, head: 60)], dt: 0)
+        follow.step(voice, dt: 0.03)
+        XCTAssertEqual(follow.centre(after: 0), follow.centre)
+        let expected = follow.centre(after: 0.03)
+        XCTAssertGreaterThan(expected, follow.centre)
+        follow.step(voice, dt: 0.03)
+        XCTAssertEqual(follow.centre, expected, accuracy: 1e-9)
+    }
+
+    /// A slip an octave up for 30 ms neither heads nor moves the window.
+    func testABlipDoesNotHeadTheWindow() throws {
+        let state = Self.state({ $0 > 1.975 ? 72 : 60 }, until: 2)
+        XCTAssertEqual(try XCTUnwrap(KaraokeViewFollow.voice(id: "a", index: 0, state: state, now: 2)).head, 60)
+    }
+
     func testSharedWindowTakesTheMidpointAndKeepsEveryoneIn() throws {
         // Lead round G3 (55), Alto an octave up (67): midpoint 61.
         let lead = KaraokeViewFollow.Voice(id: "t", index: 0, median: 55, head: 55)

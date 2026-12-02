@@ -13,8 +13,9 @@ import Foundation
 // The cross term of step 1 is one correlation (`vDSP_conv`); the two energy
 // terms come from a running sum of squares, so a 2048-sample frame costs
 // well under a millisecond. Voicing is the threshold plus a level gate;
-// `KaraokePitchSmoother` then takes a short median, as a light stand-in for
-// pYIN's HMM smoothing (Mauch and Dixon 2014; their GPL code is not used).
+// `KaraokePitchPath` follows one voice through each frame's candidate
+// periods and `KaraokePitchSmoother` takes a short median, a light stand-in
+// for pYIN's HMM smoothing (Mauch and Dixon 2014; their GPL code is not used).
 // research: work/karaoke-mode-renders/round2/research-scoring.md, Algorithms.
 
 /// One analysed frame: the pitch (nil when unvoiced), how clear the period
@@ -23,8 +24,17 @@ struct KaraokePitchReading: Equatable {
     var hz: Double?
     var clarity: Double
     var rms: Double
+    /// Every period a voiced frame could have (`KaraokePitch.candidates`),
+    /// for `KaraokePitchPath`. Empty when unvoiced or not analysed.
+    var candidates: [KaraokePitchCandidate] = []
 
     static let silent = KaraokePitchReading(hz: nil, clarity: 0, rms: 0)
+}
+
+/// One period a frame could have: its pitch and d′ at the dip (0 is perfect).
+struct KaraokePitchCandidate: Equatable {
+    var hz: Double
+    var aperiodicity: Double
 }
 
 enum KaraokePitch {
@@ -44,6 +54,40 @@ enum KaraokePitch {
     static let threshold = 0.15
     /// Below this RMS (about −54 dBFS) a frame is silence, whatever its shape.
     static let silenceRMS = 0.002
+
+    /// Dips of d′ under this are candidates for `KaraokePitchPath`, at most
+    /// `candidateLimit` of them (the deepest).
+    static let candidateThreshold = 0.45
+    static let candidateLimit = 8
+
+    /// The dips of d′ between `tauMin` and `tauMax`, interpolated.
+    static func candidates(_ normalised: [Double], tauMin: Int, tauMax: Int, sampleRate: Double) -> [KaraokePitchCandidate] {
+        var found: [KaraokePitchCandidate] = []
+        var tau = max(2, tauMin)
+        while tau < tauMax {
+            let here = normalised[tau]
+            if here < candidateThreshold, here <= normalised[tau - 1], here < normalised[tau + 1] {
+                let hz = sampleRate / refined(normalised, at: tau, tauMax: tauMax)
+                if hz >= lowestHz * 0.97, hz <= highestHz * 1.03 {
+                    found.append(KaraokePitchCandidate(hz: hz, aperiodicity: here))
+                }
+            }
+            tau += 1
+        }
+        guard found.count > candidateLimit else { return found }
+        return Array(found.sorted { $0.aperiodicity < $1.aperiodicity }.prefix(candidateLimit))
+    }
+
+    /// The fractional period at a dip, by a parabola through its neighbours.
+    static func refined(_ normalised: [Double], at best: Int, tauMax: Int) -> Double {
+        var period = Double(best)
+        if best > 1 && best < tauMax {
+            let a = normalised[best - 1], b = normalised[best], c = normalised[best + 1]
+            let curve = a - 2 * b + c
+            if curve > 1e-12 { period += max(-0.5, min(0.5, 0.5 * (a - c) / curve)) }
+        }
+        return period
+    }
 
     /// The pitch of `frame` (mono samples at `sampleRate`). Pure: the same
     /// samples give the same reading. Any frame length of at least 256 works;
@@ -110,17 +154,12 @@ enum KaraokePitch {
         guard rms >= silenceRMS else { return KaraokePitchReading(hz: nil, clarity: clarity, rms: rms) }
 
         // Parabolic interpolation through the dip and its neighbours.
-        var period = Double(best)
-        if best > 1 && best < tauMax {
-            let a = normalised[best - 1], b = normalised[best], c = normalised[best + 1]
-            let curve = a - 2 * b + c
-            if curve > 1e-12 { period += max(-0.5, min(0.5, 0.5 * (a - c) / curve)) }
-        }
-        let hz = sampleRate / period
+        let hz = sampleRate / refined(normalised, at: best, tauMax: tauMax)
         guard hz >= lowestHz * 0.97, hz <= highestHz * 1.03 else {
             return KaraokePitchReading(hz: nil, clarity: clarity, rms: rms)
         }
-        return KaraokePitchReading(hz: hz, clarity: clarity, rms: rms)
+        return KaraokePitchReading(hz: hz, clarity: clarity, rms: rms,
+                                   candidates: candidates(normalised, tauMin: tauMin, tauMax: tauMax, sampleRate: sampleRate))
     }
 
     /// Cents from `reference` to `hz` (1200 per octave).
@@ -137,6 +176,62 @@ enum KaraokePitch {
     /// The pitch (Hz) of a fractional MIDI note.
     static func hz(midi: Double) -> Double {
         440 * pow(2, (midi - 69) / 12)
+    }
+}
+
+// MARK: - Following one voice
+
+/// Which of each frame's candidate periods is the voice: the cheapest path
+/// through them so far. A period costs its d′, plus a little per octave down
+/// (a true period's double is as clear as itself); moving costs by the
+/// semitone up to `leapCost`, so a slip to an octave, a harmony or the band
+/// must be clearly better for several frames before the note leaps, while a
+/// sung glide costs almost nothing. Causal: no frame waits for a later one.
+/// The costs were swept on synthesised singing (clean, breathy, in a room,
+/// with a band 20 and 12 dB under it; E2 to G4 tonics): false leaps halved
+/// and more frames on the note in every case. Not tuned on real singers.
+/// Not thread-safe: one per stream.
+struct KaraokePitchPath {
+    /// A leap of any size costs at most this much d′...
+    static let leapCost = 0.45
+    /// ...a move this many semitones a frame is free, each one more costs `moveCost`.
+    static let freeMove = 0.6
+    static let moveCost = 0.3
+    /// Per octave under `KaraokePitch.highestHz`.
+    static let octaveCost = 0.12
+    /// A path is dropped after this many frames without a pitch.
+    static let gap = 6
+
+    private var states: [(midi: Double, cost: Double)] = []
+    private var missing = 0
+
+    mutating func reset() { states.removeAll(); missing = 0 }
+
+    /// The voice's pitch in this frame (Hz), or nil when it has none.
+    mutating func push(_ reading: KaraokePitchReading) -> Double? {
+        guard let heard = reading.hz else {
+            missing += 1
+            if missing > Self.gap { states.removeAll() }
+            return nil
+        }
+        missing = 0
+        // Readings made by hand (tests) carry only their pitch.
+        let candidates = reading.candidates.isEmpty ? [KaraokePitchCandidate(hz: heard, aperiodicity: 0)] : reading.candidates
+        var next: [(midi: Double, cost: Double)] = []
+        for candidate in candidates {
+            let midi = KaraokePitch.midi(candidate.hz)
+            let own = candidate.aperiodicity + Self.octaveCost * log2(KaraokePitch.highestHz / candidate.hz)
+            var before = states.isEmpty ? 0 : Double.infinity
+            for state in states {
+                let move = Self.moveCost * max(0, abs(midi - state.midi) - Self.freeMove)
+                before = min(before, state.cost + min(Self.leapCost, move))
+            }
+            next.append((midi, before + own))
+        }
+        guard let best = next.min(by: { $0.cost < $1.cost }) else { return nil }
+        // Costs are kept relative to the best, so they never grow.
+        states = next.map { ($0.midi, $0.cost - best.cost) }
+        return KaraokePitch.hz(midi: best.midi)
     }
 }
 
@@ -161,15 +256,17 @@ struct KaraokePitchSmoother {
     /// The window's pitches as used (folded) and as read (raw).
     private var recent: [(used: Double?, raw: Double?)] = []
     private var voicedRun = 0
+    private var path = KaraokePitchPath()
     /// Frames in a row an octave off the median, and which way (+1 up, −1 down).
     private var octaveRun = 0
     private var octaveSide = 0
 
-    mutating func reset() { recent.removeAll(); voicedRun = 0; octaveRun = 0; octaveSide = 0 }
+    mutating func reset() { path.reset(); recent.removeAll(); voicedRun = 0; octaveRun = 0; octaveSide = 0 }
 
     /// The smoothed reading for `reading`, the newest frame.
     mutating func push(_ reading: KaraokePitchReading) -> KaraokePitchReading {
-        var hz = reading.hz
+        let followed = path.push(reading)
+        var hz = followed
         let history = recent.compactMap(\.used)
         var side = 0
         if let raw = hz, history.count >= 3 {
@@ -193,7 +290,7 @@ struct KaraokePitchSmoother {
             octaveRun = 0
             octaveSide = 0
         }
-        recent.append((hz, reading.hz))
+        recent.append((hz, followed))
         if recent.count > Self.window { recent.removeFirst(recent.count - Self.window) }
         voicedRun = hz == nil ? 0 : voicedRun + 1
         guard hz != nil, voicedRun >= 2 else { return KaraokePitchReading(hz: nil, clarity: reading.clarity, rms: reading.rms) }
