@@ -145,7 +145,7 @@ enum LivelyAction {
         case .pulse: return max(1.0, h + 0.5)
         case .wave: return max(1.3, h + 0.6)
         case .sink: return max(2.2, h + 1.1)
-        case .sunlight, .moonlight: return max(2.0, h + 1.0)
+        case .moonlight: return max(2.0, h + 1.0)
         case .rush: return max(1.3, h + 0.6)
         case .glitch: return max(0.9, min(h, 1.0) + 0.45)
         case .sparkle: return max(1.6, h + 0.8)
@@ -514,8 +514,8 @@ struct LivelyPose: Equatable {
             pose.dy = 0.62 * A * d
             pose.tilt = 2.5 * A * sin(2 * .pi * 0.7 * t) * L.clamp01(d)
             pose.cool = 0.3 * L.clamp01(d)
-        case .sunlight, .moonlight:
-            pose = sunlight(t: t, duration: D, intensity: A, cool: action == .moonlight)
+        case .moonlight:
+            pose = moonlight(t: t, duration: D, intensity: A)
         case .rush:
             pose = rush(t: t, duration: D, intensity: A, hold: hold, rightToLeft: rightToLeft)
         case .glitch:
@@ -542,10 +542,10 @@ extension LivelyAction {
     /// Reduce Motion's cue for an action: only a glow, a wide soft bloom and
     /// an ink tint, rising over the first fifth and fading over the last
     /// half of `duration`; nothing moves, scales, turns or flashes. The
-    /// seven actions of 23 Nov each have a cue of their own (until 27 Nov
-    /// Sunlight read as Burn, Moonlight as Freeze, and Rush, Glitch, Free
-    /// and Stretch as the plain glow): Sunlight a warm halo, Moonlight a
-    /// cool one, Sparkle a bright warm glint, Rush a quick early glow, Glitch
+    /// actions of 23 Nov each have a cue of their own (until 27 Nov
+    /// Moonlight read as Freeze, and Rush, Glitch, Free
+    /// and Stretch as the plain glow): Moonlight a cool
+    /// halo, Sparkle a bright warm glint, Rush a quick early glow, Glitch
     /// a magenta-cyan cast, Free a wide pale halo, Stretch a long slow glow.
     static func reduceMotionCue(_ action: WordAction, elapsed: Double, duration: Double,
                                 gentle: Bool = false) -> LivelyPose {
@@ -560,10 +560,6 @@ extension LivelyAction {
         case .frost: pose.cool = 0.5 * cue
         case .bleed: pose.red = 0.4 * cue
         case .dark: pose.dim = 0.25 * cue
-        case .sunlight:
-            pose.warm = 0.3 * cue
-            pose.glow = 0.4 * cue
-            pose.bloom = 0.5 * cue
         case .moonlight:
             pose.cool = 0.28 * cue
             pose.glow = 0.4 * cue
@@ -1065,13 +1061,13 @@ final class LivelyGlyphFrame {
 }
 
 extension WordAction {
-    /// Drawn in a direction (Dark's ink, Freeze's frost and Sunlight's and
-    /// Moonlight's sheen come in from the leading side; Free's letters fly
+    /// Drawn in a direction (Dark's ink, Freeze's frost and Moonlight's
+    /// sheen come in from the leading side; Free's letters fly
     /// off its end), so a right-to-left word runs them from the right
     /// (27 Nov 2026, owner's pick D11). Rush mirrors itself.
     var followsReadingDirection: Bool {
         switch self {
-        case .dark, .frost, .sunlight, .moonlight, .free: return true
+        case .dark, .frost, .moonlight, .free: return true
         default: return false
         }
     }
@@ -1109,7 +1105,7 @@ struct LivelyGlyphRenderer: TextRenderer {
     }
 
     /// `context` mirrored across the word's middle, for a fill drawn from
-    /// the leading side (Dark's ink, the frost sheet, Sunlight's rays).
+    /// the leading side (Dark's ink, the frost sheet).
     static func mirrored(_ context: GraphicsContext, across word: CGRect) -> GraphicsContext {
         var c = context
         c.translateBy(x: 2 * word.midX, y: 0)
@@ -1214,7 +1210,7 @@ struct LivelyGlyphRenderer: TextRenderer {
         let bottom = glyphs.map(\.rect.maxY).max() ?? 0
         let word = CGRect(x: minX, y: top, width: width, height: bottom - top)
         let baseline = glyphs[0].baseline
-        // A right-to-left word: Dark, Freeze, Sunlight and Free run from its
+        // A right-to-left word: Dark, Freeze, Moonlight and Free run from its
         // right (27 Nov 2026, D11); the held swell keeps its own direction.
         let reading: [Glyph] = readsBackwards ? Self.readingOrder(glyphs) : glyphs
         if particles { behind(word: word, baseline: baseline, in: &context) }
@@ -1376,8 +1372,8 @@ struct LivelyGlyphRenderer: TextRenderer {
             plain()
         case .sink:
             sinkGlyph(g, size: size, in: c)
-        case .sunlight, .moonlight:
-            sunlightGlyph(g, word: word, in: c)
+        case .moonlight:
+            moonlightGlyph(g, word: word, in: c)
         case .rush:
             rushGlyph(g, count: count, word: word, in: c)
         case .glitch:
@@ -1716,8 +1712,8 @@ struct LivelyGlyphRenderer: TextRenderer {
                                          .init(color: shade.opacity(alpha), location: max(0, solidTo)),
                                          .init(color: shade.opacity(0), location: max(0.001, clearAt))]),
                         startPoint: CGPoint(x: box.minX, y: box.midY), endPoint: CGPoint(x: box.maxX, y: box.midY)))
-        case .sunlight, .moonlight:
-            sunlightBehind(word: word, baseline: baseline, in: &context)
+        case .moonlight:
+            break
         case .rush:
             rushBehind(word: word, baseline: baseline, in: &context)
         case .glitch:
@@ -1966,8 +1962,8 @@ struct LivelyGlyphRenderer: TextRenderer {
                                with: .color(.white.opacity(0.8 * (a > 0.85 ? (1 - a) / 0.15 : 1) * d)),
                                lineWidth: max(1, size * 0.016))
             }
-        case .sunlight, .moonlight:
-            sunlightFront(glyphs: glyphs, word: word, baseline: baseline, in: &context)
+        case .moonlight:
+            break
         case .rush:
             rushFront(glyphs: glyphs, word: word, baseline: baseline, in: &context)
         case .glitch:
@@ -2086,8 +2082,8 @@ struct SymbolEntrancePose: Equatable {
         case .pulse:
             let beat = 0.22 * L.thump(e - 0.35) + 0.14 * L.thump(e - 0.59)
             p.sx = 0.3 + 0.7 * pop + beat; p.sy = p.sx
-        case .sunlight, .moonlight:
-            // Rising like the sun (or moon) over the line, turning a little as it comes up.
+        case .moonlight:
+            // Rising like the moon over the line, turning a little as it comes up.
             let rise = L.ss5(e / 0.85) + 0.06 * L.bump(e - 0.55, 0.8)
             p.dy = 0.75 * (1 - rise)
             p.rotation = -40 * (1 - L.ss5(e / 1.0))

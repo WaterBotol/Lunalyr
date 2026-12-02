@@ -28,10 +28,10 @@ struct AnimationPage: View {
                            subtitle: floating.isFloating ? "The Floating style. The desktop keeps its own." : nil)
             wordEntrances
             InspectorSection("Instrumental breaks") {
-                Toggle("Show a glowing orb during instrumental breaks", isOn: $s.showInterludes)
+                Toggle("Show typing dots during instrumental breaks", isOn: $s.showInterludes)
                     .toggleStyle(StudioCheckboxStyle())
                 HStack(spacing: 12) {
-                    ChoiceMenu("Orb style", selection: $s.thinkingOrbStyle,
+                    ChoiceMenu("Break style", selection: $s.thinkingOrbStyle,
                                selectedTitle: { ThinkingOrb.title(of: $0) }) {
                         ForEach(ThinkingOrb.styles, id: \.self) { Text(ThinkingOrb.title(of: $0)).tag($0) }
                     }
@@ -150,7 +150,7 @@ struct AnimationPage: View {
 
 }
 
-/// A small live thinking orb beside the "Orb style" picker. It animates only
+/// The picked break style, small and live, beside the "Break style" picker. It animates only
 /// while its window is on screen, and holds upstream's still frame with
 /// Reduce Motion (the orb's own rule).
 private struct OrbStylePreview: View {
@@ -166,8 +166,8 @@ private struct OrbStylePreview: View {
             let index = UInt64(max(0, elapsed / 4))
             let previous = index > 0 ? ThinkingOrb.state(style: style, seed: index - 1) : nil
             let state = ThinkingOrb.state(style: style, seed: index, avoiding: ThinkingOrb.normalised(style) == ThinkingOrb.mixStyle ? previous : nil)
-            ThinkingOrbView(cue: InstrumentalCue(elapsed: elapsed, opacity: 1, progress: nil, seed: index),
-                            accent: scheme == .dark ? .white : .black, baseSize: 40, state: state)
+            InterludeView(cue: InstrumentalCue(elapsed: elapsed, opacity: 1, progress: nil, seed: index),
+                          accent: scheme == .dark ? .white : .black, baseSize: 24, style: style, state: state)
         }
         .frame(width: 64, height: 64)
         .background(WindowVisibility(visible: $visible))

@@ -543,20 +543,23 @@ struct LyricReadingInk: View, Equatable {
     }
 
     /// How far each share shows at `time`: from its token's onset it fades
-    /// in over `StageMotion.syllableFade` (as a stage word's syllables do),
-    /// and never ahead of its own syllable, whose opacity (relative to the
-    /// word's) is `syllables` where the layout reveals a word syllable by
-    /// syllable. The first share comes with the word. With Reduce Motion a
-    /// share appears at its onset. Nil for a reading of one token.
+    /// in over `StageMotion.syllableFade` (as a stage word's syllables do).
+    /// Where the layout reveals a word syllable by syllable, `syllables` is
+    /// each one's opacity (relative to the word's), and a share shows
+    /// exactly as its own does: faint while it is previewed (Show next
+    /// word), then up with it. The first share comes with the word. With
+    /// Reduce Motion a share appears at its onset. Nil for a reading of one
+    /// token.
     func shareOpacities(at time: Double, syllables: [Double]? = nil, reduceMotion: Bool) -> [Double]? {
         guard shares.count > 1 else { return nil }
         return shares.indices.map { index in
             guard index > 0 else { return 1 }
             let age = time - (shares[index].start - 0.03)
-            if reduceMotion { return age >= 0 ? 1 : 0 }
-            let own = vc_settle(age, StageMotion.syllableFade)
-            guard let syllables, syllables.count == shares.count else { return own }
-            return min(own, max(0, syllables[index]))
+            if reduceMotion, age >= 0 { return 1 }
+            guard let syllables, syllables.count == shares.count else {
+                return reduceMotion ? 0 : vc_settle(age, StageMotion.syllableFade)
+            }
+            return min(1, max(0, syllables[index]))
         }
     }
 

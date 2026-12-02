@@ -383,16 +383,34 @@ struct KaraokeCaptureStats: Equatable {
     var dropped = 0
     private(set) var levels: [Float] = []
     private(set) var unvoicedClarity: [Float] = []
+    /// How long after it was sung each frame reached the scorer (s).
+    private(set) var lateness: [Float] = []
+    /// Times the voice was lost and back within `KaraokeSteadyTrail.bridge`.
+    private(set) var dropouts = 0
+    private var sinceVoiced: Int?
 
-    mutating func add(_ reading: KaraokePitchReading) {
+    mutating func add(_ reading: KaraokePitchReading, late: Double = 0) {
         frames += 1
-        if reading.hz != nil { voiced += 1 } else { unvoicedClarity.append(Float(reading.clarity)) }
+        if reading.hz != nil {
+            if let gap = sinceVoiced, gap > 0, Double(gap) * KaraokePitch.hopSeconds <= KaraokeSteadyTrail.bridge { dropouts += 1 }
+            sinceVoiced = 0
+            voiced += 1
+        } else {
+            sinceVoiced = sinceVoiced.map { $0 + 1 }
+            unvoicedClarity.append(Float(reading.clarity))
+        }
+        lateness.append(Float(late))
         levels.append(Float(reading.rms))
     }
 
     var medianRMS: Double? { Self.median(levels) }
     var maxRMS: Double? { levels.max().map(Double.init) }
     var medianUnvoicedClarity: Double? { Self.median(unvoicedClarity) }
+    var medianLateness: Double? { Self.median(lateness) }
+    /// The lateness 1 frame in 20 is over.
+    var slowLateness: Double? {
+        lateness.isEmpty ? nil : Double(lateness.sorted()[lateness.count * 19 / 20])
+    }
 
     private static func median(_ values: [Float]) -> Double? {
         guard !values.isEmpty else { return nil }
@@ -473,9 +491,11 @@ enum KaraokeLog {
             guard let rms, rms > 0 else { return "-" }
             return String(format: "%.0f dBFS", 20 * log10(rms))
         }
+        func ms(_ seconds: Double?) -> String { seconds.map { String(format: "%.0f", $0 * 1000) } ?? "-" }
         let clarity = stats.medianUnvoicedClarity.map { String(format: "%.2f", $0) } ?? "-"
         return "mic \(mic): \(stats.frames) frames, \(stats.voiced) voiced, \(stats.dropped) while paused; "
             + "level median \(db(stats.medianRMS)), loudest \(db(stats.maxRMS)); unvoiced clarity median \(clarity); "
+            + "\(stats.dropouts) short dropouts; \(ms(stats.medianLateness)) ms late, slowest \(ms(stats.slowLateness)); "
             + "opened \(opens), restarts \(restarts), failure \(failure == nil ? "none" : "yes"); "
             + "Hear mics \(hearMics ? "on" : "off")"
     }

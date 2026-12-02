@@ -8,7 +8,8 @@ import SwiftUI
 // note grid, 2.5 octaves tall, leaning 7° at the left of the picture and
 // following the voices (`KaraokeViewFollow`, the engine's). Each mic is
 // only its colour (`KaraokeMicSwatch`): its held notes as bars on their
-// lanes, a thin line for the rest, a head dot at "now" and its note ("G3")
+// lanes, a thin line for the rest, a head dot just behind "now" (where the
+// line ends, `KaraokeVoiceLag`) and its note ("G3")
 // beside it. A voice outside the window shows as a chevron on the edge it
 // left by, with its note. When the song's tune is known ahead
 // (`KaraokeLiveBoard.guide`), "now" moves towards the middle and its notes
@@ -79,6 +80,11 @@ struct KaraokeStripDrawing {
 
     static let edge = KaraokeColours.stage().unsungEdge
 
+    /// The song time the voices are drawn up to: a little behind now, so the
+    /// notes drawn next have always come already (`KaraokeVoiceLag`). Their
+    /// place along the strip stays their own.
+    private var voiceTime: Double { time - board.lag }
+
     /// The strip's rectangle in a layer of `size` (before its lean).
     static func rect(in size: CGSize) -> CGRect {
         CGRect(x: size.width * Layout.left, y: size.height * Layout.top,
@@ -124,7 +130,7 @@ struct KaraokeStripDrawing {
         guard opacity > 0.002 else { return }
         let mics = board.mics.map { mic -> KaraokeMicLive in
             var mic = mic
-            mic.state.trail = KaraokeSteadyTrail.steady(mic.state.trail)
+            mic.state.trail = KaraokeSteadyTrail.cut(KaraokeSteadyTrail.steady(mic.state.trail), at: voiceTime)
             return mic
         }
         let h = size.height
@@ -137,8 +143,7 @@ struct KaraokeStripDrawing {
         var leaned = base
         leaned.concatenate(CGAffineTransform(a: 1, b: 0, c: -k, d: 1, tx: k * whole.maxY, ty: 0))
         let span = KaraokeViewFollow.span
-        // Between the board's updates the window keeps gliding (`centre(after:)`).
-        let centre = board.view.centre(after: time - board.time)
+        let centre = board.view.centre(at: voiceTime)
         let lane = whole.height / CGFloat(span)
         let gutter = h * Layout.gutter
         let plot = CGRect(x: whole.minX + gutter, y: whole.minY, width: whole.width - gutter, height: whole.height)
@@ -170,7 +175,7 @@ struct KaraokeStripDrawing {
         nowLine.addLine(to: CGPoint(x: nowX, y: whole.maxY + lane * 0.3))
         edged(leaned, nowLine, width: line * 0.5, colour: .white.opacity(0.9), opacity: 0.8)
 
-        drawHeads(base, mics: mics, leaned: leaned, rect: whole, centre: centre, span: span, lane: lane, line: line, nowX: nowX,
+        drawHeads(base, mics: mics, leaned: leaned, rect: whole, centre: centre, span: span, lane: lane, line: line, nowX: x(voiceTime),
                   h: h, s: s, y: y, place: place)
     }
 
@@ -306,7 +311,7 @@ struct KaraokeStripDrawing {
             let leapt = k > 0 && trail[k - 1].midi.map { KaraokeSteadyTrail.leaps($0, m) } ?? false
             if leapt { drawing = false }
             let p = CGPoint(x: x(trail[k].time), y: y(m))
-            let isFresh = time - trail[k].time < Layout.fresh
+            let isFresh = voiceTime - trail[k].time < Layout.fresh
             if inBar[k] {
                 if drawing { thin.addLine(to: p); if isFresh { fresh.addLine(to: p) } }
                 drawing = false
@@ -330,10 +335,10 @@ struct KaraokeStripDrawing {
         let thinWidth = max(1.5, line * 0.62)
         let height = lane * Layout.barShare
         for bar in bars {
-            let end = min(bar.end, time)
+            let end = min(bar.end, voiceTime)
             let rect = CGRect(x: x(bar.start), y: y(Double(bar.lane)) - height / 2,
                               width: max(height, x(end) - x(bar.start)), height: height)
-            let isFresh = time - end < Layout.fresh
+            let isFresh = voiceTime - end < Layout.fresh
             let shape = Path(roundedRect: rect, cornerRadius: rect.height / 2)
             let c = context
             c.drawLayer { layer in
@@ -376,10 +381,10 @@ struct KaraokeStripDrawing {
         for mic in mics {
             let colour = KaraokeMicSwatch.colour(index: mic.index)
             let state = mic.state
-            let recent = state.trail.last { $0.midi != nil && time - $0.time < 0.3 }
+            let recent = state.trail.last { $0.midi != nil && voiceTime - $0.time < 0.3 }
             let head = recent?.midi
-            let voiced = state.voiced && time - state.time < 0.3 && state.midi != nil && head != nil
-            let away = Self.outside(state.trail, low: low, high: high, now: time)
+            let voiced = recent.map { voiceTime - $0.time < 0.05 } ?? false
+            let away = Self.outside(state.trail, low: low, high: high, now: voiceTime)
             let chevron = KaraokeStripTimeline.chevron(outside: away.outside, back: away.back, reduced: reduced)
             if chevron > 0.002, let note = away.outside != nil ? head : state.trail.last(where: { $0.midi.map { $0 > high || $0 < low } ?? false })?.midi {
                 drawChevron(base, leaned: leaned, rect: rect, lane: lane, nowX: nowX, h: h, up: note > centre,
@@ -387,7 +392,7 @@ struct KaraokeStripDrawing {
             }
             if let head, head > high || head < low { continue }
             let headY = Self.restingY(state.trail, rect: rect, y: y)
-            let entered = Self.entered(state.trail).map { time - $0 }
+            let entered = Self.entered(state.trail).map { voiceTime - $0 }
             let scale = CGFloat(KaraokeStripTimeline.pop(age: entered, reduced: reduced))
             let r = line * Layout.head * scale
             let dot = leaned
@@ -412,10 +417,10 @@ struct KaraokeStripDrawing {
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
         guard mics.count == 1, let mic = mics.first else { return }
-        let headY = mic.state.trail.last(where: { $0.midi != nil && time - $0.time < 0.3 })?.midi.map(y) ?? Self.restingY(mic.state.trail, rect: rect, y: y)
-        let due = mic.state.events.filter { time - $0.time >= 0 && time - $0.time < 1.8 }
+        let headY = mic.state.trail.last(where: { $0.midi != nil && voiceTime - $0.time < 0.3 })?.midi.map(y) ?? Self.restingY(mic.state.trail, rect: rect, y: y)
+        let due = mic.state.events.filter { voiceTime - $0.time >= 0 && voiceTime - $0.time < 1.8 }
         for (n, event) in due.enumerated() {
-            let age = time - event.time
+            let age = voiceTime - event.time
             let shown = reduced ? Easing.smoothstep(age / KaraokeMotion.reducedFade) * (1 - Easing.smoothstep((age - 1.6) / 0.18))
                 : Easing.smoothstep(age / 0.18) * (1 - Easing.smoothstep((age - 1.4) / 0.4))
             let rise = reduced ? 0 : CGFloat(Easing.smoothstep(age / 0.5)) * h * 0.012

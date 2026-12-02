@@ -103,7 +103,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue((3...5).contains(notes.items.count))
         XCTAssertEqual(Set(notes.items.map(\.id)).count, notes.items.count)
         XCTAssertTrue(notes.items.contains { $0.title == "Search and Queue…" })
-        XCTAssertEqual(notes.items.map(\.title), ["Seven new action words", "Search and Queue…", "Share a Look", "Lyric sheet"])
+        XCTAssertEqual(notes.items.map(\.title), ["Six new action words", "Search and Queue…", "Share a Look", "Lyric sheet"])
         XCTAssertEqual(notes.headline, "New in Lunalyr 2.3.0")
     }
 }

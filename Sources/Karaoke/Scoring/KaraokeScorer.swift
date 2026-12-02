@@ -509,6 +509,10 @@ struct KaraokeScoringSong: Equatable {
 final class KaraokeScorer {
     let song: KaraokeScoringSong
     private(set) var frames: [KaraokeFrame] = []
+    /// Frames from after a step back not reached again yet, in song order.
+    private var unsung: [KaraokeFrame] = []
+    /// A gap in song time longer than this (s) is a skip ahead.
+    private static let skipAhead = 0.3
     private(set) var live = KaraokeLiveState()
 
     // The running median pitch: a histogram of 10-cent bins above `binBase`.
@@ -530,6 +534,7 @@ final class KaraokeScorer {
 
     func reset() {
         frames.removeAll()
+        unsung.removeAll()
         live = KaraokeLiveState()
         bins = [Int](repeating: 0, count: Self.binCount)
         binTotal = 0
@@ -542,9 +547,7 @@ final class KaraokeScorer {
     // MARK: Live
 
     func add(_ frame: KaraokeFrame) {
-        // Frames out of order (a seek back) start the live state over; the
-        // final score uses frames in the order received, sorted.
-        if let last = frames.last, frame.time < last.time - 0.5 { live.trail.removeAll(); runStart = nil }
+        stepped(to: frame.time)
         var frame = frame
         if let hz = frame.hz, !(hz.isFinite && hz > 0) { frame.hz = nil }
         if !frame.rms.isFinite || frame.rms < 0 { frame.rms = 0 }
@@ -573,6 +576,33 @@ final class KaraokeScorer {
             live.trail.removeFirst(keep)
         }
         noticeTechniques(frame, voiced: voiced)
+    }
+
+    /// Keeps `frames` and the trail in song order. After a step back the
+    /// part sung again takes the place of what was sung there before, frame
+    /// by frame as it comes; what was sung after it, and is not sung again,
+    /// still counts (`unsung`).
+    private func stepped(to time: Double) {
+        if let last = frames.last?.time {
+            if time <= last {
+                let keep = frames.lastIndex { $0.time < time }.map { $0 + 1 } ?? 0
+                unsung = Array(frames[keep...]) + unsung
+                frames.removeSubrange(keep...)
+                live.trail.removeAll { $0.time >= time }
+                live.events.removeAll { $0.time >= time }
+                runStart = nil
+                runLastVoiced = -.infinity
+            } else if time - last > Self.skipAhead {
+                // Skipped ahead over a part sung before: that part stands.
+                let passed = unsung.firstIndex { $0.time >= time } ?? unsung.count
+                frames += unsung[..<passed]
+                unsung.removeFirst(passed)
+                live.trail.append(.init(time: last + KaraokePitch.hopSeconds, cents: nil, midi: nil))
+                runStart = nil
+            }
+        }
+        let sung = unsung.firstIndex { $0.time > time } ?? unsung.count
+        if sung > 0 { unsung.removeFirst(sung) }
     }
 
     private func medianHz() -> Double? {
@@ -682,7 +712,7 @@ final class KaraokeScorer {
     /// notes Steadiness measured, `offset` the singer's steady offset.
     private func measure(notes heldNotes: inout [HeldNote], offset: inout Double) -> KaraokeScore {
         var result = KaraokeScore.zero
-        let frames = self.frames.sorted { $0.time < $1.time }
+        let frames = (self.frames + unsung).sorted { $0.time < $1.time }
         guard frames.count >= 2, !song.words.isEmpty else { return result }
         let hop = Self.median(zip(frames.dropFirst(), frames).map { $0.time - $1.time }.filter { $0 > 0 }) ?? KaraokePitch.hopSeconds
         let active = Self.activity(frames)

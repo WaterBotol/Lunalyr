@@ -256,7 +256,7 @@ final class Settings: ObservableObject {
     @Published var lyricOffset: Double { didSet { store(lyricOffset, "custom.lyricOffset") } }
     @Published var lyricScale: Double { didSet { store(lyricScale, "lyricScale") } }
     @Published var showInterludes: Bool { didSet { store(showInterludes, "custom.showInterludes") } }
-    /// The thinking orb's style (`ThinkingOrb.styles`); unknown values read as Listening.
+    /// The thinking orb's style (`ThinkingOrb.styles`); unknown values read as the typing dots.
     @Published var thinkingOrbStyle: String { didSet { store(thinkingOrbStyle, ThinkingOrb.styleKey) } }
     /// "Word symbols": a small symbol beside a listed word as it is sung.
     @Published var wordSymbols: Bool {

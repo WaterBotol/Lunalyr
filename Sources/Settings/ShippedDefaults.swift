@@ -81,7 +81,7 @@ enum ShippedDefaults {
     static let lyricComposition: LyricComposition? = nil
     static let lyricScale = 1.5
     static let echoStrength = 1.2
-    static let thinkingOrbStyle = "composing"
+    static let thinkingOrbStyle = ThinkingOrb.typingStyle
     static let backingVocalStyle = LyricComposition.scattered
     static let lyricColourMode = LyricColourMode.sungSweep
     static let lyricColourSpeed = 0.8259117625584113
@@ -198,7 +198,6 @@ enum DefaultsMigration {
         "lyricComposition": "constellation",
         "lyricScale": 1.0,
         "echoStrength": 1.0,
-        ThinkingOrb.styleKey: ThinkingOrb.defaultStyle,
         // Follows the lead's layout.
         BackingVocals.styleKey: "",
         LyricColourOptions.Keys.mode: "albumDrift",

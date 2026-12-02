@@ -25,7 +25,8 @@ struct KaraokePitchReading: Equatable {
     var clarity: Double
     var rms: Double
     /// Every period a voiced frame could have (`KaraokePitch.candidates`),
-    /// for `KaraokePitchPath`. Empty when unvoiced or not analysed.
+    /// for `KaraokePitchPath`; also in a frame just not clear enough to be
+    /// voiced, for a voice already being followed. Empty when not analysed.
     var candidates: [KaraokePitchCandidate] = []
 
     static let silent = KaraokePitchReading(hz: nil, clarity: 0, rms: 0)
@@ -148,7 +149,9 @@ enum KaraokePitch {
         }
         guard let best = chosen else {
             let deepest = normalised[tauMin...tauMax].min() ?? 1
-            return KaraokePitchReading(hz: nil, clarity: max(0, min(1, 1 - deepest)), rms: rms)
+            let near = deepest < KaraokePitchPath.holdThreshold && rms >= silenceRMS
+            return KaraokePitchReading(hz: nil, clarity: max(0, min(1, 1 - deepest)), rms: rms,
+                                       candidates: near ? candidates(normalised, tauMin: tauMin, tauMax: tauMax, sampleRate: sampleRate) : [])
         }
         let clarity = max(0, min(1, 1 - normalised[best]))
         guard rms >= silenceRMS else { return KaraokePitchReading(hz: nil, clarity: clarity, rms: rms) }
@@ -205,22 +208,46 @@ struct KaraokePitchPath {
     static let octaveCost = 0.066
     /// A path is dropped after this many frames without a pitch.
     static let gap = 6
+    /// A voice being followed is kept through frames not clear enough to
+    /// start one (d′ up to this, against `KaraokePitch.threshold`), while
+    /// they stay within `holdMove` semitones of it and for at most
+    /// `holdFrames` in a row: breath, a consonant or the room don't chop
+    /// a held note.
+    static let holdThreshold = 0.30
+    static let holdMove = 1.0
+    static let holdFrames = 15
 
     private var states: [(midi: Double, cost: Double)] = []
     private var missing = 0
+    private var held = 0
 
-    mutating func reset() { states.removeAll(); missing = 0 }
+    mutating func reset() { states.removeAll(); missing = 0; held = 0 }
+
+    /// The periods of an unclear frame that carry on the voice followed.
+    private func holding(_ reading: KaraokePitchReading) -> [KaraokePitchCandidate] {
+        guard missing == 0, held < Self.holdFrames, let voice = states.min(by: { $0.cost < $1.cost })?.midi else { return [] }
+        return reading.candidates.filter {
+            $0.aperiodicity < Self.holdThreshold && abs(KaraokePitch.midi($0.hz) - voice) <= Self.holdMove
+        }
+    }
 
     /// The voice's pitch in this frame (Hz), or nil when it has none.
     mutating func push(_ reading: KaraokePitchReading) -> Double? {
-        guard let heard = reading.hz else {
-            missing += 1
-            if missing > Self.gap { states.removeAll() }
-            return nil
+        let candidates: [KaraokePitchCandidate]
+        if let heard = reading.hz {
+            held = 0
+            // Readings made by hand (tests) carry only their pitch.
+            candidates = reading.candidates.isEmpty ? [KaraokePitchCandidate(hz: heard, aperiodicity: 0)] : reading.candidates
+        } else {
+            candidates = holding(reading)
+            guard !candidates.isEmpty else {
+                missing += 1
+                if missing > Self.gap { states.removeAll() }
+                return nil
+            }
+            held += 1
         }
         missing = 0
-        // Readings made by hand (tests) carry only their pitch.
-        let candidates = reading.candidates.isEmpty ? [KaraokePitchCandidate(hz: heard, aperiodicity: 0)] : reading.candidates
         var next: [(midi: Double, cost: Double)] = []
         for candidate in candidates {
             let midi = KaraokePitch.midi(candidate.hz)

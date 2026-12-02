@@ -254,7 +254,6 @@ struct SpokenTypographyView: View {
                            sung: colours.sung, tint: colours.sweeps ? sung : 0, sweeps: colours.sweeps,
                            sweepUnderline: colours.sweepUnderline,
                            readingColour: colours.reading,
-                           readingOpacity: presentation.preview ? 0 : 1,
                            readingWidth: size.width * 0.8,
                            reveal: reveal,
                            // A word shown whole (a Korean word) shows its
@@ -534,7 +533,6 @@ struct RollingUnit: View {
     var sweeps = false
     var sweepUnderline: Color?
     var readingColour: Color = .white.opacity(0.7)
-    var readingOpacity = 1.0
     /// The widest a reading may run under its word (a reading of the whole
     /// line hangs under the line's first word) before it wraps.
     var readingWidth: CGFloat?
@@ -634,7 +632,7 @@ struct RollingUnit: View {
             }
             // A word with a symbol keeps its own width, never wrapping to fit it.
             .fixedSize(horizontal: symbol != nil, vertical: false)
-            if let reading = token.reading?.revealing(readingReveal).tinted(reading.opacity(readingOpacity)) {
+            if let reading = token.reading?.revealing(readingReveal).tinted(reading) {
                 if let readingWidth { reading.wrapping(at: readingWidth) } else { reading }
             }
         }

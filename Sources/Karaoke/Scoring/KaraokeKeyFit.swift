@@ -263,6 +263,8 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
             }
             guard let newest = points.last?.time else { return }
             lock.lock()
+            // After a skip back the later ones are heard again.
+            if let first = points.first?.time { recent.removeAll { $0.time >= first } }
             recent += points
             if let keep = recent.firstIndex(where: { $0.time >= newest - KaraokeMelody.liveSeconds }), keep > 0 {
                 recent.removeFirst(keep)
@@ -277,7 +279,7 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
         let (connected, frames) = queue.sync { (self.connected, self.frames) }
         // Wanted but nothing ever arrived: the capture didn't run.
         guard connected, !frames.isEmpty else { return nil }
-        return KaraokeHarmony.Track(frames: frames)
+        return KaraokeHarmony.Track(frames: Self.latest(frames) { $0.time })
     }
 
     /// The song's reference melody so far, or nil when there is no
@@ -285,7 +287,26 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
     func reference() -> KaraokeMelody.Reference? {
         let (connected, frames, made) = queue.sync { (self.connected, self.melody, tracker?.available) }
         guard connected, made == true, !frames.isEmpty else { return nil }
-        return KaraokeMelody.Reference(frames: frames)
+        return KaraokeMelody.Reference(frames: Self.latest(frames) { $0.time })
+    }
+
+    /// Frames in the order heard, in song order, each part of the song once:
+    /// what a skip back played again replaces what was heard there before.
+    static func latest<Frame>(_ frames: [Frame], time: (Frame) -> Double) -> [Frame] {
+        var passes: [ArraySlice<Frame>] = [], start = 0
+        for k in frames.indices.dropFirst() where time(frames[k]) < time(frames[k - 1]) - KaraokeSongClock.jump {
+            passes.append(frames[start..<k])
+            start = k
+        }
+        guard !passes.isEmpty else { return frames }
+        passes.append(frames[start...])
+        var kept: [Frame] = [], covered: [ClosedRange<Double>] = []
+        for pass in passes.reversed() {
+            kept += pass.filter { frame in !covered.contains { $0.contains(time(frame)) } }
+            let times = pass.map(time)
+            if let low = times.min(), let high = times.max() { covered.append(low...high) }
+        }
+        return kept.sorted { time($0) < time($1) }
     }
 
     /// The confident reference inside `range` (song s), for the live

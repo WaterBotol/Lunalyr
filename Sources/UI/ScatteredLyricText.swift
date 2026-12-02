@@ -710,7 +710,7 @@ struct ScatteredLyricText: View {
     /// its colour sweep and leaves its reading to the line.
     var heldFirstRun = false
     /// The other half of that: the line making its entrance without its
-    /// first word's label, which `heldFirstRun` draws.
+    /// first word's label and reading, which `heldFirstRun` draws.
     var hidesFirstRun = false
 
     @SurfaceStyle private var surfaceStyle
@@ -788,7 +788,9 @@ struct ScatteredLyricText: View {
                             rightToLeft: run.rightToLeft, ink: colours)
                             .fixedSize()
                             .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
-                        run.reading?.tinted(colours.reading).opacity(firstRunOnly == nil ? 1 : 0)
+                        // Previewed, and handed over, with its word.
+                        run.reading?.tinted(colours.reading)
+                            .opacity(hidesFirstRun && run.index == 0 ? 0 : 1)
                     }
                     .padding(.horizontal, run.inset.width)
                     // Line-timed text keeps the same dark shadow as sung words,
@@ -965,8 +967,10 @@ struct ScatteredRunFrame: Equatable {
     /// How visible the run is at all.
     let visible: Double
     /// The reveal mask does not cover a glued run's reading, which comes
-    /// with the run's first token, as a single word's does.
-    var readingOpacity: Double { presentation.preview ? 0 : reveal?.first ?? 1 }
+    /// with the run's first token, as a single word's does: faint while
+    /// that token is previewed (Show next word), then up with it. It used
+    /// to wait for the onset, and cut in under a word already there.
+    var readingOpacity: Double { reveal?.first ?? 1 }
     /// Per token of a glued run, how far its share of the reading shows
     /// (`LyricReadingInk.shareOpacities`), relative to `readingOpacity`:
     /// the reading fills in with the run's syllables. Nil shows it whole.

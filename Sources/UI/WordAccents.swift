@@ -159,8 +159,6 @@ enum WordAction: String, CaseIterable, Identifiable {
     /// Sinks below the line with a few bubbles.
     case sink
     // Added 23 Nov 2026.
-    /// A warm sheen sweeps across the letters and soft rays fan up from behind.
-    case sunlight
     /// A cool silver sheen sweeps across the letters; no rays.
     case moonlight
     /// Slides forward with a motion streak, letters bunching, then eases back.
@@ -182,7 +180,7 @@ enum WordAction: String, CaseIterable, Identifiable {
     /// An action as a word list stores it: its raw value, or (for a list
     /// saved by hand or by an older build) its title or a former name.
     /// Unknown names, and actions no longer offered (explode, scream,
-    /// whisper, ghost, glow, electric), give nil, so the word is ignored
+    /// whisper, ghost, glow, electric, sunlight), give nil, so the word is ignored
     /// rather than the list rewritten.
     init?(listValue: String) {
         let name = listValue.trimmingCharacters(in: .whitespaces).lowercased()
@@ -192,7 +190,7 @@ enum WordAction: String, CaseIterable, Identifiable {
             "heartbeat": .pulse, "fade": .dissolve, "vanish": .dissolve, "fall": .dip, "jump": .hop,
             "bounce": .hop, "drown": .sink, "break": .shatter, "blood": .bleed, "darkness": .dark,
             "turn": .spin, "rotate": .spin, "fly": .float, "tremble": .shake, "ocean": .wave,
-            "sun": .sunlight, "sunshine": .sunlight, "moon": .moonlight, "run": .rush, "speed": .rush,
+            "moon": .moonlight, "run": .rush, "speed": .rush,
             "static": .glitch, "shine": .sparkle, "twinkle": .sparkle, "fly away": .free, "freedom": .free,
             "far": .stretch,
         ]
@@ -220,7 +218,6 @@ enum WordAction: String, CaseIterable, Identifiable {
         case .pulse: return "Heartbeat"
         case .wave: return "Wave"
         case .sink: return "Sink"
-        case .sunlight: return "Sunlight"
         case .moonlight: return "Moonlight"
         case .rush: return "Rush"
         case .glitch: return "Glitch"
@@ -284,10 +281,6 @@ enum WordAction: String, CaseIterable, Identifiable {
         ("sink", .sink), ("sank", .sink), ("sunk", .sink), ("drown", .sink), ("deep", .sink), ("deeper", .sink),
         ("underwater", .sink), ("abyss", .sink), ("anchor", .sink), ("quicksand", .sink),
         // Added 23 Nov 2026 after the owner saw the renders.
-        ("sun", .sunlight), ("sunshine", .sunlight), ("sunlight", .sunlight), ("sunrise", .sunlight),
-        ("sunset", .sunlight), ("dawn", .sunlight), ("daybreak", .sunlight), ("daylight", .sunlight),
-        ("sunbeam", .sunlight), ("golden hour", .sunlight), ("light up", .sunlight), ("lit up", .sunlight),
-        ("into the light", .sunlight), ("break of dawn", .sunlight),
         ("moon", .moonlight), ("moonlight", .moonlight), ("moonlit", .moonlight), ("moonbeam", .moonlight),
         ("starlight", .moonlight),
         // Not "run": measured on a library of 180 songs it was the most

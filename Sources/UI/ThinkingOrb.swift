@@ -46,19 +46,23 @@ enum ThinkingOrb {
 
     // MARK: Style
 
-    /// The user's pick (`custom.thinkingOrb.style`): one of the nine
-    /// upstream states by name, or `mix`.
-    static let styleKey = "custom.thinkingOrb.style"
-    static let defaultStyle = "listening"
+    /// The user's pick (`custom.interlude.style`): the typing dots
+    /// (`InterludeDotsView`), one of the nine upstream states by name, or
+    /// `mix`. A new key: the dots took the orbs' place for everyone
+    /// (the owner, 3 Dec 2026), so an orb saved under the old
+    /// `custom.thinkingOrb.style` isn't read.
+    static let styleKey = "custom.interlude.style"
+    static let typingStyle = "typing"
+    static let defaultStyle = typingStyle
     static let mixStyle = "mix"
     /// Every value the setting takes, in the picker's order.
     static let styles: [String] = [
-        "listening", "searching", "solving", "working", "weaving", "connecting", "composing", "shaping",
+        typingStyle, "listening", "searching", "solving", "working", "weaving", "connecting", "composing", "shaping",
         "breathing", mixStyle,
     ]
 
     /// A stored value as a style: missing is the shipped style
-    /// (`ShippedDefaults.thinkingOrbStyle`), unknown values `listening`.
+    /// (`ShippedDefaults.thinkingOrbStyle`), unknown values the typing dots.
     static func normalised(_ raw: String?) -> String {
         guard let raw else { return ShippedDefaults.thinkingOrbStyle }
         return styles.contains(raw) ? raw : defaultStyle
@@ -67,6 +71,7 @@ enum ThinkingOrb {
     /// The picker's friendly name.
     static func title(of style: String) -> String {
         let value = normalised(style)
+        if value == typingStyle { return "Typing Dots" }
         return value == mixStyle ? "Mix" : value.prefix(1).uppercased() + value.dropFirst()
     }
 

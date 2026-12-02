@@ -550,7 +550,10 @@ final class KaraokeScoringSession {
     @discardableResult
     func stop(harmony: KaraokeHarmony.Track? = nil, reference: KaraokeMelody.Reference? = nil) -> KaraokeScore {
         input.stop()
-        return queue.sync { scorer.score(harmony: harmony, reference: reference) }
+        return queue.sync {
+            smoother.reset()
+            return scorer.score(harmony: harmony, reference: reference)
+        }
     }
 
     /// The breakdown so far, without stopping.
@@ -573,7 +576,7 @@ final class KaraokeScoringSession {
     private func receive(_ frame: KaraokeInputFrame) {
         let reading = smoother.push(frame.reading)
         guard let time = songTime(frame.hostTime) else { heard.dropped += 1; return }
-        heard.add(frame.reading)
+        heard.add(frame.reading, late: KaraokeSongClock.hostNow() - frame.hostTime)
         scorer.add(KaraokeFrame(time: time, hz: reading.hz, rms: reading.rms))
         sinceLive += 1
         guard sinceLive >= Self.liveEvery else { return }

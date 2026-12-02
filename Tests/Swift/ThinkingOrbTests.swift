@@ -23,28 +23,49 @@ final class ThinkingOrbTests: XCTestCase {
     // MARK: Style
 
     @MainActor
-    func testStyleDefaultsToComposingAndPersists() {
+    func testStyleDefaultsToTheTypingDotsAndPersists() {
         let defaults = LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.OrbStyle")
         let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
-        XCTAssertEqual(ThinkingOrb.styleKey, "custom.thinkingOrb.style")
-        XCTAssertEqual(settings.thinkingOrbStyle, "composing", "the November 2026 default")
-        settings.thinkingOrbStyle = "weaving"
-        XCTAssertEqual(defaults.string(forKey: "custom.thinkingOrb.style"), "weaving")
-        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).thinkingOrbStyle, "weaving")
-        // An unknown stored value reads as Listening.
-        defaults.set("sparkles", forKey: "custom.thinkingOrb.style")
-        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).thinkingOrbStyle, "listening")
+        XCTAssertEqual(ThinkingOrb.styleKey, "custom.interlude.style")
+        XCTAssertEqual(settings.thinkingOrbStyle, "typing")
+        // An orb picked before the dots isn't carried over: they replaced it.
+        defaults.set("composing", forKey: "custom.thinkingOrb.style")
         settings.reloadLyricStyle()
-        XCTAssertEqual(settings.thinkingOrbStyle, "listening")
+        XCTAssertEqual(settings.thinkingOrbStyle, "typing")
+        settings.thinkingOrbStyle = "weaving"
+        XCTAssertEqual(defaults.string(forKey: ThinkingOrb.styleKey), "weaving")
+        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).thinkingOrbStyle, "weaving")
+        // An unknown stored value reads as the typing dots.
+        defaults.set("sparkles", forKey: ThinkingOrb.styleKey)
+        XCTAssertEqual(VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter()).thinkingOrbStyle, "typing")
+        settings.reloadLyricStyle()
+        XCTAssertEqual(settings.thinkingOrbStyle, "typing")
         // Part of a lyric style, so each surface keeps its own.
         XCTAssertTrue(LyricStyleProfiles.keys.contains(ThinkingOrb.styleKey))
-        XCTAssertEqual(ThinkingOrb.styles.count, 10)
+        XCTAssertEqual(ThinkingOrb.styles.count, 11)
         XCTAssertEqual(ThinkingOrb.title(of: "mix"), "Mix")
-        XCTAssertEqual(ThinkingOrb.title(of: "nonsense"), "Listening")
+        XCTAssertEqual(ThinkingOrb.title(of: "nonsense"), "Typing Dots")
+    }
+
+    /// The dots light in turn, are big, and stay inside their box.
+    func testTheTypingDotsHopInTurn() throws {
+        let peaks = (0..<3).map { index in
+            stride(from: 0.0, through: 1.2, by: 0.01).max {
+                InterludeDots.wave(index: index, elapsed: $0) < InterludeDots.wave(index: index, elapsed: $1)
+            }!
+        }
+        XCTAssertEqual(peaks, peaks.sorted())
+        XCTAssertEqual(peaks[1] - peaks[0], InterludeDots.stagger, accuracy: 0.011)
+        XCTAssertEqual(InterludeDots.wave(index: 2, elapsed: 0), 0)
+        // Over three times the dots in Text messages' typing bubble at the same size of type.
+        for size in [40.0, 90, 150] {
+            XCTAssertGreaterThan(InterludeDots.dot(baseSize: size), min(InterludeDots.maxDot - 1, size * 0.5))
+        }
+        XCTAssertEqual(InterludeDots.dot(baseSize: 1000), InterludeDots.maxDot)
     }
 
     func testNamedStylesDrawTheirOwnStateAndUnknownIsListening() {
-        for name in ThinkingOrb.styles.dropLast() {
+        for name in ThinkingOrb.styles.dropFirst().dropLast() {
             XCTAssertEqual(ThinkingOrb.state(style: name, seed: 5).rawValue, name)
         }
         XCTAssertEqual(ThinkingOrb.state(style: "nonsense", seed: 5), .listening)

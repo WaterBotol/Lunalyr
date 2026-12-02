@@ -149,7 +149,7 @@ final class WordAccentsTests: XCTestCase {
                       "everyday words move only in their phrase")
     }
 
-    /// The seven actions added on 23 Nov 2026, from their default words.
+    /// The actions added on 23 Nov 2026, from their default words.
     /// Hide (the owner's idea, 25 Nov) is a candidate: it moves only a word
     /// the user lists, and its words aren't in the default list.
     func testHideIsACandidateOnly() {
@@ -169,7 +169,7 @@ final class WordAccentsTests: XCTestCase {
 
     func testTheNewActionsAreInTheDefaultList() {
         let hits: [(String, WordAction)] = [
-            ("here comes the sun", .sunlight), ("under the moonlight", .moonlight), ("we chase the night", .rush),
+            ("under the moonlight", .moonlight), ("we chase the night", .rush),
             ("my heart is racing", .rush), ("lost in the static", .glitch), ("watch the diamonds", .sparkle),
             ("I want to break free", .free), ("reach for me", .stretch), ("so far away", .stretch),
         ]
@@ -177,7 +177,10 @@ final class WordAccentsTests: XCTestCase {
             XCTAssertEqual(actionIn(line), action, line)
         }
         XCTAssertEqual(WordAction.candidates, [.hide], "only Hide waits for the owner's yes")
-        XCTAssertEqual(WordAction(listValue: "Sunlight"), .sunlight)
+        // Dropped on 3 Dec 2026: a list that names it just doesn't move the word.
+        XCTAssertNil(WordAction(listValue: "Sunlight"))
+        XCTAssertNil(actionIn("here comes the sun"))
+        XCTAssertNil(actionIn("bajo el sol"))
         XCTAssertEqual(WordAction(listValue: "moon"), .moonlight)
     }
 
@@ -395,12 +398,12 @@ final class WordAccentsTests: XCTestCase {
             ("어둠 속에서", .dark), ("눈물이 떨어져", .dip), ("파도처럼", .wave), ("피가 흘러", .bleed),
             // Chinese (simplified and traditional)
             ("我的心跳", .pulse), ("一起飞翔", .float), ("在黑暗中", .dark), ("心碎了", .shatter), ("我們一起飛", .float),
-            // The seven actions added on 23 Nov 2026.
-            ("bajo el sol", .sunlight), ("la luna llena", .moonlight), ("corre sin mirar atrás", .rush),
+            // The actions added on 23 Nov 2026.
+            ("la luna llena", .moonlight), ("corre sin mirar atrás", .rush),
             ("quiero ser libre", .free), ("estás tan lejos", .stretch), ("tu brillo en la noche", .sparkle),
             ("une erreur de plus", .glitch), ("mein Herz ist frei, Freiheit", .free), ("unter dem Mond", .moonlight),
-            ("太陽の下で", .sunlight), ("自由になりたい", .free), ("遠くへ行こう", .stretch), ("キラキラ光る", .sparkle),
-            ("햇살 아래", .sunlight), ("멀리 떠나", .stretch), ("阳光下的我", .sunlight), ("飞走了", .free),
+            ("自由になりたい", .free), ("遠くへ行こう", .stretch), ("キラキラ光る", .sparkle),
+            ("멀리 떠나", .stretch), ("飞走了", .free),
             ("遥远的你", .stretch), ("闪闪发光", .sparkle), ("aku bebas", .free), ("malaya na ako", .free),
         ]
         for (line, action) in hits {

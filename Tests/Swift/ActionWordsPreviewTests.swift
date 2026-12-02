@@ -54,7 +54,6 @@ final class ActionWordsPreviewTests: XCTestCase {
         Clip(action: .wave, texts: ["we", "ride", "the", "waves", "tonight"], hue: 0.53),
         Clip(action: .sink, texts: ["I", "sink", "beneath", "the", "tide"], hue: 0.58),
         // Candidates (`WordAction.candidateList`), for the owner to judge.
-        Clip(action: .sunlight, texts: ["wake", "up", "to", "the", "sunshine"], hue: 0.6),
         Clip(action: .moonlight, texts: ["staring", "at", "the", "moon"], hue: 0.66),
         Clip(action: .rush, texts: ["we", "chase", "the", "night"], hue: 0.08),
         Clip(action: .glitch, texts: ["lost", "in", "the", "static", "tonight"], hue: 0.75),
@@ -73,7 +72,7 @@ final class ActionWordsPreviewTests: XCTestCase {
         "dark": "moon.fill", "broken": "bolt.fill", "melt": "flame", "echo": "speaker.wave.2.fill",
         "heartbeat": "heart.fill", "waves": "water.waves", "sink": "arrow.down.to.line",
         // The app's own default symbols, to check symbol and action together.
-        "sunshine": "sun.max", "moon": "moon",
+        "moon": "moon",
     ]
 
     static var actionList: [String: WordAction] {

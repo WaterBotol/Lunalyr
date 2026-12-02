@@ -39,9 +39,19 @@ final class KaraokeSongClock: @unchecked Sendable {
     /// (`AVAudioTime.seconds(forHostTime:)`).
     static func hostNow() -> TimeInterval { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
 
+    /// The stage tells the time once a frame, a few ms early or late, and
+    /// later after a hitch. Taken as they come, those would shake every mic
+    /// frame's time, so a small difference is eased in and only a larger one
+    /// (a seek, the player's clock put right) moves the clock at once.
+    static let jump = 0.3
+    static let easing = 0.15
+
     func set(song: Double, host: TimeInterval, playing: Bool) {
         lock.lock(); defer { lock.unlock() }
-        self.song = song; self.host = host; self.playing = playing
+        let expected = self.song + (host - self.host), error = song - expected
+        let eased = playing && self.playing && host >= self.host && abs(error) < Self.jump && abs(error) > 1e-9
+        self.song = eased ? expected + error * (1 - exp(-(host - self.host) / Self.easing)) : song
+        self.host = host; self.playing = playing
     }
 
     /// The song position at `host`, or nil while paused.
@@ -187,6 +197,14 @@ final class KaraokeScoringModel: ObservableObject {
     private var songID: String?
     private var generation = 0
     private var finished = false
+    /// The furthest song time since the singing was over, and whether this
+    /// play's tune has been kept.
+    private var furthest = 0.0
+    private var tuneKept = false
+    /// The ranking entry the score made again after a skip back replaces.
+    private var replacedEntry: KaraokeRankingEntry?
+    /// How far back (s) a skip goes to count as one, once the singing is over.
+    static let skipBack = 1.0
     private var lastTime: Double?
     private var lastPlaying = false
 
@@ -204,6 +222,7 @@ final class KaraokeScoringModel: ObservableObject {
     private var mics: [String: Mic] = [:]
     private var follow = KaraokeViewFollow()
     private var followTime: Double?
+    private var lag = KaraokeVoiceLag()
     private var publishPending = false
     /// When the board last went out (host s, the real clock).
     private var lastPublish = -Double.infinity
@@ -298,6 +317,7 @@ final class KaraokeScoringModel: ObservableObject {
             begin(song: id, lines: lines, timing: timing)
         } else {
             self.lines = lines
+            if let time { followSkip(to: time, playing: playing) }
         }
         lastTime = time
         lastPlaying = playing
@@ -320,6 +340,28 @@ final class KaraokeScoringModel: ObservableObject {
             }
         }
         refresh()
+    }
+
+    /// A skip back within the song. Once the singing was over it is sung
+    /// again from there: the mics open again, the card goes, and the score
+    /// made at the end takes the first one's place. A mic that isn't
+    /// listening keeps nothing from after the new time, or the board would
+    /// stay there.
+    private func followSkip(to time: Double, playing: Bool) {
+        if finished {
+            furthest = max(furthest, time)
+            if playing, let end = singingEnd, time < min(end, furthest) - Self.skipBack {
+                KaraokeLog.event("scoring taken up again: the song was skipped back to \(Int(time)) s after its last line")
+                finished = false
+                result = nil
+                cardStart = nil
+                replacedEntry = rankedEntry ?? replacedEntry
+                rankedEntry = nil
+            }
+        }
+        if let last = lastTime, time < last - KaraokeSongClock.jump {
+            for mic in mics.values where !mic.running { mic.live = KaraokeLiveState() }
+        }
     }
 
     /// The song stopped at its end (Karaoke's pause before the next song):
@@ -447,6 +489,10 @@ final class KaraokeScoringModel: ObservableObject {
         self.timing = timing
         firstStart = KaraokeSchedule.sung(lines).first.map { lines[$0].start }
         finished = false
+        furthest = 0
+        tuneKept = false
+        replacedEntry = nil
+        lag.reset()
         follow.reset()
         followTime = nil
         published = []
@@ -540,6 +586,7 @@ final class KaraokeScoringModel: ObservableObject {
     private func finish() {
         guard !finished else { return }
         finished = true
+        furthest = lastTime ?? 0
         // No pause to wait for: the card comes in now, as the singing ends.
         if cardStart == nil, !pausesAtEnd() { cardStart = singingEnd ?? lastTime }
         listenToMusic(false)
@@ -559,6 +606,7 @@ final class KaraokeScoringModel: ObservableObject {
         result = KaraokeSongResult(mics: scored)
         let playing = nowPlaying()
         if let result {
+            if let old = replacedEntry { ranking.remove(old.id); replacedEntry = nil }
             rankedEntry = ranking.add(score: result.total, title: playing?.title ?? "", artist: playing?.artist ?? "",
                                       singers: result.singerNames)
         }
@@ -686,11 +734,13 @@ final class KaraokeScoringModel: ObservableObject {
     /// Saves what was heard of the song's own vocal (notes, no sound), unless
     /// Hear mics was putting the singers into the same audio.
     private func learn(_ heard: KaraokeMelody.Reference?) {
-        guard let guides, let heard, !musicHeldForHearMics, let now = nowPlaying(), !now.title.isEmpty, !now.isStream,
+        guard let guides, let heard, !tuneKept, !musicHeldForHearMics, let now = nowPlaying(), !now.title.isEmpty, !now.isStream,
               now.duration > 0, Self.guideKey(now) == guideSong else { return }
         let found = KaraokeTune.learned(title: now.title, artist: now.artist, duration: now.duration, frames: heard.frames,
                                         song: KaraokeScoringSong(lines: lines), shift: lyricShift, framesShift: lyricShift)
-        KaraokeLog.tune(found, saved: found.tune.map(guides.keepLearned) ?? false, while: "scoring")
+        let saved = found.tune.map(guides.keepLearned) ?? false
+        tuneKept = saved
+        KaraokeLog.tune(found, saved: saved, while: "scoring")
     }
 
     private func guideNotes(around time: Double, centre: Double) -> [KaraokeTuneNote]? {
@@ -707,6 +757,10 @@ final class KaraokeScoringModel: ObservableObject {
 
     private func received(_ state: KaraokeLiveState, for id: String) {
         guard let mic = mics[id] else { return }
+        // How old the newest note had become when this one came.
+        if let now = clock.songTime(atHost: hostNow()), mic.live.time > 0, state.time > mic.live.time {
+            lag.add(now - mic.live.time)
+        }
         mic.live = state
         levels?.report(state.level, for: id)
         guard !publishPending else { return }
@@ -742,9 +796,11 @@ final class KaraokeScoringModel: ObservableObject {
             let dt = followTime.map { max(0, min(1, now - $0)) } ?? 0
             let voices = board.mics.compactMap { KaraokeViewFollow.voice(id: $0.id, index: $0.index, state: $0.state, now: now) }
             follow.step(voices, dt: dt)
+            follow.mark(now)
             followTime = now
         }
         board.view = follow
+        board.lag = lag.value
         board.reference = harmony?.recentReference(in: (board.time - KaraokeScoring.trailSeconds)...board.time) ?? []
         board.guide = guideNotes(around: board.time, centre: follow.centre)
         if board != live { live = board }

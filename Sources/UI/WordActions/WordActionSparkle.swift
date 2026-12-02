@@ -10,7 +10,7 @@ import SwiftUI
 // only pulses its glow a little in step (all that macOS 14 draws).
 // Not the dropped "glow" (a flat bloom with a ring of thin lines round the
 // word), not Float's soft eight-point sparkles below the word, and not
-// Sunlight's moving sheen and rays: here the light is in points, on the letters.
+// Moonlight's moving sheen: here the light is in points, on the letters.
 
 extension LivelyAction {
     /// One twinkle: on which letter, when it fires, how big (1 the first

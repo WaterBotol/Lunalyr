@@ -585,8 +585,8 @@ struct LyricLayer: View {
                         // are: they wait for it. A card in its own window
                         // is out of their way.
                         let card = openingSchedule(content, key: key)
-                        ThinkingOrbView(cue: cue, accent: accent, baseSize: baseSize,
-                                        state: cache.orbState(style: settings.thinkingOrbStyle, seed: cue.seed))
+                        InterludeView(cue: cue, accent: accent, baseSize: baseSize, style: settings.thinkingOrbStyle,
+                                      state: cache.orbState(style: settings.thinkingOrbStyle, seed: cue.seed))
                             .opacity(backdropOverride == nil || titleMode != .inline || card?.kept == true ? 1
                                      : OpeningTitle.yields(to: card, at: time))
                     }

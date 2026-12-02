@@ -79,6 +79,13 @@ final class KaraokeRanking: ObservableObject {
         return entry
     }
 
+    /// Takes an entry out (a song skipped back and sung again: its new score
+    /// takes the place of the first).
+    func remove(_ id: UUID) {
+        entries.removeAll { $0.id == id }
+        save()
+    }
+
     /// The best `count` entries of the last 30 days.
     func top(_ count: Int) -> [Entry] { Self.top(entries, count: count, now: now()) }
 

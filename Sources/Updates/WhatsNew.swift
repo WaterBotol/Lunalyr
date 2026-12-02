@@ -27,8 +27,8 @@ struct WhatsNewNotes: Equatable {
     /// The release these notes are written for. Taken from CHANGELOG.md's
     /// Unreleased section; shown only once the app's own version reaches it.
     static let current = WhatsNewNotes(version: "2.3.0", items: [
-        Item(title: "Seven new action words",
-             detail: "Sunlight, Moonlight, Rush, Glitch, Sparkle, Free and Stretch, and phrases like “fall apart” and “let go”.",
+        Item(title: "Six new action words",
+             detail: "Moonlight, Rush, Glitch, Sparkle, Free and Stretch, and phrases like “fall apart” and “let go”.",
              symbol: "wand.and.stars"),
         Item(title: "Search and Queue…",
              detail: "Open the desktop player from the menu bar and search right away. A song you pick in Music plays next.",

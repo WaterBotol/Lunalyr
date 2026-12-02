@@ -101,6 +101,8 @@ struct KaraokeLiveBoard: Equatable {
     /// in song time and in the octave nearest the window. Nil when the song
     /// has none; empty in a break.
     var guide: [KaraokeTuneNote]?
+    /// How far behind now the voices are drawn (`KaraokeVoiceLag`).
+    var lag = 0.0
 
     /// The newest frame time across the mics (song seconds).
     var time: Double { mics.map(\.state.time).max() ?? 0 }
@@ -109,12 +111,46 @@ struct KaraokeLiveBoard: Equatable {
     var first: KaraokeLiveState { mics.first?.state ?? KaraokeLiveState() }
 }
 
+// MARK: - When the voices are drawn
+
+/// A mic's notes come a batch at a time (macOS hands its sound over in
+/// pieces, up to about a tenth of a second long) and a little after they
+/// were sung. Drawn as they came, the line would grow in jerks behind
+/// "now". This is how old the newest note gets before the next batch:
+/// drawn that far behind, the line always has its next point and runs on
+/// smoothly. It follows the slowest of the last `kept` batches, gradually.
+struct KaraokeVoiceLag: Equatable {
+    static let least = 0.04
+    static let most = 0.35
+    static let spare = 0.03
+    static let kept = 40
+    /// Where it starts: macOS's usual batch and the analysis frame.
+    static let start = 0.16
+
+    private(set) var value = KaraokeVoiceLag.start
+    private var ages: [Double] = []
+
+    mutating func reset() { self = KaraokeVoiceLag() }
+
+    mutating func add(_ age: Double) {
+        // Longer than any batch: a seek, a pause, or the mic opened again.
+        guard age.isFinite, age >= 0, age < 0.6 else { return }
+        ages.append(age)
+        if ages.count > Self.kept { ages.removeFirst(ages.count - Self.kept) }
+        let target = min(Self.most, max(Self.least, (ages.max() ?? 0) + Self.spare))
+        value += (target - value) * (target > value ? 0.2 : 0.03)
+    }
+}
+
 // MARK: - What of a trail is a note
 
-/// A trail without its blips, for the strip and the window it sits in: a
-/// stretch of pitch that leaps in from its neighbours and is gone within
-/// `shortest` is a slip of the tracker or a consonant, not a note. Display
-/// only; the scorer keeps every frame. Pure.
+/// A trail without its blips and its pinholes, for the strip and the window
+/// it sits in. The tracker loses a held note for a moment now and then (a
+/// consonant, breath, the room); a gap of up to `bridge` s between two
+/// points that don't leap is joined, so one note is one line. A stretch of
+/// pitch that leaps in from its neighbours and is gone within `shortest` is
+/// a slip of the tracker, not a note. Display only; the scorer keeps every
+/// frame. Pure.
 enum KaraokeSteadyTrail {
     /// Neighbouring points further apart than this (semitones) are a leap:
     /// separate notes, never joined by a line.
@@ -122,10 +158,51 @@ enum KaraokeSteadyTrail {
     /// A stretch between leaps or silences lasts at least this long (s). A
     /// new note therefore shows this much after it begins.
     static let shortest = 0.06
+    /// Gaps up to this long (s) inside a note are joined.
+    static let bridge = 0.09
 
     static func leaps(_ a: Double, _ b: Double) -> Bool { abs(a - b) > leap }
 
     static func steady(_ trail: [KaraokeLiveState.Point]) -> [KaraokeLiveState.Point] {
+        // Joined first, so a note full of pinholes isn't taken for blips;
+        // again after, over the holes the blips leave.
+        joined(withoutBlips(joined(trail)))
+    }
+
+    /// Short gaps filled along the line between their two sides.
+    static func joined(_ trail: [KaraokeLiveState.Point]) -> [KaraokeLiveState.Point] {
+        var out = trail
+        var last: Int?
+        for k in trail.indices {
+            guard let midi = trail[k].midi else { continue }
+            if let from = last, k - from > 1, let before = trail[from].midi, !leaps(before, midi) {
+                let span = trail[k].time - trail[from].time
+                if span > 0, span <= bridge + KaraokePitch.hopSeconds + 1e-6 {
+                    for hole in (from + 1)..<k {
+                        let share = (trail[hole].time - trail[from].time) / span
+                        out[hole].midi = before + (midi - before) * share
+                    }
+                }
+            }
+            last = k
+        }
+        return out
+    }
+
+    /// The trail as far as `time`, its last point exactly there: what is
+    /// drawn at `time` when the notes after it have already come.
+    static func cut(_ trail: [KaraokeLiveState.Point], at time: Double) -> [KaraokeLiveState.Point] {
+        guard let next = trail.firstIndex(where: { $0.time > time }) else { return trail }
+        guard next > 0 else { return [] }
+        var out = Array(trail[..<next])
+        let a = trail[next - 1], b = trail[next]
+        if let from = a.midi, let to = b.midi, !leaps(from, to), b.time > a.time, b.time - a.time < 0.1 {
+            out.append(.init(time: time, cents: nil, midi: from + (to - from) * (time - a.time) / (b.time - a.time)))
+        }
+        return out
+    }
+
+    private static func withoutBlips(_ trail: [KaraokeLiveState.Point]) -> [KaraokeLiveState.Point] {
         var out = trail
         var i = 0
         while i < trail.count {
@@ -211,6 +288,29 @@ struct KaraokeViewFollow: Equatable {
     func centre(after dt: Double) -> Double {
         guard started, dt.isFinite else { return centre }
         return centre + (aim - centre) * (1 - exp(-min(0.2, max(0, dt)) / aimTau))
+    }
+
+    /// Where the window was after each of the last steps (song s).
+    struct Mark: Equatable { var time: Double; var centre: Double }
+    private(set) var marks: [Mark] = []
+    /// Long enough to reach back past `KaraokeVoiceLag.most`.
+    static let marksKept = 0.8
+
+    /// Remembers where the last step left the window, at song time `time`.
+    mutating func mark(_ time: Double) {
+        marks.removeAll { $0.time >= time || $0.time < time - Self.marksKept }
+        marks.append(Mark(time: time, centre: centre))
+    }
+
+    /// The centre at song time `time`, on the way between two steps: drawn
+    /// behind now like the voices, the window glides though its steps come
+    /// a batch at a time and each knows better than the last where to go.
+    func centre(at time: Double) -> Double {
+        guard let last = marks.last, let first = marks.first else { return centre }
+        if time >= last.time { return centre(after: time - last.time) }
+        guard time > first.time, let next = marks.firstIndex(where: { $0.time > time }), next > 0 else { return first.centre }
+        let a = marks[next - 1], b = marks[next]
+        return a.centre + (b.centre - a.centre) * (time - a.time) / (b.time - a.time)
     }
 
     var low: Double { centre - Self.span / 2 }

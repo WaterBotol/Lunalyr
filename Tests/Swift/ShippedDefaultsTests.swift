@@ -77,7 +77,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNil(s.lyricComposition, "Custom Mix", line: line)
         XCTAssertEqual(s.lyricScale, 1.5, line: line)
         XCTAssertEqual(s.echoStrength, 1.2, line: line)
-        XCTAssertEqual(s.thinkingOrbStyle, "composing", line: line)
+        XCTAssertEqual(s.thinkingOrbStyle, "typing", line: line)
         XCTAssertEqual(s.nextWordPreviewLead, 0.45, line: line)
         XCTAssertEqual(s.wordEntranceMix, ["cutoutHighlight", "orbit", "lift", "fade"], line: line)
         XCTAssertTrue(s.wordEntranceMix.allSatisfy { WordArrival(rawValue: $0) != nil }, line: line)
@@ -226,7 +226,7 @@ final class ShippedDefaultsTests: XCTestCase {
         let floating = both.style(for: .floating)
         XCTAssertEqual(floating.settings.lyricComposition, .hinge)
         XCTAssertEqual(floating.settings.lyricScale, 1.0)
-        XCTAssertEqual(floating.settings.thinkingOrbStyle, "listening")
+        XCTAssertEqual(floating.settings.thinkingOrbStyle, "typing")
         XCTAssertTrue(floating.settings.editorialTypography)
         XCTAssertEqual(floating.settings.wordArrivalByStyle["spoken"], "mix")
         XCTAssertEqual(floating.colours.speed, 2.0)
@@ -300,7 +300,7 @@ final class ShippedDefaultsTests: XCTestCase {
         // Constellation, read as Scattered since the merge (27 Nov 2026).
         XCTAssertEqual(s.lyricComposition, .scattered, line: line)
         XCTAssertEqual(s.echoStrength, 1.0, line: line)
-        XCTAssertEqual(s.thinkingOrbStyle, "listening", line: line)
+        XCTAssertEqual(s.thinkingOrbStyle, "typing", line: line)
         XCTAssertEqual(s.wordEntranceMix, ["fade", "lift", "cutoutFold"], line: line)
         XCTAssertEqual(s.wordArrivalByStyle, [:], line: line)
         XCTAssertEqual(s.wordRevealByStyle, [:], line: line)
@@ -337,7 +337,7 @@ final class ShippedDefaultsTests: XCTestCase {
                        both.style(for: .desktop).highlights, d)
         XCTAssertEqual(floating.colours.mode, .albumDrift)
         XCTAssertEqual(floating.highlights.mode, .complement)
-        XCTAssertEqual(floating.settings.thinkingOrbStyle, "listening")
+        XCTAssertEqual(floating.settings.thinkingOrbStyle, "typing")
     }
 
     /// An existing install that never kept a Floating style starts it from

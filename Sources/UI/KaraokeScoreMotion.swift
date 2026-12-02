@@ -281,6 +281,12 @@ struct KaraokeInterludeClock: Equatable {
         }
     }
 
+    /// The card went (the song skipped back): its time starts over.
+    mutating func restartHold() {
+        pausedTotal = 0
+        if pausedSince != nil { pausedSince = nil }
+    }
+
     /// Wall seconds song time has stood still this song, at `wall`.
     func held(at wall: Double) -> Double {
         pausedTotal + (pausedSince.map { max(0, wall - $0) } ?? 0)

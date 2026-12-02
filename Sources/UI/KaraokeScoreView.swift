@@ -216,6 +216,7 @@ final class KaraokeScoreStage {
             firstLine = KaraokeSchedule.sung(facts.lines).first.map { facts.lines[$0].start }
             lastLeave = KaraokeSchedule(lines: facts.lines).entries.last?.leave
         }
+        if cardStart != nil, facts.cardStart == nil { clock.restartHold() }
         cardStart = facts.cardStart
         lastTime = facts.time
         // Only standing still once the card is due counts (a pause mid-song

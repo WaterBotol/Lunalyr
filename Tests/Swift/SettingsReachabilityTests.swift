@@ -66,7 +66,7 @@ final class SettingsReachabilityTests: XCTestCase {
         XCTAssertEqual(page("Automatic text backing"), [.typography])
         XCTAssertEqual(page("Shade behind lyrics"), [.typography])
         XCTAssertEqual(page("Entrance"), [.animation])
-        XCTAssertEqual(page("Orb style"), [.animation])
+        XCTAssertEqual(page("Break style"), [.animation])
         XCTAssertEqual(page("Hide lyrics"), [.general])
         XCTAssertEqual(page("Player"), [.general])
         XCTAssertEqual(page("Show player on hover"), [.general])
@@ -249,6 +249,7 @@ private enum SourceKeys {
         "custom.globalShortcutsOn",
         "custom.hideLyricsWhileMirroring",
         "custom.installedFontFamily",
+        "custom.interlude.style",
         "custom.karaoke",
         "custom.karaoke.background",
         "custom.karaoke.cheerAuto",
@@ -372,7 +373,6 @@ private enum SourceKeys {
         "custom.styleMemory.songs",
         "custom.textBacking",
         "custom.textBackingAutomatic",
-        "custom.thinkingOrb.style",
         "custom.translationPlacement",
         "custom.updates.adoptedDailyChecks",
         "custom.visualizerHeavyScenesOnMainDisplay",

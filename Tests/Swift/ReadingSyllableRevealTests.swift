@@ -19,11 +19,12 @@ final class ReadingSyllableRevealTests: XCTestCase {
     static let readings = LyricRomanizer.readings(lines, options: options)
     static let font = Font.system(size: 20)
 
-    /// The part of `ink` that shows given `reveal` (nil: the whole reading).
+    /// The part of `ink` that has come in given `reveal` (nil: the whole
+    /// reading). A share only previewed (a quarter) is not in yet.
     static func shown(_ ink: LyricReadingInk?, _ reveal: [Double]?) -> String {
         guard let ink else { return "" }
         guard let reveal = ink.revealing(reveal).reveal else { return ink.text }
-        return zip(ink.shares, reveal).filter { $0.1 > 0.001 }.map(\.0.text).joined()
+        return zip(ink.shares, reveal).filter { $0.1 > 0.251 }.map(\.0.text).joined()
     }
 
     // MARK: The text is what it was
@@ -125,6 +126,56 @@ final class ReadingSyllableRevealTests: XCTestCase {
         XCTAssertEqual(late.joined(separator: " "), "anata o omoidasu")
         XCTAssertTrue(early.contains { $0.hasSuffix("omo") }, "\(early)")
         XCTAssertFalse(early.joined().contains("omoi"), "\(early)")
+    }
+
+    /// Show next word: a word's reading previews with it, at its strength
+    /// and over the same lead, and is handed over at the onset without a
+    /// step. Inside a run, each character's share previews with it.
+    func testAReadingPreviewsWithItsWord() throws {
+        let settings = Settings.shared
+        let saved = (settings.nextWordPreviewByStyle, settings.nextWordPreviewLead)
+        defer { (settings.nextWordPreviewByStyle, settings.nextWordPreviewLead) = saved }
+        settings.nextWordPreviewLead = 0.45
+        let words = [LyricsFetcher.Word(text: "夜", start: 10, end: 11), .init(text: "空", start: 12, end: 13),
+                     .init(text: "星", start: 13, end: 14)]
+        for (ahead, composition) in [(true, LyricComposition.scattered), (true, .echo), (false, .scattered)] {
+            for key in [LyricComposition.scattered.rawValue, LyricComposition.echo.rawValue, settings.wordControlsKey] {
+                settings.nextWordPreviewByStyle[key] = ahead
+            }
+            for glue in [[false, false, false], [false, false, true]] {
+                let readings = Dictionary(uniqueKeysWithValues: zip(words.map(\.presentationID), ["yoru", "sora", "hoshi"]))
+                let layout = ScatteredTypography.layout(.init(words: words, baseSize: 60, style: .forLine(0), mood: .neutral,
+                    composition: composition, fontIdentity: LyricFontIdentity(settings: settings), readings: readings,
+                    glue: glue), settings: settings)
+                /// The second word and its reading as drawn at `time`, and,
+                /// glued, the third character and its share.
+                func shown(_ time: Double) -> (word: Double, reading: Double, part: Double, share: Double) {
+                    let next = words.firstIndex { $0.start > time }
+                    let states = layout.words.map {
+                        ScatteredWordFrame.state($0, nextIndex: next, time: time, composition: composition,
+                                                 eligibleSince: $0.index > 0 ? words[$0.index - 1].start : -.infinity)
+                    }
+                    let frame = ScatteredRunFrame.make(layout.runs[1], states: states, reveals: true, ink: .white, time: time)
+                    let reading = frame.presentation.opacity * frame.readingOpacity
+                    return (states[1].frame.presentation.opacity, reading, states[2].frame.presentation.opacity,
+                            reading * (frame.readingReveal?.last ?? 0))
+                }
+                XCTAssertEqual(shown(11.3).reading, 0, accuracy: 1e-6, "before the lead")
+                if ahead {
+                    XCTAssertEqual(shown(11.95).reading, 0.25, accuracy: 0.01, "previewed at a quarter")
+                } else {
+                    XCTAssertEqual(shown(11.95).reading, 0, accuracy: 1e-6, "Show next word is off")
+                }
+                var last = shown(11.4).reading
+                for time in stride(from: 11.4, through: 14, by: 1.0 / 120) {
+                    let now = shown(time)
+                    XCTAssertEqual(now.reading, now.word, accuracy: 1e-6, "the reading is its word's strength at \(time)")
+                    XCTAssertLessThan(abs(now.reading - last), 0.12, "no step at \(time)")
+                    if glue[2] { XCTAssertEqual(now.share, now.part, accuracy: 0.01, "its share, as its character, at \(time)") }
+                    last = now.reading
+                }
+            }
+        }
     }
 
     /// The fade matches the stage layouts': a share is clear before its

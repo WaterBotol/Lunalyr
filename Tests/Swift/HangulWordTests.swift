@@ -273,7 +273,7 @@ final class HangulWordTests: XCTestCase {
                     arrival: .glide)
                 let reveal = RollingTokenState.partReveal(token, time: time, composition: composition,
                     runOpacity: state.presentation.opacity, intensity: 0, reduceMotion: false)
-                let reading = token.reading == nil ? 0 : state.shown * (state.presentation.preview ? 0 : 1)
+                let reading = token.reading == nil ? 0 : state.shown
                 // As `SpokenTypographyView.token` passes it.
                 let shares = reveal == nil && token.parts.count > 1 ? nil
                     : token.reading?.shareOpacities(at: time, syllables: reveal, reduceMotion: false)

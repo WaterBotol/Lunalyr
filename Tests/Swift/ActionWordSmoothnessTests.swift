@@ -272,11 +272,11 @@ final class ActionWordSmoothnessTests: XCTestCase {
 
     // MARK: Right to left for the other directed actions (D11)
 
-    /// Dark, Freeze, Sunlight (and Moonlight, its pair) and Free run from a
+    /// Dark, Freeze, Moonlight and Free run from a
     /// right-to-left word's right; Free's whole word leans the other way.
     /// Nothing changes for a left-to-right word.
     func testDirectedActionsFollowTheReadingDirection() {
-        XCTAssertEqual(WordAction.allCases.filter(\.followsReadingDirection), [.frost, .dark, .sunlight, .moonlight, .free])
+        XCTAssertEqual(WordAction.allCases.filter(\.followsReadingDirection), [.frost, .dark, .moonlight, .free])
         let D = L.duration(.free, hold: 1.2), A = L.intensity(amount: 1, hold: 1.2)
         for t in stride(from: 0.05, to: D, by: 0.05) {
             let ltr = LivelyPose.make(.free, t: t, duration: D, intensity: A, hold: 1.2)
@@ -300,7 +300,7 @@ final class ActionWordSmoothnessTests: XCTestCase {
 
     // MARK: Reduce Motion cues (N9)
 
-    /// Each of the seven actions of 23 Nov has a cue of its own: it differs
+    /// Each of the six actions of 23 Nov has a cue of its own: it differs
     /// from every other action's in tint, glow, bloom or timing.
     func testReduceMotionCuesDiffer() {
         func signature(_ action: WordAction) -> [Double] {
@@ -310,8 +310,8 @@ final class ActionWordSmoothnessTests: XCTestCase {
                 return [pose.warm, pose.cool, pose.red, pose.dim, pose.glow, pose.bloom]
             }
         }
-        let seven: [WordAction] = [.sunlight, .moonlight, .rush, .glitch, .sparkle, .free, .stretch]
-        for action in seven {
+        let six: [WordAction] = [.moonlight, .rush, .glitch, .sparkle, .free, .stretch]
+        for action in six {
             for other in WordAction.allCases where other != action {
                 let distance = zip(signature(action), signature(other)).map { abs($0 - $1) }.max() ?? 0
                 XCTAssertGreaterThan(distance, 0.1, "\(action) against \(other)")
