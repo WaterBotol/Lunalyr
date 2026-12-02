@@ -435,9 +435,21 @@ final class KaraokeTuneStore: ObservableObject {
 
     /// The tune learned from this very recording, if any.
     func learned(title: String, artist: String, duration: Double) -> KaraokeTune? {
-        guard let guide = read(file(.learned, title: title, artist: artist)), let length = guide.duration,
-              abs(length - duration) <= Self.sameLength else { return nil }
-        return guide
+        learnedFile(title: title, artist: artist, duration: duration)?.tune
+    }
+
+    /// The learned tune of this length and the file it is in: one file a
+    /// recording (another version of the song has its own), and the one
+    /// Test Build 194 kept for every version.
+    private func learnedFile(title: String, artist: String, duration: Double) -> (url: URL, tune: KaraokeTune)? {
+        guard duration.isFinite, duration > 0, duration < 1_000_000 else { return nil }
+        let reach = Int(Self.sameLength)
+        let lengths = (-reach...reach).sorted { abs($0) < abs($1) }.map { Int(duration.rounded()) + $0 as Int? }
+        for length in lengths + [nil] {
+            let url = file(.learned, title: title, artist: artist, length: length)
+            if let tune = read(url), let kept = tune.duration, abs(kept - duration) <= Self.sameLength { return (url, tune) }
+        }
+        return nil
     }
 
     /// The charts whose names match the song's, best match first.
@@ -462,7 +474,8 @@ final class KaraokeTuneStore: ObservableObject {
     @discardableResult
     func keepLearned(_ guide: KaraokeTune) -> Bool {
         guard guide.source == .learned, let duration = guide.duration, !guide.notes.isEmpty else { return false }
-        let kept = learned(title: guide.title, artist: guide.artist, duration: duration)
+        let found = learnedFile(title: guide.title, artist: guide.artist, duration: duration)
+        let kept = found?.tune
         var takes = (kept.map { $0.takes ?? [$0.notes] } ?? []) + [guide.notes]
         if takes.count > KaraokeTune.mostTakes {
             // The merge without each: the one whose absence leaves most goes.
@@ -479,7 +492,7 @@ final class KaraokeTuneStore: ObservableObject {
         merged.takes = takes
         // Listens that agree on nothing: the new one stands alone.
         if merged.notes.isEmpty { merged.notes = guide.notes; merged.takes = [guide.notes] }
-        return write(merged)
+        return write(merged, to: found?.url)
     }
 
     /// How many listens of this recording are kept.
@@ -546,14 +559,14 @@ final class KaraokeTuneStore: ObservableObject {
 
     // MARK: Files
 
-    private func file(_ source: KaraokeTune.Source, title: String, artist: String) -> URL {
+    private func file(_ source: KaraokeTune.Source, title: String, artist: String, length: Int? = nil) -> URL {
         // Symbols-only names have nothing left once normalised.
         func plain(_ text: String) -> String {
             let normal = LyricQuery.normalize(text)
             return normal.isEmpty ? text : normal
         }
         let hash = SHA256.hash(data: Data("\(plain(artist))\n\(plain(title))".utf8)).map { String(format: "%02x", $0) }.joined()
-        return folder.appendingPathComponent("\(source.rawValue)-\(hash).json")
+        return folder.appendingPathComponent("\(source.rawValue)-\(hash)\(length.map { "-\($0)" } ?? "").json")
     }
 
     private func files(_ source: KaraokeTune.Source) -> [URL] {
@@ -566,10 +579,12 @@ final class KaraokeTuneStore: ObservableObject {
         return try? JSONDecoder().decode(KaraokeTune.self, from: data)
     }
 
-    private func write(_ guide: KaraokeTune) -> Bool {
+    private func write(_ guide: KaraokeTune, to url: URL? = nil) -> Bool {
+        let url = url ?? file(guide.source, title: guide.title, artist: guide.artist,
+                              length: guide.source == .learned ? guide.duration.map { Int($0.rounded()) } : nil)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try JSONEncoder().encode(guide).write(to: file(guide.source, title: guide.title, artist: guide.artist), options: .atomic)
+            try JSONEncoder().encode(guide).write(to: url, options: .atomic)
         } catch { return false }
         count()
         return true

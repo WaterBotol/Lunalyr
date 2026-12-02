@@ -5,7 +5,7 @@ import XCTest
 /// listen ends, and whose name it is kept under. No real audio is opened.
 @MainActor
 final class KaraokeTuneLearnerTests: XCTestCase {
-    private var on = true, busy = false
+    private var on = true, busy = false, audible = true
     private var host = 1000.0
     private var now: KaraokeTuneLearner.Song?
     private let music = FakeMusicSource()
@@ -19,6 +19,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         music.permitted = true
         learner = KaraokeTuneLearner(enabled: { [unowned self] in self.on }, busy: { [unowned self] in self.busy },
                                      song: { [unowned self] in self.now }, music: music,
+                                     audible: { [unowned self] in self.audible },
                                      makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) }, store: store,
                                      hostNow: { [unowned self] in self.host })
         now = song("Neon Harbour", at: 0)
@@ -105,6 +106,18 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         learner.tick()
         XCTAssertFalse(music.listening, "switched off mid-song")
         XCTAssertEqual(store.learnedCount, 0)
+    }
+
+    func testSilenceFromTheMusicAppIsSaidAndNotKept() {
+        audible = false
+        learner.tick()
+        XCTAssertEqual(learner.status, .waiting, "not yet said to be learning")
+        play(length)
+        XCTAssertEqual(learner.status, .unheard)
+        now = nil
+        learner.tick()
+        XCTAssertEqual(store.learnedCount, 0)
+        XCTAssertNotNil(KaraokeMelodiesCopy.learning(.unheard))
     }
 
     func testASeekEndsTheListenAndAGlimpseIsNotKept() {

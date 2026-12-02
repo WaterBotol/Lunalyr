@@ -30,6 +30,9 @@ final class KaraokePlayerAudio: KaraokeMusicSource {
     private var processor: AudioPCMProcessor?
     private var opening: Task<Void, Never>?
     private let heard = KaraokeLastHeard()
+    /// Real sound has come through since `start` (a tap that macOS refused
+    /// delivers exact silence).
+    private(set) var audible = false
 
     init(app: @escaping @MainActor () -> String?) { self.app = app }
 
@@ -49,6 +52,7 @@ final class KaraokePlayerAudio: KaraokeMusicSource {
 
     func start(deliver: @escaping KaraokeMusicSink) {
         guard token == nil else { return }
+        audible = false
         OutputLatencyMonitor.shared.start()
         let heard = heard
         heard.touch()
@@ -77,8 +81,14 @@ final class KaraokePlayerAudio: KaraokeMusicSource {
         guard #available(macOS 14.2, *), let app = app() else { return }
         let processes = AudioOutputActivityMonitor.processes(of: app)
         // None: an empty list would mean the whole Mac.
-        guard !processes.isEmpty else { return }
-        let processor = AudioPCMProcessor(target: VisualizerAudio(), listeners: samples) { _ in }
+        guard !processes.isEmpty else {
+            KaraokeLog.event("tune learning: \(app) has no audio process to hear")
+            return
+        }
+        let processor = AudioPCMProcessor(target: VisualizerAudio(), listeners: samples) { [weak self] report in
+            guard report.audibleAt != nil else { return }
+            MainActor.assumeIsolated { if self?.audible == false { self?.audible = true } }
+        }
         do {
             let capture = try SystemAudioCapture(processor: processor, processes: processes,
                                                  onFormatChange: { [weak self] in MainActor.assumeIsolated { self?.reopen() } })
@@ -142,6 +152,8 @@ final class KaraokeTuneLearner: ObservableObject {
         case waiting
         /// macOS hasn't been asked about system audio yet.
         case notPermitted
+        /// The song plays, but nothing has come through for `unheardAfter` s.
+        case unheard
         case listening
         /// This song was heard often enough.
         case known
@@ -161,11 +173,14 @@ final class KaraokeTuneLearner: ObservableObject {
     /// meanwhile.
     static let lyricsWithin = 15.0
     static let mostReopens = 3
+    static let unheardAfter = 10.0
 
     private let enabled: @MainActor () -> Bool
     private let busy: @MainActor () -> Bool
     private let song: @MainActor () -> Song?
     private let music: KaraokeMusicSource
+    /// Whether real sound has come through `music` since it was started.
+    private let audible: @MainActor () -> Bool
     private let makeSeparator: KaraokeHarmonyFeed.SeparatorMaker
     private let store: KaraokeTuneStore
     private let hostNow: () -> TimeInterval
@@ -181,6 +196,9 @@ final class KaraokeTuneLearner: ObservableObject {
         var position: Double
         var host: TimeInterval
         var hearing = false
+        /// When the tap was opened (host s), and whether sound came since.
+        var heardFrom: TimeInterval = 0
+        var audible = false
         var reopens = 0
     }
     private var take: Take?
@@ -191,12 +209,14 @@ final class KaraokeTuneLearner: ObservableObject {
 
     init(enabled: @escaping @MainActor () -> Bool, busy: @escaping @MainActor () -> Bool,
          song: @escaping @MainActor () -> Song?, music: KaraokeMusicSource,
+         audible: @escaping @MainActor () -> Bool = { true },
          makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker, store: KaraokeTuneStore,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow) {
         self.enabled = enabled
         self.busy = busy
         self.song = song
         self.music = music
+        self.audible = audible
         self.makeSeparator = makeSeparator
         self.store = store
         self.hostNow = hostNow
@@ -205,6 +225,7 @@ final class KaraokeTuneLearner: ObservableObject {
     /// The app's own.
     convenience init() {
         let monitor = NowPlayingMonitor.shared
+        let player = KaraokePlayerAudio(app: { monitor.activePlayer?.outputBundleID })
         self.init(enabled: { KaraokeOptions.shared.learnTunes },
                   busy: {
                       if case .listening = KaraokeScoringModel.shared.status { return true }
@@ -218,7 +239,7 @@ final class KaraokeTuneLearner: ObservableObject {
                                   shift: NowPlayingMonitor.syncLead + Settings.shared.lyricOffset
                                       + SongOffsets.shared.offset(for: lyrics.currentQuery))
                   },
-                  music: KaraokePlayerAudio(app: { monitor.activePlayer?.outputBundleID }),
+                  music: player, audible: { player.audible },
                   makeSeparator: { KaraokeSoundIsolation(sampleRate: $0) }, store: .shared)
     }
 
@@ -275,7 +296,16 @@ final class KaraokeTuneLearner: ObservableObject {
         take?.host = host
         take?.clock.set(song: now.position, host: host, playing: now.playing)
         hear(now.playing)
-        set(now.playing ? .listening : .waiting)
+        guard now.playing else { set(.waiting); return }
+        if audible() {
+            take?.audible = true
+            set(.listening)
+        } else if let take, host - take.heardFrom > Self.unheardAfter {
+            if status != .unheard { KaraokeLog.event("tune learning: nothing heard from the music app") }
+            set(.unheard)
+        } else if status != .unheard {
+            set(.waiting)
+        }
     }
 
     /// Opens the tap while the song plays and closes it while it is paused.
@@ -286,6 +316,7 @@ final class KaraokeTuneLearner: ObservableObject {
             if !take.hearing {
                 let feed = take.feed
                 self.take?.hearing = true
+                self.take?.heardFrom = hostNow()
                 music.start { left, right, count, rate, host in
                     feed.push(left: left, right: right, count: count, rate: rate, host: host)
                 }
@@ -304,8 +335,8 @@ final class KaraokeTuneLearner: ObservableObject {
         guard let ended = take else { return }
         take = nil
         if ended.hearing { music.stop() }
+        guard ended.audible, let heard = ended.feed.reference() else { return }
         // What came after the last tick may be another song, or after a seek.
-        guard let heard = ended.feed.reference() else { return }
         let frames = heard.frames.filter { $0.time <= ended.position }
         let song = KaraokeScoringSong(lines: ended.song.lines)
         let found = KaraokeTune.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration,

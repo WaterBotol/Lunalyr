@@ -33,6 +33,7 @@ enum KaraokeMelodiesCopy {
         switch status {
         case .off, .waiting: return nil
         case .notPermitted: return "Lunalyr can’t hear your music yet. Choose Show Welcome Again… and allow System audio."
+        case .unheard: return "Nothing is coming through from your music app. Check that Lunalyr is on under System Settings › Privacy & Security › Screen & System Audio Recording."
         case .listening: return "Learning this song now."
         case .known: return "This song is already learned."
         }
