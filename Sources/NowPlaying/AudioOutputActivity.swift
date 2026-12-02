@@ -46,6 +46,14 @@ final class AudioOutputActivityMonitor {
         return Self.app(bundleID, isPlayingAmong: processes.values.map { ($0.bundleID, $0.runningOutput) })
     }
 
+    /// The audio processes of the app `bundleID` and its helpers, for a tap
+    /// of that app alone (`SystemAudioCapture`). Reads HAL state only.
+    nonisolated static func processes(of bundleID: String) -> [AudioObjectID] {
+        (processObjects() ?? []).filter { process in
+            Self.bundleID(of: process).map { $0 == bundleID || $0.hasPrefix(bundleID + ".") } ?? false
+        }
+    }
+
     func start() {
         guard listListener == nil else { return }
         var address = Self.propertyAddress(kAudioHardwarePropertyProcessObjectList)
@@ -110,7 +118,7 @@ final class AudioOutputActivityMonitor {
         onChange?()
     }
 
-    private static func propertyAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+    private nonisolated static func propertyAddress(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
                                    mElement: kAudioObjectPropertyElementMain)
     }
@@ -124,7 +132,7 @@ final class AudioOutputActivityMonitor {
         return value.pointee
     }
     /// The process's bundle identifier, which the caller owns.
-    private static func bundleID(of process: AudioObjectID) -> String? {
+    private nonisolated static func bundleID(of process: AudioObjectID) -> String? {
         var address = propertyAddress(kAudioProcessPropertyBundleID)
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
@@ -133,7 +141,7 @@ final class AudioOutputActivityMonitor {
         let identifier = retained.takeRetainedValue() as String
         return identifier.isEmpty ? nil : identifier
     }
-    private static func processObjects() -> [AudioObjectID]? {
+    private nonisolated static func processObjects() -> [AudioObjectID]? {
         var address = propertyAddress(kAudioHardwarePropertyProcessObjectList)
         let system = AudioObjectID(kAudioObjectSystemObject)
         var size: UInt32 = 0

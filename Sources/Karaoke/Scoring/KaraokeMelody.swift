@@ -451,6 +451,12 @@ enum KaraokeLog {
         }
     }
 
+    /// A listen's tune: how much of the singing was heard, and whether kept.
+    static func tune(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String) {
+        event("tune heard while \(doing): \(found.tune?.notes.count ?? 0) notes, \(Int(found.heard)) s of \(Int(found.sung)) s of singing; "
+            + (found.tune == nil ? "too little, not saved" : saved ? "saved" : "couldn't be saved"))
+    }
+
     /// A line of its own (capture events, per-mic figures).
     static func event(_ text: String) {
         guard !AppRuntime.isUnitTesting else { return }

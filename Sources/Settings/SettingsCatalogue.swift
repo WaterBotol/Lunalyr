@@ -146,6 +146,7 @@ enum SettingsCatalogue {
         "custom.karaoke.microphones": "The microphones Karaoke scoring listens to and Hear mics plays, each with its name, picked in the menu-bar panel (Microphones ›) or Karaoke Controls.",
         "custom.karaoke.ranking": "Karaoke's top scores of the last 30 days (score, song, who sang, date), kept by KaraokeRanking and emptied by Clear Ranking.",
         "custom.karaoke.lyricFont": "Karaoke set in the lyric font instead of its own, chosen in the menu-bar panel (Font ›).",
+        "custom.karaoke.learnTunes": "Learn songs' tunes while listening, switched in Karaoke Controls (off by default).",
         "custom.karaoke.hearMics": "Hear mics through this Mac, switched in Karaoke Controls (off by default).",
         "custom.karaoke.micEffects": "Each picked microphone's volume, echo, reverb and preset for Hear mics, set in Karaoke Controls.",
         "custom.karaoke.cheerVolume": "The Cheer pad's sound volume, set in Karaoke Controls › Cheer Pad (Off until set).",

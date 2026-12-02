@@ -201,7 +201,7 @@ extension UISnapshotCatalogue {
                                                    configure: KaraokeControlsWindowController.configure)
         let size = UISnapshotCase.Size.frame(KaraokeControlsWindowController.contentSize)
         return [
-            UISnapshotCase("karaoke-controls/effects", note: "Hear mics on: Lead with Hall, Alto at the defaults; the month's top five",
+            UISnapshotCase("karaoke-controls/effects", note: "Hear mics and learning tunes on: Lead with Hall, Alto at the defaults; the month's top five",
                            chrome: window, size: size, looks: [.dark, .light], player: .playing,
                            prepare: { $0.extras.karaoke = true },
                            view: { scene in KaraokeControlsView(sources: KaraokeControlsFixture.sources(scene, hearMics: true)) }),
@@ -238,6 +238,7 @@ enum KaraokeControlsFixture {
         let options = KaraokeOptions(defaults: scene.defaults)
         options.scoring = scoring
         options.screen = "fixture-tv"
+        options.learnTunes = hearMics
         if picks {
             options.microphones = [lead, alto]
             options.hearMics = hearMics
@@ -277,6 +278,7 @@ enum KaraokeControlsFixture {
                                       status: Empty().eraseToAnyPublisher(),
                                       newest: Just(newest).eraseToAnyPublisher(),
                                       devices: { devices }, displays: { displays }, chooseDisplay: { _ in },
+                                      learning: Just(hearMics ? .listening : .off).eraseToAnyPublisher(),
                                       now: { now }, locale: Locale(identifier: "en_GB"),
                                       timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
     }

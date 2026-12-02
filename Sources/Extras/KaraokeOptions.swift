@@ -157,6 +157,8 @@ final class KaraokeOptions: ObservableObject {
         static let duetColour = "custom.karaoke.duetColour"
         /// Voice-lit lyrics while Scoring listens: on unless turned off.
         static let voiceLit = "custom.karaoke.voiceLit"
+        /// Learn tunes while listening (`KaraokeTuneLearner`): off by default.
+        static let learnTunes = "custom.karaoke.learnTunes"
     }
 
     enum Corner: String, CaseIterable, Identifiable {
@@ -221,6 +223,8 @@ final class KaraokeOptions: ObservableObject {
     }
     /// The word being sung lights with the singer's voice while Scoring listens.
     @Published var voiceLit: Bool { didSet { defaults.set(voiceLit, forKey: Keys.voiceLit) } }
+    /// Learn songs' tunes while they play, with Karaoke off too. Off by default.
+    @Published var learnTunes: Bool { didSet { defaults.set(learnTunes, forKey: Keys.learnTunes) } }
 
     /// The duet colour in force.
     var duetSung: Color { (duetColour ?? .coral).color }
@@ -249,6 +253,7 @@ final class KaraokeOptions: ObservableObject {
         duetParts = defaults.string(forKey: Keys.duetParts).flatMap(KaraokeDuetParts.init(rawValue:)) ?? .fromLyrics
         duetColour = defaults.data(forKey: Keys.duetColour).flatMap { try? JSONDecoder().decode(KaraokeRGB.self, from: $0) }
         voiceLit = defaults.object(forKey: Keys.voiceLit) as? Bool ?? true
+        learnTunes = defaults.bool(forKey: Keys.learnTunes)
     }
 
     // MARK: Hearing the mics

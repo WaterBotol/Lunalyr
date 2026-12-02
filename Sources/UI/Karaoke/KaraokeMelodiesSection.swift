@@ -10,7 +10,9 @@ import UniformTypeIdentifiers
 
 enum KaraokeMelodiesCopy {
     static let title = "Song Melodies"
-    static let caption = "The pitch strip shows the notes ahead for songs it knows. Lunalyr learns a song’s tune the first time you sing it with the vocal audible. It saves notes, never sound, on this Mac."
+    static let caption = "The pitch strip shows the notes ahead for songs it knows. Lunalyr learns a song’s tune when you sing it with the vocal audible. It saves notes, never sound, on this Mac."
+    static let learn = "Learn tunes while I listen"
+    static let learnCaption = "Also learns songs you just play in Music or Spotify, with Karaoke off too. It hears only that app, and stops once a song has been heard \(KaraokeTune.mostTakes) times. Uses a little more power; pauses in Low Power Mode."
     static let add = "Add UltraStar Charts…"
     static let addForSong = "Add for This Song…"
     static let find = "Find Charts on USDB"
@@ -24,6 +26,16 @@ enum KaraokeMelodiesCopy {
         let parts = [learned > 0 ? "\(learned) learned" : nil, charts > 0 ? "\(charts) chart\(charts == 1 ? "" : "s")" : nil]
         let text = parts.compactMap { $0 }.joined(separator: ", ")
         return text.isEmpty ? nil : text
+    }
+
+    /// What learning while listening is doing.
+    static func learning(_ status: KaraokeTuneLearner.Status) -> String? {
+        switch status {
+        case .off, .waiting: return nil
+        case .notPermitted: return "Lunalyr can’t hear your music yet. Choose Show Welcome Again… and allow System audio."
+        case .listening: return "Learning this song now."
+        case .known: return "This song is already learned."
+        }
     }
 
     /// What is known of the song being scored.
@@ -51,6 +63,8 @@ enum KaraokeMelodiesCopy {
 struct KaraokeMelodiesSection: View {
     let sources: KaraokeControlsSources
     @ObservedObject private var guides: KaraokeTuneStore
+    @ObservedObject private var options: KaraokeOptions
+    @State private var learning = KaraokeTuneLearner.Status.off
     @State private var status = KaraokeScoringModel.GuideStatus.none
     @State private var result: String?
     @State private var confirmClear = false
@@ -58,6 +72,7 @@ struct KaraokeMelodiesSection: View {
     init(sources: KaraokeControlsSources) {
         self.sources = sources
         _guides = ObservedObject(wrappedValue: sources.guides)
+        _options = ObservedObject(wrappedValue: sources.options)
     }
 
     var body: some View {
@@ -66,6 +81,9 @@ struct KaraokeMelodiesSection: View {
                                 value: KaraokeMelodiesCopy.count(learned: guides.learnedCount, charts: guides.chartCount))
             InspectorCaption(KaraokeMelodiesCopy.caption)
             if let line = KaraokeMelodiesCopy.status(status) { InspectorCaption(line) }
+            Toggle(isOn: $options.learnTunes) { Text(KaraokeMelodiesCopy.learn) }
+            InspectorCaption(KaraokeMelodiesCopy.learnCaption)
+            if options.learnTunes, let line = KaraokeMelodiesCopy.learning(learning) { InspectorCaption(line) }
             HStack(spacing: 8) {
                 Button(KaraokeMelodiesCopy.add) { add(forSong: false) }
                     .help("Choose UltraStar .txt files, or a folder of them. Each is matched to songs by its title and artist.")
@@ -82,6 +100,7 @@ struct KaraokeMelodiesSection: View {
             if let result { InspectorCaption(result) }
         }
         .onReceive(sources.guideStatus) { status = $0 }
+        .onReceive(sources.learning) { learning = $0 }
         .alert(KaraokeMelodiesCopy.clearTitle, isPresented: $confirmClear) {
             Button("Clear Melodies", role: .destructive) {
                 guides.clear()

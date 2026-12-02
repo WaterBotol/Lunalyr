@@ -200,6 +200,7 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
     private let queue = DispatchQueue(label: "local.verso.karaoke.harmony", qos: .utility)
     private let stream = KaraokeHarmony.Stream()
     private let tracker: KaraokeMelody.Tracker?
+    private let wantsHarmony: Bool
     private let lock = NSLock()
     // Under `lock`.
     private var latency = 0.0
@@ -210,9 +211,11 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
     /// Whether the capture was wanted and permitted at some point this song.
     private var connected = false
 
-    /// `makeSeparator` nil: no Melody, Key fit only.
-    init(songTime: @escaping SongClock, makeSeparator: SeparatorMaker? = nil) {
+    /// `makeSeparator` nil: no Melody, Key fit only. `harmony` false: the
+    /// melody only (learning a tune needs no chords).
+    init(songTime: @escaping SongClock, makeSeparator: SeparatorMaker? = nil, harmony: Bool = true) {
         self.songTime = songTime
+        wantsHarmony = harmony
         tracker = makeSeparator.map { KaraokeMelody.Tracker(makeSeparator: $0) }
     }
 
@@ -231,7 +234,7 @@ final class KaraokeHarmonyFeed: @unchecked Sendable {
         let l = Array(UnsafeBufferPointer(start: left, count: count))
         let r = right.map { Array(UnsafeBufferPointer(start: $0, count: count)) }
         queue.async { [self] in
-            let made = l.withUnsafeBufferPointer { lp in
+            let made: [KaraokeHarmony.Frame] = !wantsHarmony ? [] : l.withUnsafeBufferPointer { lp in
                 if let r {
                     return r.withUnsafeBufferPointer { rp in
                         stream.push(left: lp.baseAddress!, right: rp.baseAddress!, count: count, rate: rate, start: host)

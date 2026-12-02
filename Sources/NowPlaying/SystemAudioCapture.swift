@@ -46,6 +46,8 @@ final class SystemAudioCapture: AudioCaptureSession {
     private var streamFormat = AudioStreamBasicDescription()
     private let processor: AudioPCMProcessor
     private let onFormatChange: () -> Void
+    /// The processes to hear; empty hears everything the Mac plays.
+    private let processes: [AudioObjectID]
     private var listeners: [(object: AudioObjectID, selector: AudioObjectPropertySelector,
                              block: AudioObjectPropertyListenerBlock)] = []
     /// Starting and stopping device IO, and destroying the devices, can take
@@ -55,8 +57,9 @@ final class SystemAudioCapture: AudioCaptureSession {
 
     /// `onFormatChange` runs on the main queue when the tap's format or the
     /// output's sample rate no longer matches the one being decoded.
-    init(processor: AudioPCMProcessor, onFormatChange: @escaping () -> Void = {}) throws {
+    init(processor: AudioPCMProcessor, processes: [AudioObjectID] = [], onFormatChange: @escaping () -> Void = {}) throws {
         self.processor = processor
+        self.processes = processes
         self.onFormatChange = onFormatChange
         do { try configure() } catch { stop(); throw error }
     }
@@ -64,7 +67,8 @@ final class SystemAudioCapture: AudioCaptureSession {
         if status != noErr { throw LyricHTTP.Failure(message: "\(operation) failed (Core Audio \(status)).") }
     }
     private func configure() throws {
-        let tap = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        let tap = processes.isEmpty ? CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+            : CATapDescription(stereoMixdownOfProcesses: processes)
         tap.name = "Lunalyr music response"
         tap.isPrivate = true
         tap.muteBehavior = .unmuted

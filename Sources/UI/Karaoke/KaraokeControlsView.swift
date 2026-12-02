@@ -34,6 +34,7 @@ struct KaraokeControlsSources {
     /// playing, and what to call when the kept tunes change.
     var guides: KaraokeTuneStore = .shared
     var guideStatus: AnyPublisher<KaraokeScoringModel.GuideStatus, Never> = Empty().eraseToAnyPublisher()
+    var learning: AnyPublisher<KaraokeTuneLearner.Status, Never> = Empty().eraseToAnyPublisher()
     var song: () -> (title: String, artist: String)? = { nil }
     var guidesChanged: () -> Void = {}
     var now: () -> Date = Date.init
@@ -51,11 +52,15 @@ struct KaraokeControlsSources {
                                       displays: { KaraokeScreen.displays() },
                                       chooseDisplay: { KaraokeScreen.shared.choose($0) },
                                       guideStatus: scoring.$guideStatus.removeDuplicates().eraseToAnyPublisher(),
+                                      learning: KaraokeTuneLearner.shared.$status.removeDuplicates().eraseToAnyPublisher(),
                                       song: {
                                           guard let track = NowPlayingMonitor.shared.current, !track.title.isEmpty else { return nil }
                                           return (track.title, track.artist)
                                       },
-                                      guidesChanged: { scoring.guidesChanged() })
+                                      guidesChanged: {
+                                          scoring.guidesChanged()
+                                          KaraokeTuneLearner.shared.tunesChanged()
+                                      })
     }
 }
 

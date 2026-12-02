@@ -185,8 +185,10 @@ final class KaraokeTuneTests: XCTestCase {
                          notes: [.init(start: 10, end: 10 + seconds, midi: 60)])
         }
         XCTAssertTrue(store.keepLearned(guide(20)))
-        XCTAssertFalse(store.keepLearned(guide(15)), "a fuller one is kept")
-        XCTAssertEqual(store.learned(title: "neon harbour", artist: "The Lanterns", duration: 201)?.seconds, 20)
+        XCTAssertTrue(store.keepLearned(guide(15)), "another listen")
+        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 200), 2)
+        XCTAssertEqual(store.learned(title: "neon harbour", artist: "The Lanterns", duration: 201)?.seconds ?? 0, 20, accuracy: 0.05,
+                       "one listen fills in what the other missed")
         XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 240), "a music video: other timing")
         XCTAssertNil(store.learned(title: "Another", artist: "The Lanterns", duration: 200))
         XCTAssertTrue(store.keepLearned(guide(5, duration: 240)), "the recording played last")
@@ -196,6 +198,78 @@ final class KaraokeTuneTests: XCTestCase {
         store.clear()
         XCTAssertEqual(store.learnedCount, 0)
         XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 240))
+    }
+
+    // MARK: Several listens
+
+    /// Notes of a little tune, `late` seconds late.
+    private func listen(_ late: Double = 0, skipping: Set<Int> = [], wrong: [Int: Double] = [:]) -> [KaraokeTuneNote] {
+        let tune: [Double] = [60, 62, 64, 65, 67, 65, 64, 62, 60, 67]
+        return tune.indices.filter { !skipping.contains($0) }.map {
+            .init(start: 10 + Double($0) + late, end: 10.8 + Double($0) + late, midi: wrong[$0] ?? tune[$0])
+        }
+    }
+
+    func testListensAreMergedIntoWhatTheyAgreeOn() {
+        // Two: gaps are filled, and nothing is kept where they disagree.
+        let two = KaraokeTune.merged([listen(skipping: [2]), listen(0.12, wrong: [5: 70])])
+        XCTAssertEqual(two.map { $0.midi.rounded() }, [60, 62, 64, 65, 67, 64, 62, 60, 67])
+        // Three, one 0.2 s late: an odd note out is outvoted, and one that
+        // only a single listen heard goes.
+        var odd = listen(0.2, wrong: [4: 55])
+        odd.append(.init(start: 25, end: 26, midi: 50))
+        odd.append(.init(start: 30, end: 30.8, midi: 60))
+        var others = [listen(), listen(0.02)]
+        for index in others.indices { others[index].append(.init(start: 30, end: 30.8, midi: 60)) }
+        let three = KaraokeTune.merged(others + [odd])
+        XCTAssertEqual(three.map { $0.midi.rounded() }, [60, 62, 64, 65, 67, 65, 64, 62, 60, 67, 60])
+        XCTAssertEqual(three[0].start, 10.02, accuracy: 0.04, "on the middle listen's time")
+        XCTAssertEqual(three[4].end - three[4].start, 0.8, accuracy: 0.06)
+        // A listen that only covers the start has no say over the rest.
+        let part = Array(listen().prefix(3))
+        XCTAssertEqual(KaraokeTune.merged([part, part, listen()]).count, 10)
+        XCTAssertEqual(KaraokeTune.merged([listen()]), listen())
+        XCTAssertTrue(KaraokeTune.merged([]).isEmpty)
+    }
+
+    func testTheOddListenGoesOnceThereAreEnough() throws {
+        let store = store()
+        func keep(_ notes: [KaraokeTuneNote]) {
+            store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200, notes: notes))
+        }
+        let junk = listen().map { KaraokeTuneNote(start: $0.start, end: $0.end, midi: $0.midi + 5) }
+        keep(junk)
+        for late in [0, 0.01, 0.02, 0.03] { keep(listen(late)) }
+        let kept = try XCTUnwrap(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200))
+        XCTAssertEqual(kept.takes?.count, KaraokeTune.mostTakes)
+        XCTAssertEqual(kept.takes?.contains(junk), false)
+        XCTAssertEqual(kept.notes.map { $0.midi.rounded() }, listen().map(\.midi))
+    }
+
+    func testATuneSavedByBuild194StillLoads() throws {
+        let store = store()
+        XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                                    notes: listen())))
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: store.folder, includingPropertiesForKeys: nil).first)
+        try Data(#"{"source":"learned","title":"Neon Harbour","artist":"The Lanterns","duration":200,"phrases":[],"syllables":[],"notes":[{"start":10,"end":11,"midi":60}]}"#.utf8)
+            .write(to: file)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.notes.count, 1)
+        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 200), 1)
+        XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                                    notes: listen())))
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, 2)
+    }
+
+    func testOnlyTheLinesOwnStretchesAreLearned() {
+        let song = KaraokeScoringSong(lines: KaraokeScoringTests.song)
+        let end = (song.lines.last?.end ?? 0) + 30
+        // A voice and a synth lead that never stops, the lyrics 0.2 s ahead.
+        let found = KaraokeTune.learned(title: "a", artist: "b", duration: end, frames: frames(0, end) { _ in 60 },
+                                        song: song, shift: 0.2, framesShift: 0)
+        XCTAssertLessThanOrEqual(found.tune?.notes.last?.end ?? .infinity, song.lines.last!.end - 0.2 + KaraokeTune.lineTail + 0.02)
+        XCTAssertGreaterThanOrEqual(found.tune?.notes.first?.start ?? -1, song.lines[0].start - 0.2 - KaraokeTune.lineLead - 0.02)
+        XCTAssertNil(KaraokeTune.learned(title: "a", artist: "b", duration: end, frames: frames(0, end) { _ in 60 },
+                                         song: KaraokeScoringSong(lines: []), shift: 0, framesShift: 0).tune, "no timed lyrics")
     }
 
     func testChartsAreAddedFromFilesAndFolders() throws {

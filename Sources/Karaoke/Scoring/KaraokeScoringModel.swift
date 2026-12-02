@@ -688,21 +688,10 @@ final class KaraokeScoringModel: ObservableObject {
     private func learn(_ heard: KaraokeMelody.Reference?) {
         guard let guides, let heard, !musicHeldForHearMics, let now = nowPlaying(), !now.title.isEmpty, !now.isStream,
               now.duration > 0, Self.guideKey(now) == guideSong else { return }
-        let notes = KaraokeTune.notes(heard.frames, shift: lyricShift)
-        let learned = KaraokeTune(source: .learned, title: now.title, artist: now.artist, duration: now.duration, notes: notes)
-        let sung = KaraokeScoringSong(lines: lines).words.reduce(0) { $0 + $1.end - $1.start }
-        // Scraps of a tune would only mislead next time.
-        guard learned.seconds >= Self.learnedShare * sung else {
-            KaraokeLog.event("tune not saved: heard \(Int(learned.seconds)) s of \(Int(sung)) s of singing")
-            return
-        }
-        let kept = guides.keepLearned(learned)
-        KaraokeLog.event("tune heard: \(notes.count) notes, \(Int(learned.seconds)) s of \(Int(sung)) s of singing; "
-            + (kept ? "saved" : "an earlier, fuller one was kept"))
+        let found = KaraokeTune.learned(title: now.title, artist: now.artist, duration: now.duration, frames: heard.frames,
+                                        song: KaraokeScoringSong(lines: lines), shift: lyricShift, framesShift: lyricShift)
+        KaraokeLog.tune(found, saved: found.tune.map(guides.keepLearned) ?? false, while: "scoring")
     }
-
-    /// The least of the song's singing a tune is saved with.
-    static let learnedShare = 0.25
 
     private func guideNotes(around time: Double, centre: Double) -> [KaraokeTuneNote]? {
         guard let guide, let median = guide.median else { return nil }
