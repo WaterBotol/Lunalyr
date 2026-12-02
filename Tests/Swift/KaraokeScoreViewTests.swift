@@ -210,7 +210,11 @@ final class KaraokeScoreViewTests: XCTestCase {
     func testTheStripDropsBlipsOnly() {
         let held = [Double?](repeating: 55, count: 20), blip = [Double?](repeating: 67, count: 3)
         let steady = KaraokeSteadyTrail.steady(points(held + blip + held))
-        XCTAssertEqual(steady.map(\.midi), held + [nil, nil, nil] + held)
+        // Gone, and the note it cut is whole again.
+        XCTAssertEqual(steady.map(\.midi), held + [55, 55, 55] + held)
+        // Between two different notes it leaves its gap.
+        let apart = [Double?](repeating: 60, count: 20)
+        XCTAssertEqual(KaraokeSteadyTrail.steady(points(held + blip + apart)).map(\.midi), held + [nil, nil, nil] + apart)
         let leap = points(held + [Double?](repeating: 67, count: 8))
         XCTAssertEqual(KaraokeSteadyTrail.steady(leap), leap)
         let glide = points((0..<24).map { Double?(50 + Double($0) * 0.5) })

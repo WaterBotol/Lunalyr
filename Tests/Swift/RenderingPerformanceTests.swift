@@ -78,7 +78,7 @@ final class RenderingPerformanceTests: XCTestCase {
     }
 
     @MainActor
-    func testInstrumentalOrbRendersOverYourWallpaperInEveryLayout() throws {
+    func testTheInstrumentalCueRendersOverYourWallpaperInEveryLayout() throws {
         let music = FakeMusicApp()
         music.queue = [.init(id: "00000000000000A1", name: "First Light", duration: 30)]
         music.position = 10
@@ -88,8 +88,9 @@ final class RenderingPerformanceTests: XCTestCase {
         let model = LyricsViewModel.shared, settings = Settings.shared, extras = LunalyrExtras.shared
         let saved = (lines: model.lines, plain: model.plainLines, notFound: model.notFound, loading: model.isLoading,
                      mode: settings.backgroundMode, dots: settings.showInterludes, hidden: extras.lyricsHidden,
-                     layout: settings.lyricComposition)
+                     layout: settings.lyricComposition, style: settings.thinkingOrbStyle)
         defer {
+            settings.thinkingOrbStyle = saved.style
             model.lines = saved.lines
             model.plainLines = saved.plain
             model.notFound = saved.notFound
@@ -110,8 +111,9 @@ final class RenderingPerformanceTests: XCTestCase {
         settings.backgroundMode = .desktop
 
         /// Lit pixels round the middle, and whether they make one round
-        /// cluster of dots centred where the lyrics were.
-        func orb(show: Bool, floating: Bool = false) throws -> (lit: Int, round: Bool) {
+        /// cluster of dots centred where the lyrics were, or a row of three
+        /// (the typing dots) there.
+        func orb(show: Bool, floating: Bool = false) throws -> (lit: Int, round: Bool, row: Bool) {
             settings.showInterludes = show
             let renderer = ImageRenderer(content: LyricLayer(time: 10, baseSize: 60, maxWidth: 350, maxHeight: 180,
                 mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
@@ -127,16 +129,23 @@ final class RenderingPerformanceTests: XCTestCase {
                 }
             }
             guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else {
-                return (count, false)
+                return (count, false, false)
             }
             let width = Double(right - left), height = Double(bottom - top)
             let centred = abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 10
-            return (count, centred && width > 30 && abs(width - height) < 0.2 * max(width, height))
+            return (count, centred && width > 30 && abs(width - height) < 0.2 * max(width, height),
+                    abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height)
         }
         // Text messages shows its typing bubble in the thread instead
         // (`TextMessagesLayoutTests`).
         for layout in [nil] + LyricComposition.allCases.filter({ $0 != .textMessages }).map(Optional.some) {
             settings.lyricComposition = layout
+            settings.thinkingOrbStyle = ThinkingOrb.typingStyle
+            let dots = try orb(show: true)
+            XCTAssertGreaterThan(dots.lit, 600, "large dots: \(layout?.title ?? "Automatic")")
+            XCTAssertTrue(dots.row, "a row of three dots: \(layout?.title ?? "Automatic")")
+            XCTAssertEqual(try orb(show: false).lit, 0)
+            settings.thinkingOrbStyle = "listening"
             let shown = try orb(show: true)
             XCTAssertGreaterThan(shown.lit, 60, layout?.title ?? "Automatic")
             XCTAssertTrue(shown.round, "one round orb of dots: \(layout?.title ?? "Automatic")")
