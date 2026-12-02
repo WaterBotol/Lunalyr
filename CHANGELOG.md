@@ -23,7 +23,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
-- **Karaoke pitch strip**: the notes jump far less, for your own voice and for the song's (the faint grey line). The tracker now follows one voice from moment to moment, so a brief slip to another octave, a harmony or the band no longer moves the note, and scoring reads the same steadier notes. The strip also leaves out blips under 0.06 s, no longer draws lines up and down between separate notes, keeps a held note on one lane, and glides when it follows your voice instead of moving in steps.
+- **Karaoke pitch strip**: steadier notes, for your own voice and for the song's (the faint grey line). The tracker now follows one voice from moment to moment, so a brief slip to another octave, a harmony or the band moves the note less often; scoring reads the same notes. The strip also leaves out blips under 0.06 s, no longer draws lines up and down between separate notes, keeps a held note on one lane, no longer redraws notes it has already drawn, leaves your dot where it was while you breathe, and glides when it follows your voice instead of moving in steps.
 - **Karaoke sweep with Scoring on**: the glow from your voice now follows the sweep instead of lighting the whole word at once, comes in and fades softly, and the letters no longer grow, bend or snap back. Where a source times two words over each other, the sweep runs on smoothly instead of leaping.
 - **Text messages**: with Show next word on, a word that hasn't been sung yet now waits faintly where its entrance starts (a little lower and smaller), then glides up into place. Before, it sat in its final spot and a second copy rose from below. This affected the wallpaper and the preview in Settings.
 

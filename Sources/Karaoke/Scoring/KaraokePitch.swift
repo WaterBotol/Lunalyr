@@ -187,18 +187,22 @@ enum KaraokePitch {
 /// semitone up to `leapCost`, so a slip to an octave, a harmony or the band
 /// must be clearly better for several frames before the note leaps, while a
 /// sung glide costs almost nothing. Causal: no frame waits for a later one.
-/// The costs were swept on synthesised singing (clean, breathy, in a room,
-/// with a band 20 and 12 dB under it; E2 to G4 tonics): false leaps halved
-/// and more frames on the note in every case. Not tuned on real singers.
+/// The costs were tuned on one set of synthesised singing and measured on
+/// another (clean, breathy, in a room, with a band 20 and 12 dB under it):
+/// false leaps 384 → 173, frames on the note 16,726 → 16,923. One case got
+/// worse: a voice round A4 with the band in the mic is more often taken for
+/// an octave or more down. Never tuned or tried on real singers.
 /// Not thread-safe: one per stream.
 struct KaraokePitchPath {
     /// A leap of any size costs at most this much d′...
-    static let leapCost = 0.45
+    static let leapCost = 0.3
     /// ...a move this many semitones a frame is free, each one more costs `moveCost`.
     static let freeMove = 0.6
     static let moveCost = 0.3
-    /// Per octave under `KaraokePitch.highestHz`.
-    static let octaveCost = 0.12
+    /// Per octave under `KaraokePitch.highestHz`. Half a true period whose
+    /// d′ is within this of the whole one is taken for the voice, so it is
+    /// kept small (a half 0.07 less clear never is).
+    static let octaveCost = 0.066
     /// A path is dropped after this many frames without a pitch.
     static let gap = 6
 

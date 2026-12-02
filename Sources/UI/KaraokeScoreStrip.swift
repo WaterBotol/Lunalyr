@@ -341,7 +341,7 @@ struct KaraokeStripDrawing {
             let state = mic.state
             let recent = state.trail.last { $0.midi != nil && time - $0.time < 0.3 }
             let head = recent?.midi
-            let voiced = state.voiced && time - state.time < 0.3 && state.midi != nil
+            let voiced = state.voiced && time - state.time < 0.3 && state.midi != nil && head != nil
             let away = Self.outside(state.trail, low: low, high: high, now: time)
             let chevron = KaraokeStripTimeline.chevron(outside: away.outside, back: away.back, reduced: reduced)
             if chevron > 0.002, let note = away.outside != nil ? head : state.trail.last(where: { $0.midi.map { $0 > high || $0 < low } ?? false })?.midi {
@@ -349,7 +349,7 @@ struct KaraokeStripDrawing {
                             note: note, colour: colour, opacity: chevron, place: place)
             }
             if let head, head > high || head < low { continue }
-            let headY = head.map(y) ?? rect.midY
+            let headY = Self.restingY(state.trail, rect: rect, y: y)
             let entered = Self.entered(state.trail).map { time - $0 }
             let scale = CGFloat(KaraokeStripTimeline.pop(age: entered, reduced: reduced))
             let r = line * Layout.head * scale
@@ -374,7 +374,7 @@ struct KaraokeStripDrawing {
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
         guard mics.count == 1, let mic = mics.first else { return }
-        let headY = mic.state.trail.last(where: { $0.midi != nil && time - $0.time < 0.3 })?.midi.map(y) ?? rect.midY
+        let headY = mic.state.trail.last(where: { $0.midi != nil && time - $0.time < 0.3 })?.midi.map(y) ?? Self.restingY(mic.state.trail, rect: rect, y: y)
         let due = mic.state.events.filter { time - $0.time >= 0 && time - $0.time < 1.8 }
         for (n, event) in due.enumerated() {
             let age = time - event.time
@@ -388,6 +388,13 @@ struct KaraokeStripDrawing {
                                 wipe: set.width + set.size * 4,
                                 colours: .stage(sung: KaraokeMicSwatch.colour(index: mic.index)), in: base)
         }
+    }
+
+    /// Where a mic's dot sits: on its newest note, and there still through a
+    /// breath (inside the strip); the middle before it has sung.
+    static func restingY(_ trail: [KaraokeLiveState.Point], rect: CGRect, y: (Double) -> CGFloat) -> CGFloat {
+        guard let note = trail.last(where: { $0.midi != nil })?.midi else { return rect.midY }
+        return min(rect.maxY, max(rect.minY, y(note)))
     }
 
     private func drawChevron(_ base: GraphicsContext, leaned: GraphicsContext, rect: CGRect, lane: CGFloat, nowX: CGFloat,

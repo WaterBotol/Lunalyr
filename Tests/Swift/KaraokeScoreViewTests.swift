@@ -168,6 +168,44 @@ final class KaraokeScoreViewTests: XCTestCase {
         XCTAssertEqual(lanes, [54])
     }
 
+    /// A held note on the strip is drawn the same until it leaves it, even
+    /// in one long breath that wanders between lanes.
+    func testWhatIsDrawnStaysDrawn() {
+        let scorer = KaraokeScorer(lines: [])
+        var last = [Int: Int](), changed = 0, bars = 0, wasGrowing = 0
+        for k in 0..<1000 {
+            let midi = 56 + 1.4 * sin(Double(k) * 0.013) + 0.5 * sin(Double(k) * 0.031)
+            scorer.add(KaraokeFrame(time: Double(k) / 100, hz: k % 450 < 20 ? nil : KaraokePitch.hz(midi: midi), rms: 0.1))
+            guard k > 100, k % 3 == 0 else { continue }
+            let trail = scorer.live.trail
+            var lanes = [Int: Int]()
+            let found = KaraokeHeldNotes.bars(trail)
+            // The bar still being sung may yet move to the next lane.
+            let growing = found.last.map { Int((($0.last == trail.count - 1 ? $0.start : trail[trail.count - 1].time) * 100).rounded()) } ?? k
+            for bar in found {
+                bars += 1
+                for index in bar.first...bar.last { lanes[Int((trail[index].time * 100).rounded())] = bar.lane }
+            }
+            let oldest = max(0, k - Int(KaraokeStripDrawing.Layout.seconds * 100) + 1)
+            for old in oldest..<max(oldest, min(k - 30, growing, wasGrowing)) where !last.isEmpty && last[old] != lanes[old] {
+                changed += 1
+            }
+            last = lanes
+            wasGrowing = growing
+        }
+        XCTAssertGreaterThan(bars, 100)
+        XCTAssertEqual(changed, 0)
+    }
+
+    /// Through a breath the dot stays by its last note, inside the strip.
+    func testTheDotRestsWhereTheVoiceWas() {
+        let rect = CGRect(x: 0, y: 100, width: 10, height: 200)
+        let y = { (midi: Double) in CGFloat(200 - (midi - 60) * 10) }
+        XCTAssertEqual(KaraokeStripDrawing.restingY([], rect: rect, y: y), 200)
+        XCTAssertEqual(KaraokeStripDrawing.restingY(points([64, 64, nil, nil]), rect: rect, y: y), 160)
+        XCTAssertEqual(KaraokeStripDrawing.restingY(points([90, nil]), rect: rect, y: y), 100)
+    }
+
     /// Blips between leaps aren't notes; a note, a glide and a held leap are.
     func testTheStripDropsBlipsOnly() {
         let held = [Double?](repeating: 55, count: 20), blip = [Double?](repeating: 67, count: 3)

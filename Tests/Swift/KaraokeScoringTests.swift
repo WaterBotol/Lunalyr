@@ -134,6 +134,19 @@ final class KaraokeScoringTests: XCTestCase {
         }
     }
 
+    /// Half the true period, under YIN's threshold but less clear than the
+    /// whole one, for a whole second: never taken, at a note's start or in it.
+    func testAClearerWholePeriodIsKept() {
+        for lead in [0, 20] {
+            var smoother = KaraokePitchSmoother()
+            for _ in 0..<lead { _ = smoother.push(Self.reading(220, [(220, 0.03)])) }
+            for frame in 0..<100 {
+                let hz = smoother.push(Self.reading(440, [(440, 0.10), (220, 0.03)])).hz
+                if frame > 0 { XCTAssertEqual(hz ?? 0, 220, accuracy: 0.5, "frame \(frame) after \(lead)") }
+            }
+        }
+    }
+
     /// A note sung an octave up (its half is as clear as itself) and one a
     /// fifth up are both reached within 0.12 s.
     func testASungLeapIsFollowed() {

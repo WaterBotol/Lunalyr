@@ -77,7 +77,8 @@ struct KaraokeLiveState: Equatable {
     var midi: Double?
     /// The singer's median pitch so far (Hz), the trail's zero line.
     var reference: Double?
-    /// The last `KaraokeScoring.trailSeconds` of pitch, oldest first.
+    /// The last `KaraokeScoring.trailSeconds` of pitch (and the start of a
+    /// phrase reaching into them), oldest first.
     var trail: [Point] = []
     /// Every technique noticed so far, oldest first.
     var events: [KaraokeTechniqueEvent] = []
@@ -386,6 +387,11 @@ enum KaraokeScoring {
     static let voicingBridge = 0.03
     /// How much pitch the live trail keeps.
     static let trailSeconds = 4.0
+    /// The trail is cut only where the voice paused, up to this much (s)
+    /// further back: the strip finds its held notes from a phrase's first
+    /// point on, so a phrase cut in the middle would split anew, and its
+    /// notes jump, as each point left.
+    static let trailPhrase = 8.0
 
     // Expression.
     /// A line's loudness is the median dB of its active frames, if at least
@@ -560,7 +566,12 @@ final class KaraokeScorer {
         live.reference = reference
         live.trail.append(.init(time: frame.time, cents: cents, midi: midi))
         let cutoff = frame.time - KaraokeScoring.trailSeconds
-        if let keep = live.trail.firstIndex(where: { $0.time >= cutoff }), keep > 0 { live.trail.removeFirst(keep) }
+        if var keep = live.trail.firstIndex(where: { $0.time >= cutoff }), keep > 0 {
+            while keep > 0, live.trail[keep - 1].midi != nil, live.trail[keep - 1].time >= cutoff - KaraokeScoring.trailPhrase {
+                keep -= 1
+            }
+            live.trail.removeFirst(keep)
+        }
         noticeTechniques(frame, voiced: voiced)
     }
 
