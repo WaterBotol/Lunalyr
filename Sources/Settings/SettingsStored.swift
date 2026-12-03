@@ -168,10 +168,6 @@ extension Settings {
             d.object(forKey: "custom.showInterludes") as? Bool ?? true
         }
 
-        static func thinkingOrbStyle(_ d: UserDefaults) -> String {
-            ThinkingOrb.normalised(d.string(forKey: ThinkingOrb.styleKey))
-        }
-
         static func wordSymbols(_ d: UserDefaults) -> Bool {
             d.object(forKey: Settings.wordSymbolsKey) as? Bool ?? true
         }

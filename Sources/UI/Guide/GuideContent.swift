@@ -681,7 +681,7 @@ enum GuideBook {
                             text: "To read the playing song and its position from your player, and to make its buttons work. macOS asks once per player.",
                             pane: .automation),
             GuidePermission(name: "System Audio Recording", symbol: "waveform", need: "For visualisers and karaoke",
-                            text: "So visualisers, the orb’s beat and Karaoke’s pitch score can hear what the Mac plays. Analysed on your Mac, never recorded.",
+                            text: "So visualisers, the beat in instrumental breaks and Karaoke’s pitch score can hear what the Mac plays. Analysed on your Mac, never recorded.",
                             pane: .systemAudioRecording),
             GuidePermission(name: "Microphone", symbol: "mic", need: "For karaoke scoring",
                             text: "Only for Karaoke scoring and Hear mics, and only the microphones you pick.",

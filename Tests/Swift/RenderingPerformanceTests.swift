@@ -58,19 +58,21 @@ final class RenderingPerformanceTests: XCTestCase {
         XCTAssertNotEqual(try image(.satinRibbon), try image(.splitInk))
     }
 
-    func testInstrumentalOrbGlowsTowardTheEndAndLeavesRoomForTheNextWordPreview() throws {
+    func testInterludeDotsGatherTowardTheEndAndLeavesRoomForTheNextWordPreview() throws {
         let gap = VCVocalGap(start: 10, end: 26, nextVocal: 3)
         XCTAssertNil(gap.instrumentalCue(at: 10, previewLead: 0.5))
         let cue = try XCTUnwrap(gap.instrumentalCue(at: 16, previewLead: 0.5))
         XCTAssertEqual(cue.opacity, 1)
-        // The time-remaining cue: the orb focuses in its last two seconds.
-        func pose(_ time: Double) throws -> ThinkingOrb.Pose {
-            ThinkingOrb.pose(try XCTUnwrap(gap.instrumentalCue(at: time, previewLead: 0.5)), reduceMotion: false,
-                             increaseContrast: false)
+        // The time-remaining cue: the dots gather in their last two seconds.
+        func focus(_ time: Double) throws -> Double {
+            let cue = try XCTUnwrap(gap.instrumentalCue(at: time, previewLead: 0.5))
+            return InterludeDots.focus(elapsed: cue.elapsed, span: cue.span)
         }
-        XCTAssertEqual(try pose(20).focus, 0)
-        XCTAssertGreaterThan(try pose(24.5).focus, 0.5)
-        XCTAssertGreaterThan(try pose(24.5).brighten, try pose(20).brighten)
+        func pose(_ time: Double) throws -> InterludeDots.Pose {
+            InterludeDots.pose(try XCTUnwrap(gap.instrumentalCue(at: time, previewLead: 0.5)), reduceMotion: false)
+        }
+        XCTAssertEqual(try focus(20), 0)
+        XCTAssertGreaterThan(try focus(24.5), 0.5)
         XCTAssertLessThan(try pose(24.5).scale, try pose(20).scale)
         let unknown = VCVocalGap(start: 10, end: -1, nextVocal: -1).instrumentalCue(at: 17, previewLead: 0.5)
         XCTAssertNil(unknown?.progress)
@@ -88,9 +90,8 @@ final class RenderingPerformanceTests: XCTestCase {
         let model = LyricsViewModel.shared, settings = Settings.shared, extras = LunalyrExtras.shared
         let saved = (lines: model.lines, plain: model.plainLines, notFound: model.notFound, loading: model.isLoading,
                      mode: settings.backgroundMode, dots: settings.showInterludes, hidden: extras.lyricsHidden,
-                     layout: settings.lyricComposition, style: settings.thinkingOrbStyle)
+                     layout: settings.lyricComposition)
         defer {
-            settings.thinkingOrbStyle = saved.style
             model.lines = saved.lines
             model.plainLines = saved.plain
             model.notFound = saved.notFound
@@ -110,10 +111,9 @@ final class RenderingPerformanceTests: XCTestCase {
         extras.lyricsHidden = false
         settings.backgroundMode = .desktop
 
-        /// Lit pixels round the middle, and whether they make one round
-        /// cluster of dots centred where the lyrics were, or a row of three
-        /// (the typing dots) there.
-        func orb(show: Bool, floating: Bool = false) throws -> (lit: Int, round: Bool, row: Bool) {
+        /// Lit pixels round the middle, and whether they make a row of three
+        /// (the typing dots) centred where the lyrics were.
+        func dots(show: Bool, floating: Bool = false) throws -> (lit: Int, row: Bool) {
             settings.showInterludes = show
             let renderer = ImageRenderer(content: LyricLayer(time: 10, baseSize: 60, maxWidth: 350, maxHeight: 180,
                 mood: .neutral, accent: .orange, trackSeed: 0, animating: false)
@@ -129,34 +129,26 @@ final class RenderingPerformanceTests: XCTestCase {
                 }
             }
             guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else {
-                return (count, false, false)
+                return (count, false)
             }
             let width = Double(right - left), height = Double(bottom - top)
-            let centred = abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 10
-            return (count, centred && width > 30 && abs(width - height) < 0.2 * max(width, height),
-                    abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height)
+            return (count, abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height)
         }
         // Text messages shows its typing bubble in the thread instead
         // (`TextMessagesLayoutTests`).
         for layout in [nil] + LyricComposition.allCases.filter({ $0 != .textMessages }).map(Optional.some) {
             settings.lyricComposition = layout
-            settings.thinkingOrbStyle = ThinkingOrb.typingStyle
-            let dots = try orb(show: true)
-            XCTAssertGreaterThan(dots.lit, 600, "large dots: \(layout?.title ?? "Automatic")")
-            XCTAssertTrue(dots.row, "a row of three dots: \(layout?.title ?? "Automatic")")
-            XCTAssertEqual(try orb(show: false).lit, 0)
-            settings.thinkingOrbStyle = "listening"
-            let shown = try orb(show: true)
-            XCTAssertGreaterThan(shown.lit, 60, layout?.title ?? "Automatic")
-            XCTAssertTrue(shown.round, "one round orb of dots: \(layout?.title ?? "Automatic")")
-            XCTAssertEqual(try orb(show: false).lit, 0)
+            let shown = try dots(show: true)
+            XCTAssertGreaterThan(shown.lit, 600, "large dots: \(layout?.title ?? "Automatic")")
+            XCTAssertTrue(shown.row, "a row of three dots: \(layout?.title ?? "Automatic")")
+            XCTAssertEqual(try dots(show: false).lit, 0)
         }
         // Floating lyrics draw the same layer (once the opening title,
         // which takes the middle there, has gone).
         let title = UserDefaults.standard.object(forKey: OpeningTitle.settingKey)
         UserDefaults.standard.set(false, forKey: OpeningTitle.settingKey)
         defer { UserDefaults.standard.set(title, forKey: OpeningTitle.settingKey) }
-        XCTAssertTrue(try orb(show: true, floating: true).round, "floating lyrics")
+        XCTAssertTrue(try dots(show: true, floating: true).row, "floating lyrics")
     }
 
     func testMotionCoverUsesTheAlbumHeaderAndMatchesTheRelease() throws {

@@ -431,8 +431,8 @@ struct LyricLayer: View {
             }
             if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
                                                         duration: nowPlaying.current?.duration ?? 0) != nil {
-                // The orb answers the music within 60 ms while audio is
-                // captured: at 24 fps it stepped.
+                // The dots answer the music within 60 ms while audio is
+                // captured: at 24 fps they stepped.
                 return AudioReactiveController.shared.drivesVisuals ? .active : .ambient
             }
             return drifting ? .ambient : .still
@@ -543,7 +543,7 @@ struct LyricLayer: View {
             }
         case .synced where extras.karaoke:
             // Karaoke mode: the karaoke stage in place of the layout, over
-            // the whole layer. No interlude orb (its countdown says when the
+            // the whole layer. No interlude dots (its countdown says when the
             // singing returns), no credits, action words or symbols.
             karaoke(content, key: key, time: time, layer: layer, wall: wall, live: live)
         case .synced:
@@ -551,7 +551,7 @@ struct LyricLayer: View {
                                    machineTranslations: content.machineTranslations,
                                    footInset: titleFootInset(content, key: key, layer: layer),
                                    cardInset: titleFootInset(content, key: key, layer: layer, translations: false))
-            // The scene's own breaks, so an outgoing scene's orb fades out
+            // The scene's own breaks, so an outgoing scene's dots fade out
             // with it instead of vanishing.
             let gap = settings.showInterludes
                 ? instrumentalGap(at: time, windows: content.vocalWindows, duration: content.duration) : nil
@@ -565,7 +565,7 @@ struct LyricLayer: View {
             Group {
                 if thread {
                     // Text messages: the whole thread, its typing bubble in
-                    // place of the interlude orb.
+                    // place of the large dots.
                     textThread(lines, time: time, live: live, credits: cues)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
@@ -579,14 +579,13 @@ struct LyricLayer: View {
                 }
                 .overlay {
                     if !thread, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
-                                                      audio: cache.orbAudio(wall: wall)) {
+                                                      audio: cache.dotsAudio(wall: wall)) {
                         // In a floating window drawing its own title the
                         // opening title takes the middle, where the dots
                         // are: they wait for it. A card in its own window
                         // is out of their way.
                         let card = openingSchedule(content, key: key)
-                        InterludeView(cue: cue, accent: accent, baseSize: baseSize, style: settings.thinkingOrbStyle,
-                                      state: cache.orbState(style: settings.thinkingOrbStyle, seed: cue.seed))
+                        InterludeDotsView(cue: cue, accent: accent, baseSize: baseSize)
                             .opacity(backdropOverride == nil || titleMode != .inline || card?.kept == true ? 1
                                      : OpeningTitle.yields(to: card, at: time))
                     }
@@ -2164,32 +2163,17 @@ final class LyricLayerCache: ObservableObject {
 
     private var energy = VCFollower()
     private var energyWall: Double?
-    private var orbFollower = ThinkingOrb.AudioFollower()
-    /// The state the current break draws, and the one before it, so a Mix
-    /// never repeats itself from one break to the next.
-    private var orbBreak: (seed: UInt64, state: OrbEngine.State)?
-    private var orbPrevious: OrbEngine.State?
+    private var dotsFollower = InterludeDots.AudioFollower()
 
-    func orbState(style: String, seed: UInt64) -> OrbEngine.State {
-        guard ThinkingOrb.normalised(style) == ThinkingOrb.mixStyle else {
-            return ThinkingOrb.state(style: style, seed: seed)
-        }
-        if let current = orbBreak, current.seed == seed { return current.state }
-        if let current = orbBreak { orbPrevious = current.state }
-        let state = ThinkingOrb.state(style: style, seed: seed, avoiding: orbPrevious)
-        orbBreak = (seed, state)
-        return state
-    }
-
-    /// The music for the thinking orb, while a break is on screen: level
-    /// and onsets with a 60 ms attack and 250 ms release, and the extra spin
-    /// the music has added. Nil when audio capture is off. Only stepped
-    /// while an orb is drawn, so nothing runs outside a break.
-    func orbAudio(wall: Double) -> ThinkingOrb.Audio? {
+    /// The music for the interlude dots, while a break is on screen: level
+    /// and onsets with a 60 ms attack and 250 ms release. Nil when audio
+    /// capture is off. Only stepped while the dots are drawn, so nothing
+    /// runs outside a break.
+    func dotsAudio(wall: Double) -> InterludeDots.Audio? {
         let audio = AudioReactiveController.shared
         guard audio.drivesVisuals else { return nil }
-        let target = ThinkingOrb.targets(rms: audio.levels.rms, bass: audio.levels.bass, pulse: audio.levels.pulse)
-        return orbFollower.step(level: target.level, onset: target.onset, wall: wall)
+        let target = InterludeDots.targets(rms: audio.levels.rms, bass: audio.levels.bass, pulse: audio.levels.pulse)
+        return dotsFollower.step(level: target.level, onset: target.onset, wall: wall)
     }
 
     /// Live loudness when the visualiser is capturing audio, smoothed so it
@@ -2231,7 +2215,7 @@ final class LyricPace: ObservableObject {
     enum Level: Equatable {
         /// Something is entering, being sung, swelling or leaving.
         case active
-        /// Only slow motion: the interlude orb, drifting colour,
+        /// Only slow motion: the interlude dots, drifting colour,
         /// scrolling unsynced lyrics.
         case ambient
         /// Nothing visible changes beyond the slow float.

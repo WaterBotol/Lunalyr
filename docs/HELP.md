@@ -26,7 +26,7 @@ With **Text messages** on a display, the whole wallpaper becomes a chat app. The
 - **Sung sweep** is the default colour: words wait in grey, then fill with two soft colours from the cover and lift slightly as they are sung. Automatic colours never turn dark, and colours you pick are drawn exactly as picked. Change it in **Settings › Look › Text**.
 - **Action words** (**Settings › Look › Animation › Word symbols and actions**): words act out what they mean. *Moonlight* shimmers, *rush* hurries, *glitch* stutters, *free* drifts loose, and phrases such as *fall apart* or *let go* play as one. Each action is paced to how long the word is sung, and **Action word strength** sets how much they move.
 - **Word symbols** add a small symbol to words such as *heart*, *rain* or *fire*.
-- **Instrumental breaks** fill with three typing dots that move with the music (**Break style** has the orbs), and a new song opens with its title, artist and cover before the first line.
+- **Instrumental breaks** fill with three typing dots that move with the music, and a new song opens with its title, artist and cover before the first line.
 - **Typefaces**: Manrope, SF Pro, Avenir Next, Charter, Rockwell and SF Rounded, any font installed on your Mac, or Google Fonts. **Font variety** mixes faces within a line.
 
 ## Karaoke
@@ -115,7 +115,7 @@ Lunalyr lives in the menu bar: look for its crescent icon near the clock. The fi
 macOS asks for each of these only when it's needed, and the welcome says which is coming first.
 
 - **Automation** (required): to read the playing song and its position from Music, Spotify or your other player, and to make its playback buttons work. macOS asks once per player. Change it in **System Settings → Privacy & Security → Automation**.
-- **System Audio Recording**: for visualisers, the orb's beat and Karaoke's pitch score, so Lunalyr can hear what the Mac plays. It is analysed on your Mac and never recorded. Asked in the welcome's sound step or when you turn on **System audio**.
+- **System Audio Recording**: for visualisers, the beat in instrumental breaks and Karaoke's pitch score, so Lunalyr can hear what the Mac plays. It is analysed on your Mac and never recorded. Asked in the welcome's sound step or when you turn on **System audio**.
 - **Microphone**: only for Karaoke scoring and Hear mics, and only the microphones you pick.
 - **Screen Recording**: only for the older *Screen recording compatibility* capture method, before macOS 14.2.
 

@@ -121,7 +121,7 @@ struct LyricStyleProfiles {
         // Settings
         "fontChoice", "googleFontFamily", Settings.installedFontFamilyKey, "lyricComposition",
         "custom.wordRevealByStyle", "custom.wordArrivalByStyle", "custom.nextWordPreviewByStyle",
-        "custom.nextWordPreviewLead", "custom.wordEntranceMix", "echoStrength", "lyricScale", "custom.showInterludes", ThinkingOrb.styleKey,
+        "custom.nextWordPreviewLead", "custom.wordEntranceMix", "echoStrength", "lyricScale", "custom.showInterludes",
         "custom.editorialTypography", "custom.editorialAmount", "custom.randomizeLyricFonts",
         // The two switches; their word lists are shared by both surfaces.
         Settings.wordSymbolsKey, Settings.actionWordsKey, Settings.actionWordStrengthKey,

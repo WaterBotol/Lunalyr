@@ -692,7 +692,7 @@ extension AudioCaptureControllerTests {
         XCTAssertEqual(world.requests.first?.userInitiated, false)
         XCTAssertTrue(controller.running)
         XCTAssertTrue(controller.listenerOnly)
-        XCTAssertFalse(controller.drivesVisuals, "the lyrics and orb don't follow it")
+        XCTAssertFalse(controller.drivesVisuals, "the lyrics and break dots don't follow it")
         XCTAssertEqual(controller.state, .off, "the visuals' own state is shown")
         XCTAssertEqual(controller.status, AudioReactiveController.offMessage)
         XCTAssertFalse(world.preferences.enabled, "the user's switch is untouched")

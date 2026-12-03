@@ -79,7 +79,7 @@ struct LyricSceneContent {
     var duration: Double = 0
     /// The song's seed, for its credits: an outgoing scene keeps its own.
     var seed = 0
-    /// Where the voice rests, for the interlude orb: an outgoing scene
+    /// Where the voice rests, for the interlude dots: an outgoing scene
     /// keeps its own, so a skip during an intro fades it out.
     var vocalWindows: [VCVocalWindow] = []
     /// Wall time the lyrics started loading, for the loading notice.
@@ -290,7 +290,7 @@ final class LyricSceneMemory: ObservableObject {
     /// line, each at its own point of its motion, read as the lyrics
     /// doubled, so a time jump or a re-timed sheet that keeps a line takes
     /// over in place. So does one from a stage showing no line yet (only
-    /// the opening title or the orb, which a cross-fade would double too).
+    /// the opening title or the dots, which a cross-fade would double too).
     static func showsOtherLines(_ old: LyricSceneContent, at oldTime: Double,
                                 _ new: LyricSceneContent, at newTime: Double) -> Bool {
         let before = drawn(old.lines, at: oldTime)

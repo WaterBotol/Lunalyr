@@ -81,7 +81,6 @@ enum ShippedDefaults {
     static let lyricComposition: LyricComposition? = nil
     static let lyricScale = 1.5
     static let echoStrength = 1.2
-    static let thinkingOrbStyle = ThinkingOrb.typingStyle
     static let backingVocalStyle = LyricComposition.scattered
     static let lyricColourMode = LyricColourMode.sungSweep
     static let lyricColourSpeed = 0.8259117625584113
@@ -105,7 +104,7 @@ enum ShippedDefaults {
 
     /// The Floating style a new install starts with, kept under
     /// `LyricStyleProfiles.storeKey(.floating)`: Hinge, at its own size,
-    /// with pastel colour, Editorial type and the Listening orb.
+    /// with pastel colour and Editorial type.
     static let floatingStyle: [String: Any] = [
         "custom.showTranslations": true,
         "lyricScale": 1.0,
@@ -115,7 +114,6 @@ enum ShippedDefaults {
         "custom.lyricColourMode": "sungSweep",
         "custom.editorialAmount": 1.0,
         "custom.romanizationDisplay": "below",
-        "custom.thinkingOrb.style": "listening",
         "echoStrength": echoStrength,
         "custom.wordArrivalByStyle": [
             "cutout": "cutoutSlide", "scattered": "mix", "spoken": "mix",

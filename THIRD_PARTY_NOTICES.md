@@ -28,10 +28,6 @@ Wavecore bundles Dinesh Kadavakuduru's original WebGL scene and audio mapping un
 
 Light 3D bundles Corey Epstein's MIT-licensed Cymatic preset and its renderer. See the [source and licence](ThirdParty/Cymatic/SOURCE.md).
 
-## thinking-orbs
-
-The instrumental-break orb ports the dot engine of [thinking-orbs](https://github.com/Jakubantalik/thinking-orbs), copyright (c) 2026 Jakub Antalik, under MIT. Pinned commit: de85557ca220332586d070d8788c0e1d6e877a0d. The engine is transcribed in Sources/UI/ThinkingOrbEngine.swift, which carries the notice in its header; the library's spec and golden vectors are kept with the [adaptation manifest](ThirdParty/ThinkingOrbs/SOURCE.md). The full notice is bundled as Sources/Resources/ThinkingOrbs-LICENSE.txt.
-
 ## Cheer pad sounds
 
 Karaoke's Cheer pad plays four crowd recordings from [Freesound](https://freesound.org), each released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required; credited here as thanks). They were trimmed, faded, mixed to mono and levelled for Lunalyr, and are bundled in Sources/Resources as Cheer-Applause.m4a, Cheer-Cheer.m4a, Cheer-Laugh.m4a and Cheer-Wow.m4a.

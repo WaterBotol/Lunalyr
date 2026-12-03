@@ -552,7 +552,7 @@ final class LyricColourTests: XCTestCase {
     }
 
     @MainActor
-    func testInkReachesEveryCompositionAndTheInterludeOrb() throws {
+    func testInkReachesEveryCompositionAndTheInterludeDots() throws {
         let director = LyricInkDirector()
         let green = [LyricColourOptions.oklab(hex: "#2BD96B")!]
         var ink = LyricInk.white
@@ -574,10 +574,10 @@ final class LyricColourTests: XCTestCase {
                 .background(.black)
             XCTAssertGreaterThan(try greenPixels(view), 30, style.title)
         }
-        let orb = ThinkingOrbView(cue: InstrumentalCue(elapsed: 3, opacity: 1, progress: 0.5),
-                                  accent: .red, baseSize: 60)
+        let dots = InterludeDotsView(cue: InstrumentalCue(elapsed: 3, opacity: 1, progress: 0.5),
+                                     accent: .red, baseSize: 60)
             .environment(\.lyricInk, ink).padding(30).background(.black)
-        XCTAssertGreaterThan(try greenPixels(orb), 30, "interlude orb")
+        XCTAssertGreaterThan(try greenPixels(dots), 30, "interlude dots")
     }
 
     @MainActor

@@ -34,7 +34,7 @@ final class LookCanvasTests: XCTestCase {
         XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "typeface"), .typography)
         XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "softening"), .covers)
         XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "entrance"), .animation)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "orb"), .animation)
+        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "typing dots"), .animation)
         XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "text backing"), .typography)
         XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .typography, query: "darkening"), .wallpaper)
         // …unless the object shown already matches.

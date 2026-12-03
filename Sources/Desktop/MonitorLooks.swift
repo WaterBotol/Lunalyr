@@ -27,7 +27,7 @@ struct LookSlot: Hashable, CustomStringConvertible {
 @MainActor
 enum MonitorLookKeys {
     /// Kept per slot: the lyric style (layout, typeface, colours,
-    /// highlights, readings and translations shown, entrances, the orb,
+    /// highlights, readings and translations shown, entrances, the break dots,
     /// word symbols and action words, the title card...) and the Look
     /// last applied to it.
     static let style: [String] = LyricStyleProfiles.keys + [LookStore.Keys.current]

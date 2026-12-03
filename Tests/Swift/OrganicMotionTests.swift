@@ -283,26 +283,31 @@ final class OrganicMotionTests: XCTestCase {
         XCTAssertEqual(last, 1, accuracy: 0.0001)
     }
 
-    func testInterludeOrbMovesSmoothlyAndKeepsMoving() throws {
+    func testInterludeDotsMoveSmoothlyAndKeepMoving() throws {
         let gap = VCVocalGap(start: 30, end: 46, nextVocal: 4)
-        func pose(_ time: Double) throws -> ThinkingOrb.Pose {
-            ThinkingOrb.pose(try XCTUnwrap(gap.instrumentalCue(at: time, previewLead: 0.5)), reduceMotion: false,
-                             increaseContrast: false)
+        func pose(_ time: Double) throws -> InterludeDots.Pose {
+            InterludeDots.pose(try XCTUnwrap(gap.instrumentalCue(at: time, previewLead: 0.5)), reduceMotion: false)
         }
-        var previous = try pose(32)
-        for step in 1...4000 {
-            let current = try pose(32 + Double(step) / 1000)
-            // The engine's clock and the scale never jump.
-            XCTAssertLessThan(abs(current.layers[0].t - previous.layers[0].t), 0.01)
-            XCTAssertLessThan(abs(current.scale - previous.scale), 0.01)
+        func waves(_ time: Double) -> [Double] {
+            (0..<3).map { InterludeDots.wave(index: $0, elapsed: time - gap.start) }
+        }
+        var previous = try (pose: pose(32), waves: waves(32))
+        for step in 1...13_000 {
+            let time = 32 + Double(step) / 1000
+            let current = try (pose: pose(time), waves: waves(time))
+            // Neither the hops nor the scale ever jump.
+            for (now, before) in zip(current.waves, previous.waves) { XCTAssertLessThan(abs(now - before), 0.01) }
+            XCTAssertLessThan(abs(current.pose.scale - previous.pose.scale), 0.01)
             previous = current
         }
-        // A millisecond apart the dots barely move; seconds apart they have.
-        let near = try [32.0, 32.001].map { ThinkingOrb.frames(try pose($0), diameter: 48)[0].frame.dots }
-        XCTAssertEqual(near[0].count, near[1].count)
-        let far = try [32.0, 34.0].map { ThinkingOrb.frames(try pose($0), diameter: 48)[0].frame.dots }
-        let moved = zip(far[0], far[1]).map { abs($0.x - $1.x) + abs($0.y - $1.y) }.max() ?? 0
-        XCTAssertGreaterThan(moved, 1)
+        // All through the break, every dot goes right up and right down.
+        for start in stride(from: 32.0, to: 44, by: InterludeDots.turn) {
+            let turn = stride(from: start, through: start + InterludeDots.turn, by: 0.01).map(waves)
+            for index in 0..<3 {
+                XCTAssertGreaterThan(turn.map { $0[index] }.max() ?? 0, 0.99)
+                XCTAssertEqual(turn.map { $0[index] }.min(), 0)
+            }
+        }
     }
 
     @MainActor
