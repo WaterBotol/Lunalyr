@@ -372,6 +372,7 @@ enum GuideBook {
                 GuideNote("Translations reply", "A line’s translation answers it in its own bubble from the other side."),
                 GuideNote("Typing dots in the gaps", "The dots fill instrumental breaks until the next line."),
                 GuideNote("Reactions", "Word symbols become one emoji reaction on a bubble."),
+                GuideNote("Picture cards", "A line about a place, the rain, a call, a time and more arrives as a card with a moving picture."),
             ]),
             .label("The chat screen"),
             .text("With Text messages on a display, the whole wallpaper becomes a chat app. The song sits in the header with a seek bar and controls, and Up next runs down the side as conversations you can search."),

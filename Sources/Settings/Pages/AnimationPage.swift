@@ -31,6 +31,13 @@ struct AnimationPage: View {
                 Toggle("Show typing dots during instrumental breaks", isOn: $s.showInterludes)
                     .toggleStyle(StudioCheckboxStyle())
             }
+            if s.lyricComposition == .textMessages || automatic {
+                InspectorSection("Text messages") {
+                    Toggle("Picture cards", isOn: $s.messageCards)
+                        .toggleStyle(StudioCheckboxStyle())
+                    InspectorCaption("A line about a place, the rain, a call and so on arrives with a picture. Views from above come from Apple Maps, which is sent only the spot to show.")
+                }
+            }
             WordAccentsSection()
         }
         // Sub-options glide in and out with the choice that shows them.

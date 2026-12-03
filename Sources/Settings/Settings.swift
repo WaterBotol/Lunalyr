@@ -256,6 +256,8 @@ final class Settings: ObservableObject {
     @Published var lyricOffset: Double { didSet { store(lyricOffset, "custom.lyricOffset") } }
     @Published var lyricScale: Double { didSet { store(lyricScale, "lyricScale") } }
     @Published var showInterludes: Bool { didSet { store(showInterludes, "custom.showInterludes") } }
+    /// Text messages: picture cards (`MessageCard`).
+    @Published var messageCards: Bool { didSet { store(messageCards, MessageCard.settingKey) } }
     /// "Word symbols": a small symbol beside a listed word as it is sung.
     @Published var wordSymbols: Bool {
         didSet { store(wordSymbols, Self.wordSymbolsKey); refreshWordAccentLists() }
@@ -530,6 +532,7 @@ final class Settings: ObservableObject {
         lyricOffset = d.object(forKey: "custom.lyricOffset") as? Double ?? 0
         lyricScale = Stored.lyricScale(d)
         showInterludes = Stored.showInterludes(d)
+        messageCards = Stored.messageCards(d)
         wordSymbols = Stored.wordSymbols(d)
         wordSymbolList = d.dictionary(forKey: Self.wordSymbolListKey) as? [String: String]
         actionWords = Stored.actionWords(d)
@@ -623,6 +626,7 @@ final class Settings: ObservableObject {
         set(\.echoStrength, Stored.echoStrength(d))
         set(\.lyricScale, Stored.lyricScale(d))
         set(\.showInterludes, Stored.showInterludes(d))
+        set(\.messageCards, Stored.messageCards(d))
         set(\.wordSymbols, Stored.wordSymbols(d))
         set(\.actionWords, Stored.actionWords(d))
         set(\.actionWordStrength, Stored.actionWordStrength(d))

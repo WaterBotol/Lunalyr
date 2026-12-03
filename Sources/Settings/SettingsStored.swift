@@ -168,6 +168,10 @@ extension Settings {
             d.object(forKey: "custom.showInterludes") as? Bool ?? true
         }
 
+        static func messageCards(_ d: UserDefaults) -> Bool {
+            d.object(forKey: MessageCard.settingKey) as? Bool ?? true
+        }
+
         static func wordSymbols(_ d: UserDefaults) -> Bool {
             d.object(forKey: Settings.wordSymbolsKey) as? Bool ?? true
         }

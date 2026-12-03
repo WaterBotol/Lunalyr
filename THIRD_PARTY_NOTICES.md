@@ -36,3 +36,14 @@ Karaoke's Cheer pad plays four crowd recordings from [Freesound](https://freesou
 - Cheer: ["Crowd Cheering Yahoo"](https://freesound.org/people/Kinoton/sounds/511788/) by Kinoton.
 - Laugh: ["Crowd laughters & clap.wav"](https://freesound.org/people/deleted_user_2104797/sounds/346688/) by a since-deleted Freesound user.
 - Wow: ["Crowd aah.wav"](https://freesound.org/people/deleted_user_2104797/sounds/324896/) by the same since-deleted Freesound user.
+
+## Picture card photographs
+
+Text messages' picture cards use one NASA image and three photographs, resized and recompressed:
+
+- Moon: [Moon Phase and Libration](https://svs.gsfc.nasa.gov/5587), NASA's Scientific Visualization Studio (data from Lunar Reconnaissance Orbiter). NASA does not endorse Lunalyr.
+- Snow: ["Falling snow in a forest (Unsplash)"](https://commons.wikimedia.org/wiki/File:Falling_snow_in_a_forest_(Unsplash).jpg), Wikimedia Commons, Creative Commons 0.
+- Fire: ["Bonfire flames (Unsplash)"](https://commons.wikimedia.org/wiki/File:Bonfire_flames_(Unsplash).jpg), Wikimedia Commons, Creative Commons 0.
+- Birthday: ["Happy birthday candles (Unsplash)"](https://commons.wikimedia.org/wiki/File:Happy_birthday_candles_(Unsplash).jpg), by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
+
+Views from above are loaded from Apple Maps while a song plays and are not part of the app.

@@ -124,6 +124,7 @@ enum ShippedDefaults {
         "custom.lyricColourPastel": true,
         "custom.editorialTypography": true,
         "custom.showInterludes": true,
+        "custom.messageCards": true,
         "custom.wordEntranceMix": wordEntranceMix,
         "custom.lyricColourStrength": 2.0,
         "custom.randomizeLyricFonts": false,

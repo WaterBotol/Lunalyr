@@ -408,6 +408,8 @@ enum SettingsCatalogue {
                   keywords: ["preview", "seconds", "before the next word"]),
             .init(.animation, "Instrumental breaks", "Show typing dots during instrumental breaks", .toggle,
                   keys: ["custom.showInterludes"], keywords: ["interlude", "dots", "instrumental"]),
+            .init(.animation, "Text messages", "Picture cards", .toggle, keys: [MessageCard.settingKey],
+                  keywords: ["card", "picture", "map", "maps", "place", "rain", "moon", "call", "link preview"]),
             .init(.animation, "Word symbols and actions", "Show symbols beside listed words", .toggle,
                   keys: ["custom.wordSymbols.enabled"], keywords: ["emoji", "symbol", "icon", "word symbols"]),
             .init(.animation, "Word symbols and actions", "Animate listed action words", .toggle,

@@ -316,6 +316,7 @@ private enum SourceKeys {
         "custom.menuBarLyric",
         "custom.menuBarLyricLength",
         "custom.menuBarShade",
+        "custom.messageCards",
         "custom.musicVideoAutoOffsets",
         "custom.musicVideoBlur",
         "custom.musicVideoCache",

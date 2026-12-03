@@ -58,6 +58,7 @@ final class SettingsReloadTests: XCTestCase {
         values["echoStrength"] = String(s.echoStrength)
         values["lyricScale"] = String(s.lyricScale)
         values["showInterludes"] = String(s.showInterludes)
+        values["messageCards"] = String(s.messageCards)
         values["wordSymbols"] = String(s.wordSymbols)
         values["actionWords"] = String(s.actionWords)
         values["actionWordStrength"] = s.actionWordStrength.rawValue

@@ -607,8 +607,10 @@ enum TextThread {
         }
         /// On the wallpaper, over the top of the thread's own height; a short
         /// thread keeps its newest bubbles sharp.
-        static func free(em: CGFloat, height: CGFloat) -> TopEdge {
-            TopEdge(zone: max(height * 0.2, min(height * 0.56, height - em * 8)), fade: height * 0.22, radius: em * 0.4)
+        /// `card`: how far its newest bubble is a picture card, which is taller.
+        static func free(em: CGFloat, height: CGFloat, card: Double = 0) -> TopEdge {
+            let sharp = em * (8 + (MessageCard.sharpEms - 8) * CGFloat(card))
+            return TopEdge(zone: max(height * 0.2, min(height * 0.56, height - sharp)), fade: height * 0.22, radius: em * 0.4)
         }
     }
 
@@ -679,6 +681,21 @@ enum TextThread {
     /// set (Instagram's DMs use the phone's own system font). It does not
     /// follow the lyric font.
     static func font(size: CGFloat) -> Font { .system(size: size, weight: .regular) }
+    static func cardFont(size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+
+    /// How far the newest of the drawn `elements` is a picture card (0…1),
+    /// following its pose and the next bubble's, so the top edge glides.
+    static func newestCard(_ visible: [Int], elements: [Element], poses: [Pose], messages: [Message],
+                           cards: [Int: MessageCard]) -> Double {
+        func card(_ place: Int) -> Bool {
+            guard place >= 0, case .message(let index) = elements[visible[place]] else { return false }
+            return cards[messages[index].id] != nil
+        }
+        guard !visible.isEmpty, !cards.isEmpty else { return 0 }
+        let last = visible.count - 1
+        let room = min(1, max(0, poses[visible[last]].room))
+        return (card(last) ? room : 0) + (card(last - 1) ? 1 - room : 0)
+    }
 
     /// How a word comes into its bubble with Match the style (owner, 30
     /// Nov: soft, "not springy", in "continual motion rather than just
@@ -972,6 +989,8 @@ private struct ThreadWordView: View {
     var typed = false
     /// Show next word is on here.
     var previewed = false
+    /// On a picture card: a word rises from less far down, clear of the caption.
+    var onCard = false
     /// When "Cutout · Highlight"'s tile leaves: the bubble's last word's end.
     let release: Double
     @Environment(\.lyricInk) private var ink
@@ -1026,7 +1045,7 @@ private struct ThreadWordView: View {
             }
         }
         .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,
-                                     dropShare: word.reading == nil ? 1 : TextThread.readingDropShare,
+                                     dropShare: word.reading == nil && !onCard ? 1 : TextThread.readingDropShare,
                                      size: size, presentation: presentation, arrival: arrival))
     }
 }
@@ -1127,6 +1146,31 @@ private struct ReactionFlightView: View {
     }
 }
 
+/// A bubble's picture card as it stands now.
+private struct ThreadCard {
+    let card: MessageCard
+    let picture: NSImage?
+    let caller: MessageCard.Caller
+    /// Its picture's clock (`MessageCard.clock`).
+    let t: Double
+    let width: CGFloat
+}
+
+/// The small line under a card's words.
+private struct MessageCardCaption: View {
+    let card: MessageCard
+    let size: CGFloat
+
+    var body: some View {
+        let caption = card.caption
+        HStack(spacing: size * 0.18) {
+            Image(systemName: caption.symbol).font(.system(size: size * 0.46))
+            Text(caption.text).font(.system(size: size * 0.52, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(.white.opacity(0.62))
+    }
+}
+
 /// One message bubble.
 private struct MessageBubble: View {
     let message: TextThread.Message
@@ -1140,11 +1184,14 @@ private struct MessageBubble: View {
     var avatar: ThreadElementView.Avatar? = nil
     /// Its reaction, as the thread decides it (`TextThread.reactions`).
     let reaction: TextThread.Reaction?
+    /// Its picture, drawn over the words, if it is a card.
+    var card: ThreadCard? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
         let settings = Settings.shared
-        let font = TextThread.font(size: size)
+        let wordSize = card == nil ? size : size * MessageCard.wordShare
+        let font = card == nil ? TextThread.font(size: size) : TextThread.cardFont(size: wordSize)
         let readingFont = TextThread.font(size: size * 0.46)
         let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
@@ -1162,13 +1209,19 @@ private struct MessageBubble: View {
             badge * 0.6 * CGFloat(Easing.smoothstep((time - r.start - (reduceMotion ? 0 : TextThread.reactionLand - 0.25)) / 0.2))
         } ?? 0
         let left = side == 0
+        VStack(alignment: .leading, spacing: 0) {
+        if let card {
+            MessageCardArt(kind: card.card.kind, picture: card.picture, caller: card.caller, t: card.t, width: card.width)
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: corners.topLeading, topTrailingRadius: corners.topTrailing,
+                                                  style: .continuous))
+        }
         ZStack(alignment: .leading) {
             if !entries.isEmpty {
                 ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
                     ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
                         ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
-                                       size: size, presentation: entry.presentation, arrival: entry.arrival,
-                                       typed: typed, previewed: previewed, release: message.end)
+                                       size: wordSize, presentation: entry.presentation, arrival: entry.arrival,
+                                       typed: typed, previewed: previewed, onCard: card != nil, release: message.end)
                             .opacity(entry.shown ? 1 : 0)
                     }
                 }
@@ -1183,13 +1236,26 @@ private struct MessageBubble: View {
             }
         }
         .padding(.horizontal, size * 0.66)
-        .padding(.vertical, size * 0.4)
-        .frame(minWidth: size * 1.6, minHeight: size * 2.04)
+        .padding(.top, size * 0.4)
+        .padding(.bottom, size * (card == nil ? 0.4 : 0.16))
+        .frame(minWidth: size * 1.6, minHeight: card == nil ? size * 2.04 : 0)
+        if let card {
+            MessageCardCaption(card: card.card, size: size)
+                .opacity(Easing.smoothstep((card.t - 0.35) / 0.35))
+                .padding(.horizontal, size * 0.66)
+                .padding(.bottom, size * 0.5)
+        }
+        }
+        .frame(width: card?.width, alignment: .leading)
         .background {
             ZStack {
-                corners.shape.fill(style.fill)
-                corners.shape.strokeBorder(style.stroke, lineWidth: 1)
+                corners.shape.fill(card == nil ? style.fill : MessageCard.fill)
+                if card == nil { corners.shape.strokeBorder(style.stroke, lineWidth: 1) }
             }
+        }
+        .overlay {
+            // Over the picture too, or a dark one has no edge.
+            if card != nil { corners.shape.strokeBorder(.white.opacity(0.1), lineWidth: 1) }
         }
         .overlay(alignment: left ? .bottomLeading : .bottomTrailing) {
             if let reaction, pop > 0.001 {
@@ -1361,6 +1427,9 @@ struct TextThreadView: View {
     /// before `messages` (`TextThread.reactions`); nil works them out from
     /// `messages` alone.
     var reactions: [Int: TextThread.Reaction]? = nil
+    /// Picture cards by message id, and who the call card names.
+    var cards: [Int: MessageCard] = [:]
+    var caller = MessageCard.Caller()
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.textThreadDocked) private var docked
@@ -1395,7 +1464,8 @@ struct TextThreadView: View {
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
                                       reactions: reactions, avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
                                                                        gap: TextThread.dockAvatarGap * em / TextThread.dockType),
-                                      sections: sections, stageHeight: stageSize.height)
+                                      sections: sections, stageHeight: stageSize.height,
+                                      cards: cards, caller: caller, maxBubble: dock.maxBubble)
                 }
             }
             .frame(width: dock.column, height: stageSize.height)
@@ -1407,17 +1477,21 @@ struct TextThreadView: View {
             let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
             let (maxBubble, column, offset) = TextThread.geometry(stage: stageSize, em: em)
             let height = max(0, stageSize.height - em * 0.5)
+            // A small floating panel has no room for pictures.
+            let cards = stageSize.height - footInset >= em * MessageCard.stageEms ? cards : [:]
+            let tall = TextThread.newestCard(visible, elements: elements, poses: poses, messages: messages, cards: cards)
             ThreadStack(maxBubble: maxBubble, bottomInset: em * 0.75 + footInset) {
                 ForEach(visible, id: \.self) { index in
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
-                                      reactions: reactions, sections: sections, stageHeight: stageSize.height)
+                                      reactions: reactions, sections: sections, stageHeight: stageSize.height,
+                                      cards: cards, caller: caller, maxBubble: maxBubble)
                 }
             }
             .frame(width: column, height: height)
             .offset(x: offset)
             .frame(width: stageSize.width, height: stageSize.height)
-            .modifier(ThreadTopEdge(edge: .free(em: em, height: height), top: (stageSize.height - height) / 2, still: reduceMotion))
+            .modifier(ThreadTopEdge(edge: .free(em: em, height: height, card: tall), top: (stageSize.height - height) / 2, still: reduceMotion))
         }
     }
 
@@ -1486,6 +1560,20 @@ private struct ThreadElementView: View {
     var avatar: Avatar? = nil
     var sections = TextThread.Sections.none
     var stageHeight: CGFloat = 0
+    var cards: [Int: MessageCard] = [:]
+    var caller = MessageCard.Caller()
+    var maxBubble: CGFloat = .infinity
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    /// The picture on this element's message, `m`.
+    private func card(_ m: Int) -> ThreadCard? {
+        guard let card = cards[messages[m].id] else { return nil }
+        let opened = TextThread.opens(messages[m], flies: sections.flies.contains(m))
+        let picture = MessageCardPictures.picture(for: card.kind).flatMap { MessageCardPictures.shared.image($0) }
+        return ThreadCard(card: card, picture: picture, caller: caller,
+                          t: MessageCard.clock(time - opened, still: reduceMotion),
+                          width: min(em * MessageCard.widthEms, maxBubble))
+    }
 
     /// Whether the element above is drawn and in the same section: a
     /// section leaves without changing the next one's corners or gaps.
@@ -1543,12 +1631,13 @@ private struct ThreadElementView: View {
             let below: Double = joinsBelow
                 && Self.sameSide(elements[index + 1], side: side, messages: messages) ? poses[index + 1].room : 0
             let size = TextThread.size(of: message, em: em)
+            let card = card(m)
             VStack(alignment: side == 0 ? .leading : .trailing, spacing: 0) {
                 if let quote = message.quote { ReplyQuote(text: quote, size: size, side: side) }
                 MessageBubble(message: message, time: time, size: size, style: side == TextThread.singerSide ? lead : backing,
                               corners: Self.corners(side: side, size: size, sameAbove: sameAbove, sameBelow: below),
                               side: side, avatar: avatarHere(side: side, backing: message.backing),
-                              reaction: reactions[message.id])
+                              reaction: card == nil ? reactions[message.id] : nil, card: card)
             }
                 .blur(radius: pose.blur * em)
                 .modifier(BubbleMotion(pose: pose, side: side, em: em, stageHeight: stageHeight))

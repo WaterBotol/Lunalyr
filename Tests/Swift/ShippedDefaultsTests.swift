@@ -94,6 +94,7 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.editorialAmount, 1.0, line: line)
         XCTAssertFalse(s.randomizeLyricFonts, line: line)
         XCTAssertTrue(s.showInterludes, line: line)
+        XCTAssertTrue(s.messageCards, line: line)
         XCTAssertEqual(colours.mode, .sungSweep, line: line)
         XCTAssertEqual(colours.speed, 0.8259117625584113, accuracy: 1e-9, line: line)
         XCTAssertEqual(colours.strength, 2.0, line: line)

@@ -427,6 +427,8 @@ struct LyricLayer: View {
             }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
+                if settings.messageCards, !reduceMotion,
+                   cache.messageCardMoves(lines, fingerprint: key.fingerprint, lifts: style.backingVocals, at: time) { return .active }
                 return drifting ? .ambient : .still
             }
             if settings.showInterludes && instrumentalGap(at: time, windows: lyricsVM.vocalWindows,
@@ -1063,6 +1065,9 @@ struct LyricLayer: View {
             }
         }
         let reactions = TextThread.reactions(context + messages)
+        // The lines that arrive with a picture, if it is here in time.
+        let cards = settings.messageCards
+            ? cache.shownCards(lines, fingerprint: scene.fingerprint, lifts: style.backingVocals, rows: first..<lines.count, at: time) : [:]
         // The song's credits reply in the thread, among the lines they came with.
         if !credits.isEmpty {
             let from = lines.indices.contains(max(0, index - (threadDocked ? Self.threadLinesDocked : Self.threadLines)))
@@ -1079,9 +1084,11 @@ struct LyricLayer: View {
             !$0.isInstrumental && $0.credit != true && !$0.words.isEmpty
         }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
+        let caller = MessageCard.Caller(cover: nowPlaying.currentTrackArtwork, artist: nowPlaying.current?.artist ?? "Unknown")
         return TextThreadView(messages: messages, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
                               baseSize: baseSize * userScale, mood: mood, typing: settings.showInterludes,
-                              songStart: songStart, footInset: scene.cardInset, reactions: reactions)
+                              songStart: songStart, footInset: scene.cardInset, reactions: reactions,
+                              cards: cards, caller: caller)
             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
     }
 
@@ -1814,6 +1821,45 @@ final class LyricLayerCache: ObservableObject {
         let value = TextThread.sides(lines)
         threadSidesMemo = (key, value)
         return value
+    }
+
+    /// Text messages' picture cards: a song's, worked out once, and which
+    /// came in with their picture (`MessageCardShow`). Two songs', for while
+    /// one scene gives way to the next.
+    private final class SongCards {
+        let key: [Double]
+        let cards: [Int: MessageCard]
+        var show = MessageCardShow()
+        init(key: [Double], cards: [Int: MessageCard]) {
+            self.key = key
+            self.cards = cards
+        }
+    }
+    private var songCards: [SongCards] = []
+
+    private func cards(_ lines: [LyricsFetcher.Line], fingerprint: Int, lifts: Bool) -> SongCards {
+        let ends: [Double] = [lines.first?.start ?? 0, lines.last?.end ?? 0]
+        let key: [Double] = [Double(fingerprint), Double(lines.count), lifts ? 1 : 0] + ends
+        if let known = songCards.first(where: { $0.key == key }) { return known }
+        let chunks = threadSides(lines, fingerprint: fingerprint).chunks
+        let made = SongCards(key: key, cards: MessageCard.cards(MessageCard.leads(lines, lifts: lifts, chunks: chunks)))
+        songCards = [made] + songCards.prefix(1)
+        return made
+    }
+
+    /// The cards to draw among `rows`, by message id.
+    func shownCards(_ lines: [LyricsFetcher.Line], fingerprint: Int, lifts: Bool, rows: Range<Int>, at time: Double) -> [Int: MessageCard] {
+        let song = cards(lines, fingerprint: fingerprint, lifts: lifts)
+        guard !song.cards.isEmpty else { return [:] }
+        return song.show.shown(song.cards.filter { rows.contains($0.key) }, starts: { lines[$0].start }, at: time,
+                               pictures: .shared)
+    }
+
+    /// Whether some card's picture is moving at `time` (the frame clock).
+    func messageCardMoves(_ lines: [LyricsFetcher.Line], fingerprint: Int, lifts: Bool, at time: Double) -> Bool {
+        cards(lines, fingerprint: fingerprint, lifts: lifts).cards.keys.contains { row in
+            lines.indices.contains(row) && time >= lines[row].start - 0.5 && time <= lines[row].start + MessageCard.span
+        }
     }
 
     func karaokeSchedule(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> KaraokeSchedule {
