@@ -39,12 +39,13 @@ enum LyricGapTiming {
     /// for songs with long held notes) no line is shortened. Line starts and
     /// ends, supplied word timing and supplied line ends are never changed.
     /// Every such line is spread again here, so words saved by an older
-    /// estimate are corrected.
+    /// estimate are corrected, and a line that came without any (Lyrics+'s
+    /// line timing) gets them: no layout draws a line without words.
     static func estimatingWords(in lines: [LyricsFetcher.Line], inferringPauses: Bool) -> [LyricsFetcher.Line] {
         let pace = inferringPauses ? secondsPerSyllable(in: lines) : minimumSecondsPerSyllable
         return lines.indices.map { index in
             var line = lines[index]
-            guard !line.wordTimed, !line.isInstrumental, !line.words.isEmpty,
+            guard !line.wordTimed, !line.isInstrumental,
                   line.start.isFinite, line.end.isFinite, line.end > line.start else { return line }
             var end = line.end
             let endsAtNextLine = index + 1 == lines.count || abs(lines[index + 1].start - line.end) < 0.05

@@ -118,6 +118,23 @@ final class LyricGapTimingTests: XCTestCase {
         let file = LyricsFetcher.parseLyricsFile("lines:\n- text: Let it go\n  start_ms: 1000\n  end_ms: 13000\n- text: Next line here\n  start_ms: 13000\n")
         XCTAssertEqual(file.map(\.endFromNextLine), [nil, true])
     }
+    /// Lyrics+ sends a line-timed song with no words at all, and answers of
+    /// it were saved so: every layout skips a line without words, so the
+    /// wallpaper stayed empty while the menu showed the line's text.
+    @MainActor
+    func testALineWithoutWordsGetsEstimatedOnes() {
+        let bare = [LyricsFetcher.Line(start: 1, end: 4, text: "Lanterns on the harbour", words: [], isInstrumental: false),
+                    LyricsFetcher.Line(start: 4, end: 7, text: "♪", words: [], isInstrumental: false),
+                    LyricsFetcher.Line(start: 7, end: 9, text: "", words: [], isInstrumental: true)]
+        for repairing in [true, false] {
+            let shown = LyricsViewModel.presentation(of: .synced(bare, .init(precision: "Line-synced", source: "Apple via Lyrics+ / KPoe")),
+                                                     repairingGaps: repairing)
+            XCTAssertEqual(shown.lines.first?.words.map(\.text), ["Lanterns", "on", "the", "harbour"])
+            XCTAssertEqual(shown.lines.first?.wordTimed, false)
+            XCTAssertEqual(shown.provenance?.precision, "Line-synced")
+            XCTAssertTrue(shown.lines.dropFirst().allSatisfy { $0.words.isEmpty })
+        }
+    }
     func testQQRepairLeavesNothingForTheGenericInference() {
         let lines = LyricsFetcher.parseLRC("[00:01]Hold on\n[00:35]The song returns\n[00:40]And on", trackDuration: 60)
         let repaired = QQGapRepair.repair(lines)
