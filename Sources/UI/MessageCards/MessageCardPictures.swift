@@ -59,12 +59,21 @@ final class MessageCardPictures {
     private var failed: [Picture: Date] = [:]
     /// Asks Apple Maps; tests hand in their own.
     var snapshot: (Aerial) async -> NSImage? = MessageCardPictures.fromMaps
-    /// Pictures kept at once; each is up to 14 MB as drawn.
-    static let kept = 8
+    /// Pictures kept at once, the latest drawn: more than a long chat shows
+    /// with those fetched ahead.
+    static let kept = 12
     /// Offline: not asked again for this long (s).
     static let retry = 60.0
 
-    func image(_ picture: Picture) -> NSImage? { images[picture] }
+    /// The picture, for drawing: one on screen is the last to go.
+    func image(_ picture: Picture) -> NSImage? {
+        guard let image = images[picture] else { return nil }
+        if order.last != picture {
+            order.removeAll { $0 == picture }
+            order.append(picture)
+        }
+        return image
+    }
 
     func ready(_ card: MessageCard) -> Bool {
         Self.picture(for: card.kind).map { images[$0] != nil } ?? true

@@ -131,6 +131,7 @@ final class MessageCardTests: XCTestCase {
         await settle()
         XCTAssertTrue(pictures.ready(MessageCard(kind: .flight)))
         for n in 0..<MessageCardPictures.kept + 3 {
+            XCTAssertNotNil(pictures.image(.aerial(.flight)), "one being drawn stays")
             var aerial = MessageCardPictures.Aerial.sea
             aerial.heading = Double(n)
             pictures.keep(NSImage(), as: .aerial(aerial))
