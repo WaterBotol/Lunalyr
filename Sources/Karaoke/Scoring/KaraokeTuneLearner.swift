@@ -150,14 +150,14 @@ final class KaraokeTuneLearner: ObservableObject {
 
     enum Status: Equatable {
         case off
-        /// On, with nothing to learn from right now.
+        /// On, with nothing to learn from right now (or from this part).
         case waiting
         /// macOS hasn't been asked about system audio yet.
         case notPermitted
         /// The song plays, but nothing has come through for `unheardAfter` s.
         case unheard
         case listening
-        /// This song, or this part of it, was heard often enough.
+        /// This song was heard often enough.
         case known
     }
 
@@ -310,7 +310,7 @@ final class KaraokeTuneLearner: ObservableObject {
             guard now.playing else { set(.waiting); return }
             // The rest was heard often enough.
             if let wanting, !wanting.contains(where: { $0.lowerBound - Self.ahead <= now.position && now.position < $0.upperBound }),
-               wanting.count < windows(now).count { set(.known); return }
+               wanting.count < windows(now).count { set(.waiting); return }
             let clock = KaraokeSongClock()
             let feed = KaraokeTuneFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: makeSeparator, makeModel: makeModel)
             take = Take(song: now, clock: clock, feed: feed, position: now.position, host: host)

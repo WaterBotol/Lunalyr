@@ -219,7 +219,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         }
         guard middle > KaraokeTuneLearner.ahead + 1 else { return XCTFail("the song is too short for this: \(middle)") }
         learner.tick()
-        XCTAssertEqual(learner.status, .known)
+        XCTAssertEqual(learner.status, .waiting, "not the whole song")
         XCTAssertFalse(music.listening)
         now?.position = middle
         learner.tick()
