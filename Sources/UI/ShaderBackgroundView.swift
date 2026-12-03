@@ -246,6 +246,8 @@ struct ShaderBackgroundView: NSViewRepresentable {
     var displayID: CGDirectDisplayID?
     /// Called with how bright the effect is behind the lyrics (`StageMeter`).
     var onStageMeasured: ((Double) -> Void)? = nil
+    /// Where each frame's top rows are copied, for the strip over the menu bar.
+    var mirror: WallpaperStripMirror? = nil
 
     func makeCoordinator() -> ShaderBackgroundRenderer { ShaderBackgroundRenderer() }
 
@@ -261,6 +263,8 @@ struct ShaderBackgroundView: NSViewRepresentable {
             vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical))
         renderer.paused = paused
         renderer.meter.onReading = onStageMeasured
+        renderer.mirror = mirror
+        mirror?.redraw = { [weak view] in view?.draw() }
         if paused { renderer.showStillIfNeeded(in: view) } else { view.draw() }
     }
 
@@ -388,6 +392,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     private(set) var framesPresented = 0
     /// How bright the effect is behind the lyrics.
     let meter = StageMeter()
+    var mirror: WallpaperStripMirror?
     private let cache: ShaderPipelineCache
     private var timeBase = ShaderTimeBase()
     private let inFlight = DispatchSemaphore(value: 2)
@@ -503,6 +508,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         guard Self.encode(pipeline, frame: frame, clock: clock, points: points, pixels: drawable,
                           pass: pass, command: command) else { inFlight.signal(); return }
         meter.measure(target.texture, on: command, at: CACurrentMediaTime())
+        mirror?.copy(target.texture, of: view, on: command)
         let semaphore = inFlight
         command.addCompletedHandler { _ in semaphore.signal() }
         command.present(target)

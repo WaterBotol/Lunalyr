@@ -89,6 +89,8 @@ struct AudioVisualizerView: NSViewRepresentable {
     var onFirstFrame: (() -> Void)? = nil
     /// Called with how bright the scene is behind the lyrics (`StageMeter`).
     var onStageMeasured: ((Double) -> Void)? = nil
+    /// Where each frame's top rows are copied, for the strip over the menu bar.
+    var mirror: WallpaperStripMirror? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> Coordinator { Coordinator(preview: preview) }
@@ -109,6 +111,8 @@ struct AudioVisualizerView: NSViewRepresentable {
             vividness: vividness)
         context.coordinator.onFirstFrame = onFirstFrame
         context.coordinator.meter.onReading = onStageMeasured
+        context.coordinator.mirror = mirror
+        mirror?.redraw = { [weak view] in view?.draw() }
         if !paused { view.draw() }
     }
     static func dismantleNSView(_ view: MTKView, coordinator: Coordinator) {
@@ -136,6 +140,7 @@ struct AudioVisualizerView: NSViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         /// How bright the scene is behind the lyrics.
         let meter = StageMeter()
+        var mirror: WallpaperStripMirror?
         /// The shared device, queue and pipelines for this surface's GPU.
         private var gpu: VisualizerGPU.Context?
         private var probe: ExposureProbe?
@@ -334,6 +339,7 @@ struct AudioVisualizerView: NSViewRepresentable {
                 inFlight.signal(); return
             }
             meter.measure(drawable.texture, on: command, at: CACurrentMediaTime())
+            mirror?.copy(drawable.texture, of: view, on: command)
             let timer = gpuTimer, semaphore = inFlight
             command.addCompletedHandler { buffer in
                 timer.record(buffer.gpuEndTime - buffer.gpuStartTime)

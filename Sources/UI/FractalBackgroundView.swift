@@ -64,9 +64,13 @@ struct FractalBackgroundView: View {
     /// Accumulated phase from `VisualClock`, advancing at a constant rate.
     let phase: Double
     var style: BackgroundStyle = .constellation
+    /// Draws only the top `height` points of the pattern for a screen of
+    /// `size` (the strip over the menu bar).
+    var top: (height: CGFloat, size: CGSize)? = nil
 
     var body: some View {
-        Canvas { context, size in
+        Canvas { context, canvas in
+            let size = top?.size ?? canvas
             switch style {
             case .ripples: drawRipples(&context, size, phase, seed)
             case .contours: drawContours(&context, size, phase, seed)
@@ -88,6 +92,8 @@ struct FractalBackgroundView: View {
             case .crosshatch: drawCrosshatch(&context, size, phase, seed)
             }
         }
+        .frame(height: top?.height)
+        .frame(maxHeight: .infinity, alignment: .top)
         .allowsHitTesting(false)
         .blendMode(.plusLighter)
         .opacity(0.85)

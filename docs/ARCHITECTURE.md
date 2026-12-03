@@ -56,6 +56,7 @@ flowchart LR
 | `DesktopWallpaperController.swift` | One click-through window per screen at desktop level + 1, on all Spaces, each hosting `NowPlayingView`. Rebuilt when displays change. |
 | `ControlPanelController.swift` | One `NSPanel` per display, above the icons, holding `MediaControlsView`. Only the hovered display's panel accepts clicks. |
 | `HoverState.swift` | Polls the pointer and decides which display, if any, shows its controls. |
+| `MenuBarCover.swift`, `MenuBarCoverController.swift` | Hides the menu bar on displays with no app window (off by default): the rules, and one click-through strip window per display just above the menu bar, showing the wallpaper's top strip (`UI/MenuBarStrip.swift`). |
 | `MediaControlsView.swift` | The hover playback controls. |
 | `DisplayGeometry.swift` | Screen IDs and frames, and `DesktopVisibility`, which stops hover from triggering through app windows. |
 | `WindowRenderActivity.swift` | Tracks each window's occlusion and display sleep. Rendering pauses while displays sleep, and for fully covered windows when **Pause fully covered wallpapers** is on. |

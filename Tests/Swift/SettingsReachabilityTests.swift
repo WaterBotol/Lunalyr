@@ -71,6 +71,7 @@ final class SettingsReachabilityTests: XCTestCase {
         XCTAssertEqual(page("Hide lyrics"), [.general])
         XCTAssertEqual(page("Player"), [.general])
         XCTAssertEqual(page("Show player on hover"), [.general])
+        XCTAssertEqual(page(DesktopInteractionRows.hideMenuBarTitle), [.general])
         XCTAssertEqual(page("View Bundled Licences"), [.general])
         XCTAssertEqual(page("Copy Audio Diagnostics"), [.performance])
         XCTAssertEqual(page("Capture method"), [.wallpaper])
@@ -311,6 +312,7 @@ private enum SourceKeys {
         "custom.lyrimuseFolder",
         "custom.machineTranslation",
         "custom.machineTranslationTarget",
+        "custom.menuBarHiddenOnBareDesktop",
         "custom.menuBarLyric",
         "custom.menuBarLyricLength",
         "custom.menuBarShade",

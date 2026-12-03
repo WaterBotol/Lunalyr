@@ -7,6 +7,10 @@ struct CustomWallpaperView: View {
     let url: URL
     let placement: Settings.MotionPlacement
     let paused: Bool
+    /// Takes a picture another view of it has already decoded, while that
+    /// view still has it (the strip over the menu bar): a large photo is
+    /// not read and held twice.
+    var sharesPicture = false
     /// Called once the picture (or the video's first frame) can be shown, so
     /// the crossfade into it waits for it instead of fading into black and
     /// then popping the picture in. Also called when the picture cannot be
@@ -30,14 +34,22 @@ struct CustomWallpaperView: View {
                     // Decoded off the main thread: a large photo used to
                     // stall the wallpaper (and every other display) while it
                     // was read on the main actor.
+                    if sharesPicture, let known = Self.decoded.object(forKey: url as NSURL) {
+                        image = known
+                        return
+                    }
                     let decoded = await Self.decode(url)
                     guard !Task.isCancelled else { return }
                     image = decoded
+                    if let decoded { Self.decoded.setObject(decoded, forKey: url as NSURL) }
                     onFirstFrame?()
                 }
             }
         }.background(.black).ignoresSafeArea()
     }
+
+    /// The pictures on screen, held only as long as a view shows them.
+    private static let decoded = NSMapTable<NSURL, NSImage>.strongToWeakObjects()
 
     /// The largest side a wallpaper picture is decoded at.
     nonisolated static let maxPixelSize = 8192

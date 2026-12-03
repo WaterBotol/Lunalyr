@@ -11,6 +11,7 @@ final class DesktopOptions: ObservableObject {
         static let automaticTextBacking = "custom.textBackingAutomatic"
         static let textBacking = "custom.textBacking"
         static let menuBarShade = "custom.menuBarShade"
+        static let hidesMenuBar = "custom.menuBarHiddenOnBareDesktop"
     }
 
     /// Reveal the transport controls when the pointer rests in the middle of
@@ -35,11 +36,19 @@ final class DesktopOptions: ObservableObject {
         didSet { defaults.set(shadesMenuBar, forKey: Keys.menuBarShade) }
     }
 
+    /// Cover the menu bar with the wallpaper on every display with no app
+    /// window over the desktop, until the pointer goes there
+    /// (`MenuBarCoverController`). The app's, not a monitor look's.
+    @Published var hidesMenuBar: Bool {
+        didSet { defaults.set(hidesMenuBar, forKey: Keys.hidesMenuBar) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         showsControlsOnHover = defaults.object(forKey: Keys.controlsOnHover) as? Bool ?? true
+        hidesMenuBar = defaults.object(forKey: Keys.hidesMenuBar) as? Bool ?? false
         shadesMenuBar = Self.storedShadesMenuBar(defaults)
         automaticTextBacking = Self.storedAutomaticTextBacking(defaults)
         textBacking = Self.storedTextBacking(defaults)
@@ -76,9 +85,10 @@ final class DesktopOptions: ObservableObject {
         return min(1, max(0, stored))
     }
 
-    /// Takes on the app's choice that no monitor keeps for itself.
+    /// Takes on the app's choices that no monitor keeps for itself.
     func follow(appOptionsOf source: DesktopOptions) {
         if showsControlsOnHover != source.showsControlsOnHover { showsControlsOnHover = source.showsControlsOnHover }
+        if hidesMenuBar != source.hidesMenuBar { hidesMenuBar = source.hidesMenuBar }
     }
 
     /// The manual setting, or nil when the backdrop decides.
@@ -88,6 +98,8 @@ final class DesktopOptions: ObservableObject {
 /// General › On screen › More options: how the desktop answers the pointer.
 @MainActor
 struct DesktopInteractionRows: View {
+    nonisolated static let hideMenuBarTitle = "Hide the menu bar when no windows are open"
+    nonisolated static let hideMenuBarMore = "On each display with no app windows open, the wallpaper runs to the top of the screen. The menu bar comes back while the pointer or an open menu is there, and as soon as an app window opens. The microphone, camera and screen recording dots are hidden with it. Music videos, Wavefield Original, Wavecore, Light 3D, Karaoke\u{2019}s own backgrounds and Your wallpaper keep the menu bar."
     @Model(\.desktop) private var options
 
     var body: some View {
@@ -95,6 +107,8 @@ struct DesktopInteractionRows: View {
         InspectorCaption(options.showsControlsOnHover
              ? "Rest the pointer in the middle of an uncovered desktop to show the player: what played, what plays now and next, and a search. Clicks elsewhere reach the desktop."
              : "The desktop never shows the player. Use the menu bar to control playback.")
+        Toggle(Self.hideMenuBarTitle, isOn: $options.hidesMenuBar)
+        InspectorCaption("Move the pointer to the top edge to bring it back.", more: Self.hideMenuBarMore)
     }
 }
 

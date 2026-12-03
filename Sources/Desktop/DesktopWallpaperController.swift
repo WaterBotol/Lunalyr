@@ -248,7 +248,7 @@ final class DesktopWallpaperController {
                     NowPlayingView(displayID: displayID, renderActivity: activity)
                         .environmentObject(NowPlayingMonitor.shared)
                         .environment(\.karaokeTopInset, top)
-                    MenuBarShade(menuBarHeight: top)
+                    MenuBarShade(menuBarHeight: top, displayID: displayID)
                 }
             }
             .environment(\.lyricDisplay, FloatingFrame.cachedKey(displayID)))
@@ -309,8 +309,14 @@ enum WallpaperOpacityPolicy {
 @MainActor
 struct MenuBarShade: View {
     let menuBarHeight: CGFloat
+    let displayID: CGDirectDisplayID
     /// This display's choice (`lyricDisplay`).
     @SurfaceStyle(.wallpaper) private var look
+    /// No menu bar to shade while a strip of wallpaper covers it.
+    @ObservedObject private var cover = MenuBarCoverState.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var covered: Bool { cover.covered.contains(displayID) }
 
     var body: some View {
         if look.desktop.shadesMenuBar {
@@ -318,6 +324,9 @@ struct MenuBarShade: View {
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: max(menuBarHeight, 24) + 36)
                 .frame(maxWidth: .infinity)
+                .opacity(covered ? 0 : 1)
+                .animation(.easeInOut(duration: MenuBarCoverMotion.duration(covering: covered, reduceMotion: reduceMotion)),
+                           value: covered)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

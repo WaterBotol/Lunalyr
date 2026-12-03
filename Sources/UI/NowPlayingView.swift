@@ -48,6 +48,9 @@ struct NowPlayingView: View {
     @ObservedObject private var karaokeScreen = KaraokeScreen.shared
     /// Karaoke's drama compilations: whether there is a part to show.
     @ObservedObject private var dramas = KaraokeDramaReel.shared
+    /// Whether this display's menu bar takes a strip of the wallpaper over it.
+    @ObservedObject private var menuBarCover = MenuBarCoverState.shared
+    @State private var stripMirrors = WallpaperStripMirrors()
     @State private var paletteGeneration = UUID()
     /// What the layer on screen measured of the frame it drew behind the
     /// lyrics (`StageMeter`): GPU effects and visualisers only.
@@ -636,6 +639,13 @@ struct NowPlayingView: View {
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
                 .background(chatLayout != nil ? Color.black : Color.clear)
+                .background {
+                    if let height = stripHeight {
+                        MenuBarStripFeed(displayID: displayID, strip: chat ? .chat : menuBarStrip(
+                            layers, height: height, phases: phases, size: area, cover: cover, stage: stage))
+                            .frame(width: 0, height: 0)
+                    }
+                }
             }
             // The chat screen's sidebar and header, off the frame clock.
             // Drawn here too; the panels over them take the clicks.
@@ -789,7 +799,8 @@ struct NowPlayingView: View {
     }
 
     private func crossfaded(_ layer: BackgroundLayer, opacity: Double, phases: LayerPhases,
-                            size: CGSize, cover: AlbumWallpaperPalette, stage: Double) -> some View {
+                            size: CGSize, cover: AlbumWallpaperPalette, stage: Double,
+                            strip: CGFloat? = nil) -> some View {
         // `compositingGroup` flattens each layer with its own scrim before the
         // fade opacity is applied; without it the two scrims blend through
         // each other and the screen visibly lightens mid-transition. Videos,
@@ -799,10 +810,30 @@ struct NowPlayingView: View {
         //
         // Every layer but Your wallpaper sits on its own opaque black, so it
         // covers what is beneath it as it fades in (see `isOpaque`).
-        backgroundLayer(layer, phases: phases, size: size, cover: cover, stage: stage)
+        backgroundLayer(layer, phases: phases, size: size, cover: cover, stage: stage, strip: strip)
             .background { if layer.isOpaque { Color.black.ignoresSafeArea() } }
             .compositingGroup()
             .opacity(opacity)
+    }
+
+    /// The background's top strip for the window over the menu bar: the same
+    /// layers at the same moment, in the same places. Lyrics are not in it:
+    /// that room has always been the menu bar's.
+    private func menuBarStrip(_ layers: [BackgroundCrossfade<BackgroundLayer>.Drawn], height: CGFloat,
+                              phases: LayerPhases, size: CGSize, cover: AlbumWallpaperPalette,
+                              stage: Double) -> MenuBarStripFeed.Strip {
+        stripMirrors.keep(layers.map(\.layer))
+        let content = ZStack {
+            ForEach(layers, id: \.layer) { drawn in
+                crossfaded(drawn.layer, opacity: drawn.opacity, phases: phases, size: size, cover: cover, stage: stage,
+                           strip: height)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: height, alignment: .top)
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        return .init(available: layers.allSatisfy { $0.layer.menuBarStrip != .none }, sharp: false, content: AnyView(content))
     }
 
     private func renewShaderClock(_ trigger: ShaderEpochPolicy.Trigger) {
@@ -812,10 +843,13 @@ struct NowPlayingView: View {
     }
 
     /// Renders one background layer. Each carries its own scrim so the two
-    /// sides of a crossfade stay legible throughout the blend.
+    /// sides of a crossfade stay legible throughout the blend. `strip` is the
+    /// height of the copy over the menu bar, which draws the layer again only
+    /// where that is cheap and never starts a player or a page
+    /// (`MenuBarStripSource`).
     @ViewBuilder
     private func backgroundLayer(_ layer: BackgroundLayer, phases: LayerPhases, size: CGSize,
-                                 cover: AlbumWallpaperPalette, stage: Double) -> some View {
+                                 cover: AlbumWallpaperPalette, stage: Double, strip: CGFloat? = nil) -> some View {
         // The colour field drifted on a metronome and answered the music only
         // by leaning its blobs 5% wider -- effectively deaf, which made
         // "Colour only" the one mode that ignored what was playing. It now
@@ -827,6 +861,18 @@ struct NowPlayingView: View {
         // The album tint follows the palette's fade.
         let tint = albumTint(at: renderingPaused ? .distantFuture : Date())
         switch layer {
+        case _ where strip != nil && layer.menuBarStrip == .none:
+            Color.clear
+
+        case _ where strip != nil && layer.menuBarStrip == .mirrored:
+            ZStack {
+                WallpaperStripSurfaceView(mirror: stripMirrors.mirror(for: layer), visible: strip ?? 0)
+                    .ignoresSafeArea()
+                    .saturation(stripSaturation(layer))
+                scrim
+                textBacking(backing, presence: stage, size: size)
+            }
+
         case .desktop:
             ZStack {
                 Color.clear
@@ -837,7 +883,8 @@ struct NowPlayingView: View {
             ZStack {
                 // Reduce Motion holds an imported video on a still frame.
                 CustomWallpaperView(url: url, placement: wall.customWallpaperPlacement,
-                                    paused: renderingPaused || reduceMotion, onFirstFrame: firstFrameDrawn(layer))
+                                    paused: renderingPaused || reduceMotion, sharesPicture: strip != nil,
+                                    onFirstFrame: strip == nil ? firstFrameDrawn(layer) : nil)
                 if tint > 0 { cover.gradient.opacity(0.18 * tint).ignoresSafeArea() }
                 scrim
                 textBacking(backing, presence: stage, size: size)
@@ -915,7 +962,7 @@ struct NowPlayingView: View {
                         stillCover(artwork)
                     } else {
                         MotionArtworkView(url: url, placement: wall.motionPlacement, isPaused: renderingPaused,
-                                          onFirstFrame: firstFrameDrawn(layer))
+                                          onFirstFrame: strip == nil ? firstFrameDrawn(layer) : nil)
                     }
                 }
                 .ignoresSafeArea()
@@ -945,7 +992,8 @@ struct NowPlayingView: View {
                 ShaderBackgroundView(style: style, time: phases.colour, flow: phases.flow, palette: cover,
                                      vividness: wall.vividness, paused: renderingPaused,
                                      preview: isSettingsPreview, economical: phases.economical,
-                                     displayID: effectDisplay, onStageMeasured: stageMeasured(layer))
+                                     displayID: effectDisplay, onStageMeasured: stageMeasured(layer),
+                                     mirror: feedsStrip(layer))
                     .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
@@ -959,14 +1007,14 @@ struct NowPlayingView: View {
                         sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
                         palette: tint > 0 && !originalLight3D ? cover : nil, albumWeight: tint,
                         displayID: effectDisplay, placement: web, onFirstFrame: firstFrameDrawn(layer),
-                        onStageMeasured: stageMeasured(layer), preferences: scenes)
+                        onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer), preferences: scenes)
                         .id(engine)
                         .ignoresSafeArea()
                         .saturation(originalLight3D ? 1 : wall.vividness)
                 } else {
                     AudioVisualizerView(style: style, time: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
                         palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
-                        onStageMeasured: stageMeasured(layer))
+                        onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer))
                         .ignoresSafeArea()
                 }
                 scrim
@@ -996,7 +1044,8 @@ struct NowPlayingView: View {
                     FractalBackgroundView(
                         seed: seed,
                         phase: phases.pattern,
-                        style: pattern
+                        style: pattern,
+                        top: strip.map { (height: $0, size: size) }
                     )
                     .opacity(wall.patternOpacity)
                 }
@@ -1004,6 +1053,22 @@ struct NowPlayingView: View {
                 textBacking(backing, presence: stage, size: size)
             }
         }
+    }
+
+    /// Where a layer's frames are copied for the strip over the menu bar,
+    /// while there is one.
+    private func feedsStrip(_ layer: BackgroundLayer) -> WallpaperStripMirror? {
+        stripHeight == nil ? nil : stripMirrors.mirror(for: layer)
+    }
+
+    /// The strip's height while the window over the menu bar takes one.
+    private var stripHeight: CGFloat? { isSettingsPreview ? nil : menuBarCover.feeding[displayID] }
+
+    /// Colour richness laid over a web scene's stand-in, as in
+    /// `backgroundLayer`; the other mirrored surfaces draw it themselves.
+    private func stripSaturation(_ layer: BackgroundLayer) -> Double {
+        guard case .visualizer(let style, web: .some) = layer else { return 1 }
+        return style == .light3D && wall.light3DColours == .original ? 1 : wall.vividness
     }
 
     /// The album's own cover, softened and filled like its animation, for

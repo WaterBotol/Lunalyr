@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ControlPanelController.shared.start()
         ChatChromeController.shared.start()
         ChatFullScreen.shared.start()
+        // Hides the menu bar over a bare desktop (off by default).
+        MenuBarCoverController.shared.start()
         FloatingLyricsController.shared.start()
         // System audio is on by default, and macOS asks before Lunalyr may
         // hear it: on a first run that prompt waits until the welcome ends.

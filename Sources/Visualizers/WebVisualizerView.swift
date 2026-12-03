@@ -139,6 +139,8 @@ struct WebVisualizerView: View {
     var onFirstFrame: (() -> Void)? = nil
     /// Called with how bright the scene is behind the lyrics (`StageMeter`).
     var onStageMeasured: ((Double) -> Void)? = nil
+    /// The native stand-in's, for the strip over the menu bar; a page has none.
+    var mirror: WallpaperStripMirror? = nil
     @ObservedObject var preferences: VisualizerPreferences = .shared
     @ObservedObject private var mainDisplay = MainDisplayMonitor.shared
 
@@ -155,7 +157,7 @@ struct WebVisualizerView: View {
             // NowPlayingView applies Colour richness to the whole web layer,
             // so the stand-in's shader leaves it at 1.
             AudioVisualizerView(style: standIn, time: tick, paused: paused, palette: colours, albumWeight: albumWeight,
-                                vividness: 1, onFirstFrame: onFirstFrame, onStageMeasured: onStageMeasured)
+                                vividness: 1, onFirstFrame: onFirstFrame, onStageMeasured: onStageMeasured, mirror: mirror)
         case .live:
             WebVisualizerSurface(engine: engine, preset: preset, projection: projection, sensitivity: sensitivity,
                 motion: motion, tick: tick, paused: paused, palette: colours, albumWeight: albumWeight,
