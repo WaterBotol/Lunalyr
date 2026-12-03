@@ -324,12 +324,31 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertGreaterThan(try grey(docked: true), 100)
     }
 
-    /// Near the top a bubble fades whole, not cut across.
-    func testABubbleRecedesWholeNearTheTop() {
-        XCTAssertEqual(TextThread.presence(y: 0, height: 500), 0)
-        XCTAssertEqual(TextThread.presence(y: 200, height: 500), 1)
-        let part = TextThread.presence(y: 75, height: 500)
-        XCTAssertEqual(part, 0.5, accuracy: 0.001)
+    /// The thread's top edge: sharp below the zone, then blurrier the higher
+    /// it is, all the way up, and gone at the top. Reduce Motion only fades.
+    func testTheThreadBlursMoreAndMoreTowardsItsTop() throws {
+        let edge = TextThread.TopEdge(zone: 200, fade: 60, radius: 12)
+        /// How far one row swings between the stripes, 0 to 255.
+        func swings(still: Bool) throws -> [Int: Int] {
+            let painter = StageLayoutVideoTests.Painter(size: CGSize(width: 240, height: 300), renderer: .image)
+            defer { painter.close() }
+            let rep = try painter.draw(HStack(spacing: 0) {
+                ForEach(0..<40, id: \.self) { i in Rectangle().fill(i % 2 == 0 ? Color.white : Color.black) }
+            }.modifier(ThreadTopEdge(edge: edge, top: 0, still: still)).background(Color.black))
+            var out: [Int: Int] = [:]
+            for y in [1, 80, 110, 140, 250] {
+                let row = try (60..<180).map { try Int(XCTUnwrap(rep.colorAt(x: $0, y: y)?.usingColorSpace(.sRGB)).greenComponent * 255) }
+                out[y] = try XCTUnwrap(row.max()) - XCTUnwrap(row.min())
+            }
+            return out
+        }
+        let moving = try swings(still: false), still = try swings(still: true)
+        XCTAssertGreaterThan(moving[250]!, 250)
+        XCTAssertGreaterThan(moving[140]!, moving[110]!)
+        XCTAssertGreaterThan(moving[110]!, moving[80]! + 20)
+        XCTAssertLessThan(moving[1]!, 8)
+        XCTAssertGreaterThan(still[80]!, 250)
+        XCTAssertLessThan(still[1]!, 8)
     }
 
     func testTheThreadIsCentredOnTheSingersWidestBubble() {

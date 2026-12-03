@@ -597,14 +597,19 @@ enum TextThread {
         }
     }
 
-    /// How present a bubble is that far up the thread, 0 (gone) to 1: each
-    /// one recedes whole as it nears the top, its middle `y` down a thread
-    /// `height` tall, rather than being cut across by a fade.
-    static let recede = 0.3
-    /// In the chat screen, over this many ems under its header.
-    static let dockRecedeEms: CGFloat = 2.6
-    static func presence(y: CGFloat, height: CGFloat) -> Double {
-        Easing.smoothstep(Double(y / max(1, height)) / recede)
+    /// The thread's top edge: going up through `zone` the bubbles blur more
+    /// and more, and fade out over the last `fade` of it.
+    struct TopEdge: Equatable {
+        let zone, fade, radius: CGFloat
+        /// The chat screen: three or four bubbles under its header.
+        static func docked(em: CGFloat, height: CGFloat) -> TopEdge {
+            TopEdge(zone: min(em * 12, height * 0.45), fade: min(em * 3.6, height * 0.15), radius: em * 0.5)
+        }
+        /// On the wallpaper, over the top of the thread's own height; a short
+        /// thread keeps its newest bubbles sharp.
+        static func free(em: CGFloat, height: CGFloat) -> TopEdge {
+            TopEdge(zone: max(height * 0.2, min(height * 0.56, height - em * 8)), fade: height * 0.22, radius: em * 0.4)
+        }
     }
 
     // MARK: Look
@@ -1391,14 +1396,12 @@ struct TextThreadView: View {
                                       reactions: reactions, avatar: ThreadElementView.Avatar(image: avatar, size: TextThread.dockAvatar * em / TextThread.dockType,
                                                                        gap: TextThread.dockAvatarGap * em / TextThread.dockType),
                                       sections: sections, stageHeight: stageSize.height)
-                        // Going back under the header, over a bubble's height or so.
-                        .modifier(ThreadRecede(height: em * TextThread.dockRecedeEms / TextThread.recede, em: em, still: reduceMotion))
                 }
             }
             .frame(width: dock.column, height: stageSize.height)
-            .coordinateSpace(.named(ThreadRecede.space))
             .padding(.leading, dock.leading)
             .frame(width: stageSize.width, height: stageSize.height, alignment: .leading)
+            .modifier(ThreadTopEdge(edge: .docked(em: em, height: stageSize.height), top: 0, still: reduceMotion))
             .clipped()
         } else {
             let em = typeSize ?? TextThread.typeSize(base: baseSize, stage: stageSize)
@@ -1409,21 +1412,12 @@ struct TextThreadView: View {
                     ThreadElementView(index: index, elements: elements, poses: poses, isTop: visible.first == index,
                                       messages: messages, time: time, em: em, lead: lead, backing: backing,
                                       reactions: reactions, sections: sections, stageHeight: stageSize.height)
-                        .modifier(ThreadRecede(height: height, em: em, still: reduceMotion))
                 }
             }
             .frame(width: column, height: height)
-            .coordinateSpace(.named(ThreadRecede.space))
-            .mask {
-                // Wider and deeper than the column: a bubble flies in from
-                // outside it.
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
-                                       .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .padding(.horizontal, -stageSize.width)
-                    .padding(.bottom, -em * 8)
-            }
             .offset(x: offset)
             .frame(width: stageSize.width, height: stageSize.height)
+            .modifier(ThreadTopEdge(edge: .free(em: em, height: height), top: (stageSize.height - height) / 2, still: reduceMotion))
         }
     }
 
@@ -1434,23 +1428,23 @@ struct TextThreadView: View {
     }
 }
 
-/// Near the thread's top a bubble goes back whole: fainter, a little
-/// smaller and softer the higher it is pushed (`TextThread.presence`).
-private struct ThreadRecede: ViewModifier {
-    static let space = "textThread"
-    let height: CGFloat
-    let em: CGFloat
+/// Draws `TextThread.TopEdge` over the whole thread (`wlThreadEdge`): the blur
+/// follows the height on screen, so it builds up across bubbles and within one.
+struct ThreadTopEdge: ViewModifier {
+    let edge: TextThread.TopEdge
+    let top: CGFloat
     /// Reduce Motion: it only fades.
     let still: Bool
 
     func body(content: Content) -> some View {
-        content.visualEffect { [height, em, still] bubble, geometry in
-            let here = TextThread.presence(y: geometry.frame(in: .named(Self.space)).midY, height: height)
-            return bubble
-                .scaleEffect(still ? 1 : 0.9 + 0.1 * here, anchor: .bottom)
-                .blur(radius: still ? 0 : em * 0.16 * (1 - here))
-                .opacity(here)
-        }
+        content
+            .layerEffect(pass(CGPoint(x: 1, y: 0), fade: 0), maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: !still)
+            .layerEffect(pass(CGPoint(x: 0, y: 1), fade: edge.fade), maxSampleOffset: CGSize(width: 0, height: reach))
+    }
+
+    private var reach: CGFloat { edge.radius * 2.6 }
+    private func pass(_ axis: CGPoint, fade: CGFloat) -> Shader {
+        ShaderLibrary.wlThreadEdge(.float(top), .float(edge.zone), .float(fade), .float(still ? 0 : edge.radius), .float2(axis))
     }
 }
 

@@ -1003,3 +1003,30 @@ fragment half4 wlAuroraBackground(WLBackgroundVertex in [[stage_in]],
                        half3(u.tintA.rgb), half3(u.tintB.rgb), float3(0.0));
     return wlGrade(c, p, u, stops);
 }
+
+// ------------------------------------------------- Text messages' top edge
+/// One pass of a blur that deepens with height, as under an iPhone app's
+/// header: none `zone` points down from `top`, `radius` at the top itself.
+/// `axis` is (1, 0) and then (0, 1); the second pass also fades the last
+/// `fade` points out (0 on the first, for no fade).
+[[ stitchable ]] half4 wlThreadEdge(float2 position, SwiftUI::Layer layer,
+                                    float top, float zone, float fade, float radius, float2 axis) {
+    float y = position.y - top;
+    if (y >= zone) { return layer.sample(position); }
+    if (fade > 0 && y <= 0) { return half4(0); }
+    float up = saturate(1 - y / zone);
+    float sigma = radius * pow(up, 1.5);
+    half4 sum = layer.sample(position);
+    if (sigma > 0.15) {
+        float total = 1;
+        for (int i = 1; i <= 12; i++) {
+            float at = float(i) * 0.21;                 // out to 2.5 sigma
+            float weight = exp(-0.5 * at * at);
+            sum += half(weight) * (layer.sample(position + axis * at * sigma)
+                                   + layer.sample(position - axis * at * sigma));
+            total += 2 * weight;
+        }
+        sum /= half(total);
+    }
+    return fade > 0 ? sum * half(smoothstep(0.0, fade, y)) : sum;
+}
