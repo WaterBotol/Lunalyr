@@ -186,14 +186,14 @@ final class KaraokeTuneTests: XCTestCase {
         }
         XCTAssertTrue(store.keepLearned(guide(20)))
         XCTAssertTrue(store.keepLearned(guide(15)), "another listen")
-        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 200), 2)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.listens.count, 2)
         XCTAssertEqual(store.learned(title: "neon harbour", artist: "The Lanterns", duration: 201)?.seconds ?? 0, 20, accuracy: 0.05,
                        "one listen fills in what the other missed")
         XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 240), "a music video: other timing")
         XCTAssertNil(store.learned(title: "Another", artist: "The Lanterns", duration: 200))
         XCTAssertTrue(store.keepLearned(guide(5, duration: 240)), "another version has its own")
         XCTAssertFalse(store.keepLearned(KaraokeTune(source: .learned, title: "x", artist: "y", duration: 9, notes: [])))
-        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 200), 2, "the first one's stay")
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.listens.count, 2, "the first one's stay")
         XCTAssertEqual(store.learnedCount, 2)
         XCTAssertEqual(KaraokeTuneStore(folder: store.folder).learnedCount, 2, "kept across launches")
         store.clear()
@@ -231,6 +231,41 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertEqual(KaraokeTune.merged([part, part, listen()]).count, 10)
         XCTAssertEqual(KaraokeTune.merged([listen()]), listen())
         XCTAssertTrue(KaraokeTune.merged([]).isEmpty)
+    }
+
+    /// A listen with a skip in it has no say over what it skipped.
+    func testASkippedPartIsNotHeardAsSilence() {
+        // Two that skipped the middle (notes 3…6), and one that heard it all.
+        let gaps = listen(skipping: [3, 4, 5, 6]), parts = [9.0, 12.9, 17.0, 21.0]
+        XCTAssertEqual(KaraokeTune.merged(listens: [(gaps, parts), (gaps, parts), (listen(), [9, 21])]).count, 10)
+        // Without their parts (older files) they outvote it, as before.
+        XCTAssertEqual(KaraokeTune.merged([gaps, gaps, listen()]).count, 6)
+        XCTAssertEqual(KaraokeTune.heardTwice([(gaps, parts), (listen(), [9, 21])]), [9...12.9, 17...21])
+        XCTAssertEqual(KaraokeTune.heardTwice([(listen(), [9, 21])]), [])
+    }
+
+    /// The same part heard over and over doesn't make a song known, and the
+    /// listens that fill in the rest aren't the ones dropped.
+    func testASongIsKnownByWhatWasHeardOfIt() throws {
+        let store = store(), sung = stride(from: 10.0, to: 190, by: 6).map { $0...($0 + 5) }
+        func keep(_ from: Double, _ to: Double) {
+            let notes = stride(from: from, to: to - 1, by: 1).map { KaraokeTuneNote(start: $0, end: $0 + 0.8, midi: 60) }
+            XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                                        notes: notes, heard: [[from, to]])))
+        }
+        func wanting() -> [ClosedRange<Double>] {
+            store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, sung: sung)
+        }
+        XCTAssertEqual(wanting().count, sung.count, "never heard")
+        for _ in 0..<3 { keep(0, 70) }
+        XCTAssertEqual(wanting().count, sung.count)
+        keep(0, 70)
+        XCTAssertEqual(wanting().first?.lowerBound ?? 0, 70, accuracy: 6, "only the rest")
+        keep(60, 200)
+        XCTAssertFalse(wanting().isEmpty)
+        keep(60, 200)
+        XCTAssertEqual(wanting(), [], "all of it twice")
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, KaraokeTune.mostTakes)
     }
 
     func testTheOddListenGoesOnceThereAreEnough() throws {
@@ -287,7 +322,7 @@ final class KaraokeTuneTests: XCTestCase {
             .write(to: store.folder.appendingPathComponent(file.lastPathComponent.replacingOccurrences(of: "-200.json", with: ".json")))
         try FileManager.default.removeItem(at: file)
         XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.notes.count, 1)
-        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 200), 1)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.listens.count, 1)
         XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
                                                     notes: listen())))
         XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, 2)

@@ -342,6 +342,10 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     /// The song's time at each chunk's host time, taken as it came: the
     /// clock can't say it seconds later, after a pause.
     private var marks: [(host: Double, song: Double)] = []
+    /// This stretch's frames, and the host time of each: a skip is noticed
+    /// late, and what came after it goes (`cut`).
+    private var fresh: [(host: Double, frame: KaraokeMelody.Frame)] = []
+    /// The stretches before, in song order, each part of the song once.
     private var frames: [KaraokeMelody.Frame] = []
 
     /// `makeModel` nil: Apple's isolation alone.
@@ -373,12 +377,18 @@ final class KaraokeTuneFeed: @unchecked Sendable {
         queue.async { [self] in hear(l, r, rate: rate, host: host, song: song) }
     }
 
-    /// Everything heard, once the last of it is worked out; nil for nothing.
-    func finished() async -> Heard? {
+    /// The song was skipped somewhere after host time `host`, where its sound
+    /// is no longer known to be from where the clock said. Told once the
+    /// clock is right again: what comes next is a stretch of its own.
+    func cut(after host: Double) { queue.async { [self] in end(keeping: host) } }
+
+    /// Everything heard up to host time `host`, once the last of it is worked
+    /// out; nil for nothing.
+    func finished(at host: Double = .infinity) async -> Heard? {
         await withCheckedContinuation { done in
             queue.async { [self] in
-                end()
-                done.resume(returning: frames.isEmpty ? nil : Heard(frames: KaraokeHarmonyFeed.latest(frames) { $0.time }, hearing: apple ? 0 : 1))
+                end(keeping: host)
+                done.resume(returning: frames.isEmpty ? nil : Heard(frames: frames, hearing: apple ? 0 : 1))
                 model = nil
             }
         }
@@ -410,16 +420,33 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     /// The stretch ended: what is left of it is worked out. One too short to
     /// have loaded the model is let go: a skipped song never loads it.
-    private func end() {
+    private func end(keeping host: Double = .infinity) {
         guard expected != nil else { return }
         if let voice {
-            do { keep(try voice.flush(wanted: wanted).map { [$0] } ?? []) } catch { failed(error.localizedDescription) }
+            do { keep(try voice.flush(wanted: wanted).map { [$0] } ?? []) } catch { failed(error.localizedDescription, keeping: host) }
         }
-        clear()
+        clear(keeping: host)
     }
 
-    private func clear() {
+    /// A stretch this short (s) was separated on its own, without the sound
+    /// around it: it doesn't replace what was heard there before.
+    private static let short = Double(KaraokeSongVoice.segment) / KaraokeSongVoice.rate
+
+    private func clear(keeping host: Double = .infinity) {
         add(byModel.flush() + byApple.flush())
+        // What a skip back played again replaces what was heard there.
+        let new = fresh.filter { $0.host <= host }.map(\.frame).sorted { $0.time < $1.time }
+        fresh.removeAll(keepingCapacity: true)
+        if let first = new.first?.time, let last = new.last?.time {
+            if last - first >= Self.short || frames.isEmpty {
+                frames.removeAll { $0.time >= first && $0.time <= last }
+                frames += new
+            } else {
+                let before = KaraokeTune.stretches(frames.map(\.time))
+                frames += new.filter { frame in !before.contains { $0.contains(frame.time) } }
+            }
+            frames.sort { $0.time < $1.time }
+        }
         expected = nil
         early = ([], [])
         voice = nil
@@ -450,11 +477,11 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     /// The rest of the listen goes by Apple's, as a new stretch; what was
     /// made stays.
-    private func failed(_ why: String) {
+    private func failed(_ why: String, keeping host: Double = .infinity) {
         Self.giveUp(why)
         model = nil
         apple = true
-        clear()
+        clear(keeping: host)
     }
 
     private func wanted(_ samples: Range<Int>) -> Bool {
@@ -484,9 +511,10 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     private func add(_ found: [KaraokeMelody.Frame]) {
         for var frame in found {
-            guard let song = song(at: frame.time) else { continue }
+            let host = frame.time
+            guard let song = song(at: host) else { continue }
             frame.time = song
-            frames.append(frame)
+            fresh.append((host, frame))
         }
     }
 

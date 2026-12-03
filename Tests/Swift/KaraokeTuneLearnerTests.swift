@@ -31,12 +31,12 @@ final class KaraokeTuneLearnerTests: XCTestCase {
     }
 
     /// Plays `seconds` of a held G4 from here, ticking as the app does.
-    private func play(_ seconds: Double) {
+    private func play(_ seconds: Double, hz: Double = 392) {
         let rate = 48_000.0
         for _ in 0..<Int(seconds / 0.5) {
             learner.tick()
             if music.listening {
-                music.play((0..<Int(rate / 2)).map { Float(0.2 * sin(2 * .pi * 392 * Double($0) / rate)) }, rate: rate, host: host)
+                music.play((0..<Int(rate / 2)).map { Float(0.2 * sin(2 * .pi * hz * Double($0) / rate)) }, rate: rate, host: host)
             }
             host += 0.5
             now?.position += 0.5
@@ -127,13 +127,16 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertNotNil(KaraokeMelodiesCopy.learning(.unheard))
     }
 
-    func testASeekEndsTheListenAndAGlimpseIsNotKept() async {
+    func testAGlimpseIsNotKeptAndAPauseEndsNothing() async {
         play(5)
         now?.position = 200
         learner.tick()
+        XCTAssertNil(learner.saving, "a skip ends nothing")
+        XCTAssertTrue(music.listening)
+        now = song("Next Up", at: 0)
+        learner.tick()
         await settle()
         XCTAssertEqual(store.learnedCount, 0)
-        XCTAssertTrue(music.listening, "another listen from there")
         now?.playing = false
         learner.tick()
         XCTAssertFalse(music.listening, "paused")
@@ -143,10 +146,91 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertTrue(music.listening, "the same listen goes on after the pause")
     }
 
+    /// Skips and rewinds in one play are one listen, with each part of the
+    /// song in its place.
+    func testOnePlayIsOneListenWithSkipsInIt() async throws {
+        let half = (length / 2).rounded()
+        now?.position = half
+        play(length - half)
+        now?.position = 0
+        play(half)
+        now?.position = 4
+        play(4)
+        XCTAssertNil(learner.saving)
+        now = nil
+        learner.tick()
+        await settle()
+        let tune = try XCTUnwrap(learned())
+        XCTAssertEqual(tune.takes?.count, 1)
+        let sung = KaraokeScoringTests.song.filter { !$0.words.isEmpty }
+        XCTAssertLessThan(tune.notes.first?.start ?? 99, sung[0].end)
+        XCTAssertGreaterThan(tune.notes.last?.end ?? 0, half)
+        XCTAssertEqual(tune.notes.map(\.start), tune.notes.map(\.start).sorted())
+        XCTAssertEqual(tune.median ?? 0, 67, accuracy: 0.1)
+    }
+
+    /// The song started over, by the player or by hand, is another listen.
+    func testTheSongAgainIsAnotherListen() async {
+        now = song("Neon Harbour", at: 0)
+        now?.duration = length
+        for _ in 0..<2 {
+            play(length - 1)
+            now?.position = 0
+            learner.tick()
+            await settle()
+        }
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: length)?.takes?.count, 2)
+    }
+
+    /// A skip made in the player is noticed up to 2 s late: what came through
+    /// meanwhile was told the old place, and isn't kept there.
+    func testWhatCameBeforeASkipWasNoticedIsDropped() async throws {
+        let half = (length / 2).rounded()
+        play(half)
+        // Really somewhere else by now, and still thought to be here.
+        play(2, hz: 523.25)
+        now?.position = half
+        play(length - half)
+        now = nil
+        learner.tick()
+        await settle()
+        let tune = try XCTUnwrap(learned())
+        XCTAssertFalse(tune.notes.isEmpty)
+        for note in tune.notes { XCTAssertEqual(note.midi, 67, accuracy: 0.3, "\(note.start)") }
+        // The same at a skip to the next song, mid-song.
+        store.clear()
+        learner.tunesChanged()
+        now = song("Neon Harbour", at: 0)
+        play(length - 4)
+        play(2, hz: 523.25)
+        now = song("Next Up", at: 2)
+        learner.tick()
+        await settle()
+        for note in try XCTUnwrap(learned()).notes { XCTAssertEqual(note.midi, 67, accuracy: 0.3, "\(note.start)") }
+    }
+
+    /// Four listens to the same part: only the rest is listened to.
+    func testOnlyWhatIsMissingIsListenedToAgain() {
+        let sung = KaraokeScoringTests.song.filter { !$0.words.isEmpty }
+        let middle = sung[sung.count / 2].start - 0.5
+        for _ in 0..<KaraokeTune.mostTakes {
+            store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 300,
+                                          notes: [.init(start: 0.5, end: middle, midi: 67)], heard: [[0, middle]]))
+        }
+        guard middle > KaraokeTuneLearner.ahead + 1 else { return XCTFail("the song is too short for this: \(middle)") }
+        learner.tick()
+        XCTAssertEqual(learner.status, .known)
+        XCTAssertFalse(music.listening)
+        now?.position = middle
+        learner.tick()
+        XCTAssertEqual(learner.status, .listening)
+        XCTAssertTrue(music.listening)
+    }
+
     /// A song learned through Apple's isolation is learned again by SCNet.
     func testABetterWayOfHearingStartsOver() async {
         var tune = KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 300,
-                               notes: [.init(start: 20, end: 24, midi: 60)])
+                               notes: [.init(start: 0, end: length, midi: 60)])
         for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
         learner.tick()
         XCTAssertEqual(learner.status, .known)
@@ -163,7 +247,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertEqual(learned()?.takes?.count, 1, "the old listens went")
         XCTAssertEqual(learned()?.median ?? 0, 67, accuracy: 0.1)
         // One heard the old way (Karaoke scoring) changes nothing.
-        tune.notes = [.init(start: 20, end: 200, midi: 50)]
+        tune.notes = [.init(start: 0, end: 200, midi: 50)]
         XCTAssertTrue(store.keepLearned(tune))
         XCTAssertEqual(learned()?.takes?.count, 1)
         // And a scrap heard the better way doesn't replace a whole tune.
@@ -174,9 +258,9 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         store.keepLearned(tune)
         XCTAssertNil(learned()?.hearing)
         // A whole one with rather less in it does, and the song gets known.
-        tune.notes = [.init(start: 20, end: 140, midi: 60)]
+        tune.notes = [.init(start: 0, end: 140, midi: 60)]
         for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
-        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 300, hearing: 1), KaraokeTune.mostTakes)
+        XCTAssertEqual(learned()?.listens.count, KaraokeTune.mostTakes)
         learner.tunesChanged()
         now = song("Neon Harbour", at: 0)
         learner.tick()

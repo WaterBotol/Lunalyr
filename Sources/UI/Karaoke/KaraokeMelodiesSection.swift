@@ -12,7 +12,7 @@ enum KaraokeMelodiesCopy {
     static let title = "Song Melodies"
     static let caption = "The pitch strip shows the notes ahead for songs it knows. Lunalyr learns a song’s tune when you sing it with the vocal audible. It saves notes, never sound, on this Mac."
     static let learn = "Learn tunes while I listen"
-    static let learnCaption = "Also learns songs you just play in Music or Spotify, with Karaoke off too. It hears only that app, and stops once a song has been heard \(KaraokeTune.mostTakes) times. Uses a little more power; pauses in Low Power Mode."
+    static let learnCaption = "Also learns songs you just play in Music or Spotify, with Karaoke off too. It hears only that app, and stops once it knows a song, after about \(KaraokeTune.mostTakes) plays. Uses a little more power; pauses in Low Power Mode."
     static let add = "Add UltraStar Charts…"
     static let addForSong = "Add for This Song…"
     static let find = "Find Charts on USDB"

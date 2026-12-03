@@ -151,6 +151,42 @@ final class KaraokeSongVoiceTests: XCTestCase {
         check(byApple, 45.4...59.8, 69)
     }
 
+    /// A skip noticed 2 s late, through the model: the last of the old
+    /// stretch goes, a replayed part is there once, and what was passed over
+    /// as not sung still counts as heard.
+    func testASkipCutsTheStretch() async throws {
+        try XCTSkipUnless(KaraokeTuneFeed.usable)
+        let clock = KaraokeSongClock(), rate = 48_000.0
+        let feed = KaraokeTuneFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) },
+                                   makeModel: { Whole() })
+        feed.setSung([0...22, 45...50])
+        func play(_ hz: Double, _ seconds: Double, host: Double) {
+            let x = Self.tone(hz, seconds, rate: rate)
+            for at in stride(from: 0, to: x.count, by: 4_800) {
+                x[at..<(at + 4_800)].withUnsafeBufferPointer {
+                    feed.push(left: $0.baseAddress!, right: nil, count: 4_800, rate: rate, host: host + Double(at) / rate)
+                }
+            }
+        }
+        // 0…20 in G4, then 2 s of A4 told as 20…22 that is really from 10 on.
+        clock.set(song: 0, host: 1_000, playing: true)
+        play(392, 20, host: 1_000)
+        play(440, 2, host: 1_020)
+        clock.set(song: 12, host: 1_022, playing: true)
+        feed.cut(after: 1_019.5)
+        play(440, 38, host: 1_022)
+        let found = await feed.finished(at: 1_060)
+        let heard = try XCTUnwrap(found)
+        XCTAssertEqual(heard.hearing, 1)
+        check(heard, 0.5...11.5, 67)
+        check(heard, 12.5...21.5, 69)
+        check(heard, 45.5...49.5, 69)
+        XCTAssertEqual(heard.frames.map(\.time), heard.frames.map(\.time).sorted())
+        XCTAssertLessThan(Double(heard.frames.count), 5_100, "each part once")
+        let parts = KaraokeTune.stretches(heard.frames.map(\.time))
+        XCTAssertEqual(parts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }, 50, accuracy: 1, "\(parts)")
+    }
+
     /// A failing model leaves the listen to Apple's, and later ones too.
     func testAModelThatFails() async throws {
         try XCTSkipUnless(KaraokeTuneFeed.usable)
