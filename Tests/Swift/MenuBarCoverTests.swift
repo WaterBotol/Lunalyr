@@ -276,12 +276,47 @@ final class MenuBarCoverTests: XCTestCase {
     /// for pixel: hosted as the app hosts it, in a window that is never shown.
     @MainActor
     func testTheStripIsTheWallpapersOwnTop() throws {
+        try assertTheStripMatches {
+            $0.backgroundMode = .colourOnly
+            $0.albumGradientWallpaper = true
+        }
+    }
+
+    /// A picture fills the display, not the strip, whatever its shape.
+    @MainActor
+    func testThePicturesStripIsItsOwnTop() throws {
+        for (width, height) in [(300, 900), (1200, 300)] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let rep = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            // Red runs across the picture, green down it: any other crop or
+            // scale shows.
+            for y in 0..<height {
+                for x in 0..<width {
+                    rep.setColor(NSColor(deviceRed: CGFloat(x) / CGFloat(width), green: CGFloat(y) / CGFloat(height),
+                                         blue: 0.5, alpha: 1), atX: x, y: y)
+                }
+            }
+            try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
+            for placement in VersoCustom.Settings.MotionPlacement.allCases {
+                try assertTheStripMatches("\(width) x \(height), \(placement)") {
+                    $0.backgroundMode = .custom
+                    $0.customWallpaperPath = url.path
+                    $0.customWallpaperPlacement = placement
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func assertTheStripMatches(_ what: String = "", _ look: (VersoCustom.Settings) -> Void) throws {
         let name = "LunalyrTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = Settings(defaults: defaults, notifications: NotificationCenter())
-        settings.backgroundMode = .colourOnly
-        settings.albumGradientWallpaper = true
+        look(settings)
         let display: CGDirectDisplayID = 4343
         let size = CGSize(width: 640, height: 400)
         let state = MenuBarCoverState.shared
@@ -305,16 +340,25 @@ final class MenuBarCoverTests: XCTestCase {
             view.cacheDisplay(in: view.bounds, to: rep)
             return rep
         }
-        let wallpaper = window(NowPlayingView(displayID: display, renderActivity: WindowRenderActivity(surfaces: RenderSurfaces()),
-                                              settings: settings)
+        let activity = WindowRenderActivity(surfaces: RenderSurfaces())
+        let wallpaper = window(NowPlayingView(displayID: display, renderActivity: activity, settings: settings)
             .environmentObject(NowPlayingMonitor.shared), size)
-        defer { wallpaper.close() }
+        // As the app lets a wallpaper go: closing the window alone leaves
+        // the view drawing, and feeding the next one's strip.
+        defer {
+            activity.stop()
+            wallpaper.contentView = nil
+            wallpaper.close()
+        }
         let end = Date().addingTimeInterval(1.5)
         while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         let handed = try XCTUnwrap(strip, "the wallpaper feeds the strip")
         XCTAssertTrue(handed.available)
         let cover = window(handed.content, CGSize(width: 640, height: 58))
         defer { cover.close() }
+        // A picture is handed to the strip in a task.
+        let settled = Date().addingTimeInterval(0.3)
+        while Date() < settled { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         let whole = try picture(wallpaper), top = try picture(cover)
         XCTAssertEqual(whole.pixelsWide, top.pixelsWide)
         let scale = whole.pixelsHigh / 400
@@ -323,13 +367,16 @@ final class MenuBarCoverTests: XCTestCase {
             for y in [1, 20, 40, 56] {
                 let a = try XCTUnwrap(whole.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB))
                 let b = try XCTUnwrap(top.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB))
-                XCTAssertEqual(a.redComponent, b.redComponent, accuracy: 0.012, "\(x), \(y)")
-                XCTAssertEqual(a.greenComponent, b.greenComponent, accuracy: 0.012, "\(x), \(y)")
-                XCTAssertEqual(a.blueComponent, b.blueComponent, accuracy: 0.012, "\(x), \(y)")
+                XCTAssertEqual(a.redComponent, b.redComponent, accuracy: 0.012, "\(what) \(x), \(y)")
+                XCTAssertEqual(a.greenComponent, b.greenComponent, accuracy: 0.012, "\(what) \(x), \(y)")
+                XCTAssertEqual(a.blueComponent, b.blueComponent, accuracy: 0.012, "\(what) \(x), \(y)")
                 brightest = max(brightest, a.brightnessComponent)
             }
         }
-        XCTAssertGreaterThan(brightest, 0.05, "something was drawn")
+        // A fitted wide picture leaves the top black: nothing to see there.
+        if settings.backgroundMode != .custom || settings.customWallpaperPlacement != .fit {
+            XCTAssertGreaterThan(brightest, 0.05, "something was drawn \(what)")
+        }
     }
 
     // MARK: The window and the switch
