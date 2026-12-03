@@ -15,6 +15,11 @@
 *.otf binary
 *.zip binary
 
+# Core ML models, byte-exact (ThirdParty/SCNet/SOURCE.md has the hashes).
+*.mlmodel binary
+Sources/Resources/Models/**/weight.bin binary
+Sources/Resources/Models/**/Manifest.json -text
+
 # Bundled web visualiser engines are minified builds of third-party projects.
 # Keep them byte-exact, collapse them in diffs, skip whitespace checks and
 # leave them out of GitHub's language statistics.

@@ -467,6 +467,11 @@ final class KaraokeTuneStore: ObservableObject {
     /// A learned tune is this recording's when their lengths are this near (s).
     nonisolated static let sameLength = 2.0
 
+    /// The least of the old tune's length a better-heard listen replaces it
+    /// with. Well under 1: one listen may hold less than four merged, and
+    /// while it doesn't replace them the song is never known.
+    nonisolated static let betterShare = 0.5
+
     init(folder: URL) {
         self.folder = folder
         count()
@@ -512,7 +517,7 @@ final class KaraokeTuneStore: ObservableObject {
     /// Keeps one listen of a recording and merges it with those kept before.
     /// Past `mostTakes`, the one with the least of the song's tune in common
     /// with the rest is dropped. Listens heard a better way (`hearing`)
-    /// replace the others once one has as much of the tune, and then stay.
+    /// replace the others, unless one is only a scrap of the tune, and then stay.
     /// Returns whether a tune of the recording is kept.
     @discardableResult
     func keepLearned(_ guide: KaraokeTune) -> Bool {
@@ -520,7 +525,7 @@ final class KaraokeTuneStore: ObservableObject {
         let found = learnedFile(title: guide.title, artist: guide.artist, duration: duration)
         var kept = found?.tune
         if let old = kept, (old.hearing ?? 0) != (guide.hearing ?? 0) {
-            if (old.hearing ?? 0) > (guide.hearing ?? 0) || old.seconds > guide.seconds { return true }
+            if (old.hearing ?? 0) > (guide.hearing ?? 0) || guide.seconds < Self.betterShare * old.seconds { return true }
             kept = nil
         }
         var takes = (kept.map { $0.takes ?? [$0.notes] } ?? []) + [guide.notes]

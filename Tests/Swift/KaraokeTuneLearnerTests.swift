@@ -173,5 +173,13 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         tune.notes = [.init(start: 20, end: 22, midi: 60)]
         store.keepLearned(tune)
         XCTAssertNil(learned()?.hearing)
+        // A whole one with rather less in it does, and the song gets known.
+        tune.notes = [.init(start: 20, end: 140, midi: 60)]
+        for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
+        XCTAssertEqual(store.listens(title: "Neon Harbour", artist: "The Lanterns", duration: 300, hearing: 1), KaraokeTune.mostTakes)
+        learner.tunesChanged()
+        now = song("Neon Harbour", at: 0)
+        learner.tick()
+        XCTAssertEqual(learner.status, .known)
     }
 }
