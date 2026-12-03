@@ -33,6 +33,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- **Credits on Japanese songs**: a song with many kanji was taken for a Chinese one, and showed credits such as "词： …" in Chinese. Any song sung with kana now shows them in English ("Lyrics by: …"), as other songs do.
 - **Karaoke scoring after a skip back**: skipping back once the last line had gone left the microphones closed for the rest of the song. They open again now, and the new score takes the first one's place. A part you sing again replaces your first try at it, whenever you skip back.
 - **Karaoke pitch strip, choppy**: your line no longer grows in jerks or breaks up inside a held note. It is drawn a moment behind the beat line, so its next point has always arrived, short dropouts are joined, and a note you are holding is followed through breath and consonants.
 - **Karaoke pitch strip**: steadier notes, for your own voice and for the song's (the faint grey line). The tracker now follows one voice from moment to moment, so a brief slip to another octave, a harmony or the band moves the note less often; scoring reads the same notes. The strip also leaves out blips under 0.06 s, no longer draws lines up and down between separate notes, moves a held note's bar to another lane less often, no longer redraws notes you have finished, leaves your dot where it was while you breathe, and glides when it follows your voice instead of moving in steps.

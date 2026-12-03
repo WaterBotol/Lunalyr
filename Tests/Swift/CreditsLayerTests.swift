@@ -193,6 +193,19 @@ final class CreditsLayerTests: XCTestCase {
         XCTAssertEqual(LyricCredits.englishCredit("Producer: Max Martin"), "Producer: Max Martin")
     }
 
+    /// A Japanese line can be mostly kanji: its kana still say it isn't Chinese.
+    func testAJapaneseSongFullOfKanjiIsNotTakenForChinese() {
+        func cues(_ sung: [String]) -> [String] {
+            var credit = LyricsFetcher.makeLine(text: "词：\u{3000}Nagi", start: 1, end: 2)
+            credit.credit = true
+            return LyricCreditCues.cues(in: [credit] + sung.enumerated().map {
+                LyricsFetcher.makeLine(text: $1, start: 10 + Double($0) * 4, end: 13 + Double($0) * 4)
+            }).map(\.text)
+        }
+        XCTAssertEqual(cues(["朝焼色の海岸線を走る", "透明な季節の青空"]), ["Lyrics by: Nagi"])
+        XCTAssertEqual(cues(["我们在海边等天亮", "晚风吹过旧街道"]), ["词：\u{3000}Nagi"], "a Chinese song keeps its own")
+    }
+
     func testCuesTranslateOnlyWhenTheSongIsNotSungInChinese() {
         func line(_ text: String, _ start: Double, credit: Bool) -> LyricsFetcher.Line {
             var line = LyricsFetcher.makeLine(text: text, start: start, end: start + 2)

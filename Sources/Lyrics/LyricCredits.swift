@@ -440,17 +440,19 @@ enum LyricCredits {
 
 extension LyricCredits {
     /// Whether the song is sung in something other than Chinese: its sung
-    /// lines are under 30% Han. No sung lines: unknown, so false (credits
-    /// are kept as they are).
+    /// lines are under 30% Han, or at least a tenth kana (Japanese, however
+    /// many kanji it has). No sung lines: unknown, so false (credits are
+    /// kept as they are).
     static func sungInAnotherLanguage(_ lines: [LyricsFetcher.Line]) -> Bool {
-        var han = 0, letters = 0
+        var han = 0, kana = 0, letters = 0
         for line in lines where line.credit != true {
             for scalar in line.text.unicodeScalars where CharacterSet.letters.contains(scalar) {
                 letters += 1
                 if (0x4E00...0x9FFF).contains(scalar.value) || (0x3400...0x4DBF).contains(scalar.value) { han += 1 }
+                if (0x3041...0x30FF).contains(scalar.value) { kana += 1 }
             }
         }
-        return letters > 0 && Double(han) / Double(letters) < 0.3
+        return letters > 0 && (Double(han) / Double(letters) < 0.3 || Double(kana) / Double(letters) >= 0.1)
     }
 
     /// Chinese catalogues (QQ Music, Kuwo, Kugou) head an English song's
