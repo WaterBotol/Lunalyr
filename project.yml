@@ -81,6 +81,8 @@ targets:
         DEVELOPMENT_TEAM: ""
         ENABLE_HARDENED_RUNTIME: false
         COMBINE_HIDPI_IMAGES: true
+        # SCNet.mlpackage is loaded by name (KaraokeSCNet); no generated class.
+        COREML_CODEGEN_LANGUAGE: None
         MACOSX_DEPLOYMENT_TARGET: "14.0"
       configs:
         Debug:

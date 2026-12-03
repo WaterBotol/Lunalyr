@@ -72,6 +72,10 @@ struct KaraokeTune: Codable, Equatable {
     /// A learned tune's listens, oldest first; nil in a chart, and in a tune
     /// learned before they were kept (its notes are then the one listen).
     var takes: [[KaraokeTuneNote]]?
+    /// How a learned tune's vocal was taken out of the song: 1 by SCNet
+    /// (`KaraokeSongVoice`), nil or 0 by Apple's isolation, which hears far
+    /// less of it. The two aren't merged.
+    var hearing: Int?
 
     /// Seconds of tune.
     var seconds: Double { notes.reduce(0) { $0 + max(0, $1.end - $1.start) } }
@@ -148,6 +152,11 @@ struct KaraokeTune: Codable, Equatable {
     /// long after it: a synth lead in a break is not the singer.
     static let lineLead = 0.4
     static let lineTail = 0.6
+    /// Where a line from…to may be sung, in the player's time.
+    static func window(_ from: Double, _ to: Double, shift: Double) -> ClosedRange<Double> {
+        (from - shift - lineLead)...max(from - shift, to - shift + lineTail)
+    }
+
     /// The least of the song's singing a listen is kept with: scraps of a
     /// tune would only mislead next time.
     static let leastShare = 0.25
@@ -158,7 +167,7 @@ struct KaraokeTune: Codable, Equatable {
     static func learned(title: String, artist: String, duration: Double, frames: [KaraokeMelody.Frame],
                         song: KaraokeScoringSong, shift: Double, framesShift: Double)
         -> (tune: KaraokeTune?, heard: Double, sung: Double) {
-        let lines = song.lines.map { ($0.start - shift - lineLead)...max($0.start, $0.end - shift + lineTail) }
+        let lines = song.lines.map { window($0.start, $0.end, shift: shift) }
         var next = 0
         let sungFrames = frames.filter { frame in
             let time = frame.time - framesShift
@@ -502,12 +511,18 @@ final class KaraokeTuneStore: ObservableObject {
 
     /// Keeps one listen of a recording and merges it with those kept before.
     /// Past `mostTakes`, the one with the least of the song's tune in common
-    /// with the rest is dropped. Returns whether anything was saved.
+    /// with the rest is dropped. Listens heard a better way (`hearing`)
+    /// replace the others once one has as much of the tune, and then stay.
+    /// Returns whether a tune of the recording is kept.
     @discardableResult
     func keepLearned(_ guide: KaraokeTune) -> Bool {
         guard guide.source == .learned, let duration = guide.duration, !guide.notes.isEmpty else { return false }
         let found = learnedFile(title: guide.title, artist: guide.artist, duration: duration)
-        let kept = found?.tune
+        var kept = found?.tune
+        if let old = kept, (old.hearing ?? 0) != (guide.hearing ?? 0) {
+            if (old.hearing ?? 0) > (guide.hearing ?? 0) || old.seconds > guide.seconds { return true }
+            kept = nil
+        }
         var takes = (kept.map { $0.takes ?? [$0.notes] } ?? []) + [guide.notes]
         if takes.count > KaraokeTune.mostTakes {
             // The merge without each: the one whose absence leaves most goes.
@@ -519,7 +534,7 @@ final class KaraokeTuneStore: ObservableObject {
             takes.remove(at: without.indices.max { without[$0] < without[$1] } ?? 0)
         }
         var merged = guide
-        merged.duration = kept?.duration ?? duration
+        merged.duration = found?.tune.duration ?? duration
         merged.notes = KaraokeTune.merged(takes)
         merged.takes = takes
         // Listens that agree on nothing: the new one stands alone.
@@ -527,9 +542,11 @@ final class KaraokeTuneStore: ObservableObject {
         return write(merged, to: found?.url)
     }
 
-    /// How many listens of this recording are kept.
-    func listens(title: String, artist: String, duration: Double) -> Int {
-        learned(title: title, artist: artist, duration: duration).map { $0.takes?.count ?? 1 } ?? 0
+    /// How many listens of this recording are kept, heard as well as
+    /// `hearing` or better.
+    func listens(title: String, artist: String, duration: Double, hearing: Int = 0) -> Int {
+        guard let tune = learned(title: title, artist: artist, duration: duration), (tune.hearing ?? 0) >= hearing else { return 0 }
+        return tune.takes?.count ?? 1
     }
 
     /// Adds a chart, under another song's name if given (a chart whose title

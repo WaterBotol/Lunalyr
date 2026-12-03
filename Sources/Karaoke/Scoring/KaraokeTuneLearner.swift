@@ -8,7 +8,9 @@ import Foundation
 // on unless turned off), each song played in a music app with timed lyrics is
 // listened to its first few times, Karaoke on or off, and the notes of its
 // vocal are kept (`KaraokeTuneStore`), so the pitch strip knows them ahead.
-// Only notes are kept, never sound.
+// Only notes are kept, never sound. The vocal is taken out of the song by
+// SCNet, seconds late (`KaraokeTuneFeed`), or by Apple's isolation where that
+// can't run. A song learned by Apple's is learned again, better.
 //
 // It hears the music app alone (a tap of its processes, not the Mac's whole
 // sound), so calls, alerts and videos elsewhere stay out of the tune. A
@@ -182,6 +184,7 @@ final class KaraokeTuneLearner: ObservableObject {
     /// Whether real sound has come through `music` since it was started.
     private let audible: @MainActor () -> Bool
     private let makeSeparator: KaraokeHarmonyFeed.SeparatorMaker
+    private let makeModel: KaraokeTuneFeed.ModelMaker?
     private let store: KaraokeTuneStore
     private let hostNow: () -> TimeInterval
     private var timer: AnyCancellable?
@@ -191,7 +194,9 @@ final class KaraokeTuneLearner: ObservableObject {
     private struct Take {
         var song: Song
         let clock: KaraokeSongClock
-        let feed: KaraokeHarmonyFeed
+        let feed: KaraokeTuneFeed
+        /// The lines its feed was told of.
+        var told = -1
         /// The position and host time at the last tick.
         var position: Double
         var host: TimeInterval
@@ -210,7 +215,8 @@ final class KaraokeTuneLearner: ObservableObject {
     init(enabled: @escaping @MainActor () -> Bool, busy: @escaping @MainActor () -> Bool,
          song: @escaping @MainActor () -> Song?, music: KaraokeMusicSource,
          audible: @escaping @MainActor () -> Bool = { true },
-         makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker, store: KaraokeTuneStore,
+         makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker,
+         makeModel: KaraokeTuneFeed.ModelMaker? = nil, store: KaraokeTuneStore,
          hostNow: @escaping () -> TimeInterval = KaraokeSongClock.hostNow) {
         self.enabled = enabled
         self.busy = busy
@@ -218,6 +224,7 @@ final class KaraokeTuneLearner: ObservableObject {
         self.music = music
         self.audible = audible
         self.makeSeparator = makeSeparator
+        self.makeModel = makeModel
         self.store = store
         self.hostNow = hostNow
     }
@@ -240,7 +247,7 @@ final class KaraokeTuneLearner: ObservableObject {
                                       + SongOffsets.shared.offset(for: lyrics.currentQuery))
                   },
                   music: player, audible: { player.audible },
-                  makeSeparator: { KaraokeSoundIsolation(sampleRate: $0) }, store: .shared)
+                  makeSeparator: { KaraokeSoundIsolation(sampleRate: $0) }, makeModel: { KaraokeSCNet() }, store: .shared)
     }
 
     /// Follows the switch; the clock runs only while it is on.
@@ -278,8 +285,9 @@ final class KaraokeTuneLearner: ObservableObject {
         guard music.permitted else { finish(); set(.notPermitted); return }
         if checkedKey != now.key {
             checkedKey = now.key
-            knownKey = store.listens(title: now.title, artist: now.artist, duration: now.duration) >= KaraokeTune.mostTakes
-                ? now.key : nil
+            let best = makeModel != nil && KaraokeTuneFeed.usable ? 1 : 0
+            let listens = store.listens(title: now.title, artist: now.artist, duration: now.duration, hearing: best)
+            knownKey = listens >= KaraokeTune.mostTakes ? now.key : nil
         }
         guard knownKey != now.key else { finish(); set(.known); return }
         // Without timed lyrics there is no telling the singer from a synth.
@@ -287,14 +295,18 @@ final class KaraokeTuneLearner: ObservableObject {
         if take == nil {
             guard now.playing else { set(.waiting); return }
             let clock = KaraokeSongClock()
-            let feed = KaraokeHarmonyFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: makeSeparator, harmony: false)
-            feed.markConnected()
+            let feed = KaraokeTuneFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: makeSeparator, makeModel: makeModel)
             take = Take(song: now, clock: clock, feed: feed, position: now.position, host: host)
         }
         take?.song = now
         take?.position = now.position
         take?.host = host
         take?.clock.set(song: now.position, host: host, playing: now.playing)
+        if let take, take.told != now.lines.count {
+            self.take?.told = now.lines.count
+            let lines = KaraokeScoringSong(lines: now.lines).lines
+            take.feed.setSung(lines.isEmpty ? nil : lines.map { KaraokeTune.window($0.start, $0.end, shift: now.shift) })
+        }
         hear(now.playing)
         guard now.playing else { set(.waiting); return }
         if audible() {
@@ -330,20 +342,35 @@ final class KaraokeTuneLearner: ObservableObject {
         }
     }
 
-    /// The listen is over: its notes are kept if enough was heard.
+    /// The listen is over: its notes are kept if enough was heard, once the
+    /// last seconds are worked out.
     private func finish() {
         guard let ended = take else { return }
         take = nil
         if ended.hearing { music.stop() }
-        guard ended.audible, let heard = ended.feed.reference() else { return }
+        guard ended.audible else { return }
+        let before = saving
+        saving = Task { [weak self] in
+            await before?.value
+            guard let heard = await ended.feed.finished() else { return }
+            self?.keep(heard, of: ended)
+        }
+    }
+
+    /// The last listen's notes being worked out and kept (tests wait for it).
+    private(set) var saving: Task<Void, Never>?
+
+    private func keep(_ heard: KaraokeTuneFeed.Heard, of ended: Take) {
         // What came after the last tick may be another song, or after a seek.
         let frames = heard.frames.filter { $0.time <= ended.position }
         let song = KaraokeScoringSong(lines: ended.song.lines)
-        let found = KaraokeTune.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration,
+        var found = KaraokeTune.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration,
                                         frames: frames, song: song, shift: ended.song.shift, framesShift: 0)
+        found.tune?.hearing = heard.hearing
         // A glimpse of a song (skipped, or sought) isn't worth a log line.
         guard found.tune != nil || Double(frames.count) * KaraokePitch.hopSeconds > Self.shortest else { return }
-        KaraokeLog.tune(found, saved: found.tune.map(store.keepLearned) ?? false, while: "listening")
+        KaraokeLog.tune(found, saved: found.tune.map(store.keepLearned) ?? false,
+                        while: heard.hearing > 0 ? "listening (SCNet)" : "listening")
         checkedKey = nil
     }
 

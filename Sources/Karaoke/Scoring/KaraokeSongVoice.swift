@@ -1,0 +1,503 @@
+import Accelerate
+import AVFoundation
+import CoreML
+import Foundation
+
+// MARK: - Karaoke: the song's vocal, taken out of the mix for learning
+//
+// Learning a tune (`KaraokeTuneLearner`) can wait a few seconds for a better
+// vocal than Apple's isolation gives live: SCNet (Tong et al. 2024), a music
+// separator, run on this Mac's GPU. The song is taken in 11 s pieces as it
+// plays, each a quarter over the next and cross-faded, so no more than those
+// seconds of sound are ever in memory. Measured on tunes known beforehand
+// (work/melody-trial/README.md): 68 to 76 % of the sung notes right, where
+// Apple's isolation gives 8 to 45 %. A piece takes 0.2 s of an M5 Pro's GPU.
+//
+// The 32-bit model: the 16-bit one loses quality on the GPU, and on the
+// processor it takes 1.5 GB. Never the Neural Engine, which takes minutes to
+// load it.
+// Intel Macs, and a Mac whose GPU fails or is too slow, keep to Apple's.
+
+/// Takes the vocal out of one `KaraokeSongVoice.segment` of 44.1 kHz stereo
+/// levelled to unit RMS; mono out.
+protocol KaraokeVocalModel: AnyObject {
+    func vocal(left: [Float], right: [Float]) throws -> [Float]
+}
+
+/// SCNet's vocal stem. STFT and levels as its model card says: 4096/1024,
+/// rectangular, centred with reflection, normalised.
+final class KaraokeSCNet: KaraokeVocalModel {
+    static let fft = 4_096, hop = 1_024, frames = 476, bins = 2_049
+    static let padded = (frames - 1) * hop
+
+    enum Failure: Error { case output }
+
+    private let model: MLModel
+    private let transform: STFT
+
+    /// Nil where it can't or shouldn't run.
+    init?() {
+        #if arch(arm64)
+        guard let url = Bundle.main.url(forResource: "SCNet", withExtension: "mlmodelc") else { return nil }
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndGPU
+        guard let model = try? MLModel(contentsOf: url, configuration: configuration), let transform = STFT() else { return nil }
+        self.model = model
+        self.transform = transform
+        #else
+        return nil
+        #endif
+    }
+
+    func vocal(left: [Float], right: [Float]) throws -> [Float] {
+        let size = Self.bins * Self.frames
+        let input = try MLMultiArray(shape: [1, 4, Self.bins as NSNumber, Self.frames as NSNumber], dataType: .float32)
+        for (channel, samples) in [left, right].enumerated() {
+            let spectrum = transform.forward(samples)
+            input.withUnsafeMutableBytes { raw, strides in
+                let start = raw.bindMemory(to: Float.self).baseAddress!
+                for (part, values) in [spectrum.real, spectrum.imaginary].enumerated() {
+                    for bin in 0..<Self.bins {
+                        let row = start + (channel * 2 + part) * strides[1] + bin * strides[2]
+                        for frame in 0..<Self.frames { row[frame * strides[3]] = values[bin * Self.frames + frame] }
+                    }
+                }
+            }
+        }
+        let features = try MLDictionaryFeatureProvider(dictionary: ["spec": input])
+        guard let output = try model.prediction(from: features).featureValue(for: "stems")?.multiArrayValue,
+              output.dataType == .float32, output.shape == [1, 16, Self.bins as NSNumber, Self.frames as NSNumber] else { throw Failure.output }
+        let strides = output.strides.map(\.intValue)
+        // Drums, bass, other, vocals; each left and right, real and imaginary.
+        var parts = [[Float]](repeating: [Float](repeating: 0, count: size), count: 2)
+        output.withUnsafeBytes { raw in
+            let start = raw.bindMemory(to: Float.self).baseAddress!
+            for part in 0..<2 {
+                for bin in 0..<Self.bins {
+                    let l = start + (12 + part) * strides[1] + bin * strides[2], r = l + 2 * strides[1]
+                    for frame in 0..<Self.frames {
+                        parts[part][bin * Self.frames + frame] = (l[frame * strides[3]] + r[frame * strides[3]]) / 2
+                    }
+                }
+            }
+        }
+        let voice = Array(transform.inverse(real: parts[0], imaginary: parts[1]).prefix(left.count))
+        guard voice.allSatisfy(\.isFinite) else { throw Failure.output }
+        return voice
+    }
+
+    /// One piece's spectrum and back, rows of bins.
+    final class STFT {
+        private let fft: vDSP.FFT<DSPSplitComplex>
+
+        init?() {
+            guard let fft = vDSP.FFT(log2n: vDSP_Length(KaraokeSCNet.fft.trailingZeroBitCount), radix: .radix2, ofType: DSPSplitComplex.self)
+            else { return nil }
+            self.fft = fft
+        }
+
+        /// `samples` up to `padded`, followed by silence.
+        func forward(_ samples: [Float]) -> (real: [Float], imaginary: [Float]) {
+            let half = KaraokeSCNet.fft / 2, frames = KaraokeSCNet.frames, length = KaraokeSCNet.padded
+            var x = Array(samples.prefix(length))
+            x += [Float](repeating: 0, count: length - x.count)
+            var y = [Float](x[1...half].reversed())
+            y += x
+            y += x[(length - 1 - half)..<(length - 1)].reversed()
+            var real = [Float](repeating: 0, count: KaraokeSCNet.bins * frames), imaginary = real
+            var re = [Float](repeating: 0, count: half), im = re
+            // vDSP's is twice the DFT; normalised by √4096.
+            let scale = Float(0.5 / 64)
+            for frame in 0..<frames {
+                let at = frame * KaraokeSCNet.hop
+                for i in 0..<half { re[i] = y[at + 2 * i]; im[i] = y[at + 2 * i + 1] }
+                run(&re, &im, forward: true)
+                real[frame] = re[0] * scale
+                real[half * frames + frame] = im[0] * scale
+                for bin in 1..<half {
+                    real[bin * frames + frame] = re[bin] * scale
+                    imaginary[bin * frames + frame] = im[bin] * scale
+                }
+            }
+            return (real, imaginary)
+        }
+
+        /// `padded` samples.
+        func inverse(real: [Float], imaginary: [Float]) -> [Float] {
+            let half = KaraokeSCNet.fft / 2, frames = KaraokeSCNet.frames, length = KaraokeSCNet.padded
+            var y = [Float](repeating: 0, count: length + KaraokeSCNet.fft), weight = y
+            var re = [Float](repeating: 0, count: half), im = re
+            let scale = Float(64.0 / 4096)
+            for frame in 0..<frames {
+                let at = frame * KaraokeSCNet.hop
+                re[0] = real[frame]
+                im[0] = real[half * frames + frame]
+                for bin in 1..<half { re[bin] = real[bin * frames + frame]; im[bin] = imaginary[bin * frames + frame] }
+                run(&re, &im, forward: false)
+                for i in 0..<half { y[at + 2 * i] += re[i] * scale; y[at + 2 * i + 1] += im[i] * scale }
+                for i in 0..<KaraokeSCNet.fft { weight[at + i] += 1 }
+            }
+            return (half..<(half + length)).map { y[$0] / weight[$0] }
+        }
+
+        private func run(_ re: inout [Float], _ im: inout [Float], forward: Bool) {
+            re.withUnsafeMutableBufferPointer { r in
+                im.withUnsafeMutableBufferPointer { i in
+                    var split = DSPSplitComplex(realp: r.baseAddress!, imagp: i.baseAddress!)
+                    if forward { fft.forward(input: split, output: &split) } else { fft.inverse(input: split, output: &split) }
+                }
+            }
+        }
+    }
+}
+
+/// 44.1 kHz stereo in, the vocal and the mix it came from out, aligned and
+/// some seconds later. Not thread-safe.
+final class KaraokeSongVoice {
+    static let rate = 44_100.0
+    /// 11 s, and how far on the next piece begins.
+    static let segment = 485_100
+    static let stride = segment * 3 / 4
+    /// Quieter than this (RMS) there is nothing to take out.
+    static let silence: Float = 0.0005
+
+    struct Piece: Equatable { var voice: [Float]; var mix: [Float] }
+
+    private let model: KaraokeVocalModel
+    /// The sound from sample `start` on.
+    private var left: [Float] = [], right: [Float] = []
+    private(set) var start = 0
+    /// What the pieces so far gave from `start` on, and their weights.
+    private var voice: [Float] = [], weight: [Float] = []
+    /// Whether anything new came since the last piece.
+    private var fresh = 0
+    /// How long the slowest piece took (s).
+    private(set) var slowest = 0.0
+
+    init(model: KaraokeVocalModel) { self.model = model }
+
+    /// `wanted` says whether samples from…to are sung: a piece that isn't is
+    /// passed over, its voice silent.
+    func push(left l: [Float], right r: [Float], wanted: (Range<Int>) -> Bool) throws -> [Piece] {
+        left += l
+        right += r
+        fresh += l.count
+        var pieces: [Piece] = []
+        while left.count >= Self.segment {
+            try separate(wanted: wanted)
+            pieces.append(take(Self.stride))
+        }
+        return pieces
+    }
+
+    /// The rest: the stretch is over.
+    func flush(wanted: (Range<Int>) -> Bool) throws -> Piece? {
+        guard !left.isEmpty else { return nil }
+        if fresh > 0 { try separate(wanted: wanted) }
+        return take(left.count)
+    }
+
+    private func separate(wanted: (Range<Int>) -> Bool) throws {
+        let count = min(left.count, Self.segment)
+        fresh = left.count - count
+        if voice.count < count {
+            voice += [Float](repeating: 0, count: count - voice.count)
+            weight += [Float](repeating: 0, count: count - weight.count)
+        }
+        let l = Array(left[..<count]), r = Array(right[..<count])
+        let mix = vDSP.multiply(0.5, vDSP.add(l, r))
+        let mean = vDSP.mean(mix), level = vDSP.rootMeanSquare(vDSP.add(-mean, mix))
+        guard level > Self.silence, wanted(start..<(start + count)) else { return }
+        let rest = [Float](repeating: 0, count: Self.segment - count)
+        let began = ProcessInfo.processInfo.systemUptime
+        let made = try model.vocal(left: vDSP.multiply(1 / level, vDSP.add(-mean, l)) + rest,
+                                   right: vDSP.multiply(1 / level, vDSP.add(-mean, r)) + rest)
+        slowest = max(slowest, ProcessInfo.processInfo.systemUptime - began)
+        for i in 0..<min(count, made.count) {
+            let w = Float(min(i + 1, Self.segment - i)) / Float(Self.segment / 2)
+            weight[i] += w
+            voice[i] += w * (made[i] * level + mean)
+        }
+    }
+
+    private func take(_ count: Int) -> Piece {
+        let piece = Piece(voice: (0..<count).map { weight[$0] > 0 ? voice[$0] / weight[$0] : 0 },
+                          mix: vDSP.multiply(0.5, vDSP.add(left[..<count], right[..<count])))
+        left.removeFirst(count)
+        right.removeFirst(count)
+        voice.removeFirst(count)
+        weight.removeFirst(count)
+        start += count
+        return piece
+    }
+}
+
+/// Any stereo rate to 44.1 kHz, in order. Not thread-safe.
+final class KaraokeStereoResampler {
+    let rate: Double
+    private let converter: AVAudioConverter?
+    private let input: AVAudioFormat, output: AVAudioFormat
+
+    init?(rate: Double) {
+        guard let input = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+              let output = AVAudioFormat(standardFormatWithSampleRate: KaraokeSongVoice.rate, channels: 2) else { return nil }
+        self.rate = rate
+        self.input = input
+        self.output = output
+        if rate == KaraokeSongVoice.rate {
+            converter = nil
+        } else {
+            guard let made = AVAudioConverter(from: input, to: output) else { return nil }
+            made.sampleRateConverterQuality = AVAudioQuality.high.rawValue
+            converter = made
+        }
+    }
+
+    /// What is ready; some of the newest waits for what follows it.
+    func push(left: [Float], right: [Float]) -> (left: [Float], right: [Float]) {
+        guard let converter else { return (left, right) }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(left.count)), let channels = buffer.floatChannelData,
+              let made = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: AVAudioFrameCount(Double(left.count) * KaraokeSongVoice.rate / rate) + 1_024)
+        else { return ([], []) }
+        buffer.frameLength = buffer.frameCapacity
+        channels[0].update(from: left, count: left.count)
+        channels[1].update(from: right, count: right.count)
+        var given = false, result = (left: [Float](), right: [Float]())
+        var status = AVAudioConverterOutputStatus.haveData
+        while status == .haveData {
+            status = converter.convert(to: made, error: nil) { _, state in
+                state.pointee = given ? .noDataNow : .haveData
+                defer { given = true }
+                return given ? nil : buffer
+            }
+            let count = Int(made.frameLength)
+            guard status != .error, count > 0, let data = made.floatChannelData else { break }
+            result.left += UnsafeBufferPointer(start: data[0], count: count)
+            result.right += UnsafeBufferPointer(start: data[1], count: count)
+        }
+        return result
+    }
+}
+
+/// One listen of `KaraokeTuneLearner`: the music app's sound in, the notes'
+/// frames on the song's clock out. Chunks come on the capture's queue and
+/// are worked on here, a few seconds late; `finished()` waits for the last.
+final class KaraokeTuneFeed: @unchecked Sendable {
+    typealias ModelMaker = () -> KaraokeVocalModel?
+
+    /// What a listen heard, and by which way (`KaraokeTune.hearing`).
+    struct Heard { var frames: [KaraokeMelody.Frame]; var hearing: Int }
+
+    /// Hands the tracker the voice made beforehand.
+    private final class Made: KaraokeVoiceSeparator {
+        let sampleRate = KaraokeSongVoice.rate, latency = 0.0
+        var next: [Float] = []
+        func process(_ input: [Float]) -> [Float] { next }
+        func reset() {}
+    }
+
+    /// A piece that takes this long (s) can't keep up: one comes every 8.
+    static let tooSlow = 8.0
+    /// The GPU failed or was too slow: Apple's isolation until the app quits.
+    private static let lock = NSLock()
+    private static var gaveUp = false
+    static var usable: Bool {
+        #if arch(arm64)
+        lock.lock(); defer { lock.unlock() }
+        return !gaveUp
+        #else
+        return false
+        #endif
+    }
+    /// Forgets that it failed (tests).
+    static func tryAgain() { lock.lock(); gaveUp = false; lock.unlock() }
+    private static func giveUp(_ why: String) {
+        lock.lock(); gaveUp = true; lock.unlock()
+        KaraokeLog.event("tune learning: Apple's voice isolation from now on (\(why))")
+    }
+
+    private let songTime: KaraokeHarmonyFeed.SongClock
+    private let makeModel: ModelMaker?
+    private let queue = DispatchQueue(label: "local.verso.karaoke.tune", qos: .utility)
+    private let made = Made()
+    private let byModel: KaraokeMelody.Tracker
+    private let byApple: KaraokeMelody.Tracker
+    private let state = NSLock()
+    // Under `state`.
+    private var latency = 0.0
+    private var sung: [ClosedRange<Double>]?
+    // On `queue`.
+    /// Made with the first piece; stays nil where there is none.
+    private var model: KaraokeVocalModel?
+    private var apple: Bool
+    private var resampler: KaraokeStereoResampler?
+    private var voice: KaraokeSongVoice?
+    /// Sound kept until there is a model, or none.
+    private var early: (left: [Float], right: [Float]) = ([], [])
+    /// The stretch without a gap being heard: where it begins (host s), its
+    /// next chunk, and the samples handed on.
+    private var stretch = 0.0
+    private var expected: Double?
+    private var written = 0
+    /// The song's time at each chunk's host time, taken as it came: the
+    /// clock can't say it seconds later, after a pause.
+    private var marks: [(host: Double, song: Double)] = []
+    private var frames: [KaraokeMelody.Frame] = []
+
+    /// `makeModel` nil: Apple's isolation alone.
+    init(songTime: @escaping KaraokeHarmonyFeed.SongClock, makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker,
+         makeModel: ModelMaker?) {
+        self.songTime = songTime
+        self.makeModel = makeModel
+        apple = makeModel == nil || !Self.usable
+        let made = made
+        byModel = KaraokeMelody.Tracker { _ in made }
+        byApple = KaraokeMelody.Tracker(makeSeparator: makeSeparator)
+    }
+
+    func setLatency(_ seconds: Double) {
+        state.lock(); latency = seconds.isFinite ? max(0, min(seconds, 5)) : 0; state.unlock()
+    }
+
+    /// The song's sung stretches (the player's time), nil until known:
+    /// pieces outside them aren't separated.
+    func setSung(_ ranges: [ClosedRange<Double>]?) { state.lock(); sung = ranges; state.unlock() }
+
+    func push(left: UnsafePointer<Float>, right: UnsafePointer<Float>?, count: Int, rate: Double, host: TimeInterval) {
+        guard count > 0, rate >= 8_000, rate.isFinite, host.isFinite else { return }
+        let l = Array(UnsafeBufferPointer(start: left, count: count))
+        let r = right.map { Array(UnsafeBufferPointer(start: $0, count: count)) } ?? l
+        state.lock(); let latency = latency; state.unlock()
+        // Heard from the speakers `latency` after the tap had it.
+        let song = songTime(host + latency)
+        queue.async { [self] in hear(l, r, rate: rate, host: host, song: song) }
+    }
+
+    /// Everything heard, once the last of it is worked out; nil for nothing.
+    func finished() async -> Heard? {
+        await withCheckedContinuation { done in
+            queue.async { [self] in
+                end()
+                done.resume(returning: frames.isEmpty ? nil : Heard(frames: KaraokeHarmonyFeed.latest(frames) { $0.time }, hearing: apple ? 0 : 1))
+                model = nil
+            }
+        }
+    }
+
+    // MARK: On the queue
+
+    private func hear(_ l: [Float], _ r: [Float], rate: Double, host: Double, song: Double?) {
+        // Nothing while paused: a gap, as a change of rate is.
+        guard let song else { end(); return }
+        if resampler?.rate != rate || expected.map({ abs(host - $0) > KaraokeMelody.resync }) ?? true {
+            end()
+            resampler = KaraokeStereoResampler(rate: rate)
+            stretch = host
+        }
+        expected = host + Double(l.count) / rate
+        marks.append((host, song))
+        guard let sound = resampler?.push(left: l, right: r), !sound.left.isEmpty else { return }
+        if apple { track(apple: sound); return }
+        if model == nil {
+            early.left += sound.left
+            early.right += sound.right
+            // Skipped songs never load it.
+            if early.left.count >= KaraokeSongVoice.segment { load() }
+        } else {
+            separate(sound)
+        }
+    }
+
+    /// The stretch ended: what is left of it is worked out. One too short to
+    /// have loaded the model is let go: a skipped song never loads it.
+    private func end() {
+        guard expected != nil else { return }
+        if let voice {
+            do { keep(try voice.flush(wanted: wanted).map { [$0] } ?? []) } catch { failed(error.localizedDescription) }
+        }
+        clear()
+    }
+
+    private func clear() {
+        add(byModel.flush() + byApple.flush())
+        expected = nil
+        early = ([], [])
+        voice = nil
+        resampler = nil
+        written = 0
+        marks.removeAll(keepingCapacity: true)
+    }
+
+    private func load() {
+        let sound = early
+        early = ([], [])
+        model = Self.usable ? makeModel?() : nil
+        if model != nil { separate(sound); return }
+        if Self.usable { Self.giveUp("the model didn't load") }
+        apple = true
+        track(apple: sound)
+    }
+
+    private func separate(_ sound: (left: [Float], right: [Float])) {
+        guard let model else { return }
+        let voice = voice ?? KaraokeSongVoice(model: model)
+        self.voice = voice
+        do {
+            keep(try voice.push(left: sound.left, right: sound.right, wanted: wanted))
+            if voice.slowest > Self.tooSlow { failed("\(Int(voice.slowest)) s a piece") }
+        } catch { failed(error.localizedDescription) }
+    }
+
+    /// The rest of the listen goes by Apple's, as a new stretch; what was
+    /// made stays.
+    private func failed(_ why: String) {
+        Self.giveUp(why)
+        model = nil
+        apple = true
+        clear()
+    }
+
+    private func wanted(_ samples: Range<Int>) -> Bool {
+        state.lock(); let sung = sung; state.unlock()
+        guard let sung, let from = song(at: time(samples.lowerBound)), let to = song(at: time(samples.upperBound)) else { return true }
+        return sung.contains { $0.lowerBound <= max(from, to) && $0.upperBound >= min(from, to) }
+    }
+
+    private func keep(_ pieces: [KaraokeSongVoice.Piece]) {
+        for piece in pieces {
+            made.next = piece.voice
+            let found = byModel.push(piece.mix, rate: KaraokeSongVoice.rate, host: time(written))
+            made.next = []
+            written += piece.mix.count
+            add(found)
+        }
+    }
+
+    private func track(apple sound: (left: [Float], right: [Float])) {
+        let mix = vDSP.multiply(0.5, vDSP.add(sound.left, sound.right))
+        let found = byApple.push(mix, rate: KaraokeSongVoice.rate, host: time(written))
+        written += mix.count
+        add(found)
+    }
+
+    private func time(_ sample: Int) -> Double { stretch + Double(sample) / KaraokeSongVoice.rate }
+
+    private func add(_ found: [KaraokeMelody.Frame]) {
+        for var frame in found {
+            guard let song = song(at: frame.time) else { continue }
+            frame.time = song
+            frames.append(frame)
+        }
+    }
+
+    private func song(at host: Double) -> Double? {
+        guard !marks.isEmpty else { return nil }
+        var low = 0, high = marks.count
+        while low < high {
+            let middle = (low + high) / 2
+            if marks[middle].host <= host { low = middle + 1 } else { high = middle }
+        }
+        let mark = marks[max(0, low - 1)]
+        return mark.song + host - mark.host
+    }
+}

@@ -1,0 +1,172 @@
+import Accelerate
+import XCTest
+@testable import VersoCustom
+
+/// Taking the vocal out of a song in pieces, with stand-ins for the model:
+/// the spectrum and back, the cross-fade, what is passed over, the song's
+/// clock, and Apple's isolation when the model fails. The model itself is
+/// measured offline (work/melody-trial).
+final class KaraokeSongVoiceTests: XCTestCase {
+    /// Calls the whole mix the vocal.
+    final class Whole: KaraokeVocalModel {
+        var pieces = 0
+        func vocal(left: [Float], right: [Float]) throws -> [Float] {
+            XCTAssertEqual(left.count, KaraokeSongVoice.segment)
+            XCTAssertEqual(right.count, left.count)
+            pieces += 1
+            return vDSP.multiply(0.5, vDSP.add(left, right))
+        }
+    }
+    final class Failing: KaraokeVocalModel {
+        func vocal(left: [Float], right: [Float]) throws -> [Float] { throw KaraokeSCNet.Failure.output }
+    }
+
+    private static func noise(_ count: Int, seed: UInt64 = 3) -> [Float] {
+        var state = seed
+        return (0..<count).map { _ in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(Double(state >> 33) / Double(UInt32.max >> 1) - 0.5) * 0.2
+        }
+    }
+    private static func tone(_ hz: Double, _ seconds: Double, rate: Double) -> [Float] {
+        (0..<Int(seconds * rate)).map { Float(0.2 * sin(2 * .pi * hz * Double($0) / rate)) }
+    }
+    private func worst(_ a: ArraySlice<Float>, _ b: ArraySlice<Float>) -> Float {
+        zip(a, b).map { abs($0 - $1) }.max() ?? .infinity
+    }
+
+    func testTheSpectrumAndBack() throws {
+        let transform = try XCTUnwrap(KaraokeSCNet.STFT())
+        let x = Self.noise(KaraokeSongVoice.segment)
+        let spectrum = transform.forward(x)
+        let back = transform.inverse(real: spectrum.real, imaginary: spectrum.imaginary)
+        XCTAssertEqual(back.count, KaraokeSCNet.padded)
+        XCTAssertLessThan(worst(back[..<x.count], x[...]), 1e-4)
+        // A cosine in the middle of bin 100: half its 4,096 samples, over 64.
+        let cosine = (0..<KaraokeSongVoice.segment).map { Float(cos(2 * .pi * 100 * Double($0) / 4_096)) }
+        let found = transform.forward(cosine)
+        let at = 100 * KaraokeSCNet.frames + 200
+        XCTAssertEqual(hypot(found.real[at], found.imaginary[at]), 32, accuracy: 0.05)
+        XCTAssertEqual(hypot(found.real[at + KaraokeSCNet.frames], found.imaginary[at + KaraokeSCNet.frames]), 0, accuracy: 0.05)
+    }
+
+    func testPiecesJoinIntoTheSameSound() throws {
+        let model = Whole(), voice = KaraokeSongVoice(model: model)
+        let l = Self.noise(1_200_000), r = Self.noise(1_200_000, seed: 9)
+        var pieces: [KaraokeSongVoice.Piece] = []
+        for at in stride(from: 0, to: l.count, by: 4_410) {
+            let end = min(l.count, at + 4_410)
+            pieces += try voice.push(left: Array(l[at..<end]), right: Array(r[at..<end])) { _ in true }
+        }
+        pieces += try voice.flush { _ in true }.map { [$0] } ?? []
+        let mix = vDSP.multiply(0.5, vDSP.add(l, r))
+        let made = pieces.flatMap(\.voice), kept = pieces.flatMap(\.mix)
+        XCTAssertEqual(made.count, l.count)
+        XCTAssertEqual(kept, mix)
+        XCTAssertLessThan(worst(made[...], mix[...]), 1e-4)
+        XCTAssertEqual(model.pieces, 3)
+        XCTAssertNil(try voice.flush { _ in true })
+    }
+
+    func testPiecesWithNoSingingOrNoSoundArePassedOver() throws {
+        let model = Whole(), voice = KaraokeSongVoice(model: model)
+        let x = Self.noise(KaraokeSongVoice.segment * 3)
+        // Sung only from sample 900,000: the pieces that reach it are made.
+        var pieces = try voice.push(left: x, right: x) { $0.upperBound > 900_000 }
+        pieces += try voice.flush { $0.upperBound > 900_000 }.map { [$0] } ?? []
+        let made = pieces.flatMap(\.voice)
+        XCTAssertEqual(made.count, x.count)
+        XCTAssertTrue(made[..<KaraokeSongVoice.stride].allSatisfy { $0 == 0 })
+        XCTAssertLessThan(worst(made[900_000...], x[900_000...]), 1e-4)
+        let before = model.pieces
+        let quiet = [Float](repeating: 0, count: KaraokeSongVoice.segment)
+        XCTAssertEqual(try voice.push(left: quiet, right: quiet) { _ in true }.count, 1)
+        XCTAssertEqual(model.pieces, before)
+    }
+
+    func testOtherRatesArriveInTimeAndInTune() throws {
+        for rate in [44_100.0, 48_000, 96_000] {
+            let resampler = try XCTUnwrap(KaraokeStereoResampler(rate: rate))
+            let x = Self.tone(1_000, 2, rate: rate)
+            var made: [Float] = [], other: [Float] = []
+            for at in stride(from: 0, to: x.count, by: 512) {
+                let part = Array(x[at..<min(x.count, at + 512)])
+                let out = resampler.push(left: part, right: vDSP.multiply(-1, part))
+                made += out.left
+                other += out.right
+            }
+            let want = Self.tone(1_000, 2, rate: KaraokeSongVoice.rate)
+            XCTAssertGreaterThan(made.count, want.count - 2_000, "\(rate)")
+            XCTAssertLessThan(worst(made[4_410..<80_000], want[4_410..<80_000]), 0.005, "\(rate): not shifted")
+            XCTAssertEqual(other, vDSP.multiply(-1, made))
+        }
+    }
+
+    // MARK: The feed
+
+    private func heard(_ model: KaraokeVocalModel?, sung: [ClosedRange<Double>]? = nil, latency: Double = 0) async throws -> KaraokeTuneFeed.Heard {
+        // 15 s of G4 from song second 30, 600 s paused, then 15 s of A4.
+        let clock = KaraokeSongClock(), rate = 48_000.0
+        let feed = KaraokeTuneFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) },
+                                   makeModel: model.map { model in { model } })
+        feed.setSung(sung)
+        feed.setLatency(latency)
+        for (host, song, hz) in [(1_000.0, 30.0, 392.0), (1_615, 45, 440)] {
+            clock.set(song: song, host: host, playing: true)
+            let x = Self.tone(hz, 15, rate: rate)
+            for at in stride(from: 0, to: x.count, by: 4_800) {
+                x[at..<(at + 4_800)].withUnsafeBufferPointer {
+                    feed.push(left: $0.baseAddress!, right: nil, count: 4_800, rate: rate, host: host + Double(at) / rate)
+                }
+            }
+            clock.set(song: song + 15, host: host + 15, playing: false)
+        }
+        let found = await feed.finished()
+        return try XCTUnwrap(found)
+    }
+
+    private func check(_ heard: KaraokeTuneFeed.Heard, _ range: ClosedRange<Double>, _ midi: Double, line: UInt = #line) {
+        let frames = heard.frames.filter { range.contains($0.time) }
+        XCTAssertGreaterThan(Double(frames.filter(\.confident).count) / 100, 0.9 * (range.upperBound - range.lowerBound), line: line)
+        for frame in frames where frame.confident { XCTAssertEqual(frame.midi ?? 0, midi, accuracy: 0.1, line: line) }
+    }
+
+    func testTheSongsTimeIsTakenAsItComes() async throws {
+        try XCTSkipUnless(KaraokeTuneFeed.usable)
+        for latency in [0.0, 0.25] {
+            let found = try await heard(Whole(), latency: latency)
+            XCTAssertEqual(found.hearing, 1)
+            check(found, 30.4...44.8, 67)
+            check(found, 45.4...59.8, 69)
+            XCTAssertEqual(found.frames.first?.time ?? 0, 30 + latency, accuracy: 0.1)
+            XCTAssertEqual(found.frames.last?.time ?? 0, 60 + latency, accuracy: 0.1)
+        }
+        let model = Whole()
+        let some = try await heard(model, sung: [52...55])
+        XCTAssertTrue(some.frames.filter { $0.confident }.allSatisfy { $0.time > 44.9 })
+        check(some, 52...55, 69)
+        let byApple = try await heard(nil)
+        XCTAssertEqual(byApple.hearing, 0)
+        check(byApple, 30.4...44.8, 67)
+        check(byApple, 45.4...59.8, 69)
+    }
+
+    /// A failing model leaves the listen to Apple's, and later ones too.
+    func testAModelThatFails() async throws {
+        try XCTSkipUnless(KaraokeTuneFeed.usable)
+        defer { KaraokeTuneFeed.tryAgain() }
+        let found = try await heard(Failing())
+        XCTAssertEqual(found.hearing, 0)
+        check(found, 45.4...59.8, 69)
+        XCTAssertFalse(KaraokeTuneFeed.usable)
+        let model = Whole()
+        let next = try await heard(model)
+        XCTAssertEqual(next.hearing, 0)
+        XCTAssertEqual(model.pieces, 0)
+        check(next, 30.4...44.8, 67)
+    }
+
+    func testTheModelIsInTheApp() {
+        XCTAssertNotNil(Bundle.main.url(forResource: "SCNet", withExtension: "mlmodelc"))
+    }
+}

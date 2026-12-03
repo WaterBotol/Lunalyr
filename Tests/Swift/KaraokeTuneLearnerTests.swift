@@ -44,17 +44,21 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         learner.tick()
     }
 
+    /// The last listen's notes are kept a moment later.
+    private func settle() async { await learner.saving?.value }
+
     private var length: Double { (KaraokeScoringTests.song.last?.end ?? 40) + 2 }
     private func learned(_ title: String = "Neon Harbour") -> KaraokeTune? {
         store.learned(title: title, artist: "The Lanterns", duration: 300)
     }
 
-    func testASongJustPlayedIsLearnedUnderItsOwnName() throws {
+    func testASongJustPlayedIsLearnedUnderItsOwnName() async throws {
         play(length)
         XCTAssertEqual(learner.status, .listening)
         XCTAssertNil(learned(), "not before it ends")
         now = song("Next Up", at: 0)
         learner.tick()
+        await settle()
         let tune = try XCTUnwrap(learned())
         XCTAssertEqual(tune.median ?? 0, 67, accuracy: 0.1)
         XCTAssertNil(learned("Next Up"))
@@ -65,6 +69,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
             play(length)
             now = nil
             learner.tick()
+            await settle()
         }
         XCTAssertEqual(learned()?.takes?.count, KaraokeTune.mostTakes)
         now = song("Neon Harbour", at: 0)
@@ -78,7 +83,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertEqual(learner.status, .listening)
     }
 
-    func testItListensOnlyWhenItMay() {
+    func testItListensOnlyWhenItMay() async {
         on = false
         learner.tick()
         XCTAssertEqual(learner.status, .off)
@@ -105,10 +110,11 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         on = false
         learner.tick()
         XCTAssertFalse(music.listening, "switched off mid-song")
+        await settle()
         XCTAssertEqual(store.learnedCount, 0)
     }
 
-    func testSilenceFromTheMusicAppIsSaidAndNotKept() {
+    func testSilenceFromTheMusicAppIsSaidAndNotKept() async {
         audible = false
         learner.tick()
         XCTAssertEqual(learner.status, .waiting, "not yet said to be learning")
@@ -116,14 +122,16 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertEqual(learner.status, .unheard)
         now = nil
         learner.tick()
+        await settle()
         XCTAssertEqual(store.learnedCount, 0)
         XCTAssertNotNil(KaraokeMelodiesCopy.learning(.unheard))
     }
 
-    func testASeekEndsTheListenAndAGlimpseIsNotKept() {
+    func testASeekEndsTheListenAndAGlimpseIsNotKept() async {
         play(5)
         now?.position = 200
         learner.tick()
+        await settle()
         XCTAssertEqual(store.learnedCount, 0)
         XCTAssertTrue(music.listening, "another listen from there")
         now?.playing = false
@@ -133,5 +141,37 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         now?.playing = true
         learner.tick()
         XCTAssertTrue(music.listening, "the same listen goes on after the pause")
+    }
+
+    /// A song learned through Apple's isolation is learned again by SCNet.
+    func testABetterWayOfHearingStartsOver() async {
+        var tune = KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 300,
+                               notes: [.init(start: 20, end: 24, midi: 60)])
+        for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
+        learner.tick()
+        XCTAssertEqual(learner.status, .known)
+        learner = KaraokeTuneLearner(enabled: { true }, busy: { false }, song: { [unowned self] in self.now }, music: music,
+                                     makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) },
+                                     makeModel: { KaraokeSongVoiceTests.Whole() }, store: store, hostNow: { [unowned self] in self.host })
+        play(length)
+        XCTAssertEqual(learner.status, KaraokeTuneFeed.usable ? .listening : .known)
+        guard KaraokeTuneFeed.usable else { return }
+        now = nil
+        learner.tick()
+        await settle()
+        XCTAssertEqual(learned()?.hearing, 1)
+        XCTAssertEqual(learned()?.takes?.count, 1, "the old listens went")
+        XCTAssertEqual(learned()?.median ?? 0, 67, accuracy: 0.1)
+        // One heard the old way (Karaoke scoring) changes nothing.
+        tune.notes = [.init(start: 20, end: 200, midi: 50)]
+        XCTAssertTrue(store.keepLearned(tune))
+        XCTAssertEqual(learned()?.takes?.count, 1)
+        // And a scrap heard the better way doesn't replace a whole tune.
+        store.clear()
+        store.keepLearned(tune)
+        tune.hearing = 1
+        tune.notes = [.init(start: 20, end: 22, midi: 60)]
+        store.keepLearned(tune)
+        XCTAssertNil(learned()?.hearing)
     }
 }
