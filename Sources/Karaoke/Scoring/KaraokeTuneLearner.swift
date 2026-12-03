@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Karaoke: learning tunes while you listen
 //
 // With "Learn tunes while I listen" on (Karaoke Controls › Song Melodies,
-// off by default), each song played in a music app with timed lyrics is
+// on unless turned off), each song played in a music app with timed lyrics is
 // listened to its first few times, Karaoke on or off, and the notes of its
 // vocal are kept (`KaraokeTuneStore`), so the pitch strip knows them ahead.
 // Only notes are kept, never sound.

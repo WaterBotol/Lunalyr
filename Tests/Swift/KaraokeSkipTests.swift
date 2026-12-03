@@ -113,6 +113,38 @@ final class KaraokeSkipTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(times.last), 7)
     }
 
+    /// The whole way to the strip: after a skip back mid-song it is up at
+    /// full strength and the voice being sung now is on it, twice over.
+    func testTheStripGoesOnAfterSkipsBackMidSong() throws {
+        let model = model()
+        let stage = KaraokeScoreStage(), night = KaraokeNight()
+        func show(_ time: Double) -> KaraokeStripState? {
+            stage.feed(.init(song: "a", lines: song, time: time, playing: true, wall: host, cardStart: model.cardStart,
+                             result: model.result, entry: model.rankedEntry, entries: ranking.entries, board: model.live),
+                       night: night)
+            return stage.frame(board: model.live, time: time, wall: host, listening: model.status == .listening, reduced: false).strip
+        }
+        play(model, at: 0.5)
+        sing(from: 0, to: 9)
+        play(model, at: 9)
+        for (back, until) in [(5.0, 8.0), (3.0, 6.0)] {
+            // The player stops for a moment around a seek, and goes on.
+            play(model, at: back, playing: false)
+            play(model, at: back)
+            XCTAssertEqual(model.status, .listening)
+            sing(from: back, to: until)
+            model.drain()
+            settle()
+            play(model, at: until)
+            let strip = try XCTUnwrap(show(until))
+            XCTAssertEqual(strip.opacity, 1, accuracy: 0.01)
+            XCTAssertEqual(strip.board.time, until, accuracy: 0.05)
+            let sung = strip.board.first.trail.filter { $0.time > back && $0.midi != nil }
+            XCTAssertGreaterThan(sung.count, 50, "the voice since the skip to \(back)")
+            XCTAssertNil(model.result)
+        }
+    }
+
     /// The part sung again counts, once; the rest of the first time still does.
     func testThePartSungAgainTakesThePlaceOfTheFirst() throws {
         let good = KaraokeScoringTests.perform(song, .init())

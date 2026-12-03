@@ -95,6 +95,7 @@ final class OnboardingFlow: ObservableObject {
     /// The snapshot harness and tests swap in `OnboardingSwitch.fixed`.
     var floatingLyrics: OnboardingSwitch = .floatingLyrics
     var machineTranslation: OnboardingSwitch = .machineTranslation
+    var learnTunes: OnboardingSwitch = .learnTunes
 
     /// Where the lyric styles are kept, for the typeface choice; the app's
     /// preferences, or a test's suite.
@@ -226,6 +227,11 @@ final class OnboardingSwitch: ObservableObject {
                          write: { MachineTranslationOptions.shared.enabled = $0 })
     }
 
+    /// Learn tunes while I listen (Karaoke Controls › Song Melodies).
+    static var learnTunes: OnboardingSwitch {
+        OnboardingSwitch(read: { KaraokeOptions.shared.learnTunes }, write: { KaraokeOptions.shared.learnTunes = $0 })
+    }
+
     /// Remembers its value and nothing else.
     static func fixed(_ value: Bool) -> OnboardingSwitch {
         var stored = value
@@ -304,7 +310,7 @@ enum OnboardingCopy {
         guard !names.isEmpty else { return nil }
         return "macOS asks about \(list(names)) when you continue."
     }
-    static let soundDetail = "Neither listens until you use it: system audio only for a visualiser wallpaper or Karaoke’s Pitch score, the microphone only while Karaoke scores or Hear mics is on."
+    static let soundDetail = "System audio is heard only for a visualiser wallpaper, Karaoke’s Pitch score, and learning tunes from your music app, which the Karaoke page can turn off. The microphone is heard only while Karaoke scores or Hear mics is on."
 
     // 4. Look
     static let lookHeadline = "Your look"
@@ -348,6 +354,7 @@ enum OnboardingCopy {
     static let karaokeOtherLooks = "Also " + list(KaraokeLook.allCases.filter { !karaokeRecorded.contains($0) }.map(\.title)) + ", in the karaoke panel."
     /// `KaraokeControlsWindowController.title` (a test pins them together).
     static let karaokeControls = "Karaoke Controls"
+    static let learnTunesCaption = "So Karaoke can show a song’s notes ahead. It hears only your music app and keeps notes, never sound: about 50 MB for a thousand songs."
     static let karaokeAirPlay = "From iPhone or iPad? Turn on Sing in Apple Music and AirPlay the song to this Mac."
 
     // 7. Extras & menu bar

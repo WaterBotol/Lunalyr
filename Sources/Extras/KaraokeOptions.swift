@@ -157,7 +157,8 @@ final class KaraokeOptions: ObservableObject {
         static let duetColour = "custom.karaoke.duetColour"
         /// Voice-lit lyrics while Scoring listens: on unless turned off.
         static let voiceLit = "custom.karaoke.voiceLit"
-        /// Learn tunes while listening (`KaraokeTuneLearner`): off by default.
+        /// Learn tunes while listening (`KaraokeTuneLearner`): on unless turned
+        /// off (the owner, 3 Dec 2026). It never asks macOS for anything.
         static let learnTunes = "custom.karaoke.learnTunes"
     }
 
@@ -253,7 +254,7 @@ final class KaraokeOptions: ObservableObject {
         duetParts = defaults.string(forKey: Keys.duetParts).flatMap(KaraokeDuetParts.init(rawValue:)) ?? .fromLyrics
         duetColour = defaults.data(forKey: Keys.duetColour).flatMap { try? JSONDecoder().decode(KaraokeRGB.self, from: $0) }
         voiceLit = defaults.object(forKey: Keys.voiceLit) as? Bool ?? true
-        learnTunes = defaults.bool(forKey: Keys.learnTunes)
+        learnTunes = defaults.object(forKey: Keys.learnTunes) as? Bool ?? true
     }
 
     // MARK: Hearing the mics

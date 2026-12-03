@@ -11,7 +11,9 @@ import Foundation
 enum OnboardingRevision {
     /// 2: the 2.3 onboarding (permissions for sound, Karaoke, the new looks).
     /// 1 is everything before, which recorded nothing.
-    static let current = 2
+    /// 3: learning tunes while listening, which is on unless turned off, so
+    /// everyone who updates is told and can.
+    static let current = 3
     static let key = "custom.onboarding.revision"
 
     enum Decision: Equatable {

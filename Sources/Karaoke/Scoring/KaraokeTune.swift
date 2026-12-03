@@ -16,11 +16,43 @@ import Foundation
 // A chart that fits is used before a learned tune. The notes ahead are drawn
 // on the strip, and Pitch is judged by them.
 
-/// One note: seconds, and a fractional MIDI number.
+/// One note: seconds, and a fractional MIDI number. Saved as three whole
+/// numbers (milliseconds, milliseconds, cents), about a quarter of the room
+/// its fields took by name, which is still read.
 struct KaraokeTuneNote: Codable, Equatable {
     var start: Double
     var end: Double
     var midi: Double
+
+    init(start: Double, end: Double, midi: Double) {
+        self.start = start
+        self.end = end
+        self.midi = midi
+    }
+
+    private enum Keys: String, CodingKey { case start, end, midi }
+
+    init(from decoder: Decoder) throws {
+        if var row = try? decoder.unkeyedContainer() {
+            start = try row.decode(Double.self) / 1000
+            end = try row.decode(Double.self) / 1000
+            midi = try row.decode(Double.self) / 100
+        } else {
+            let named = try decoder.container(keyedBy: Keys.self)
+            start = try named.decode(Double.self, forKey: .start)
+            end = try named.decode(Double.self, forKey: .end)
+            midi = try named.decode(Double.self, forKey: .midi)
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var row = encoder.unkeyedContainer()
+        try row.encode(Self.whole(start, 1000))
+        try row.encode(Self.whole(end, 1000))
+        try row.encode(Self.whole(midi, 100))
+    }
+
+    private static func whole(_ value: Double, _ scale: Double) -> Int { Int(exactly: (value * scale).rounded()) ?? 0 }
 }
 
 struct KaraokeTune: Codable, Equatable {

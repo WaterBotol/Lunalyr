@@ -91,6 +91,7 @@ extension UISnapshotCatalogue {
         flow.karaokeLook = karaokeLook
         flow.floatingLyrics = .fixed(floating)
         flow.machineTranslation = .fixed(true)
+        flow.learnTunes = .fixed(true)
         return OnboardingView(flow: flow, previewDisplay: SettingsPreviewDisplay(size: UISnapshotDisplay.screen))
     }
 }

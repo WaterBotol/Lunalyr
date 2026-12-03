@@ -247,6 +247,37 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertEqual(kept.notes.map { $0.midi.rounded() }, listen().map(\.midi))
     }
 
+    /// A saved note is three whole numbers; notes saved by name still load.
+    func testNotesAreSavedSmallAndOldOnesStillLoad() throws {
+        let old = #"{"source":"learned","title":"Neon Harbour","artist":"The Lanterns","duration":200,"phrases":[],"syllables":[],"notes":[{"start":12.345678,"end":12.9,"midi":60.12345}]}"#
+        let read = try JSONDecoder().decode(KaraokeTune.self, from: Data(old.utf8))
+        XCTAssertEqual(read.notes, [.init(start: 12.345678, end: 12.9, midi: 60.12345)])
+        let again = try JSONDecoder().decode(KaraokeTune.self, from: JSONEncoder().encode(read))
+        XCTAssertEqual(again.notes[0].start, 12.346, accuracy: 1e-9)
+        XCTAssertEqual(again.notes[0].end, 12.9, accuracy: 1e-9)
+        XCTAssertEqual(again.notes[0].midi, 60.12, accuracy: 1e-9)
+        // A long song with many notes, heard four times: what the welcome says.
+        let notes = (0..<500).map { k -> KaraokeTuneNote in
+            let start = 10 + Double(k) * 0.4713
+            return .init(start: start, end: start + 0.3071, midi: 55.1234 + Double(k % 17))
+        }
+        let whole = KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 245, notes: notes,
+                                takes: Array(repeating: notes, count: 4))
+        let bytes = try JSONEncoder().encode(whole).count
+        print("ZZ tune file", bytes, "bytes")
+        XCTAssertLessThan(bytes, 55_000)
+    }
+
+    func testLearningIsOnUnlessTurnedOff() throws {
+        let suite = "LunalyrLearnTunes-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let options = KaraokeOptions(defaults: defaults)
+        XCTAssertTrue(options.learnTunes)
+        options.learnTunes = false
+        XCTAssertFalse(KaraokeOptions(defaults: defaults).learnTunes, "an off stays off")
+    }
+
     func testATuneSavedByBuild194StillLoads() throws {
         let store = store()
         XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,

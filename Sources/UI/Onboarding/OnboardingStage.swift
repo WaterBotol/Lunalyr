@@ -58,7 +58,8 @@ enum Onstage {
         case .sound: return 112
         case .look: return 0
         case .lyrics: return 170
-        case .karaoke: return 280
+        // Room for the Learn tunes switch, whole.
+        case .karaoke: return 214
         case .extras: return 0
         }
     }

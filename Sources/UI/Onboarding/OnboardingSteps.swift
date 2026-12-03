@@ -388,8 +388,8 @@ struct OnboardingSwitchView: View {
 
 /// 6. Karaoke: what it is and how it goes, over a recording of a look (Stage
 /// or Neon, chosen above the words; choosing only swaps the recording, it
-/// sets nothing). No switch here: turning Karaoke on changes the player, so
-/// it stays in the menu bar.
+/// sets nothing). No Karaoke switch here: turning it on changes the player, so
+/// it stays in the menu bar. Learning tunes has one, on unless turned off.
 struct KaraokeStep: View {
     @ObservedObject var flow: OnboardingFlow
     var focus: OnboardingTitleFocus
@@ -418,6 +418,9 @@ struct KaraokeStep: View {
                 .font(Onstage.small)
                 .foregroundStyle(Onstage.ink2)
                 .padding(.top, 12)
+            OnboardingSwitchView(option: flow.learnTunes, title: KaraokeMelodiesCopy.learn,
+                                 caption: OnboardingCopy.learnTunesCaption)
+                .padding(.top, 14)
         }
     }
 }

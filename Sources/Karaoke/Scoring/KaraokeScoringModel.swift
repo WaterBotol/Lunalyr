@@ -360,6 +360,7 @@ final class KaraokeScoringModel: ObservableObject {
             }
         }
         if let last = lastTime, time < last - KaraokeSongClock.jump {
+            KaraokeLog.event("skipped back from \(Int(last)) s to \(Int(time)) s; \(mics.values.filter(\.running).count) mic(s) listening, status \(status)")
             for mic in mics.values where !mic.running { mic.live = KaraokeLiveState() }
         }
     }
