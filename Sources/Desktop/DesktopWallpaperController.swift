@@ -316,7 +316,7 @@ struct MenuBarShade: View {
     @ObservedObject private var cover = MenuBarCoverState.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var covered: Bool { cover.covered.contains(displayID) }
+    private var covered: Bool { cover.dropsShade(on: displayID) }
 
     var body: some View {
         if look.desktop.shadesMenuBar {

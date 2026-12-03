@@ -234,12 +234,74 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertEqual(Layer.shader(.plasma, epoch: 0).menuBarStrip, .mirrored)
         XCTAssertEqual(Layer.visualizer(.silk).menuBarStrip, .mirrored)
         XCTAssertEqual(Layer.visualizer(.wavecore, web: .standIn).menuBarStrip, .mirrored)
-        XCTAssertEqual(Layer.visualizer(.wavecore, web: .live).menuBarStrip, .none)
+        XCTAssertEqual(Layer.visualizer(.wavecore, web: .live).menuBarStrip, .black)
         for layer in [Layer.albumGradient, .generated(pattern: nil, seed: 0), .custom(file), .motion(file, still: false)] {
             XCTAssertEqual(layer.menuBarStrip, .redrawn)
         }
-        for layer in [Layer.desktop, .musicVideo(.youTube("x")), .musicVideoPending, .karaokeDramas, .karaokeVideos(file)] {
-            XCTAssertEqual(layer.menuBarStrip, .none, "\(layer.traceName)")
+        // A player or a page can be in one place only: black there.
+        for layer in [Layer.musicVideo(.youTube("x")), .musicVideoPending, .karaokeDramas, .karaokeVideos(file)] {
+            XCTAssertEqual(layer.menuBarStrip, .black, "\(layer.traceName)")
+            XCTAssertTrue(layer.isOpaque, "its own black fills the strip")
+        }
+        XCTAssertEqual(Layer.desktop.menuBarStrip, .none, "the user's own desktop keeps its menu bar")
+    }
+
+    /// Black fades out over a longer way, also while it crossfades with a
+    /// wallpaper the strip can show; the chat screen's strip ends sharply.
+    @MainActor
+    func testTheBlackStripFadesOutLonger() {
+        typealias Strip = MenuBarStripFeed.Strip
+        XCTAssertEqual(Strip.tail(for: [.redrawn]), MenuBarCoverMotion.tail)
+        XCTAssertEqual(Strip.tail(for: [.mirrored, .redrawn]), MenuBarCoverMotion.tail)
+        XCTAssertEqual(Strip.tail(for: [.black]), MenuBarCoverMotion.blackTail)
+        XCTAssertEqual(Strip.tail(for: [.redrawn, .black]), MenuBarCoverMotion.blackTail)
+        XCTAssertGreaterThan(MenuBarCoverMotion.blackTail, MenuBarCoverMotion.tail)
+        XCTAssertEqual(MenuBarCoverMotion.longestTail, MenuBarCoverMotion.blackTail)
+        XCTAssertEqual(Strip.chat.tail, 0)
+    }
+
+    /// The shade under the menu bar goes under the wallpaper's own strip and
+    /// stays under a black one.
+    @MainActor
+    func testTheShadeStaysUnderABlackStrip() {
+        let state = MenuBarCoverState()
+        XCTAssertFalse(state.dropsShade(on: 1))
+        state.covered = [1, 2]
+        state.black = [2]
+        XCTAssertTrue(state.dropsShade(on: 1))
+        XCTAssertFalse(state.dropsShade(on: 2))
+    }
+
+    /// Whatever the tail, the strip's window is the same: solid over the
+    /// menu bar, gone by the tail's end, and with no step a screen shows.
+    @MainActor
+    func testTheStripsEdgeInItsWindow() throws {
+        let bar: CGFloat = 30, height = bar + MenuBarCoverMotion.longestTail
+        for tail in [0, MenuBarCoverMotion.tail, MenuBarCoverMotion.blackTail] {
+            let view = MenuBarCoverView(frame: CGRect(x: 0, y: 0, width: 40, height: height))
+            view.barHeight = bar
+            view.show(AnyView(Color.black), tail: tail)
+            view.setCovering(true, reduceMotion: false)
+            view.layoutSubtreeIfNeeded()
+            let mask = try XCTUnwrap(view.layer?.mask as? CAGradientLayer)
+            XCTAssertEqual(mask.frame.maxY, height, accuracy: 0.001, "at the top of the screen")
+            XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
+            let picture = try XCTUnwrap(CGContext(data: nil, width: 1, height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            mask.removeAllAnimations()
+            picture.translateBy(x: 0, y: mask.frame.minY)
+            mask.render(in: picture)
+            let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(picture.makeImage()))
+            let alpha = try (0..<Int(height)).map { try XCTUnwrap(rep.colorAt(x: 0, y: $0)).alphaComponent }
+            XCTAssertGreaterThan(try XCTUnwrap(alpha.prefix(Int(bar) - 1).min()), 0.99, "tail \(tail)")
+            XCTAssertLessThan(alpha.dropFirst(Int(bar + tail)).max() ?? 0, 0.01, "tail \(tail)")
+            let steps = zip(alpha, alpha.dropFirst()).map { $0 - $1 }
+            // The render rounds: a step of one or two in 255 either way.
+            XCTAssertGreaterThan(try XCTUnwrap(steps.min()), -0.009, "tail \(tail)")
+            if tail == MenuBarCoverMotion.blackTail {
+                XCTAssertLessThan(try XCTUnwrap(steps.max()), 0.03)
+            }
         }
     }
 

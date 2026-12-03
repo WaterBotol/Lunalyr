@@ -532,7 +532,7 @@ enum GuideBook {
                 GuideNote("Search and Queue…, Open Lyric Card…", "The desktop player and lyric cards, a click away."),
             ]),
             .tip("Turn on Show the current line in the menu bar (Settings › General › On screen) to see the lyric beside the crescent."),
-            .text("The menu bar can also hide on each display with no app windows open, so the wallpaper runs to the top edge. Move the pointer up there to bring it back. The microphone, camera and screen recording dots are hidden with it. Off until you turn it on; music videos, the web visualisers, Karaoke’s backgrounds and Your wallpaper keep the menu bar."),
+            .text("The menu bar can also hide on each display with no app windows open, so the wallpaper runs to the top edge. Move the pointer up there to bring it back. The microphone, camera and screen recording dots are hidden with it. Over music videos, the web visualisers and Karaoke’s backgrounds the top is black, fading into the picture. Off until you turn it on; Your wallpaper keeps the menu bar."),
             .place("Settings › General › On screen › \(DesktopInteractionRows.hideMenuBarTitle)", .settings(.menuBarAndShortcuts)),
         ]
         return GuidePage(topic: .menuBar, hero: nil,

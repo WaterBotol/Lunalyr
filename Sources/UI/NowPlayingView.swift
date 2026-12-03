@@ -833,7 +833,8 @@ struct NowPlayingView: View {
         .frame(width: size.width, height: height, alignment: .top)
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        return .init(available: layers.allSatisfy { $0.layer.menuBarStrip != .none }, sharp: false, content: AnyView(content))
+        let sources = layers.map(\.layer.menuBarStrip)
+        return .init(available: !sources.contains(.none), tail: MenuBarStripFeed.Strip.tail(for: sources), content: AnyView(content))
     }
 
     private func renewShaderClock(_ trigger: ShaderEpochPolicy.Trigger) {
@@ -861,7 +862,8 @@ struct NowPlayingView: View {
         // The album tint follows the palette's fade.
         let tint = albumTint(at: renderingPaused ? .distantFuture : Date())
         switch layer {
-        case _ where strip != nil && layer.menuBarStrip == .none:
+        // Over the layer's own black (`isOpaque`), or over nothing.
+        case _ where strip != nil && (layer.menuBarStrip == .none || layer.menuBarStrip == .black):
             Color.clear
 
         case _ where strip != nil && layer.menuBarStrip == .mirrored:

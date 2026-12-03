@@ -188,6 +188,10 @@ struct MenuBarCoverSession: Equatable {
 enum MenuBarCoverMotion {
     /// The length of the fade into the wallpaper below the menu bar.
     static let tail: CGFloat = 28
+    /// The same where the strip is black, over a video or a web page.
+    static let blackTail: CGFloat = 110
+    /// What the strip's window has room for.
+    static let longestTail = max(tail, blackTail)
     static let reveal: TimeInterval = 0.22
     static let cover: TimeInterval = 0.42
     static let reduced: TimeInterval = 0.18
@@ -209,16 +213,18 @@ enum MenuBarCoverMotion {
     }
 
     /// The strip's own opacity down its height (0 at its top, 1 at its
-    /// foot): solid over the menu bar, then easing out. `tail` 0 ends it sharply.
+    /// foot): solid over the menu bar, then easing out, with a long faint
+    /// foot so black doesn't end in a band. `tail` 0 ends it sharply.
     static func edgeStops(barHeight: CGFloat, tail: CGFloat) -> [(location: Double, opacity: Double)] {
         let height = barHeight + tail
         guard tail > 0, height > 0 else { return [(0, 1), (1, 1)] }
         let start = Double(barHeight / height)
         var stops: [(location: Double, opacity: Double)] = [(0, 1)]
-        for step in 0...8 {
-            let t = Double(step) / 8
+        for step in 0...16 {
+            let t = Double(step) / 16
             let eased: Double = t * t * (3 - 2 * t)
-            stops.append((start + (1 - start) * t, 1 - eased))
+            let left: Double = 1 - eased
+            stops.append((start + (1 - start) * t, left * left.squareRoot()))
         }
         return stops
     }

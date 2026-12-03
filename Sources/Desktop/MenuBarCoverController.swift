@@ -9,8 +9,14 @@ final class MenuBarCoverState: ObservableObject {
     /// Displays whose wallpaper hands its top strip over (`MenuBarStripFeed`),
     /// and how tall a strip.
     @Published var feeding: [CGDirectDisplayID: CGFloat] = [:]
-    /// Displays whose menu bar is covered now: no shade under it there.
+    /// Displays whose menu bar is covered now.
     @Published var covered: Set<CGDirectDisplayID> = []
+    /// Displays whose strip is black. The shade under the menu bar stays on
+    /// beneath it: coming back as the black goes, it would let a bright
+    /// picture flash.
+    @Published var black: Set<CGDirectDisplayID> = []
+    /// No shade where the wallpaper's own top covers the menu bar.
+    func dropsShade(on display: CGDirectDisplayID) -> Bool { covered.contains(display) && !black.contains(display) }
     /// Takes the strips the wallpapers hand over: the controller, or a test.
     var receiver: (@MainActor (MenuBarStripFeed.Strip, CGDirectDisplayID) -> Void)?
 }
@@ -59,6 +65,8 @@ final class MenuBarCoverController {
     private var readings: [CGDirectDisplayID: MenuBarCover.Reading] = [:]
     /// Displays whose wallpaper last handed over a whole strip.
     private var available: Set<CGDirectDisplayID> = []
+    /// Displays whose last strip was black, or turning to or from it.
+    private var black: Set<CGDirectDisplayID> = []
     private var cancellables: Set<AnyCancellable> = []
     private var runningCancellables: Set<AnyCancellable> = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -182,7 +190,7 @@ final class MenuBarCoverController {
             // The wallpaper hands its strip over before it is needed, and
             // says whether it can.
             if bare {
-                feeding[id] = reading.barHeight + MenuBarCoverMotion.tail
+                feeding[id] = reading.barHeight + MenuBarCoverMotion.longestTail
                 prepare(id, on: screen, barHeight: reading.barHeight)
             }
             session.step(now: now, eligible: bare && available.contains(id),
@@ -194,6 +202,7 @@ final class MenuBarCoverController {
         }
         sessions = next
         if state.feeding != feeding { state.feeding = feeding }
+        if state.black != black { state.black = black }
         if state.covered != covered { state.covered = covered }
         for (id, surface) in surfaces {
             surface.view.setCovering(covered.contains(id), reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
@@ -259,15 +268,17 @@ final class MenuBarCoverController {
     /// The wallpaper's strip, as it draws it.
     private func feed(_ strip: MenuBarStripFeed.Strip, for id: CGDirectDisplayID) {
         guard let surface = surfaces[id] else { return }
-        surface.view.show(strip.content, tail: strip.sharp ? 0 : MenuBarCoverMotion.tail)
-        guard strip.available != available.contains(id) else { return }
+        surface.view.show(strip.content, tail: strip.tail)
+        let isBlack = strip.tail == MenuBarCoverMotion.blackTail
+        guard strip.available != available.contains(id) || isBlack != black.contains(id) else { return }
         if strip.available { available.insert(id) } else { available.remove(id) }
+        if isBlack { black.insert(id) } else { black.remove(id) }
         // Not from inside SwiftUI's update.
         DispatchQueue.main.async { MainActor.assumeIsolated { MenuBarCoverController.shared.step() } }
     }
 
     private func prepare(_ id: CGDirectDisplayID, on screen: NSScreen, barHeight: CGFloat) {
-        let frame = MenuBarCover.frame(on: screen.frame, barHeight: barHeight, tail: MenuBarCoverMotion.tail)
+        let frame = MenuBarCover.frame(on: screen.frame, barHeight: barHeight, tail: MenuBarCoverMotion.longestTail)
         if let surface = surfaces[id] {
             surface.retiring = false
             surface.view.barHeight = barHeight
@@ -309,6 +320,7 @@ final class MenuBarCoverController {
                 guard let self, let surface, surface.retiring, self.surfaces[id] === surface else { return }
                 self.surfaces[id] = nil
                 self.available.remove(id)
+                self.black.remove(id)
                 surface.window.orderOut(nil)
                 surface.window.contentView = nil
                 surface.window.close()

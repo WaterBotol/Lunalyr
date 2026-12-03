@@ -99,7 +99,7 @@ final class DesktopOptions: ObservableObject {
 @MainActor
 struct DesktopInteractionRows: View {
     nonisolated static let hideMenuBarTitle = "Hide the menu bar when no windows are open"
-    nonisolated static let hideMenuBarMore = "On each display with no app windows open, the wallpaper runs to the top of the screen. The menu bar comes back while the pointer or an open menu is there, and as soon as an app window opens. The microphone, camera and screen recording dots are hidden with it. Music videos, Wavefield Original, Wavecore, Light 3D, Karaoke\u{2019}s own backgrounds and Your wallpaper keep the menu bar."
+    nonisolated static let hideMenuBarMore = "On each display with no app windows open, the wallpaper runs to the top of the screen. The menu bar comes back while the pointer or an open menu is there, and as soon as an app window opens. The microphone, camera and screen recording dots are hidden with it. Over music videos, Wavefield Original, Wavecore, Light 3D and Karaoke\u{2019}s own backgrounds the top is black, fading into the picture. Your wallpaper keeps the menu bar."
     @Model(\.desktop) private var options
 
     var body: some View {

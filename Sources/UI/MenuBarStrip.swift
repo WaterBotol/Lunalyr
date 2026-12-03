@@ -17,13 +17,14 @@ import SwiftUI
 //   the same muted player (`SharedVideoPlayers`): one decoder.
 // - Effects and the native visualisers are not drawn twice: the top rows of
 //   each finished frame are copied on the GPU (`WallpaperStripMirror`).
-// - A web page or a music video's player can be in one place only, and the
-//   user's own desktop picture is not Lunalyr's to draw: the menu bar stays
-//   as it is there (`MenuBarStripSource.none`).
+// - A web page or a music video's player can be in one place only: the strip
+//   is black there, with a longer fade into the picture (`.black`).
+// - The user's own desktop picture is not Lunalyr's to draw: the menu bar
+//   stays as it is there (`.none`).
 
 /// How a background layer gets into the strip.
 enum MenuBarStripSource: Equatable {
-    case redrawn, mirrored, none
+    case redrawn, mirrored, black, none
 }
 
 extension NowPlayingView.BackgroundLayer {
@@ -32,8 +33,9 @@ extension NowPlayingView.BackgroundLayer {
         case .motion, .custom, .albumGradient, .generated: return .redrawn
         case .shader: return .mirrored
         case .visualizer(let style, let web):
-            return style.webEngine == nil || web == .standIn ? .mirrored : .none
-        case .desktop, .musicVideo, .musicVideoPending, .karaokeScene, .karaokeVideos, .karaokeDramas: return .none
+            return style.webEngine == nil || web == .standIn ? .mirrored : .black
+        case .musicVideo, .musicVideoPending, .karaokeScene, .karaokeVideos, .karaokeDramas: return .black
+        case .desktop: return .none
         }
     }
 }
@@ -44,12 +46,20 @@ struct MenuBarStripFeed: NSViewRepresentable {
     struct Strip {
         /// Every layer on screen can be shown in the strip.
         var available: Bool
-        /// The chat screen: plain, and ended sharply at its header.
-        var sharp: Bool
+        /// The fade into the wallpaper below the menu bar (`MenuBarCoverMotion`).
+        var tail: CGFloat
         var content: AnyView
 
-        /// Above the chat screen's sidebar and header its window is black.
-        static var chat: Strip { Strip(available: true, sharp: true, content: AnyView(Color.black)) }
+        /// Above the chat screen's sidebar and header its window is black,
+        /// and ends sharply at the header.
+        static var chat: Strip { Strip(available: true, tail: 0, content: AnyView(Color.black)) }
+
+        /// A strip of these layers' own top can fade out anywhere: it is the
+        /// same picture below. Black needs a longer, softer way down, and
+        /// keeps it until a crossfade has left no black behind.
+        static func tail(for sources: [MenuBarStripSource]) -> CGFloat {
+            sources.contains(.black) ? MenuBarCoverMotion.blackTail : MenuBarCoverMotion.tail
+        }
     }
 
     let displayID: CGDirectDisplayID
