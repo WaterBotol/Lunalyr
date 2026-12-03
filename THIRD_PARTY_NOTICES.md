@@ -28,6 +28,10 @@ Wavecore bundles Dinesh Kadavakuduru's original WebGL scene and audio mapping un
 
 Light 3D bundles Corey Epstein's MIT-licensed Cymatic preset and its renderer. See the [source and licence](ThirdParty/Cymatic/SOURCE.md).
 
+## SCNet
+
+Learning a song's tune uses [SCNet](https://github.com/starrytong/SCNet), a music source separation model by Weinan Tong et al., copyright (c) 2024 starrytong, under MIT, in a [Core ML conversion](https://huggingface.co/simopa71/preso-stems). The notice is bundled as Sources/Resources/SCNet-LICENSE.txt. See the [source record](ThirdParty/SCNet/SOURCE.md), which also says what it was trained on.
+
 ## Cheer pad sounds
 
 Karaoke's Cheer pad plays four crowd recordings from [Freesound](https://freesound.org), each released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required; credited here as thanks). They were trimmed, faded, mixed to mono and levelled for Lunalyr, and are bundled in Sources/Resources as Cheer-Applause.m4a, Cheer-Cheer.m4a, Cheer-Laugh.m4a and Cheer-Wow.m4a.
