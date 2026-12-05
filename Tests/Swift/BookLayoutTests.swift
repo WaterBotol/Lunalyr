@@ -2,7 +2,8 @@ import XCTest
 @testable import VersoCustom
 
 /// The Book layout: lyrics set inside prose on a book page, a highlighter
-/// timed to the words, and a camera that eases from line to line.
+/// timed to the words, and a camera that jumps across an endless wall of
+/// text from line to line.
 final class BookLayoutTests: XCTestCase {
     /// Pinned to Iowan Old Style, whatever the host's stored font.
     let metrics = BookMetrics.book
@@ -78,7 +79,8 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(place.lines.count, 2)
         for number in place.lines {
             for part in page.lines[number].parts where part.lyric != nil {
-                XCTAssertTrue(place.frame.insetBy(dx: -0.001, dy: -0.001).contains(CGPoint(x: part.x, y: page.lines[number].baseline)))
+                let line = page.lines[number]
+                XCTAssertTrue(place.frame.insetBy(dx: -0.001, dy: -0.001).contains(CGPoint(x: line.x + part.x, y: line.baseline)))
             }
         }
     }
@@ -96,7 +98,7 @@ final class BookLayoutTests: XCTestCase {
                 justified += 1
             }
         }
-        XCTAssertGreaterThan(justified, 5)
+        XCTAssertGreaterThanOrEqual(justified, page.lines.count - 1)
     }
 
     func testGluedSyllablesStayTogetherWithNoSpace() {
@@ -120,6 +122,60 @@ final class BookLayoutTests: XCTestCase {
         open.end = 40
         open.endFromNextLine = true
         XCTAssertLessThan(BookPage.timedWords(open).last!.end, 13)
+    }
+
+    func testEachLineHasARowOfTheWallAndTheNextIsInAnotherArea() throws {
+        let page = page()
+        let wall = try XCTUnwrap(page.wall)
+        XCTAssertEqual(wall.rows.count, page.places.count, "a row to each line")
+        for place in page.places {
+            let line = page.lines[place.lines[0]]
+            let cell = BookWall.Cell(x: Int((line.x / wall.pitch).rounded()), y: Int((line.baseline / metrics.leading).rounded()))
+            XCTAssertTrue(wall.kept.contains(cell))
+            // The page's line is the wall's line there.
+            XCTAssertEqual(wall.line(cell), line)
+        }
+        for (a, b) in zip(page.places, page.places.dropFirst()) {
+            let far = hypot(Double(b.frame.minX - a.frame.minX), Double(b.frame.midY - a.frame.midY))
+            XCTAssertGreaterThan(far, 16, "line \(b.row) is in another area of the wall")
+            XCTAssertLessThan(far, 60, "but not across the whole wall")
+        }
+    }
+
+    /// A row's text across `chunks`, as one run.
+    func run(_ wall: BookWall, row: Int, _ chunks: ClosedRange<Int>) -> String {
+        chunks.map { chunk in
+            let line = wall.line(.init(x: chunk, y: row))
+            var text = ""
+            for part in line.parts { text += (part.spaced ? " " : "") + part.text }
+            return text
+        }.joined(separator: " ")
+    }
+
+    func testTheWallRunsOnInEveryDirectionAndReadsOnAcrossTheLines() throws {
+        let page = page()
+        let wall = try XCTUnwrap(page.wall)
+        for cell in wall.cells(in: CGRect(x: -80, y: -20, width: 160, height: 40)) {
+            let line = wall.line(cell)
+            XCTAssertEqual(line, wall.line(cell), "the same every time")
+            XCTAssertEqual(line.x, wall.left(cell.x), accuracy: 0.001)
+            XCTAssertEqual(line.baseline, wall.baseline(cell.y), accuracy: 0.001)
+            // Full to the measure, so the lines run on edge to edge.
+            XCTAssertEqual(line.parts.last!.maxX, metrics.column, accuracy: 0.01, "\(cell)")
+        }
+        // Each row is one run of whole sentences, either side of its anchor.
+        for row in [-7, 0, 3, 11] {
+            let text = run(wall, row: row, -4...4)
+            let whole = BookProse.bridges.filter { text.contains($0) }
+            XCTAssertGreaterThanOrEqual(whole.count, 6, "row \(row): \(text)")
+        }
+        // And a lyric's row: its lead, lyric and closing read on whole too.
+        let first = try XCTUnwrap(page.places.first)
+        let cell = page.lines[first.lines[0]]
+        let row = Int((cell.baseline / metrics.leading).rounded()), chunk = Int((cell.x / wall.pitch).rounded())
+        let text = run(wall, row: row, (chunk - 2)...(chunk + 2))
+        XCTAssertTrue(text.contains("the kettle hums at half past nine."), text)
+        XCTAssertGreaterThanOrEqual(BookProse.bridges.filter { text.contains($0) }.count, 2, text)
     }
 
     func testTheVerseAsAParagraphHasNoProse() {
@@ -232,25 +288,47 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    func testTheCameraEasesWithoutAJumpAndSettlesBeforeTheLine() {
+    func testTheCameraJumpsToEachLineQuicklyAndSettlesExactly() {
         let page = page()
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
-        var last = BookCamera.at(0, page: page, view: view)
+        // Still between lines (but for the hand), never a cut: each move
+        // is a fast travel of a second or so.
+        var last = BookCamera.at(0, page: page, view: view, drift: false)
         for step in 1...2400 {
             let time = Double(step) / 100
-            let camera = BookCamera.at(time, page: page, view: view)
+            let camera = BookCamera.at(time, page: page, view: view, drift: false)
             let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
-            XCTAssertLessThan(moved, 0.35, "no jump at \(time)")
+            let travelling = page.places.dropFirst().contains { time > $0.start - BookCamera.lead && time < $0.start - BookCamera.lead + BookCamera.move + 0.01 }
+            if travelling {
+                XCTAssertLessThan(moved, 2.5, "a travel, not a cut, at \(time)")
+            } else {
+                XCTAssertEqual(moved, 0, accuracy: 1e-9, "held on the line at \(time)")
+            }
             last = camera
         }
-        // Without the drift, each line is framed exactly once the camera has arrived.
+        // Each line is framed exactly once the camera has arrived.
         for place in page.places.dropFirst() {
             let arrived = place.start - BookCamera.lead + BookCamera.move + 0.01
-            XCTAssertEqual(BookCamera.at(arrived, page: page, view: view, drift: false),
-                           BookCamera.target(place, page: page, view: view, framing: .closeUp))
+            let camera = BookCamera.at(arrived, page: page, view: view, drift: false)
+            let target = BookCamera.target(place, page: page, view: view, framing: .closeUp)
+            XCTAssertEqual(camera.centre.x, target.centre.x, accuracy: 1e-9)
+            XCTAssertEqual(camera.centre.y, target.centre.y, accuracy: 1e-9)
+            XCTAssertEqual(camera.zoom, target.zoom, accuracy: 1e-9)
         }
+    }
+
+    func testTheCameraDrawsBackALittleOnTheWayAcross() throws {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let second = try XCTUnwrap(page.place(row: 1))
+        let midway = BookCamera.at(second.start - BookCamera.lead + BookCamera.move / 2, page: page, view: view, drift: false)
+        let arrived = BookCamera.target(second, page: page, view: view, framing: .closeUp)
+        XCTAssertLessThan(midway.zoom, arrived.zoom * 0.97)
+        XCTAssertGreaterThan(midway.zoom, arrived.zoom * 0.85)
     }
 
     func testTheCameraOvershootsALittleAndSettlesExactly() {
