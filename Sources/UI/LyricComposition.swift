@@ -612,7 +612,7 @@ final class LyricLayoutRotation: ObservableObject {
     /// The order songs step through: contrasting looks sit next to each other.
     static let order: [LyricComposition] = [
         .cutout, .hinge, .portal, .spoken, .mosaic, .echo, .torque,
-        .fable, .scattered, .textMessages,
+        .fable, .scattered, .road, .textMessages,
     ]
 
     private let defaults: UserDefaults
@@ -637,7 +637,7 @@ final class LyricLayoutRotation: ObservableObject {
 
     /// Layouts added after the rotation shipped, left out of it until the
     /// user adds them, so an existing mix doesn't change under them.
-    static let optIn: Set<LyricComposition> = [.textMessages]
+    static let optIn: Set<LyricComposition> = [.textMessages, .road]
 
     func count(for layout: LyricComposition) -> Int { counts[layout] ?? (Self.optIn.contains(layout) ? 0 : 1) }
 
@@ -698,7 +698,7 @@ enum LyricCompositionGroup: String, CaseIterable, Identifiable {
     var layouts: [LyricComposition] {
         switch self {
         case .calm: return [.scattered, .spoken]
-        case .bold: return [.echo, .hinge, .torque]
+        case .bold: return [.echo, .hinge, .torque, .road]
         case .playful: return [.cutout, .portal, .mosaic, .fable, .textMessages]
         }
     }

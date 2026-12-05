@@ -67,10 +67,11 @@ enum ShippedDefaults {
 
     /// Songs in a row per layout in the rotation; a layout missing gets 1.
     /// Spoken has Cascade's song and Scattered Constellation's, since they
-    /// were merged (27 Nov 2026).
+    /// were merged (27 Nov 2026). Road is out of the rotation (0) until the
+    /// owner has seen it (5 Dec 2026).
     static let rotateLayoutCounts: [String: Int] = [
         "cutout": 1, "spoken": 3, "torque": 2, "portal": 0,
-        "hinge": 1, "scattered": 2, "fable": 2, "echo": 0,
+        "hinge": 1, "scattered": 2, "fable": 2, "echo": 0, "road": 0,
     ]
 
     // MARK: The lyric style (the Desktop style's values)
