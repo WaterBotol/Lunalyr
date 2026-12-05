@@ -2,7 +2,7 @@ import XCTest
 @testable import VersoCustom
 
 /// The Book layout: lyrics set inside prose on a book page, a highlighter
-/// timed to the words, and a camera that reads down the page.
+/// timed to the words, and a camera that eases from line to line.
 final class BookLayoutTests: XCTestCase {
     /// Pinned to Iowan Old Style, whatever the host's stored font.
     let metrics = BookMetrics.book
@@ -91,8 +91,7 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(end, metrics.column + 0.01, "line \(number) stays in the column")
             let next = page.lines.indices.contains(number + 1) ? page.lines[number + 1] : nil
             let paragraphEnds = next == nil || next!.parts.first!.x > 0.5
-            // Over a page break a chapter may begin.
-            if !paragraphEnds, next!.page == line.page {
+            if !paragraphEnds {
                 XCTAssertEqual(end, metrics.column, accuracy: 0.01, "line \(number) is justified")
                 justified += 1
             }
@@ -212,127 +211,58 @@ final class BookLayoutTests: XCTestCase {
                        y: stage.height * BookCamera.focusHeight + (point.y - camera.centre.y) * scale)
     }
 
-    /// A song long enough to fill a few pages.
-    lazy var longSong: [LyricsFetcher.Line] = {
-        let words = ["the kettle hums at half past nine", "I kept your jacket by the door",
-                     "all the streetlights know my name", "so I walk a little more", "paper boats along the kerb",
-                     "every one a thing you said", "tell me when the river turns", "I'll be waiting up ahead"]
-        return (0..<44).map { line(words[$0 % words.count], 1 + Double($0) * 2.6) }
-    }()
-
-    func view(_ stage: CGSize) -> (em: CGFloat, view: CGSize) {
-        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
-        return (em, CGSize(width: stage.width / em, height: stage.height / em))
-    }
-
-    func testTheChapterIsSetInPagesThatOpenInSpreads() {
-        let page = page(longSong)
-        XCTAssertTrue(page.bound)
-        XCTAssertGreaterThanOrEqual(page.pageCount, 4, "the long song runs over a spread")
-        // Page 0 is the end of the chapter before: prose only.
-        XCTAssertTrue(page.lines.filter { $0.page == 0 }.allSatisfy { $0.parts.allSatisfy { $0.lyric == nil } })
-        XCTAssertFalse(page.lines.filter { $0.page == 0 }.isEmpty)
-        XCTAssertEqual(page.places.first?.page, 1, "the chapter opens on a right-hand page")
-        for number in 0..<page.pageCount {
-            let lines = page.lines.filter { $0.page == number }
-            XCTAssertLessThanOrEqual(lines.count, metrics.linesPerPage + 1, "page \(number)")
-            for line in lines {
-                XCTAssertGreaterThanOrEqual(line.baseline, metrics.firstBaseline - 0.001)
-                XCTAssertLessThanOrEqual(line.baseline, metrics.lastBaseline + metrics.leading + 0.001)
-            }
-        }
-        for place in page.places {
-            XCTAssertTrue(place.lines.allSatisfy { page.lines[$0].page == place.page }, "line \(place.row) is on one page")
-        }
-        // Left pages to the left of the spine, right pages to its right.
-        XCTAssertLessThan(page.origin(page: 2).x + metrics.column, 0)
-        XCTAssertGreaterThan(page.origin(page: 3).x, 0)
-        XCTAssertEqual(page.folio(1) % 2, 1, "a right-hand page has an odd number")
-        XCTAssertFalse(self.page(prose: false).bound, "the verse as a paragraph is a loose sheet")
-    }
-
     func testTheSungLineIsInViewOnTheLaptopAndTheMonitor() {
         let longer = song + [line("if the morning asks for us and the evening never answers back", 21)]
-        for page in [page(longer), page(longSong)] {
-            for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
-                let (em, view) = view(stage)
-                for place in page.places {
-                    let frame = page.spreadFrame(place)
-                    // Until the dissolve to the next page may begin.
-                    for time in [place.start, place.start + 0.5, place.end - 0.15] {
-                        let camera = BookCamera.at(time, page: page, view: view, drift: true)
-                        let topLeft = onStage(CGPoint(x: frame.minX, y: frame.minY), camera: camera, em: em, stage: stage)
-                        let bottomRight = onStage(CGPoint(x: frame.maxX, y: frame.maxY), camera: camera, em: em, stage: stage)
-                        XCTAssertGreaterThan(topLeft.x, stage.width * 0.02, "\(stage) line \(place.row) at \(time)")
-                        XCTAssertLessThan(bottomRight.x, stage.width * 0.98, "\(stage) line \(place.row) at \(time)")
-                        XCTAssertGreaterThan(topLeft.y, stage.height * 0.2, "\(stage) line \(place.row) at \(time)")
-                        XCTAssertLessThan(bottomRight.y, stage.height * 0.8, "\(stage) line \(place.row) at \(time)")
-                    }
+        let page = page(longer)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
+            let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+            let view = CGSize(width: stage.width / em, height: stage.height / em)
+            for place in page.places {
+                // From the line's start (the camera has all but arrived) to its end.
+                for time in [place.start, place.start + 0.5, place.end] {
+                    let camera = BookCamera.at(time, page: page, view: view, drift: true)
+                    let topLeft = onStage(CGPoint(x: place.frame.minX, y: place.frame.minY), camera: camera, em: em, stage: stage)
+                    let bottomRight = onStage(CGPoint(x: place.frame.maxX, y: place.frame.maxY), camera: camera, em: em, stage: stage)
+                    XCTAssertGreaterThan(topLeft.x, stage.width * 0.04, "\(stage) line \(place.row) at \(time)")
+                    XCTAssertLessThan(bottomRight.x, stage.width * 0.96, "\(stage) line \(place.row) at \(time)")
+                    XCTAssertGreaterThan(topLeft.y, stage.height * 0.2)
+                    XCTAssertLessThan(bottomRight.y, stage.height * 0.8)
                 }
             }
         }
     }
 
-    func testTheCameraGlidesWithoutAJumpAndDissolvesToTheNextPage() {
-        let page = page(longSong)
-        let (_, view) = view(CGSize(width: 1728, height: 1117))
-        var last = BookCamera.shots(0, page: page, view: view)
-        var dissolves = 0
-        for step in 1...12000 {
+    func testTheCameraEasesWithoutAJumpAndSettlesBeforeTheLine() {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        var last = BookCamera.at(0, page: page, view: view)
+        for step in 1...2400 {
             let time = Double(step) / 100
-            let shots = BookCamera.shots(time, page: page, view: view)
-            if shots.count == 2 {
-                dissolves += 1
-                XCTAssertEqual(shots[1].page, shots[0].page + 1, "on to the next page")
-            }
-            if let now = shots.last, let before = last.last, now.page == before.page {
-                let moved = hypot(now.camera.centre.x - before.camera.centre.x, now.camera.centre.y - before.camera.centre.y)
-                XCTAssertLessThan(moved, 0.3, "no jump at \(time)")
-            }
-            last = shots
+            let camera = BookCamera.at(time, page: page, view: view)
+            let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
+            XCTAssertLessThan(moved, 0.35, "no jump at \(time)")
+            last = camera
         }
-        XCTAssertGreaterThan(dissolves, 0, "the long song turns a page")
-        // Never away from a page while its last line is sung.
-        for (a, b) in zip(page.places, page.places.dropFirst()) where a.page != b.page {
-            let (start, length) = BookCamera.dissolve(after: a, into: b)
-            XCTAssertGreaterThanOrEqual(start, a.end - 0.1)
-            XCTAssertLessThanOrEqual(start + length, max(b.start + 0.2, start + 0.3) + 0.001)
-            XCTAssertEqual(BookCamera.shots(a.end - 0.15, page: page, view: view).last?.page, a.page)
-            XCTAssertEqual(BookCamera.shots(b.start + 0.21, page: page, view: view), BookCamera.shots(b.start + 0.21, page: page, view: view).filter { $0.page == b.page })
+        // Without the drift, each line is framed exactly once the camera has arrived.
+        for place in page.places.dropFirst() {
+            let arrived = place.start - BookCamera.lead + BookCamera.move + 0.01
+            XCTAssertEqual(BookCamera.at(arrived, page: page, view: view, drift: false),
+                           BookCamera.target(place, page: page, view: view, framing: .closeUp))
         }
     }
 
-    func testTheCameraReadsDownThePageAndKeepsAcrossToItsColumn() {
-        let page = page(longSong)
-        let (_, view) = view(CGSize(width: 1728, height: 1117))
-        for (a, b) in zip(page.places, page.places.dropFirst()) where a.page == b.page {
-            var lastY = -Double.infinity
-            let x = BookCamera.across(page: a.page, page: page, view: view)
-            for step in 0...40 {
-                let time = BookCamera.key(a) + (BookCamera.key(b) - BookCamera.key(a)) * Double(step) / 40
-                let camera = BookCamera.at(time, page: page, view: view, drift: false)
-                XCTAssertEqual(Double(camera.centre.x), x, accuracy: 0.001, "no sideways lurch for line \(b.row)")
-                XCTAssertGreaterThanOrEqual(Double(camera.centre.y), lastY - 0.0001, "never back up the page")
-                lastY = Double(camera.centre.y)
-            }
-        }
-        // The page in view whole, spine to outer edge.
-        let x = BookCamera.across(page: 1, page: page, view: view)
-        XCTAssertLessThan(x - Double(view.width) / 2, 0, "the spine's side in view")
-        XCTAssertGreaterThan(x + Double(view.width) / 2, metrics.pageWidth, "the outer edge in view")
-    }
-
-    func testTheGlideNeverOvershootsAKey() {
-        let keys: [(Double, Double)] = [(0, 0), (1, 1.4), (1.2, 1.4), (4, 3), (4.5, 10)]
-        var last = -1.0
-        for step in 0...500 {
-            let value = BookCamera.glide(keys, at: Double(step) / 100)
-            XCTAssertGreaterThanOrEqual(value, last - 1e-9)
-            XCTAssertLessThanOrEqual(value, 10 + 1e-9)
-            if (1...1.2).contains(Double(step) / 100) { XCTAssertEqual(value, 1.4, accuracy: 1e-9, "held between equal keys") }
-            last = value
-        }
-        for key in keys { XCTAssertEqual(BookCamera.glide(keys, at: key.0), key.1, accuracy: 1e-9) }
+    func testTheCameraOvershootsALittleAndSettlesExactly() {
+        XCTAssertEqual(BookCamera.travel(0), 0)
+        XCTAssertEqual(BookCamera.travel(1), 1)
+        let samples = (0...1000).map { BookCamera.travel(Double($0) / 1000) }
+        let peak = samples.max()!
+        XCTAssertGreaterThan(peak, 1.01, "it overshoots")
+        XCTAssertLessThan(peak, 1.07, "but only a little")
+        // It has all but arrived when the line begins.
+        XCTAssertEqual(BookCamera.travel(BookCamera.lead / BookCamera.move), 1, accuracy: 0.06)
+        for (a, b) in zip(samples, samples.dropFirst()) { XCTAssertLessThan(abs(b - a), 0.01, "no step") }
     }
 
     func testTheHandHeldDriftIsBoundedContinuousAndNotPeriodic() {
@@ -356,9 +286,9 @@ final class BookLayoutTests: XCTestCase {
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let first = try XCTUnwrap(page.place(row: 0)), second = try XCTUnwrap(page.place(row: 1))
         let before = BookCamera.at(second.start - BookCamera.pullLead - 0.01, page: page, view: view, drift: false)
-        XCTAssertEqual(before.focus, Double(page.spreadFrame(first).midY), accuracy: 0.001, "still on the line before")
+        XCTAssertEqual(before.focus, Double(first.frame.midY), accuracy: 0.001, "still on the line before")
         let after = BookCamera.at(second.start - BookCamera.pullLead + BookCamera.pull + 0.01, page: page, view: view, drift: false)
-        XCTAssertEqual(after.focus, Double(page.spreadFrame(second).midY), accuracy: 0.001, "on the new line as it is sung")
+        XCTAssertEqual(after.focus, Double(second.frame.midY), accuracy: 0.001, "on the new line as it is sung")
     }
 
     func testTheParagraphFramingShowsTheWholeColumn() {

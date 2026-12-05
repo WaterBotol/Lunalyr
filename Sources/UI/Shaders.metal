@@ -1059,7 +1059,8 @@ static float wlBookFbm(float2 p) {
 /// The Book layout's paper: soft clouding, a few long fibres and a fine
 /// grain over the paper's colour. `origin` is where the page's own origin
 /// is, `scale` its points to an em, so the texture travels with the page.
-static float wlBookPaperShade(float2 p) {
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
+    float2 p = (position - origin) / max(scale, 1.0);
     float clouds = wlBookFbm(p * 0.32) - 0.5;
     // Fibres lie every which way: two stretched noises at angles.
     float2 d1 = float2(0.83, 0.56), d2 = float2(-0.42, 0.91);
@@ -1067,59 +1068,8 @@ static float wlBookPaperShade(float2 p) {
     float f2 = wlBookNoise(float2(dot(p, d2) * 0.7, dot(p, float2(-d2.y, d2.x)) * 19.0) + 31.0);
     float fibres = smoothstep(0.78, 0.98, f1) - smoothstep(0.8, 0.98, f2) * 0.7;
     float grain = (wlBookNoise(p * 52.0) - 0.5) * 0.6 + (wlBookNoise(p * 21.0 + 7.0) - 0.5) * 0.4;
-    return 1.0 + clouds * 0.045 + fibres * 0.007 + grain * 0.05;
-}
-
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
-    float2 p = (position - origin) / max(scale, 1.0);
-    return half4(half3(color.rgb) * half(wlBookPaperShade(p)), color.a);
-}
-
-/// The Book layout's open book on a desk: two pages either side of the
-/// spine, darkening into it and bowing up out of it, the edges of the
-/// leaves showing past the pages, and the book's soft shadow on a dark
-/// desk. `origin` is where the spine meets the top of the pages, before
-/// the lean; `scale` points to an em; `lean` the page's lean (BookLean:
-/// focus height, centre across, tilt in radians, distance), undone here so
-/// the paper leans with the type; `page` a page's size in ems; `pad` how
-/// far the view reaches past the stage.
-[[ stitchable ]] half4 wlBookSpread(float2 position, half4 color, float2 origin, float scale, float pad,
-                                    float4 lean, float2 page, half4 desk) {
-    float2 q = position - pad;
-    float s = sin(lean.z), c = cos(lean.z);
-    float v = q.y - lean.x;
-    float u = v / max(c + v * s / lean.w, 0.05);
-    float k = 1.0 - u * s / lean.w;
-    float2 flat = float2(lean.y + (q.x - lean.y) * k, lean.x + u);
-    float2 p = (flat - origin) / max(scale, 1.0);
-    float width = page.x, height = page.y;
-    float g = abs(p.x);
-    if (g <= width && p.y >= 0.0 && p.y <= height) {
-        float spine = 1.0 - 0.26 * exp(-g / 0.55) - 0.09 * exp(-g / 3.2);
-        float bow = 1.0 + 0.018 * exp(-pow((g - 2.0) / 1.5, 2.0));
-        float edge = 1.0 - 0.07 * exp(-(width - g) / 0.18) - 0.04 * exp(-min(p.y, height - p.y) / 0.22);
-        return half4(half3(color.rgb) * half(wlBookPaperShade(p) * spine * bow * edge), 1.0h);
-    }
-    // The leaves under the open pages, edge on: fine lines, darker deeper.
-    float leaf = 0.42, foot = 0.3;
-    if (g > width && g < width + leaf && p.y > 0.1 && p.y < height + foot) {
-        float d = (g - width) / leaf;
-        float lines = wlBookNoise(float2((g - width) * 120.0, p.y * 0.25)) - 0.5;
-        float shade = 0.84 - 0.22 * d + 0.07 * lines;
-        return half4(half3(color.rgb) * half(shade), 1.0h);
-    }
-    if (p.y > height && p.y < height + foot && g <= width + leaf) {
-        float d = (p.y - height) / foot;
-        float lines = wlBookNoise(float2(p.x * 0.25, (p.y - height) * 120.0)) - 0.5;
-        float shade = 0.8 - 0.24 * d + 0.07 * lines;
-        return half4(half3(color.rgb) * half(shade), 1.0h);
-    }
-    // The desk, in the book's shadow near it.
-    float dx = max(g - width - leaf, 0.0), dy = max(max(-p.y, p.y - height - foot), 0.0);
-    float near = length(float2(dx, dy));
-    float shadow = 1.0 - 0.6 * exp(-near / 0.7) - 0.15 * exp(-near / 4.0);
-    float tone = 1.0 + (wlBookFbm(p * float2(0.05, 0.35)) - 0.5) * 0.16 + (wlBookNoise(p * 30.0) - 0.5) * 0.03;
-    return half4(half3(desk.rgb) * half(tone * shadow), 1.0h);
+    float shade = 1.0 + clouds * 0.045 + fibres * 0.007 + grain * 0.05;
+    return half4(half3(color.rgb) * half(shade), color.a);
 }
 
 /// The Book layout's depth of field, as a lens draws it: each pixel gathers

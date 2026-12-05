@@ -121,27 +121,17 @@ struct BookMetrics: Equatable {
     /// The book face. Iowan Old Style ships with macOS; New York if it is missing.
     var face = "IowanOldStyle-Roman"
     var italic = "IowanOldStyle-Italic"
-    /// The measure, in ems: about 55 characters, as a paperback sets it.
-    var column = 26.0
+    /// The measure, in ems: about 66 characters, as a novel sets it.
+    var column = 33.0
     /// Baseline to baseline, in ems.
     var leading = 1.42
     /// A paragraph's first-line indent.
     var indent = 1.5
-    /// Paper between the column and the spine, and between it and the
-    /// page's outer edge.
-    var gutter = 3.4
-    var fore = 4.4
+    /// Paper either side of the column.
+    var margin = 7.0
     /// Paper above the text block and below it.
-    var head = 4.6
-    var foot = 5.4
-    /// Lines of type on a full page.
-    var linesPerPage = 29
-    /// The first baseline on a page.
-    var firstBaseline: Double { head + 1.0 }
-    /// The last baseline a page can take (one more to keep a lyric whole).
-    var lastBaseline: Double { firstBaseline + Double(linesPerPage - 1) * leading }
-    var pageWidth: Double { column + gutter + fore }
-    var pageHeight: Double { lastBaseline + foot }
+    var head = 6.0
+    var foot = 8.0
 
     static let book = BookMetrics()
 
@@ -183,12 +173,9 @@ final class BookMeasure {
 
 // MARK: - Page
 
-/// One song set as a chapter of a book: prose with the lyrics inside it,
-/// typeset in a justified column and broken into pages. Positions are in
-/// ems: x from the column's left edge, y down from the top of the line's
-/// page. Pages lie open in pairs (spreads): even pages on the left of the
-/// spine, odd on the right; the chapter opens on page 1, a right-hand page,
-/// facing the end of the chapter before.
+/// One song set as a page of a book: prose with the lyrics inside it, typeset
+/// in a justified column. Positions are in ems: x from the column's left
+/// edge, y down from the top of the paper.
 struct BookPage: Equatable {
     /// A lyric word (or a timed part of one) as the page holds it.
     struct Lyric: Equatable {
@@ -216,7 +203,6 @@ struct BookPage: Equatable {
     struct Line: Equatable {
         var parts: [Part]
         var baseline: Double
-        var page: Int = 0
     }
 
     /// Where one sung line sits on the page.
@@ -224,12 +210,10 @@ struct BookPage: Equatable {
         var row: Int
         /// The typeset lines it is on, in order.
         var lines: [Int]
-        /// The ink it covers, in ems (`BookPage.inkTop`, `inkBottom`), on
-        /// its page.
+        /// The ink it covers, in ems (`BookPage.inkTop`, `inkBottom`).
         var frame: CGRect
         var start: Double
         var end: Double
-        var page: Int = 0
     }
 
     var lines: [Line]
@@ -243,33 +227,11 @@ struct BookPage: Equatable {
     var space: Double
     /// Sung lines, in the order they are sung.
     var places: [Place]
-    /// The paper's whole height: a page's, or a loose sheet's.
+    /// The paper's whole height.
     var height: Double
-    /// Bound as a book, in pages; or one loose sheet as long as the verse.
-    var bound = true
-    /// Page 0's number.
-    var firstFolio = 0
 
+    var width: Double { metrics.column + 2 * metrics.margin }
     func place(row: Int) -> Place? { places.first { $0.row == row } }
-    var pageCount: Int { (lines.last?.page ?? 0) + 1 }
-    static func spread(_ page: Int) -> Int { page / 2 }
-
-    /// Where a page's column starts, measured from the spine (x) and the
-    /// top of the paper (y). A loose sheet has its column at 0.
-    func origin(page: Int) -> CGPoint {
-        guard bound else { return .zero }
-        return page % 2 == 0 ? CGPoint(x: -metrics.pageWidth + metrics.fore, y: 0)
-                             : CGPoint(x: metrics.gutter, y: 0)
-    }
-
-    /// A sung line's ink on its spread.
-    func spreadFrame(_ place: Place) -> CGRect {
-        let origin = origin(page: place.page)
-        return place.frame.offsetBy(dx: origin.x, dy: origin.y)
-    }
-
-    /// The number printed on a page.
-    func folio(_ page: Int) -> Int { firstFolio + page }
 
     /// The ink of a line of type around its baseline: from the cap height to
     /// the descenders.
@@ -318,36 +280,17 @@ struct BookPage: Equatable {
         func bridge(_ offset: Int = 0) -> String { BookProse.bridges[bridges[(bridgeAt + offset) % bridges.count]] }
         func lead(_ offset: Int = 0) -> String { BookProse.leads[leads[(leadAt + offset) % leads.count]] }
 
-        // A book's pages; a verse alone is a loose sheet.
-        let bound = prose
-        var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading,
-                                    top: metrics.firstBaseline,
-                                    lastBaseline: bound ? metrics.lastBaseline : .infinity,
-                                    pageTop: metrics.firstBaseline)
-        var firstFolio = 0
-        if bound {
-            // Page 0, on the left: the end of the chapter before, a few
-            // paragraphs that stop partway down.
-            firstFolio = 2 * (8 + random.int(90))
-            let ends = 5 + random.int(12)
-            while setter.lines.count < ends {
-                setter.beginParagraph(indent: metrics.indent)
-                for _ in 0..<(1 + random.int(3)) { setter.add(prose: bridge()); bridgeAt += 1 }
-                setter.endParagraph()
-            }
-            bridgeAt += 3
-        }
+        var top = metrics.head
         var chapter: String?
         var titleBaseline = 0.0
-        var top = metrics.firstBaseline
         let heading = title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         if heading != nil {
-            // A chapter opens a third of the way down its page.
             chapter = roman(1 + random.int(12))
-            titleBaseline = metrics.head + (bound ? 6.5 : 1.2)
-            top = titleBaseline + 4.4
+            titleBaseline = top + 2.2
+            top = titleBaseline + 3.4
         }
-        if bound { setter.newPage(top: top) } else { setter.moveTo(top: top) }
+        var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading,
+                                    top: top + 1.0)
 
         // Verses: a paragraph each. A new one after a break in the singing,
         // and at most seven lyrics to a paragraph.
@@ -413,22 +356,19 @@ struct BookPage: Equatable {
 
         let lines = setter.lines
         let places = Self.places(lines, song: song)
-        let bottom = bound ? metrics.pageHeight : (lines.last?.baseline ?? top) + metrics.foot
+        let bottom = (lines.last?.baseline ?? top) + metrics.foot
         return BookPage(lines: lines, title: heading, chapter: chapter, titleBaseline: titleBaseline, metrics: metrics,
-                        space: measure.space, places: places, height: bottom, bound: bound, firstFolio: firstFolio)
+                        space: measure.space, places: places, height: bottom)
     }
 
     /// Where each sung line landed.
     static func places(_ lines: [Line], song: [LyricsFetcher.Line]) -> [Place] {
-        var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double, page: Int)] = [:]
+        var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double)] = [:]
         for (number, line) in lines.enumerated() {
             for part in line.parts {
                 guard let lyric = part.lyric else { continue }
-                var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity, line.page)
+                var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity)
                 if entry.lines.last != number { entry.lines.append(number) }
-                // A lyric is kept to one page; should one ever run over, its
-                // first page has it.
-                guard line.page == entry.page else { continue }
                 entry.minX = min(entry.minX, part.x)
                 entry.maxX = max(entry.maxX, part.maxX)
                 entry.top = min(entry.top, line.baseline - inkTop)
@@ -441,8 +381,7 @@ struct BookPage: Equatable {
         return found.map { row, entry in
             Place(row: row, lines: entry.lines,
                   frame: CGRect(x: entry.minX, y: entry.top, width: entry.maxX - entry.minX, height: entry.bottom - entry.top),
-                  start: song.indices.contains(row) ? min(entry.start, song[row].start) : entry.start, end: entry.end,
-                  page: entry.page)
+                  start: song.indices.contains(row) ? min(entry.start, song[row].start) : entry.start, end: entry.end)
         }
         .sorted { ($0.start, $0.row) < ($1.start, $1.row) }
     }
@@ -465,37 +404,14 @@ struct BookTypesetter {
     private var current: [BookPage.Part] = []
     private var cursor = 0.0
     private var baseline: Double
-    private var page = 0
-    /// The last baseline a page takes, and where the next page's first is.
-    let lastBaseline: Double
-    let pageTop: Double
-    /// The lyric being set: a page may run a line long rather than split it.
-    private var settingRow: Int?
     /// Nothing set yet in this paragraph.
     private(set) var isEmptyParagraph = true
 
-    init(measure: BookMeasure, column: Double, leading: Double, top: Double,
-         lastBaseline: Double = .infinity, pageTop: Double = 0) {
+    init(measure: BookMeasure, column: Double, leading: Double, top: Double) {
         self.measure = measure
         self.column = column
         self.leading = leading
-        self.lastBaseline = lastBaseline
-        self.pageTop = pageTop
         baseline = top
-    }
-
-    /// Ends what is being set and goes on at the top of the next page, its
-    /// first baseline at `top`.
-    mutating func newPage(top: Double) {
-        if !current.isEmpty { endParagraph() }
-        page += 1
-        baseline = top
-    }
-
-    /// Goes on lower down the same page.
-    mutating func moveTo(top: Double) {
-        if !current.isEmpty { endParagraph() }
-        baseline = max(baseline, top)
     }
 
     mutating func beginParagraph(indent: Double) {
@@ -529,12 +445,10 @@ struct BookTypesetter {
             }
         }
         var first: Int?
-        settingRow = row
         for unit in units {
             add(unit: unit, spaced: true)
             if first == nil { first = lines.count }
         }
-        settingRow = nil
         return lines.count - (first ?? lines.count) + 1
     }
 
@@ -575,16 +489,8 @@ struct BookTypesetter {
                 parts[index].x += shift
             }
         }
-        lines.append(BookPage.Line(parts: parts, baseline: baseline, page: page))
-        // A page ends at its last baseline; one more line is let in to keep
-        // a lyric on one page.
-        let spill = settingRow != nil && parts.contains { $0.lyric?.row == settingRow } && baseline <= lastBaseline + 0.001
-        if baseline + leading > lastBaseline + 0.001, !spill {
-            page += 1
-            baseline = pageTop
-        } else {
-            baseline += leading
-        }
+        lines.append(BookPage.Line(parts: parts, baseline: baseline))
+        baseline += leading
         current = []
         cursor = 0
     }
@@ -741,68 +647,44 @@ struct BookCamera: Equatable {
 
     /// Where the sung line sits on the stage, as a share of its height.
     static let focusHeight = 0.46
-    /// The verse as a paragraph: how long before a line the camera sets off
-    /// for its paragraph, and how long the move takes.
-    static let move = 1.2
-    static let lead = 0.6
+    /// How long before a line the camera sets off for it, and how long it
+    /// takes to settle there: a quick start, a slight overshoot that lands
+    /// about as the line begins, and a settle (`travel`).
+    static let move = 1.4
+    static let lead = 0.8
     /// The focus pull onto the next line: when, before the line, and how long.
     static let pullLead = 0.35
     static let pull = 0.5
-    /// On to the next page (the facing one, or over the leaf): a dissolve,
-    /// starting this long before its first line (never before the last
-    /// line on the page is sung), and lasting this long at most.
-    static let turnLead = 1.0
-    static let turn = 0.8
-    /// A full page across, and this much more: the spine's shadow and the
-    /// page's outer edge are both in the frame.
-    static let room = 3.0
 
     /// The type size on screen, in points an em.
-    static func typeSize(stage: CGSize, framing: Framing, scale: CGFloat = 1, metrics: BookMetrics = .book,
-                         room: Double = room) -> CGFloat {
+    static func typeSize(stage: CGSize, framing: Framing, scale: CGFloat = 1, column: Double = BookMetrics.book.column) -> CGFloat {
         switch framing {
-        case .closeUp: return min(stage.width / CGFloat(metrics.pageWidth + room), stage.height / 19) * scale
-        case .paragraph: return stage.width * 0.84 / CGFloat(metrics.column) * min(scale, 1.2)
+        case .closeUp: return min(stage.width / 29, stage.height / 16.5) * scale
+        case .paragraph: return stage.width * 0.84 / CGFloat(column) * min(scale, 1.2)
         }
     }
 
-    /// One look at the book: a camera on one page of its spread, seen this
-    /// much (a dissolve takes one page to the next).
-    struct Shot: Equatable {
-        var camera: BookCamera
-        var page: Int
-        var opacity: Double
-        var spread: Int { BookPage.spread(page) }
-    }
-
-    /// When the dissolve onto the page `next` opens begins, and how long it
-    /// takes, after the page before ends with `last`.
-    static func dissolve(after last: BookPage.Place, into next: BookPage.Place) -> (start: Double, length: Double) {
-        let start = max(last.end - 0.1, next.start - turnLead)
-        return (start, max(0.3, min(turn, next.start + 0.2 - start)))
-    }
-
-    /// Where the camera keeps, across, for a page: the whole page in view
-    /// with the spine's shadow at one side and the outer edge at the other;
-    /// on a stage too narrow for that, the column's middle.
-    static func across(page number: Int, page: BookPage, view: CGSize) -> Double {
-        let metrics = page.metrics
-        guard page.bound else { return metrics.column / 2 }
-        let width = Double(view.width)
-        let right = width >= metrics.pageWidth
-            ? width / 2 - (width - metrics.pageWidth) * 0.62
-            : metrics.gutter + metrics.column / 2
-        return number % 2 == 0 ? -right : right
-    }
-
-    /// The camera that frames `place` in the verse as a paragraph.
-    static func target(_ place: BookPage.Place, page: BookPage, view: CGSize) -> BookCamera {
+    /// The camera that frames `place`.
+    static func target(_ place: BookPage.Place, page: BookPage, view: CGSize, framing: Framing) -> BookCamera {
+        // The view in ems at zoom 1.
         let frame = place.frame
-        let (top, bottom) = paragraphBounds(place, page: page)
-        let mid = (top + bottom) / 2
-        let y = max(mid, Double(frame.midY) - Double(view.height) * 0.3)
-        return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: y), zoom: 1, focus: Double(frame.midY)),
-                       page: page, view: view)
+        switch framing {
+        case .closeUp:
+            // Towards the line, a little drawn to the column's middle.
+            let x = Double(frame.midX) * 0.72 + page.metrics.column / 2 * 0.28
+            var zoom = 1.0
+            let room = Double(view.width) * 0.86
+            if Double(frame.width) > room { zoom = max(0.62, room / Double(frame.width)) }
+            return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom, focus: Double(frame.midY)),
+                           page: page, view: view)
+        case .paragraph:
+            // The paragraph the line is in, its middle on the focus height.
+            let (top, bottom) = paragraphBounds(place, page: page)
+            let mid = (top + bottom) / 2
+            let y = max(mid, Double(frame.midY) - Double(view.height) * 0.3)
+            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: y), zoom: 1, focus: Double(frame.midY)),
+                           page: page, view: view)
+        }
     }
 
     /// The baselines' extent of the paragraph `place` is in.
@@ -819,142 +701,40 @@ struct BookCamera: Equatable {
         return (page.lines[top].baseline - BookPage.inkTop, page.lines[bottom].baseline + BookPage.inkBottom)
     }
 
-    /// Keeps the view on the paper, up and down; a bound page may show a
-    /// little of the desk past its head and foot.
+    /// Keeps the view on the paper.
     static func clamped(_ camera: BookCamera, page: BookPage, view: CGSize) -> BookCamera {
         var camera = camera
-        let slack = page.bound ? 1.2 : 0
+        let halfWidth = Double(view.width) / 2 / camera.zoom
         let above = Double(view.height) * focusHeight / camera.zoom
         let below = Double(view.height) * (1 - focusHeight) / camera.zoom
-        if !page.bound {
-            let halfWidth = Double(view.width) / 2 / camera.zoom
-            let left = -page.metrics.fore + halfWidth, right = page.metrics.column + page.metrics.fore - halfWidth
-            camera.centre.x = left <= right ? min(max(camera.centre.x, left), right) : page.metrics.column / 2
-        }
-        let top = above - slack, bottom = page.height + slack - below
+        let left = -page.metrics.margin + halfWidth, right = page.metrics.column + page.metrics.margin - halfWidth
+        camera.centre.x = left <= right ? min(max(camera.centre.x, left), right) : page.metrics.column / 2
+        let top = above, bottom = page.height - below
         camera.centre.y = top <= bottom ? min(max(camera.centre.y, top), bottom) : page.height / 2
         return camera
     }
 
-    /// What the camera sees at `time`. `view` is the stage in ems at zoom 1.
-    static func shots(_ time: Double, page: BookPage, view: CGSize, framing: Framing = .closeUp,
-                      drift: Bool = true) -> [Shot] {
-        let places = page.places
-        guard let first = places.first else {
-            let rest = clamped(BookCamera(centre: CGPoint(x: across(page: 1, page: page, view: view), y: 0), zoom: 1),
-                               page: page, view: view)
-            return [Shot(camera: held(rest, time: time, drift: drift), page: page.bound ? 1 : 0, opacity: 1)]
-        }
-        guard framing == .closeUp, page.bound else {
-            // The verse as a paragraph: the paragraph framed, easing on to
-            // the next as it comes.
-            var camera = target(first, page: page, view: view)
-            var focus = Double(first.frame.midY)
-            for place in places.dropFirst() {
-                let set = place.start - lead
-                guard time > set else { break }
-                camera = mix(camera, target(place, page: page, view: view), smootherstep((time - set) / move))
-                focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
-            }
-            camera.focus = focus
-            return [Shot(camera: held(camera, time: time, drift: drift), page: first.page, opacity: 1)]
-        }
-        // A page at a time, and a dissolve on to the next.
-        var runs: [[BookPage.Place]] = []
-        for place in places {
-            if let last = runs.last?.last, last.page == place.page {
-                runs[runs.count - 1].append(place)
-            } else {
-                runs.append([place])
-            }
-        }
-        var index = 0
-        while index + 1 < runs.count,
-              time >= dissolve(after: runs[index].last!, into: runs[index + 1][0]).start { index += 1 }
-        let camera = { (run: [BookPage.Place]) -> BookCamera in
-            held(reading(run, at: time, page: page, view: view), time: time, drift: drift)
-        }
-        let current = Shot(camera: camera(runs[index]), page: runs[index][0].page, opacity: 1)
-        if index > 0 {
-            let (start, length) = dissolve(after: runs[index - 1].last!, into: runs[index][0])
-            let into = (time - start) / length
-            if into < 1 {
-                var arriving = current
-                arriving.opacity = smootherstep(into)
-                return [Shot(camera: camera(runs[index - 1]), page: runs[index - 1][0].page, opacity: 1), arriving]
-            }
-        }
-        return [current]
-    }
-
-    /// The camera at `time`: the shot coming into view.
+    /// The camera at `time`: on each line as it is sung, setting off for
+    /// the next just before it starts, and held by hand the whole time.
+    /// `view` is the stage in ems at zoom 1.
     static func at(_ time: Double, page: BookPage, view: CGSize, framing: Framing = .closeUp,
                    drift: Bool = true) -> BookCamera {
-        shots(time, page: page, view: view, framing: framing, drift: drift).last!.camera
-    }
-
-    /// Reading one page: down it at the singing's pace, the sung line kept
-    /// at the focus height a little way into the line, across held on the
-    /// page. One glide through the lines, never stopping and starting
-    /// again, with the focus pulled onto each line as it begins.
-    static func reading(_ run: [BookPage.Place], at time: Double, page: BookPage, view: CGSize) -> BookCamera {
-        let x = across(page: run[0].page, page: page, view: view)
-        var ys: [(Double, Double)] = []
-        for place in run {
-            let frame = page.spreadFrame(place)
-            let y = Double(clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: 1), page: page, view: view).centre.y)
-            let at = key(place)
-            if ys.last.map({ at > $0.0 + 0.05 }) ?? true { ys.append((at, y)) }
+        let places = page.places
+        guard let first = places.first else {
+            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: 0), zoom: 1), page: page, view: view)
         }
-        var camera = BookCamera(centre: CGPoint(x: x, y: glide(ys, at: time)), zoom: 1)
-        var focus = Double(page.spreadFrame(run[0]).midY)
-        for place in run.dropFirst() {
-            focus += (Double(page.spreadFrame(place).midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
+        var camera = target(first, page: page, view: view, framing: framing)
+        var focus = Double(first.frame.midY)
+        for place in places.dropFirst() {
+            let set = place.start - lead
+            guard time > set else { break }
+            let next = target(place, page: page, view: view, framing: framing)
+            camera = mix(camera, next, travel((time - set) / move))
+            focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
         }
         camera.focus = focus
-        return camera
-    }
-
-    /// When the camera is on a line: a little way into it.
-    static func key(_ place: BookPage.Place) -> Double { place.start + 0.3 * max(0, place.end - place.start) }
-
-    /// Through `keys` (time, value), in order of time: a monotone cubic
-    /// (Fritsch–Carlson), so the camera never overshoots a line or turns
-    /// back, and its speed has no steps. Held before the first key and
-    /// after the last.
-    static func glide(_ keys: [(Double, Double)], at time: Double) -> Double {
-        guard let first = keys.first, let last = keys.last else { return 0 }
-        if time <= first.0 { return first.1 }
-        if time >= last.0 { return last.1 }
-        let n = keys.count
-        let slopes = (0..<(n - 1)).map { (keys[$0 + 1].1 - keys[$0].1) / (keys[$0 + 1].0 - keys[$0].0) }
-        var tangents = [Double](repeating: 0, count: n)
-        for k in 1..<max(1, n - 1) where slopes[k - 1] * slopes[k] > 0 {
-            tangents[k] = (slopes[k - 1] + slopes[k]) / 2
-        }
-        for k in 0..<(n - 1) {
-            if slopes[k] == 0 { tangents[k] = 0; tangents[k + 1] = 0; continue }
-            let a = tangents[k] / slopes[k], b = tangents[k + 1] / slopes[k]
-            let h = a * a + b * b
-            if h > 9 {
-                let t = 3 / h.squareRoot()
-                tangents[k] = t * a * slopes[k]
-                tangents[k + 1] = t * b * slopes[k]
-            }
-        }
-        var k = 0
-        while k < n - 2, time > keys[k + 1].0 { k += 1 }
-        let (t0, v0) = keys[k], (t1, v1) = keys[k + 1]
-        let h = t1 - t0, u = (time - t0) / h
-        let u2 = u * u, u3 = u2 * u
-        return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * h * tangents[k]
-            + (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * h * tangents[k + 1]
-    }
-
-    /// Held by hand: a slow wander, a little sway, and the faintest tremor.
-    static func held(_ camera: BookCamera, time: Double, drift: Bool) -> BookCamera {
         guard drift else { return camera }
-        var camera = camera
+        // Held by hand: a slow wander, a little sway, and the faintest tremor.
         camera.centre.x += 0.34 * wander(time * 0.11, 1) + 0.09 * wander(time * 0.47, 2) + 0.018 * wander(time * 2.3, 3)
         camera.centre.y += 0.2 * wander(time * 0.09, 4) + 0.06 * wander(time * 0.53, 5) + 0.014 * wander(time * 2.7, 6)
         camera.zoom *= 1 + 0.013 * wander(time * 0.06, 7)
@@ -976,6 +756,22 @@ struct BookCamera: Equatable {
         let f2 = f * f, f3 = f2 * f
         let v = 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3)
         return min(1, max(-1, v))
+    }
+
+    /// The camera's way to the next line, 0 to exactly 1 over 0...1: a
+    /// lightly damped spring (a quick start, an overshoot of about 4% that
+    /// lands as the line begins, then a settle), brought exactly home by
+    /// the end.
+    static func travel(_ x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        let tau = x * move
+        let spring = { (t: Double) -> Double in
+            let damping = 0.72, omega = 5.4
+            let damped = omega * (1 - damping * damping).squareRoot()
+            return 1 - exp(-damping * omega * t) * (cos(damped * t) + damping / (1 - damping * damping).squareRoot() * sin(damped * t))
+        }
+        return spring(tau) + (1 - spring(move)) * Easing.smoothstep(x)
     }
 
     static func mix(_ a: BookCamera, _ b: BookCamera, _ p: Double) -> BookCamera {
@@ -1008,12 +804,9 @@ struct BookLook: Equatable {
     var focusBand: Double = 0.3
     /// The page leans back from the camera, in degrees.
     var tilt: Double = 12
-    /// Across the stage, past a full page, in ems (`BookCamera.room`):
-    /// less comes in closer.
-    var room: Double = BookCamera.room
 }
 
-/// A song as a chapter of a book, at one moment.
+/// A song as a page of a book, at one moment.
 struct BookPageView: View {
     let page: BookPage
     let time: Double
@@ -1027,18 +820,27 @@ struct BookPageView: View {
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
-        let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, metrics: page.metrics,
-                                     room: look.room)
+        let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
         let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
-        let shots = BookCamera.shots(time, page: page, view: view, framing: framing, drift: !reduceMotion)
+        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion)
+        let scale = em * CGFloat(camera.zoom)
+        let tilt = framing == .paragraph ? 0 : look.tilt
+        let pivot = stageSize.height * BookCamera.focusHeight
+        // The line in focus on screen, where the lean puts it.
+        let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3)
+        let unleaned = pivot + CGFloat(camera.focus - Double(camera.centre.y)) * scale
+        let focusY = unleaned + lean.shift(at: unleaned)
         ZStack {
             // Under the soft edges of the depth of field.
-            page.bound && framing == .closeUp ? BookPaper.desk : BookPaper.colour
-            ForEach(shots, id: \.page) { shot in
-                BookShot(page: page, time: time, stageSize: stageSize, em: em, camera: shot.camera, spread: shot.spread,
-                         framing: framing, look: look, translations: translations)
-                    .opacity(shot.opacity)
-            }
+            BookPaper.colour
+            // The verse as a paragraph is all in focus, and seen from above.
+            let softness = framing == .paragraph ? 0 : look.softness
+            BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, framing: framing,
+                      look: look, translations: translations, tilt: tilt)
+                .compositingGroup()
+                .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
+                                   near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
+                                   still: softness <= 0))
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -1046,38 +848,6 @@ struct BookPageView: View {
         .clipped()
     }
 }
-
-/// One spread through the lens.
-private struct BookShot: View {
-    let page: BookPage
-    let time: Double
-    let stageSize: CGSize
-    let em: CGFloat
-    let camera: BookCamera
-    let spread: Int
-    let framing: BookCamera.Framing
-    let look: BookLook
-    let translations: [Int: String]
-
-    var body: some View {
-        let scale = em * CGFloat(camera.zoom)
-        // The verse as a paragraph is all in focus, and seen from above.
-        let tilt = framing == .paragraph ? 0 : look.tilt
-        let softness = framing == .paragraph ? 0 : look.softness
-        let pivot = stageSize.height * BookCamera.focusHeight
-        // The line in focus on screen, where the lean puts it.
-        let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3)
-        let unleaned = pivot + CGFloat(camera.focus - Double(camera.centre.y)) * scale
-        let focusY = unleaned + lean.shift(at: unleaned)
-        BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, spread: spread,
-                  framing: framing, look: look, translations: translations, lean: lean)
-            .compositingGroup()
-            .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
-                               near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
-                               still: softness <= 0))
-    }
-}
-
 
 /// The page leaning back from the camera, as a book on a table does: each
 /// line of type smaller and closer to the next the further up the page it
@@ -1116,30 +886,28 @@ private struct Leaning: ViewModifier {
     }
 }
 
-/// The paper, the type and the highlighter, framed by the camera: one
-/// spread of the book, or the loose sheet.
+/// The paper, the type and the highlighter, framed by the camera.
 private struct BookSheet: View {
     let page: BookPage
     let time: Double
     let stageSize: CGSize
     let em: CGFloat
     let camera: BookCamera
-    let spread: Int
     let framing: BookCamera.Framing
     let look: BookLook
     let translations: [Int: String]
-    let lean: BookLean
+    let tilt: Double
 
     var body: some View {
         let scale = em * CGFloat(camera.zoom)
-        // Where the spine meets the top of the pages (a loose sheet's column).
         let origin = CGPoint(x: stageSize.width / 2 - camera.centre.x * scale,
                              y: stageSize.height * BookCamera.focusHeight - camera.centre.y * scale)
-        let pages = page.bound ? [2 * spread, 2 * spread + 1] : [0]
+        let lean = BookLean(focusY: stageSize.height * BookCamera.focusHeight, centreX: stageSize.width / 2,
+                            tilt: tilt, distance: stageSize.height * 1.3)
         // Lines on screen, with room for the lean and the roll.
         let reach = Double(stageSize.height) / Double(scale)
         let visible = page.lines.indices.filter {
-            pages.contains(page.lines[$0].page) && abs(page.lines[$0].baseline - camera.centre.y) < reach * 0.95
+            abs(page.lines[$0].baseline - camera.centre.y) < reach * 0.95
         }
         let ink = Color(red: 0.13, green: 0.115, blue: 0.10)
         let font = page.metrics.swiftUIFont(size: scale)
@@ -1148,47 +916,29 @@ private struct BookSheet: View {
         let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
         let highlighter = Perceptual.color(look.ink)
         let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
-        let at = { (number: Int) -> CGPoint in
-            let offset = page.origin(page: number)
-            return CGPoint(x: origin.x + offset.x * scale, y: origin.y + offset.y * scale)
-        }
-        let titlePage = page.bound ? 1 : 0
         ZStack(alignment: .topLeading) {
-            if page.bound {
-                BookPaper(origin: origin, scale: scale,
-                          spread: BookPaper.Spread(page: CGSize(width: page.metrics.pageWidth, height: page.height), lean: lean))
-            } else {
-                BookPaper(origin: origin, scale: scale)
-            }
-            if let title = page.title, pages.contains(titlePage) {
+            BookPaper(origin: origin, scale: scale)
+            if let title = page.title {
                 BookTitle(title: title, chapter: page.chapter, page: page, scale: scale)
                     .foregroundStyle(ink)
-                    .offset(x: at(titlePage).x, y: at(titlePage).y)
+                    .offset(x: origin.x, y: origin.y)
                     .modifier(Leaning(lean: lean, y: screenY(page.titleBaseline), stage: stageSize))
-            }
-            if page.bound {
-                ForEach(pages.filter { $0 < page.pageCount }, id: \.self) { number in
-                    BookFurniture(page: page, number: number, scale: scale, origin: at(number), lean: lean,
-                                  stage: stageSize, opening: number == titlePage && page.title != nil)
-                        .foregroundStyle(ink)
-                }
             }
             ForEach(visible, id: \.self) { number in
                 let line = page.lines[number]
-                let lineOrigin = at(line.page)
                 ZStack(alignment: .topLeading) {
                     BookLineText(line: line, font: font, scale: scale, space: page.space)
                         .foregroundStyle(ink.opacity(0.94))
-                        .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                        .offset(x: origin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
                     ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
-                        HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin, colour: highlighter)
+                        HighlighterStroke(stroke: stroke, scale: scale, origin: origin, colour: highlighter)
                     }
                 }
                 .modifier(Leaning(lean: lean, y: screenY(line.baseline), stage: stageSize))
             }
             ForEach(translationNotes(visible: Set(visible)), id: \.row) { note in
                 PencilNote(text: note.text, reveal: note.reveal, scale: scale)
-                    .offset(x: at(note.page).x + CGFloat(note.x) * scale, y: screenY(note.y))
+                    .offset(x: origin.x + CGFloat(note.x) * scale, y: screenY(note.y))
                     .modifier(Leaning(lean: lean, y: screenY(note.y), stage: stageSize))
             }
         }
@@ -1196,7 +946,7 @@ private struct BookSheet: View {
         .rotationEffect(.degrees(camera.roll), anchor: UnitPoint(x: 0.5, y: BookCamera.focusHeight))
     }
 
-    private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let page: Int; let reveal: Double }
+    private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
 
     /// Each translation, pencilled small between the lines above its lyric,
     /// written in as the line begins.
@@ -1206,48 +956,7 @@ private struct BookSheet: View {
                   time >= place.start - 0.2 else { return nil }
             let x = page.lines[first].parts.first { $0.lyric?.row == row }?.x ?? 0
             let reveal = min(1, max(0, (time - place.start + 0.2) / 1.1))
-            return Note(row: row, text: text, x: x + 0.1, y: page.lines[first].baseline - 1.36, page: place.page,
-                        reveal: reveal)
-        }
-    }
-}
-
-/// A page's running head and number: the song's title small above the
-/// column (not on the chapter's first page, nor the chapter before's), and
-/// the page number at the foot, outside (centred under a chapter opening).
-private struct BookFurniture: View {
-    let page: BookPage
-    let number: Int
-    let scale: CGFloat
-    let origin: CGPoint
-    let lean: BookLean
-    let stage: CGSize
-    let opening: Bool
-
-    var body: some View {
-        let metrics = page.metrics
-        let width = CGFloat(metrics.column) * scale
-        let left = number % 2 == 0
-        let size = scale * 0.7
-        let headBaseline = metrics.head - 1.2
-        let footBaseline = metrics.lastBaseline + 2.3
-        ZStack(alignment: .topLeading) {
-            if number > 0, !opening, let title = page.title {
-                Text(title.uppercased())
-                    .font(metrics.swiftUIFont(size: scale * 0.56))
-                    .kerning(scale * 0.11)
-                    .opacity(0.8)
-                    .lineLimit(1)
-                    .frame(width: width)
-                    .offset(x: origin.x, y: origin.y + CGFloat(headBaseline) * scale - BookLineText.ascent * scale * 0.56)
-                    .modifier(Leaning(lean: lean, y: origin.y + CGFloat(headBaseline) * scale, stage: stage))
-            }
-            Text(String(page.folio(number)))
-                .font(metrics.swiftUIFont(size: size))
-                .opacity(0.85)
-                .frame(width: width, alignment: opening ? .center : left ? .leading : .trailing)
-                .offset(x: origin.x, y: origin.y + CGFloat(footBaseline) * scale - BookLineText.ascent * size)
-                .modifier(Leaning(lean: lean, y: origin.y + CGFloat(footBaseline) * scale, stage: stage))
+            return Note(row: row, text: text, x: x + 0.1, y: page.lines[first].baseline - 1.36, reveal: reveal)
         }
     }
 }
@@ -1393,39 +1102,19 @@ private struct PencilNote: View {
 }
 
 /// The paper: warm, with the mottling, fibres and grain of a real sheet. In
-/// the page's own coordinates, so it travels with the type. Bound, an open
-/// book on a desk (`wlBookSpread`): the spine, the leaves' edges, a shadow.
+/// the page's own coordinates, so it travels with the type.
 struct BookPaper: View {
-    struct Spread {
-        /// A page, in ems.
-        var page: CGSize
-        var lean: BookLean
-    }
-
     let origin: CGPoint
     let scale: CGFloat
-    var spread: Spread?
     static let colour = Color(red: 0.955, green: 0.937, blue: 0.898)
-    static let desk = Color(red: 0.2, green: 0.165, blue: 0.14)
 
     var body: some View {
         // Reaches past the frame, for the tilt and the roll.
         let pad = scale * 4
-        if let spread {
-            let lean = spread.lean
-            Rectangle()
-                .fill(Self.colour)
-                .colorEffect(ShaderLibrary.wlBookSpread(
-                    .float2(origin), .float(scale), .float(pad),
-                    .float4(lean.focusY, lean.centreX, lean.tilt * .pi / 180, lean.distance),
-                    .float2(spread.page), .color(Self.desk)))
-                .padding(-pad)
-        } else {
-            Rectangle()
-                .fill(Self.colour)
-                .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale)))
-                .padding(-pad)
-        }
+        Rectangle()
+            .fill(Self.colour)
+            .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale)))
+            .padding(-pad)
     }
 }
 
