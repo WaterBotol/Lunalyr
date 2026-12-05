@@ -1072,23 +1072,24 @@ static float wlBookFbm(float2 p) {
     return half4(half3(color.rgb) * half(shade), color.a);
 }
 
-/// The Book layout's depth of field, one axis a pass: sharp within `band`
-/// of the focus line, then softer out to `radius` over `ramp`.
-[[ stitchable ]] half4 wlBookFocus(float2 position, SwiftUI::Layer layer,
-                                   float focusY, float band, float ramp, float radius, float2 axis) {
-    float distance = abs(position.y - focusY);
-    float sigma = radius * smoothstep(band, band + ramp, distance);
-    half4 sum = layer.sample(position);
-    if (sigma > 0.2) {
-        float total = 1;
-        for (int i = 1; i <= 12; i++) {
-            float at = float(i) * 0.21;                 // out to 2.5 sigma
-            float weight = exp(-0.5 * at * at);
-            sum += half(weight) * (layer.sample(position + axis * at * sigma)
-                                   + layer.sample(position - axis * at * sigma));
-            total += 2 * weight;
-        }
-        sum /= half(total);
+/// The Book layout's depth of field, as a lens draws it: each pixel gathers
+/// a disc (a Vogel spiral, turned by a per-pixel hash so the gaps read as
+/// fine grain rather than rings) whose radius grows with the distance from
+/// `focusY` past `band`: `far` points a point above, `near` below, at most
+/// `softest`.
+[[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
+                                  float focusY, float band, float far, float near, float softest) {
+    float distance = position.y - focusY;
+    float beyond = max(0.0, abs(distance) - band);
+    float radius = min(softest, beyond * (distance < 0 ? far : near));
+    if (radius < 0.35) { return layer.sample(position); }
+    const int taps = 40;
+    float turn = wlBookHash(floor(position)) * 6.2831853;
+    half4 sum = half4(0);
+    for (int i = 0; i < taps; i++) {
+        float k = (float(i) + 0.5) / float(taps);
+        float angle = float(i) * 2.39996323 + turn;
+        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)));
     }
-    return sum;
+    return sum / half(taps);
 }

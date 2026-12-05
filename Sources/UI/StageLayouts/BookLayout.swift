@@ -628,6 +628,9 @@ struct BookCamera: Equatable {
     var zoom: Double
     /// A slight turn of the frame, in degrees.
     var roll: Double = 0
+    /// The line in focus: the page's height (in ems) the lens is focused
+    /// at. It follows the camera's moves a moment late, as a focus pull does.
+    var focus: Double = 0
 
     /// How the page is framed.
     enum Framing: Equatable {
@@ -644,10 +647,14 @@ struct BookCamera: Equatable {
 
     /// Where the sung line sits on the stage, as a share of its height.
     static let focusHeight = 0.46
-    /// How long the camera takes to ease to the next line, and how long
-    /// before the line it sets off.
-    static let move = 1.0
-    static let lead = 0.85
+    /// How long before a line the camera sets off for it, and how long it
+    /// takes to settle there: a quick start, a slight overshoot that lands
+    /// about as the line begins, and a settle (`travel`).
+    static let move = 1.4
+    static let lead = 0.8
+    /// The focus pull onto the next line: when, before the line, and how long.
+    static let pullLead = 0.35
+    static let pull = 0.5
 
     /// The type size on screen, in points an em.
     static func typeSize(stage: CGSize, framing: Framing, scale: CGFloat = 1, column: Double = BookMetrics.book.column) -> CGFloat {
@@ -668,13 +675,15 @@ struct BookCamera: Equatable {
             var zoom = 1.0
             let room = Double(view.width) * 0.86
             if Double(frame.width) > room { zoom = max(0.62, room / Double(frame.width)) }
-            return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom), page: page, view: view)
+            return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom, focus: Double(frame.midY)),
+                           page: page, view: view)
         case .paragraph:
             // The paragraph the line is in, its middle on the focus height.
             let (top, bottom) = paragraphBounds(place, page: page)
             let mid = (top + bottom) / 2
             let y = max(mid, Double(frame.midY) - Double(view.height) * 0.3)
-            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: y), zoom: 1), page: page, view: view)
+            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: y), zoom: 1, focus: Double(frame.midY)),
+                           page: page, view: view)
         }
     }
 
@@ -705,8 +714,8 @@ struct BookCamera: Equatable {
         return camera
     }
 
-    /// The camera at `time`: on each line as it is sung, easing to the next
-    /// just before it starts, and drifting slowly the whole time.
+    /// The camera at `time`: on each line as it is sung, setting off for
+    /// the next just before it starts, and held by hand the whole time.
     /// `view` is the stage in ems at zoom 1.
     static func at(_ time: Double, page: BookPage, view: CGSize, framing: Framing = .closeUp,
                    drift: Bool = true) -> BookCamera {
@@ -715,26 +724,60 @@ struct BookCamera: Equatable {
             return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: 0), zoom: 1), page: page, view: view)
         }
         var camera = target(first, page: page, view: view, framing: framing)
+        var focus = Double(first.frame.midY)
         for place in places.dropFirst() {
             let set = place.start - lead
             guard time > set else { break }
-            let p = smootherstep((time - set) / move)
             let next = target(place, page: page, view: view, framing: framing)
-            camera = mix(camera, next, p)
+            camera = mix(camera, next, travel((time - set) / move))
+            focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
         }
+        camera.focus = focus
         guard drift else { return camera }
-        // The hand-held drift: slow, never repeating quite the same way.
-        let tau = 2 * Double.pi
-        camera.centre.x += 0.32 * sin(tau * time / 23 + 0.7) + 0.12 * sin(tau * time / 9.7 + 2.1)
-        camera.centre.y += 0.16 * sin(tau * time / 29 + 1.3) + 0.05 * sin(tau * time / 7.3)
-        camera.zoom *= 1 + 0.014 * sin(tau * time / 37 + 0.4)
-        camera.roll = 0.35 * sin(tau * time / 41 + 2.4)
+        // Held by hand: a slow wander, a little sway, and the faintest tremor.
+        camera.centre.x += 0.34 * wander(time * 0.11, 1) + 0.09 * wander(time * 0.47, 2) + 0.018 * wander(time * 2.3, 3)
+        camera.centre.y += 0.2 * wander(time * 0.09, 4) + 0.06 * wander(time * 0.53, 5) + 0.014 * wander(time * 2.7, 6)
+        camera.zoom *= 1 + 0.013 * wander(time * 0.06, 7)
+        camera.roll = 0.32 * wander(time * 0.07, 8) + 0.06 * wander(time * 0.9, 9)
+        // The lens hunts a little around the line.
+        camera.focus += 0.05 * wander(time * 0.21, 10)
         return camera
+    }
+
+    /// Smooth noise in -1...1: seeded values at whole numbers, joined by
+    /// Catmull-Rom curves (no corners, never periodic).
+    static func wander(_ t: Double, _ channel: Int) -> Double {
+        let i = Int(floor(t)), f = t - floor(t)
+        func value(_ k: Int) -> Double {
+            var random = BookRandom(seed: k &* 92821 &+ channel &* 6_871_263)
+            return random.unit() * 2 - 1
+        }
+        let p0 = value(i - 1), p1 = value(i), p2 = value(i + 1), p3 = value(i + 2)
+        let f2 = f * f, f3 = f2 * f
+        let v = 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3)
+        return min(1, max(-1, v))
+    }
+
+    /// The camera's way to the next line, 0 to exactly 1 over 0...1: a
+    /// lightly damped spring (a quick start, an overshoot of about 4% that
+    /// lands as the line begins, then a settle), brought exactly home by
+    /// the end.
+    static func travel(_ x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        let tau = x * move
+        let spring = { (t: Double) -> Double in
+            let damping = 0.72, omega = 5.4
+            let damped = omega * (1 - damping * damping).squareRoot()
+            return 1 - exp(-damping * omega * t) * (cos(damped * t) + damping / (1 - damping * damping).squareRoot() * sin(damped * t))
+        }
+        return spring(tau) + (1 - spring(move)) * Easing.smoothstep(x)
     }
 
     static func mix(_ a: BookCamera, _ b: BookCamera, _ p: Double) -> BookCamera {
         BookCamera(centre: CGPoint(x: a.centre.x + (b.centre.x - a.centre.x) * p, y: a.centre.y + (b.centre.y - a.centre.y) * p),
-                   zoom: a.zoom + (b.zoom - a.zoom) * p, roll: a.roll + (b.roll - a.roll) * p)
+                   zoom: a.zoom + (b.zoom - a.zoom) * p, roll: a.roll + (b.roll - a.roll) * p,
+                   focus: a.focus + (b.focus - a.focus) * p)
     }
 
     /// 0 at or before 0, 1 at or after 1, with no step in speed at either end.
@@ -750,11 +793,15 @@ struct BookCamera: Equatable {
 struct BookLook: Equatable {
     /// The highlighter.
     var ink: OKLab = BookHighlight.yellow
-    /// The depth of field: how soft the page goes away from the sung line,
-    /// in ems at its softest. 0 keeps the whole page sharp.
-    var softness: Double = 0.16
-    /// Lines either side of the sung one that stay sharp.
-    var focusBand: Double = 0.55
+    /// The depth of field, as a lens has it: the blur's radius grows with
+    /// distance from the line in focus, by this many ems for each em away
+    /// (further up the page), a little faster on the near side (`near`),
+    /// up to `softest`. 0 keeps the whole page sharp.
+    var softness: Double = 0.045
+    var near: Double = 1.35
+    var softest: Double = 0.36
+    /// Around the line in focus, in ems, that stays perfectly sharp.
+    var focusBand: Double = 0.3
     /// The page leans back from the camera, in degrees.
     var tilt: Double = 12
 }
@@ -776,17 +823,24 @@ struct BookPageView: View {
         let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
         let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
         let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion)
-        let focusY = stageSize.height * BookCamera.focusHeight
+        let scale = em * CGFloat(camera.zoom)
+        let tilt = framing == .paragraph ? 0 : look.tilt
+        let pivot = stageSize.height * BookCamera.focusHeight
+        // The line in focus on screen, where the lean puts it.
+        let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3)
+        let unleaned = pivot + CGFloat(camera.focus - Double(camera.centre.y)) * scale
+        let focusY = unleaned + lean.shift(at: unleaned)
         ZStack {
             // Under the soft edges of the depth of field.
             BookPaper.colour
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, framing: framing,
-                      look: look, translations: translations, tilt: framing == .paragraph ? 0 : look.tilt)
+                      look: look, translations: translations, tilt: tilt)
                 .compositingGroup()
-                .modifier(BookFocus(focusY: focusY, band: CGFloat(look.focusBand) * em * CGFloat(camera.zoom),
-                                    radius: CGFloat(softness) * em, still: softness <= 0))
+                .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
+                                   near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
+                                   still: softness <= 0))
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -1087,22 +1141,19 @@ private struct BookLight: View {
     }
 }
 
-/// The depth of field: sharp along the sung line, softer with distance from
-/// it (`wlBookFocus`, two passes).
-private struct BookFocus: ViewModifier {
+/// The depth of field, as a lens draws it (`wlBookLens`): each point
+/// spread over a disc that grows with its distance from the line in focus.
+private struct BookLens: ViewModifier {
     let focusY: CGFloat
     let band: CGFloat
-    let radius: CGFloat
+    let rate: CGFloat
+    let near: CGFloat
+    let softest: CGFloat
     let still: Bool
 
     func body(content: Content) -> some View {
-        content
-            .layerEffect(pass(CGPoint(x: 1, y: 0)), maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: !still)
-            .layerEffect(pass(CGPoint(x: 0, y: 1)), maxSampleOffset: CGSize(width: 0, height: reach), isEnabled: !still)
-    }
-
-    private var reach: CGFloat { radius * 2.6 }
-    private func pass(_ axis: CGPoint) -> Shader {
-        ShaderLibrary.wlBookFocus(.float(focusY), .float(band), .float(band * 5), .float(radius), .float2(axis))
+        content.layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near),
+                                                     .float(softest)),
+                            maxSampleOffset: CGSize(width: softest, height: softest), isEnabled: !still)
     }
 }

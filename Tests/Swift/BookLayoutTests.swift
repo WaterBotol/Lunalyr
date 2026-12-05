@@ -253,6 +253,44 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    func testTheCameraOvershootsALittleAndSettlesExactly() {
+        XCTAssertEqual(BookCamera.travel(0), 0)
+        XCTAssertEqual(BookCamera.travel(1), 1)
+        let samples = (0...1000).map { BookCamera.travel(Double($0) / 1000) }
+        let peak = samples.max()!
+        XCTAssertGreaterThan(peak, 1.01, "it overshoots")
+        XCTAssertLessThan(peak, 1.07, "but only a little")
+        // It has all but arrived when the line begins.
+        XCTAssertEqual(BookCamera.travel(BookCamera.lead / BookCamera.move), 1, accuracy: 0.06)
+        for (a, b) in zip(samples, samples.dropFirst()) { XCTAssertLessThan(abs(b - a), 0.01, "no step") }
+    }
+
+    func testTheHandHeldDriftIsBoundedContinuousAndNotPeriodic() {
+        var last = BookCamera.wander(0, 1)
+        var values: [Double] = []
+        for step in 1...6000 {
+            let value = BookCamera.wander(Double(step) / 100, 1)
+            XCTAssertLessThanOrEqual(abs(value), 1)
+            XCTAssertLessThan(abs(value - last), 0.05, "no jump at \(step)")
+            last = value
+            values.append(value)
+        }
+        XCTAssertNotEqual(BookCamera.wander(3.3, 1), BookCamera.wander(3.3, 2), "each axis wanders its own way")
+        XCTAssertGreaterThan(values.max()! - values.min()!, 0.8, "it does wander")
+    }
+
+    func testTheFocusPullsOntoEachLineAsItBegins() throws {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let first = try XCTUnwrap(page.place(row: 0)), second = try XCTUnwrap(page.place(row: 1))
+        let before = BookCamera.at(second.start - BookCamera.pullLead - 0.01, page: page, view: view, drift: false)
+        XCTAssertEqual(before.focus, Double(first.frame.midY), accuracy: 0.001, "still on the line before")
+        let after = BookCamera.at(second.start - BookCamera.pullLead + BookCamera.pull + 0.01, page: page, view: view, drift: false)
+        XCTAssertEqual(after.focus, Double(second.frame.midY), accuracy: 0.001, "on the new line as it is sung")
+    }
+
     func testTheParagraphFramingShowsTheWholeColumn() {
         let stage = CGSize(width: 800, height: 500)
         XCTAssertEqual(BookCamera.Framing.automatic(stage: stage), .paragraph)
