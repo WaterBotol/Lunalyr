@@ -3,7 +3,7 @@ import Foundation
 /// Which word entrances a layout actually shows, for the Animation page.
 ///
 /// The stage layouts move word-timed lyrics their own way
-/// (`StageLyricView`): Hinge, Portal and Mosaic never read the
+/// (`StageLyricView`): Hinge, Portal, Mosaic and Road never read the
 /// chosen entrance's motion, and Torque and Fable take every chosen motion
 /// except Soft focus (their own default) and the swipes (Satin Ribbon,
 /// Split Ink). Every stage layout still draws Cutout · Highlight's tiles.
@@ -21,7 +21,7 @@ enum EntranceSupport {
         default: break
         }
         switch layout {
-        case .hinge, .portal, .mosaic: return false
+        case .hinge, .portal, .mosaic, .road: return false
         case .torque, .fable: return arrival != .fade && !arrival.isSwipe
         case .scattered, .echo, .spoken, .cutout, .textMessages:
             return true
@@ -33,7 +33,7 @@ enum EntranceSupport {
     /// line (all but three; until 27 Nov 2026 they were listed and marked).
     static func hidesWholeLineEntrances(_ layout: LyricComposition) -> Bool {
         switch layout {
-        case .hinge, .portal, .mosaic: return true
+        case .hinge, .portal, .mosaic, .road: return true
         default: return false
         }
     }

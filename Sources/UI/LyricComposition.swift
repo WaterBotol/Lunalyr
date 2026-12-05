@@ -90,7 +90,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
         case .echo: return .lift
         case .spoken: return .glide
         case .cutout: return .cutoutFold
-        case .hinge, .portal, .mosaic, .torque, .fable: return .fade
+        case .hinge, .portal, .mosaic, .torque, .fable, .road: return .fade
         case .textMessages: return .lift
         }
     }
@@ -108,7 +108,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
 /// `ScatteredLyricText`; the rolling layouts use `SpokenTypographyView`.
 /// Both renderers share timestamp-derived word entrances and preview state.
 enum LyricComposition: String, CaseIterable, Identifiable {
-    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable, textMessages
+    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable, road, textMessages
 
     var id: String { rawValue }
 
@@ -123,6 +123,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .mosaic: return "Mosaic"
         case .torque: return "Torque"
         case .fable: return "Fable"
+        case .road: return "Road"
         case .textMessages: return "Text messages"
         }
     }
@@ -138,6 +139,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .mosaic: return "A collage: each word set huge, on a colour bar, or letter by letter."
         case .torque: return "Words wrung into place with a thick edge, stacking upwards."
         case .fable: return "A new shape and accent every line; each word lands its own way."
+        case .road: return "Each word rushes up the road and lands big; earlier words slide back towards the horizon."
         case .textMessages: return "A chat thread: each line a bubble that grows as it is sung, backing vocals reply."
         }
     }

@@ -425,6 +425,8 @@ struct LyricLayer: View {
                     return .active
                 }
             }
+            // Road's star or lane dashes stream on between words.
+            if composition(at: index) == .road, !reduceMotion, RoadMarkings.chosen != .none { return .active }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
                 if settings.messageCards, !reduceMotion,
@@ -1104,6 +1106,11 @@ struct LyricLayer: View {
             : cache.lineIndex(for: lines, fingerprint: scene.fingerprint).line(at: time)
         let index = activeIndex ?? 0
         let stageSize = CGSize(width: maxWidth, height: maxHeight)
+        if composition(at: index) == .road, RoadMarkings.chosen != .none {
+            // Road's road streams on under every line, not per line.
+            roadLayer(lines, index: index, time: time, stageSize: stageSize)
+                .opacity(lyricOpacity)
+        }
         LyricLineStack(stageSize: stageSize, gap: baseSize * 0.3) {
             // Three back: after two very short lines the one before them
             // can still be leaving, and was cut off.
@@ -1127,6 +1134,16 @@ struct LyricLayer: View {
             EdgeTranslationsView(items: items, stageSize: stageSize, mood: mood, baseSize: baseSize,
                                  footInset: scene.footInset)
         }
+    }
+
+    /// Road's road (`RoadLayer`): its surges come from the words sung around
+    /// `time`, its crests from each word-timed line's first onset.
+    private func roadLayer(_ lines: [LyricsFetcher.Line], index: Int, time: Double, stageSize: CGSize) -> some View {
+        let rows = lines.indices.filter { $0 <= index + 1 && lines[$0].wordTimed }
+        let onsets = rows.flatMap { lines[$0].words.map(\.start) }
+        let crests = rows.dropFirst().compactMap { LyricPhraseRuns.firstOnset(of: lines[$0]).map { $0 - StageMotion.lead } }
+        return RoadLayer(time: time, stageSize: stageSize, energy: mood.energy, onsets: onsets, crests: crests,
+                         markings: RoadMarkings.chosen, reduceMotion: reduceMotion)
     }
 
     /// An earlier line still being sung or finishing its exit. A held one
@@ -1500,15 +1517,20 @@ struct LyricLayer: View {
                             // The fit to come, and a kept title card, for
                             // Echo's repeats to keep on screen and clear of.
                             .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
+                            // Road sets a duet's parts in lanes of their own.
+                            .environment(\.lyricLinePart, line.part)
                         let arrived: Double = carriedIn ? 1 : pose.arrival
                         let gone: Double = carriedOut ? 0 : pose.exit
-                        let swell: CGFloat = still ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
+                        // Road's words sit on the road under them (`RoadLayer`), so
+                        // the line as a whole neither swells nor slides.
+                        let pinned = still || composition == .road
+                        let swell: CGFloat = pinned ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
                         // A line leaving lifts away as the next one rises
                         // into the same place, rather than sitting under it.
                         let makesWay: Double = outgoing && !composition.fillsStage
                             ? Self.incomingArrival(after: index, in: lines, time: time) { handOver(after: $0, in: lines) } : 0
                         let travel: Double = (1 - arrived) * 0.20 - gone * 0.10 - 0.30 * makesWay
-                        let slide: CGFloat = still ? 0 : CGFloat(travel) * baseSize
+                        let slide: CGFloat = pinned ? 0 : CGFloat(travel) * baseSize
                         lineView
                             .opacity(stagePresence)
                             .scaleEffect(swell)
