@@ -1030,3 +1030,65 @@ fragment half4 wlAuroraBackground(WLBackgroundVertex in [[stage_in]],
     }
     return fade > 0 ? sum * half(smoothstep(0.0, fade, y)) : sum;
 }
+
+// MARK: - Book layout
+
+static float wlBookHash(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+static float wlBookNoise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    float2 u = f * f * (3 - 2 * f);
+    return mix(mix(wlBookHash(i), wlBookHash(i + float2(1, 0)), u.x),
+               mix(wlBookHash(i + float2(0, 1)), wlBookHash(i + float2(1, 1)), u.x), u.y);
+}
+
+static float wlBookFbm(float2 p) {
+    float sum = 0, amplitude = 0.5;
+    for (int i = 0; i < 4; i++) {
+        sum += amplitude * wlBookNoise(p);
+        p = p * 2.03 + 17.1;
+        amplitude *= 0.5;
+    }
+    return sum;
+}
+
+/// The Book layout's paper: soft clouding, a few long fibres and a fine
+/// grain over the paper's colour. `origin` is where the page's own origin
+/// is, `scale` its points to an em, so the texture travels with the page.
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
+    float2 p = (position - origin) / max(scale, 1.0);
+    float clouds = wlBookFbm(p * 0.32) - 0.5;
+    // Fibres lie every which way: two stretched noises at angles.
+    float2 d1 = float2(0.83, 0.56), d2 = float2(-0.42, 0.91);
+    float f1 = wlBookNoise(float2(dot(p, d1) * 0.9, dot(p, float2(-d1.y, d1.x)) * 16.0));
+    float f2 = wlBookNoise(float2(dot(p, d2) * 0.7, dot(p, float2(-d2.y, d2.x)) * 19.0) + 31.0);
+    float fibres = smoothstep(0.78, 0.98, f1) - smoothstep(0.8, 0.98, f2) * 0.7;
+    float grain = (wlBookNoise(p * 52.0) - 0.5) * 0.6 + (wlBookNoise(p * 21.0 + 7.0) - 0.5) * 0.4;
+    float shade = 1.0 + clouds * 0.045 + fibres * 0.007 + grain * 0.05;
+    return half4(half3(color.rgb) * half(shade), color.a);
+}
+
+/// The Book layout's depth of field, one axis a pass: sharp within `band`
+/// of the focus line, then softer out to `radius` over `ramp`.
+[[ stitchable ]] half4 wlBookFocus(float2 position, SwiftUI::Layer layer,
+                                   float focusY, float band, float ramp, float radius, float2 axis) {
+    float distance = abs(position.y - focusY);
+    float sigma = radius * smoothstep(band, band + ramp, distance);
+    half4 sum = layer.sample(position);
+    if (sigma > 0.2) {
+        float total = 1;
+        for (int i = 1; i <= 12; i++) {
+            float at = float(i) * 0.21;                 // out to 2.5 sigma
+            float weight = exp(-0.5 * at * at);
+            sum += half(weight) * (layer.sample(position + axis * at * sigma)
+                                   + layer.sample(position - axis * at * sigma));
+            total += 2 * weight;
+        }
+        sum /= half(total);
+    }
+    return sum;
+}

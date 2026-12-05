@@ -1,0 +1,1108 @@
+import CoreText
+import SwiftUI
+
+// MARK: - Book
+//
+// The lyrics as lines in a printed book. The screen is a close-up of a page
+// set in a book face, filled with ordinary prose written for Lunalyr; each
+// lyric line is set inside that prose, and as it is sung a highlighter
+// swipes over its words in time with them. The camera drifts slowly over
+// the page with a shallow depth of field and, at each new line, eases to
+// where the next lyric sits. Sung lines stay highlighted on the page.
+//
+// Everything here is a pure function of the song's lines (the page), and of
+// the page and playback time (the camera and the strokes), so it is the
+// same at any frame rate and after a seek. The page never reflows while a
+// song plays.
+
+/// The prose the lyrics are set into. Written for Lunalyr; not taken from
+/// any book. Plain, quiet sentences, so the lyric is what stands out.
+enum BookProse {
+    /// Whole sentences that sit between lyrics.
+    static let bridges: [String] = [
+        "The kettle had gone quiet some time ago.",
+        "Outside, a bus sighed at the corner and pulled away.",
+        "Nobody had moved the chairs since the morning.",
+        "The rain had thinned to almost nothing by then.",
+        "We walked as far as the bridge and stopped there.",
+        "There was a light on in the house across the road.",
+        "I folded the map along its old creases.",
+        "The station clock was four minutes fast, as it always was.",
+        "Somewhere upstairs a window rattled in its frame.",
+        "It was the kind of evening that forgets to end.",
+        "The bakery on the corner had already pulled its shutters down.",
+        "I counted the steps down to the water, then counted them again.",
+        "The cat watched all of this from the top of the fridge.",
+        "By the time the tea was cold, the street had emptied.",
+        "A paper boat sat in the gutter, going nowhere.",
+        "The last train was late, and nobody minded.",
+        "We left the dishes for the morning.",
+        "The radio found a station and lost it again.",
+        "Snow had started on the hills, though not yet in town.",
+        "The postcard was still on the shelf, face down.",
+        "I opened the window to let the summer in.",
+        "The ferry horn sounded twice across the harbour.",
+        "Someone had left a book open on the bench.",
+        "The streetlights came on one by one, as if unsure.",
+        "I didn't answer straight away.",
+        "For a while neither of us said anything.",
+        "The corner café was warm and smelled of oranges.",
+        "We sat on the steps until the stone went cold.",
+        "Everything in the room was exactly where it had been.",
+        "The garden gate swung open in the wind and closed again.",
+        "Later, much later, I wrote it down.",
+        "The car smelled of old maps and peppermints.",
+        "Far off, a dog barked at nothing in particular.",
+        "I kept the receipt, though I couldn't say why.",
+        "The tide had gone out and left the boats leaning.",
+        "The lamp on the desk hummed faintly.",
+        "We took the long way round, past the allotments.",
+        "There was still sand in the pockets of my coat.",
+    ]
+
+    /// Openings that run into a lyric: each ends in a colon or a comma, so a
+    /// lyric that starts in lower case still reads as part of the sentence.
+    static let leads: [String] = [
+        "On the back of the envelope I had written:",
+        "I said it quietly, mostly to myself:",
+        "The note on the fridge said only this:",
+        "Somebody had underlined a line in pencil:",
+        "On the walk home it kept coming back,",
+        "The radio, half asleep, seemed to answer:",
+        "Written in the margin, in an unfamiliar hand:",
+        "I remember thinking, at the time,",
+        "We used to say it to each other,",
+        "There was one line I couldn't shake:",
+        "And then, as if it were nothing,",
+        "The card on the table read:",
+        "It came to me on the stairs,",
+        "I wrote it on the steamed-up window:",
+        "Under the streetlight I said it again:",
+        "Without looking up, I said,",
+        "The message, when it came, said only:",
+        "In the end it was simple:",
+        "Half asleep, I heard myself say,",
+        "The old song on the radio went,",
+    ]
+
+    /// Ends a lyric's sentence unless the lyric ends one itself.
+    static func closing(after lyric: String) -> String? {
+        guard let last = lyric.trimmingCharacters(in: .whitespaces).last else { return nil }
+        return ".,!?;:…\u{201D}\"')".contains(last) ? nil : "."
+    }
+}
+
+/// A small seeded generator (SplitMix64), so a song's page is the same
+/// every time it plays.
+struct BookRandom {
+    private var state: UInt64
+    init(seed: Int) { state = UInt64(bitPattern: Int64(seed)) &+ 0x9E37_79B9_7F4A_7C15 }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    mutating func int(_ bound: Int) -> Int { bound <= 1 ? 0 : Int(next() % UInt64(bound)) }
+    mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
+    /// A deck of 0..<count in a seeded order.
+    mutating func deck(_ count: Int) -> [Int] {
+        var deck = Array(0..<count)
+        for i in stride(from: count - 1, to: 0, by: -1) { deck.swapAt(i, int(i + 1)) }
+        return deck
+    }
+}
+
+// MARK: - Measure
+
+/// The page's type, measured in ems.
+struct BookMetrics: Equatable {
+    /// The book face. Iowan Old Style ships with macOS; New York if it is missing.
+    var face = "IowanOldStyle-Roman"
+    var italic = "IowanOldStyle-Italic"
+    /// The measure, in ems: about 66 characters, as a novel sets it.
+    var column = 33.0
+    /// Baseline to baseline, in ems.
+    var leading = 1.42
+    /// A paragraph's first-line indent.
+    var indent = 1.5
+    /// Paper either side of the column.
+    var margin = 7.0
+    /// Paper above the text block and below it.
+    var head = 6.0
+    var foot = 8.0
+
+    static let book = BookMetrics()
+
+    func font(size: CGFloat, italic: Bool = false) -> CTFont {
+        let font = CTFontCreateWithName((italic ? self.italic : face) as CFString, size, nil)
+        let name = CTFontCopyPostScriptName(font) as String
+        if name == (italic ? self.italic : face) { return font }
+        // Missing: the system serif.
+        let base = NSFont.systemFont(ofSize: size)
+        let serif = base.fontDescriptor.withDesign(.serif) ?? base.fontDescriptor
+        let styled = italic ? serif.withSymbolicTraits(.italic) : serif
+        return (NSFont(descriptor: styled, size: size) ?? base) as CTFont
+    }
+
+    /// Text as the page sets it, at `size` points an em.
+    func swiftUIFont(size: CGFloat, italic: Bool = false) -> Font { Font(font(size: size, italic: italic)) }
+}
+
+/// Measures strings in ems with the page's face, keeping what it has measured.
+final class BookMeasure {
+    private let font: CTFont
+    private var widths: [String: Double] = [:]
+    static let unit: CGFloat = 100
+
+    init(metrics: BookMetrics = .book, italic: Bool = false) {
+        font = metrics.font(size: Self.unit, italic: italic)
+    }
+
+    func width(_ text: String) -> Double {
+        if let known = widths[text] { return known }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil) / Double(Self.unit)
+        widths[text] = width
+        return width
+    }
+
+    lazy var space: Double = width(" ")
+}
+
+// MARK: - Page
+
+/// One song set as a page of a book: prose with the lyrics inside it, typeset
+/// in a justified column. Positions are in ems: x from the column's left
+/// edge, y down from the top of the paper.
+struct BookPage: Equatable {
+    /// A lyric word (or a timed part of one) as the page holds it.
+    struct Lyric: Equatable {
+        /// The line of the song.
+        var row: Int
+        /// Its place in that line.
+        var index: Int
+        var start: Double
+        var end: Double
+    }
+
+    /// A piece of text on one typeset line: a prose word, or a lyric word or
+    /// a timed part of one.
+    struct Part: Equatable {
+        var text: String
+        var x: Double
+        var width: Double
+        /// A space before it (false for the line's first part and for a
+        /// syllable glued to the one before).
+        var spaced: Bool
+        var lyric: Lyric?
+        var maxX: Double { x + width }
+    }
+
+    struct Line: Equatable {
+        var parts: [Part]
+        var baseline: Double
+    }
+
+    /// Where one sung line sits on the page.
+    struct Place: Equatable {
+        var row: Int
+        /// The typeset lines it is on, in order.
+        var lines: [Int]
+        /// The ink it covers, in ems (`BookPage.inkTop`, `inkBottom`).
+        var frame: CGRect
+        var start: Double
+        var end: Double
+    }
+
+    var lines: [Line]
+    /// The song's title set as the chapter's, and its number.
+    var title: String?
+    var chapter: String?
+    /// The title's baseline.
+    var titleBaseline: Double = 0
+    var metrics: BookMetrics
+    /// The natural width of a space.
+    var space: Double
+    /// Sung lines, in the order they are sung.
+    var places: [Place]
+    /// The paper's whole height.
+    var height: Double
+
+    var width: Double { metrics.column + 2 * metrics.margin }
+    func place(row: Int) -> Place? { places.first { $0.row == row } }
+
+    /// The ink of a line of type around its baseline: from the cap height to
+    /// the descenders.
+    static let inkTop = 0.78
+    static let inkBottom = 0.26
+
+    /// The timed words a sung line is made of: its own words when it is
+    /// word-timed; otherwise its text split at spaces, the line's time shared
+    /// out by characters.
+    static func timedWords(_ line: LyricsFetcher.Line) -> [LyricsFetcher.Word] {
+        let words = line.words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        if line.wordTimed, !words.isEmpty { return words }
+        let pieces = line.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !pieces.isEmpty else { return [] }
+        // A line timed only at its start ends where the next begins: sweep it
+        // at a speaking pace instead of over the whole gap.
+        let chars = pieces.reduce(0) { $0 + $1.count }
+        var end = line.end
+        if line.endFromNextLine == true { end = min(end, line.start + 0.6 + Double(chars) * 0.075) }
+        end = max(end, line.start + 0.2)
+        let share = (end - line.start) / Double(max(chars, 1))
+        var at = line.start
+        return pieces.map { piece in
+            let word = LyricsFetcher.Word(text: piece, start: at, end: at + share * Double(piece.count))
+            at = word.end
+            return word
+        }
+    }
+
+    /// Whether a line of the song is set on the page.
+    static func sung(_ line: LyricsFetcher.Line) -> Bool {
+        !line.isInstrumental && line.credit != true && !timedWords(line).isEmpty
+    }
+
+    /// The page for a song. `glue[row]`: per word of that line, whether it
+    /// continues the word before without a space (syllables). `prose` false
+    /// sets only the lyrics, a verse to a paragraph.
+    static func compose(_ song: [LyricsFetcher.Line], glue: [Int: [Bool]] = [:], seed: Int, title: String? = nil,
+                        prose: Bool = true, metrics: BookMetrics = .book,
+                        measure: BookMeasure? = nil) -> BookPage {
+        let measure = measure ?? BookMeasure(metrics: metrics)
+        var random = BookRandom(seed: seed)
+        let bridges = random.deck(BookProse.bridges.count)
+        let leads = random.deck(BookProse.leads.count)
+        var bridgeAt = 0, leadAt = 0
+        func bridge(_ offset: Int = 0) -> String { BookProse.bridges[bridges[(bridgeAt + offset) % bridges.count]] }
+        func lead(_ offset: Int = 0) -> String { BookProse.leads[leads[(leadAt + offset) % leads.count]] }
+
+        var top = metrics.head
+        var chapter: String?
+        var titleBaseline = 0.0
+        let heading = title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        if heading != nil {
+            chapter = roman(1 + random.int(12))
+            titleBaseline = top + 2.2
+            top = titleBaseline + 3.4
+        }
+        var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading,
+                                    top: top + 1.0)
+
+        // Verses: a paragraph each. A new one after a break in the singing,
+        // and at most seven lyrics to a paragraph.
+        var paragraphs: [[Int]] = []
+        var lastEnd = -Double.infinity
+        for row in song.indices {
+            let line = song[row]
+            guard sung(line) else {
+                if line.isInstrumental, paragraphs.last?.isEmpty == false { paragraphs.append([]) }
+                continue
+            }
+            if paragraphs.isEmpty || line.start - lastEnd > 4.5 || (prose && paragraphs[paragraphs.count - 1].count >= 7) {
+                if paragraphs.last?.isEmpty != true { paragraphs.append([]) }
+            }
+            paragraphs[paragraphs.count - 1].append(row)
+            lastEnd = max(lastEnd, line.end)
+        }
+        paragraphs.removeAll { $0.isEmpty }
+
+        for (number, rows) in paragraphs.enumerated() {
+            setter.beginParagraph(indent: number == 0 ? 0 : metrics.indent)
+            if prose, number == 0 || random.unit() < 0.7 {
+                setter.add(prose: bridge()); bridgeAt += 1
+            }
+            for row in rows {
+                let words = timedWords(song[row])
+                let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
+                    ?? Array(repeating: false, count: words.count)
+                let text = words.map(\.text).joined(separator: " ")
+                let startsLower = text.first.map { $0.isLowercase } ?? false
+                // The way into the lyric: a sentence of prose first or not,
+                // and an opening that runs into it (always for a lyric in
+                // lower case). Tried a few ways; the first that sets the
+                // lyric on one line of type is kept.
+                let wantsBridge = !setter.isEmptyParagraph && random.unit() < 0.5
+                let wantsLead = startsLower || random.unit() < 0.5
+                var best: (setter: BookTypesetter, lines: Int, bridges: Int, leads: Int)?
+                for attempt in 0..<(prose ? 12 : 1) {
+                    var trial = setter
+                    var usedBridges = 0, usedLeads = 0
+                    if prose {
+                        if attempt % 2 == 0 ? wantsBridge : !wantsBridge {
+                            trial.add(prose: bridge(attempt / 4)); usedBridges = attempt / 4 + 1
+                        }
+                        if wantsLead || attempt >= 2 {
+                            trial.add(prose: lead(attempt / 2)); usedLeads = attempt / 2 + 1
+                        }
+                    }
+                    let spans = trial.add(lyric: words, glue: rowGlue, row: row)
+                    if prose, let close = BookProse.closing(after: text) { trial.attach(close) }
+                    if best == nil || spans < best!.lines { best = (trial, spans, usedBridges, usedLeads) }
+                    if spans <= 1 { break }
+                }
+                if let best {
+                    setter = best.setter
+                    bridgeAt += best.bridges
+                    leadAt += best.leads
+                }
+            }
+            if prose, random.unit() < 0.6 { setter.add(prose: bridge()); bridgeAt += 1 }
+            setter.endParagraph()
+        }
+
+        let lines = setter.lines
+        let places = Self.places(lines, song: song)
+        let bottom = (lines.last?.baseline ?? top) + metrics.foot
+        return BookPage(lines: lines, title: heading, chapter: chapter, titleBaseline: titleBaseline, metrics: metrics,
+                        space: measure.space, places: places, height: bottom)
+    }
+
+    /// Where each sung line landed.
+    static func places(_ lines: [Line], song: [LyricsFetcher.Line]) -> [Place] {
+        var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double)] = [:]
+        for (number, line) in lines.enumerated() {
+            for part in line.parts {
+                guard let lyric = part.lyric else { continue }
+                var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity)
+                if entry.lines.last != number { entry.lines.append(number) }
+                entry.minX = min(entry.minX, part.x)
+                entry.maxX = max(entry.maxX, part.maxX)
+                entry.top = min(entry.top, line.baseline - inkTop)
+                entry.bottom = max(entry.bottom, line.baseline + inkBottom)
+                entry.start = min(entry.start, lyric.start)
+                entry.end = max(entry.end, lyric.end)
+                found[lyric.row] = entry
+            }
+        }
+        return found.map { row, entry in
+            Place(row: row, lines: entry.lines,
+                  frame: CGRect(x: entry.minX, y: entry.top, width: entry.maxX - entry.minX, height: entry.bottom - entry.top),
+                  start: song.indices.contains(row) ? min(entry.start, song[row].start) : entry.start, end: entry.end)
+        }
+        .sorted { ($0.start, $0.row) < ($1.start, $1.row) }
+    }
+
+    static func roman(_ number: Int) -> String {
+        let table: [(Int, String)] = [(10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+        var left = number, out = ""
+        for (value, numeral) in table { while left >= value { out += numeral; left -= value } }
+        return out
+    }
+}
+
+/// Sets text into a justified column, line by line (greedy, no hyphens).
+/// A value type, so a lyric can be tried a few ways before one is kept.
+struct BookTypesetter {
+    let measure: BookMeasure
+    let column: Double
+    let leading: Double
+    private(set) var lines: [BookPage.Line] = []
+    private var current: [BookPage.Part] = []
+    private var cursor = 0.0
+    private var baseline: Double
+    /// Nothing set yet in this paragraph.
+    private(set) var isEmptyParagraph = true
+
+    init(measure: BookMeasure, column: Double, leading: Double, top: Double) {
+        self.measure = measure
+        self.column = column
+        self.leading = leading
+        baseline = top
+    }
+
+    mutating func beginParagraph(indent: Double) {
+        if !current.isEmpty { endParagraph() }
+        cursor = indent
+        isEmptyParagraph = true
+    }
+
+    /// Ends the paragraph: its last line keeps its natural spacing.
+    mutating func endParagraph() {
+        if !current.isEmpty { breakLine(justify: false) }
+        isEmptyParagraph = true
+    }
+
+    mutating func add(prose: String) {
+        for word in prose.split(separator: " ") { add(unit: [(String(word), nil)], spaced: true) }
+    }
+
+    /// Adds a lyric's words; returns how many lines of type it is set on.
+    @discardableResult
+    mutating func add(lyric words: [LyricsFetcher.Word], glue: [Bool], row: Int) -> Int {
+        // Glued syllables make one unit, never broken at a line's end.
+        var units: [[(String, BookPage.Lyric?)]] = []
+        for (index, word) in words.enumerated() {
+            let part = (word.text.trimmingCharacters(in: .whitespaces),
+                        Optional(BookPage.Lyric(row: row, index: index, start: word.start, end: word.end)))
+            if index > 0, glue.indices.contains(index), glue[index], !units.isEmpty {
+                units[units.count - 1].append(part)
+            } else {
+                units.append([part])
+            }
+        }
+        var first: Int?
+        for unit in units {
+            add(unit: unit, spaced: true)
+            if first == nil { first = lines.count }
+        }
+        return lines.count - (first ?? lines.count) + 1
+    }
+
+    /// Glues punctuation to the end of what was set last (a lyric's full stop).
+    mutating func attach(_ text: String) {
+        add(unit: [(text, nil)], spaced: false)
+    }
+
+    private mutating func add(unit: [(String, BookPage.Lyric?)], spaced: Bool) {
+        let widths = unit.map { measure.width($0.0) }
+        let total = widths.reduce(0, +)
+        let gap = current.isEmpty || !spaced ? 0 : measure.space
+        if !current.isEmpty, cursor + gap + total > column + 0.001 {
+            breakLine(justify: true)
+        }
+        var spaceBefore = !current.isEmpty && spaced
+        for (index, piece) in unit.enumerated() {
+            // A unit wider than the column is broken between its parts.
+            if index > 0, !current.isEmpty, cursor + widths[index] > column + 0.001 {
+                breakLine(justify: true)
+            }
+            let x = cursor + (spaceBefore ? measure.space : 0)
+            current.append(BookPage.Part(text: piece.0, x: x, width: widths[index], spaced: spaceBefore, lyric: piece.1))
+            cursor = x + widths[index]
+            spaceBefore = false
+        }
+        isEmptyParagraph = false
+    }
+
+    private mutating func breakLine(justify: Bool) {
+        var parts = current
+        let gaps = parts.filter(\.spaced).count
+        if justify, gaps > 0, let end = parts.last?.maxX {
+            let extra = max(0, column - end) / Double(gaps)
+            var shift = 0.0
+            for index in parts.indices {
+                if parts[index].spaced { shift += extra }
+                parts[index].x += shift
+            }
+        }
+        lines.append(BookPage.Line(parts: parts, baseline: baseline))
+        baseline += leading
+        current = []
+        cursor = 0
+    }
+}
+
+// MARK: - Highlighter
+
+/// The highlighter's swipe over a sung line, as a pure function of time.
+enum BookHighlight {
+    /// How far a stroke runs past the first and last letters, in ems.
+    static let overhang = 0.14
+    /// A pause between words long enough that the pen lifts: the next
+    /// stroke starts again a little back over the last, and the ink doubles
+    /// where they overlap.
+    static let lift = 0.45
+    static let restart = 0.16
+
+    /// How much of a word is swiped at `time`: as Sung sweep fills a word,
+    /// at an even pace from its start to its end.
+    static func progress(time: Double, start: Double, end: Double) -> Double {
+        min(max((time - start) / max(end - start, 0.001), 0), 1)
+    }
+
+    /// One pass of the pen along one line of type.
+    struct Stroke: Equatable {
+        var row: Int
+        var line: Int
+        var baseline: Double
+        /// Where it starts and where the pen is now, in ems.
+        var from: Double
+        var to: Double
+        /// Whether the pen has reached its end.
+        var finished: Bool
+        /// Seeds its uneven edges, so they never change from frame to frame.
+        var seed: Int
+        var opacity: Double = 1
+    }
+
+    /// How the strokes show.
+    enum Mode: Equatable {
+        /// Each line keeps its stroke, as a reader's highlighter would.
+        case line
+        /// Only the word being sung, fading as the next begins (the verse
+        /// as a paragraph).
+        case word
+    }
+
+    /// The strokes for `row` at `time`.
+    static func strokes(_ page: BookPage, row: Int, at time: Double, mode: Mode = .line) -> [Stroke] {
+        guard let place = page.place(row: row), time >= place.start else { return [] }
+        var strokes: [Stroke] = []
+        for number in place.lines {
+            let line = page.lines[number]
+            let parts = line.parts.filter { $0.lyric?.row == row }
+            guard !parts.isEmpty else { continue }
+            if mode == .word {
+                strokes += wordStrokes(parts, row: row, line: number, baseline: line.baseline, page: page, time: time)
+                continue
+            }
+            var from = parts[0].x - overhang
+            var head = from
+            var segment = 0
+            for (k, part) in parts.enumerated() {
+                guard let lyric = part.lyric else { continue }
+                let p = progress(time: time, start: lyric.start, end: lyric.end)
+                if k > 0, let before = parts[k - 1].lyric, lyric.start - before.end > lift, p > 0 {
+                    // The pen lifted: finish the stroke so far and start again.
+                    strokes.append(Stroke(row: row, line: number, baseline: line.baseline, from: from,
+                                          to: parts[k - 1].maxX + overhang * 0.5, finished: true,
+                                          seed: seed(row, number, segment)))
+                    segment += 1
+                    from = part.x - restart - (part.spaced ? page.space * 0.5 : 0)
+                    head = from
+                }
+                guard p > 0 else { break }
+                let segStart = k == 0 || head > parts[k - 1].maxX + 0.001 ? max(head, part.x - overhang)
+                    : parts[k - 1].maxX
+                let segEnd = part.maxX + (k == parts.count - 1 ? overhang : 0)
+                head = segStart + p * (segEnd - segStart)
+                if p < 1 { break }
+            }
+            if head > from + 0.001 {
+                let done = parts.last.flatMap(\.lyric).map { time >= $0.end } ?? false
+                strokes.append(Stroke(row: row, line: number, baseline: line.baseline, from: from, to: head,
+                                      finished: done, seed: seed(row, number, segment)))
+            }
+        }
+        return strokes
+    }
+
+    /// The verse as a paragraph: a stroke on the word being sung, which
+    /// fades once the next word starts.
+    private static func wordStrokes(_ parts: [BookPage.Part], row: Int, line: Int, baseline: Double,
+                                    page: BookPage, time: Double) -> [Stroke] {
+        var strokes: [Stroke] = []
+        let all = page.lines.flatMap(\.parts).compactMap(\.lyric).sorted { ($0.start, $0.row, $0.index) < ($1.start, $1.row, $1.index) }
+        for part in parts {
+            guard let lyric = part.lyric, time >= lyric.start else { continue }
+            let next = all.first { $0.start > lyric.start + 0.0001 }?.start ?? (lyric.end + 0.6)
+            let release = max(lyric.end, next)
+            let fade = 1 - Easing.smoothstep((time - release) / 0.15)
+            guard fade > 0.001 else { continue }
+            let p = progress(time: time, start: lyric.start, end: lyric.end)
+            let from = part.x - overhang
+            let to = from + p * (part.width + 2 * overhang)
+            strokes.append(Stroke(row: row, line: line, baseline: baseline, from: from, to: to, finished: p >= 1,
+                                  seed: seed(row, line, lyric.index), opacity: fade))
+        }
+        return strokes
+    }
+
+    static func seed(_ row: Int, _ line: Int, _ segment: Int) -> Int { row &* 7919 &+ line &* 131 &+ segment }
+
+    /// Whether the app's highlighter takes a pastel from the cover (else
+    /// yellow). The owner picks between them from the renders.
+    static let followsAlbum = false
+
+    /// The classic highlighter yellow, softened.
+    static let yellow = OKLab(l: 0.94, chroma: 0.135, hue: 1.78)
+
+    /// The highlighter's colour: a pastel from the album's colour, or yellow
+    /// when the cover has none to speak of.
+    static func colour(album: OKLab?) -> OKLab {
+        guard let album, album.chroma > 0.035 else { return yellow }
+        return Perceptual.clipped(OKLab(l: 0.9, chroma: min(0.11, max(0.075, album.chroma)), hue: album.hue))
+    }
+}
+
+// MARK: - Camera
+
+/// Where the camera looks on the page, in ems, and how close it is.
+struct BookCamera: Equatable {
+    var centre: CGPoint
+    /// 1 is the layout's type size; lower is further away.
+    var zoom: Double
+    /// A slight turn of the frame, in degrees.
+    var roll: Double = 0
+
+    /// How the page is framed.
+    enum Framing: Equatable {
+        /// A close-up of the line being sung.
+        case closeUp
+        /// The whole verse, the column across the screen.
+        case paragraph
+
+        /// The verse as a paragraph on a small stage.
+        static func automatic(stage: CGSize) -> Framing {
+            stage.width < 1000 || stage.height < 560 ? .paragraph : .closeUp
+        }
+    }
+
+    /// Where the sung line sits on the stage, as a share of its height.
+    static let focusHeight = 0.46
+    /// How long the camera takes to ease to the next line, and how long
+    /// before the line it sets off.
+    static let move = 1.0
+    static let lead = 0.85
+
+    /// The type size on screen, in points an em.
+    static func typeSize(stage: CGSize, framing: Framing, scale: CGFloat = 1, column: Double = BookMetrics.book.column) -> CGFloat {
+        switch framing {
+        case .closeUp: return min(stage.width / 29, stage.height / 16.5) * scale
+        case .paragraph: return stage.width * 0.84 / CGFloat(column) * min(scale, 1.2)
+        }
+    }
+
+    /// The camera that frames `place`.
+    static func target(_ place: BookPage.Place, page: BookPage, view: CGSize, framing: Framing) -> BookCamera {
+        // The view in ems at zoom 1.
+        let frame = place.frame
+        switch framing {
+        case .closeUp:
+            // Towards the line, a little drawn to the column's middle.
+            let x = Double(frame.midX) * 0.72 + page.metrics.column / 2 * 0.28
+            var zoom = 1.0
+            let room = Double(view.width) * 0.86
+            if Double(frame.width) > room { zoom = max(0.62, room / Double(frame.width)) }
+            return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom), page: page, view: view)
+        case .paragraph:
+            // The paragraph the line is in, its middle on the focus height.
+            let (top, bottom) = paragraphBounds(place, page: page)
+            let mid = (top + bottom) / 2
+            let y = max(mid, Double(frame.midY) - Double(view.height) * 0.3)
+            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: y), zoom: 1), page: page, view: view)
+        }
+    }
+
+    /// The baselines' extent of the paragraph `place` is in.
+    static func paragraphBounds(_ place: BookPage.Place, page: BookPage) -> (Double, Double) {
+        guard let first = place.lines.first, let last = place.lines.last else { return (0, 0) }
+        var top = first, bottom = last
+        // A paragraph's last line is short of the measure; a new one starts indented.
+        func ends(_ number: Int) -> Bool {
+            guard page.lines.indices.contains(number + 1), let end = page.lines[number].parts.last?.maxX else { return true }
+            return end < page.metrics.column - 0.05
+        }
+        while top > 0, !ends(top - 1) { top -= 1 }
+        while bottom < page.lines.count - 1, !ends(bottom) { bottom += 1 }
+        return (page.lines[top].baseline - BookPage.inkTop, page.lines[bottom].baseline + BookPage.inkBottom)
+    }
+
+    /// Keeps the view on the paper.
+    static func clamped(_ camera: BookCamera, page: BookPage, view: CGSize) -> BookCamera {
+        var camera = camera
+        let halfWidth = Double(view.width) / 2 / camera.zoom
+        let above = Double(view.height) * focusHeight / camera.zoom
+        let below = Double(view.height) * (1 - focusHeight) / camera.zoom
+        let left = -page.metrics.margin + halfWidth, right = page.metrics.column + page.metrics.margin - halfWidth
+        camera.centre.x = left <= right ? min(max(camera.centre.x, left), right) : page.metrics.column / 2
+        let top = above, bottom = page.height - below
+        camera.centre.y = top <= bottom ? min(max(camera.centre.y, top), bottom) : page.height / 2
+        return camera
+    }
+
+    /// The camera at `time`: on each line as it is sung, easing to the next
+    /// just before it starts, and drifting slowly the whole time.
+    /// `view` is the stage in ems at zoom 1.
+    static func at(_ time: Double, page: BookPage, view: CGSize, framing: Framing = .closeUp,
+                   drift: Bool = true) -> BookCamera {
+        let places = page.places
+        guard let first = places.first else {
+            return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: 0), zoom: 1), page: page, view: view)
+        }
+        var camera = target(first, page: page, view: view, framing: framing)
+        for place in places.dropFirst() {
+            let set = place.start - lead
+            guard time > set else { break }
+            let p = smootherstep((time - set) / move)
+            let next = target(place, page: page, view: view, framing: framing)
+            camera = mix(camera, next, p)
+        }
+        guard drift else { return camera }
+        // The hand-held drift: slow, never repeating quite the same way.
+        let tau = 2 * Double.pi
+        camera.centre.x += 0.32 * sin(tau * time / 23 + 0.7) + 0.12 * sin(tau * time / 9.7 + 2.1)
+        camera.centre.y += 0.16 * sin(tau * time / 29 + 1.3) + 0.05 * sin(tau * time / 7.3)
+        camera.zoom *= 1 + 0.014 * sin(tau * time / 37 + 0.4)
+        camera.roll = 0.35 * sin(tau * time / 41 + 2.4)
+        return camera
+    }
+
+    static func mix(_ a: BookCamera, _ b: BookCamera, _ p: Double) -> BookCamera {
+        BookCamera(centre: CGPoint(x: a.centre.x + (b.centre.x - a.centre.x) * p, y: a.centre.y + (b.centre.y - a.centre.y) * p),
+                   zoom: a.zoom + (b.zoom - a.zoom) * p, roll: a.roll + (b.roll - a.roll) * p)
+    }
+
+    /// 0 at or before 0, 1 at or after 1, with no step in speed at either end.
+    static func smootherstep(_ x: Double) -> Double {
+        let t = min(max(x, 0), 1)
+        return t * t * t * (t * (6 * t - 15) + 10)
+    }
+}
+
+// MARK: - The view
+
+/// How the page looks.
+struct BookLook: Equatable {
+    /// The highlighter.
+    var ink: OKLab = BookHighlight.yellow
+    /// The depth of field: how soft the page goes away from the sung line,
+    /// in ems at its softest. 0 keeps the whole page sharp.
+    var softness: Double = 0.16
+    /// Lines either side of the sung one that stay sharp.
+    var focusBand: Double = 0.55
+    /// The page leans back from the camera, in degrees.
+    var tilt: Double = 12
+}
+
+/// A song as a page of a book, at one moment.
+struct BookPageView: View {
+    let page: BookPage
+    let time: Double
+    let stageSize: CGSize
+    var framing: BookCamera.Framing = .closeUp
+    var look = BookLook()
+    /// The user's lyric size.
+    var scale: CGFloat = 1
+    /// Translations, by line of the song: pencilled above the line.
+    var translations: [Int: String] = [:]
+    @Environment(\.lyricReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
+        let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
+        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion)
+        let focusY = stageSize.height * BookCamera.focusHeight
+        ZStack {
+            // Under the soft edges of the depth of field.
+            BookPaper.colour
+            // The verse as a paragraph is all in focus, and seen from above.
+            let softness = framing == .paragraph ? 0 : look.softness
+            BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, framing: framing,
+                      look: look, translations: translations, tilt: framing == .paragraph ? 0 : look.tilt)
+                .compositingGroup()
+                .modifier(BookFocus(focusY: focusY, band: CGFloat(look.focusBand) * em * CGFloat(camera.zoom),
+                                    radius: CGFloat(softness) * em, still: softness <= 0))
+            BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
+                .allowsHitTesting(false)
+        }
+        .frame(width: stageSize.width, height: stageSize.height)
+        .clipped()
+    }
+}
+
+/// The page leaning back from the camera, as a book on a table does: each
+/// line of type smaller and closer to the next the further up the page it
+/// is. Drawn line by line (no 3D transform), so it is the same in the app
+/// and in a still.
+struct BookLean: Equatable {
+    var focusY: CGFloat
+    var centreX: CGFloat
+    /// Degrees.
+    var tilt: Double
+    /// The camera's distance from the page, in points.
+    var distance: CGFloat
+
+    /// How much smaller (or larger) something at screen height `y` is drawn.
+    func scale(at y: CGFloat) -> CGFloat {
+        let lean = CGFloat(sin(tilt * .pi / 180))
+        return 1 / max(0.2, 1 + (focusY - y) * lean / max(distance, 1))
+    }
+
+    /// Where something drawn at `y` lands, measured from `y`.
+    func shift(at y: CGFloat) -> CGFloat {
+        focusY + (y - focusY) * CGFloat(cos(tilt * .pi / 180)) * scale(at: y) - y
+    }
+}
+
+private struct Leaning: ViewModifier {
+    let lean: BookLean
+    let y: CGFloat
+    let stage: CGSize
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: stage.width, height: stage.height, alignment: .topLeading)
+            .scaleEffect(lean.scale(at: y), anchor: UnitPoint(x: lean.centreX / max(stage.width, 1), y: y / max(stage.height, 1)))
+            .offset(y: lean.shift(at: y))
+    }
+}
+
+/// The paper, the type and the highlighter, framed by the camera.
+private struct BookSheet: View {
+    let page: BookPage
+    let time: Double
+    let stageSize: CGSize
+    let em: CGFloat
+    let camera: BookCamera
+    let framing: BookCamera.Framing
+    let look: BookLook
+    let translations: [Int: String]
+    let tilt: Double
+
+    var body: some View {
+        let scale = em * CGFloat(camera.zoom)
+        let origin = CGPoint(x: stageSize.width / 2 - camera.centre.x * scale,
+                             y: stageSize.height * BookCamera.focusHeight - camera.centre.y * scale)
+        let lean = BookLean(focusY: stageSize.height * BookCamera.focusHeight, centreX: stageSize.width / 2,
+                            tilt: tilt, distance: stageSize.height * 1.3)
+        // Lines on screen, with room for the lean and the roll.
+        let reach = Double(stageSize.height) / Double(scale)
+        let visible = page.lines.indices.filter {
+            abs(page.lines[$0].baseline - camera.centre.y) < reach * 0.95
+        }
+        let ink = Color(red: 0.13, green: 0.115, blue: 0.10)
+        let font = page.metrics.swiftUIFont(size: scale)
+        let mode: BookHighlight.Mode = framing == .paragraph ? .word : .line
+        let rows = Set(visible.flatMap { page.lines[$0].parts.compactMap(\.lyric?.row) })
+        let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
+        let highlighter = Perceptual.color(look.ink)
+        let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
+        ZStack(alignment: .topLeading) {
+            BookPaper(origin: origin, scale: scale)
+            if let title = page.title {
+                BookTitle(title: title, chapter: page.chapter, page: page, scale: scale)
+                    .foregroundStyle(ink)
+                    .offset(x: origin.x, y: origin.y)
+                    .modifier(Leaning(lean: lean, y: screenY(page.titleBaseline), stage: stageSize))
+            }
+            ForEach(visible, id: \.self) { number in
+                let line = page.lines[number]
+                ZStack(alignment: .topLeading) {
+                    BookLineText(line: line, font: font, scale: scale, space: page.space)
+                        .foregroundStyle(ink.opacity(0.94))
+                        .offset(x: origin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                    ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
+                        HighlighterStroke(stroke: stroke, scale: scale, origin: origin, colour: highlighter)
+                    }
+                }
+                .modifier(Leaning(lean: lean, y: screenY(line.baseline), stage: stageSize))
+            }
+            ForEach(translationNotes(visible: Set(visible)), id: \.row) { note in
+                PencilNote(text: note.text, reveal: note.reveal, scale: scale)
+                    .offset(x: origin.x + CGFloat(note.x) * scale, y: screenY(note.y))
+                    .modifier(Leaning(lean: lean, y: screenY(note.y), stage: stageSize))
+            }
+        }
+        .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+        .rotationEffect(.degrees(camera.roll), anchor: UnitPoint(x: 0.5, y: BookCamera.focusHeight))
+    }
+
+    private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
+
+    /// Each translation, pencilled small between the lines above its lyric,
+    /// written in as the line begins.
+    private func translationNotes(visible: Set<Int>) -> [Note] {
+        translations.compactMap { row, text in
+            guard let place = page.place(row: row), let first = place.lines.first, visible.contains(first),
+                  time >= place.start - 0.2 else { return nil }
+            let x = page.lines[first].parts.first { $0.lyric?.row == row }?.x ?? 0
+            let reveal = min(1, max(0, (time - place.start + 0.2) / 1.1))
+            return Note(row: row, text: text, x: x + 0.1, y: page.lines[first].baseline - 1.36, reveal: reveal)
+        }
+    }
+}
+
+/// One line of type, justified as the page set it: one run of text whose
+/// spaces are widened to the page's positions.
+private struct BookLineText: View {
+    let line: BookPage.Line
+    let font: Font
+    let scale: CGFloat
+    let space: Double
+    /// The face's ascent, in ems (Iowan Old Style), from the top of a text
+    /// view to its baseline.
+    static let ascent: CGFloat = 1.0361
+
+    var body: some View {
+        var text = Text("")
+        var end = line.parts.first?.x ?? 0
+        for (index, part) in line.parts.enumerated() {
+            if index > 0 {
+                let gap = part.x - end
+                if part.spaced {
+                    text = text + Text(" ").kerning(CGFloat(gap - space) * scale)
+                } else if abs(gap) > 0.001 {
+                    // Glued parts: close any difference with the kerning of
+                    // the part before (from measuring them apart).
+                    text = text + Text("\u{200B}").kerning(CGFloat(gap) * scale)
+                }
+            }
+            text = text + Text(part.text)
+            end = part.maxX
+        }
+        return text.font(font)
+            .fixedSize()
+            .offset(x: CGFloat(line.parts.first?.x ?? 0) * scale)
+    }
+}
+
+/// The song's title, set as a chapter opening.
+private struct BookTitle: View {
+    let title: String
+    let chapter: String?
+    let page: BookPage
+    let scale: CGFloat
+
+    var body: some View {
+        let width = CGFloat(page.metrics.column) * scale
+        VStack(spacing: scale * 0.5) {
+            if let chapter {
+                Text(chapter).font(page.metrics.swiftUIFont(size: scale * 0.8)).kerning(scale * 0.2).opacity(0.75)
+            }
+            Text(title).font(page.metrics.swiftUIFont(size: scale * 1.45, italic: true))
+                .multilineTextAlignment(.center)
+            Rectangle().frame(width: scale * 1.6, height: max(1, scale * 0.04)).opacity(0.5)
+                .padding(.top, scale * 0.35)
+        }
+        .frame(width: width)
+        .offset(y: CGFloat(page.titleBaseline - 1.9) * scale)
+    }
+}
+
+/// A highlighter stroke: a chisel tip's flat band with slightly uneven
+/// edges, a hand that rises or falls a little along the line, and ink that
+/// pools at the edges. Drawn over the type in multiply, so the type stays
+/// black and two strokes darken where they overlap.
+private struct HighlighterStroke: View {
+    let stroke: BookHighlight.Stroke
+    let scale: CGFloat
+    let origin: CGPoint
+    let colour: Color
+
+    var body: some View {
+        let path = Self.path(stroke, scale: scale, origin: origin)
+        ZStack {
+            path.fill(colour)
+            // The edges carry a little more ink.
+            path.stroke(colour.opacity(0.55), lineWidth: max(1, scale * 0.045))
+                .blur(radius: scale * 0.012)
+        }
+        .opacity(0.9 * stroke.opacity)
+        .blendMode(.multiply)
+        .allowsHitTesting(false)
+    }
+
+    static func path(_ stroke: BookHighlight.Stroke, scale: CGFloat, origin: CGPoint) -> Path {
+        var random = BookRandom(seed: stroke.seed)
+        let slope = (random.unit() - 0.5) * 0.012
+        let lift = (random.unit() - 0.5) * 0.08
+        let phases = (0..<4).map { _ in random.unit() * 2 * Double.pi }
+        let top = stroke.baseline - 0.80 + lift
+        let bottom = stroke.baseline + 0.22 + lift
+        let length = max(0.001, stroke.to - stroke.from)
+        func edge(_ x: Double, _ side: Int) -> Double {
+            let u = x - stroke.from
+            return slope * u
+                + 0.022 * sin(u * 1.7 + phases[side])
+                + 0.012 * sin(u * 5.3 + phases[side + 2])
+        }
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            CGPoint(x: origin.x + CGFloat(x) * scale, y: origin.y + CGFloat(y) * scale)
+        }
+        // The chisel tip is cut at a slant; the start is a little rounder.
+        let slant = min(0.16, length * 0.4)
+        let steps = max(2, Int(length * 3))
+        var path = Path()
+        path.move(to: point(stroke.from + slant, top + edge(stroke.from, 0)))
+        for i in 1...steps {
+            let x = stroke.from + slant + (length - slant) * Double(i) / Double(steps)
+            path.addLine(to: point(x, top + edge(x, 0)))
+        }
+        let tipBottom = stroke.to - (stroke.finished ? slant * 0.3 : 0) + (stroke.finished ? 0 : -slant * 0.1)
+        path.addQuadCurve(to: point(tipBottom - slant, bottom + edge(stroke.to, 1)),
+                          control: point(stroke.to + 0.03, (top + bottom) / 2 + edge(stroke.to, 1)))
+        for i in stride(from: steps, through: 0, by: -1) {
+            let x = stroke.from + (tipBottom - slant - stroke.from) * Double(i) / Double(steps)
+            path.addLine(to: point(x, bottom + edge(x, 1)))
+        }
+        path.addQuadCurve(to: point(stroke.from + slant, top + edge(stroke.from, 0)),
+                          control: point(stroke.from - 0.05, (top + bottom) / 2))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// A translation pencilled between the lines.
+private struct PencilNote: View {
+    let text: String
+    let reveal: Double
+    let scale: CGFloat
+
+    var body: some View {
+        Text(text)
+            .font(.custom("Noteworthy-Light", size: scale * 0.38))
+            .foregroundStyle(Color(red: 0.33, green: 0.33, blue: 0.36).opacity(0.78))
+            .fixedSize()
+            .mask(alignment: .leading) {
+                GeometryReader { proxy in
+                    Rectangle().frame(width: proxy.size.width * CGFloat(reveal) + 1)
+                }
+            }
+            .rotationEffect(.degrees(-1.2), anchor: .leading)
+    }
+}
+
+/// The paper: warm, with the mottling, fibres and grain of a real sheet. In
+/// the page's own coordinates, so it travels with the type.
+struct BookPaper: View {
+    let origin: CGPoint
+    let scale: CGFloat
+    static let colour = Color(red: 0.955, green: 0.937, blue: 0.898)
+
+    var body: some View {
+        // Reaches past the frame, for the tilt and the roll.
+        let pad = scale * 4
+        Rectangle()
+            .fill(Self.colour)
+            .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale)))
+            .padding(-pad)
+    }
+}
+
+/// The light in the room: brighter where the lamp is, falling off to the
+/// frame's edges, as a photograph of a page catches it. In the frame's own
+/// coordinates; it moves only a little.
+private struct BookLight: View {
+    let stageSize: CGSize
+    let time: Double
+
+    var body: some View {
+        let drift = 0.03 * sin(2 * Double.pi * time / 53)
+        ZStack {
+            RadialGradient(colors: [Color(white: 1), Color(red: 0.93, green: 0.92, blue: 0.9), Color(red: 0.74, green: 0.72, blue: 0.7)],
+                           center: UnitPoint(x: 0.36 + drift, y: 0.3),
+                           startRadius: 0, endRadius: max(stageSize.width, stageSize.height) * 0.95)
+                .blendMode(.multiply)
+            // A warm lamp.
+            RadialGradient(colors: [Color(red: 1, green: 0.93, blue: 0.82).opacity(0.18), .clear],
+                           center: UnitPoint(x: 0.3 + drift, y: 0.2), startRadius: 0,
+                           endRadius: max(stageSize.width, stageSize.height) * 0.6)
+                .blendMode(.softLight)
+        }
+    }
+}
+
+/// The depth of field: sharp along the sung line, softer with distance from
+/// it (`wlBookFocus`, two passes).
+private struct BookFocus: ViewModifier {
+    let focusY: CGFloat
+    let band: CGFloat
+    let radius: CGFloat
+    let still: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .layerEffect(pass(CGPoint(x: 1, y: 0)), maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: !still)
+            .layerEffect(pass(CGPoint(x: 0, y: 1)), maxSampleOffset: CGSize(width: 0, height: reach), isEnabled: !still)
+    }
+
+    private var reach: CGFloat { radius * 2.6 }
+    private func pass(_ axis: CGPoint) -> Shader {
+        ShaderLibrary.wlBookFocus(.float(focusY), .float(band), .float(band * 5), .float(radius), .float2(axis))
+    }
+}
