@@ -107,8 +107,9 @@ final class LayoutColourMatrixTests: XCTestCase {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
                 // Text messages sets plain white type in its bubbles, as a chat
-                // app does (owner, 30 Nov); its own test holds that.
-                if mode != .standard, composition != .textMessages {
+                // app does (owner, 30 Nov); its own test holds that. Book
+                // prints in black ink on paper (`BookLayoutTests`).
+                if mode != .standard, ![.textMessages, .book].contains(composition) {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }
@@ -157,7 +158,8 @@ final class LayoutColourMatrixTests: XCTestCase {
             for mode in modes { XCTAssertEqual(inks[mode]!.dark, 1, "dark text on \(wallpaper)") }
             // Text messages sets white type on the user's colour as a bubble
             // (`TextMessagesLayoutTests.testOwnColoursFillTheSingersBubbleAsPicked`).
-            for composition in LyricComposition.allCases where composition != .textMessages {
+            // Book prints black ink on its own paper, whatever the wallpaper.
+            for composition in LyricComposition.allCases where ![.textMessages, .book].contains(composition) {
                 var row: [String] = []
                 for mode in modes {
                     let still = [LyricComposition.scattered, .spoken, .hinge, .cutout, .portal].contains(composition)

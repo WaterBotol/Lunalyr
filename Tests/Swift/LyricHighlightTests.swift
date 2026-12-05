@@ -540,7 +540,8 @@ final class LyricHighlightTests: XCTestCase {
                 .frame(width: 760, height: 420)
                 .background(.black), colour: tile)
         }
-        for composition in LyricComposition.allCases {
+        // Book's own highlighter marks the sung word (BookLayoutTests).
+        for composition in LyricComposition.allCases where composition != .book {
             let plain = try withEntrance(nil) { try pixels(composition) }
             let highlighted = try withEntrance(.cutoutHighlight) { try pixels(composition) }
             XCTAssertGreaterThan(highlighted, plain + 60, "\(composition.title): no tile behind the sung word")
