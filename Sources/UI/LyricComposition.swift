@@ -309,14 +309,15 @@ struct LyricLineView: View {
             } else if composition == .book {
                 // One line on its own (a preview, a lyric card): the line on
                 // its page, highlighted as it is sung.
+                let framing = BookCamera.Framing.automatic(stage: stageSize)
                 let page = bookPage.value(for: EchoPhrase(words: words, glue: glue)) {
                     let line = LyricsFetcher.Line(start: words.first?.start ?? 0, end: words.last?.end ?? 0,
                                                   text: words.map(\.text).joined(separator: " "), words: words,
                                                   isInstrumental: false, wordTimed: wordTimed)
-                    return BookPage.compose([line], glue: [0: glue], seed: seed)
+                    // As the wallpaper would show it: in prose close up, on its own as a paragraph.
+                    return BookPage.compose([line], glue: [0: glue], seed: seed, prose: framing == .closeUp)
                 }
-                BookPageView(page: page, time: time, stageSize: stageSize,
-                             framing: BookCamera.Framing.automatic(stage: stageSize))
+                BookPageView(page: page, time: time, stageSize: stageSize, framing: framing)
             } else if composition.fillsStage {
                 StageLyricView(words: words, glue: glue, time: time, stageSize: stageSize, baseSize: baseSize, mood: mood,
                                composition: composition, seed: seed, exitStart: exitStart, firstRunOnly: firstRunOnly,
