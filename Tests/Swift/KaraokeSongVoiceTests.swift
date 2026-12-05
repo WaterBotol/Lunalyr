@@ -1,4 +1,5 @@
 import Accelerate
+import Metal
 import XCTest
 @testable import VersoCustom
 
@@ -211,7 +212,11 @@ final class KaraokeSongVoiceTests: XCTestCase {
     /// it was. Twice, so the second load from the first's cache is measured.
     func testTheModelLetsGoOfItsMemoryBetweenPieces() throws {
         #if arch(arm64)
-        guard let model = KaraokeSCNet() else { throw XCTSkip("no GPU model here") }
+        // A CI runner's virtual GPU isn't what the model is measured on.
+        guard let gpu = MTLCreateSystemDefaultDevice()?.name, !gpu.contains("Paravirtual") else {
+            throw XCTSkip("SCNet's memory is measured on a real Apple GPU")
+        }
+        guard let model = KaraokeSCNet() else { throw XCTSkip("no GPU model on \(gpu)") }
         let left = Self.noise(KaraokeSongVoice.segment, seed: 5), right = Self.noise(KaraokeSongVoice.segment, seed: 7)
         let before = Self.footprint()
         for _ in 0..<2 {
