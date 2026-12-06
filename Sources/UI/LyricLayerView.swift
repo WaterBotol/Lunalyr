@@ -576,7 +576,7 @@ struct LyricLayer: View {
                     textThread(lines, time: time, live: live, credits: cues)
                 } else if book {
                     // Book: the song as a page, over the whole layer.
-                    bookPage(lines, title: content.title, time: time, layer: layer)
+                    bookPage(lines, title: content.title, credits: cues.map(\.text), time: time, layer: layer)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -1028,14 +1028,14 @@ struct LyricLayer: View {
     /// Book (`BookPageView`): the whole song set into the prose of a page,
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
-    private func bookPage(_ scene: SceneLines, title: String?, time: Double, layer: CGSize) -> some View {
+    private func bookPage(_ scene: SceneLines, title: String?, credits: [String], time: Double, layer: CGSize) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
         // Readings in place of the lyric are set into the prose instead of it.
         let replaced = readingDisplay == .replace
         let lines = replaced ? Self.karaokeLines(scene.lines, romanized: scene.romanized, display: .replace).lines : scene.lines
         // (Keyed by how many lines have readings, as they come in after the lyrics.)
         let page = cache.bookPage(lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp,
-                                  replaced: replaced ? 1 + scene.romanized.count : 0) {
+                                  replaced: replaced ? 1 + scene.romanized.count : 0, credits: credits) {
             Dictionary(uniqueKeysWithValues: lines.indices.map { row in
                 (row, self.glue(row, words: lines[row].words, scene: scene, live: false))
             })
@@ -1876,7 +1876,7 @@ final class LyricLayerCache: ObservableObject {
     /// rather than every frame.
     private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
 
-    private var bookMemo: (key: [Double], title: String?, value: BookPage)?
+    private var bookMemo: (key: [Double], title: String?, credits: [String], value: BookPage)?
     private var bookReadingsMemo: (key: [Int], value: [Int: BookReading.Line])?
 
     /// Book's readings under the line, worked out once a song (and again as
@@ -1893,12 +1893,12 @@ final class LyricLayerCache: ObservableObject {
     /// Book's page for a song, set once (its typesetting measures every
     /// word). `replaced`: 0, or 1 + how many lines are set in their readings.
     func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool, replaced: Int = 0,
-                  glue: () -> [Int: [Bool]]) -> BookPage {
+                  credits: [String] = [], glue: () -> [Int: [Bool]]) -> BookPage {
         let key: [Double] = [Double(fingerprint), Double(lines.count), lines.first?.start ?? 0, lines.last?.end ?? 0,
                              prose ? 1 : 0, Double(replaced)]
-        if let bookMemo, bookMemo.key == key, bookMemo.title == title { return bookMemo.value }
-        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose)
-        bookMemo = (key, title, value)
+        if let bookMemo, bookMemo.key == key, bookMemo.title == title, bookMemo.credits == credits { return bookMemo.value }
+        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose, credits: credits)
+        bookMemo = (key, title, credits, value)
         return value
     }
 

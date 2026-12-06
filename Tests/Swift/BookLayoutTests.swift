@@ -670,4 +670,88 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(BookHighlight.pastels(from: [SIMD3(0.5, 0.5, 0.5), SIMD3(0.1, 0.1, 0.1)]), BookHighlight.palette)
         XCTAssertEqual(BookHighlight.pastels(from: []), BookHighlight.palette)
     }
+
+    // MARK: Backing vocals, duets and credits
+
+    func testBackingVocalsAreSetInItalicAndLeftOutOfTheHighlighter() throws {
+        var song = self.song
+        song[1] = line("hold me (oh oh) tonight", 4, step: 0.4)
+        let page = BookPage.compose(song, seed: 7, metrics: metrics)
+        let parts = page.lines.flatMap(\.parts).filter { $0.lyric?.row == 1 }
+        XCTAssertEqual(parts.map(\.text), ["hold", "me", "(oh", "oh)", "tonight"])
+        XCTAssertEqual(parts.map { $0.lyric!.backing }, [false, false, true, true, false])
+        // Measured in the italic, so the justified line lands where it is drawn.
+        let italic = BookMeasure(metrics: metrics, italic: true)
+        let ohs = parts.filter { $0.lyric!.backing }
+        XCTAssertEqual(ohs[0].width, italic.width("(oh"), accuracy: 0.0001)
+        // Sung through: the pen goes over "hold me", lifts over the brackets,
+        // and comes down again for "tonight".
+        let strokes = BookHighlight.strokes(page, row: 1, at: 10)
+        XCTAssertEqual(strokes.count, 2)
+        for oh in ohs {
+            XCTAssertFalse(strokes.contains { $0.from < oh.x + oh.width / 2 && $0.to > oh.x + oh.width / 2 }, "\(oh.text) is not swiped")
+        }
+        // A line all in brackets is all backing, and never swiped.
+        song[2] = line("(ooh ooh ooh)", 7)
+        let all = BookPage.compose(song, seed: 7, metrics: metrics)
+        XCTAssertTrue(all.lines.flatMap(\.parts).filter { $0.lyric?.row == 2 }.allSatisfy { $0.lyric!.backing })
+        XCTAssertTrue(BookHighlight.strokes(all, row: 2, at: 12).isEmpty)
+    }
+
+    func testADuetsSingersEachKeepTheirOwnHighlighter() {
+        var song = self.song
+        song[0].part = .main
+        song[1].part = .duet
+        song[2].part = .both
+        song[4].part = .main
+        song[5].part = .duet
+        let page = BookPage.compose(song, seed: 7, metrics: metrics)
+        XCTAssertEqual(page.marks[0]?.voice, .main)
+        XCTAssertEqual(page.marks[1]?.voice, .duet)
+        XCTAssertEqual(page.marks[2]?.voice, .both)
+        XCTAssertEqual(page.marks[2]?.double, true, "sung together: gone over in both pens")
+        XCTAssertTrue([0, 1, 2, 4, 5].allSatisfy { page.marks[$0]?.kind == .band }, "the colour alone tells the voices apart")
+        // The two pens are the page's furthest apart.
+        let pastels = BookHighlight.palette
+        let pair = BookHighlight.duet(pastels)
+        XCTAssertNotEqual(pair.first, pair.second)
+        XCTAssertGreaterThan(abs(pastels[pair.first].hue - pastels[pair.second].hue), 1.2)
+        // A song with one singer marks as before.
+        XCTAssertTrue(BookPage.compose(self.song, seed: 7, metrics: metrics).marks.values.allSatisfy { $0.voice == nil })
+    }
+
+    func testCreditsAreSetAsAColophonWhereTheCameraWaitsBeforeTheSinging() throws {
+        var song = self.song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 12
+            line.end += 12
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 12, end: $0.end + 12) }
+            return line
+        }
+        song.removeAll { $0.isInstrumental }
+        let credits = ["Written by: Ada Fenwick", "Produced by: Tom Hale & Iris Moor", "Strings by the Harbour Quartet"]
+        let page = BookPage.compose(song, seed: 7, metrics: metrics, credits: credits)
+        let colophon = try XCTUnwrap(page.colophon)
+        XCTAssertEqual(colophon.credits.map(\.role), ["Written by", "Produced by", nil])
+        XCTAssertEqual(colophon.credits.map(\.names), ["Ada Fenwick", "Tom Hale & Iris Moor", "Strings by the Harbour Quartet"])
+        // Inked one after another as the song opens, before the first line.
+        XCTAssertEqual(colophon.credits.map(\.start), colophon.credits.map(\.start).sorted())
+        XCTAssertLessThan(colophon.credits.last!.start, page.places[0].start - BookCamera.lead)
+        // The camera waits on it, and the wall is cleared around it.
+        let rest = try XCTUnwrap(page.rests.first)
+        XCTAssertLessThan(rest.set, 0)
+        XCTAssertEqual(Double(rest.centre.x), colophon.centre, accuracy: 0.001)
+        let wall = try XCTUnwrap(page.wall)
+        let row = Int(round(colophon.credits[1].baseline / wall.metrics.leading))
+        XCTAssertTrue(wall.cleared.contains(BookWall.Cell(x: Int(floor(colophon.centre / wall.pitch)), y: row)))
+        // It never covers a lyric.
+        XCTAssertTrue(wall.cleared.isDisjoint(with: wall.kept))
+        // Singing from the start: the colophon comes at the end instead.
+        let atOnce = BookPage.compose(self.song, seed: 7, metrics: metrics, credits: credits)
+        let late = try XCTUnwrap(atOnce.colophon)
+        XCTAssertGreaterThan(late.start, atOnce.places.last!.end)
+        // No credits, no colophon.
+        XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
+        XCTAssertEqual(BookPage.Colophon.split("作词：林夕").role, "作词")
+    }
 }
