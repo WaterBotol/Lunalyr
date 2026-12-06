@@ -1998,13 +1998,23 @@ struct BookPaper: View {
     /// How far past the frame it reaches, in points.
     var cover: CGFloat = 0
     static let colour = Color(red: 0.957, green: 0.932, blue: 0.874)
+    /// A scan of real paper (ambientCG Paper001, CC0), its grain stretched
+    /// 16× about mid-grey; nil if it is missing from the bundle.
+    static let scan: Image? = Bundle.main.url(forResource: "BookPaper", withExtension: "jpg")
+        .flatMap(NSImage.init(contentsOf:)).map { Image(nsImage: $0) }
+    /// One tile of the scan, in ems, and how strongly its grain shows
+    /// (1/16 would be the sheet's own; a little more reads on a screen).
+    static let tile: Float = 14
+    static let grain: Float = 0.22
 
     var body: some View {
         // Reaches past the frame, for the tilt, the roll and the zoom.
         let pad = scale * 4 + cover
         Rectangle()
             .fill(Self.colour)
-            .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale)))
+            .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale),
+                                                   .image(Self.scan ?? Image(systemName: "circle")), .float(Self.tile),
+                                                   .float(Self.scan == nil ? 0 : Self.grain)))
             .padding(-pad)
     }
 }

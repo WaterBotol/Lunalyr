@@ -1061,23 +1061,19 @@ static float wlBookFbm(float2 p) {
 /// tooth and the odd speck. `origin` is where the
 /// page's own origin is, `scale` its points to an em, so the texture
 /// travels with the page.
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale,
+                                   texture2d<half> scan, float tile, float strength) {
     float2 p = (position - origin) / max(scale, 1.0);
-    // Formation: soft clouds at two sizes.
+    // Formation: soft clouds at two sizes, broader than one scan.
     float clouds = (wlBookFbm(p * 0.22) - 0.5) + (wlBookFbm(p * 1.1 + 9.0) - 0.5) * 0.6;
-    // Fibres: thin streaks at angles, some darker, some lighter.
-    float2 d1 = float2(0.83, 0.56), d2 = float2(-0.42, 0.91), d3 = float2(0.97, -0.24);
-    float f1 = wlBookNoise(float2(dot(p, d1) * 1.3, dot(p, float2(-d1.y, d1.x)) * 26.0));
-    float f2 = wlBookNoise(float2(dot(p, d2) * 1.1, dot(p, float2(-d2.y, d2.x)) * 30.0) + 31.0);
-    float f3 = wlBookNoise(float2(dot(p, d3) * 1.6, dot(p, float2(-d3.y, d3.x)) * 34.0) + 57.0);
-    float fibres = smoothstep(0.86, 0.99, f1) * 0.8 + smoothstep(0.88, 0.99, f3) * 0.6 - smoothstep(0.87, 0.99, f2) * 0.7;
-    // Tooth: a fine grain.
-    float grain = (wlBookNoise(p * 60.0) - 0.5) * 0.6 + (wlBookNoise(p * 23.0 + 7.0) - 0.5) * 0.4;
-    // The odd speck in the pulp.
-    float2 cell = floor(p * 0.9);
-    float speck = wlBookHash(cell + 3.1) > 0.975
-        ? smoothstep(0.05, 0.0, length(fract(p * 0.9) - 0.2 - 0.6 * float2(wlBookHash(cell), wlBookHash(cell + 1.7)))) : 0.0;
-    float shade = 1.0 + clouds * 0.065 + fibres * 0.04 + grain * 0.075 - speck * 0.2;
+    // The tooth, fibres and specks of a real sheet: a scan of paper
+    // (`BookPaper.scan`, its grain stretched about mid-grey), mirrored
+    // tile to tile so no seam shows, `tile` ems across.
+    constexpr sampler mirror(address::mirrored_repeat, filter::linear);
+    float2 size = float2(max(1.0, float(scan.get_width())), max(1.0, float(scan.get_height())));
+    float2 uv = p / float2(tile, tile * size.y / size.x);
+    float grain = float(scan.sample(mirror, uv).r) - 0.5;
+    float shade = 1.0 + clouds * 0.055 + grain * strength;
     return half4(half3(color.rgb) * half(shade), color.a);
 }
 
