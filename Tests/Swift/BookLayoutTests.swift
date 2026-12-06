@@ -626,4 +626,48 @@ final class BookLayoutTests: XCTestCase {
             }
         }
     }
+
+    func testEachWordInksInALetterAtATime() {
+        for count in [1, 2, 5, 12] {
+            for index in 0..<count {
+                XCTAssertEqual(BookInk.letter(index, of: count, progress: 0), 0, accuracy: 1e-9)
+                XCTAssertEqual(BookInk.letter(index, of: count, progress: 1), 1, accuracy: 1e-9)
+                var last = 0.0
+                for step in 0...50 {
+                    let value = BookInk.letter(index, of: count, progress: Double(step) / 50)
+                    XCTAssertGreaterThanOrEqual(value, last - 1e-9, "fades up, never back")
+                    last = value
+                }
+            }
+        }
+        // Along the word: the first letter is in while the last is still coming.
+        XCTAssertGreaterThan(BookInk.letter(0, of: 8, progress: 0.4), 0.9)
+        XCTAssertLessThan(BookInk.letter(7, of: 8, progress: 0.4), 0.05)
+        // And they come one after another, not all at once.
+        let mid = (0..<8).map { BookInk.letter($0, of: 8, progress: 0.5) }
+        XCTAssertEqual(mid, mid.sorted(by: >))
+        XCTAssertGreaterThanOrEqual(Set(mid.map { ($0 * 10).rounded() }).count, 4)
+    }
+
+    func testTheHighlightersArePastelsOfTheWallpaper() {
+        // A teal and coral cover, with greys.
+        let cover: [SIMD3<Float>] = [SIMD3(0.1, 0.55, 0.6), SIMD3(0.95, 0.45, 0.35), SIMD3(0.5, 0.5, 0.5),
+                                     SIMD3(0.12, 0.5, 0.58), SIMD3(0.2, 0.2, 0.2)]
+        let pens = BookHighlight.pastels(from: cover)
+        XCTAssertEqual(pens.count, BookHighlight.slots)
+        let teal = Perceptual.oklab(sRGB: SIMD3(0.1, 0.55, 0.6)).hue, coral = Perceptual.oklab(sRGB: SIMD3(0.95, 0.45, 0.35)).hue
+        func apart(_ a: Double, _ b: Double) -> Double { let d = abs(a - b).truncatingRemainder(dividingBy: 2 * .pi); return min(d, 2 * .pi - d) }
+        XCTAssertTrue(pens.contains { apart($0.hue, teal) < 0.05 }, "the cover's teal")
+        XCTAssertTrue(pens.contains { apart($0.hue, coral) < 0.05 }, "and its coral")
+        for pen in pens {
+            XCTAssertGreaterThan(pen.l, 0.83, "light, as a highlighter")
+            XCTAssertLessThanOrEqual(pen.chroma, 0.116)
+            // Kin of the cover's colours, not the whole wheel.
+            XCTAssertLessThan(min(apart(pen.hue, teal), apart(pen.hue, coral)), 1.7)
+        }
+        for (a, pen) in pens.enumerated() { for other in pens[(a + 1)...] { XCTAssertGreaterThan(apart(pen.hue, other.hue), 0.35) } }
+        // A grey cover gets the reader's set.
+        XCTAssertEqual(BookHighlight.pastels(from: [SIMD3(0.5, 0.5, 0.5), SIMD3(0.1, 0.1, 0.1)]), BookHighlight.palette)
+        XCTAssertEqual(BookHighlight.pastels(from: []), BookHighlight.palette)
+    }
 }

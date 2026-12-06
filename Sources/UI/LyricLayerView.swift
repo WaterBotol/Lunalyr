@@ -1068,8 +1068,7 @@ struct LyricLayer: View {
         }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
-                            look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil),
-                                           varied: !BookHighlight.followsAlbum),
+                            look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings, actions: actions)
     }
 
@@ -2253,6 +2252,18 @@ final class LyricLayerCache: ObservableObject {
     private var accentLab: OKLab?
 
     /// The album accent in OKLab, converted once per accent.
+    /// The highlighters for Book, from the wallpaper's colours, kept while
+    /// they stay the same.
+    func bookPastels(_ wallpaper: [SIMD3<Float>]) -> [OKLab] {
+        if wallpaper != pastelKey || pastels.isEmpty {
+            pastelKey = wallpaper
+            pastels = BookHighlight.pastels(from: wallpaper)
+        }
+        return pastels
+    }
+    private var pastelKey: [SIMD3<Float>] = []
+    private var pastels: [OKLab] = []
+
     func oklab(_ colour: Color) -> OKLab? {
         if colour != accentKey {
             accentKey = colour

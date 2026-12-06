@@ -804,8 +804,6 @@ enum BookHighlight {
 
     /// Whether the app's highlighter takes a pastel from the cover (else
     /// yellow). The owner picks between them from the renders.
-    static let followsAlbum = false
-
     /// The classic highlighter yellow, softened.
     static let yellow = OKLab(l: 0.94, chroma: 0.135, hue: 1.78)
 
@@ -830,7 +828,8 @@ enum BookHighlight {
             /// A pen line under the words.
             case underline
         }
-        var colour: OKLab
+        /// Which of the page's highlighters (`BookLook.pastels`), by slot.
+        var colour: Int
         var kind: Kind = .band
         /// Gone over twice, a little apart.
         var double = false
@@ -856,12 +855,12 @@ enum BookHighlight {
             var hash: UInt64 = 0xcbf2_9ce4_8422_2325
             for unit in text.unicodeScalars { hash = (hash ^ UInt64(unit.value)) &* 0x100_0000_01b3 }
             var random = BookRandom(seed: Int(truncatingIfNeeded: hash) &+ seed)
-            var colour = random.int(palette.count)
-            if colour == last { colour = (colour + 1 + random.int(palette.count - 1)) % palette.count }
+            var colour = random.int(slots)
+            if colour == last { colour = (colour + 1 + random.int(slots - 1)) % slots }
             last = colour
             let roll = random.unit()
             let kind: Mark.Kind = roll < 0.62 ? .band : roll < 0.84 ? .low : .underline
-            marks[place.row] = Mark(colour: palette[colour], kind: kind, double: kind == .band && random.unit() < 0.25)
+            marks[place.row] = Mark(colour: colour, kind: kind, double: kind == .band && random.unit() < 0.25)
         }
         return marks
     }
@@ -872,14 +871,56 @@ enum BookHighlight {
         guard let album, album.chroma > 0.035 else { return yellow }
         return Perceptual.clipped(OKLab(l: 0.9, chroma: min(0.11, max(0.075, album.chroma)), hue: album.hue))
     }
+
+    /// How many highlighters a page has.
+    static let slots = 6
+
+    /// The page's highlighters, as pastels of the wallpaper's colours: its
+    /// most colourful hues, each softened to a highlighter, and where the
+    /// cover has fewer than six, near neighbours of them (a little either
+    /// side round the colour wheel). A grey cover gets the reader's set.
+    static func pastels(from wallpaper: [SIMD3<Float>]) -> [OKLab] {
+        let colours = wallpaper.map { Perceptual.oklab(sRGB: SIMD3(Double($0.x), Double($0.y), Double($0.z))) }
+            .filter { $0.chroma > 0.035 }
+            .sorted { $0.chroma > $1.chroma }
+        func apart(_ a: Double, _ b: Double) -> Double {
+            let d = abs(a - b).truncatingRemainder(dividingBy: 2 * .pi)
+            return min(d, 2 * .pi - d)
+        }
+        var hues: [(hue: Double, chroma: Double)] = []
+        for colour in colours where hues.allSatisfy({ apart($0.hue, colour.hue) > 0.5 }) {
+            hues.append((colour.hue, colour.chroma))
+            if hues.count == slots { break }
+        }
+        guard !hues.isEmpty else { return palette }
+        // Fill up with neighbours of the cover's own hues.
+        let found = hues
+        var step = 1
+        while hues.count < slots, step < 8 {
+            for base in found where hues.count < slots {
+                for side in [1.0, -1.0] where hues.count < slots {
+                    let hue = base.hue + side * 0.55 * Double(step)
+                    if hues.allSatisfy({ apart($0.hue, hue) > 0.4 }) { hues.append((hue, base.chroma)) }
+                }
+            }
+            step += 1
+        }
+        while hues.count < slots { hues.append(hues[hues.count % found.count]) }
+        // Yellows and greens read lighter than blues and pinks at one
+        // lightness: lift those, so every pen looks equally bright.
+        return hues.map { entry in
+            let warmth = (cos(entry.hue - 1.6) + 1) / 2
+            return Perceptual.clipped(OKLab(l: 0.85 + 0.06 * warmth, chroma: min(0.115, max(0.075, entry.chroma * 0.9)), hue: entry.hue))
+        }
+    }
 }
 
 // MARK: - Ink
 
 /// The lyric is not on the page until its line comes: each word is inked
-/// into its gap in the prose just ahead of being sung, soaking in unevenly
-/// as ink takes to paper (`wlBookInk`), in a quick wave along the line.
-/// The pencilled translation and readings are written in the same way.
+/// into its gap in the prose just ahead of being sung, a letter at a time,
+/// in a quick wave along the line. The pencilled translation and readings
+/// are written in the same way.
 enum BookInk {
     /// How long a word takes to soak in, in seconds.
     static let soak = 0.6
@@ -890,6 +931,22 @@ enum BookInk {
     static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
         let from = min(lyric.start - soak - 0.05, place.start - 0.4 + 0.07 * Double(lyric.index))
         return min(1, max(0, (time - from) / soak))
+    }
+
+    /// 0...1: how far letter `index` of `count` has come in when its word is
+    /// `progress` of the way in: one after another along the word, each
+    /// fading up over a few letters' time.
+    static func letter(_ index: Int, of count: Int, progress: Double) -> Double {
+        guard count > 1 else { return smooth(progress) }
+        // Each letter's own fade, as a share of the word's.
+        let fade = max(0.22, min(0.6, 2.4 / Double(count)))
+        let start = Double(index) / Double(count - 1) * (1 - fade)
+        return smooth((progress - start) / fade)
+    }
+
+    private static func smooth(_ x: Double) -> Double {
+        let t = min(1, max(0, x))
+        return t * t * (3 - 2 * t)
     }
 }
 
@@ -1449,10 +1506,9 @@ struct BookCamera: Equatable {
 
 /// How the page looks.
 struct BookLook: Equatable {
-    /// The highlighter, when every line takes the same one.
-    var ink: OKLab = BookHighlight.yellow
-    /// Each line its own highlighter and way of marking (`BookHighlight.marks`).
-    var varied = true
+    /// The page's highlighters (`BookHighlight.pastels`): each line takes
+    /// one by its mark's slot.
+    var pastels: [OKLab] = BookHighlight.palette
     /// The depth of field, as a lens has it: the blur's radius grows with
     /// distance from the line in focus, by this many ems for each em away
     /// (further up the page), a little faster on the near side (`near`),
@@ -1655,9 +1711,10 @@ private struct BookSheet: View {
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
-                        BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight, shown: { $0 == index })
-                            .foregroundStyle(ink.opacity(0.94))
-                            .modifier(BookInked(progress: inked[index], scale: scale, seed: Double(number * 31 + index) * 1.7))
+                        let count = line.parts[index].text.count
+                        BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
+                                     letters: { BookInk.letter($0, of: count, progress: inked[index]) }, ink: ink,
+                                     shown: { $0 == index })
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     }
                     ForEach(acting, id: \.self) { index in
@@ -1673,10 +1730,10 @@ private struct BookSheet: View {
                         }
                     }
                     ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
-                        let mark = page.marks[stroke.row] ?? BookHighlight.Mark(colour: look.ink)
+                        let mark = page.marks[stroke.row] ?? BookHighlight.Mark(colour: 0)
+                        let pen = look.pastels.isEmpty ? BookHighlight.yellow : look.pastels[mark.colour % look.pastels.count]
                         HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin,
-                                          colour: Perceptual.color(BookHighlight.ink(look.varied ? mark.colour : look.ink,
-                                                                                     kind: mode == .word ? .band : mark.kind)),
+                                          colour: Perceptual.color(BookHighlight.ink(pen, kind: mode == .word ? .band : mark.kind)),
                                           kind: mode == .word ? .band : mark.kind, double: mode == .line && mark.double)
                     }
                 }
@@ -1736,6 +1793,10 @@ private struct BookLineText: View {
     /// Set close up (Japanese, Chinese): the face's pair kerning between
     /// one part and the next is overridden, as the parts were measured apart.
     var tight = false
+    /// The strength of each letter of the shown part (0...1), as it inks
+    /// in, and the ink.
+    var letters: ((Int) -> Double)? = nil
+    var ink: Color? = nil
     /// Which parts are drawn (by index); the rest keep their places, unseen.
     var shown: ((Int) -> Bool)? = nil
     var body: some View {
@@ -1743,7 +1804,15 @@ private struct BookLineText: View {
         let parts = line.parts
         for (index, part) in parts.enumerated() {
             let visible = shown.map { $0(index) } ?? true
-            func styled(_ string: String, kern: CGFloat? = nil) -> Text {
+            func styled(_ string: String, kern: CGFloat? = nil, from: Int = 0) -> Text {
+                // Inking in: a letter at a time, each in its own strength.
+                if visible, let letters, let ink {
+                    var run = Text("")
+                    for (offset, letter) in string.enumerated() {
+                        run = run + Text(String(letter)).foregroundColor(ink.opacity(0.94 * letters(from + offset)))
+                    }
+                    return kern.map { run.kerning($0) } ?? run
+                }
                 let piece = Text(string)
                 let set = kern.map { piece.kerning($0) } ?? piece
                 return visible ? set : set.foregroundColor(.clear)
@@ -1756,7 +1825,8 @@ private struct BookLineText: View {
             if let next, !next.spaced, abs(gap) > 0.001 || tight, let last = part.text.last {
                 // (A kerning of exactly 0 is dropped as if none were set.)
                 let kern = CGFloat(gap) * scale
-                text = text + styled(String(part.text.dropLast())) + styled(String(last), kern: abs(kern) < 0.001 ? 0.001 : kern)
+                text = text + styled(String(part.text.dropLast()))
+                    + styled(String(last), kern: abs(kern) < 0.001 ? 0.001 : kern, from: part.text.count - 1)
             } else {
                 text = text + styled(part.text)
             }
@@ -1881,27 +1951,6 @@ private struct HighlighterStroke: View {
     }
 }
 
-/// Ink soaking into the paper (`BookInk`): soft and patchy at first, then
-/// sharp and whole. Fully in, it is drawn as it is.
-private struct BookInked: ViewModifier {
-    let progress: Double
-    let scale: CGFloat
-    let seed: Double
-
-    func body(content: Content) -> some View {
-        if progress >= 1 {
-            content
-        } else {
-            let wet = CGFloat(1 - progress)
-            content
-                .padding(scale * 0.3)
-                .blur(radius: scale * 0.05 * wet * wet)
-                .colorEffect(ShaderLibrary.wlBookInk(.float(progress), .float(scale), .float(seed)))
-                .padding(-scale * 0.3)
-        }
-    }
-}
-
 /// A translation pencilled between the lines.
 private struct PencilNote: View {
     let text: String
@@ -1911,13 +1960,25 @@ private struct PencilNote: View {
     var size: Double = 0.38
     var slant: Double = -1.2
 
+    static let pencil = Color(red: 0.33, green: 0.33, blue: 0.36)
+
     var body: some View {
-        Text(text)
+        written
             .font(.custom(BookReading.face, size: scale * CGFloat(size)))
-            .foregroundStyle(Color(red: 0.33, green: 0.33, blue: 0.36).opacity(0.78))
+            .foregroundStyle(Self.pencil.opacity(0.78))
             .fixedSize()
-            .modifier(BookInked(progress: reveal, scale: scale, seed: Double(text.count) * 3.1))
             .rotationEffect(.degrees(slant), anchor: .leading)
+    }
+
+    /// Written in a letter at a time (`BookInk.letter`).
+    private var written: Text {
+        guard reveal < 1 else { return Text(text) }
+        let count = text.count
+        var run = Text("")
+        for (index, letter) in text.enumerated() {
+            run = run + Text(String(letter)).foregroundColor(Self.pencil.opacity(0.78 * BookInk.letter(index, of: count, progress: reveal)))
+        }
+        return run
     }
 }
 
