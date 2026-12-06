@@ -1430,6 +1430,16 @@ struct BookCamera: Equatable {
         var x = 0.0, y = 0.0, zoom = 1.0, roll = 0.0
     }
 
+    /// The whole picture's transform: zoomed about `about`, moved by
+    /// `shift`, then turned `roll` degrees about the same point.
+    static func frame(zoom: CGFloat, shift: CGSize, roll: Double, about: CGPoint) -> CGAffineTransform {
+        CGAffineTransform(translationX: -about.x, y: -about.y)
+            .concatenating(CGAffineTransform(scaleX: zoom, y: zoom))
+            .concatenating(CGAffineTransform(translationX: shift.width, y: shift.height))
+            .concatenating(CGAffineTransform(rotationAngle: CGFloat(roll * .pi / 180)))
+            .concatenating(CGAffineTransform(translationX: about.x, y: about.y))
+    }
+
     static func hand(_ time: Double, shake: Double = 1) -> Hand {
         Hand(x: shake * (0.8 * wander(time * 0.11, 1) + 0.4 * wander(time * 0.7, 2) + 0.07 * wander(time * 1.9, 3)),
              y: shake * (0.5 * wander(time * 0.09, 4) + 0.26 * wander(time * 0.75, 5) + 0.05 * wander(time * 2.1, 6)),
@@ -1578,9 +1588,11 @@ struct BookPageView: View {
             let softness = framing == .paragraph ? 0 : look.softness
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
                       look: look, translations: translations, readings: readings, actions: actions, tilt: tilt)
-                .scaleEffect(zoom, anchor: anchor)
-                .offset(handShift)
-                .rotationEffect(.degrees(camera.roll + hand.roll), anchor: anchor)
+                // One transform for the zoom, the hand and the roll: separate
+                // scale, offset and rotation effects are each snapped to whole
+                // pixels, so a slow sway moved in jolts of a pixel.
+                .transformEffect(BookCamera.frame(zoom: zoom, shift: handShift, roll: camera.roll + hand.roll,
+                                                  about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
