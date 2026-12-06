@@ -578,13 +578,15 @@ struct LyricLayer: View {
                     textThread(lines, time: time, live: live, credits: cues)
                 } else if book {
                     // Book: the song as a page, over the whole layer.
-                    bookPage(lines, title: content.title, time: time, layer: layer)
+                    bookPage(lines, title: content.title, credits: cues.map(\.text), time: time, layer: layer)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
                 }
             }
                 .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
+                // Book's paper covers the wallpaper: it pauses under it.
+                .preference(key: BookCoversWallpaper.self, value: book)
                 .overlay {
                     // Text messages has its credits as replies in the thread.
                     if !thread && !book { creditsOverlay(lines, cues: cues, content: content, time: time) }
@@ -1028,13 +1030,20 @@ struct LyricLayer: View {
     /// Book (`BookPageView`): the whole song set into the prose of a page,
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
-    private func bookPage(_ scene: SceneLines, title: String?, time: Double, layer: CGSize) -> some View {
+    private func bookPage(_ scene: SceneLines, title: String?, credits: [String], time: Double, layer: CGSize) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
-        let page = cache.bookPage(scene.lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp) {
-            Dictionary(uniqueKeysWithValues: scene.lines.indices.map { row in
-                (row, self.glue(row, words: scene.lines[row].words, scene: scene, live: false))
+        // Readings in place of the lyric are set into the prose instead of it.
+        let replaced = readingDisplay == .replace
+        let lines = replaced ? Self.karaokeLines(scene.lines, romanized: scene.romanized, display: .replace).lines : scene.lines
+        // (Keyed by how many lines have readings, as they come in after the lyrics.)
+        let page = cache.bookPage(lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp,
+                                  replaced: replaced ? 1 + scene.romanized.count : 0, credits: credits) {
+            Dictionary(uniqueKeysWithValues: lines.indices.map { row in
+                (row, self.glue(row, words: lines[row].words, scene: scene, live: false))
             })
         }
+        let readings = readingDisplay == .below
+            ? cache.bookReadings(scene.lines, romanized: scene.romanized, fingerprint: scene.fingerprint) : [:]
         var translations: [Int: String] = [:]
         if style.showsTranslations {
             for row in scene.lines.indices {
@@ -1042,10 +1051,27 @@ struct LyricLayer: View {
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { translations[row] = text }
             }
         }
+        // Action words on the lines around now (they move only as they are sung).
+        var actions: [Int: [Int: WordAccent]] = [:]
+        if !replaced {
+            for row in lines.indices where lines[row].wordTimed && lines[row].start < time + 3 && lines[row].end > time - 5 {
+                let words = lines[row].words
+                let plan = wordAccents(row, words: words, glue: glue(row, words: words, scene: scene, live: false),
+                                       rolling: nil, scene: scene)
+                guard !plan.isEmpty else { continue }
+                // Indexed as Book indexes a line's words: the ones with text.
+                let kept = words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                var byWord: [Int: WordAccent] = [:]
+                for (index, word) in kept.enumerated() {
+                    if let accent = plan[word.presentationID], accent.action != nil { byWord[index] = accent }
+                }
+                if !byWord.isEmpty { actions[row] = byWord }
+            }
+        }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
-                            look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil)),
-                            scale: userScale, translations: translations)
+                            look: BookLook(pastels: cache.bookPastels(palette)),
+                            scale: userScale, translations: translations, readings: readings, actions: actions)
     }
 
     /// How many lines back the thread is built from: more than it can show.
@@ -1872,16 +1898,29 @@ final class LyricLayerCache: ObservableObject {
     /// rather than every frame.
     private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
 
-    /// Book's page for a song, set once (its typesetting measures every word).
-    private var bookMemo: (key: [Double], title: String?, value: BookPage)?
+    private var bookMemo: (key: [Double], title: String?, credits: [String], value: BookPage)?
+    private var bookReadingsMemo: (key: [Int], value: [Int: BookReading.Line])?
 
-    func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool,
-                  glue: () -> [Int: [Bool]]) -> BookPage {
+    /// Book's readings under the line, worked out once a song (and again as
+    /// the romaniser's readings come in).
+    func bookReadings(_ lines: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]],
+                      fingerprint: Int) -> [Int: BookReading.Line] {
+        let key = [fingerprint, lines.count, romanized.count, romanized.values.reduce(0) { $0 + $1.count }]
+        if let bookReadingsMemo, bookReadingsMemo.key == key { return bookReadingsMemo.value }
+        let value = BookReading.lines(lines, romanized: romanized)
+        bookReadingsMemo = (key, value)
+        return value
+    }
+
+    /// Book's page for a song, set once (its typesetting measures every
+    /// word). `replaced`: 0, or 1 + how many lines are set in their readings.
+    func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool, replaced: Int = 0,
+                  credits: [String] = [], glue: () -> [Int: [Bool]]) -> BookPage {
         let key: [Double] = [Double(fingerprint), Double(lines.count), lines.first?.start ?? 0, lines.last?.end ?? 0,
-                             prose ? 1 : 0]
-        if let bookMemo, bookMemo.key == key, bookMemo.title == title { return bookMemo.value }
-        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose)
-        bookMemo = (key, title, value)
+                             prose ? 1 : 0, Double(replaced)]
+        if let bookMemo, bookMemo.key == key, bookMemo.title == title, bookMemo.credits == credits { return bookMemo.value }
+        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose, credits: credits)
+        bookMemo = (key, title, credits, value)
         return value
     }
 
@@ -2235,6 +2274,18 @@ final class LyricLayerCache: ObservableObject {
     private var accentLab: OKLab?
 
     /// The album accent in OKLab, converted once per accent.
+    /// The highlighters for Book, from the wallpaper's colours, kept while
+    /// they stay the same.
+    func bookPastels(_ wallpaper: [SIMD3<Float>]) -> [OKLab] {
+        if wallpaper != pastelKey || pastels.isEmpty {
+            pastelKey = wallpaper
+            pastels = BookHighlight.pastels(from: wallpaper)
+        }
+        return pastels
+    }
+    private var pastelKey: [SIMD3<Float>] = []
+    private var pastels: [OKLab] = []
+
     func oklab(_ colour: Color) -> OKLab? {
         if colour != accentKey {
             accentKey = colour

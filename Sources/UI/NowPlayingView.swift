@@ -55,6 +55,9 @@ struct NowPlayingView: View {
     /// What the layer on screen measured of the frame it drew behind the
     /// lyrics (`StageMeter`): GPU effects and visualisers only.
     @State private var drawnStage: DrawnStage?
+    /// A Book page covers the lyric stage (`BookCoversWallpaper`): the
+    /// wallpaper under its paper is paused and hidden.
+    @State private var bookCovers = false
     @State private var palette = ColorExtractor.fallbackHSBPalette
     @State private var wallpaperPalette = AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette)
     @State private var previousWallpaperPalette: AlbumWallpaperPalette?
@@ -128,6 +131,10 @@ struct NowPlayingView: View {
         !renderActivity.shouldRender(pauseWhenCovered: wall.pauseWhenCovered,
                                      wallpaperPaused: !isSettingsPreview && extras.wallpaperPaused)
     }
+
+    /// The wallpaper itself also stops under a Book page, which covers it
+    /// (the lyrics keep `renderingPaused`).
+    private var backgroundPaused: Bool { renderingPaused || bookCovers }
 
     /// What the background should be right now. Changing any input -- the
     /// album gaining motion art, a settings change, the track's mood -- makes
@@ -549,7 +556,7 @@ struct NowPlayingView: View {
             // One timeline drives the gradient and the pattern so they share a
             // frame clock; the lyrics keep their own (see LyricStage). It stops
             // while the surface is hidden, and while nothing on it can change.
-            TimelineView(.animation(minimumInterval: frameInterval, paused: renderingPaused || clockIdle)) { timeline in
+            TimelineView(.animation(minimumInterval: frameInterval, paused: backgroundPaused || clockIdle)) { timeline in
                 let now = timeline.date.timeIntervalSinceReferenceDate
 
                 let speed = wall.effectSpeed
@@ -589,6 +596,11 @@ struct NowPlayingView: View {
                                    phases: phases, size: area, cover: cover, stage: stage)
                     }
                   }
+                  // Under a Book page the wallpaper is hidden, the paper's
+                  // colour in its place, so no edge of it shows.
+                  .opacity(bookCovers ? 0 : 1)
+                  .background(bookCovers ? BookPaper.colour : Color.clear)
+                  .animation(.easeInOut(duration: Self.backingFadeDuration), value: bookCovers)
                 } lyrics: {
                   ZStack {
                     // The lyrics run on their own clock (see LyricStage), so
@@ -629,6 +641,9 @@ struct NowPlayingView: View {
                     WallpaperNoteLayer(size: area, mood: mood, interval: frameInterval)
                         .equatable()
                   }
+                }
+                .onPreferenceChange(BookCoversWallpaper.self) { covers in
+                    if bookCovers != covers { bookCovers = covers }
                 }
                 // The words, copies and echoes on screen are decoration for
                 // assistive technology; the element below speaks for them.
@@ -885,7 +900,7 @@ struct NowPlayingView: View {
             ZStack {
                 // Reduce Motion holds an imported video on a still frame.
                 CustomWallpaperView(url: url, placement: wall.customWallpaperPlacement,
-                                    paused: renderingPaused || reduceMotion, sharesPicture: strip != nil,
+                                    paused: backgroundPaused || reduceMotion, sharesPicture: strip != nil,
                                     onFirstFrame: strip == nil ? firstFrameDrawn(layer) : nil)
                 if tint > 0 { cover.gradient.opacity(0.18 * tint).ignoresSafeArea() }
                 scrim
@@ -900,7 +915,7 @@ struct NowPlayingView: View {
                 // Held for its first picture while the outgoing layer stays
                 // on screen; that picture shows at once, as the crossfade
                 // is the fade (`WallpaperTransition`).
-                MusicVideoBackground(source: source, paused: renderingPaused,
+                MusicVideoBackground(source: source, paused: backgroundPaused,
                                      dim: wall.musicVideoDim, blur: wall.musicVideoBlur,
                                      preview: isSettingsPreview, still: reduceMotion, standIn: cover.gradient,
                                      youTubeFraming: wall.musicVideoFraming,
@@ -924,7 +939,7 @@ struct NowPlayingView: View {
         case .karaokeVideos(let folder):
             ZStack {
                 // Always muted; held while the wallpaper is paused or covered.
-                KaraokeVideoLoop(folder: folder, paused: renderingPaused || reduceMotion)
+                KaraokeVideoLoop(folder: folder, paused: backgroundPaused || reduceMotion)
                     .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
@@ -936,7 +951,7 @@ struct NowPlayingView: View {
                 // music is paused (Karaoke pauses it at each song's end),
                 // while the wallpaper is paused or covered, and as it fades
                 // out. Dimmed as the music video is; a still under Reduce Motion.
-                KaraokeDramaBackground(hold: KaraokeDramaPause.hold(surfacePaused: renderingPaused,
+                KaraokeDramaBackground(hold: KaraokeDramaPause.hold(surfacePaused: backgroundPaused,
                                                                     musicPlaying: nowPlaying.isPlaying,
                                                                     current: layer == currentLayer),
                                        dim: wall.musicVideoDim, still: reduceMotion,
@@ -963,7 +978,7 @@ struct NowPlayingView: View {
                     if still {
                         stillCover(artwork)
                     } else {
-                        MotionArtworkView(url: url, placement: wall.motionPlacement, isPaused: renderingPaused,
+                        MotionArtworkView(url: url, placement: wall.motionPlacement, isPaused: backgroundPaused,
                                           onFirstFrame: strip == nil ? firstFrameDrawn(layer) : nil)
                     }
                 }
@@ -992,7 +1007,7 @@ struct NowPlayingView: View {
                 // The album tint and colour richness are applied inside the
                 // effect's own pass, at a bounded resolution.
                 ShaderBackgroundView(style: style, time: phases.colour, flow: phases.flow, palette: cover,
-                                     vividness: wall.vividness, paused: renderingPaused,
+                                     vividness: wall.vividness, paused: backgroundPaused,
                                      preview: isSettingsPreview, economical: phases.economical,
                                      displayID: effectDisplay, onStageMeasured: stageMeasured(layer),
                                      mirror: feedsStrip(layer))
@@ -1006,7 +1021,7 @@ struct NowPlayingView: View {
                 if let engine = style.webEngine {
                     let originalLight3D = style == .light3D && wall.light3DColours == .original
                     WebVisualizerView(engine: engine, preset: wall.wavefieldPreset, projection: wall.wavefieldProjection,
-                        sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
+                        sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
                         palette: tint > 0 && !originalLight3D ? cover : nil, albumWeight: tint,
                         displayID: effectDisplay, placement: web, onFirstFrame: firstFrameDrawn(layer),
                         onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer), preferences: scenes)
@@ -1014,7 +1029,7 @@ struct NowPlayingView: View {
                         .ignoresSafeArea()
                         .saturation(originalLight3D ? 1 : wall.vividness)
                 } else {
-                    AudioVisualizerView(style: style, time: phases.visualizer, paused: renderingPaused, preview: isSettingsPreview,
+                    AudioVisualizerView(style: style, time: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
                         palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
                         onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer))
                         .ignoresSafeArea()

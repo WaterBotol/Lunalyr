@@ -1056,44 +1056,55 @@ static float wlBookFbm(float2 p) {
     return sum;
 }
 
-/// The Book layout's paper: soft clouding, a few long fibres and a fine
-/// grain over the paper's colour. `origin` is where the page's own origin
-/// is, `scale` its points to an em, so the texture travels with the page.
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
+/// The Book layout's paper, as a page of a printed book looks close up:
+/// the cloudy formation of the pulp, fine fibres lying every which way, a
+/// tooth and the odd speck. `origin` is where the
+/// page's own origin is, `scale` its points to an em, so the texture
+/// travels with the page.
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale,
+                                   texture2d<half> scan, float tile, float strength) {
     float2 p = (position - origin) / max(scale, 1.0);
-    float clouds = wlBookFbm(p * 0.32) - 0.5;
-    // Fibres lie every which way: two stretched noises at angles.
-    float2 d1 = float2(0.83, 0.56), d2 = float2(-0.42, 0.91);
-    float f1 = wlBookNoise(float2(dot(p, d1) * 0.9, dot(p, float2(-d1.y, d1.x)) * 16.0));
-    float f2 = wlBookNoise(float2(dot(p, d2) * 0.7, dot(p, float2(-d2.y, d2.x)) * 19.0) + 31.0);
-    float fibres = smoothstep(0.78, 0.98, f1) - smoothstep(0.8, 0.98, f2) * 0.7;
-    float grain = (wlBookNoise(p * 52.0) - 0.5) * 0.6 + (wlBookNoise(p * 21.0 + 7.0) - 0.5) * 0.4;
-    float shade = 1.0 + clouds * 0.045 + fibres * 0.007 + grain * 0.05;
+    // Formation: soft clouds at two sizes, broader than one scan.
+    float clouds = (wlBookFbm(p * 0.22) - 0.5) + (wlBookFbm(p * 1.1 + 9.0) - 0.5) * 0.6;
+    // The tooth, fibres and specks of a real sheet: a scan of paper
+    // (`BookPaper.scan`, its grain stretched about mid-grey), mirrored
+    // tile to tile so no seam shows, `tile` ems across.
+    constexpr sampler mirror(address::mirrored_repeat, filter::linear);
+    float2 size = float2(max(1.0, float(scan.get_width())), max(1.0, float(scan.get_height())));
+    float2 uv = p / float2(tile, tile * size.y / size.x);
+    float grain = float(scan.sample(mirror, uv).r) - 0.5;
+    float shade = 1.0 + clouds * 0.055 + grain * strength;
     return half4(half3(color.rgb) * half(shade), color.a);
 }
 
-/// The Book layout's depth of field, as a lens draws it: each pixel gathers
-/// a disc (a Vogel spiral, turned by a per-pixel hash so the gaps read as
-/// fine grain rather than rings) whose radius grows with the distance from
-/// `focusY` past `band`: `far` points a point above, `near` below, at most
-/// `softest`. `motion` (points) smears it along the camera's travel while
-/// the shutter is open, as a fast pan does in a photograph.
+/// The Book layout's lens: the depth of field, each pixel gathering a disc
+/// whose radius grows with the distance from `focusY` past `band` (`far`
+/// points a point above, `near` below, at most `softest`), weighted to its
+/// middle as a soft lens draws it; and `motion` (points), the smear of the
+/// camera's travel while the shutter is open. The taps are turned per
+/// pixel by interleaved gradient noise, which spreads their gaps evenly
+/// rather than as grain.
 [[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
                                   float focusY, float band, float far, float near, float softest, float2 motion) {
     float distance = position.y - focusY;
     float beyond = max(0.0, abs(distance) - band);
     float radius = min(softest, beyond * (distance < 0 ? far : near));
     if (radius < 0.35 && length(motion) < 0.75) { return layer.sample(position); }
-    const int taps = 40;
-    float turn = wlBookHash(floor(position)) * 6.2831853;
-    float shift = wlBookHash(floor(position) + 17.0);
+    const int taps = 48;
+    float ign = fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
+    float turn = ign * 6.2831853;
     half4 sum = half4(0);
+    float weights = 0;
     for (int i = 0; i < taps; i++) {
         float k = (float(i) + 0.5) / float(taps);
         float angle = float(i) * 2.39996323 + turn;
-        // And smeared along the camera's travel while the shutter is open.
-        float along = fract(float(i) * 0.6180340 + shift) - 0.5;
-        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)) + along * motion);
+        // Along the travel at even steps, the same for every pixel: a
+        // per-pixel scatter here left moving type in scratchy stripes.
+        float along = fract(float(i) * 0.6180340) - 0.5;
+        float w = exp(-1.6 * k);
+        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)) + along * motion) * half(w);
+        weights += w;
     }
-    return sum / half(taps);
+    return sum / half(weights);
 }
+
