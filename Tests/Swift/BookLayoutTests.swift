@@ -503,4 +503,36 @@ final class BookLayoutTests: XCTestCase {
         let em = BookCamera.typeSize(stage: stage, framing: .paragraph)
         XCTAssertLessThan(CGFloat(metrics.column) * em, stage.width)
     }
+
+    // MARK: Highlighters and prose
+
+    func testHighlightsVaryFromLineToLineAndAChorusKeepsItsOwn() {
+        let words = ["paper boats along the kerb", "every one a thing you said", "I kept your jacket by the door",
+                     "all the streetlights know my name", "lights on the river", "half past nine and counting"]
+        var song: [LyricsFetcher.Line] = []
+        for k in 0..<24 {
+            let text = k % 4 == 3 ? "and still the chorus comes around" : words[(k * 5) % words.count] + " \(k)"
+            song.append(line(text, 4 + Double(k) * 3))
+        }
+        let page = page(song)
+        let marks = page.places.map { page.marks[$0.row]! }
+        XCTAssertEqual(marks.count, 24)
+        for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertNotEqual(a.colour, b.colour, "no two lines running in one colour") }
+        XCTAssertGreaterThanOrEqual(Set(marks.map { "\($0.colour)" }).count, 4, "a set of colours")
+        XCTAssertEqual(Set(marks.map(\.kind)).count, 3, "bands, low swipes and underlines")
+        XCTAssertTrue(marks.contains { $0.double }, "now and then a band gone over twice")
+        // The chorus line keeps its mark wherever the line before allows it.
+        let chorus = page.places.filter { song[$0.row].text.hasPrefix("and still") }.map { page.marks[$0.row]! }
+        XCTAssertGreaterThanOrEqual(Dictionary(grouping: chorus, by: { "\($0.colour)" }).values.map(\.count).max()!, 4)
+        // The same page every time.
+        XCTAssertEqual(self.page(song).marks, page.marks)
+    }
+
+    func testTheProseLeadsIntoALineWithoutAColon() {
+        for lead in BookProse.leads { XCTAssertFalse(lead.contains(":"), lead) }
+        let parts = reading(page())
+        for (index, part) in parts.enumerated() where part.lyric?.index == 0 && index > 0 {
+            XCTAssertFalse(parts[index - 1].text.hasSuffix(":"), "no colon before \(part.text)")
+        }
+    }
 }

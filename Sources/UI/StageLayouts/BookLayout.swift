@@ -60,29 +60,30 @@ enum BookProse {
         "There was still sand in the pockets of my coat.",
     ]
 
-    /// Openings that run into a lyric: each ends in a colon or a comma, so a
-    /// lyric that starts in lower case still reads as part of the sentence.
+    /// Openings that run into a lyric, so a lyric that starts in lower case
+    /// still reads as part of the sentence: a comma, a dash, or nothing,
+    /// the way a novel runs speech or a remembered line into its sentence.
     static let leads: [String] = [
-        "On the back of the envelope I had written:",
-        "I said it quietly, mostly to myself:",
-        "The note on the fridge said only this:",
-        "Somebody had underlined a line in pencil:",
         "On the walk home it kept coming back,",
-        "The radio, half asleep, seemed to answer:",
-        "Written in the margin, in an unfamiliar hand:",
         "I remember thinking, at the time,",
         "We used to say it to each other,",
-        "There was one line I couldn't shake:",
         "And then, as if it were nothing,",
-        "The card on the table read:",
         "It came to me on the stairs,",
-        "I wrote it on the steamed-up window:",
-        "Under the streetlight I said it again:",
         "Without looking up, I said,",
-        "The message, when it came, said only:",
-        "In the end it was simple:",
         "Half asleep, I heard myself say,",
         "The old song on the radio went,",
+        "Somebody had written in the margin,",
+        "I said it quietly, mostly to myself,",
+        "Under the streetlight I said it again,",
+        "The note on the fridge said only",
+        "On the back of the envelope I had written",
+        "The card on the table read",
+        "In the end it was simple \u{2014}",
+        "Every so often she would say",
+        "He wrote, in pencil,",
+        "All the way to the coast I kept hearing",
+        "Before I could stop myself I said",
+        "The message, when it came, said only",
     ]
 
     /// Ends a lyric's sentence unless the lyric ends one itself.
@@ -235,6 +236,8 @@ struct BookPage: Equatable {
     var wall: BookWall?
     /// Where the camera waits in the song's breaks, on prose alone.
     var rests: [Rest] = []
+    /// How each sung line is marked, by line of the song.
+    var marks: [Int: BookHighlight.Mark] = [:]
 
     /// A place on the wall away from every lyric, where the camera goes in
     /// a break between lines (and before the first, and after the last).
@@ -372,8 +375,10 @@ struct BookPage: Equatable {
         let lines = setter.lines
         let places = Self.places(lines, song: song)
         let bottom = (lines.last?.baseline ?? top) + metrics.foot
-        return BookPage(lines: lines, title: heading, chapter: chapter, titleBaseline: titleBaseline, metrics: metrics,
-                        space: measure.space, places: places, height: bottom)
+        var page = BookPage(lines: lines, title: heading, chapter: chapter, titleBaseline: titleBaseline, metrics: metrics,
+                            space: measure.space, places: places, height: bottom)
+        page.marks = BookHighlight.marks(page, seed: seed)
+        return page
     }
 
     /// The song set into an endless wall of prose (`BookWall`): each sung
@@ -411,7 +416,9 @@ struct BookPage: Equatable {
                     }
                     while wall.rows[cell.y] != nil { cell.y += 1 }
                 }
-                let lead = startsLower || attempt % 2 == 0 ? BookProse.leads[leads[(leadAt + attempt / 2) % leads.count]] : nil
+                // A line that starts in lower case needs one; otherwise only now and then.
+                let lead = startsLower || (attempt % 2 == 0 && random.int(3) == 0)
+                    ? BookProse.leads[leads[(leadAt + attempt / 2) % leads.count]] : nil
                 // Anchored a chunk before, so the lyric lands partway along.
                 let spec = BookWall.Row(anchor: cell.x - (attempt % 4 == 3 ? 1 : 0), seed: Int(random.next() >> 2),
                                         skip: random.int(9), extra: attempt % 3 == 1, lead: lead, lyric: units)
@@ -446,8 +453,10 @@ struct BookPage: Equatable {
             leadAt += 1
         }
         let places = places(lines, song: song)
-        return BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
-                        places: places, height: 0, wall: wall, rests: rests(places, seed: seed))
+        var page = BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
+                            places: places, height: 0, wall: wall, rests: rests(places, seed: seed))
+        page.marks = BookHighlight.marks(page, seed: seed)
+        return page
     }
 
     /// A break long enough to leave the lyrics for: the app's own (between
@@ -750,6 +759,63 @@ enum BookHighlight {
 
     /// The classic highlighter yellow, softened.
     static let yellow = OKLab(l: 0.94, chroma: 0.135, hue: 1.78)
+
+    /// A reader's set of highlighters, softened: yellow, orange, pink,
+    /// green, blue and lavender.
+    static let palette: [OKLab] = [
+        yellow,
+        OKLab(l: 0.87, chroma: 0.12, hue: 0.95),
+        OKLab(l: 0.85, chroma: 0.1, hue: 6.05),
+        OKLab(l: 0.9, chroma: 0.12, hue: 2.45),
+        OKLab(l: 0.87, chroma: 0.085, hue: 3.85),
+        OKLab(l: 0.85, chroma: 0.085, hue: 5.15),
+    ].map { Perceptual.clipped($0) }
+
+    /// How a line is marked: its colour, and how the pen went over it.
+    struct Mark: Equatable {
+        enum Kind: Equatable {
+            /// Over the whole height of the type.
+            case band
+            /// Over the lower half, as a quick swipe catches it.
+            case low
+            /// A pen line under the words.
+            case underline
+        }
+        var colour: OKLab
+        var kind: Kind = .band
+        /// Gone over twice, a little apart.
+        var double = false
+    }
+
+    /// The colour a mark is drawn in: the highlighter's own, or for a pen
+    /// underline a darker ink of the same family.
+    static func ink(_ colour: OKLab, kind: Mark.Kind) -> OKLab {
+        kind == .underline ? Perceptual.clipped(OKLab(l: 0.52, chroma: min(0.14, colour.chroma * 1.3), hue: colour.hue)) : colour
+    }
+
+    /// Each sung line's mark: a highlighter from the set, the same for a
+    /// line each time it comes back (a chorus keeps its colour), never the
+    /// same as the line before; mostly a band, now and then a low swipe, a
+    /// pen underline, or a band gone over twice.
+    static func marks(_ page: BookPage, seed: Int) -> [Int: Mark] {
+        var marks: [Int: Mark] = [:]
+        var last: Int?
+        for place in page.places {
+            let text = place.lines.flatMap { page.lines[$0].parts.filter { $0.lyric?.row == place.row }.map(\.text) }
+                .joined(separator: " ").lowercased()
+            // FNV-1a: the same in every run (Swift's own hash is not).
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+            for unit in text.unicodeScalars { hash = (hash ^ UInt64(unit.value)) &* 0x100_0000_01b3 }
+            var random = BookRandom(seed: Int(truncatingIfNeeded: hash) &+ seed)
+            var colour = random.int(palette.count)
+            if colour == last { colour = (colour + 1 + random.int(palette.count - 1)) % palette.count }
+            last = colour
+            let roll = random.unit()
+            let kind: Mark.Kind = roll < 0.62 ? .band : roll < 0.84 ? .low : .underline
+            marks[place.row] = Mark(colour: palette[colour], kind: kind, double: kind == .band && random.unit() < 0.25)
+        }
+        return marks
+    }
 
     /// The highlighter's colour: a pastel from the album's colour, or yellow
     /// when the cover has none to speak of.
@@ -1133,7 +1199,7 @@ struct BookCamera: Equatable {
             let x = page.wall != nil ? Double(frame.midX) : Double(frame.midX) * 0.72 + page.metrics.column / 2 * 0.28
             // A long line is drawn smaller to fit, with room for the swing
             // and the hand either side; one that wraps, its lines too.
-            let zoom = max(0.3, min(1, Double(view.width) * 0.8 / Double(frame.width),
+            let zoom = max(0.3, min(1, Double(view.width) * 0.76 / Double(frame.width),
                                     Double(view.height) * 0.42 / Double(frame.height)))
             return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom, focus: Double(frame.midY)),
                            page: page, view: view)
@@ -1320,8 +1386,10 @@ struct BookCamera: Equatable {
 
 /// How the page looks.
 struct BookLook: Equatable {
-    /// The highlighter.
+    /// The highlighter, when every line takes the same one.
     var ink: OKLab = BookHighlight.yellow
+    /// Each line its own highlighter and way of marking (`BookHighlight.marks`).
+    var varied = true
     /// The depth of field, as a lens has it: the blur's radius grows with
     /// distance from the line in focus, by this many ems for each em away
     /// (further up the page), a little faster on the near side (`near`),
@@ -1350,6 +1418,9 @@ struct BookPageView: View {
     var translations: [Int: String] = [:]
     /// Romanised readings, by line of the song: pencilled under the words.
     var readings: [Int: BookReading.Line] = [:]
+    /// Action words, by line of the song and word of the line (as
+    /// `BookPage.timedWords` gives them): they move as they are sung.
+    var actions: [Int: [Int: WordAccent]] = [:]
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1384,7 +1455,7 @@ struct BookPageView: View {
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
-                      look: look, translations: translations, readings: readings, tilt: tilt)
+                      look: look, translations: translations, readings: readings, actions: actions, tilt: tilt)
                 .scaleEffect(zoom, anchor: anchor)
                 .offset(handShift)
                 .rotationEffect(.degrees(camera.roll + hand.roll), anchor: anchor)
@@ -1450,6 +1521,7 @@ private struct BookSheet: View {
     let look: BookLook
     let translations: [Int: String]
     let readings: [Int: BookReading.Line]
+    let actions: [Int: [Int: WordAccent]]
     let tilt: Double
 
     var body: some View {
@@ -1481,7 +1553,6 @@ private struct BookSheet: View {
         let mode: BookHighlight.Mode = framing == .paragraph ? .word : .line
         let rows = Set(visible.flatMap { page.lines[$0].parts.compactMap(\.lyric?.row) })
         let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
-        let highlighter = Perceptual.color(look.ink)
         let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
         ZStack(alignment: .topLeading) {
             BookPaper(origin: origin, scale: scale,
@@ -1506,8 +1577,14 @@ private struct BookSheet: View {
                 let inked = line.parts.map { part in
                     part.lyric.flatMap { lyric in page.place(row: lyric.row).map { BookInk.progress(lyric, place: $0, time: time) } } ?? 1
                 }
+                // Action words in motion are drawn on their own, over their places.
+                let acting = line.parts.indices.filter { index in
+                    guard let lyric = line.parts[index].lyric, actions[lyric.row]?[lyric.index]?.action != nil else { return false }
+                    return time >= lyric.start - 0.05 && time <= lyric.start + LyricLayer.actionWordSpan
+                }
                 ZStack(alignment: .topLeading) {
-                    BookLineText(line: line, font: font, scale: scale, space: page.space, shown: { inked[$0] >= 1 })
+                    BookLineText(line: line, font: font, scale: scale, space: page.space,
+                                 shown: { inked[$0] >= 1 && !acting.contains($0) })
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
                     ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
@@ -1516,8 +1593,24 @@ private struct BookSheet: View {
                             .modifier(BookInked(progress: inked[index], scale: scale, seed: Double(number * 31 + index) * 1.7))
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
                     }
+                    ForEach(acting, id: \.self) { index in
+                        let part = line.parts[index]
+                        if let lyric = part.lyric, let accent = actions[lyric.row]?[lyric.index], let action = accent.action {
+                            Text(part.text).font(font).fixedSize()
+                                .foregroundStyle(ink.opacity(0.94))
+                                .modifier(WordActionEffect(action: action, elapsed: time - lyric.start, size: scale, glow: ink,
+                                                           hold: lyric.end - lyric.start, gentle: accent.gentle, start: lyric.start,
+                                                           rightToLeft: accent.rightToLeft, share: accent.share))
+                                .offset(x: lineOrigin.x + CGFloat(part.x) * scale,
+                                        y: screenY(line.baseline) - BookLineText.ascent * scale)
+                        }
+                    }
                     ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
-                        HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin, colour: highlighter)
+                        let mark = page.marks[stroke.row] ?? BookHighlight.Mark(colour: look.ink)
+                        HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin,
+                                          colour: Perceptual.color(BookHighlight.ink(look.varied ? mark.colour : look.ink,
+                                                                                     kind: mode == .word ? .band : mark.kind)),
+                                          kind: mode == .word ? .band : mark.kind, double: mode == .line && mark.double)
                     }
                 }
                 .modifier(Leaning(lean: lean, y: screenY(line.baseline), stage: stageSize))
@@ -1634,27 +1727,52 @@ private struct HighlighterStroke: View {
     let scale: CGFloat
     let origin: CGPoint
     let colour: Color
+    var kind: BookHighlight.Mark.Kind = .band
+    var double = false
 
     var body: some View {
-        let path = Self.path(stroke, scale: scale, origin: origin)
         ZStack {
-            path.fill(colour)
-            // The edges carry a little more ink.
-            path.stroke(colour.opacity(0.55), lineWidth: max(1, scale * 0.045))
-                .blur(radius: scale * 0.012)
+            if kind == .underline {
+                // A pen: darker, the same colour family, thin and a little uneven.
+                Self.path(stroke, scale: scale, origin: origin, top: 0.13, bottom: 0.2)
+                    .fill(colour)
+                    .opacity(0.85)
+            } else {
+                let top = kind == .low ? -0.4 : -0.8
+                let path = Self.path(stroke, scale: scale, origin: origin, top: top, bottom: 0.22)
+                path.fill(colour)
+                // The edges carry a little more ink.
+                path.stroke(colour.opacity(0.55), lineWidth: max(1, scale * 0.045))
+                    .blur(radius: scale * 0.012)
+                if double {
+                    // The second pass, a touch lower and starting later.
+                    Self.path(Self.again(stroke), scale: scale, origin: origin, top: top + 0.14, bottom: 0.3)
+                        .fill(colour).opacity(0.5)
+                }
+            }
         }
         .opacity(0.9 * stroke.opacity)
         .blendMode(.multiply)
         .allowsHitTesting(false)
     }
 
-    static func path(_ stroke: BookHighlight.Stroke, scale: CGFloat, origin: CGPoint) -> Path {
+    /// A second pass over `stroke`: its own wobble, starting a little later.
+    static func again(_ stroke: BookHighlight.Stroke) -> BookHighlight.Stroke {
+        var again = stroke
+        again.seed = stroke.seed &+ 77
+        again.from = min(stroke.to, stroke.from + 0.25)
+        return again
+    }
+
+    /// The pen's band from `top` to `bottom` ems about the baseline.
+    static func path(_ stroke: BookHighlight.Stroke, scale: CGFloat, origin: CGPoint,
+                     top bandTop: Double = -0.8, bottom bandBottom: Double = 0.22) -> Path {
         var random = BookRandom(seed: stroke.seed)
         let slope = (random.unit() - 0.5) * 0.012
         let lift = (random.unit() - 0.5) * 0.08
         let phases = (0..<4).map { _ in random.unit() * 2 * Double.pi }
-        let top = stroke.baseline - 0.80 + lift
-        let bottom = stroke.baseline + 0.22 + lift
+        let top = stroke.baseline + bandTop + lift
+        let bottom = stroke.baseline + bandBottom + lift
         let length = max(0.001, stroke.to - stroke.from)
         func edge(_ x: Double, _ side: Int) -> Double {
             let u = x - stroke.from
@@ -1729,6 +1847,14 @@ private struct PencilNote: View {
 }
 
 /// The paper: warm, with the mottling, fibres and grain of a real sheet. In
+/// Whether a Book page covers the lyric stage, handed up to the wallpaper:
+/// under the paper nothing of it can be seen, so it is paused and hidden
+/// until Book leaves.
+struct BookCoversWallpaper: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// the page's own coordinates, so it travels with the type.
 struct BookPaper: View {
     let origin: CGPoint

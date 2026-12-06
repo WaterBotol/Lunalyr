@@ -583,6 +583,8 @@ struct LyricLayer: View {
                 }
             }
                 .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
+                // Book's paper covers the wallpaper: it pauses under it.
+                .preference(key: BookCoversWallpaper.self, value: book)
                 .overlay {
                     // Text messages has its credits as replies in the thread.
                     if !thread && !book { creditsOverlay(lines, cues: cues, content: content, time: time) }
@@ -1047,10 +1049,28 @@ struct LyricLayer: View {
                     .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { translations[row] = text }
             }
         }
+        // Action words on the lines around now (they move only as they are sung).
+        var actions: [Int: [Int: WordAccent]] = [:]
+        if !replaced {
+            for row in lines.indices where lines[row].wordTimed && lines[row].start < time + 3 && lines[row].end > time - 5 {
+                let words = lines[row].words
+                let plan = wordAccents(row, words: words, glue: glue(row, words: words, scene: scene, live: false),
+                                       rolling: nil, scene: scene)
+                guard !plan.isEmpty else { continue }
+                // Indexed as Book indexes a line's words: the ones with text.
+                let kept = words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                var byWord: [Int: WordAccent] = [:]
+                for (index, word) in kept.enumerated() {
+                    if let accent = plan[word.presentationID], accent.action != nil { byWord[index] = accent }
+                }
+                if !byWord.isEmpty { actions[row] = byWord }
+            }
+        }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
-                            look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil)),
-                            scale: userScale, translations: translations, readings: readings)
+                            look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil),
+                                           varied: !BookHighlight.followsAlbum),
+                            scale: userScale, translations: translations, readings: readings, actions: actions)
     }
 
     /// How many lines back the thread is built from: more than it can show.
