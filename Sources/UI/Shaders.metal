@@ -1109,3 +1109,14 @@ static float wlBookFbm(float2 p) {
     }
     return sum / half(weights);
 }
+
+/// The Book layout's ink soaking into the paper: `progress` 0 to 1 sweeps
+/// a threshold through a patchy noise (in ems, `scale` points each), so a
+/// word comes in unevenly, as ink takes to the fibres, and is whole at 1.
+[[ stitchable ]] half4 wlBookInk(float2 position, half4 color, float progress, float scale, float seed) {
+    float2 p = position / max(scale, 1.0);
+    float n = wlBookFbm(p * 5.0 + seed) * 0.75 + wlBookNoise(p * 22.0 + seed) * 0.25;
+    float edge = progress * 1.45 - 0.2;
+    float a = smoothstep(n - 0.16, n + 0.04, edge);
+    return color * half(a);
+}

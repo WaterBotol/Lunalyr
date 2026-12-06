@@ -759,6 +759,25 @@ enum BookHighlight {
     }
 }
 
+// MARK: - Ink
+
+/// The lyric is not on the page until its line comes: each word is inked
+/// into its gap in the prose just ahead of being sung, soaking in unevenly
+/// as ink takes to paper (`wlBookInk`), in a quick wave along the line.
+/// The pencilled translation and readings are written in the same way.
+enum BookInk {
+    /// How long a word takes to soak in, in seconds.
+    static let soak = 0.6
+
+    /// 0...1: how far a word of the lyric has inked in at `time`. The line
+    /// starts a little before it is sung, a word after the word before; a
+    /// word is always fully in by the time it is sung.
+    static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
+        let from = min(lyric.start - soak - 0.05, place.start - 0.4 + 0.07 * Double(lyric.index))
+        return min(1, max(0, (time - from) / soak))
+    }
+}
+
 // MARK: - Readings
 
 /// Romanised readings of the lyrics, pencilled small under the words as
@@ -1483,10 +1502,20 @@ private struct BookSheet: View {
             ForEach(visible, id: \.self) { number in
                 let line = page.lines[number]
                 let lineOrigin = CGPoint(x: origin.x + CGFloat(line.x) * scale, y: origin.y)
+                // How far each word is inked in (the prose is printed).
+                let inked = line.parts.map { part in
+                    part.lyric.flatMap { lyric in page.place(row: lyric.row).map { BookInk.progress(lyric, place: $0, time: time) } } ?? 1
+                }
                 ZStack(alignment: .topLeading) {
-                    BookLineText(line: line, font: font, scale: scale, space: page.space)
+                    BookLineText(line: line, font: font, scale: scale, space: page.space, shown: { inked[$0] >= 1 })
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                    ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
+                        BookLineText(line: line, font: font, scale: scale, space: page.space, shown: { $0 == index })
+                            .foregroundStyle(ink.opacity(0.94))
+                            .modifier(BookInked(progress: inked[index], scale: scale, seed: Double(number * 31 + index) * 1.7))
+                            .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                    }
                     ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
                         HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin, colour: highlighter)
                     }
@@ -1516,8 +1545,8 @@ private struct BookSheet: View {
             guard let reading = readings[row], let place = page.place(row: row), time >= place.start - BookCamera.lead else { return [] }
             let notes = BookReading.notes(reading, row: row, page: page, width: BookReading.width)
             return notes.enumerated().map { index, note in
-                let from = place.start - BookCamera.lead + 0.1 + 0.07 * Double(index)
-                let reveal = min(1, max(0, (time - from) / 0.3))
+                let from = place.start - BookCamera.lead + 0.2 + 0.08 * Double(index)
+                let reveal = min(1, max(0, (time - from) / BookInk.soak))
                 // The text view's top: the pencil's ascent above its baseline.
                 return Note(row: row, text: note.text, x: note.x, y: note.baseline - BookReading.size * 1.28, reveal: reveal)
             }.filter { $0.reveal > 0 }
@@ -1525,13 +1554,13 @@ private struct BookSheet: View {
     }
 
     /// Each translation, pencilled small between the lines above its lyric,
-    /// written in as the line begins.
+    /// soaking in as the line begins.
     private func translationNotes(visible: Set<Int>) -> [Note] {
         translations.compactMap { row, text in
             guard let place = page.place(row: row), let first = place.lines.first, visible.contains(first),
                   time >= place.start - 0.2 else { return nil }
             let x = page.lines[first].x + (page.lines[first].parts.first { $0.lyric?.row == row }?.x ?? 0)
-            let reveal = min(1, max(0, (time - place.start + 0.2) / 1.1))
+            let reveal = min(1, max(0, (time - place.start + 0.2) / (BookInk.soak * 1.5)))
             return Note(row: row, text: text, x: x + 0.1, y: page.lines[first].baseline - 1.36, reveal: reveal)
         }
     }
@@ -1544,6 +1573,8 @@ private struct BookLineText: View {
     let font: Font
     let scale: CGFloat
     let space: Double
+    /// Which parts are drawn (by index); the rest keep their places, unseen.
+    var shown: ((Int) -> Bool)? = nil
     /// The face's ascent, in ems (Iowan Old Style), from the top of a text
     /// view to its baseline.
     static let ascent: CGFloat = 1.0361
@@ -1562,7 +1593,7 @@ private struct BookLineText: View {
                     text = text + Text("\u{200B}").kerning(CGFloat(gap) * scale)
                 }
             }
-            text = text + Text(part.text)
+            text = text + (shown.map { $0(index) } ?? true ? Text(part.text) : Text(part.text).foregroundColor(.clear))
             end = part.maxX
         }
         return text.font(font)
@@ -1657,6 +1688,27 @@ private struct HighlighterStroke: View {
     }
 }
 
+/// Ink soaking into the paper (`BookInk`): soft and patchy at first, then
+/// sharp and whole. Fully in, it is drawn as it is.
+private struct BookInked: ViewModifier {
+    let progress: Double
+    let scale: CGFloat
+    let seed: Double
+
+    func body(content: Content) -> some View {
+        if progress >= 1 {
+            content
+        } else {
+            let wet = CGFloat(1 - progress)
+            content
+                .padding(scale * 0.3)
+                .blur(radius: scale * 0.05 * wet * wet)
+                .colorEffect(ShaderLibrary.wlBookInk(.float(progress), .float(scale), .float(seed)))
+                .padding(-scale * 0.3)
+        }
+    }
+}
+
 /// A translation pencilled between the lines.
 private struct PencilNote: View {
     let text: String
@@ -1671,11 +1723,7 @@ private struct PencilNote: View {
             .font(.custom(BookReading.face, size: scale * CGFloat(size)))
             .foregroundStyle(Color(red: 0.33, green: 0.33, blue: 0.36).opacity(0.78))
             .fixedSize()
-            .mask(alignment: .leading) {
-                GeometryReader { proxy in
-                    Rectangle().frame(width: proxy.size.width * CGFloat(reveal) + 1)
-                }
-            }
+            .modifier(BookInked(progress: reveal, scale: scale, seed: Double(text.count) * 3.1))
             .rotationEffect(.degrees(slant), anchor: .leading)
     }
 }
