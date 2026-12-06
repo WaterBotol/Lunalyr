@@ -135,8 +135,9 @@ final class RenderingPerformanceTests: XCTestCase {
             return (count, abs(Double(left + right) / 2 - 200) < 10 && abs(Double(top + bottom) / 2 - 110) < 24 && width > 1.6 * height)
         }
         // Text messages shows its typing bubble in the thread instead
-        // (`TextMessagesLayoutTests`).
-        for layout in [nil] + LyricComposition.allCases.filter({ $0 != .textMessages }).map(Optional.some) {
+        // (`TextMessagesLayoutTests`); Book keeps its page in view, the
+        // camera resting on the last line sung.
+        for layout in [nil] + LyricComposition.allCases.filter({ ![.textMessages, .book].contains($0) }).map(Optional.some) {
             settings.lyricComposition = layout
             let shown = try dots(show: true)
             XCTAssertGreaterThan(shown.lit, 600, "large dots: \(layout?.title ?? "Automatic")")

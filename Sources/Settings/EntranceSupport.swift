@@ -23,7 +23,9 @@ enum EntranceSupport {
         switch layout {
         case .hinge, .portal, .mosaic, .road: return false
         case .torque, .fable: return arrival != .fade && !arrival.isSwipe
-        case .scattered, .echo, .spoken, .cutout, .textMessages:
+        // Book prints its words on the page and moves only its highlighter:
+        // no entrance is left out, none is drawn.
+        case .scattered, .echo, .spoken, .cutout, .textMessages, .book:
             return true
         }
     }

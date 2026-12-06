@@ -1,0 +1,379 @@
+import XCTest
+@testable import VersoCustom
+
+/// The Book layout: lyrics set inside prose on a book page, a highlighter
+/// timed to the words, and a camera that jumps across an endless wall of
+/// text from line to line.
+final class BookLayoutTests: XCTestCase {
+    /// Pinned to Iowan Old Style, whatever the host's stored font.
+    let metrics = BookMetrics.book
+
+    /// An invented line, each word `step` seconds.
+    func line(_ text: String, _ start: Double, step: Double = 0.3, gaps: [Int: Double] = [:]) -> LyricsFetcher.Line {
+        var at = start
+        let words = text.split(separator: " ").enumerated().map { index, part -> LyricsFetcher.Word in
+            at += gaps[index] ?? 0
+            defer { at += step }
+            return LyricsFetcher.Word(text: String(part), start: at, end: at + step - 0.02)
+        }
+        return LyricsFetcher.Line(start: start, end: words.last?.end ?? start, text: text, words: words,
+                                  isInstrumental: false, wordTimed: true)
+    }
+
+    lazy var song: [LyricsFetcher.Line] = [
+        line("the kettle hums at half past nine", 1),
+        line("I kept your jacket by the door", 4),
+        line("all the streetlights know my name", 7),
+        LyricsFetcher.Line(start: 9.5, end: 15, text: "", words: [], isInstrumental: true),
+        line("paper boats along the kerb", 15),
+        line("every one a thing you said", 18),
+    ]
+
+    func page(_ song: [LyricsFetcher.Line]? = nil, seed: Int = 7, prose: Bool = true,
+              glue: [Int: [Bool]] = [:]) -> BookPage {
+        BookPage.compose(song ?? self.song, glue: glue, seed: seed, title: "Half Past Nine", prose: prose, metrics: metrics)
+    }
+
+    /// The page's parts in reading order.
+    func reading(_ page: BookPage) -> [BookPage.Part] { page.lines.flatMap(\.parts) }
+
+    // MARK: Placing the lyric in the prose
+
+    func testEachLyricIsSetWholeAndInOrderInsideTheProse() {
+        let page = page()
+        let parts = reading(page)
+        XCTAssertGreaterThan(parts.filter { $0.lyric == nil }.count, 20, "prose around the lyrics")
+        for row in [0, 1, 2, 4, 5] {
+            let indices = parts.indices.filter { parts[$0].lyric?.row == row }
+            XCTAssertFalse(indices.isEmpty, "line \(row) is on the page")
+            // Contiguous: no prose inside a lyric.
+            XCTAssertEqual(indices.last! - indices.first! + 1, indices.count, "line \(row) is unbroken")
+            XCTAssertEqual(indices.map { parts[$0].text }.joined(separator: " "), song[row].text)
+            XCTAssertEqual(indices.map { parts[$0].lyric!.index }, Array(0..<indices.count))
+        }
+        // The instrumental is not set, and the lines come in the order sung.
+        XCTAssertNil(page.place(row: 3))
+        XCTAssertEqual(page.places.map(\.row), [0, 1, 2, 4, 5])
+        let firsts = page.places.map { row in parts.firstIndex { $0.lyric?.row == row.row }! }
+        XCTAssertEqual(firsts, firsts.sorted())
+    }
+
+    func testTheSamePageForTheSameSongEveryTime() {
+        XCTAssertEqual(page(seed: 7), page(seed: 7))
+        XCTAssertNotEqual(reading(page(seed: 7)).map(\.text), reading(page(seed: 8)).map(\.text),
+                          "another song reads differently")
+    }
+
+    func testShortLyricsSitOnOneLineOfType() {
+        for seed in 0..<12 {
+            for place in page(seed: seed).places {
+                XCTAssertEqual(place.lines.count, 1, "seed \(seed), line \(place.row)")
+            }
+        }
+    }
+
+    func testALyricLongerThanTheMeasureWrapsAndItsFrameCoversEveryLine() {
+        let long = Array(repeating: "and the long road ran down to the sea", count: 6).joined(separator: " ")
+        let page = page([line(long, 1, step: 0.1)])
+        let place = try! XCTUnwrap(page.place(row: 0))
+        XCTAssertGreaterThanOrEqual(place.lines.count, 2)
+        for number in place.lines {
+            for part in page.lines[number].parts where part.lyric != nil {
+                let line = page.lines[number]
+                XCTAssertTrue(place.frame.insetBy(dx: -0.001, dy: -0.001).contains(CGPoint(x: line.x + part.x, y: line.baseline)))
+            }
+        }
+    }
+
+    func testLinesAreJustifiedToTheMeasureExceptAParagraphsLast() {
+        let page = page()
+        var justified = 0
+        for (number, line) in page.lines.enumerated() {
+            let end = line.parts.last!.maxX
+            XCTAssertLessThanOrEqual(end, metrics.column + 0.01, "line \(number) stays in the column")
+            let next = page.lines.indices.contains(number + 1) ? page.lines[number + 1] : nil
+            let paragraphEnds = next == nil || next!.parts.first!.x > 0.5
+            if !paragraphEnds {
+                XCTAssertEqual(end, metrics.column, accuracy: 0.01, "line \(number) is justified")
+                justified += 1
+            }
+        }
+        XCTAssertGreaterThanOrEqual(justified, page.lines.count - 1)
+    }
+
+    func testGluedSyllablesStayTogetherWithNoSpace() {
+        let song = [line("beau ti ful morning", 1)]
+        let page = page(song, glue: [0: [false, true, true, false]])
+        let parts = reading(page).filter { $0.lyric?.row == 0 }
+        XCTAssertEqual(parts.map(\.spaced).dropFirst(), [false, false, true])
+        XCTAssertEqual(parts[1].x, parts[0].maxX, accuracy: 0.001)
+        XCTAssertEqual(parts[2].x, parts[1].maxX, accuracy: 0.001)
+    }
+
+    func testALineTimedLineSharesItsTimeAcrossItsWords() {
+        let line = LyricsFetcher.Line(start: 10, end: 13, text: "carry me out to the sea", words: [], isInstrumental: false)
+        let words = BookPage.timedWords(line)
+        XCTAssertEqual(words.map(\.text), ["carry", "me", "out", "to", "the", "sea"])
+        XCTAssertEqual(words.first!.start, 10, accuracy: 0.0001)
+        XCTAssertEqual(words.last!.end, 13, accuracy: 0.0001)
+        XCTAssertEqual(zip(words, words.dropFirst()).filter { $0.end > $1.start + 0.0001 }.count, 0)
+        // Timed only at its start: swept at a speaking pace, not across the whole gap.
+        var open = line
+        open.end = 40
+        open.endFromNextLine = true
+        XCTAssertLessThan(BookPage.timedWords(open).last!.end, 13)
+    }
+
+    func testEachLineHasARowOfTheWallAndTheNextIsInAnotherArea() throws {
+        let page = page()
+        let wall = try XCTUnwrap(page.wall)
+        XCTAssertEqual(wall.rows.count, page.places.count, "a row to each line")
+        for place in page.places {
+            let line = page.lines[place.lines[0]]
+            let cell = BookWall.Cell(x: Int((line.x / wall.pitch).rounded()), y: Int((line.baseline / metrics.leading).rounded()))
+            XCTAssertTrue(wall.kept.contains(cell))
+            // The page's line is the wall's line there.
+            XCTAssertEqual(wall.line(cell), line)
+        }
+        for (a, b) in zip(page.places, page.places.dropFirst()) {
+            let far = hypot(Double(b.frame.minX - a.frame.minX), Double(b.frame.midY - a.frame.midY))
+            XCTAssertGreaterThan(far, 16, "line \(b.row) is in another area of the wall")
+            XCTAssertLessThan(far, 60, "but not across the whole wall")
+        }
+    }
+
+    /// A row's text across `chunks`, as one run.
+    func run(_ wall: BookWall, row: Int, _ chunks: ClosedRange<Int>) -> String {
+        chunks.map { chunk in
+            let line = wall.line(.init(x: chunk, y: row))
+            var text = ""
+            for part in line.parts { text += (part.spaced ? " " : "") + part.text }
+            return text
+        }.joined(separator: " ")
+    }
+
+    func testTheWallRunsOnInEveryDirectionAndReadsOnAcrossTheLines() throws {
+        let page = page()
+        let wall = try XCTUnwrap(page.wall)
+        for cell in wall.cells(in: CGRect(x: -80, y: -20, width: 160, height: 40)) {
+            let line = wall.line(cell)
+            XCTAssertEqual(line, wall.line(cell), "the same every time")
+            XCTAssertEqual(line.x, wall.left(cell.x), accuracy: 0.001)
+            XCTAssertEqual(line.baseline, wall.baseline(cell.y), accuracy: 0.001)
+            // Full to the measure, so the lines run on edge to edge.
+            XCTAssertEqual(line.parts.last!.maxX, metrics.column, accuracy: 0.01, "\(cell)")
+        }
+        // Each row is one run of whole sentences, either side of its anchor.
+        for row in [-7, 0, 3, 11] {
+            let text = run(wall, row: row, -4...4)
+            let whole = BookProse.bridges.filter { text.contains($0) }
+            XCTAssertGreaterThanOrEqual(whole.count, 6, "row \(row): \(text)")
+        }
+        // And a lyric's row: its lead, lyric and closing read on whole too.
+        let first = try XCTUnwrap(page.places.first)
+        let cell = page.lines[first.lines[0]]
+        let row = Int((cell.baseline / metrics.leading).rounded()), chunk = Int((cell.x / wall.pitch).rounded())
+        let text = run(wall, row: row, (chunk - 2)...(chunk + 2))
+        XCTAssertTrue(text.contains("the kettle hums at half past nine."), text)
+        XCTAssertGreaterThanOrEqual(BookProse.bridges.filter { text.contains($0) }.count, 2, text)
+    }
+
+    func testTheVerseAsAParagraphHasNoProse() {
+        let page = page(prose: false)
+        XCTAssertTrue(reading(page).allSatisfy { $0.lyric != nil })
+        XCTAssertEqual(page.places.count, 5)
+    }
+
+    // MARK: Timing the highlight
+
+    func testTheStrokeFollowsTheWordsAsTheyAreSung() throws {
+        let page = page()
+        let parts = reading(page).filter { $0.lyric?.row == 1 }
+        let first = try XCTUnwrap(parts.first?.lyric), last = try XCTUnwrap(parts.last?.lyric)
+        XCTAssertTrue(BookHighlight.strokes(page, row: 1, at: first.start - 0.01).isEmpty, "nothing before the line")
+
+        let midFirst = BookHighlight.strokes(page, row: 1, at: (first.start + first.end) / 2)
+        XCTAssertEqual(midFirst.count, 1)
+        XCTAssertGreaterThan(midFirst[0].to, parts[0].x)
+        XCTAssertLessThan(midFirst[0].to, parts[0].maxX)
+        XCTAssertFalse(midFirst[0].finished)
+
+        // Each word is covered once it has been sung, and not before.
+        for (k, part) in parts.enumerated() {
+            let lyric = part.lyric!
+            let after = BookHighlight.strokes(page, row: 1, at: lyric.end + 0.001)
+            XCTAssertGreaterThanOrEqual(after.map(\.to).max()!, part.maxX, "word \(k) covered")
+            if k + 1 < parts.count {
+                XCTAssertLessThan(after.map(\.to).max()!, parts[k + 1].maxX, "word \(k + 1) not yet")
+            }
+        }
+        let done = BookHighlight.strokes(page, row: 1, at: last.end + 5)
+        XCTAssertTrue(done.allSatisfy(\.finished), "it stays on the page, finished")
+        XCTAssertGreaterThan(done.map(\.to).max()!, parts.last!.maxX)
+    }
+
+    func testTheStrokeOnlyGrowsAndIsAPureFunctionOfTime() {
+        let page = page()
+        var reach = -Double.infinity
+        for step in 0...400 {
+            let time = 3.9 + Double(step) * 0.01
+            let strokes = BookHighlight.strokes(page, row: 1, at: time)
+            let to = strokes.map(\.to).max() ?? -.infinity
+            XCTAssertGreaterThanOrEqual(to, reach - 1e-9, "at \(time)")
+            reach = to
+            XCTAssertEqual(strokes, BookHighlight.strokes(page, row: 1, at: time))
+        }
+    }
+
+    func testThePenLiftsAtALongPauseAndTheStrokesOverlap() {
+        let song = [line("hold the line and hold your breath", 1, gaps: [4: 0.8])]
+        let page = page(song)
+        let strokes = BookHighlight.strokes(page, row: 0, at: 10)
+        XCTAssertEqual(strokes.count, 2)
+        XCTAssertLessThan(strokes[1].from, strokes[0].to, "the second starts back over the first")
+        XCTAssertNotEqual(strokes[0].seed, strokes[1].seed)
+    }
+
+    func testInTheParagraphOnlyTheWordBeingSungIsHighlighted() {
+        let page = page(prose: false)
+        let parts = reading(page).filter { $0.lyric?.row == 0 }
+        let third = parts[2].lyric!
+        let strokes = BookHighlight.strokes(page, row: 0, at: (third.start + third.end) / 2, mode: .word)
+        let shown = strokes.filter { $0.opacity > 0.5 }
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertGreaterThan(shown[0].to, parts[2].x)
+        XCTAssertLessThan(shown[0].from, parts[2].x)
+        // Long after, nothing stays.
+        XCTAssertTrue(BookHighlight.strokes(page, row: 0, at: 30, mode: .word).isEmpty)
+    }
+
+    func testTheHighlighterIsAPastelOfTheCoverOrYellow() {
+        XCTAssertEqual(BookHighlight.colour(album: nil), BookHighlight.yellow)
+        XCTAssertEqual(BookHighlight.colour(album: OKLab(l: 0.5, chroma: 0.01, hue: 1)), BookHighlight.yellow)
+        let pastel = BookHighlight.colour(album: OKLab(l: 0.45, chroma: 0.2, hue: 4.2))
+        XCTAssertGreaterThan(pastel.l, 0.85)
+        XCTAssertLessThanOrEqual(pastel.chroma, 0.111)
+        // The same hue, however the angle is written.
+        XCTAssertEqual(cos(pastel.hue), cos(4.2), accuracy: 0.05)
+        XCTAssertEqual(sin(pastel.hue), sin(4.2), accuracy: 0.05)
+    }
+
+    // MARK: The camera
+
+    /// Where a point of the page lands on the stage (no tilt or roll).
+    func onStage(_ point: CGPoint, camera: BookCamera, em: CGFloat, stage: CGSize) -> CGPoint {
+        let scale = em * CGFloat(camera.zoom)
+        return CGPoint(x: stage.width / 2 + (point.x - camera.centre.x) * scale,
+                       y: stage.height * BookCamera.focusHeight + (point.y - camera.centre.y) * scale)
+    }
+
+    func testTheSungLineIsInViewOnTheLaptopAndTheMonitor() {
+        let longer = song + [line("if the morning asks for us and the evening never answers back", 21)]
+        let page = page(longer)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
+            let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+            let view = CGSize(width: stage.width / em, height: stage.height / em)
+            for place in page.places {
+                // From the line's start (the camera has all but arrived) to its end.
+                for time in [place.start, place.start + 0.5, place.end] {
+                    let camera = BookCamera.at(time, page: page, view: view, drift: true)
+                    let topLeft = onStage(CGPoint(x: place.frame.minX, y: place.frame.minY), camera: camera, em: em, stage: stage)
+                    let bottomRight = onStage(CGPoint(x: place.frame.maxX, y: place.frame.maxY), camera: camera, em: em, stage: stage)
+                    XCTAssertGreaterThan(topLeft.x, stage.width * 0.04, "\(stage) line \(place.row) at \(time)")
+                    XCTAssertLessThan(bottomRight.x, stage.width * 0.96, "\(stage) line \(place.row) at \(time)")
+                    XCTAssertGreaterThan(topLeft.y, stage.height * 0.2)
+                    XCTAssertLessThan(bottomRight.y, stage.height * 0.8)
+                }
+            }
+        }
+    }
+
+    func testTheCameraJumpsToEachLineQuicklyAndSettlesExactly() {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        // Still between lines (but for the hand), never a cut: each move
+        // is a fast travel of a second or so.
+        var last = BookCamera.at(0, page: page, view: view, drift: false)
+        for step in 1...2400 {
+            let time = Double(step) / 100
+            let camera = BookCamera.at(time, page: page, view: view, drift: false)
+            let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
+            let travelling = page.places.dropFirst().contains { time > $0.start - BookCamera.lead && time < $0.start - BookCamera.lead + BookCamera.move + 0.01 }
+            if travelling {
+                XCTAssertLessThan(moved, 2.5, "a travel, not a cut, at \(time)")
+            } else {
+                XCTAssertEqual(moved, 0, accuracy: 1e-9, "held on the line at \(time)")
+            }
+            last = camera
+        }
+        // Each line is framed exactly once the camera has arrived.
+        for place in page.places.dropFirst() {
+            let arrived = place.start - BookCamera.lead + BookCamera.move + 0.01
+            let camera = BookCamera.at(arrived, page: page, view: view, drift: false)
+            let target = BookCamera.target(place, page: page, view: view, framing: .closeUp)
+            XCTAssertEqual(camera.centre.x, target.centre.x, accuracy: 1e-9)
+            XCTAssertEqual(camera.centre.y, target.centre.y, accuracy: 1e-9)
+            XCTAssertEqual(camera.zoom, target.zoom, accuracy: 1e-9)
+        }
+    }
+
+    func testTheCameraDrawsBackALittleOnTheWayAcross() throws {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let second = try XCTUnwrap(page.place(row: 1))
+        let midway = BookCamera.at(second.start - BookCamera.lead + BookCamera.move / 2, page: page, view: view, drift: false)
+        let arrived = BookCamera.target(second, page: page, view: view, framing: .closeUp)
+        XCTAssertLessThan(midway.zoom, arrived.zoom * 0.97)
+        XCTAssertGreaterThan(midway.zoom, arrived.zoom * 0.85)
+    }
+
+    func testTheCameraOvershootsALittleAndSettlesExactly() {
+        XCTAssertEqual(BookCamera.travel(0), 0)
+        XCTAssertEqual(BookCamera.travel(1), 1)
+        let samples = (0...1000).map { BookCamera.travel(Double($0) / 1000) }
+        let peak = samples.max()!
+        XCTAssertGreaterThan(peak, 1.01, "it overshoots")
+        XCTAssertLessThan(peak, 1.07, "but only a little")
+        // It has all but arrived when the line begins.
+        XCTAssertEqual(BookCamera.travel(BookCamera.lead / BookCamera.move), 1, accuracy: 0.06)
+        for (a, b) in zip(samples, samples.dropFirst()) { XCTAssertLessThan(abs(b - a), 0.01, "no step") }
+    }
+
+    func testTheHandHeldDriftIsBoundedContinuousAndNotPeriodic() {
+        var last = BookCamera.wander(0, 1)
+        var values: [Double] = []
+        for step in 1...6000 {
+            let value = BookCamera.wander(Double(step) / 100, 1)
+            XCTAssertLessThanOrEqual(abs(value), 1)
+            XCTAssertLessThan(abs(value - last), 0.05, "no jump at \(step)")
+            last = value
+            values.append(value)
+        }
+        XCTAssertNotEqual(BookCamera.wander(3.3, 1), BookCamera.wander(3.3, 2), "each axis wanders its own way")
+        XCTAssertGreaterThan(values.max()! - values.min()!, 0.8, "it does wander")
+    }
+
+    func testTheFocusPullsOntoEachLineAsItBegins() throws {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let first = try XCTUnwrap(page.place(row: 0)), second = try XCTUnwrap(page.place(row: 1))
+        let before = BookCamera.at(second.start - BookCamera.pullLead - 0.01, page: page, view: view, drift: false)
+        XCTAssertEqual(before.focus, Double(first.frame.midY), accuracy: 0.001, "still on the line before")
+        let after = BookCamera.at(second.start - BookCamera.pullLead + BookCamera.pull + 0.01, page: page, view: view, drift: false)
+        XCTAssertEqual(after.focus, Double(second.frame.midY), accuracy: 0.001, "on the new line as it is sung")
+    }
+
+    func testTheParagraphFramingShowsTheWholeColumn() {
+        let stage = CGSize(width: 800, height: 500)
+        XCTAssertEqual(BookCamera.Framing.automatic(stage: stage), .paragraph)
+        XCTAssertEqual(BookCamera.Framing.automatic(stage: CGSize(width: 1728, height: 1117)), .closeUp)
+        let em = BookCamera.typeSize(stage: stage, framing: .paragraph)
+        XCTAssertLessThan(CGFloat(metrics.column) * em, stage.width)
+    }
+}

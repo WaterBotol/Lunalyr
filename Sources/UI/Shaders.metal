@@ -1030,3 +1030,70 @@ fragment half4 wlAuroraBackground(WLBackgroundVertex in [[stage_in]],
     }
     return fade > 0 ? sum * half(smoothstep(0.0, fade, y)) : sum;
 }
+
+// MARK: - Book layout
+
+static float wlBookHash(float2 p) {
+    p = fract(p * float2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+static float wlBookNoise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    float2 u = f * f * (3 - 2 * f);
+    return mix(mix(wlBookHash(i), wlBookHash(i + float2(1, 0)), u.x),
+               mix(wlBookHash(i + float2(0, 1)), wlBookHash(i + float2(1, 1)), u.x), u.y);
+}
+
+static float wlBookFbm(float2 p) {
+    float sum = 0, amplitude = 0.5;
+    for (int i = 0; i < 4; i++) {
+        sum += amplitude * wlBookNoise(p);
+        p = p * 2.03 + 17.1;
+        amplitude *= 0.5;
+    }
+    return sum;
+}
+
+/// The Book layout's paper: soft clouding, a few long fibres and a fine
+/// grain over the paper's colour. `origin` is where the page's own origin
+/// is, `scale` its points to an em, so the texture travels with the page.
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale) {
+    float2 p = (position - origin) / max(scale, 1.0);
+    float clouds = wlBookFbm(p * 0.32) - 0.5;
+    // Fibres lie every which way: two stretched noises at angles.
+    float2 d1 = float2(0.83, 0.56), d2 = float2(-0.42, 0.91);
+    float f1 = wlBookNoise(float2(dot(p, d1) * 0.9, dot(p, float2(-d1.y, d1.x)) * 16.0));
+    float f2 = wlBookNoise(float2(dot(p, d2) * 0.7, dot(p, float2(-d2.y, d2.x)) * 19.0) + 31.0);
+    float fibres = smoothstep(0.78, 0.98, f1) - smoothstep(0.8, 0.98, f2) * 0.7;
+    float grain = (wlBookNoise(p * 52.0) - 0.5) * 0.6 + (wlBookNoise(p * 21.0 + 7.0) - 0.5) * 0.4;
+    float shade = 1.0 + clouds * 0.045 + fibres * 0.007 + grain * 0.05;
+    return half4(half3(color.rgb) * half(shade), color.a);
+}
+
+/// The Book layout's depth of field, as a lens draws it: each pixel gathers
+/// a disc (a Vogel spiral, turned by a per-pixel hash so the gaps read as
+/// fine grain rather than rings) whose radius grows with the distance from
+/// `focusY` past `band`: `far` points a point above, `near` below, at most
+/// `softest`. `motion` (points) smears it along the camera's travel while
+/// the shutter is open, as a fast pan does in a photograph.
+[[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
+                                  float focusY, float band, float far, float near, float softest, float2 motion) {
+    float distance = position.y - focusY;
+    float beyond = max(0.0, abs(distance) - band);
+    float radius = min(softest, beyond * (distance < 0 ? far : near));
+    if (radius < 0.35 && length(motion) < 0.75) { return layer.sample(position); }
+    const int taps = 40;
+    float turn = wlBookHash(floor(position)) * 6.2831853;
+    float shift = wlBookHash(floor(position) + 17.0);
+    half4 sum = half4(0);
+    for (int i = 0; i < taps; i++) {
+        float k = (float(i) + 0.5) / float(taps);
+        float angle = float(i) * 2.39996323 + turn;
+        // And smeared along the camera's travel while the shutter is open.
+        float along = fract(float(i) * 0.6180340 + shift) - 0.5;
+        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)) + along * motion);
+    }
+    return sum / half(taps);
+}

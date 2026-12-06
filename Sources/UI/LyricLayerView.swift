@@ -427,6 +427,10 @@ struct LyricLayer: View {
             }
             // Road's star or lane dashes stream on between words.
             if composition(at: index) == .road, !reduceMotion, RoadMarkings.chosen != .none { return .active }
+            if composition(at: index) == .book {
+                // The camera drifts over the page the whole time.
+                return reduceMotion ? .still : .ambient
+            }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
                 if settings.messageCards, !reduceMotion,
@@ -566,11 +570,15 @@ struct LyricLayer: View {
                 ? LyricCreditCues.cues(in: lines.lines, title: content.title, artist: content.artist,
                                        notBefore: openingSchedule(content, key: key)?.clears ?? 0) : []
             let thread = threadShown(lines, time: time, live: live)
+            let book = !thread && bookShown(lines, time: time, live: live)
             Group {
                 if thread {
                     // Text messages: the whole thread, its typing bubble in
                     // place of the large dots.
                     textThread(lines, time: time, live: live, credits: cues)
+                } else if book {
+                    // Book: the song as a page, over the whole layer.
+                    bookPage(lines, title: content.title, time: time, layer: layer)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -579,10 +587,10 @@ struct LyricLayer: View {
                 .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
                 .overlay {
                     // Text messages has its credits as replies in the thread.
-                    if !thread { creditsOverlay(lines, cues: cues, content: content, time: time) }
+                    if !thread && !book { creditsOverlay(lines, cues: cues, content: content, time: time) }
                 }
                 .overlay {
-                    if !thread, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
+                    if !thread, !book, let cue = gap?.instrumentalCue(at: time, previewLead: settings.nextWordPreviewLead,
                                                       audio: cache.dotsAudio(wall: wall)) {
                         // In a floating window drawing its own title the
                         // opening title takes the middle, where the dots
@@ -1010,6 +1018,34 @@ struct LyricLayer: View {
     /// Whether the scene is drawn as a Text messages thread.
     private func threadShown(_ scene: SceneLines, time: Double, live: Bool) -> Bool {
         composition(at: shownIndex(scene, time: time, live: live) ?? 0) == .textMessages
+    }
+
+    /// Whether the scene is drawn as a Book page.
+    private func bookShown(_ scene: SceneLines, time: Double, live: Bool) -> Bool {
+        composition(at: shownIndex(scene, time: time, live: live) ?? 0) == .book
+    }
+
+    /// Book (`BookPageView`): the whole song set into the prose of a page,
+    /// the camera on the line being sung. A small stage shows the verse as a
+    /// paragraph instead of a close-up.
+    private func bookPage(_ scene: SceneLines, title: String?, time: Double, layer: CGSize) -> some View {
+        let framing = BookCamera.Framing.automatic(stage: layer)
+        let page = cache.bookPage(scene.lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp) {
+            Dictionary(uniqueKeysWithValues: scene.lines.indices.map { row in
+                (row, self.glue(row, words: scene.lines[row].words, scene: scene, live: false))
+            })
+        }
+        var translations: [Int: String] = [:]
+        if style.showsTranslations {
+            for row in scene.lines.indices {
+                if let text = (scene.lines[row].translation ?? scene.machineTranslations[row])?
+                    .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { translations[row] = text }
+            }
+        }
+        let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
+        return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
+                            look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil)),
+                            scale: userScale, translations: translations)
     }
 
     /// How many lines back the thread is built from: more than it can show.
@@ -1835,6 +1871,19 @@ final class LyricLayerCache: ObservableObject {
     /// Text messages' sides (`TextThread.sides`), worked out once per song
     /// rather than every frame.
     private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
+
+    /// Book's page for a song, set once (its typesetting measures every word).
+    private var bookMemo: (key: [Double], title: String?, value: BookPage)?
+
+    func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool,
+                  glue: () -> [Int: [Bool]]) -> BookPage {
+        let key: [Double] = [Double(fingerprint), Double(lines.count), lines.first?.start ?? 0, lines.last?.end ?? 0,
+                             prose ? 1 : 0]
+        if let bookMemo, bookMemo.key == key, bookMemo.title == title { return bookMemo.value }
+        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose)
+        bookMemo = (key, title, value)
+        return value
+    }
 
     func threadSides(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> TextThread.Sides {
         let ends: [Double] = [lines.first?.start ?? 0, lines.last?.end ?? 0]
