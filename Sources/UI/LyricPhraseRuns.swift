@@ -128,10 +128,12 @@ struct LyricPhraseRuns: Equatable {
 extension LyricComposition {
     /// Layouts whose stage hands one line straight on to the next inside a
     /// run (`StageCarry`): Torque's column turns on to the next line as to a
-    /// new face, Hinge's last page turns over onto the next line's, and
+    /// new face, Hinge's last page turns over onto the next line's,
     /// Portal's trail climbs away as the next line's first pill takes its
-    /// place. The line is held on the stage until that hand-over.
-    var carriesStage: Bool { self == .torque || self == .hinge || self == .portal }
+    /// place, and Road's line steps back as the next line's first word
+    /// lands, then runs on over the crest. The line is held on the stage
+    /// until that hand-over.
+    var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road }
 }
 
 /// What one line's stage carries over from the line before it and on into
@@ -179,6 +181,7 @@ struct StageCarry: Equatable {
         switch composition {
         case .torque: return StageMotion.torqueHandover(hand)
         case .hinge: return StageMotion.hingeHandover(hand)
+        case .road: return StageMotion.roadHandover(hand)
         default: return StageMotion.portalHandover(hand)
         }
     }
@@ -188,6 +191,7 @@ struct StageCarry: Equatable {
         switch composition {
         case .torque: return StageMotion.torqueHandover(hand) + StageMotion.torqueHandoverSpan
         case .hinge: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
+        case .road: return StageMotion.roadHandover(hand) + StageMotion.roadHandoverSpan
         default: return StageMotion.portalHandover(hand)
         }
     }
@@ -243,6 +247,15 @@ extension StageMotion {
     static func portalHandover(_ hand: StageCarry.Hand) -> Double {
         hand.boundary.nextOnset - lead - portalHandoverLead
     }
+
+    /// Road: when the next line's first word starts its rush, pushing this
+    /// line's words a step back (never before the next line is on the stage).
+    static func roadHandover(_ hand: StageCarry.Hand) -> Double {
+        max(hand.boundary.nextOnset - lead, hand.laterStart)
+    }
+
+    /// Road: the hand-over's length: the step back, then over the crest.
+    static let roadHandoverSpan = RoadGeometry.rush + RoadGeometry.crestDelay + RoadGeometry.crestTime
 
     /// Portal: how far ahead of the next line's first pill the trail starts to climb.
     static let portalHandoverLead = 0.12

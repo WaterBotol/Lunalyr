@@ -16,7 +16,7 @@ import SwiftUI
 
 extension LyricComposition {
     /// Layouts drawn by `StageLyricView`.
-    var fillsStage: Bool { [.hinge, .portal, .mosaic, .torque, .fable].contains(self) }
+    var fillsStage: Bool { [.hinge, .portal, .mosaic, .torque, .fable, .road].contains(self) }
 }
 
 /// One glued run of a line: "beau" "ti" "ful" is a single run, shown
@@ -303,6 +303,8 @@ struct StageLyricView: View {
     @Environment(\.lyricWordAccents) var accents
     /// Word presence (`WordPresence`): each word's arrive, sung and leave layer.
     @Environment(\.lyricWordPresence) var wordPresence
+    /// The line's duet part, for Road's lanes (`lyricLinePart`).
+    @Environment(\.lyricLinePart) var roadLinePart
 
     // MARK: Shared
 
@@ -635,6 +637,7 @@ struct StageLyricView: View {
         case .mosaic: mosaicBody(runs: runs, shown: shown)
         case .torque: torqueBody(runs: runs, shown: shown)
         case .fable: fableBody(runs: runs, shown: shown)
+        case .road: roadBody(runs: runs, shown: shown)
         default: portalBody(runs: runs, shown: shown)
         }
     }
@@ -647,6 +650,7 @@ struct StageLyricView: View {
         case .mosaic: return mosaicOwnsReduceMotion
         case .torque: return torqueOwnsReduceMotion
         case .fable: return fableOwnsReduceMotion
+        case .road: return roadOwnsReduceMotion
         case .portal: return portalOwnsReduceMotion
         default: return false
         }
