@@ -16,6 +16,10 @@ import Foundation
 // The 32-bit model: the 16-bit one loses quality on the GPU, and on the
 // processor it takes 1.5 GB. Never the Neural Engine, which takes minutes to
 // load it.
+// Once it has worked out a piece, Core ML keeps about 900 MB of the GPU's
+// buffers for as long as the model is loaded, while a piece takes 0.4 s and
+// a load 0.02 s once the first is done. So the model is loaded for each
+// piece and let go after it (KaraokeSongVoiceTests measures it).
 // Intel Macs, and a Mac whose GPU fails or is too slow, keep to Apple's.
 
 /// Takes the vocal out of one `KaraokeSongVoice.segment` of 44.1 kHz stereo
@@ -32,7 +36,10 @@ final class KaraokeSCNet: KaraokeVocalModel {
 
     enum Failure: Error { case output }
 
-    private let model: MLModel
+    private let url: URL
+    private let configuration: MLModelConfiguration
+    /// The model loaded to see that it can be, until the first piece.
+    private var loaded: MLModel?
     private let transform: STFT
 
     /// Nil where it can't or shouldn't run.
@@ -42,14 +49,26 @@ final class KaraokeSCNet: KaraokeVocalModel {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndGPU
         guard let model = try? MLModel(contentsOf: url, configuration: configuration), let transform = STFT() else { return nil }
-        self.model = model
+        self.url = url
+        self.configuration = configuration
+        loaded = model
         self.transform = transform
         #else
         return nil
         #endif
     }
 
+    /// The model, its buffers and its output live only while a piece is
+    /// worked out.
     func vocal(left: [Float], right: [Float]) throws -> [Float] {
+        try autoreleasepool {
+            let model = try loaded ?? MLModel(contentsOf: url, configuration: configuration)
+            loaded = nil
+            return try vocal(left: left, right: right, model: model)
+        }
+    }
+
+    private func vocal(left: [Float], right: [Float], model: MLModel) throws -> [Float] {
         let size = Self.bins * Self.frames
         let input = try MLMultiArray(shape: [1, 4, Self.bins as NSNumber, Self.frames as NSNumber], dataType: .float32)
         for (channel, samples) in [left, right].enumerated() {

@@ -1,4 +1,5 @@
 import Accelerate
+import Metal
 import XCTest
 @testable import VersoCustom
 
@@ -204,5 +205,43 @@ final class KaraokeSongVoiceTests: XCTestCase {
 
     func testTheModelIsInTheApp() {
         XCTAssertNotNil(Bundle.main.url(forResource: "SCNet", withExtension: "mlmodelc"))
+    }
+
+    /// The real model on this Mac's GPU: held after a piece, it kept about
+    /// 900 MB (Test Build 200's footprint); let go, the app is back near where
+    /// it was. Twice, so the second load from the first's cache is measured.
+    func testTheModelLetsGoOfItsMemoryBetweenPieces() throws {
+        #if arch(arm64)
+        // A CI runner's virtual GPU isn't what the model is measured on.
+        guard let gpu = MTLCreateSystemDefaultDevice()?.name, !gpu.contains("Paravirtual") else {
+            throw XCTSkip("SCNet's memory is measured on a real Apple GPU")
+        }
+        guard let model = KaraokeSCNet() else { throw XCTSkip("no GPU model on \(gpu)") }
+        let left = Self.noise(KaraokeSongVoice.segment, seed: 5), right = Self.noise(KaraokeSongVoice.segment, seed: 7)
+        let before = Self.footprint()
+        for _ in 0..<2 {
+            let voice = try model.vocal(left: left, right: right)
+            XCTAssertEqual(voice.count, KaraokeSongVoice.segment)
+            // The GPU's buffers go a moment after the model.
+            var after = Self.footprint()
+            for _ in 0..<40 where after - before > 250 {
+                Thread.sleep(forTimeInterval: 0.1)
+                after = Self.footprint()
+            }
+            XCTAssertLessThan(after - before, 250, "MB still held after a piece")
+        }
+        #else
+        throw XCTSkip("Apple silicon only")
+        #endif
+    }
+
+    /// This process's footprint (MB), as Activity Monitor's Memory shows it.
+    private static func footprint() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : .nan
     }
 }
