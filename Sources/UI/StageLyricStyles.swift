@@ -637,7 +637,9 @@ struct StageLyricView: View {
         case .mosaic: mosaicBody(runs: runs, shown: shown)
         case .torque: torqueBody(runs: runs, shown: shown)
         case .fable: fableBody(runs: runs, shown: shown)
-        case .road: roadBody(runs: runs, shown: shown)
+        // Erased: one more concrete branch here made the Release optimizer
+        // crash (Swift 6.4.2, "non-terminating conformance substitution").
+        case .road: AnyView(roadBody(runs: runs, shown: shown))
         default: portalBody(runs: runs, shown: shown)
         }
     }
