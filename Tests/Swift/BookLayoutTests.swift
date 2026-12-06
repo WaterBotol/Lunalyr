@@ -535,4 +535,70 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertFalse(parts[index - 1].text.hasSuffix(":"), "no colon before \(part.text)")
         }
     }
+
+    // MARK: A book in the song's language
+
+    func testTheBookIsWrittenInTheSongsLanguage() {
+        func of(_ texts: [String]) -> BookLanguage { BookLanguage.of(texts.enumerated().map { line($0.element, Double($0.offset) * 3) }) }
+        XCTAssertEqual(of(["I kept your jacket by the door", "all the streetlights know my name"]), .english)
+        XCTAssertEqual(of(["海の見える町で", "君の名前を呼んだ", "夜明けまで歩いた"]), .japanese)
+        XCTAssertEqual(of(["我在海边等你", "风吹过这座城市", "灯一盏一盏亮起来"]), .simplifiedChinese)
+        XCTAssertEqual(of(["바다가 보이는 마을에서", "너의 이름을 불렀어", "새벽까지 걸었어"]), .korean)
+        XCTAssertEqual(of(["caminaba sola por la playa", "y el viento me decía tu nombre", "hasta que llegó la mañana"]), .spanish)
+        // An English song with one line in Japanese stays English.
+        XCTAssertEqual(of(["I kept your jacket by the door", "all the streetlights know my name", "paper boats along the kerb",
+                           "every one a thing you said", "and still the chorus comes around", "海の見える町"]), .english)
+        XCTAssertEqual(page().metrics.language, .english)
+    }
+
+    func testEachLanguageHasItsOwnQuietProseWithoutColons() {
+        for language in BookLanguage.allCases {
+            XCTAssertGreaterThanOrEqual(language.bridges.count, 30, "\(language)")
+            XCTAssertGreaterThanOrEqual(language.leads.count, 6, "\(language)")
+            XCTAssertEqual(Set(language.bridges).count, language.bridges.count, "\(language) repeats itself")
+            for lead in language.leads {
+                XCTAssertFalse(lead.contains(":") || lead.contains("："), "\(language): \(lead)")
+            }
+            if language != .english { XCTAssertNotEqual(language.bridges, BookProse.bridges, "\(language)") }
+        }
+        // Traditional Chinese is its own, in corner brackets.
+        XCTAssertTrue(BookLanguage.traditionalChinese.bridges.contains { $0.contains("車站") })
+        XCTAssertTrue(BookLanguage.traditionalChinese.leads.allSatisfy { $0.hasSuffix("「") })
+    }
+
+    func testAJapaneseSongIsSetInJapaneseWithoutSpacesAndWithKinsoku() {
+        let song = ["海の見える町で", "君の名前を呼んだ", "夜明けまで歩いた", "誰もいない駅で", "また明日って言った"]
+            .enumerated().map { line($0.element, 4 + Double($0.offset) * 3.5) }
+        let page = page(song)
+        XCTAssertEqual(page.metrics.language, .japanese)
+        XCTAssertEqual(page.metrics.face, "HiraMinProN-W3")
+        XCTAssertEqual(page.places.count, 5)
+        var lines = page.lines
+        // And the prose around them, from the wall.
+        if let wall = page.wall {
+            for place in page.places { for k in -3...3 { lines.append(wall.line(BookWall.Cell(x: k, y: Int(round(place.frame.midY / page.metrics.leading)) + 2))) } }
+        }
+        var prose = 0
+        for line in lines {
+            let text = line.parts.map(\.text).joined()
+            XCTAssertFalse(line.parts.contains { $0.spaced && $0.lyric == nil }, "no spaces in Japanese prose: \(text)")
+            if let first = line.parts.first?.text.first { XCTAssertFalse(BookLanguage.closingMarks.contains(first), "starts with \(first): \(text)") }
+            if let last = line.parts.last?.text.last { XCTAssertFalse(BookLanguage.opening.contains(last), "ends with \(last): \(text)") }
+            prose += line.parts.filter { $0.lyric == nil }.count
+            // Justified to the measure, give or take a hanging stop.
+            if let end = line.parts.last?.maxX, line.parts.count > 4 { XCTAssertLessThan(end, page.metrics.column + 1.05) }
+        }
+        XCTAssertGreaterThan(prose, 100)
+        // A lyric a lead runs into is quoted, and the quotation closed.
+        let parts = page.lines.flatMap(\.parts)
+        for place in page.places {
+            guard let first = parts.firstIndex(where: { $0.lyric?.row == place.row }),
+                  let last = parts.lastIndex(where: { $0.lyric?.row == place.row }) else { return XCTFail() }
+            let opened = first > 0 && parts[first - 1].text.hasSuffix("「")
+            if opened { XCTAssertEqual(parts[last + 1].text, "」") }
+            else if last + 1 < parts.count { XCTAssertEqual(parts[last + 1].text, "。") }
+        }
+        XCTAssertGreaterThan(page.metrics.ascent, 0.8)
+        XCTAssertLessThan(page.metrics.ascent, 0.95)
+    }
 }

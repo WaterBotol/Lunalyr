@@ -133,8 +133,33 @@ struct BookMetrics: Equatable {
     /// Paper above the text block and below it.
     var head = 6.0
     var foot = 8.0
+    /// The language the book is written in (`BookLanguage`).
+    var language = BookLanguage.english
 
     static let book = BookMetrics()
+
+    /// The book in another language: its prose, and a face for its script.
+    func written(in language: BookLanguage) -> BookMetrics {
+        guard language != self.language else { return self }
+        var metrics = self
+        metrics.language = language
+        metrics.face = language.face
+        metrics.italic = language.italic
+        // Han, kana and hangul are set with more air between the lines.
+        if language.spaced == false || language == .korean { metrics.leading = max(metrics.leading, 1.62) }
+        return metrics
+    }
+
+    /// The face's ascent, in ems: from the top of a text view to its baseline.
+    var ascent: CGFloat {
+        BookMetrics.ascentLock.lock(); defer { BookMetrics.ascentLock.unlock() }
+        if let known = BookMetrics.ascents[face] { return known }
+        let measured = CTFontGetAscent(font(size: 100)) / 100
+        BookMetrics.ascents[face] = measured
+        return measured
+    }
+    nonisolated(unsafe) private static var ascents: [String: CGFloat] = [:]
+    private static let ascentLock = NSLock()
 
     func font(size: CGFloat, italic: Bool = false) -> CTFont {
         let font = CTFontCreateWithName((italic ? self.italic : face) as CFString, size, nil)
@@ -287,16 +312,20 @@ struct BookPage: Equatable {
     /// continues the word before without a space (syllables). `prose` false
     /// sets only the lyrics, a verse to a paragraph.
     static func compose(_ song: [LyricsFetcher.Line], glue: [Int: [Bool]] = [:], seed: Int, title: String? = nil,
-                        prose: Bool = true, metrics: BookMetrics = .book,
+                        prose: Bool = true, metrics: BookMetrics = .book, language: BookLanguage? = nil,
                         measure: BookMeasure? = nil) -> BookPage {
+        // Written in the song's own language.
+        let language = language ?? BookLanguage.of(song)
+        let metrics = metrics.written(in: language)
         let measure = measure ?? BookWallCache.shared.measure(metrics)
         if prose { return wall(song, glue: glue, seed: seed, metrics: metrics, measure: measure) }
         var random = BookRandom(seed: seed)
-        let bridges = random.deck(BookProse.bridges.count)
-        let leads = random.deck(BookProse.leads.count)
+        let proseBridges = language.bridges, proseLeads = language.leads
+        let bridges = random.deck(proseBridges.count)
+        let leads = random.deck(proseLeads.count)
         var bridgeAt = 0, leadAt = 0
-        func bridge(_ offset: Int = 0) -> String { BookProse.bridges[bridges[(bridgeAt + offset) % bridges.count]] }
-        func lead(_ offset: Int = 0) -> String { BookProse.leads[leads[(leadAt + offset) % leads.count]] }
+        func bridge(_ offset: Int = 0) -> String { proseBridges[bridges[(bridgeAt + offset) % bridges.count]] }
+        func lead(_ offset: Int = 0) -> String { proseLeads[leads[(leadAt + offset) % leads.count]] }
 
         var top = metrics.head
         var chapter: String?
@@ -308,7 +337,7 @@ struct BookPage: Equatable {
             top = titleBaseline + 3.4
         }
         var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading,
-                                    top: top + 1.0)
+                                    top: top + 1.0, language: language)
 
         // Verses: a paragraph each. A new one after a break in the singing,
         // and at most seven lyrics to a paragraph.
@@ -338,7 +367,7 @@ struct BookPage: Equatable {
                 let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
                     ?? Array(repeating: false, count: words.count)
                 let text = words.map(\.text).joined(separator: " ")
-                let startsLower = text.first.map { $0.isLowercase } ?? false
+                let startsLower = language.needsLead(text)
                 // The way into the lyric: a sentence of prose first or not,
                 // and an opening that runs into it (always for a lyric in
                 // lower case). Tried a few ways; the first that sets the
@@ -349,16 +378,18 @@ struct BookPage: Equatable {
                 for attempt in 0..<(prose ? 12 : 1) {
                     var trial = setter
                     var usedBridges = 0, usedLeads = 0
+                    var led = false
                     if prose {
                         if attempt % 2 == 0 ? wantsBridge : !wantsBridge {
                             trial.add(prose: bridge(attempt / 4)); usedBridges = attempt / 4 + 1
                         }
                         if wantsLead || attempt >= 2 {
                             trial.add(prose: lead(attempt / 2)); usedLeads = attempt / 2 + 1
+                            led = true
                         }
                     }
                     let spans = trial.add(lyric: words, glue: rowGlue, row: row)
-                    if prose, let close = BookProse.closing(after: text) { trial.attach(close) }
+                    if prose, let close = language.closing(after: text, led: led) { trial.attach(close) }
                     if best == nil || spans < best!.lines { best = (trial, spans, usedBridges, usedLeads) }
                     if spans <= 1 { break }
                 }
@@ -387,7 +418,9 @@ struct BookPage: Equatable {
     static func wall(_ song: [LyricsFetcher.Line], glue: [Int: [Bool]], seed: Int, metrics: BookMetrics,
                      measure: BookMeasure) -> BookPage {
         var random = BookRandom(seed: seed)
-        let leads = random.deck(BookProse.leads.count)
+        let language = metrics.language
+        let proseLeads = language.leads
+        let leads = random.deck(proseLeads.count)
         var leadAt = 0
         var wall = BookWall(seed: seed, metrics: metrics, pitch: metrics.column + measure.space, rows: [:], kept: [])
         var at = BookWall.Cell(x: 0, y: 0)
@@ -398,9 +431,14 @@ struct BookPage: Equatable {
             let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
                 ?? Array(repeating: false, count: words.count)
             let text = words.map(\.text).joined(separator: " ")
-            let startsLower = text.first.map { $0.isLowercase } ?? false
-            let units = BookWall.units(words, glue: rowGlue, row: row)
-                + (BookProse.closing(after: text).map { [BookWall.Unit(pieces: [.init(text: $0, lyric: nil)], spaced: false)] } ?? [])
+            let startsLower = language.needsLead(text)
+            let sung = BookWall.units(words, glue: rowGlue, row: row, language: language)
+            // The lyric and its closing (a quotation closed, if a lead opened one).
+            func units(led: Bool) -> [BookWall.Unit] {
+                sung + (language.closing(after: text, led: led).map {
+                    [BookWall.Unit(pieces: [.init(text: $0, lyric: nil)], spaced: false, hangs: true)]
+                } ?? [])
+            }
             // Tried a few places and ways in: the first that sets the lyric
             // on one line of type, well away from the last, is kept.
             var best: (spec: BookWall.Row, cell: BookWall.Cell, lines: [(Int, Line)], score: Int)?
@@ -418,15 +456,15 @@ struct BookPage: Equatable {
                 }
                 // A line that starts in lower case needs one; otherwise only now and then.
                 let lead = startsLower || (attempt % 2 == 0 && random.int(3) == 0)
-                    ? BookProse.leads[leads[(leadAt + attempt / 2) % leads.count]] : nil
+                    ? proseLeads[leads[(leadAt + attempt / 2) % leads.count]] : nil
                 // Anchored a chunk before, so the lyric lands partway along.
                 let spec = BookWall.Row(anchor: cell.x - (attempt % 4 == 3 ? 1 : 0), seed: Int(random.next() >> 2),
-                                        skip: random.int(9), extra: attempt % 3 == 1, lead: lead, lyric: units)
+                                        skip: random.int(9), extra: attempt % 3 == 1, lead: lead, lyric: units(led: lead != nil))
                 let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 6, left: 0)
                 let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
                 guard let firstChunk = holding.first?.offset,
                       holding.flatMap({ $0.element.parts }).filter({ $0.lyric?.row == row }).count
-                        == units.reduce(0, { $0 + $1.pieces.filter { $0.lyric != nil }.count }) else { continue }
+                        == sung.reduce(0, { $0 + $1.pieces.filter { $0.lyric != nil }.count }) else { continue }
                 let placed = holding.map { (spec.anchor + $0.offset, $0.element) }
                 let mid = CGPoint(x: wall.left(spec.anchor + firstChunk) + (placed[0].1.parts.first { $0.lyric?.row == row }?.x ?? 0),
                                   y: wall.baseline(cell.y))
@@ -545,10 +583,15 @@ struct BookTypesetter {
     /// Nothing set yet in this paragraph.
     private(set) var isEmptyParagraph = true
 
-    init(measure: BookMeasure, column: Double, leading: Double, top: Double) {
+    /// Where words are not spaced, a justified line is spread between
+    /// every character instead of at its spaces.
+    let language: BookLanguage
+
+    init(measure: BookMeasure, column: Double, leading: Double, top: Double, language: BookLanguage = .english) {
         self.measure = measure
         self.column = column
         self.leading = leading
+        self.language = language
         baseline = top
     }
 
@@ -565,26 +608,18 @@ struct BookTypesetter {
     }
 
     mutating func add(prose: String) {
-        for word in prose.split(separator: " ") { add(unit: [(String(word), nil)], spaced: true) }
+        for unit in language.units(prose) { add(unit) }
     }
 
     /// Adds a lyric's words; returns how many lines of type it is set on.
     @discardableResult
     mutating func add(lyric words: [LyricsFetcher.Word], glue: [Bool], row: Int) -> Int {
         // Glued syllables make one unit, never broken at a line's end.
-        var units: [[(String, BookPage.Lyric?)]] = []
-        for (index, word) in words.enumerated() {
-            let part = (word.text.trimmingCharacters(in: .whitespaces),
-                        Optional(BookPage.Lyric(row: row, index: index, start: word.start, end: word.end)))
-            if index > 0, glue.indices.contains(index), glue[index], !units.isEmpty {
-                units[units.count - 1].append(part)
-            } else {
-                units.append([part])
-            }
-        }
         var first: Int?
-        for unit in units {
-            add(unit: unit, spaced: true)
+        for (index, unit) in BookWall.units(words, glue: glue, row: row, language: language).enumerated() {
+            // The first word follows the lead with a space, or close up
+            // to a quotation it opens.
+            add(unit: unit.pieces.map { ($0.text, $0.lyric) }, spaced: index == 0 ? language.spaced : unit.spaced)
             if first == nil { first = lines.count }
         }
         return lines.count - (first ?? lines.count) + 1
@@ -592,7 +627,7 @@ struct BookTypesetter {
 
     /// Sets a unit of the wall (`BookWall.Unit`).
     mutating func add(_ unit: BookWall.Unit) {
-        add(unit: unit.pieces.map { ($0.text, $0.lyric) }, spaced: unit.spaced)
+        add(unit: unit.pieces.map { ($0.text, $0.lyric) }, spaced: unit.spaced, hangs: unit.hangs)
     }
 
     /// Ends the line being set, justified or not.
@@ -602,15 +637,27 @@ struct BookTypesetter {
 
     /// Glues punctuation to the end of what was set last (a lyric's full stop).
     mutating func attach(_ text: String) {
-        add(unit: [(text, nil)], spaced: false)
+        add(unit: [(text, nil)], spaced: false, hangs: true)
     }
 
-    private mutating func add(unit: [(String, BookPage.Lyric?)], spaced: Bool) {
+    private mutating func add(unit: [(String, BookPage.Lyric?)], spaced: Bool, hangs: Bool = false) {
         let widths = unit.map { measure.width($0.0) }
         let total = widths.reduce(0, +)
         let gap = current.isEmpty || !spaced ? 0 : measure.space
-        if !current.isEmpty, cursor + gap + total > column + 0.001 {
+        if !current.isEmpty, !hangs, cursor + gap + total > column + 0.001 {
+            // An opening quotation goes down with what it opens.
+            var carried: BookPage.Part?
+            if current.count > 1, let last = current.last, !last.spaced || !language.spaced,
+               last.text.allSatisfy({ BookLanguage.opening.contains($0) }) {
+                carried = current.removeLast()
+            }
             breakLine(justify: true)
+            if var carried {
+                carried.x = 0
+                carried.spaced = false
+                current.append(carried)
+                cursor = carried.width
+            }
         }
         var spaceBefore = !current.isEmpty && spaced
         for (index, piece) in unit.enumerated() {
@@ -628,12 +675,14 @@ struct BookTypesetter {
 
     private mutating func breakLine(justify: Bool) {
         var parts = current
-        let gaps = parts.filter(\.spaced).count
+        // Unspaced scripts spread a line between every unit of it.
+        let everywhere = !language.spaced
+        let gaps = everywhere ? parts.count - 1 : parts.filter(\.spaced).count
         if justify, gaps > 0, let end = parts.last?.maxX {
             let extra = max(0, column - end) / Double(gaps)
             var shift = 0.0
             for index in parts.indices {
-                if parts[index].spaced { shift += extra }
+                if everywhere ? index > 0 : parts[index].spaced { shift += extra }
                 parts[index].x += shift
             }
         }
@@ -950,6 +999,9 @@ struct BookWall: Equatable {
     struct Unit: Equatable {
         var pieces: [Piece]
         var spaced: Bool
+        /// Set even past the measure rather than starting a line (a full
+        /// stop or closing quotation after a lyric hangs in the margin).
+        var hangs = false
     }
 
     struct Piece: Equatable {
@@ -1019,7 +1071,7 @@ struct BookWall: Equatable {
     func line(_ cell: Cell) -> BookPage.Line {
         let spec = row(cell.y)
         let k = cell.x - spec.anchor
-        let key = "\(seed):\(cell.y):\(metrics.face):\(metrics.column)"
+        let key = "\(seed):\(cell.y):\(metrics.language.rawValue):\(metrics.face):\(metrics.column)"
         let measure = BookWallCache.shared.measure(metrics)
         var line = BookWallCache.shared.line(key, at: k) { right, left in
             Self.set(spec, metrics: metrics, measure: measure, right: right, left: left)
@@ -1030,12 +1082,19 @@ struct BookWall: Equatable {
     }
 
     /// A sung line as units of type: glued syllables make one unit.
-    static func units(_ words: [LyricsFetcher.Word], glue: [Bool], row: Int) -> [Unit] {
+    /// Where words are not spaced (Japanese, Chinese) each is a unit of
+    /// its own, set close up to the one before unless the lyric had a
+    /// space there, and free to break between them.
+    static func units(_ words: [LyricsFetcher.Word], glue: [Bool], row: Int,
+                      language: BookLanguage = .english) -> [Unit] {
         var units: [Unit] = []
         for (index, word) in words.enumerated() {
             let piece = Piece(text: word.text.trimmingCharacters(in: .whitespaces),
                               lyric: BookPage.Lyric(row: row, index: index, start: word.start, end: word.end))
-            if index > 0, glue.indices.contains(index), glue[index], !units.isEmpty {
+            let glued = index > 0 && glue.indices.contains(index) && glue[index]
+            if !language.spaced {
+                units.append(Unit(pieces: [piece], spaced: index > 0 && !glued))
+            } else if glued, !units.isEmpty {
                 units[units.count - 1].pieces.append(piece)
             } else {
                 units.append(Unit(pieces: [piece], spaced: true))
@@ -1054,25 +1113,28 @@ struct BookWall: Equatable {
     static func set(_ row: Row, metrics: BookMetrics, measure: BookMeasure, right: Int,
                     left: Int) -> (right: [BookPage.Line], left: [BookPage.Line]) {
         var random = BookRandom(seed: row.seed)
-        let count = BookProse.bridges.count
+        let language = metrics.language
+        let bridges = language.bridges
+        let count = bridges.count
         let forward = random.deck(count), backward = random.deck(count)
-        let first = BookProse.bridges[forward[0]].split(separator: " ")
+        let first = language.units(bridges[forward[0]])
         let skip = min(row.skip, first.count - 1)
 
         // On from the anchor: the first sentence's tail, the lead and lyric,
         // and sentence after sentence.
-        var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading, top: 0)
+        var setter = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading, top: 0,
+                                    language: language)
         setter.beginParagraph(indent: 0)
-        for unit in words(first[skip...].joined(separator: " ")) { setter.add(unit) }
+        for unit in first[skip...] { setter.add(unit) }
         var next = 1
-        if row.extra { setter.add(prose: BookProse.bridges[forward[next % count]]); next += 1 }
+        if row.extra { setter.add(prose: bridges[forward[next % count]]); next += 1 }
         if let lead = row.lead { setter.add(prose: lead) }
         for unit in row.lyric { setter.add(unit) }
-        while setter.lines.count < right { setter.add(prose: BookProse.bridges[forward[next % count]]); next += 1 }
+        while setter.lines.count < right { setter.add(prose: bridges[forward[next % count]]); next += 1 }
 
         // Back from the anchor: the first sentence's head, and the sentences
         // before it, each line filled from its right-hand end.
-        var queue = Array(words(first[..<skip].joined(separator: " ")).reversed())
+        var queue = Array(first[..<skip].reversed())
         var back = 0
         var before: [BookPage.Line] = []
         while before.count < left {
@@ -1080,17 +1142,18 @@ struct BookWall: Equatable {
             var width = 0.0
             while true {
                 if queue.isEmpty {
-                    queue = Array(words(BookProse.bridges[backward[back % count]]).reversed())
+                    queue = Array(language.units(bridges[backward[back % count]]).reversed())
                     back += 1
                 }
                 let unit = queue[0]
-                let wide = unit.pieces.reduce(0) { $0 + measure.width($1.text) } + (take.isEmpty ? 0 : measure.space)
+                let wide = unit.pieces.reduce(0) { $0 + measure.width($1.text) } + (take.isEmpty || !unit.spaced ? 0 : measure.space)
                 if !take.isEmpty, width + wide > metrics.column + 0.001 { break }
                 take.append(unit)
                 width += wide
                 queue.removeFirst()
             }
-            var line = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading, top: 0)
+            var line = BookTypesetter(measure: measure, column: metrics.column, leading: metrics.leading, top: 0,
+                                      language: language)
             line.beginParagraph(indent: 0)
             for unit in take.reversed() { line.add(unit) }
             line.finish(justify: true)
@@ -1567,7 +1630,7 @@ private struct BookSheet: View {
                 BookLineText(line: item.line, font: font, scale: scale, space: page.space)
                     .foregroundStyle(ink.opacity(0.94))
                     .offset(x: origin.x + CGFloat(item.line.x) * scale,
-                            y: screenY(item.line.baseline) - BookLineText.ascent * scale)
+                            y: screenY(item.line.baseline) - page.metrics.ascent * scale)
                     .modifier(Leaning(lean: lean, y: screenY(item.line.baseline), stage: stageSize))
             }
             ForEach(visible, id: \.self) { number in
@@ -1586,12 +1649,12 @@ private struct BookSheet: View {
                     BookLineText(line: line, font: font, scale: scale, space: page.space,
                                  shown: { inked[$0] >= 1 && !acting.contains($0) })
                         .foregroundStyle(ink.opacity(0.94))
-                        .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                        .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
                         BookLineText(line: line, font: font, scale: scale, space: page.space, shown: { $0 == index })
                             .foregroundStyle(ink.opacity(0.94))
                             .modifier(BookInked(progress: inked[index], scale: scale, seed: Double(number * 31 + index) * 1.7))
-                            .offset(x: lineOrigin.x, y: screenY(line.baseline) - BookLineText.ascent * scale)
+                            .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     }
                     ForEach(acting, id: \.self) { index in
                         let part = line.parts[index]
@@ -1602,7 +1665,7 @@ private struct BookSheet: View {
                                                            hold: lyric.end - lyric.start, gentle: accent.gentle, start: lyric.start,
                                                            rightToLeft: accent.rightToLeft, share: accent.share))
                                 .offset(x: lineOrigin.x + CGFloat(part.x) * scale,
-                                        y: screenY(line.baseline) - BookLineText.ascent * scale)
+                                        y: screenY(line.baseline) - page.metrics.ascent * scale)
                         }
                     }
                     ForEach(Array(strokes.filter { $0.line == number }.enumerated()), id: \.offset) { _, stroke in
@@ -1668,10 +1731,6 @@ private struct BookLineText: View {
     let space: Double
     /// Which parts are drawn (by index); the rest keep their places, unseen.
     var shown: ((Int) -> Bool)? = nil
-    /// The face's ascent, in ems (Iowan Old Style), from the top of a text
-    /// view to its baseline.
-    static let ascent: CGFloat = 1.0361
-
     var body: some View {
         var text = Text("")
         var end = line.parts.first?.x ?? 0
