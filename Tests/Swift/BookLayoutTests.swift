@@ -601,4 +601,29 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(page.metrics.ascent, 0.8)
         XCTAssertLessThan(page.metrics.ascent, 0.95)
     }
+
+    func testJapaneseProseRunsOnAcrossTheWallWithoutGaps() throws {
+        let song = ["夜明け まで 歩いた", "君の 名前を 呼んだ", "海の 見える 町で", "また 明日って 言った", "誰も いない 駅で",
+                    "ひとり 傘を さした", "窓の 外は 雨", "あの 歌を 覚えてる"].enumerated().map { line($0.element, 4 + Double($0.offset) * 3) }
+        let glue = Dictionary(uniqueKeysWithValues: song.indices.map { ($0, song[$0].words.indices.map { $0 > 0 }) })
+        let page = BookPage.compose(song, glue: glue, seed: 41, prose: true, metrics: metrics)
+        let wall = try XCTUnwrap(page.wall)
+        let rows = page.lines.map { Int(round($0.baseline / page.metrics.leading)) }
+        for y in (rows.min()! - 30)...(rows.max()! + 30) {
+            for x in -7...7 {
+                let line = wall.line(BookWall.Cell(x: x, y: y))
+                let text = line.parts.map(\.text).joined()
+                guard let first = line.parts.first, let last = line.parts.last else { XCTFail("row \(y) chunk \(x) empty"); continue }
+                // Each line of type fills its chunk, and the next chunk starts where it ends.
+                XCTAssertEqual(first.x, 0, accuracy: 0.01, "row \(y) chunk \(x) starts late: \(text)")
+                XCTAssertGreaterThan(last.maxX, page.metrics.column - 0.01, "row \(y) chunk \(x) ends short: \(text)")
+                XCTAssertEqual(wall.left(x + 1) - wall.left(x), page.metrics.column, accuracy: 0.001)
+                // Spread evenly: no gap much wider than the rest.
+                let gaps = zip(line.parts, line.parts.dropFirst()).map { $1.x - $0.maxX }
+                if let widest = gaps.max(), let least = gaps.min() {
+                    XCTAssertLessThan(widest - least, 0.3, "row \(y) chunk \(x) has a gap: \(text)")
+                }
+            }
+        }
+    }
 }

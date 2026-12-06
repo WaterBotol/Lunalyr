@@ -422,7 +422,7 @@ struct BookPage: Equatable {
         let proseLeads = language.leads
         let leads = random.deck(proseLeads.count)
         var leadAt = 0
-        var wall = BookWall(seed: seed, metrics: metrics, pitch: metrics.column + measure.space, rows: [:], kept: [])
+        var wall = BookWall(seed: seed, metrics: metrics, pitch: metrics.column + (language.spaced ? measure.space : 0), rows: [:], kept: [])
         var at = BookWall.Cell(x: 0, y: 0)
         var last: CGPoint?
         var lines: [Line] = []
@@ -1470,6 +1470,9 @@ struct BookLook: Equatable {
 
 /// A song as a page of a book, at one moment.
 struct BookPageView: View {
+    /// Action words move at this share of their strength on the page: the
+    /// type is set close, and a word at full size runs into its neighbours.
+    static let actionShare = 0.6
     let page: BookPage
     let time: Double
     let stageSize: CGSize
@@ -1613,6 +1616,7 @@ private struct BookSheet: View {
         } ?? []
         let ink = Color(red: 0.13, green: 0.115, blue: 0.10)
         let font = page.metrics.swiftUIFont(size: scale)
+        let tight = !page.metrics.language.spaced
         let mode: BookHighlight.Mode = framing == .paragraph ? .word : .line
         let rows = Set(visible.flatMap { page.lines[$0].parts.compactMap(\.lyric?.row) })
         let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
@@ -1627,7 +1631,7 @@ private struct BookSheet: View {
                     .modifier(Leaning(lean: lean, y: screenY(page.titleBaseline), stage: stageSize))
             }
             ForEach(filler, id: \.id) { item in
-                BookLineText(line: item.line, font: font, scale: scale, space: page.space)
+                BookLineText(line: item.line, font: font, scale: scale, space: page.space, tight: tight)
                     .foregroundStyle(ink.opacity(0.94))
                     .offset(x: origin.x + CGFloat(item.line.x) * scale,
                             y: screenY(item.line.baseline) - page.metrics.ascent * scale)
@@ -1646,12 +1650,12 @@ private struct BookSheet: View {
                     return time >= lyric.start - 0.05 && time <= lyric.start + LyricLayer.actionWordSpan
                 }
                 ZStack(alignment: .topLeading) {
-                    BookLineText(line: line, font: font, scale: scale, space: page.space,
+                    BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
                                  shown: { inked[$0] >= 1 && !acting.contains($0) })
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
-                        BookLineText(line: line, font: font, scale: scale, space: page.space, shown: { $0 == index })
+                        BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight, shown: { $0 == index })
                             .foregroundStyle(ink.opacity(0.94))
                             .modifier(BookInked(progress: inked[index], scale: scale, seed: Double(number * 31 + index) * 1.7))
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
@@ -1663,7 +1667,7 @@ private struct BookSheet: View {
                                 .foregroundStyle(ink.opacity(0.94))
                                 .modifier(WordActionEffect(action: action, elapsed: time - lyric.start, size: scale, glow: ink,
                                                            hold: lyric.end - lyric.start, gentle: accent.gentle, start: lyric.start,
-                                                           rightToLeft: accent.rightToLeft, share: accent.share))
+                                                           rightToLeft: accent.rightToLeft, share: accent.share * BookPageView.actionShare))
                                 .offset(x: lineOrigin.x + CGFloat(part.x) * scale,
                                         y: screenY(line.baseline) - page.metrics.ascent * scale)
                         }
@@ -1729,24 +1733,36 @@ private struct BookLineText: View {
     let font: Font
     let scale: CGFloat
     let space: Double
+    /// Set close up (Japanese, Chinese): the face's pair kerning between
+    /// one part and the next is overridden, as the parts were measured apart.
+    var tight = false
     /// Which parts are drawn (by index); the rest keep their places, unseen.
     var shown: ((Int) -> Bool)? = nil
     var body: some View {
         var text = Text("")
-        var end = line.parts.first?.x ?? 0
-        for (index, part) in line.parts.enumerated() {
-            if index > 0 {
-                let gap = part.x - end
-                if part.spaced {
-                    text = text + Text(" ").kerning(CGFloat(gap - space) * scale)
-                } else if abs(gap) > 0.001 {
-                    // Glued parts: close any difference with the kerning of
-                    // the part before (from measuring them apart).
-                    text = text + Text("\u{200B}").kerning(CGFloat(gap) * scale)
-                }
+        let parts = line.parts
+        for (index, part) in parts.enumerated() {
+            let visible = shown.map { $0(index) } ?? true
+            func styled(_ string: String, kern: CGFloat? = nil) -> Text {
+                let piece = Text(string)
+                let set = kern.map { piece.kerning($0) } ?? piece
+                return visible ? set : set.foregroundColor(.clear)
             }
-            text = text + (shown.map { $0(index) } ?? true ? Text(part.text) : Text(part.text).foregroundColor(.clear))
-            end = part.maxX
+            // The room before the next part: a widened space, or for parts
+            // set close up (syllables; Japanese and Chinese, spread to the
+            // measure) kerning after this part's last character.
+            let next = index + 1 < parts.count ? parts[index + 1] : nil
+            let gap = next.map { $0.x - part.maxX } ?? 0
+            if let next, !next.spaced, abs(gap) > 0.001 || tight, let last = part.text.last {
+                // (A kerning of exactly 0 is dropped as if none were set.)
+                let kern = CGFloat(gap) * scale
+                text = text + styled(String(part.text.dropLast())) + styled(String(last), kern: abs(kern) < 0.001 ? 0.001 : kern)
+            } else {
+                text = text + styled(part.text)
+            }
+            if let next, next.spaced {
+                text = text + Text(" ").kerning(CGFloat(gap - space) * scale)
+            }
         }
         return text.font(font)
             .fixedSize()
