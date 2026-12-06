@@ -627,6 +627,29 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    func testALineBurnsInWithOneFrontThatPassesEachWordBeforeItIsSung() throws {
+        let page = page()
+        for place in page.places {
+            for number in place.lines {
+                let parts = page.lines[number].parts.filter { $0.lyric?.row == place.row }
+                var last = -Double.infinity
+                for part in parts {
+                    let lyric = try XCTUnwrap(part.lyric)
+                    // In as it is sung: the front past it, or the burn already over.
+                    XCTAssertTrue(BookInk.burnt(lyric, place: place, time: lyric.start))
+                    guard let sweep = BookInk.sweep(parts, place: place, time: lyric.start) else { continue }
+                    XCTAssertGreaterThanOrEqual(sweep.front, part.maxX + BookInk.margin - 1e-6)
+                    // One front, only ever moving on.
+                    XCTAssertGreaterThanOrEqual(sweep.front, last)
+                    last = sweep.front
+                }
+                // Nothing before the camera sets off, and cooled soon after.
+                XCTAssertNil(BookInk.sweep(parts, place: place, time: place.start - BookCamera.lead - 0.6))
+                XCTAssertNil(BookInk.sweep(parts, place: place, time: place.end + 2))
+            }
+        }
+    }
+
     func testEachWordInksInALetterAtATime() {
         for count in [1, 2, 5, 12] {
             for index in 0..<count {
@@ -750,6 +773,8 @@ final class BookLayoutTests: XCTestCase {
         let atOnce = BookPage.compose(self.song, seed: 7, metrics: metrics, credits: credits)
         let late = try XCTUnwrap(atOnce.colophon)
         XCTAssertGreaterThan(late.start, atOnce.places.last!.end)
+        // Inked close together there, all in within a few seconds of the last line.
+        XCTAssertLessThan(late.credits.last!.start + BookInk.soak * 1.6 - atOnce.places.last!.end, 4)
         // No credits, no colophon.
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
         XCTAssertEqual(BookPage.Colophon.split("作词：林夕").role, "作词")

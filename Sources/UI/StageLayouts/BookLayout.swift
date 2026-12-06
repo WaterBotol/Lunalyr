@@ -578,15 +578,19 @@ struct BookPage: Equatable {
         // Never over a lyric.
         guard cells.allSatisfy({ !wall.kept.contains($0) }) else { return nil }
         wall.cleared.formUnion(cells)
-        // Inked in as the camera comes to rest there, one credit after another.
-        let arrive = opening ? 0.3 : rest.set + BookCamera.move * 0.8
+        // Inked in as the camera comes to rest there, one credit after
+        // another: all in before the camera leaves for the first line; at
+        // the end, close together, as the track may stop soon after.
+        let arrive = opening ? 0.3 : rest.set + BookCamera.move * 0.6
+        let room = opening ? first.start - BookCamera.lead - arrive - 0.5 - BookInk.soak * 1.6 : 0
+        let stagger = opening ? min(0.8, max(0.15, room / Double(max(1, split.count - 1)))) : 0.25
         var y = wall.baseline(top) + 1.6
         var out: [Colophon.Credit] = []
         for (k, credit) in split.enumerated() {
             let roleBaseline = y
             if credit.role != nil { y += Colophon.roleGap }
             out.append(Colophon.Credit(role: credit.role, names: credit.names, roleBaseline: roleBaseline, baseline: y,
-                                       start: arrive + 0.5 + 0.8 * Double(k)))
+                                       start: arrive + (opening ? 0.5 : 0.2) + stagger * Double(k)))
             y += Colophon.creditGap
         }
         let centre = wall.left(chunk) + wall.metrics.column / 2
@@ -1059,7 +1063,7 @@ enum BookHighlight {
 /// are written in the same way.
 enum BookInk {
     /// How long a word takes to soak in, in seconds.
-    static let soak = 0.6
+    static let soak = 0.7
 
     /// 0...1: how far a word of the lyric has inked in at `time`. The line
     /// starts a little before it is sung, a word after the word before; a
@@ -1083,6 +1087,52 @@ enum BookInk {
     private static func smooth(_ x: Double) -> Double {
         let t = min(1, max(0, x))
         return t * t * (3 - 2 * t)
+    }
+
+    /// Burnt into the page (`wlBookScorch`, `wlBookBurnInk`): one ragged
+    /// front with a glowing rim runs along the sung line, scorching the
+    /// paper, the ink coming up behind it. It crosses each word in `cross`
+    /// seconds, leaving it just before it is sung, waits smouldering in a
+    /// pause, and the scorch cools once the line is in.
+    static let cross = 0.7
+    static let cool = 0.9
+    /// How far before and after a word the front starts and ends, in ems.
+    static let margin = 0.6
+
+    /// When the front starts across a word.
+    static func burnStart(_ lyric: BookPage.Lyric, place: BookPage.Place) -> Double {
+        min(lyric.start - cross - 0.04, place.start - 0.4 + 0.07 * Double(lyric.index))
+    }
+
+    /// A line of type's burn at `time`: where its front is (ems, in the
+    /// line's own x), how lit the rim is and how dark the scorch, or nil
+    /// before it starts and once it has cooled.
+    struct Sweep: Equatable {
+        var front: Double
+        var lit: Double
+        var scorch: Double
+        var from: Double
+        var to: Double
+    }
+
+    static func sweep(_ parts: [BookPage.Part], place: BookPage.Place, time: Double) -> Sweep? {
+        let lyrics = parts.compactMap { part in part.lyric.map { (part, burnStart($0, place: place)) } }
+        guard let first = lyrics.first, let last = lyrics.last else { return nil }
+        let begin = first.1, end = last.1 + cross
+        guard time >= begin, time < end + cool else { return nil }
+        var front = first.0.x - margin
+        for (part, start) in lyrics where time >= start {
+            let a = part.x - margin, b = part.maxX + margin
+            front = max(front, a + (b - a) * min(1, (time - start) / cross))
+        }
+        let lit = 1 - smooth((time - end) / 0.25)
+        let scorch = 1 - smooth((time - end) / cool)
+        return Sweep(front: front, lit: lit, scorch: scorch, from: first.0.x, to: last.0.maxX)
+    }
+
+    /// Whether a word is burnt in and set like the rest of the type.
+    static func burnt(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Bool {
+        time >= burnStart(lyric, place: place) + cross
     }
 }
 
@@ -1685,6 +1735,9 @@ struct BookLook: Equatable {
     var tilt: Double = 12
     /// How much the hand-held camera moves: 1 as it is, 0 held still.
     var shake: Double = 1
+    /// The lyric burns into the page (`BookInk.burn`); else it fades in a
+    /// letter at a time.
+    var burn = true
 }
 
 /// A song as a page of a book, at one moment.
@@ -1707,6 +1760,7 @@ struct BookPageView: View {
     /// `BookPage.timedWords` gives them): they move as they are sung.
     var actions: [Int: [Int: WordAccent]] = [:]
     @Environment(\.lyricReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
@@ -1734,17 +1788,27 @@ struct BookPageView: View {
         let unleaned = pivot + CGFloat(camera.focus + hunt - Double(camera.centre.y)) * em
         let focusY = pivot + (unleaned + lean.shift(at: unleaned) - pivot) * zoom + handShift.height
         let anchor = UnitPoint(x: 0.5, y: BookCamera.focusHeight)
+        // The sheet is drawn on whole pixels, every line moved by the same
+        // whole number of them, and the rest of the camera's travel moves
+        // the whole picture at once: each line placed on its own snapped to
+        // the pixels at its own moment, and lines stepped against each
+        // other as the camera slowed.
+        let grid = 1 / max(displayScale, 1)
+        let raw = CGPoint(x: stageSize.width / 2 - camera.centre.x * em, y: stageSize.height * BookCamera.focusHeight - camera.centre.y * em)
+        let nudge = CGSize(width: raw.x - (raw.x / grid).rounded() * grid, height: raw.y - (raw.y / grid).rounded() * grid)
         ZStack {
             // Under the soft edges of the depth of field.
             BookPaper.colour
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
-                      look: look, translations: translations, readings: readings, actions: actions, tilt: tilt)
+                      look: look, translations: translations, readings: readings, actions: actions, tilt: tilt, nudge: nudge)
                 // One transform for the zoom, the hand and the roll: separate
                 // scale, offset and rotation effects are each snapped to whole
                 // pixels, so a slow sway moved in jolts of a pixel.
-                .transformEffect(BookCamera.frame(zoom: zoom, shift: handShift, roll: camera.roll + hand.roll,
+                .transformEffect(BookCamera.frame(zoom: zoom, shift: CGSize(width: handShift.width + nudge.width * zoom,
+                                                                            height: handShift.height + nudge.height * zoom),
+                                                  roll: camera.roll + hand.roll,
                                                   about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
@@ -1811,12 +1875,15 @@ private struct BookSheet: View {
     let readings: [Int: BookReading.Line]
     let actions: [Int: [Int: WordAccent]]
     let tilt: Double
+    /// The part of the camera's travel the view moves the whole sheet by
+    /// (less than a pixel), so the sheet itself sits on whole pixels.
+    var nudge: CGSize = .zero
 
     var body: some View {
         // Set at the layout's size: the view zooms the whole sheet.
         let scale = em
-        let origin = CGPoint(x: stageSize.width / 2 - camera.centre.x * scale,
-                             y: stageSize.height * BookCamera.focusHeight - camera.centre.y * scale)
+        let origin = CGPoint(x: stageSize.width / 2 - camera.centre.x * scale - nudge.width,
+                             y: stageSize.height * BookCamera.focusHeight - camera.centre.y * scale - nudge.height)
         let lean = BookLean(focusY: stageSize.height * BookCamera.focusHeight, centreX: stageSize.width / 2,
                             tilt: tilt, distance: stageSize.height * 1.3)
         // Lines on screen at the zoom, with room for the lean, the hand and the roll.
@@ -1865,7 +1932,9 @@ private struct BookSheet: View {
                 let lineOrigin = CGPoint(x: origin.x + CGFloat(line.x) * scale, y: origin.y)
                 // How far each word is inked in (the prose is printed).
                 let inked = line.parts.map { part in
-                    part.lyric.flatMap { lyric in page.place(row: lyric.row).map { BookInk.progress(lyric, place: $0, time: time) } } ?? 1
+                    part.lyric.flatMap { lyric in page.place(row: lyric.row).map {
+                        look.burn ? (BookInk.burnt(lyric, place: $0, time: time) ? 1 : 0.5) : BookInk.progress(lyric, place: $0, time: time)
+                    } } ?? 1
                 }
                 // Action words in motion are drawn on their own, over their places.
                 let acting = line.parts.indices.filter { index in
@@ -1877,7 +1946,29 @@ private struct BookSheet: View {
                                  shown: { inked[$0] >= 1 && !acting.contains($0) }, italic: italic)
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
-                    ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
+                    // Burning in: each sung line on this line of type, one front along it.
+                    if look.burn {
+                        ForEach(burning(line), id: \.row) { burn in
+                            let span = SIMD4<Float>(Float(lineOrigin.x + CGFloat(burn.sweep.from) * scale), Float(screenY(line.baseline) - 0.3 * scale),
+                                                    Float(lineOrigin.x + CGFloat(burn.sweep.to) * scale), Float(0.5 * scale))
+                            let front = Float(lineOrigin.x + CGFloat(burn.sweep.front) * scale)
+                            let seed = Float((burn.row * 13 + number * 7) % 97)
+                            Rectangle().fill(Color.white)
+                                .colorEffect(ShaderLibrary.wlBookScorch(.float4(span.x, span.y, span.z, span.w), .float(Float(scale)), .float(front),
+                                                                         .float(Float(burn.sweep.lit)), .float(Float(burn.sweep.scorch)), .float(seed)))
+                                .frame(width: stageSize.width, height: stageSize.height)
+                            ZStack(alignment: .topLeading) {
+                                BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
+                                             shown: { inked[$0] < 1 && line.parts[$0].lyric?.row == burn.row }, italic: italic)
+                                    .foregroundStyle(ink.opacity(0.94))
+                                    .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
+                            }
+                            .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+                            .layerEffect(ShaderLibrary.wlBookBurnInk(.float4(span.x, span.y, span.z, span.w), .float(Float(scale)),
+                                                                     .float(front), .float(seed)), maxSampleOffset: .zero)
+                        }
+                    }
+                    ForEach(inked.indices.filter { !look.burn && inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
                         let count = line.parts[index].text.count
                         BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
                                      letters: { BookInk.letter($0, of: count, progress: inked[index]) }, ink: ink,
@@ -1937,6 +2028,16 @@ private struct BookSheet: View {
 
     private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
 
+    /// The sung lines burning in on a line of type, and their fronts.
+    private func burning(_ line: BookPage.Line) -> [(row: Int, sweep: BookInk.Sweep)] {
+        let rows = Array(Set(line.parts.compactMap(\.lyric?.row))).sorted()
+        return rows.compactMap { row in
+            guard let place = page.place(row: row),
+                  let sweep = BookInk.sweep(line.parts.filter { $0.lyric?.row == row }, place: place, time: time) else { return nil }
+            return (row, sweep)
+        }
+    }
+
     /// The colophon's lines: the asterism, each role in small capitals and
     /// its names, each inked in from its time.
     private func colophonLines(_ colophon: BookPage.Colophon) -> [(text: String, small: Bool, baseline: Double, reveal: Double)] {
@@ -1995,6 +2096,7 @@ private struct BookLineText: View {
     var shown: ((Int) -> Bool)? = nil
     /// The face's italic, for backing vocals (`BookPage.Lyric.backing`).
     var italic: Font? = nil
+
     /// The ink's strength, and a backing vocal's.
     static let strength = 0.94
     static let backingStrength = 0.5
