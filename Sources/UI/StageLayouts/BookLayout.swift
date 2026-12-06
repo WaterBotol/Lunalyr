@@ -233,6 +233,16 @@ struct BookPage: Equatable {
     var height: Double
     /// Set as an endless wall of text, not one column.
     var wall: BookWall?
+    /// Where the camera waits in the song's breaks, on prose alone.
+    var rests: [Rest] = []
+
+    /// A place on the wall away from every lyric, where the camera goes in
+    /// a break between lines (and before the first, and after the last).
+    struct Rest: Equatable {
+        /// When the camera sets off for it.
+        var set: Double
+        var centre: CGPoint
+    }
 
     var width: Double { metrics.column + 2 * metrics.margin }
     func place(row: Int) -> Place? { places.first { $0.row == row } }
@@ -435,8 +445,49 @@ struct BookPage: Equatable {
                            y: wall.baseline(best.cell.y))
             leadAt += 1
         }
+        let places = places(lines, song: song)
         return BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
-                        places: places(lines, song: song), height: 0, wall: wall)
+                        places: places, height: 0, wall: wall, rests: rests(places, seed: seed))
+    }
+
+    /// A break long enough to leave the lyrics for: the app's own (between
+    /// phrases, `LyricPhraseRuns.breakGap`), with time to get there, wait
+    /// a moment, and come back for the next line.
+    static let restGap = max(LyricPhraseRuns.breakGap, 3.2)
+
+    /// Where the camera waits in each break: off in the prose, well clear
+    /// of every lyric's line (a screen and more either way).
+    static func rests(_ places: [Place], seed: Int) -> [Rest] {
+        guard let first = places.first else { return [] }
+        var random = BookRandom(seed: seed &* 7 &+ 3)
+        let clear = CGSize(width: 34, height: 22)
+        func away(from point: CGPoint) -> CGPoint {
+            var best = CGPoint(x: point.x, y: point.y + 60)
+            var bestRoom = -Double.infinity
+            for _ in 0..<24 {
+                let angle = random.unit() * 2 * Double.pi, reach = 45 + random.unit() * 30
+                let spot = CGPoint(x: point.x + cos(angle) * reach, y: point.y + sin(angle) * reach * 0.7)
+                // How far the nearest lyric is outside the view around it.
+                let room = places.map { place -> Double in
+                    max(abs(Double(place.frame.midX - spot.x)) - Double(clear.width + place.frame.width / 2),
+                        abs(Double(place.frame.midY - spot.y)) - Double(clear.height / 2))
+                }.min() ?? 0
+                if room > bestRoom { best = spot; bestRoom = room }
+                if room > 4 { break }
+            }
+            return best
+        }
+        var rests: [Rest] = []
+        if first.start >= restGap {
+            rests.append(Rest(set: -BookCamera.move, centre: away(from: CGPoint(x: first.frame.midX, y: first.frame.midY))))
+        }
+        for (a, b) in zip(places, places.dropFirst()) where b.start - a.end >= restGap {
+            rests.append(Rest(set: a.end + 0.3, centre: away(from: CGPoint(x: a.frame.midX, y: a.frame.midY))))
+        }
+        if let last = places.last {
+            rests.append(Rest(set: last.end + 0.6, centre: away(from: CGPoint(x: last.frame.midX, y: last.frame.midY))))
+        }
+        return rests
     }
 
     /// Where each sung line landed.
@@ -1029,11 +1080,13 @@ struct BookCamera: Equatable {
     /// How long before a line the camera sets off for it, and how long it
     /// takes to settle there: a quick start, a slight overshoot that lands
     /// about as the line begins, and a settle (`travel`).
-    static let move = 1.5
-    static let lead = 0.7
-    /// How far the camera swings past a line, in ems, however far it came:
-    /// it bounces back by about a quarter of that, and again, and settles.
-    static let overshoot = 3.5
+    static let move = 1.6
+    static let lead = 0.9
+    /// How far the camera swings past a line, in ems, however far it came;
+    /// then it settles back onto it without swinging again (`settle`, per
+    /// second).
+    static let overshoot = 6.0
+    static let settle = 5.0
     /// The spring the camera moves on: its damping, its stiffness (rad/s).
     static let damping = 0.42
     static let omega = 7.0
@@ -1046,7 +1099,7 @@ struct BookCamera: Equatable {
     /// The type size on screen, in points an em.
     static func typeSize(stage: CGSize, framing: Framing, scale: CGFloat = 1, column: Double = BookMetrics.book.column) -> CGFloat {
         switch framing {
-        case .closeUp: return min(stage.width / 29, stage.height / 16.5) * scale
+        case .closeUp: return min(stage.width / 25, stage.height / 14.2) * scale
         case .paragraph: return stage.width * 0.84 / CGFloat(column) * min(scale, 1.2)
         }
     }
@@ -1059,10 +1112,10 @@ struct BookCamera: Equatable {
         case .closeUp:
             // Onto the line; in a single column, a little drawn to its middle.
             let x = page.wall != nil ? Double(frame.midX) : Double(frame.midX) * 0.72 + page.metrics.column / 2 * 0.28
-            var zoom = 1.0
-            // Room for the bounce and the hand either side.
-            let room = Double(view.width) * 0.8
-            if Double(frame.width) > room { zoom = max(0.62, room / Double(frame.width)) }
+            // A long line is drawn smaller to fit, with room for the swing
+            // and the hand either side; one that wraps, its lines too.
+            let zoom = max(0.3, min(1, Double(view.width) * 0.8 / Double(frame.width),
+                                    Double(view.height) * 0.42 / Double(frame.height)))
             return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom, focus: Double(frame.midY)),
                            page: page, view: view)
         case .paragraph:
@@ -1113,37 +1166,70 @@ struct BookCamera: Equatable {
         guard let first = places.first else {
             return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: 0), zoom: 1), page: page, view: view)
         }
-        var camera = target(first, page: page, view: view, framing: framing)
-        var focus = Double(first.frame.midY)
+        let stops = self.stops(page, view: view, framing: framing)
+        var camera = stops.first.map { $0.camera } ?? target(first, page: page, view: view, framing: framing)
+        var focus = camera.focus
         var dip = 0.0
-        for place in places.dropFirst() {
-            let set = place.start - lead
-            guard time > set else { break }
-            let next = target(place, page: page, view: view, framing: framing)
-            let x = (time - set) / move
+        for stop in stops.dropFirst() {
+            guard time > stop.set else { break }
+            let x = (time - stop.set) / move
             // Across the wall on a spring: it draws back on the way, the more
-            // the further it goes, swings past the line and bounces back,
-            // the zoom punching in and out with it.
-            let distance = hypot(Double(next.centre.x - camera.centre.x), Double(next.centre.y - camera.centre.y))
+            // the further it goes, swings past and settles back, the zoom
+            // punching in and out with it.
+            let distance = hypot(Double(stop.camera.centre.x - camera.centre.x), Double(stop.camera.centre.y - camera.centre.y))
             let p = arrival(x, distance: distance)
             dip = x < 1 ? min(0.34, 0.0028 * distance) * 4 * p * (1 - p) : 0
-            camera = mix(camera, next, p)
-            focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
+            camera = mix(camera, stop.camera, p)
+            focus += (stop.camera.focus - focus) * smootherstep((time - stop.focus + pullLead) / pull)
         }
         camera.focus = focus
         camera.zoom *= 1 - dip
         guard drift else { return camera }
-        // Held by hand: a slow wander, a sway you see within a line, and a
-        // jitter.
-        camera.centre.x += shake * (0.7 * wander(time * 0.11, 1) + 0.5 * wander(time * 0.6, 2)
-            + 0.12 * wander(time * 1.9, 3) + 0.025 * wander(time * 4.1, 11))
-        camera.centre.y += shake * (0.45 * wander(time * 0.09, 4) + 0.32 * wander(time * 0.65, 5)
-            + 0.09 * wander(time * 2.1, 6) + 0.02 * wander(time * 4.6, 12))
-        camera.zoom *= 1 + shake * (0.025 * wander(time * 0.06, 7) + 0.006 * wander(time * 0.7, 13))
-        camera.roll = shake * (0.6 * wander(time * 0.07, 8) + 0.18 * wander(time * 0.9, 9) + 0.04 * wander(time * 3.1, 14))
+        let hand = self.hand(time, shake: shake)
+        camera.centre.x += hand.x
+        camera.centre.y += hand.y
+        camera.zoom *= hand.zoom
+        camera.roll += hand.roll
         // The lens hunts a little around the line.
         camera.focus += 0.05 * wander(time * 0.21, 10)
         return camera
+    }
+
+    /// Where the camera goes, in order: the first line (or a rest before
+    /// it), each line as it comes, and a rest in each break. `set`: when it
+    /// sets off; `focus`: when the focus pulls there.
+    struct Stop: Equatable {
+        var set: Double
+        var focus: Double
+        var camera: BookCamera
+    }
+
+    static func stops(_ page: BookPage, view: CGSize, framing: Framing) -> [Stop] {
+        var stops = page.places.map { place -> Stop in
+            var camera = target(place, page: page, view: view, framing: framing)
+            camera.focus = Double(place.frame.midY)
+            return Stop(set: place.start - lead, focus: place.start, camera: camera)
+        }
+        guard framing == .closeUp else { return stops }
+        stops += page.rests.map { rest in
+            Stop(set: rest.set, focus: rest.set + 0.6,
+                 camera: BookCamera(centre: rest.centre, zoom: 1, focus: Double(rest.centre.y)))
+        }
+        return stops.sorted { $0.set < $1.set }
+    }
+
+    /// The hand holding the camera: a slow wander and a sway you see within
+    /// a line, in ems and as a zoom and a roll. Applied to the whole picture
+    /// at once, so the type moves as one and never swims.
+    struct Hand: Equatable {
+        var x = 0.0, y = 0.0, zoom = 1.0, roll = 0.0
+    }
+
+    static func hand(_ time: Double, shake: Double = 1) -> Hand {
+        Hand(x: shake * (0.8 * wander(time * 0.11, 1) + 0.4 * wander(time * 0.7, 2) + 0.07 * wander(time * 1.9, 3)),
+             y: shake * (0.5 * wander(time * 0.09, 4) + 0.26 * wander(time * 0.75, 5) + 0.05 * wander(time * 2.1, 6)),
+             zoom: 1 + shake * 0.02 * wander(time * 0.06, 7),
+             roll: shake * (0.5 * wander(time * 0.07, 8) + 0.1 * wander(time * 0.9, 9)))
     }
 
     /// Smooth noise in -1...1: seeded values at whole numbers, joined by
@@ -1176,19 +1262,26 @@ struct BookCamera: Equatable {
     }
 
     /// How far along a move of `distance` ems the camera is at `x` (0...1
-    /// of the move): `travel`, with its swings past the line made a set
-    /// size in ems (`overshoot`), so a long jump bounces as a short one does.
+    /// of the move): `travel` up to its swing past the line, made a set
+    /// size in ems (`overshoot`) however far it came, then a settle back
+    /// with no second swing.
     static func arrival(_ x: Double, distance: Double) -> Double {
         let p = travel(x)
         guard x > 0, x < 1, distance > 0 else { return p }
-        let past = (p - 1) * distance
+        let t = x * move
+        // Up to the furthest swing, the spring, eased onto `overshoot` ems.
+        if t < peak {
+            let past = (p - 1) * distance
+            return past > 0 ? 1 + overshoot * tanh(past / overshoot) / distance : p
+        }
         let top = (travel(peak / move) - 1) * distance
         guard top > 0 else { return p }
-        let capped = overshoot * tanh(top / overshoot)
-        // Up to the furthest swing, eased onto the cap; after it, every
-        // bounce scaled by as much, so it settles as a spring does.
-        if x * move < peak { return past > 0 ? 1 + overshoot * tanh(past / overshoot) / distance : p }
-        return 1 + past * capped / top / distance
+        // After it, straight back onto the line, critically damped, landing
+        // exactly at the end of the move.
+        let swing = overshoot * tanh(top / overshoot)
+        let back = { (s: Double) in (1 + settle * s) * exp(-settle * s) }
+        let rest = move - peak
+        return 1 + swing * (back(t - peak) - back(rest) * smootherstep((t - peak) / rest)) / distance
     }
 
     static func mix(_ a: BookCamera, _ b: BookCamera, _ p: Double) -> BookCamera {
@@ -1213,12 +1306,12 @@ struct BookLook: Equatable {
     /// The depth of field, as a lens has it: the blur's radius grows with
     /// distance from the line in focus, by this many ems for each em away
     /// (further up the page), a little faster on the near side (`near`),
-    /// up to `softest`. 0 (the default) keeps the whole page sharp.
-    var softness: Double = 0
-    var near: Double = 1.35
-    var softest: Double = 0.36
+    /// up to `softest`. 0 keeps the whole page sharp.
+    var softness: Double = 0.03
+    var near: Double = 1.3
+    var softest: Double = 0.22
     /// Around the line in focus, in ems, that stays perfectly sharp.
-    var focusBand: Double = 0.3
+    var focusBand: Double = 0.45
     /// The page leans back from the camera, in degrees.
     var tilt: Double = 12
     /// How much the hand-held camera moves: 1 as it is, 0 held still.
@@ -1243,25 +1336,43 @@ struct BookPageView: View {
     var body: some View {
         let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
         let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
-        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion, shake: look.shake)
-        let scale = em * CGFloat(camera.zoom)
+        // The type is set at one size and the camera's zoom, the hand and
+        // the roll move the whole picture at once, so no word ever shifts
+        // against its neighbours.
+        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: false)
+        let hand = reduceMotion || framing == .paragraph ? BookCamera.Hand() : BookCamera.hand(time, shake: look.shake)
+        let zoom = CGFloat(camera.zoom * hand.zoom)
+        let scale = em * zoom
+        let handShift = CGSize(width: -CGFloat(hand.x) * scale, height: -CGFloat(hand.y) * scale)
+        // The camera's travel while the shutter is open, smeared along as a
+        // photograph of a fast pan smears it, up to `BookLens.longest` ems.
+        let before = BookCamera.at(time - BookLens.shutter, page: page, view: view, framing: framing, drift: false)
+        let travel = CGSize(width: (camera.centre.x - before.centre.x) * scale, height: (camera.centre.y - before.centre.y) * scale)
+        let length = hypot(travel.width, travel.height), longest = CGFloat(BookLens.longest) * scale
+        let motion = reduceMotion || framing == .paragraph || length < 0.5 ? CGSize.zero
+            : CGSize(width: travel.width * min(1, longest / length), height: travel.height * min(1, longest / length))
         let tilt = framing == .paragraph ? 0 : look.tilt
         let pivot = stageSize.height * BookCamera.focusHeight
-        // The line in focus on screen, where the lean puts it.
+        // The line in focus on screen: where the lean puts it, then the zoom and the hand.
         let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3)
-        let unleaned = pivot + CGFloat(camera.focus - Double(camera.centre.y)) * scale
-        let focusY = unleaned + lean.shift(at: unleaned)
+        let hunt = reduceMotion ? 0 : 0.05 * BookCamera.wander(time * 0.21, 10)
+        let unleaned = pivot + CGFloat(camera.focus + hunt - Double(camera.centre.y)) * em
+        let focusY = pivot + (unleaned + lean.shift(at: unleaned) - pivot) * zoom + handShift.height
+        let anchor = UnitPoint(x: 0.5, y: BookCamera.focusHeight)
         ZStack {
             // Under the soft edges of the depth of field.
             BookPaper.colour
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
-            BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, framing: framing,
+            BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
                       look: look, translations: translations, readings: readings, tilt: tilt)
+                .scaleEffect(zoom, anchor: anchor)
+                .offset(handShift)
+                .rotationEffect(.degrees(camera.roll + hand.roll), anchor: anchor)
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
-                                   still: softness <= 0))
+                                   motion: motion, still: softness <= 0 && motion == .zero))
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -1314,6 +1425,8 @@ private struct BookSheet: View {
     let stageSize: CGSize
     let em: CGFloat
     let camera: BookCamera
+    /// The zoom the whole sheet is drawn at (the camera's and the hand's).
+    let zoom: CGFloat
     let framing: BookCamera.Framing
     let look: BookLook
     let translations: [Int: String]
@@ -1321,14 +1434,16 @@ private struct BookSheet: View {
     let tilt: Double
 
     var body: some View {
-        let scale = em * CGFloat(camera.zoom)
+        // Set at the layout's size: the view zooms the whole sheet.
+        let scale = em
         let origin = CGPoint(x: stageSize.width / 2 - camera.centre.x * scale,
                              y: stageSize.height * BookCamera.focusHeight - camera.centre.y * scale)
         let lean = BookLean(focusY: stageSize.height * BookCamera.focusHeight, centreX: stageSize.width / 2,
                             tilt: tilt, distance: stageSize.height * 1.3)
-        // Lines on screen, with room for the lean and the roll.
-        let reach = Double(stageSize.height) / Double(scale)
-        let across = Double(stageSize.width) / Double(scale) * 0.62
+        // Lines on screen at the zoom, with room for the lean, the hand and the roll.
+        let seen = Double(scale * max(zoom, 0.05))
+        let reach = Double(stageSize.height) / seen + 1.5
+        let across = Double(stageSize.width) / seen * 0.62 + 1.5
         let inView = { (line: BookPage.Line) -> Bool in
             abs(line.baseline - camera.centre.y) < reach * 0.95
                 && (page.wall == nil || (line.x < camera.centre.x + across && line.x + page.metrics.column > camera.centre.x - across))
@@ -1350,7 +1465,8 @@ private struct BookSheet: View {
         let highlighter = Perceptual.color(look.ink)
         let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
         ZStack(alignment: .topLeading) {
-            BookPaper(origin: origin, scale: scale)
+            BookPaper(origin: origin, scale: scale,
+                      cover: max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3)
             if let title = page.title {
                 BookTitle(title: title, chapter: page.chapter, page: page, scale: scale)
                     .foregroundStyle(ink)
@@ -1389,7 +1505,6 @@ private struct BookSheet: View {
             }
         }
         .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
-        .rotationEffect(.degrees(camera.roll), anchor: UnitPoint(x: 0.5, y: BookCamera.focusHeight))
     }
 
     private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
@@ -1570,11 +1685,13 @@ private struct PencilNote: View {
 struct BookPaper: View {
     let origin: CGPoint
     let scale: CGFloat
-    static let colour = Color(red: 0.955, green: 0.937, blue: 0.898)
+    /// How far past the frame it reaches, in points.
+    var cover: CGFloat = 0
+    static let colour = Color(red: 0.957, green: 0.932, blue: 0.874)
 
     var body: some View {
-        // Reaches past the frame, for the tilt and the roll.
-        let pad = scale * 4
+        // Reaches past the frame, for the tilt, the roll and the zoom.
+        let pad = scale * 4 + cover
         Rectangle()
             .fill(Self.colour)
             .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale)))
@@ -1613,11 +1730,18 @@ private struct BookLens: ViewModifier {
     let rate: CGFloat
     let near: CGFloat
     let softest: CGFloat
+    /// The smear of the camera's travel, in points.
+    var motion: CGSize = .zero
     let still: Bool
+    /// How long the shutter is open: half a frame at 30 fps.
+    static let shutter = 1.0 / 60
+    /// The longest smear, in ems of the type on screen.
+    static let longest = 2.2
 
     func body(content: Content) -> some View {
+        let reach = CGSize(width: softest + abs(motion.width) / 2, height: softest + abs(motion.height) / 2)
         content.layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near),
-                                                     .float(softest)),
-                            maxSampleOffset: CGSize(width: softest, height: softest), isEnabled: !still)
+                                                     .float(softest), .float2(motion)),
+                            maxSampleOffset: reach, isEnabled: !still)
     }
 }
