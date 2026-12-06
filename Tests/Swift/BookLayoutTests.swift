@@ -137,8 +137,8 @@ final class BookLayoutTests: XCTestCase {
         }
         for (a, b) in zip(page.places, page.places.dropFirst()) {
             let far = hypot(Double(b.frame.minX - a.frame.minX), Double(b.frame.midY - a.frame.midY))
-            XCTAssertGreaterThan(far, 16, "line \(b.row) is in another area of the wall")
-            XCTAssertLessThan(far, 60, "but not across the whole wall")
+            XCTAssertGreaterThan(far, 50, "line \(b.row) is several screens away")
+            XCTAssertLessThan(far, 150, "but not lost across the wall")
         }
     }
 
@@ -302,7 +302,7 @@ final class BookLayoutTests: XCTestCase {
             let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
             let travelling = page.places.dropFirst().contains { time > $0.start - BookCamera.lead && time < $0.start - BookCamera.lead + BookCamera.move + 0.01 }
             if travelling {
-                XCTAssertLessThan(moved, 2.5, "a travel, not a cut, at \(time)")
+                XCTAssertLessThan(moved, 5, "a travel, not a cut, at \(time)")
             } else {
                 XCTAssertEqual(moved, 0, accuracy: 1e-9, "held on the line at \(time)")
             }
@@ -327,8 +327,29 @@ final class BookLayoutTests: XCTestCase {
         let second = try XCTUnwrap(page.place(row: 1))
         let midway = BookCamera.at(second.start - BookCamera.lead + BookCamera.move / 2, page: page, view: view, drift: false)
         let arrived = BookCamera.target(second, page: page, view: view, framing: .closeUp)
-        XCTAssertLessThan(midway.zoom, arrived.zoom * 0.97)
-        XCTAssertGreaterThan(midway.zoom, arrived.zoom * 0.85)
+        XCTAssertLessThan(midway.zoom, arrived.zoom * 0.85)
+        XCTAssertGreaterThan(midway.zoom, arrived.zoom * 0.6)
+    }
+
+    func testALongJumpSwingsPastTheLineByLessThanAnEm() {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        for (from, to) in zip(page.places, page.places.dropFirst()) {
+            let a = BookCamera.target(from, page: page, view: view, framing: .closeUp).centre
+            let b = BookCamera.target(to, page: page, view: view, framing: .closeUp).centre
+            let length = hypot(b.x - a.x, b.y - a.y)
+            let set = to.start - BookCamera.lead
+            var furthest = 0.0
+            for step in 0...130 {
+                let c = BookCamera.at(set + Double(step) / 100, page: page, view: view, drift: false).centre
+                // How far along the way, past the line.
+                furthest = max(furthest, ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / length - length)
+            }
+            XCTAssertGreaterThan(furthest, 0.1, "it swings past line \(to.row)")
+            XCTAssertLessThan(furthest, BookCamera.overshoot + 1e-9, "but by less than an em")
+        }
     }
 
     func testTheCameraOvershootsALittleAndSettlesExactly() {

@@ -1079,21 +1079,18 @@ static float wlBookFbm(float2 p) {
 /// `softest`. `motion` (points) smears it along the camera's travel while
 /// the shutter is open, as a fast pan does in a photograph.
 [[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
-                                  float focusY, float band, float far, float near, float softest, float2 motion) {
+                                  float focusY, float band, float far, float near, float softest) {
     float distance = position.y - focusY;
     float beyond = max(0.0, abs(distance) - band);
     float radius = min(softest, beyond * (distance < 0 ? far : near));
-    if (radius < 0.35 && length(motion) < 0.75) { return layer.sample(position); }
+    if (radius < 0.35) { return layer.sample(position); }
     const int taps = 40;
     float turn = wlBookHash(floor(position)) * 6.2831853;
-    float shift = wlBookHash(floor(position) + 17.0);
     half4 sum = half4(0);
     for (int i = 0; i < taps; i++) {
         float k = (float(i) + 0.5) / float(taps);
         float angle = float(i) * 2.39996323 + turn;
-        // And smeared along the camera's travel while the shutter is open.
-        float along = fract(float(i) * 0.6180340 + shift) - 0.5;
-        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)) + along * motion);
+        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)));
     }
     return sum / half(taps);
 }

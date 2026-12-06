@@ -3,12 +3,12 @@ import SwiftUI
 
 // MARK: - Book
 //
-// The lyrics as lines in a printed book. The screen is a close-up of a page
-// set in a book face, filled with ordinary prose written for Lunalyr; each
-// lyric line is set inside that prose, and as it is sung a highlighter
-// swipes over its words in time with them. The camera drifts slowly over
-// the page with a shallow depth of field and, at each new line, eases to
-// where the next lyric sits. Sung lines stay highlighted on the page.
+// The lyrics as lines in an endless wall of print. The screen is a sharp
+// close-up of type in a book face, ordinary prose written for Lunalyr that
+// runs on in every direction; each lyric line is set inside that prose, and
+// as it is sung a highlighter swipes over its words in time with them. The
+// camera is held by hand and, at each new line, whips several screens across
+// the wall to where the next lyric sits. Sung lines stay highlighted.
 //
 // Everything here is a pure function of the song's lines (the page), and of
 // the page and playback time (the camera and the strokes), so it is the
@@ -393,7 +393,9 @@ struct BookPage: Equatable {
                 var cell = at
                 if last != nil {
                     for _ in 0..<30 {
-                        let jump = BookWall.jumps[random.int(BookWall.jumps.count)]
+                        var jump = BookWall.jumps[random.int(BookWall.jumps.count)]
+                        // Far out across the wall, the next jump heads back.
+                        if abs(at.x) >= BookWall.reach, jump.0 * at.x > 0 { jump.0 = -jump.0 }
                         cell = BookWall.Cell(x: at.x + jump.0, y: at.y + jump.1)
                         if (-1...1).allSatisfy({ wall.rows[cell.y + $0] == nil }) { break }
                     }
@@ -411,8 +413,8 @@ struct BookPage: Equatable {
                 let placed = holding.map { (spec.anchor + $0.offset, $0.element) }
                 let mid = CGPoint(x: wall.left(spec.anchor + firstChunk) + (placed[0].1.parts.first { $0.lyric?.row == row }?.x ?? 0),
                                   y: wall.baseline(cell.y))
-                // Off the screen it was on, but not so far the move is a blur.
-                let far = last.map { (18...52).contains(hypot(Double(mid.x - $0.x), Double(mid.y - $0.y))) } ?? true
+                // Several screens from the last.
+                let far = last.map { BookWall.distance.contains(hypot(Double(mid.x - $0.x), Double(mid.y - $0.y))) } ?? true
                 let score = (holding.count - 1) * 20 + (far ? 0 : 5)
                 if best == nil || score < best!.score {
                     best = (spec, BookWall.Cell(x: spec.anchor + firstChunk, y: cell.y), placed, score)
@@ -758,10 +760,17 @@ struct BookWall: Equatable {
     func baseline(_ row: Int) -> Double { Double(row) * metrics.leading }
     func left(_ chunk: Int) -> Double { Double(chunk) * pitch }
 
-    /// From one lyric's row to the next's: a chunk across and up to seven
-    /// rows up or down, or nine to twelve rows straight up or down.
-    static let jumps: [(Int, Int)] = (-7...7).flatMap { [(1, $0), (-1, $0)] }
-        + [9, 10, 11, 12, -9, -10, -11, -12].map { (0, $0) }
+    /// From one lyric's row to the next's, several screens away: two
+    /// chunks across and up to thirty rows up or down, three across and up
+    /// to twenty, or forty to seventy rows straight up or down.
+    static let jumps: [(Int, Int)] = stride(from: -30, through: 30, by: 3).flatMap { [(2, $0), (-2, $0)] }
+        + stride(from: -20, through: 20, by: 4).flatMap { [(3, $0), (-3, $0)] }
+        + stride(from: 40, through: 70, by: 6).flatMap { [(0, $0), (0, -$0)] }
+    /// How far, in ems, one lyric is from the last: two to five screens.
+    static let distance: ClosedRange<Double> = 55...140
+    /// Past this many chunks from the middle, jumps head back (the filler
+    /// rows are set out from chunk 0).
+    static let reach = 4
 
     /// The lines of type in a rectangle of the wall, in ems.
     func cells(in rect: CGRect) -> [Cell] {
@@ -929,8 +938,10 @@ struct BookCamera: Equatable {
     /// How long before a line the camera sets off for it, and how long it
     /// takes to settle there: a quick start, a slight overshoot that lands
     /// about as the line begins, and a settle (`travel`).
-    static let move = 1.1
-    static let lead = 0.6
+    static let move = 1.3
+    static let lead = 0.7
+    /// The most the camera swings past a line, in ems, however far it came.
+    static let overshoot = 0.8
     /// The focus pull onto the next line: when, before the line, and how long.
     static let pullLead = 0.35
     static let pull = 0.5
@@ -999,7 +1010,7 @@ struct BookCamera: Equatable {
     /// the next just before it starts, and held by hand the whole time.
     /// `view` is the stage in ems at zoom 1.
     static func at(_ time: Double, page: BookPage, view: CGSize, framing: Framing = .closeUp,
-                   drift: Bool = true) -> BookCamera {
+                   drift: Bool = true, shake: Double = 1) -> BookCamera {
         let places = page.places
         guard let first = places.first else {
             return clamped(BookCamera(centre: CGPoint(x: page.metrics.column / 2, y: 0), zoom: 1), page: page, view: view)
@@ -1012,24 +1023,28 @@ struct BookCamera: Equatable {
             guard time > set else { break }
             let next = target(place, page: page, view: view, framing: framing)
             let x = (time - set) / move
-            // Across the wall, the camera draws back a little on the way.
+            // Across the wall, the camera draws back on the way, the more
+            // the further it goes, and swings past by no more than
+            // `overshoot` ems.
+            var p = travel(x)
             if x < 1 {
                 let distance = hypot(Double(next.centre.x - camera.centre.x), Double(next.centre.y - camera.centre.y))
-                dip = min(0.14, 0.003 * distance) * sin(Double.pi * x)
+                dip = min(0.34, 0.0028 * distance) * sin(Double.pi * x)
+                if p > 1, distance > 0 { p = 1 + overshoot * tanh((p - 1) * distance / overshoot) / distance }
             } else {
                 dip = 0
             }
-            camera = mix(camera, next, travel(x))
+            camera = mix(camera, next, p)
             focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
         }
         camera.focus = focus
         if dip > 0 { camera.zoom *= 1 - dip }
         guard drift else { return camera }
         // Held by hand: a slow wander, a little sway, and the faintest tremor.
-        camera.centre.x += 0.34 * wander(time * 0.11, 1) + 0.09 * wander(time * 0.47, 2) + 0.018 * wander(time * 2.3, 3)
-        camera.centre.y += 0.2 * wander(time * 0.09, 4) + 0.06 * wander(time * 0.53, 5) + 0.014 * wander(time * 2.7, 6)
-        camera.zoom *= 1 + 0.013 * wander(time * 0.06, 7)
-        camera.roll = 0.32 * wander(time * 0.07, 8) + 0.06 * wander(time * 0.9, 9)
+        camera.centre.x += shake * (0.34 * wander(time * 0.11, 1) + 0.09 * wander(time * 0.47, 2) + 0.018 * wander(time * 2.3, 3))
+        camera.centre.y += shake * (0.2 * wander(time * 0.09, 4) + 0.06 * wander(time * 0.53, 5) + 0.014 * wander(time * 2.7, 6))
+        camera.zoom *= 1 + shake * 0.013 * wander(time * 0.06, 7)
+        camera.roll = shake * (0.32 * wander(time * 0.07, 8) + 0.06 * wander(time * 0.9, 9))
         // The lens hunts a little around the line.
         camera.focus += 0.05 * wander(time * 0.21, 10)
         return camera
@@ -1087,14 +1102,16 @@ struct BookLook: Equatable {
     /// The depth of field, as a lens has it: the blur's radius grows with
     /// distance from the line in focus, by this many ems for each em away
     /// (further up the page), a little faster on the near side (`near`),
-    /// up to `softest`. 0 keeps the whole page sharp.
-    var softness: Double = 0.045
+    /// up to `softest`. 0 (the default) keeps the whole page sharp.
+    var softness: Double = 0
     var near: Double = 1.35
     var softest: Double = 0.36
     /// Around the line in focus, in ems, that stays perfectly sharp.
     var focusBand: Double = 0.3
     /// The page leans back from the camera, in degrees.
     var tilt: Double = 12
+    /// How much the hand-held camera sways: 1 as it is, 0 held still.
+    var shake: Double = 1
 }
 
 /// A song as a page of a book, at one moment.
@@ -1113,13 +1130,8 @@ struct BookPageView: View {
     var body: some View {
         let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
         let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
-        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion)
+        let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: !reduceMotion, shake: look.shake)
         let scale = em * CGFloat(camera.zoom)
-        // The camera's travel while the shutter is open (half a 30 fps
-        // frame), smeared along as a photograph of a fast pan smears it.
-        let before = BookCamera.at(time - BookLens.shutter, page: page, view: view, framing: framing, drift: !reduceMotion)
-        let motion = reduceMotion || framing == .paragraph ? .zero
-            : CGSize(width: (camera.centre.x - before.centre.x) * scale, height: (camera.centre.y - before.centre.y) * scale)
         let tilt = framing == .paragraph ? 0 : look.tilt
         let pivot = stageSize.height * BookCamera.focusHeight
         // The line in focus on screen, where the lean puts it.
@@ -1136,7 +1148,7 @@ struct BookPageView: View {
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
-                                   motion: motion, still: softness <= 0 && motion == .zero))
+                                   still: softness <= 0))
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -1464,16 +1476,11 @@ private struct BookLens: ViewModifier {
     let rate: CGFloat
     let near: CGFloat
     let softest: CGFloat
-    /// The smear of the camera's travel, in points.
-    var motion: CGSize = .zero
     let still: Bool
-    /// How long the shutter is open: half a frame at 30 fps.
-    static let shutter = 1.0 / 60
 
     func body(content: Content) -> some View {
-        let reach = CGSize(width: softest + abs(motion.width) / 2, height: softest + abs(motion.height) / 2)
         content.layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near),
-                                                     .float(softest), .float2(motion)),
-                            maxSampleOffset: reach, isEnabled: !still)
+                                                     .float(softest)),
+                            maxSampleOffset: CGSize(width: softest, height: softest), isEnabled: !still)
     }
 }
