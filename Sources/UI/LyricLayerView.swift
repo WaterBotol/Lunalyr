@@ -426,8 +426,10 @@ struct LyricLayer: View {
                 }
             }
             if composition(at: index) == .book {
-                // The camera drifts over the page the whole time.
-                return reduceMotion ? .still : .ambient
+                // The camera drifts over the page the whole time; in a break
+                // it pans across the prose, which steps at a low frame rate.
+                if reduceMotion { return .still }
+                return BookPage.roams(lines, at: time) ? .active : .ambient
             }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
