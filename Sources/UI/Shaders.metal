@@ -1056,67 +1056,6 @@ static float wlBookFbm(float2 p) {
     return sum;
 }
 
-/// A sung line burnt into the page (`BookInk.sweep`): one ragged front runs
-/// along the line, reaching each word just before it is sung. `span`: the
-/// line's left, middle line, right and half its height, in points; `em`;
-/// `front`, in points. Returns how far behind the front a point is, in ems
-/// (negative ahead of it), and in `reach` how much of the scorch a point is
-/// in (a ragged patch around the line).
-static float wlBookBurnFront(float2 position, float4 span, float em, float front, float seed, thread float &reach) {
-    float2 p = position / max(em, 1.0);
-    float n = wlBookFbm(p * 2.2 + seed) - 0.5;
-    // Leaning a little, and ragged, as a burning edge is.
-    float d = (front - position.x) / em + n * 0.8 + (p.y - span.y / em) * 0.3;
-    float ox = max(max(span.x - position.x, position.x - span.z), 0.0) / em;
-    float oy = max(abs(position.y - span.y) - span.w, 0.0) / em;
-    float edge = wlBookFbm(p * 2.6 + seed * 1.7) - 0.5;
-    reach = 1.0 - smoothstep(0.0, 0.4, length(float2(ox, oy)) + edge * 0.8);
-    return d;
-}
-
-/// The burn on the paper: a glowing rim at the front, the paper scorched
-/// brown just behind it, fading to a faint tan; `lit` and `char_` fade the
-/// rim and the scorch once the front has gone by.
-[[ stitchable ]] half4 wlBookScorch(float2 position, half4 color, float4 span, float em, float front, float lit, float scorch, float seed) {
-    float reach;
-    float d = wlBookBurnFront(position, span, em, front, seed, reach);
-    if (reach <= 0.0) { return half4(0); }
-    float2 p = position / max(em, 1.0);
-    // Blotchy, as scorched paper is.
-    float mottle = 0.55 + 0.9 * wlBookFbm(p * 5.0 + seed * 0.7);
-    float behind = smoothstep(0.0, 0.05, d);
-    // The charred edge just behind the glow, then a brown scorch cooling to tan.
-    float edge = exp(-((d - 0.07) / 0.05) * ((d - 0.07) / 0.05)) * 0.8;
-    float brown = behind * exp(-max(d, 0.0) / 0.3) * 0.5;
-    float tan_ = behind * 0.16;
-    float a1 = edge * reach * scorch, a2 = brown * mottle * reach * scorch, a3 = tan_ * mottle * reach * scorch;
-    float3 rgb = float3(0.14, 0.07, 0.02) * a1;
-    float alpha = a1;
-    rgb = rgb + float3(0.36, 0.2, 0.07) * a2 * (1.0 - alpha); alpha = alpha + a2 * (1.0 - alpha);
-    rgb = rgb + float3(0.62, 0.42, 0.2) * a3 * (1.0 - alpha); alpha = alpha + a3 * (1.0 - alpha);
-    float rim = exp(-(d / 0.05) * (d / 0.05)) * reach * lit;
-    float halo = exp(-(d / 0.22) * (d / 0.22)) * 0.3 * reach * lit;
-    float glow = max(rim, halo);
-    float3 ember = mix(float3(1.0, 0.42, 0.08), float3(1.0, 0.82, 0.4), rim);
-    rgb = rgb * (1.0 - glow) + ember * glow;
-    alpha = alpha + glow * (1.0 - alpha);
-    return half4(half3(rgb), half(min(alpha, 1.0)));
-}
-
-/// The line's ink behind the front: in a warm brown where it has just
-/// burnt in, darkening to the ink; none ahead of the front.
-[[ stitchable ]] half4 wlBookBurnInk(float2 position, SwiftUI::Layer layer, float4 span, float em, float front, float seed) {
-    half4 ink = layer.sample(position);
-    if (ink.a <= 0.0h) { return ink; }
-    float reach;
-    float d = wlBookBurnFront(position, span, em, front, seed, reach);
-    float shown = smoothstep(-0.02, 0.12, d);
-    float fresh = 1.0 - smoothstep(0.1, 0.8, d);
-    half3 warm = half3(0.42, 0.2, 0.06) * ink.a;
-    half3 rgb = mix(ink.rgb, warm, half(fresh * 0.8));
-    return half4(rgb, ink.a) * half(shown);
-}
-
 /// The Book layout's paper, as a page of a printed book looks close up:
 /// the cloudy formation of the pulp, fine fibres lying every which way, a
 /// tooth and the odd speck. `origin` is where the
