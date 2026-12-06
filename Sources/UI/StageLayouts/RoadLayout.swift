@@ -476,13 +476,11 @@ struct RoadWordLight: View {
                 // Streaks below the word: long and bright at the word, fading
                 // to nothing, spread across it like headlights in the rain. A
                 // soft glow under each, and a thin bright core.
-                let lanes = 6
+                let lanes = Self.lanes(width: width, size: size)
                 for pass in 0..<2 {
                     var layer = context
                     if pass == 0 { layer.addFilter(.blur(radius: size * 0.06)) }
-                    for index in 0..<lanes {
-                        let share = (Double(index) + 0.5) / Double(lanes)
-                        let x = width * (0.06 + 0.88 * share)
+                    for (index, x) in lanes.enumerated() {
                         let wobble = 0.55 + 0.45 * abs(sin(Double(index) * 2.3 + 0.7))
                         let length = size * 2.6 * streak * wobble
                         let thickness = max(1, size * (pass == 0 ? 0.11 : 0.022))
@@ -499,6 +497,20 @@ struct RoadWordLight: View {
         // Reaches 2.9 sizes below the word's foot.
         .padding(.bottom, -size * 2.9)
         .allowsHitTesting(false)
+    }
+
+    /// Nearest two streaks may sit, in word sizes: about two letters
+    /// apart, so they read as separate beams rather than a curtain.
+    static let streakGap: CGFloat = 0.9
+
+    /// Where the streaks run across a word `width` wide: two to four,
+    /// set in from the edges, at least `streakGap` sizes apart where the word
+    /// is wide enough (a short word gets two).
+    static func lanes(width: CGFloat, size: CGFloat) -> [CGFloat] {
+        let inset = width * 0.1, span = width - inset * 2
+        let fit = Int(span / max(size * streakGap, 1)) + 1
+        let count = min(4, max(2, fit))
+        return (0..<count).map { inset + span * CGFloat($0) / CGFloat(count - 1) }
     }
 }
 
