@@ -292,4 +292,23 @@ final class RoadLayoutTests: XCTestCase {
         XCTAssertEqual(LyricComposition.road.title, "Road")
         XCTAssertEqual(WordArrival.automatic.resolved(for: .road), .fade)
     }
+
+    /// The headlight streaks under a word are spaced out (owner, TB201: "can
+    /// they be a bit more spaced out"): two to four beams, set in from the edges, at
+    /// least the gap apart wherever the word is wide enough.
+    func testStreaksAreSpacedOut() {
+        let size: CGFloat = 60
+        for width in stride(from: CGFloat(20), through: 600, by: 7) {
+            let lanes = RoadWordLight.lanes(width: width, size: size)
+            XCTAssertTrue((2...4).contains(lanes.count), "\(lanes.count) streaks at \(width)")
+            XCTAssertEqual(lanes.first ?? -1, width * 0.1, accuracy: 0.001)
+            XCTAssertEqual(lanes.last ?? -1, width * 0.9, accuracy: 0.001)
+            let gaps = zip(lanes.dropFirst(), lanes).map { $0 - $1 }
+            if lanes.count > 2 {
+                XCTAssertTrue(gaps.allSatisfy { $0 >= size * RoadWordLight.streakGap - 0.001 }, "\(gaps) at \(width)")
+            }
+        }
+        // A word three sizes wide: three beams, not six.
+        XCTAssertEqual(RoadWordLight.lanes(width: size * 3, size: size).count, 3)
+    }
 }
