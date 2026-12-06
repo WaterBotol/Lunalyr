@@ -379,7 +379,7 @@ final class BookLayoutTests: XCTestCase {
 
     func testAFastLineIsInFrameAndHeldStillWhileItIsSung() {
         let page = page(fast)
-        let stage = CGSize(width: 1728, height: 1117)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let stops = BookCamera.stops(page, view: view, framing: .closeUp)
@@ -402,9 +402,11 @@ final class BookLayoutTests: XCTestCase {
                 XCTAssertLessThan(b.y, stage.height * (1 - 0.2 * margin), "line \(place.row) at \(time)")
                 guard time < leaves else { continue }
                 let before = BookCamera.at(time - 1.0 / 60, page: page, view: view, drift: false)
-                let speed = hypot(camera.centre.x - before.centre.x, camera.centre.y - before.centre.y) * 60 * em * CGFloat(camera.zoom)
-                XCTAssertLessThan(speed, 400, "line \(place.row) at \(time): the camera sweeps \(Int(speed)) pt/s")
+                // In lines of type a second, whatever the screen.
+                let speed = hypot(camera.centre.x - before.centre.x, camera.centre.y - before.centre.y) * 60 * camera.zoom
+                XCTAssertLessThan(speed, 6, "\(stage) line \(place.row) at \(time): the camera sweeps \(speed) ems/s")
             }
+        }
         }
     }
 
@@ -525,8 +527,14 @@ final class BookLayoutTests: XCTestCase {
         for time in [11.0, 12.5] {
             XCTAssertEqual(BookCamera.at(time, page: page, view: view, drift: false, roams: false), left)
         }
-        // The app draws the drift at full rate.
+        // The app draws the drift at full rate, from where the page's lines end.
         XCTAssertTrue(BookPage.roams(song, at: 11))
+        var timed = song
+        timed[2] = LyricsFetcher.Line(start: 7, end: 15, endFromNextLine: true, text: "all the streetlights know my name",
+                                      words: [], isInstrumental: false)
+        timed.remove(at: 3)
+        XCTAssertTrue(BookPage.roams(timed, at: 11), "a line timed at its start ends at a speaking pace")
+        XCTAssertFalse(BookPage.roams(timed, at: 8))
         XCTAssertFalse(BookPage.roams(song, at: 5))
         XCTAssertTrue(BookPage.roams(song, at: 30))
     }

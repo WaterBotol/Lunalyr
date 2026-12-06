@@ -696,14 +696,20 @@ struct BookPage: Equatable {
     /// Whether Book's camera drifts over the prose at `time` (a break in
     /// the singing, before it or after it), for the app to draw every
     /// frame: a slow pan stepped at a low frame rate.
+    /// Ends as the page's places end: the last timed word's (a line timed
+    /// only at its start is swept at a speaking pace, `timedWords`).
     static func roams(_ song: [LyricsFetcher.Line], at time: Double) -> Bool {
-        let sung = song.filter(sung)
-        guard let first = sung.first, let last = sung.last else { return false }
-        if time < first.start - BookCamera.lead { return first.start >= restGap }
-        if time > last.end { return true }
-        return zip(sung, sung.dropFirst()).contains { a, b in
-            b.start - a.end >= restGap && time > a.end && time < b.start
+        // The sung lines either side of `time`, looked at alone.
+        var before: LyricsFetcher.Line?, after: LyricsFetcher.Line?
+        for line in song where !line.isInstrumental && line.credit != true
+            && !(line.text.allSatisfy(\.isWhitespace) && line.words.allSatisfy { $0.text.allSatisfy(\.isWhitespace) }) {
+            if line.start <= time { before = line } else { after = line; break }
         }
+        guard let before else { return after.map { $0.start >= restGap && time < $0.start - BookCamera.lead } ?? false }
+        let end = timedWords(before).last?.end ?? before.end
+        guard time > end else { return false }
+        guard let after else { return true }
+        return after.start - end >= restGap && time < after.start
     }
 
     /// Where each sung line landed.
@@ -1702,20 +1708,27 @@ struct BookCamera: Equatable {
     static let quick = BookWall.follow
     static let quickest = 0.45
     static let landing = 0.12
+    /// How close (ems) a line must be for the quickened move.
+    static let near = 16.0
 
     static func stops(_ page: BookPage, view: CGSize, framing: Framing) -> [Stop] {
         var previous: BookPage.Place?
+        var stopCamera: BookCamera?
         var stops = page.places.map { place -> Stop in
             var camera = target(place, page: page, view: view, framing: framing)
             camera.focus = Double(place.frame.midY)
             var stop = Stop(set: place.start - lead, focus: place.start, camera: camera)
-            if let previous, place.start - previous.start < quick {
+            // Only onto a line set close by (`BookPage.wall`): never a quick
+            // dash across the wall.
+            if let previous, place.start - previous.start < quick,
+               let from = stopCamera, hypot(Double(camera.centre.x - from.centre.x), Double(camera.centre.y - from.centre.y)) < near {
                 // Not off the line before until it is sung, where there is time.
                 let span = max(quickest, min(move, (place.start - previous.start) * 0.5, place.start + landing - previous.end))
                 stop.span = span
                 stop.set = place.start + landing - span
             }
             previous = place
+            stopCamera = camera
             return stop
         }
         guard framing == .closeUp else { return stops }
