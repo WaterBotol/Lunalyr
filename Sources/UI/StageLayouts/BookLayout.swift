@@ -708,6 +708,97 @@ enum BookHighlight {
     }
 }
 
+// MARK: - Readings
+
+/// Romanised readings of the lyrics, pencilled small under the words as
+/// a reader would write them into a book: each word's under that word,
+/// written in just before the line is sung.
+enum BookReading {
+    /// A sung line's readings as Book sets its words: one per word (empty
+    /// where there is none, or where a phrase's reading sits on its first
+    /// word), or one for the whole line when it cannot be split by word.
+    enum Line: Equatable {
+        case words([String])
+        case whole(String)
+    }
+
+    /// The pencil, and its size against the type.
+    static let face = "Noteworthy-Light"
+    static let size = 0.4
+    /// Its baseline under the lyric's, in ems: in the gap between the lines.
+    static let drop = 0.58
+
+    /// The readings by line of the song, from the romaniser's (one per word
+    /// of `line.words`, or one spanning the line).
+    static func lines(_ song: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]]) -> [Int: Line] {
+        var out: [Int: Line] = [:]
+        for (row, readings) in romanized where song.indices.contains(row) {
+            let texts = readings.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard texts.contains(where: { !$0.isEmpty }) else { continue }
+            let line = song[row]
+            let book = BookPage.timedWords(line).map(\.text)
+            let kept = line.words.indices.filter { !line.words[$0].text.trimmingCharacters(in: .whitespaces).isEmpty }
+            if texts.count == line.words.count, kept.count == book.count {
+                // A word that reads as itself (English in a Japanese line) gets none.
+                let words = zip(kept, book).map { index, word in
+                    texts[index].caseInsensitiveCompare(word.trimmingCharacters(in: .whitespaces)) == .orderedSame ? "" : texts[index]
+                }
+                if words.contains(where: { !$0.isEmpty }) { out[row] = .words(words) }
+            } else {
+                out[row] = .whole(texts.filter { !$0.isEmpty }.joined(separator: " "))
+            }
+        }
+        return out
+    }
+
+    /// A reading on the page: where its baseline starts, in ems, and when
+    /// it is written in.
+    struct Note: Equatable {
+        var text: String
+        var x: Double
+        var baseline: Double
+        var start: Double
+    }
+
+    /// Where a line's readings go: each under the middle of its word, moved
+    /// right where it would run into the one before.
+    static func notes(_ reading: Line, row: Int, page: BookPage, width: (String) -> Double) -> [Note] {
+        guard let place = page.place(row: row) else { return [] }
+        let parts = place.lines.flatMap { number in
+            page.lines[number].parts.compactMap { part in part.lyric?.row == row ? (page.lines[number], part) : nil }
+        }
+        guard let first = parts.first else { return [] }
+        let gap = page.space * 0.6
+        switch reading {
+        case .whole(let text):
+            return [Note(text: text, x: first.0.x + first.1.x, baseline: first.0.baseline + drop, start: place.start)]
+        case .words(let texts):
+            var notes: [Note] = []
+            var end = -Double.infinity
+            var lastBaseline = Double.nan
+            for (line, part) in parts {
+                guard let lyric = part.lyric, texts.indices.contains(lyric.index) else { continue }
+                // A word of glued syllables is read once, under its first.
+                let text = texts[lyric.index]
+                guard !text.isEmpty else { continue }
+                if line.baseline != lastBaseline { end = -Double.infinity; lastBaseline = line.baseline }
+                let wide = width(text)
+                let x = max(line.x + part.x + part.width / 2 - wide / 2, end + gap)
+                notes.append(Note(text: text, x: x, baseline: line.baseline + drop, start: lyric.start))
+                end = x + wide
+            }
+            return notes
+        }
+    }
+
+    /// A reading's width in ems of the type.
+    static func width(_ text: String) -> Double {
+        let font = CTFontCreateWithName(face as CFString, 100, nil)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        return CTLineGetTypographicBounds(line, nil, nil, nil) / 100 * size
+    }
+}
+
 // MARK: - The wall
 
 /// Book as an endless wall of text: rows of type that run on for ever
@@ -938,10 +1029,16 @@ struct BookCamera: Equatable {
     /// How long before a line the camera sets off for it, and how long it
     /// takes to settle there: a quick start, a slight overshoot that lands
     /// about as the line begins, and a settle (`travel`).
-    static let move = 1.3
+    static let move = 1.5
     static let lead = 0.7
-    /// The most the camera swings past a line, in ems, however far it came.
-    static let overshoot = 0.8
+    /// How far the camera swings past a line, in ems, however far it came:
+    /// it bounces back by about a quarter of that, and again, and settles.
+    static let overshoot = 3.5
+    /// The spring the camera moves on: its damping, its stiffness (rad/s).
+    static let damping = 0.42
+    static let omega = 7.0
+    /// When the spring is furthest past the line, in seconds of the move.
+    static var peak: Double { Double.pi / (omega * (1 - damping * damping).squareRoot()) }
     /// The focus pull onto the next line: when, before the line, and how long.
     static let pullLead = 0.35
     static let pull = 0.5
@@ -963,7 +1060,8 @@ struct BookCamera: Equatable {
             // Onto the line; in a single column, a little drawn to its middle.
             let x = page.wall != nil ? Double(frame.midX) : Double(frame.midX) * 0.72 + page.metrics.column / 2 * 0.28
             var zoom = 1.0
-            let room = Double(view.width) * 0.86
+            // Room for the bounce and the hand either side.
+            let room = Double(view.width) * 0.8
             if Double(frame.width) > room { zoom = max(0.62, room / Double(frame.width)) }
             return clamped(BookCamera(centre: CGPoint(x: x, y: frame.midY), zoom: zoom, focus: Double(frame.midY)),
                            page: page, view: view)
@@ -1023,28 +1121,26 @@ struct BookCamera: Equatable {
             guard time > set else { break }
             let next = target(place, page: page, view: view, framing: framing)
             let x = (time - set) / move
-            // Across the wall, the camera draws back on the way, the more
-            // the further it goes, and swings past by no more than
-            // `overshoot` ems.
-            var p = travel(x)
-            if x < 1 {
-                let distance = hypot(Double(next.centre.x - camera.centre.x), Double(next.centre.y - camera.centre.y))
-                dip = min(0.34, 0.0028 * distance) * sin(Double.pi * x)
-                if p > 1, distance > 0 { p = 1 + overshoot * tanh((p - 1) * distance / overshoot) / distance }
-            } else {
-                dip = 0
-            }
+            // Across the wall on a spring: it draws back on the way, the more
+            // the further it goes, swings past the line and bounces back,
+            // the zoom punching in and out with it.
+            let distance = hypot(Double(next.centre.x - camera.centre.x), Double(next.centre.y - camera.centre.y))
+            let p = arrival(x, distance: distance)
+            dip = x < 1 ? min(0.34, 0.0028 * distance) * 4 * p * (1 - p) : 0
             camera = mix(camera, next, p)
             focus += (Double(place.frame.midY) - focus) * smootherstep((time - place.start + pullLead) / pull)
         }
         camera.focus = focus
-        if dip > 0 { camera.zoom *= 1 - dip }
+        camera.zoom *= 1 - dip
         guard drift else { return camera }
-        // Held by hand: a slow wander, a little sway, and the faintest tremor.
-        camera.centre.x += shake * (0.34 * wander(time * 0.11, 1) + 0.09 * wander(time * 0.47, 2) + 0.018 * wander(time * 2.3, 3))
-        camera.centre.y += shake * (0.2 * wander(time * 0.09, 4) + 0.06 * wander(time * 0.53, 5) + 0.014 * wander(time * 2.7, 6))
-        camera.zoom *= 1 + shake * 0.013 * wander(time * 0.06, 7)
-        camera.roll = shake * (0.32 * wander(time * 0.07, 8) + 0.06 * wander(time * 0.9, 9))
+        // Held by hand: a slow wander, a sway you see within a line, and a
+        // jitter.
+        camera.centre.x += shake * (0.7 * wander(time * 0.11, 1) + 0.5 * wander(time * 0.6, 2)
+            + 0.12 * wander(time * 1.9, 3) + 0.025 * wander(time * 4.1, 11))
+        camera.centre.y += shake * (0.45 * wander(time * 0.09, 4) + 0.32 * wander(time * 0.65, 5)
+            + 0.09 * wander(time * 2.1, 6) + 0.02 * wander(time * 4.6, 12))
+        camera.zoom *= 1 + shake * (0.025 * wander(time * 0.06, 7) + 0.006 * wander(time * 0.7, 13))
+        camera.roll = shake * (0.6 * wander(time * 0.07, 8) + 0.18 * wander(time * 0.9, 9) + 0.04 * wander(time * 3.1, 14))
         // The lens hunts a little around the line.
         camera.focus += 0.05 * wander(time * 0.21, 10)
         return camera
@@ -1065,19 +1161,34 @@ struct BookCamera: Equatable {
     }
 
     /// The camera's way to the next line, 0 to exactly 1 over 0...1: a
-    /// lightly damped spring (a quick start, an overshoot of about 4% that
-    /// lands as the line begins, then a settle), brought exactly home by
-    /// the end.
+    /// springy, lightly damped spring (a quick start, a swing past the line
+    /// and a bounce back as the line begins, then a settle), brought
+    /// exactly home by the end. `arrival` sizes the swings in ems.
     static func travel(_ x: Double) -> Double {
         guard x > 0 else { return 0 }
         guard x < 1 else { return 1 }
         let tau = x * move
         let spring = { (t: Double) -> Double in
-            let damping = 0.72, omega = 6.5
             let damped = omega * (1 - damping * damping).squareRoot()
             return 1 - exp(-damping * omega * t) * (cos(damped * t) + damping / (1 - damping * damping).squareRoot() * sin(damped * t))
         }
         return spring(tau) + (1 - spring(move)) * Easing.smoothstep(x)
+    }
+
+    /// How far along a move of `distance` ems the camera is at `x` (0...1
+    /// of the move): `travel`, with its swings past the line made a set
+    /// size in ems (`overshoot`), so a long jump bounces as a short one does.
+    static func arrival(_ x: Double, distance: Double) -> Double {
+        let p = travel(x)
+        guard x > 0, x < 1, distance > 0 else { return p }
+        let past = (p - 1) * distance
+        let top = (travel(peak / move) - 1) * distance
+        guard top > 0 else { return p }
+        let capped = overshoot * tanh(top / overshoot)
+        // Up to the furthest swing, eased onto the cap; after it, every
+        // bounce scaled by as much, so it settles as a spring does.
+        if x * move < peak { return past > 0 ? 1 + overshoot * tanh(past / overshoot) / distance : p }
+        return 1 + past * capped / top / distance
     }
 
     static func mix(_ a: BookCamera, _ b: BookCamera, _ p: Double) -> BookCamera {
@@ -1110,7 +1221,7 @@ struct BookLook: Equatable {
     var focusBand: Double = 0.3
     /// The page leans back from the camera, in degrees.
     var tilt: Double = 12
-    /// How much the hand-held camera sways: 1 as it is, 0 held still.
+    /// How much the hand-held camera moves: 1 as it is, 0 held still.
     var shake: Double = 1
 }
 
@@ -1125,6 +1236,8 @@ struct BookPageView: View {
     var scale: CGFloat = 1
     /// Translations, by line of the song: pencilled above the line.
     var translations: [Int: String] = [:]
+    /// Romanised readings, by line of the song: pencilled under the words.
+    var readings: [Int: BookReading.Line] = [:]
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1144,7 +1257,7 @@ struct BookPageView: View {
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, framing: framing,
-                      look: look, translations: translations, tilt: tilt)
+                      look: look, translations: translations, readings: readings, tilt: tilt)
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
@@ -1204,6 +1317,7 @@ private struct BookSheet: View {
     let framing: BookCamera.Framing
     let look: BookLook
     let translations: [Int: String]
+    let readings: [Int: BookReading.Line]
     let tilt: Double
 
     var body: some View {
@@ -1268,12 +1382,32 @@ private struct BookSheet: View {
                     .offset(x: origin.x + CGFloat(note.x) * scale, y: screenY(note.y))
                     .modifier(Leaning(lean: lean, y: screenY(note.y), stage: stageSize))
             }
+            ForEach(Array(readingNotes(rows: rows).enumerated()), id: \.offset) { _, note in
+                PencilNote(text: note.text, reveal: note.reveal, scale: scale, size: BookReading.size, slant: -0.5)
+                    .offset(x: origin.x + CGFloat(note.x) * scale, y: screenY(note.y))
+                    .modifier(Leaning(lean: lean, y: screenY(note.y), stage: stageSize))
+            }
         }
         .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
         .rotationEffect(.degrees(camera.roll), anchor: UnitPoint(x: 0.5, y: BookCamera.focusHeight))
     }
 
     private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
+
+    /// The readings of the lyrics in view, written in word by word as the
+    /// camera arrives, a little ahead of the singing.
+    private func readingNotes(rows: Set<Int>) -> [Note] {
+        rows.sorted().flatMap { row -> [Note] in
+            guard let reading = readings[row], let place = page.place(row: row), time >= place.start - BookCamera.lead else { return [] }
+            let notes = BookReading.notes(reading, row: row, page: page, width: BookReading.width)
+            return notes.enumerated().map { index, note in
+                let from = place.start - BookCamera.lead + 0.1 + 0.07 * Double(index)
+                let reveal = min(1, max(0, (time - from) / 0.3))
+                // The text view's top: the pencil's ascent above its baseline.
+                return Note(row: row, text: note.text, x: note.x, y: note.baseline - BookReading.size * 1.28, reveal: reveal)
+            }.filter { $0.reveal > 0 }
+        }
+    }
 
     /// Each translation, pencilled small between the lines above its lyric,
     /// written in as the line begins.
@@ -1413,10 +1547,13 @@ private struct PencilNote: View {
     let text: String
     let reveal: Double
     let scale: CGFloat
+    /// Its size against the type's, and its slant in degrees.
+    var size: Double = 0.38
+    var slant: Double = -1.2
 
     var body: some View {
         Text(text)
-            .font(.custom("Noteworthy-Light", size: scale * 0.38))
+            .font(.custom(BookReading.face, size: scale * CGFloat(size)))
             .foregroundStyle(Color(red: 0.33, green: 0.33, blue: 0.36).opacity(0.78))
             .fixedSize()
             .mask(alignment: .leading) {
@@ -1424,7 +1561,7 @@ private struct PencilNote: View {
                     Rectangle().frame(width: proxy.size.width * CGFloat(reveal) + 1)
                 }
             }
-            .rotationEffect(.degrees(-1.2), anchor: .leading)
+            .rotationEffect(.degrees(slant), anchor: .leading)
     }
 }
 

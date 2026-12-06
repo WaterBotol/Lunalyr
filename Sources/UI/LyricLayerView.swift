@@ -1028,11 +1028,18 @@ struct LyricLayer: View {
     /// paragraph instead of a close-up.
     private func bookPage(_ scene: SceneLines, title: String?, time: Double, layer: CGSize) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
-        let page = cache.bookPage(scene.lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp) {
-            Dictionary(uniqueKeysWithValues: scene.lines.indices.map { row in
-                (row, self.glue(row, words: scene.lines[row].words, scene: scene, live: false))
+        // Readings in place of the lyric are set into the prose instead of it.
+        let replaced = readingDisplay == .replace
+        let lines = replaced ? Self.karaokeLines(scene.lines, romanized: scene.romanized, display: .replace).lines : scene.lines
+        // (Keyed by how many lines have readings, as they come in after the lyrics.)
+        let page = cache.bookPage(lines, fingerprint: scene.fingerprint, title: title, prose: framing == .closeUp,
+                                  replaced: replaced ? 1 + scene.romanized.count : 0) {
+            Dictionary(uniqueKeysWithValues: lines.indices.map { row in
+                (row, self.glue(row, words: lines[row].words, scene: scene, live: false))
             })
         }
+        let readings = readingDisplay == .below
+            ? cache.bookReadings(scene.lines, romanized: scene.romanized, fingerprint: scene.fingerprint) : [:]
         var translations: [Int: String] = [:]
         if style.showsTranslations {
             for row in scene.lines.indices {
@@ -1043,7 +1050,7 @@ struct LyricLayer: View {
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
                             look: BookLook(ink: BookHighlight.colour(album: BookHighlight.followsAlbum ? cache.oklab(accent) : nil)),
-                            scale: userScale, translations: translations)
+                            scale: userScale, translations: translations, readings: readings)
     }
 
     /// How many lines back the thread is built from: more than it can show.
@@ -1850,13 +1857,26 @@ final class LyricLayerCache: ObservableObject {
     /// rather than every frame.
     private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
 
-    /// Book's page for a song, set once (its typesetting measures every word).
     private var bookMemo: (key: [Double], title: String?, value: BookPage)?
+    private var bookReadingsMemo: (key: [Int], value: [Int: BookReading.Line])?
 
-    func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool,
+    /// Book's readings under the line, worked out once a song (and again as
+    /// the romaniser's readings come in).
+    func bookReadings(_ lines: [LyricsFetcher.Line], romanized: [Int: [LyricsFetcher.Word]],
+                      fingerprint: Int) -> [Int: BookReading.Line] {
+        let key = [fingerprint, lines.count, romanized.count, romanized.values.reduce(0) { $0 + $1.count }]
+        if let bookReadingsMemo, bookReadingsMemo.key == key { return bookReadingsMemo.value }
+        let value = BookReading.lines(lines, romanized: romanized)
+        bookReadingsMemo = (key, value)
+        return value
+    }
+
+    /// Book's page for a song, set once (its typesetting measures every
+    /// word). `replaced`: 0, or 1 + how many lines are set in their readings.
+    func bookPage(_ lines: [LyricsFetcher.Line], fingerprint: Int, title: String?, prose: Bool, replaced: Int = 0,
                   glue: () -> [Int: [Bool]]) -> BookPage {
         let key: [Double] = [Double(fingerprint), Double(lines.count), lines.first?.start ?? 0, lines.last?.end ?? 0,
-                             prose ? 1 : 0]
+                             prose ? 1 : 0, Double(replaced)]
         if let bookMemo, bookMemo.key == key, bookMemo.title == title { return bookMemo.value }
         let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, prose: prose)
         bookMemo = (key, title, value)

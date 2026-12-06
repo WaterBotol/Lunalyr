@@ -178,6 +178,39 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(BookProse.bridges.filter { text.contains($0) }.count, 2, text)
     }
 
+    func testReadingsSitUnderTheirWordsWithoutRunningIntoEachOther() throws {
+        var song = self.song
+        song[1] = line("海の 見える 町", song[1].start, step: 0.45)
+        let romanized: [Int: [LyricsFetcher.Word]] = [1: [.init(text: "umi no", start: 0, end: 0), .init(text: "mieru", start: 0, end: 0),
+                                                          .init(text: "machi", start: 0, end: 0)]]
+        let readings = BookReading.lines(song, romanized: romanized)
+        XCTAssertEqual(readings[1], .words(["umi no", "mieru", "machi"]))
+        let page = page(song)
+        let notes = BookReading.notes(try XCTUnwrap(readings[1]), row: 1, page: page, width: BookReading.width)
+        XCTAssertEqual(notes.map(\.text), ["umi no", "mieru", "machi"])
+        let place = try XCTUnwrap(page.place(row: 1))
+        let line = page.lines[place.lines[0]]
+        let parts = line.parts.filter { $0.lyric?.row == 1 }
+        for (note, part) in zip(notes, parts) {
+            XCTAssertEqual(note.baseline, line.baseline + BookReading.drop, accuracy: 1e-9, "under the line")
+            // Under its word: overlapping it, starting no further left than centred.
+            let wide = BookReading.width(note.text)
+            XCTAssertLessThan(note.x, line.x + part.maxX)
+            XCTAssertGreaterThanOrEqual(note.x + 1e-9, line.x + part.x + part.width / 2 - wide / 2)
+        }
+        for (a, b) in zip(notes, notes.dropFirst()) {
+            XCTAssertGreaterThan(b.x, a.x + BookReading.width(a.text), "\(a.text) and \(b.text) don't touch")
+        }
+    }
+
+    func testAReadingThatCannotBeSplitByWordGoesUnderTheWholeLine() {
+        let romanized: [Int: [LyricsFetcher.Word]] = [0: [.init(text: "a reading of the line", start: 0, end: 0)]]
+        XCTAssertEqual(BookReading.lines(song, romanized: romanized)[0], .whole("a reading of the line"))
+        // A word that reads as itself gets none.
+        let same = song[0].words.map { LyricsFetcher.Word(text: $0.text, start: 0, end: 0) }
+        if !same.isEmpty { XCTAssertNil(BookReading.lines(song, romanized: [0: same])[0]) }
+    }
+
     func testTheVerseAsAParagraphHasNoProse() {
         let page = page(prose: false)
         XCTAssertTrue(reading(page).allSatisfy { $0.lyric != nil })
@@ -302,7 +335,7 @@ final class BookLayoutTests: XCTestCase {
             let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
             let travelling = page.places.dropFirst().contains { time > $0.start - BookCamera.lead && time < $0.start - BookCamera.lead + BookCamera.move + 0.01 }
             if travelling {
-                XCTAssertLessThan(moved, 5, "a travel, not a cut, at \(time)")
+                XCTAssertLessThan(moved, 7, "a travel, not a cut, at \(time)")
             } else {
                 XCTAssertEqual(moved, 0, accuracy: 1e-9, "held on the line at \(time)")
             }
@@ -325,13 +358,16 @@ final class BookLayoutTests: XCTestCase {
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let second = try XCTUnwrap(page.place(row: 1))
-        let midway = BookCamera.at(second.start - BookCamera.lead + BookCamera.move / 2, page: page, view: view, drift: false)
         let arrived = BookCamera.target(second, page: page, view: view, framing: .closeUp)
-        XCTAssertLessThan(midway.zoom, arrived.zoom * 0.85)
-        XCTAssertGreaterThan(midway.zoom, arrived.zoom * 0.6)
+        let set = second.start - BookCamera.lead
+        let zooms = (0...150).map { BookCamera.at(set + Double($0) / 100, page: page, view: view, drift: false).zoom }
+        XCTAssertLessThan(zooms.min()!, arrived.zoom * 0.85, "it draws back on the way")
+        XCTAssertGreaterThan(zooms.min()!, arrived.zoom * 0.6, "but not far")
+        XCTAssertGreaterThan(zooms.max()!, arrived.zoom * 1.005, "and punches in a little as it lands")
+        XCTAssertLessThan(zooms.max()!, arrived.zoom * 1.08)
     }
 
-    func testALongJumpSwingsPastTheLineByLessThanAnEm() {
+    func testEachJumpSwingsPastTheLineAndBouncesBack() {
         let page = page()
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
@@ -341,14 +377,18 @@ final class BookLayoutTests: XCTestCase {
             let b = BookCamera.target(to, page: page, view: view, framing: .closeUp).centre
             let length = hypot(b.x - a.x, b.y - a.y)
             let set = to.start - BookCamera.lead
-            var furthest = 0.0
-            for step in 0...130 {
+            // How far past the line, along the way, through the move.
+            let past = (0...150).map { step -> Double in
                 let c = BookCamera.at(set + Double(step) / 100, page: page, view: view, drift: false).centre
-                // How far along the way, past the line.
-                furthest = max(furthest, ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / length - length)
+                return ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / length - length
             }
-            XCTAssertGreaterThan(furthest, 0.1, "it swings past line \(to.row)")
-            XCTAssertLessThan(furthest, BookCamera.overshoot + 1e-9, "but by less than an em")
+            let furthest = past.max()!, top = past.firstIndex(of: furthest)!
+            XCTAssertGreaterThan(furthest, 2, "it swings well past line \(to.row)")
+            XCTAssertLessThan(furthest, BookCamera.overshoot + 1e-9, "by a set amount, however far it came")
+            let back = -past[top...].min()!
+            XCTAssertGreaterThan(back, 0.3, "and bounces back")
+            XCTAssertLessThan(back, furthest * 0.5, "by less")
+            XCTAssertEqual(past.last!, 0, accuracy: 1e-9, "and lands on it")
         }
     }
 
@@ -357,11 +397,29 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(BookCamera.travel(1), 1)
         let samples = (0...1000).map { BookCamera.travel(Double($0) / 1000) }
         let peak = samples.max()!
-        XCTAssertGreaterThan(peak, 1.01, "it overshoots")
-        XCTAssertLessThan(peak, 1.07, "but only a little")
+        XCTAssertGreaterThan(peak, 1.15, "it is springy")
+        XCTAssertLessThan(peak, 1.3)
         // It has all but arrived when the line begins.
-        XCTAssertEqual(BookCamera.travel(BookCamera.lead / BookCamera.move), 1, accuracy: 0.06)
+        XCTAssertEqual(BookCamera.travel(BookCamera.lead / BookCamera.move), 1, accuracy: 0.12)
         for (a, b) in zip(samples, samples.dropFirst()) { XCTAssertLessThan(abs(b - a), 0.01, "no step") }
+    }
+
+    func testTheHandHeldCameraMovesVisiblyOnALine() throws {
+        let page = page()
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let second = try XCTUnwrap(page.place(row: 1)), third = try XCTUnwrap(page.place(row: 2))
+        let still = BookCamera.target(second, page: page, view: view, framing: .closeUp)
+        let held = stride(from: second.start - BookCamera.lead + BookCamera.move, to: third.start - BookCamera.lead, by: 0.02)
+            .map { BookCamera.at($0, page: page, view: view).centre }
+        let xs = held.map { $0.x - still.centre.x }, ys = held.map { $0.y - still.centre.y }
+        XCTAssertGreaterThan(max(xs.max()! - xs.min()!, ys.max()! - ys.min()!), 0.2, "it moves about while on the line")
+        XCTAssertLessThan(xs.map(abs).max()!, 1.6, "but keeps the line in view")
+        XCTAssertLessThan(ys.map(abs).max()!, 1.0)
+        // And quicker than a slow drift: it shakes a little within each second.
+        let wobble = zip(held, held.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }.reduce(0, +) / Double(held.count) / 0.02
+        XCTAssertGreaterThan(wobble, 0.25, "ems a second")
     }
 
     func testTheHandHeldDriftIsBoundedContinuousAndNotPeriodic() {
