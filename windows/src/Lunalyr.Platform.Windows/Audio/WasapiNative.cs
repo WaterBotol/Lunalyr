@@ -1,6 +1,7 @@
 // The Windows Core Audio interfaces System audio uses, as source-generated COM (Native AOT safe). Only what loopback
 // capture of the default output device, its notifications and its peak meter need: no render client, no session
-// control, nothing that can play a sound.
+// control, nothing that can play a sound. Karaoke scoring adds listing the capture endpoints with their names and
+// formats (the property store) and capturing one (WasapiCapture.cs): still nothing that plays.
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
@@ -26,6 +27,31 @@ internal partial interface IMMDeviceEnumerator
     [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice? device);
     [PreserveSig] int RegisterEndpointNotificationCallback(IMMNotificationClient client);
     [PreserveSig] int UnregisterEndpointNotificationCallback(IMMNotificationClient client);
+}
+
+[GeneratedComInterface, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+internal partial interface IMMDeviceCollection
+{
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int Item(uint index, out IMMDevice? device);
+}
+
+/// <summary>A <c>PROPVARIANT</c> (24 bytes on x64): the type, then a 16-byte union read as two pointers.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct PropVariant
+{
+    public ushort Type;
+    public ushort Reserved1, Reserved2, Reserved3;
+    public nint First;
+    public nint Second;
+}
+
+[GeneratedComInterface, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+internal partial interface IPropertyStore
+{
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int GetAt(uint index, out PropertyKey key);
+    [PreserveSig] int GetValue(in PropertyKey key, out PropVariant value);
 }
 
 [GeneratedComInterface, Guid("D666063F-1587-4E43-81F1-B948E807363F")]
@@ -91,6 +117,21 @@ internal static partial class WasapiNative
     public static readonly Guid SubtypePcm = new("00000001-0000-0010-8000-00aa00389b71");
     public static readonly Guid SubtypeIeeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
 
+    public static readonly Guid IidPropertyStore = new("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+
+    /// <summary>The endpoint's friendly name ("Microphone (Shure MV7)").</summary>
+    public static readonly PropertyKey DeviceFriendlyName = new() { FormatId = new("a45c254e-df1c-4efd-8020-67d146a850e0"), PropertyId = 14 };
+    /// <summary>The bus the device's driver enumerates it on ("USB", "BTHENUM", "HDAUDIO").</summary>
+    public static readonly PropertyKey DeviceEnumeratorName = new() { FormatId = new("a45c254e-df1c-4efd-8020-67d146a850e0"), PropertyId = 24 };
+    /// <summary>The shared-mode engine format, a <c>WAVEFORMATEX</c> blob: its channel count is the endpoint's inputs.</summary>
+    public static readonly PropertyKey AudioEngineDeviceFormat = new() { FormatId = new("f19f064d-082c-4e27-bc73-6882a1bb8e4c"), PropertyId = 0 };
+
+    public const uint DeviceStateActive = 0x1;
+    public const uint StgmRead = 0;
+    public const ushort VtLpwstr = 31, VtBlob = 65;
+    public const int EAccessDenied = unchecked((int)0x80070005);
+    public const int ENotFound = unchecked((int)0x80070490);
+
     public const uint ClsctxAll = 0x17;
     public const int SharedMode = 0;
     public const uint StreamFlagsLoopback = 0x00020000;
@@ -114,6 +155,9 @@ internal static partial class WasapiNative
 
     [LibraryImport("ole32.dll")]
     public static partial void CoTaskMemFree(nint memory);
+
+    [LibraryImport("ole32.dll")]
+    public static partial int PropVariantClear(ref PropVariant value);
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateEventW", SetLastError = true)]
     public static partial nint CreateEvent(nint attributes, [MarshalAs(UnmanagedType.Bool)] bool manualReset,
