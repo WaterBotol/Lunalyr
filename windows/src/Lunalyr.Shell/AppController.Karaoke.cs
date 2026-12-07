@@ -10,7 +10,9 @@
 // Settings hooks run after the new settings are in place, outside the controller's lock; track hooks as a track
 // changes or its length becomes known; scene hooks each time a scene is handed to the renderer. Any thread.
 
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Karaoke;
+using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.NowPlaying;
 using Lunalyr.Render.Scene;
 using Lunalyr.Shell.Settings;
@@ -33,6 +35,18 @@ public sealed partial class AppController
         KaraokeOverlay = _karaokeOverlay,
         KaraokeVoice = _karaokeVoice,
     };
+
+    /// <summary>
+    /// The ways karaoke shows readings for surfaces whose styles show them <paramref name="styles"/>, worked out as other
+    /// surfaces' readings (the Mac's <c>karaokeReadingDisplays</c>, 063c541): under the line while Karaoke's Readings ›
+    /// romanises, even where Settings' readings are off.
+    /// </summary>
+    private static IReadOnlyList<RomanizationDisplay> KaraokeReadingDisplays(AppSettings settings, IReadOnlyList<RomanizationDisplay> styles) =>
+        KaraokeText.ReadingDisplays(styles, settings.Karaoke, KaraokeChoices.ParseReadingsMode(settings.KaraokeReadings));
+
+    /// <summary>Karaoke's switch or its Readings choice changed, so the readings worked out may need to change.</summary>
+    private static bool KaraokeReadingsChanged(AppSettings old, AppSettings settings) =>
+        old.Karaoke != settings.Karaoke || old.KaraokeReadings != settings.KaraokeReadings;
 
     /// <summary>The karaoke background's state for the layers (from AppController.KaraokeBackground.cs).</summary>
     public void SetKaraokeBackdrop(KaraokeBackdropState state) =>

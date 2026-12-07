@@ -209,18 +209,24 @@ public sealed partial class AppController : IAsyncDisposable
     private List<RomanizationDisplay> OtherReadingDisplays(AppSettings settings, RomanizationDisplay edited)
     {
         List<RomanizationDisplay> found = [];
-        if (_displays.Count == 0) return found;
-        var main = _displays[0].Key;
+        List<RomanizationDisplay> styles = [edited];
         void Add(RomanizationDisplay display)
         {
+            if (!styles.Contains(display)) styles.Add(display);
             if (display != RomanizationDisplay.Off && display != edited && !found.Contains(display)) found.Add(display);
         }
-        foreach (var d in _displays)
+        if (_displays.Count > 0)
         {
-            var choice = settings.DisplayChoice(d.Key);
-            if (choice.Floats()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Floating, main).Readings().Display);
-            if (choice.OnDesktop()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Desktop, main).Readings().Display);
+            var main = _displays[0].Key;
+            foreach (var d in _displays)
+            {
+                var choice = settings.DisplayChoice(d.Key);
+                if (choice.Floats()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Floating, main).Readings().Display);
+                if (choice.OnDesktop()) Add(settings.LookFor(d.Key, Core.Floating.LyricsSurface.Desktop, main).Readings().Display);
+            }
         }
+        // Karaoke's Readings › romanises under the line even where a style's readings are off (AppController.Karaoke.cs).
+        foreach (var display in KaraokeReadingDisplays(settings, styles)) Add(display);
         found.Sort();
         return found;
     }
@@ -396,7 +402,7 @@ public sealed partial class AppController : IAsyncDisposable
                 relook = _lookupTrack;
             }
             else if ((old.Readings() != settings.Readings()
-                      || (OtherLooksChanged(old, settings)
+                      || ((OtherLooksChanged(old, settings) || KaraokeReadingsChanged(old, settings))
                           && !OtherReadingDisplays(settings, settings.Readings().Display).SequenceEqual(_readingsOthers))) && _shown is not null)
             {
                 rereadings = _shown;

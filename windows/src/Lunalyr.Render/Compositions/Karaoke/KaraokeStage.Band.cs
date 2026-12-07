@@ -92,10 +92,11 @@ internal sealed partial class KaraokeStage
             if (piece is null) continue;
             var upcoming = Math.Abs(position) >= 0.5 && position > 0;
             var unsung = upcoming ? Unsung with { W = 0.62f } : Unsung;
-            var sung = BandGold;
+            var sung = SungFor(line.Row, BandGold);
             var x = (Width - piece.Width * fit) / 2;
             var wipe = position <= 0.5 ? piece.WipeAt(_time) : piece.Unwiped;
-            _paint.Paint(piece, At(x, baseline), fit, presence, wipe, unsung, sung, BandShadow, weighted: false);
+            var shape = Math.Abs(position) < 0.5 ? VoiceLit(piece, At(x, baseline), fit, presence, sung, motion: true) : null;
+            _paint.Paint(piece, At(x, baseline), fit, presence, wipe, unsung, sung, BandShadow, weighted: false, shape: shape);
             if (!(position > -0.5 && position < 0.5)) continue;
             var near = presence * (1 - Math.Abs(position) * 2);
             var hasReading = false;

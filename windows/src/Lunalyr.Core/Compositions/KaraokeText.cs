@@ -13,6 +13,9 @@ namespace Lunalyr.Core.Compositions;
 /// <param name="ReadingWords">The reading's own words and times, wiped across <paramref name="Reading"/>.</param>
 public sealed record KaraokeText(string Text, IReadOnlyList<LyricWord> Words, string? Reading, IReadOnlyList<LyricWord> ReadingWords)
 {
+    /// <summary>The translation under the line (Stage and Neon, while Readings translates): never wiped; null for none.</summary>
+    public string? Translation { get; init; }
+
     /// <summary>
     /// <paramref name="line"/>'s karaoke text, its readings shown as <paramref name="display"/>: word by word
     /// (<paramref name="wordReadings"/>, the romanizer's entry for the line) or else one reading for the whole line
@@ -38,6 +41,33 @@ public sealed record KaraokeText(string Text, IReadOnlyList<LyricWord> Words, st
         settings == RomanizationDisplay.Replace ? RomanizationDisplay.Replace
         : readings.Romanises() ? RomanizationDisplay.Below
         : RomanizationDisplay.Off;
+
+    /// <summary>
+    /// The ways karaoke shows readings for surfaces whose styles show them <paramref name="styles"/>: under the line when
+    /// its Readings › romanises, even where Settings' are off (the Mac's <c>LyricsViewModel.karaokeReadingDisplays</c>,
+    /// 063c541); none while Karaoke is off. <paramref name="picked"/> is Readings' own choice (null: follow Settings).
+    /// </summary>
+    public static IReadOnlyList<RomanizationDisplay> ReadingDisplays(IReadOnlyList<RomanizationDisplay> styles, bool karaoke,
+                                                                     KaraokeReadingsMode? picked)
+    {
+        ArgumentNullException.ThrowIfNull(styles);
+        if (!karaoke) return [];
+        return [.. styles.Select(s => DisplayFor(s, KaraokeChoices.Effective(picked, s != RomanizationDisplay.Off)))];
+    }
+
+    /// <summary>
+    /// <paramref name="line"/>'s translation as karaoke shows it: the source's own, while Readings translates and the
+    /// look shows translations (Stage and Neon; the Mac's <c>LyricLayer.karaokeTranslations</c>). Windows has no
+    /// translator of its own, so a line the source left untranslated has none.
+    /// </summary>
+    public static string? TranslationFor(LyricLine line, KaraokeReadingsMode readings, KaraokeLook look)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return readings.Translates() && ShowsTranslations(look) ? LineTranslations.Of(line) : null;
+    }
+
+    /// <summary>The looks that set a translation under the line: Stage and Neon (Band shows romaji only).</summary>
+    public static bool ShowsTranslations(KaraokeLook look) => look is KaraokeLook.Stage or KaraokeLook.Neon;
 
     /// <summary>The line's reading as one text and its words, or null when it has none.</summary>
     private static (string Text, IReadOnlyList<LyricWord> Words)? ReadingOf(LyricLine line, IReadOnlyList<LyricWord>? wordReadings,

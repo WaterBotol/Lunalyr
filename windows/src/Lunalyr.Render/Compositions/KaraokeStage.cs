@@ -4,6 +4,8 @@
 // draws each look: Stage (two rows at the foot, the top one from the left margin, the bottom one ending at the right),
 // Neon (KaraokeStage.Neon.cs), Band (KaraokeStage.Band.cs) and Scroll (KaraokeStage.Scroll.cs). Letters are painted with
 // KaraokeType's finish (Karaoke/KaraokePainter.cs); the title card and corner title are in KaraokeStage.Title.cs.
+// Lyrics round 3 (063c541): a duet's lines are sung in the duet colour (KaraokeDuet), Stage and Neon set the translation
+// under the romanisation, never wiped, and the word being sung lights with the singer's voice (KaraokeVoiceLit).
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
@@ -22,9 +24,13 @@ namespace Lunalyr.Render.Compositions;
 /// <param name="ScrollRest">Scroll's unsung colour: the layer's lyric colours, drawn as picked (the Sung sweep's grey when null).</param>
 /// <param name="ScrollSung">Scroll's sung colour (white when null).</param>
 /// <param name="LyricScale">Karaoke's scale (<see cref="KaraokeLayout.Scale(double)"/>, the Mac's <c>scale</c>): Band's band grows with its square root.</param>
+/// <param name="DuetParts">Where a duet's parts come from (<see cref="KaraokeDuet"/>); none by default.</param>
+/// <param name="DuetColour">The duet part's sung colour (coral when null).</param>
+/// <param name="Voice">The singer's voice, lighting the word being sung (voice-lit), or null while nothing listens.</param>
 internal readonly record struct KaraokeFrame(Vector2 Origin, Vector2 Size, double TypeSize, KaraokeLook Look = KaraokeLook.Stage,
                                             bool ReduceMotion = false, Vector4? ScrollRest = null, Vector4? ScrollSung = null,
-                                            double LyricScale = 1);
+                                            double LyricScale = 1, KaraokeDuetParts DuetParts = KaraokeDuetParts.Off,
+                                            KaraokeRgb? DuetColour = null, KaraokeVoiceLight? Voice = null);
 
 /// <summary>A karaoke line's text as the stage sets it, by the line's index (see <see cref="KaraokeText"/>).</summary>
 internal delegate KaraokeText KaraokeTextSource(int row);
@@ -62,6 +68,8 @@ internal sealed partial class KaraokeStage : IDisposable
     private readonly List<(PieceKind, int, int, float, bool, string)> _drop = [];
     private long _frame;
     private KaraokeStackPlan? _plan, _bandPlan;
+    private IReadOnlyDictionary<int, KaraokeRgb> _partColours = new Dictionary<int, KaraokeRgb>();
+    private (KaraokeSchedule Schedule, KaraokeDuetParts Parts, KaraokeRgb Colour)? _partsFor;
     private TextKit? _kit;
     private bool _ownFace = true;
     private KaraokeType.Script _script = KaraokeType.Script.Latin;
@@ -101,6 +109,7 @@ internal sealed partial class KaraokeStage : IDisposable
         _texts.Clear();
         _plan = null;
         _bandPlan = null;
+        _partsFor = null;
         Schedule = KaraokeSchedule.Empty;
         HasReadings = false;
     }
@@ -129,15 +138,37 @@ internal sealed partial class KaraokeStage : IDisposable
         return KaraokeSubLines.Reading(text.ReadingWords, backing, backing.Lead.Text);
     }
 
+    /// <summary>The translation under <paramref name="line"/> (Stage and Neon), or null for none.</summary>
+    private string? TranslationOf(in KaraokeLine line) => TextOf(line.Row).Translation;
+
     /// <summary>The song's stacks (Stage and Neon; Band's reading at 0.6 and no translation), worked out once per song.</summary>
     private KaraokeStackPlan PlanFor(bool band)
     {
         var readings = new HashSet<int>();
+        var translations = new HashSet<int>();
         if ((band ? _bandPlan : _plan) is null)
             foreach (var line in Schedule.Lines)
+            {
                 if (ReadingOf(line) is not null) readings.Add(line.Row);
+                if (TranslationOf(line) is not null) translations.Add(line.Row);
+            }
         if (band) return _bandPlan ??= KaraokeStackPlan.For(Schedule, readings.Contains, _ => false, readingDrop: BandReadingDrop);
-        return _plan ??= KaraokeStackPlan.For(Schedule, readings.Contains, _ => false);
+        return _plan ??= KaraokeStackPlan.For(Schedule, readings.Contains, translations.Contains);
+    }
+
+    /// <summary>
+    /// Line <paramref name="row"/>'s sung colour: the duet colour for a duet line (<see cref="KaraokeDuet"/>), else the
+    /// look's own <paramref name="own"/>.
+    /// </summary>
+    private Vector4 SungFor(int row, Vector4 own)
+    {
+        var colour = _f.DuetColour ?? KaraokeRgb.Coral;
+        if (_partsFor is not { } made || !ReferenceEquals(made.Schedule, Schedule) || made.Parts != _f.DuetParts || made.Colour != colour)
+        {
+            _partColours = _lines is null ? new Dictionary<int, KaraokeRgb>() : KaraokeDuet.Colours(_lines, Schedule, _f.DuetParts, colour);
+            _partsFor = (Schedule, _f.DuetParts, colour);
+        }
+        return _partColours.TryGetValue(row, out var part) ? new Vector4((float)part.Red, (float)part.Green, (float)part.Blue, 1) : own;
     }
 
     // ---- Drawing ----
@@ -211,9 +242,13 @@ internal sealed partial class KaraokeStage : IDisposable
             var baseline = line.StageRow == 0 ? top : bottom;
             var fit = piece is null ? 1 : Math.Min(1, room / Math.Max(piece.Width, 1));
             var x = piece is null ? margin : line.StageRow == 0 ? margin : Width - margin - piece.Width * fit;
-            var sung = Sung;
+            // A duet line is sung in the duet colour.
+            var sung = SungFor(line.Row, Sung);
             if (piece is not null)
-                _paint.Paint(piece, At(x, baseline), fit, presence, piece.WipeAt(_time), Unsung, sung, KaraokeType.ShadowOpacity);
+            {
+                var shape = VoiceLit(piece, At(x, baseline), fit, presence, sung, motion: true);
+                _paint.Paint(piece, At(x, baseline), fit, presence, piece.WipeAt(_time), Unsung, sung, KaraokeType.ShadowOpacity, shape: shape);
+            }
             var stack = plan.StackOf(line.Row);
             if (piece is not null && ReadingOf(line) is var (readingText, readingWords))
             {
@@ -228,11 +263,47 @@ internal sealed partial class KaraokeStage : IDisposable
                                  reading.WipeAt(_time), Unsung, sung, KaraokeType.ShadowOpacity);
                 }
             }
+            if (piece is not null && TranslationPiece(line, type, neon: false) is { } translation)
+            {
+                // Set whole and never wiped: it says what the line means, not when.
+                var setFit = Math.Min(fit, room / Math.Max(translation.Width, 1));
+                var tx = line.StageRow == 0 ? x : Width - margin - translation.Width * setFit;
+                var y = baseline + type * stack.Translation + type * KaraokeSubLines.Drop(line, 2, _time, _f.ReduceMotion);
+                _paint.Paint(translation, At(tx, y), setFit, KaraokeSubLines.Presence(line, 2, _time, _f.ReduceMotion),
+                             translation.Unwiped, Unsung, sung, KaraokeType.ShadowOpacity);
+            }
             DrawBacking(line, piece, x, baseline, fit, type, type * stack.Backing, margin, line.StageRow == 0 ? Align.Leading : Align.Trailing,
                         presence, 1, neon: false);
         }
         // A verse's first line takes the top row, from the left margin.
         DrawCountdowns(type, Sung, null, line => KaraokeCountdown.BadgeCentre(margin, line.StageRow == 0 ? top : bottom, type));
+    }
+
+    /// <summary>The translation under <paramref name="line"/> set at <paramref name="type"/>'s translation size, or null for none.</summary>
+    private KaraokePiece? TranslationPiece(in KaraokeLine line, double type, bool neon) =>
+        TranslationOf(line) is { } words
+            ? Piece(PieceKind.Translation, line.Row, 0, words, [], Math.Round(type * KaraokeType.Share.Translation, MidpointRounding.AwayFromZero),
+                    KaraokeType.Role.Translation, 0, 0, neon)
+            : null;
+
+    // ---- Voice-lit (the Mac's KaraokeVoiceLit.swift) ----
+
+    /// <summary>
+    /// The word of <paramref name="piece"/> lit by the singer's voice, its glow drawn under the letters in
+    /// <paramref name="colour"/> (light only); and, with motion, how the word swells and bends as it is painted. Null when
+    /// no word is lit (no voice, a gap, or the letters fade out).
+    /// </summary>
+    private KaraokeWordShape? VoiceLit(KaraokePiece piece, Vector2 origin, double scale, double opacity, Vector4 colour, bool motion)
+    {
+        if (_f.Voice is not { } voice || piece.Spans.Length == 0 || !(opacity > 0.002)) return null;
+        var words = new (double Start, double End)[piece.Spans.Length];
+        for (var i = 0; i < words.Length; i++) words[i] = (piece.Spans[i].Start, piece.Spans[i].End);
+        if (voice.LitWord(words, _time) is not var (index, strength)) return null;
+        var span = piece.Spans[index];
+        var (swell, left, right) = motion ? voice.Shape(strength, span.Start, span.End, _time) : (1, 0, 0);
+        var shape = new KaraokeWordShape(index, swell, left, right);
+        _paint.PaintVoiceGlow(piece, shape, origin, scale, opacity, strength, colour);
+        return motion && shape.Moves ? shape : null;
     }
 
     // ---- Backing words (the Mac's KaraokeBacking.swift drawBacking) ----
