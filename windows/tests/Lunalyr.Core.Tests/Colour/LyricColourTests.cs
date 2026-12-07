@@ -193,9 +193,9 @@ public class LyricColourTests
         Assert.True(Change(LyricColourMode.MusicReactive, true) < 0.01);
     }
 
-    // Ported from LyricColourTests.swift: testSwitchingModeFadesInFromWhite. It switched to Sung sweep, whose sung colour
-    // was the cover's; since the Mac's Test Build 177 that is white (grey swept white), so the fade into the cover's
-    // colours is shown with Album drift, and Sung sweep's sung colour stays white throughout.
+    // Ported from LyricColourTests.swift: testSwitchingModeFadesInFromWhite, with Album drift, as the Mac's has it since
+    // Test Build 177. Sung sweep's sung colour fades in from white the same way since the Mac's f4bad58 (two close cover
+    // colours), so the check that it stayed white is gone, as on the Mac.
     [Fact]
     public void SwitchingModeFadesInFromWhite()
     {
@@ -213,12 +213,6 @@ public class LyricColourTests
         }
         var arrived = director.Ink(new LyricInkInputs(LyricColourMode.AlbumDrift) { Album = Vivid, Backdrop = 0.05 }, 3);
         Assert.True(Lab(arrived.Base.Sung).Chroma > 0.05, "arrives at the accent");
-        var sweep = new LyricInkDirector();
-        for (var frame = 0; frame < 150; frame++)
-        {
-            var sung = Lab(sweep.Ink(new LyricInkInputs(LyricColourMode.SungSweep) { Album = Vivid, Backdrop = 0.05 }, frame / 60.0).Base.Sung);
-            Assert.True(sung.L > 0.99 && sung.Chroma < 0.005, "Sung sweep's sung colour is white");
-        }
     }
 
     // Ported from LyricColourTests.swift: testColourSettingsPersistInIsolatedDefaults (the store-free rules only)
@@ -284,12 +278,14 @@ public class LyricColourTests
             var sung = Lab(sample.Sung);
             if (mode == LyricColourMode.SungSweep)
             {
-                // Grey swept white (the Mac's Test Build 177): no colour in the words, the grey readable (or as near
-                // white as its ceiling lets it be) and a step below the white.
+                // Grey, lifted to read (or as near white as its ceiling lets it be); a grey cover sweeps to a very faint
+                // blue (the Mac's f4bad58).
                 Assert.True(Perceptual.Contrast(Luminance(sample.Sung), backdrop) >= 2.99, $"{mode}");
                 Assert.True(Perceptual.Contrast(Luminance(sample.Rest), backdrop) >= 2.99 || Luminance(sample.Rest) > 0.9, $"{mode}");
-                Assert.True(rest.Chroma < 0.005 && sung.Chroma < 0.005);
-                Assert.True(rest.L < sung.L && rest.L <= LyricInk.SweepGreyCeiling + 0.002);
+                Assert.True(rest.Chroma < 0.005);
+                Assert.True(sung.Chroma < 0.07);
+                Assert.True(sung.L > 0.85);
+                Assert.True(rest.L <= LyricInk.SweepGreyCeiling + 0.002);
                 continue;
             }
             foreach (var colour in new[] { sample.Rest, sample.Sung })
@@ -315,12 +311,18 @@ public class LyricColourTests
             return ink.Base;
         }
 
-        // Since the Mac's Test Build 177 the sweep is to white, whatever the cover.
+        // A white cover sweeps to a very faint blue (the Mac's f4bad58, the owner, 29 Nov 2026).
         var accent = Sweep(0.03);
-        Assert.True(Lab(accent.Sung).L > 0.99 && Lab(accent.Sung).Chroma < 0.005);
+        var blue = Lab(accent.Sung);
+        Assert.True(blue.L > 0.85);
+        Assert.True(blue.Chroma > 0.02);
+        Assert.True(blue.Chroma < 0.07, "very faint");
+        Assert.True(LyricHighlight.HueDistance(blue.Hue, 4.42) < 0.4, "blue");
         Assert.Null(accent.SweepUnderline);
+        // A light wallpaper keeps the lyrics light (never dark text): as light as the colour goes, the shadow and
+        // backing carry it.
         var washedOut = Sweep(0.62);
-        Assert.True(Lab(washedOut.Sung).L > 0.98);
+        Assert.True(Lab(washedOut.Sung).L > 0.85);
         // No underline under sung words, even when the sung colour is near white.
         Assert.Null(washedOut.SweepUnderline);
         Assert.Null(Sweep(0.62, 0).SweepUnderline);
@@ -351,7 +353,9 @@ public class LyricColourTests
         var tint = new Vector3(0.53f, 0.49f, 0.51f);
         var coverHue = Perceptual.ToOkLab(Double3.From(tint)).Hue;
         Vector3[] album = [Vector3.Zero, tint, new Vector3(1)];
-        foreach (var mode in new[] { LyricColourMode.AlbumDrift, LyricColourMode.SungSweep, LyricColourMode.MusicReactive })
+        // Not Sung sweep since the Mac's f4bad58: a cover this nearly black and white sweeps to a faint blue
+        // (SungSweepIsGreyUntilSweptWithSoftCoverColour and WhiteCoverUsesAnAccent… cover it).
+        foreach (var mode in new[] { LyricColourMode.AlbumDrift, LyricColourMode.MusicReactive })
         {
             var director = new LyricInkDirector();
             var ink = LyricInk.White;
@@ -360,46 +364,52 @@ public class LyricColourTests
                 var audio = new AudioLevels(0.3, 0.4, 0.2, 0.1, 0);
                 ink = director.Ink(new LyricInkInputs(mode) { Album = album, Backdrop = 0.1, Audio = audio }, step / 4.0);
             }
-            // Sung sweep's words are grey and white (the Mac's Test Build 177): the cover's hue is in its dots.
-            var colour = mode == LyricColourMode.SungSweep ? Lab(ink.Dot!.Value) : Lab(ink.Sample(0.5).Sung);
+            var colour = Lab(ink.Sample(0.5).Sung);
             Assert.True(LyricHighlight.HueDistance(colour.Hue, coverHue) < 0.04, mode.Title());
             Assert.True(colour.Chroma > 0.06, mode.Title());
             Assert.True(Perceptual.Contrast(Perceptual.Luminance(colour), 0.1) >= 2.99);
         }
     }
 
-    // The Mac's Test Build 177 (the owner: "grey to white as in the word is grey until its swept white"): Sung sweep's
-    // words rest grey (OKLab L 0.68, lifted to 3:1, never past L 0.97) and are swept white; every word takes the same
-    // sample, with none of the cover's colours, while the highlight's dots keep them. Replaces the 15 Nov 2026 rule
-    // (each word swept to its own colour from the drifting palette), which SungSweepGivesEachWordItsOwnColour pinned.
+    // The Mac's Test Build 177 and f4bad58 (the owner, 29 Nov 2026): Sung sweep's words rest grey (OKLab L 0.68, lifted
+    // to 3:1, never past L 0.97), one grey for every word, and are swept to two close, soft cover colours, each word its
+    // own place between them, all light ink on Windows. Replaces Test Build 177's grey swept white.
     [Theory]
     [InlineData(0.0)]
     [InlineData(0.05)]
     [InlineData(0.14)]
     [InlineData(0.3)]
     [InlineData(0.6)]
-    public void SungSweepIsGreySweptWhite(double backdrop)
+    public void SungSweepIsGreySweptToSoftCoverColours(double backdrop)
     {
         var director = new LyricInkDirector();
         var ink = LyricInk.White;
         for (var frame = 0; frame <= 32; frame++)
             ink = director.Ink(new LyricInkInputs(LyricColourMode.SungSweep) { Album = Vivid, Backdrop = backdrop }, frame / 4.0);
+        Assert.Equal(2, ink.StopCount);
         var first = ink.Sample(0);
         Assert.True(first.Sweeps);
+        Assert.Equal(ink.Base.Rest, first.Rest);
         foreach (var (slot, seed) in new[] { (0.3, 7UL), (0.6, 99UL), (1.0, 12345UL) })
-            Assert.Equal(first, ink.Sample(slot, seed));
-        Assert.Equal(first, ink.Base);
+            Assert.Equal(first.Rest, ink.Sample(slot, seed).Rest); // one grey for every word
         var rest = Lab(first.Rest);
-        var sung = Lab(first.Sung);
-        Assert.True(rest.Chroma < 0.005 && sung.Chroma < 0.005, "no colour in the words");
-        Assert.True(sung.L > 0.99, "sung is white");
-        Assert.True(rest.L < sung.L - 0.02, "the grey is a step below the white");
+        Assert.True(rest.Chroma < 0.005, "the grey has no colour");
         Assert.True(rest.L >= LyricInk.SweepGrey - 0.002 && rest.L <= LyricInk.SweepGreyCeiling + 0.002, $"{rest.L}");
         Assert.True(Perceptual.Contrast(Luminance(first.Rest), ink.Backdrop) >= 2.99 || Luminance(first.Rest) > 0.9,
                     $"unsung words readable on {backdrop}");
-        // The highlight, orb and dots still come from the cover (the dots lifted towards white where the backdrop is bright).
-        Assert.True(ink.Stops.S0.Chroma > 0.05);
-        if (backdrop < 0.2) Assert.True(Lab(ink.Dot!.Value).Chroma > 0.05);
+        foreach (var slot in new[] { 0.0, 0.5, 1.0 })
+        {
+            var sung = Lab(ink.Sample(slot).Sung);
+            Assert.True(sung.L > 0.8, "light ink, as Windows' lyrics always are");
+            // Brighter than the grey where the grey reads as it is; on a bright backdrop the grey is lifted near white
+            // while the colour keeps its chroma at 2.5:1.
+            if (backdrop < 0.2) Assert.True(sung.L > rest.L, "brighter than the grey");
+            Assert.True(sung.Chroma < LyricInk.SweepPastelChroma + 0.02, "soft, not too strong");
+            if (backdrop < 0.2) Assert.True(sung.Chroma > 0.03, $"a cover colour on {backdrop}");
+        }
+        // The highlight and dots take the pair's first colour.
+        Assert.True(ink.Stops.S0.Chroma > 0.03);
+        if (backdrop < 0.2) Assert.True(Lab(ink.Dot!.Value).Chroma > 0.03);
     }
 
     // The Mac's Test Build 177: the unsung grey is OKLab L 0.68 (0.8 with Increase Contrast) where that already reads,
@@ -488,9 +498,10 @@ public class LyricColourTests
 
     // ---- The Mac's own Sung sweep tests from 8249b92 ----
 
-    // Ported from LyricColourTests.swift: testSungSweepIsGreyUntilSweptWhite
+    // Ported from LyricColourTests.swift: testSungSweepIsGreyUntilSweptWithSoftCoverColour (the Mac's f4bad58; it
+    // replaces testSungSweepIsGreyUntilSweptWhite)
     [Fact]
-    public void SungSweepIsGreyUntilSweptWhite()
+    public void SungSweepIsGreyUntilSweptWithSoftCoverColour()
     {
         foreach (var increaseContrast in new[] { false, true })
         {
@@ -505,17 +516,20 @@ public class LyricColourTests
                 var rest = Lab(sample.Rest);
                 var sung = Lab(sample.Sung);
                 Assert.True(rest.Chroma < 0.005, "grey");
-                Assert.True(sung.Chroma < 0.005, "white");
-                Assert.True(sung.L > 0.99);
+                Assert.True(sung.Chroma > 0.03, "a cover colour");
+                Assert.True(sung.Chroma < LyricInk.SweepPastelChroma + 0.02, "soft, not too strong");
+                Assert.True(sung.L > rest.L, "brighter than the grey");
                 Assert.Equal(increaseContrast ? LyricInk.IncreasedSweepGrey : LyricInk.SweepGrey, rest.L, 0.03);
                 Assert.True(Perceptual.Contrast(Luminance(sample.Rest), 0.06) >= 2.99, "readable grey");
+                Assert.True(Perceptual.Contrast(Luminance(sample.Sung), 0.06) >= 2.99, "readable colour");
             }
         }
     }
 
-    // Ported from LyricColourTests.swift: testSungSweepStaysGreyAndWhiteOverAColourfulCover
+    // Ported from LyricColourTests.swift: testSungSweepTakesTheCoversMainHueNotAStrayAccent (the Mac's f4bad58; it
+    // replaces testSungSweepStaysGreyAndWhiteOverAColourfulCover)
     [Fact]
-    public void SungSweepStaysGreyAndWhiteOverAColourfulCover()
+    public void SungSweepTakesTheCoversMainHueNotAStrayAccent()
     {
         var field = new Vector3(0.12f, 0.30f, 0.74f);
         var accent = new Vector3(0.78f, 0.45f, 0.12f);
@@ -525,13 +539,15 @@ public class LyricColourTests
         var ink = LyricInk.White;
         for (var frame = 0; frame <= 32; frame++)
             ink = director.Ink(new LyricInkInputs(LyricColourMode.SungSweep) { Album = album, Backdrop = backdrop }, frame / 4.0);
+        var fieldHue = Perceptual.ToOkLab(Double3.From(field)).Hue;
         for (var step = 0; step <= 20; step++)
         {
             var sample = ink.Sample(step / 20.0);
-            Assert.True(Lab(sample.Sung).Chroma < 0.005);
+            var sung = Lab(sample.Sung);
+            Assert.True(LyricHighlight.HueDistance(sung.Hue, fieldHue) < 0.45, "the cover's blue, not its orange");
             Assert.True(Lab(sample.Rest).Chroma < 0.005);
             Assert.True(Perceptual.Contrast(Luminance(sample.Rest), backdrop) >= 2.99);
-            Assert.True(Luminance(sample.Sung) > 0.99);
+            Assert.True(Perceptual.Contrast(Luminance(sample.Sung), backdrop) >= 2.99);
         }
     }
 
@@ -552,10 +568,17 @@ public class LyricColourTests
         Assert.Equal(1, Amount(2, double.PositiveInfinity, 2.3));
     }
 
-    // Ported from LyricColourTests.swift (SungSweepPaletteTests): testSungSweepWordsAreOneGreyAndOneWhite, on that
-    // class's four-colour album, settled over 240 frames at 60 per second.
+    private static double HueGap(OkLab a, OkLab b)
+    {
+        var d = Math.Abs(a.Hue - b.Hue) % (2 * Math.PI);
+        return Math.Min(d, 2 * Math.PI - d);
+    }
+
+    // Ported from LyricColourTests.swift (SungSweepPaletteTests): testSungSweepWordsAreOneGreyAndTwoCloseColours (the
+    // Mac's f4bad58; it replaces testSungSweepWordsAreOneGreyAndOneWhite), on that class's four-colour album, settled
+    // over 240 frames at 60 per second.
     [Fact]
-    public void SungSweepWordsAreOneGreyAndOneWhite()
+    public void SungSweepWordsAreOneGreyAndTwoCloseColours()
     {
         Vector3[] album = [new(0.85f, 0.15f, 0.2f), new(0.1f, 0.3f, 0.9f), new(0.95f, 0.75f, 0.1f), new(0.1f, 0.7f, 0.4f)];
         foreach (var backdrop in new[] { 0.05, 0.6 })
@@ -566,15 +589,39 @@ public class LyricColourTests
             for (var frame = 1; frame <= 240; frame++) ink = director.Ink(inputs, frame / 60.0);
             var words = Enumerable.Range(0, 11).Select(i => ink.Sample(i / 10.0)).ToList();
             Assert.All(words, word => Assert.True(word.Sweeps));
-            Assert.All(words, word => Assert.Equal(words[0], word)); // every word the same grey and white
+            Assert.All(words, word => Assert.Equal(words[0].Rest, word.Rest)); // every word the same grey
             foreach (var word in words)
             {
-                Assert.True(Lab(word.Sung).L > 0.99, $"swept white on {backdrop}");
+                foreach (var other in words)
+                    Assert.True(HueGap(Lab(word.Sung), Lab(other.Sung)) < 0.75, $"close colours on {backdrop}");
                 Assert.True(Lab(word.Rest).L < Lab(word.Sung).L, $"grey before it on {backdrop}");
                 var ratio = Perceptual.Contrast(Luminance(word.Rest), backdrop);
                 if (backdrop < 0.2) Assert.True(ratio >= LyricInk.MinimumContrast * 0.97, "readable");
             }
         }
+    }
+
+    // Ported from LyricColourTests.swift (SungSweepPaletteTests): testSungSweepPicksTwoCloseCoverColours. Sung sweep's
+    // pair: the main hue and its neighbour; one hue and a small step; nothing (the faint blue) for a mostly
+    // black-and-white cover.
+    [Fact]
+    public void SungSweepPicksTwoCloseCoverColours()
+    {
+        static OkLab[] Colours(params Double3[] rgb) => [.. rgb.Select(Perceptual.ToOkLab)];
+        Double3 grey = new(0.5, 0.5, 0.5), white = new(0.95, 0.95, 0.95), black = new(0.05, 0.05, 0.05);
+        var red = new Double3(0.82, 0.16, 0.16);
+        Assert.Null(LyricInkDirector.SweepPair(Colours(black, white, grey, black, white, red, grey, black, white))); // a small red logo
+        Assert.Null(LyricInkDirector.SweepPair(Colours(black, white, grey)));
+        Double3 orange = new(0.95, 0.55, 0.2), coral = new(0.9, 0.35, 0.3), teal = new(0.1, 0.6, 0.6);
+        var warm = LyricInkDirector.SweepPair(Colours(orange, orange, coral, teal, black, orange));
+        Assert.NotNull(warm);
+        Assert.True(HueGap(warm.Value.Main, warm.Value.Partner) < 0.7);
+        Assert.True(HueGap(warm.Value.Main, warm.Value.Partner) > 0.05, "two colours, not one");
+        Assert.True(HueGap(warm.Value.Main, Perceptual.ToOkLab(orange)) < 0.3, "the main hue");
+        var single = LyricInkDirector.SweepPair(Colours(teal, teal, black));
+        Assert.NotNull(single);
+        Assert.True(HueGap(single.Value.Main, single.Value.Partner) < 0.35);
+        Assert.True(HueGap(single.Value.Main, single.Value.Partner) > 0.2);
     }
 
     // Ported from LyricColourTests.swift: testBackdropEstimateFollowsTheWallpaperAndScrim

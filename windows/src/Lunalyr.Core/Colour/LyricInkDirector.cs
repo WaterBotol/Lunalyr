@@ -87,6 +87,14 @@ public sealed class LyricInkDirector
     private OkLab _vivid = FallbackPastels.S2;
     private OkLab _reactiveAccent = FallbackPastels.S3;
 
+    /// <summary>Sung sweep's pair of close cover colours (<see cref="SweepPair"/>), pastel and as sampled.</summary>
+    private InkStops _sweepStops = FaintBlueStops;
+
+    private InkStops _sweepRawStops = FaintBlueStops;
+
+    private static InkStops FaintBlueStops =>
+        new(LyricInk.SweepFaintBlue.First, LyricInk.SweepFaintBlue.Second, LyricInk.SweepFaintBlue.First, LyricInk.SweepFaintBlue.Second);
+
     /// <summary>The cover's colours in OKLab, for "Album accent".</summary>
     private OkLab[] _albumColours = [];
 
@@ -208,12 +216,17 @@ public sealed class LyricInkDirector
                 break;
             case LyricColourMode.SungSweep:
             {
-                // Grey swept white (the Mac's Test Build 177; the owner: "grey to white as in the word is grey until its
-                // swept white"): every word samples this one (LyricInk.Sample), with none of the cover's colours in it.
-                // Both are light inks, as Windows' lyrics always are. No underline under sung words (the owner, 14 Nov
-                // 2026): SweepUnderline is never set.
-                var white = Perceptual.Readable(OkLab.White, behind, ratio);
-                ink.Base = ink.Toned(LyricInk.SweepRest(behind, ratio, inputs.IncreaseContrast), ink.UnsungDeep, white, OkLab.White);
+                // Grey until the sweep reaches it (the Mac's Test Build 177, after Apple Music's lyrics), then two close
+                // colours from the cover (the Mac's f4bad58: "pick like 2 similarish colours from an album"); a mostly
+                // black-and-white cover sweeps to a very faint blue. Each word samples its own place between the two
+                // (LyricInk.Sample); this is the middle of the line. Both are light inks, as Windows' lyrics always
+                // are: the grey is lifted to read and capped below white, the pastels start at L 0.80 and are only
+                // lifted, and Dark is always 0, so Toned leaves them as they are. No underline under sung words (the
+                // owner, 14 Nov 2026): SweepUnderline is never set.
+                var rest = LyricInk.SweepRest(behind, ratio, inputs.IncreaseContrast);
+                ink.SweepRestColour = rest;
+                var middle = ink.Gradient(0.5);
+                ink.Base = ink.Toned(rest, ink.UnsungDeep, Perceptual.Readable(middle, behind, ratio, keepingColour: true), middle);
                 break;
             }
             default:
@@ -419,6 +432,17 @@ public sealed class LyricInkDirector
         for (var i = 0; i < colours.Length; i++) colours[i] = Perceptual.ToOkLab(Double3.From(album[i]));
         _albumColours = colours;
         _backgroundHue = new AlbumColourHarmony(colours).BackgroundHue;
+        if (SweepPair(colours) is { } pair)
+        {
+            _sweepStops = new InkStops(LyricInk.SweepPastel(pair.Main), LyricInk.SweepPastel(pair.Partner),
+                                       LyricInk.SweepPastel(pair.Main), LyricInk.SweepPastel(pair.Partner));
+            _sweepRawStops = new InkStops(pair.Main, pair.Partner, pair.Main, pair.Partner);
+        }
+        else
+        {
+            _sweepStops = FaintBlueStops;
+            _sweepRawStops = FaintBlueStops;
+        }
         // White, black and grey have no hue. A faint cover tint still supplies a hue worth keeping and can be
         // strengthened for type.
         var chromatic = colours.Where(c => c.Chroma >= 0.012).OrderByDescending(c => c.Chroma).ToList();
@@ -474,6 +498,35 @@ public sealed class LyricInkDirector
         _albumRawStops = new InkStops(Raw(0), Raw(1), Raw(2), Raw(3));
     }
 
+    /// <summary>
+    /// Sung sweep's two close colours (the Mac's <c>sweepPair</c>): the cover's main hue (the coloured sample with the most
+    /// samples near its hue, the more colourful on a tie) and its nearest neighbour in hue, or the same hue a small step
+    /// round where the cover has only one. Null for a mostly black-and-white cover (fewer than a third of the samples
+    /// coloured), which sweeps to a faint blue instead.
+    /// </summary>
+    public static (OkLab Main, OkLab Partner)? SweepPair(IReadOnlyList<OkLab> colours)
+    {
+        var coloured = colours.Where(colour => colour.Chroma >= 0.035).ToList();
+        if (coloured.Count == 0 || coloured.Count * 3.0 < colours.Count) return null;
+        static double Distance(OkLab a, OkLab b) => LyricHighlight.HueDistance(a.Hue, b.Hue);
+        int Company(OkLab colour) => coloured.Count(other => Distance(other, colour) < 0.5);
+        // The first of equals wins, as Swift's max(by:) and min(by:) keep it.
+        var main = coloured[0];
+        foreach (var colour in coloured)
+        {
+            int company = Company(colour), best = Company(main);
+            if (company > best || (company == best && colour.Chroma > main.Chroma)) main = colour;
+        }
+        OkLab? near = null;
+        foreach (var colour in coloured)
+        {
+            var distance = Distance(colour, main);
+            if (distance >= 0.1 && distance < 0.7 && (near is not { } current || distance < Distance(current, main))) near = colour;
+        }
+        var partner = near ?? OkLab.FromLch(Math.Min(0.95, main.L + 0.06), main.Chroma * 0.9, main.Hue + 0.3);
+        return (main, partner);
+    }
+
     private bool SameAlbum(IReadOnlyList<Vector3> album)
     {
         if (album.Count != _albumKey.Length) return false;
@@ -492,14 +545,10 @@ public sealed class LyricInkDirector
                 // Keep the gradient phase in the same slot when a new cover has a different number of colours.
                 return (inputs.Pastel ? _albumStops : _albumRawStops, 4);
             case LyricColourMode.SungSweep:
-            {
-                // The cover's four lyric colours, each made pastel then strengthened ×1.35 (the Mac's
-                // next/tester-fixes, 15 Nov 2026). Not the custom gradient's colours: those always exist (there are
-                // defaults), so they took over every song's sweep and it never followed the cover (the Mac's 1763cce).
-                var album = inputs.Pastel ? _albumStops : _albumRawStops;
-                OkLab Cover(int index) => inputs.Pastel ? LyricInk.ApplyingStrength(1.35, LyricInk.Pastel(album[index], _vivid.Hue)) : album[index];
-                return (new InkStops(Cover(0), Cover(1), Cover(2), Cover(3)), 4);
-            }
+                // Two close colours from the cover (the Mac's f4bad58), soft pastels. Not the custom gradient's colours:
+                // those always exist (there are defaults), so they took over every song's sweep and it never followed
+                // the cover (the Mac's 1763cce).
+                return (inputs.Pastel ? _sweepStops : _sweepRawStops, 2);
             case LyricColourMode.MusicReactive:
             {
                 var calm = inputs.ReduceMotion;

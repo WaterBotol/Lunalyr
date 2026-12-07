@@ -125,8 +125,9 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
     }
 
     // Ported from LyricColourTests.swift: testSungSweepTravelsFromWhiteAcrossAWholeLine. The Mac draws one line view with
-    // a coral sweep; here Editorial draws the line-timed fixture. Since the Mac's Test Build 177 the line is grey and is
-    // swept white (it was white swept to the cover's colour), so the white grows across it as the grey goes.
+    // a coral sweep; here Editorial draws the line-timed fixture. Since the Mac's Test Build 177 the line is grey, and
+    // since its f4bad58 it is swept to two close, soft cover colours (Test Build 177 swept it white), so the light cover
+    // colour grows across it as the grey goes.
     [Fact]
     public void SungSweepTravelsFromWhiteAcrossAWholeLine()
     {
@@ -134,10 +135,10 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
         var line = Assert.IsType<LyricResult.Synced>(scene.Lyrics).Lines[0];
         var end = EstimatedWords.EstimatedSweepEnd(line);
         using var layer = Layer("editorial");
-        (int White, int Grey) Pixels(double time)
+        (int Sung, int Grey) Pixels(double time)
         {
             var pixels = Frame(layer, scene, time);
-            // The grey's level, with no hue (the white letters' antialiased edges pass through it too, so a grey pixel
+            // The grey's level, with no hue (the sung letters' antialiased edges pass through it too, so a grey pixel
             // counts only with its neighbours to the right and below grey as well: inside a grey letter).
             bool Grey(int i)
             {
@@ -145,15 +146,21 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
                 int max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
                 return max - min <= 24 && max is >= 144 and <= 166;
             }
-            int white = 0, grey = 0;
+            // The sung colour: light, with some of the cover's colour in it.
+            bool Sung(int i)
+            {
+                var lab = Perceptual.ToOkLab(new Double3(pixels[i + 2] / 255.0, pixels[i + 1] / 255.0, pixels[i] / 255.0));
+                return lab.L > 0.7 && lab.Chroma > 0.03;
+            }
+            int sung = 0, grey = 0;
             for (var y = 0; y < Height - 1; y++)
             for (var x = 0; x < Width - 1; x++)
             {
                 var i = (y * Width + x) * 4;
-                if (Math.Min(pixels[i], Math.Min(pixels[i + 1], pixels[i + 2])) > 238) white++;
+                if (Sung(i)) sung++;
                 else if (Grey(i) && Grey(i + 4) && Grey(i + Width * 4)) grey++;
             }
-            return (white, grey);
+            return (sung, grey);
         }
         // Once the line has made its entrance (the Mac's test draws the line without one), the sweep has barely begun.
         var start = Pixels(line.Start + 0.6);
@@ -161,12 +168,12 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
         // Near its end, before it hands over to the next line (its sweep ends as the next one starts).
         var done = Pixels(end - 0.4);
         Assert.True(start.Grey > 150, $"{start}");
-        Assert.True(start.White < middle.White, $"{start} {middle}");
+        Assert.True(start.Sung < middle.Sung, $"{start} {middle}");
         Assert.True(middle.Grey > 50, $"{middle}");
-        Assert.True(middle.White > 50, $"{middle}");
+        Assert.True(middle.Sung > 50, $"{middle}");
         Assert.True(middle.Grey < start.Grey, $"{start} {middle}");
         Assert.True(done.Grey < middle.Grey && done.Grey < start.Grey / 4, $"{done} {middle}");
-        Assert.True(done.White > middle.White, $"{done} {middle}");
+        Assert.True(done.Sung > middle.Sung, $"{done} {middle}");
     }
 
     /// <summary>Windows' own: each colour mode, the custom colours and the strength change the words' colour.</summary>

@@ -92,10 +92,10 @@ public sealed class LyricPastelTests
     [Fact]
     public void SungSweepUsesTheCoverNotCustomColours()
     {
-        var red = ColourHex.ToOkLab("#FF0000")!.Value;
-        var ink = Settled(Inputs(LyricColourMode.SungSweep, [red, red, red], 0.03, pastel: true));
+        var green = ColourHex.ToOkLab("#00C000")!.Value;
+        var ink = Settled(Inputs(LyricColourMode.SungSweep, [green, green, green], 0.03, pastel: true));
         double[] hues = [ink.Stops.S0.Hue, ink.Stops.S1.Hue];
-        Assert.True(hues.Any(hue => Math.Abs(hue - red.Hue) > 0.5), $"cover colours, not red: {string.Join(", ", hues)}");
+        Assert.True(hues.All(hue => LyricHighlight.HueDistance(hue, green.Hue) > 1), $"cover colours, not green: {string.Join(", ", hues)}");
         var withoutCustom = Settled(Inputs(LyricColourMode.SungSweep, [], 0.03, pastel: true));
         Assert.Equal(withoutCustom.Stops.S0.Hue, ink.Stops.S0.Hue, 0.01);
     }

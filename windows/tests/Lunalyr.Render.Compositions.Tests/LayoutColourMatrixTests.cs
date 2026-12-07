@@ -10,9 +10,9 @@ using Lunalyr.Tools.CompositionPreview;
 namespace Lunalyr.Render.Compositions.Tests;
 
 /// <summary>
-/// The text colour modes across the layouts (the Mac's LayoutColourMatrixTests, Test Build 177): Sung sweep's words are
-/// grey swept white in every layout without highlight cards, with none of the cover's colours in them, where Album drift
-/// colours them. Drawn offscreen over the night palette.
+/// The text colour modes across the layouts (the Mac's LayoutColourMatrixTests, Test Builds 177 and 191): Sung sweep's
+/// words are grey until sung, then carry two close cover colours (the Mac's f4bad58), as Album drift's carry the cover's,
+/// in every layout without highlight cards. Drawn offscreen over the night palette.
 /// </summary>
 [Collection(GpuCollection.Name)]
 public sealed class LayoutColourMatrixTests : IDisposable
@@ -70,19 +70,43 @@ public sealed class LayoutColourMatrixTests : IDisposable
         return count;
     }
 
-    // Sung sweep: no hue in the words, mid-word ("dreaming") or once the line is sung through ("rain"), where Album drift
-    // colours them from the cover.
+    /// <summary>
+    /// The Mac's measure: the bright text pixels (OKLab L above 0.55, over the dark night wallpaper), and how many of them
+    /// carry colour (OKLab chroma above 0.04).
+    /// </summary>
+    private (int Bright, int Coloured) Measure(string id, SceneSnapshot scene, LyricColourMode mode, double time)
+    {
+        using var layer = Layer(id);
+        scene = scene with { Style = scene.Style with { ColourMode = mode } };
+        for (var t = Math.Max(0, time - 1.5); t < time; t += 0.1) _stage.Render(layer, scene, t, 100 + t, 1, Background);
+        _stage.Render(layer, scene, time, 100 + time, 1, Background);
+        var pixels = _stage.Pixels();
+        int bright = 0, coloured = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            var lab = Perceptual.ToOkLab(new Double3(pixels[i + 2] / 255.0, pixels[i + 1] / 255.0, pixels[i] / 255.0));
+            if (!(lab.L > 0.55)) continue;
+            bright++;
+            if (lab.Chroma > 0.04) coloured++;
+        }
+        return (bright, coloured);
+    }
+
+    // Ported from LayoutColourMatrixTests.swift: testEveryLayoutCarriesEveryColourMode, for Sung sweep and Album drift
+    // (the Mac's f4bad58: Sung sweep's sung words carry two close cover colours, so the check that they stayed grey and
+    // white is gone and Sung sweep joins the modes whose sung words carry the colour). Measured once the first line has
+    // been sung through ("rain" ends at 13.2 s; the next line starts at 13.6 s), as the Mac measures a line sung through.
     [Theory]
     [MemberData(nameof(Layouts))]
-    public void Sung_sweep_words_stay_uncoloured(string id)
+    public void Sung_words_carry_the_colour_in_sung_sweep_and_album_drift(string id)
     {
         var scene = Fixtures.English(LyricStyle.Default with { WordSymbols = false, ActionWords = false });
-        foreach (var time in new[] { 11.0, 12.6 })
+        foreach (var mode in new[] { LyricColourMode.SungSweep, LyricColourMode.AlbumDrift })
         {
-            var swept = Coloured(id, scene, LyricColourMode.SungSweep, time);
-            var drift = Coloured(id, scene, LyricColourMode.AlbumDrift, time);
-            Assert.True(drift > 1000, $"{id} at {time}: {drift} coloured pixels in Album drift");
-            Assert.True(swept < 40, $"{id} at {time}: {swept} coloured pixels in Sung sweep ({drift} in Album drift)");
+            var (bright, coloured) = Measure(id, scene, mode, 13.3);
+            var share = bright == 0 ? 0 : (double)coloured / bright;
+            Assert.True(bright > 40, $"{id} draws its words");
+            Assert.True(share > 0.5, $"{id} · {mode.Title()}: sung words carry the colour ({coloured} of {bright})");
         }
     }
 

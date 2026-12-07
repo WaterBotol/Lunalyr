@@ -95,7 +95,7 @@ public static class LyricStyleCopy
     /// <summary>A colour mode's detail (the Mac's <c>LyricColourMode.detail</c>), with what Windows draws differently.</summary>
     public static string ColourDetail(LyricColourMode mode) => mode switch
     {
-        LyricColourMode.SungSweep => "Grey lyrics turn white as each word or line is sung. Unsynced lyrics are white.",
+        LyricColourMode.SungSweep => "Grey lyrics fill with two close colours from the cover as each word or line is sung. Unsynced lyrics are white.",
         LyricColourMode.MusicReactive => "Each line takes the cover’s colours brighter and deeper as the singing grows. Follows the vocal timing; live audio isn’t used.",
         LyricColourMode.CustomGradient => "Your own two to four colours, drifting through the line.",
         LyricColourMode.Standard => "White type, as before.",

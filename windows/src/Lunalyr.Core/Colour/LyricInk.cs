@@ -169,6 +169,26 @@ public record struct LyricInk
         return lifted.L > SweepGreyCeiling ? new OkLab(SweepGreyCeiling, 0, 0) : lifted;
     }
 
+    // ---- The Mac's f4bad58 (the owner, 29 Nov 2026: "make it pick like 2 similarish colours from an album for sung
+    // sweep / if album is mostly black n white then use a very faint blue"; "pastel colours are preferred and its
+    // preferred not to be tooo strong") ----
+
+    /// <summary>The most chroma Sung sweep's pastel has: softer than Album drift's.</summary>
+    public const double SweepPastelChroma = 0.065;
+
+    /// <summary>Sung sweep's pastel of a cover colour: its hue at OKLab L 0.80–0.88 and chroma 0.05–0.065.</summary>
+    public static OkLab SweepPastel(OkLab colour) =>
+        OkLab.FromLch(Math.Min(0.88, Math.Max(0.8, colour.L)), Math.Min(SweepPastelChroma, Math.Max(0.05, colour.Chroma)), colour.Hue);
+
+    /// <summary>
+    /// Sung sweep on a mostly black-and-white cover: a very faint blue, two shades of it so the line still moves. Both
+    /// are light inks (L 0.87–0.9), as Windows' lyrics always are.
+    /// </summary>
+    public static (OkLab First, OkLab Second) SweepFaintBlue { get; } = (OkLab.FromLch(0.9, 0.04, 4.3), OkLab.FromLch(0.87, 0.05, 4.55));
+
+    /// <summary>Sung sweep: the colour of words before the sweep reaches them (the grey <see cref="SweepRest"/> gives).</summary>
+    public OkLab SweepRestColour { get; set; } = OkLab.White;
+
     public LyricInk() { }
 
     public LyricColourMode Mode { get; set; } = LyricColourMode.Standard;
@@ -260,9 +280,17 @@ public record struct LyricInk
             case LyricColourMode.Standard:
                 return Base;
             case LyricColourMode.SungSweep:
-                // Grey swept white (the Mac's Test Build 177): every word the same, worked out once by the director. The
-                // cover's colours go to the highlight, orb and dots, never into the words.
-                return Base;
+            {
+                // Every word is grey until swept (the Mac's Test Build 177); it fills with its place on the line between
+                // the cover's two close colours (the Mac's f4bad58), so neighbours step gently and the pair moves on
+                // slowly from line to line. Light ink only: the pastels start at L 0.80 and are only ever lifted.
+                if (StopCount <= 1) return Base;
+                var source = Gradient(slot, seed);
+                var sung = Perceptual.Readable(source, Backdrop, Contrast, keepingColour: true);
+                var sample = Toned(SweepRestColour, UnsungDeep, sung, source);
+                sample.Dim = Dim;
+                return sample;
+            }
             default:
             {
                 // Lifted keeping its colour (chroma kept at 2.5:1 where it can be), so a custom gradient doesn't turn
