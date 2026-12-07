@@ -80,7 +80,10 @@ public sealed record TrayFlyoutState
     /// <summary>With nothing playing, what is followed when it says more than the prompt ("Following AirPlay"), else null.</summary>
     public string? IdleLine { get; init; }
 
-    /// <summary>The song comes from AirPlay: Lunalyr's transport is off for it and the subtitle names it.</summary>
+    /// <summary>
+    /// The song comes from AirPlay: the subtitle names it, and Lunalyr's transport is off for it until the sender gives its
+    /// remote control (DACP).
+    /// </summary>
     public bool FromAirPlay { get; init; }
 
     public TransportButton Previous { get; init; } = new(false, FlyoutText.PreviousTrack);

@@ -18,7 +18,8 @@ no iPhone has cast to it, no socket has been opened and nothing has been adverti
 | Sockets | `Platform.Windows/AirPlay/SocketAirPlayTransport.cs` | RTSP on TCP 7000 (or any free port when 7000 is taken), plus the event, buffered-audio and UDP realtime and control ports that SETUP asks for. Every accepted TCP connection has keepalive on (10 s idle, a probe every 5 s, 3 probes), so a phone that drops off Wi-Fi frees the receiver within about 25 s. |
 | Audio | `AirPlayStreamPlayer.cs`, `AudioGraphAirPlayOutput.cs` | Decrypts packets with the stream's `shk` and plays AAC-LC (buffered, type 103) or ALAC (realtime, type 96) through an `AudioGraph` → `MediaStreamSource` → default output. `AudioGraph` creates no media session, so Lunalyr never sees its own sound as a GSMTC player. |
 | Facade | `AirPlayReceiver.cs` | `Start`/`Stop` (Stop can take up to about 3 s), and `Current` plus `Changed`/`ReadTimeline`, which tell Now Playing what the sender is playing. |
-| Now Playing | `Platform.Windows/NowPlaying/AirPlayMediaSession.cs`, `AirPlaySessionSource.cs` | While a sender is connected, it is one more media session (`Lunalyr.AirPlay`, shown as "AirPlay"). It takes no commands, so Lunalyr's play, skip and seek are off for it. A cover that arrives late or changes is read again. |
+| Remote control | `Core/AirPlay/Remote/DacpRemote.cs`, `Platform.Windows/AirPlay/DacpRemoteControl.cs`, `DnsSdDacpServiceResolver.cs`, `HttpDacpClient.cs` | The sender's DACP remote control: play, pause, next, previous and seek sent back to the iPhone (see [Remote control (DACP)](#remote-control-dacp)). |
+| Now Playing | `Platform.Windows/NowPlaying/AirPlayMediaSession.cs`, `AirPlaySessionSource.cs` | While a sender is connected, it is one more media session (`Lunalyr.AirPlay`, shown as "AirPlay"). Until the sender gives its remote control, it takes no command and Lunalyr's play, skip and seek are off for it ("Control AirPlay on the iPhone or iPad playing it"); after that they reach the iPhone. A cover that arrives late or changes is read again. |
 | App | `Shell/AppController.AirPlay.cs`, Settings, the tray | The controller owns the receiver. It starts it while the setting is on and stops it on a background queue. Player › AirPlay follows only the receiver. Karaoke switches Player to AirPlay while the receiver is on, with a how-to window. |
 
 ## Sources consulted
@@ -30,6 +31,9 @@ Nothing was translated.
   buffered-audio framing and DMAP/progress handling.
 - **shairport-sync's `pair_ap` folder** (MIT/BSD, ejurgensen): the transient pair-setup and the encrypted channel's
   key derivation and framing.
+- **shairport-sync's `dacp.c` and `rtsp.c`** (MIT-style): the DACP-ID and Active-Remote headers, the
+  `iTunes_Ctrl_<DACP-ID>._dacp._tcp` service, and the `/ctrl-int/1/` commands. These are recalled protocol facts, written
+  down and implemented in Lunalyr's own structure; no code was copied.
 
 **No GPL project was opened**: not owntone/forked-daapd, UxPlay, RPiPlay, playfair or airplay2-receiver.
 
@@ -47,6 +51,34 @@ recorded from a real Apple device: the first message (sequence 1) gets one of fo
 byte (byte 14); the second (sequence 3) gets a 12-byte header followed by the last 20 bytes it sent. Nothing
 FairPlay-encrypted is ever decrypted: AirPlay 2 audio is keyed by `shk` from SETUP. The owner chose to ship these bytes
 knowing they come from an Apple device (a legal grey area like the AirPort Express key in classic AirPlay).
+
+## Remote control (DACP)
+
+The owner chose this on 7 Dec 2026 ("AirPlay pause: Add it"): Karaoke's pause after each song, and Lunalyr's own play,
+pause and skip, must reach the iPhone that is casting.
+
+1. **Headers.** Any RTSP request may carry `DACP-ID` (up to 16 hex digits) and `Active-Remote` (a 32-bit number). The
+   session keeps the latest of each for its connection. Once it holds the receiver it reports the pair
+   (`AirPlayRemoteControlChanged`), after the request that made it known or changed it. A refused sender, or a
+   remote-control-only connection (which never takes the slot), reports nothing. The pair is on the sender snapshot
+   (`RemoteControl`, `HasRemoteControl`) until the sender leaves. `DacpRemote.ToString` never shows Active-Remote.
+2. **Finding the service.** Nothing is looked up when the headers arrive. The first command resolves
+   `iTunes_Ctrl_<DACP-ID>._dacp._tcp.local` with Windows' DNS-SD (`DnsServiceResolve` by name; no
+   `DnsServiceBrowse`, since the name is known), within 3 s. A found service is kept for that sender. Commands waiting
+   at the same time share one lookup. A failed or timed-out command forgets the service, so the next one looks it up
+   again. A sender leaving (whole teardown, connection closed, `Stop`) cancels a lookup under way and forgets it.
+3. **Commands.** `GET /ctrl-int/1/<command>` with `Active-Remote: <value>`: `play`, `pause`, `playpause`, `nextitem`,
+   `previtem`, and seek as `setproperty?dacp.playingtime=<ms>`. The connection goes first to the address the sender's
+   RTSP connection came from (with its IPv6 scope, for link-local), on the resolved port, then to Bonjour's addresses
+   (IPv4 first). 204 or 200 counts as taken. Anything else, or no answer within 2 s, is false. HttpClient runs with no
+   proxy, no redirects and no cookies.
+4. **Who sends.** Only `AirPlayMediaSession`'s `Try…` methods, which only the UI (a click or a key) and Karaoke's
+   song-end pause call, the same rule as every `IMediaSession`. The `PlaybackGuard` is asked first. Nothing is sent at
+   start-up, from background logic, from diagnostics or from tests (the tests use fakes for DNS-SD and HTTP).
+5. **What the UI shows.** With a remote control known, the session enables Play, Pause, Next, Previous and Seek.
+   PlayerCapabilities turns those on. Play and pause are sent as such: the toggle isn't offered, so a pause stays a
+   pause even when Lunalyr's play state is a moment behind. Rate, shuffle and repeat keep the help line. Before the
+   remote control is known everything stays off, with "Control AirPlay on the iPhone or iPad playing it".
 
 ## Decided limits
 
@@ -78,6 +110,14 @@ Seen live on 29 Nov 2026 (iPhone, iOS 27.2.1): Bonjour publishing (both services
 "Lunalyr", TCP 7000 over IPv6 link-local, `GET /info`, transient pair-setup, and the encrypted channel (the phone's
 encrypted `/fp-setup` decrypted). Not yet seen:
 
+- **DACP, all of it.** Built 7 Dec 2026 and tested only with fakes. It is not known:
+  - whether an iOS AirPlay 2 sender sends `DACP-ID` and `Active-Remote` to this receiver at all, and on which
+    connection (if they come only on a remote-control-only connection, they are never reported);
+  - whether it publishes `_dacp._tcp` where Windows' DNS-SD finds it;
+  - whether its remote control accepts our commands (seek in particular).
+
+  `DnsSdDacpServiceResolver` and `HttpDacpClient` have never run: no name has been resolved and no command sent.
+
 - Whether the fixed FairPlay replies get the phone past `/fp-setup`, and everything after it (SETUP, streaming).
 - The other sockets (event, data and control ports, UDP), keepalive timing.
 - `AudioGraph` decoding real AAC-LC from a sender, and its latency. ALAC (realtime streams) is wired, but Windows' ALAC
@@ -89,8 +129,8 @@ encrypted `/fp-setup` decrypted). Not yet seen:
 ## If it doesn't work
 
 Everything is in the log, under the `player` category: `%LOCALAPPDATA%\Lunalyr\Logs\lunalyr-<date>.log` (or under
-`--data`). Search for `AirPlay:`. No key, `shk`, SRP value, shared secret, proof, audio bytes or phone name is ever
-written.
+`--data`). Search for `AirPlay:`. No key, `shk`, SRP value, shared secret, proof, Active-Remote value, audio bytes or
+phone name (nor the phone's Bonjour host name) is ever written.
 
 1. **Lunalyr isn't listed on the iPhone** → Bonjour or the firewall.
    - Look for `receiver listening on port 7000` (or `port 7000 is taken; using any free port`).
@@ -116,7 +156,16 @@ written.
      mean it was built.
    - No anchor, or only a pause anchor, while the phone shows it playing: it may expect PTP timing, which we don't
      answer.
-4. **Sound, but no lyrics** → the sender gives no position.
+4. **Lunalyr's pause, skip or seek don't reach the iPhone** → DACP.
+   - Look for `the sender's remote control is known (DACP-ID …)`. Without it, the phone never sent both headers on
+     the connection that holds the receiver, and the buttons stay off with the help line.
+   - The first command logs `DNS-SD resolved iTunes_Ctrl_… : port N, K addresses`. `DNS-SD did not find … within 3 s`,
+     `found no usable …` or `could not resolve …` mean Bonjour didn't find the phone's remote control.
+   - Each command logs `DACP pause → 204 (port N)`. A status with `(not taken)` means the phone refused it (403: its
+     Active-Remote didn't match). `got no answer within 2 s` or `failed (port N): …` mean it couldn't be reached (the
+     firewall, or another network).
+   - `not sent: the sender gave no remote control` means the button was pressed before the headers came.
+5. **Sound, but no lyrics** → the sender gives no position.
    - Look for `metadata "<title>" by <artist>`. If it is missing, the phone sent no song details.
    - `the first progress line for this song came` means a position arrived.
    - A warning that `"<title>" has played 10 s with metadata but no progress line` is this case: without `progress:`
