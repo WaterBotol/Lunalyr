@@ -346,21 +346,86 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    /// A fast verse: lines a second or so apart, quick words, one line
+    /// straight after another, and one not timed by the word.
+    lazy var fast: [LyricsFetcher.Line] = {
+        var lines = [line("the kettle hums at half past nine", 1)]
+        var at = 4.0
+        for (k, text) in ["run run run to the corner", "catch the bus before it goes", "jump the puddle", "grab the rail",
+                          "say my name and say it twice", "never mind the rain"].enumerated() {
+            lines.append(line(text, at, step: 0.13))
+            at = lines.last!.end + (k == 2 ? 0.02 : 0.35)
+        }
+        lines.append(LyricsFetcher.Line(start: at, end: at + 1.1, text: "hold on hold on", words: [],
+                                        isInstrumental: false, wordTimed: false))
+        lines.append(line("and breathe again", at + 1.2, step: 0.3))
+        return lines
+    }()
+
+    func testAFastLineIsSetJustUnderTheLastOne() {
+        let page = page(fast)
+        XCTAssertEqual(page.places.count, 9)
+        for (a, b) in zip(page.places.dropFirst(), page.places.dropFirst(2)) {
+            XCTAssertLessThan(max(a.frame.maxX, b.frame.maxX) - min(a.frame.minX, b.frame.minX), BookWall.together,
+                              "line \(b.row) under line \(a.row), the two in view together")
+            let rows = abs(b.frame.midY - a.frame.midY) / metrics.leading
+            XCTAssertGreaterThan(rows, 1.5, "line \(b.row): a line of prose between")
+            XCTAssertLessThan(rows, 5.5, "line \(b.row): a few lines away, in view together")
+        }
+        // The first fast line came after a long gap: across the wall from the one before.
+        let jump = hypot(page.places[1].frame.midX - page.places[0].frame.midX, page.places[1].frame.midY - page.places[0].frame.midY)
+        XCTAssertGreaterThan(jump, 40)
+    }
+
+    func testAFastLineIsInFrameAndHeldStillWhileItIsSung() {
+        let page = page(fast)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let stops = BookCamera.stops(page, view: view, framing: .closeUp)
+        for place in page.places.dropFirst() {
+            // Until the camera sets off for the next line (just under it, in view too).
+            let leaves = stops.first { $0.set > place.start }?.set ?? .infinity
+            // From just after the line starts to its end: the whole line in
+            // frame, with room, and the camera all but still.
+            var times = stride(from: place.start + 0.15, through: place.end, by: 0.05).map { $0 }
+            if times.isEmpty { times = [place.end] }
+            for time in times {
+                let camera = BookCamera.at(time, page: page, view: view, drift: false)
+                let a = onStage(CGPoint(x: place.frame.minX, y: place.frame.minY), camera: camera, em: em, stage: stage)
+                let b = onStage(CGPoint(x: place.frame.maxX, y: place.frame.maxY), camera: camera, em: em, stage: stage)
+                // Once the camera sets off for the next, still on screen.
+                let margin = time < leaves ? 1.0 : 0.0
+                XCTAssertGreaterThan(a.x, stage.width * 0.04 * margin, "line \(place.row) at \(time)")
+                XCTAssertLessThan(b.x, stage.width * (1 - 0.04 * margin), "line \(place.row) at \(time)")
+                XCTAssertGreaterThan(a.y, stage.height * 0.2 * margin, "line \(place.row) at \(time)")
+                XCTAssertLessThan(b.y, stage.height * (1 - 0.2 * margin), "line \(place.row) at \(time)")
+                guard time < leaves else { continue }
+                let before = BookCamera.at(time - 1.0 / 60, page: page, view: view, drift: false)
+                // In lines of type a second, whatever the screen.
+                let speed = hypot(camera.centre.x - before.centre.x, camera.centre.y - before.centre.y) * 60 * camera.zoom
+                XCTAssertLessThan(speed, 6, "\(stage) line \(place.row) at \(time): the camera sweeps \(speed) ems/s")
+            }
+        }
+        }
+    }
+
     func testTheCameraJumpsToEachLineQuicklyAndSettlesExactly() {
         let page = page()
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
-        // Still between lines (but for the hand), never a cut: each move
-        // is a fast travel of a second or so.
+        // Still on a line (but for the hand), never a cut: each move
+        // is a fast travel of a second or so; in a break it drifts.
         let stops = BookCamera.stops(page, view: view, framing: .closeUp)
         var last = BookCamera.at(0, page: page, view: view, drift: false)
         for step in 1...2400 {
             let time = Double(step) / 100
             let camera = BookCamera.at(time, page: page, view: view, drift: false)
             let moved = hypot(camera.centre.x - last.centre.x, camera.centre.y - last.centre.y)
-            let travelling = stops.dropFirst().contains { time > $0.set && time < $0.set + BookCamera.move + 0.01 }
-            if travelling {
+            let latest = stops.dropFirst().last { time > $0.set }
+            let travelling = stops.dropFirst().contains { $0.roam == nil && time > $0.set && time < $0.set + $0.span + 0.01 }
+            if travelling || latest?.roam != nil {
                 XCTAssertLessThan(moved, 7, "a travel, not a cut, at \(time)")
             } else {
                 XCTAssertEqual(moved, 0, accuracy: 1e-9, "held on the line at \(time)")
@@ -369,7 +434,8 @@ final class BookLayoutTests: XCTestCase {
         }
         // Each line is framed exactly once the camera has arrived.
         for place in page.places.dropFirst() {
-            let arrived = place.start - BookCamera.lead + BookCamera.move + 0.01
+            let stop = try! XCTUnwrap(stops.first { $0.roam == nil && $0.focus == place.start })
+            let arrived = stop.set + stop.span + 0.01
             let camera = BookCamera.at(arrived, page: page, view: view, drift: false)
             let target = BookCamera.target(place, page: page, view: view, framing: .closeUp)
             XCTAssertEqual(camera.centre.x, target.centre.x, accuracy: 1e-9)
@@ -399,7 +465,8 @@ final class BookLayoutTests: XCTestCase {
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let stops = BookCamera.stops(page, view: view, framing: .closeUp)
-        for (from, to) in zip(stops, stops.dropFirst()) {
+        // From line to line (a break's drift sets off from wherever it got to).
+        for (from, to) in zip(stops, stops.dropFirst()) where from.roam == nil && to.roam == nil {
             let a = from.camera.centre, b = to.camera.centre
             let length = hypot(b.x - a.x, b.y - a.y)
             // How far past the stop, along the way, through the move.
@@ -416,28 +483,69 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    func testInABreakTheCameraWaitsOnProseWithNoLyricInView() throws {
+    func testInABreakTheCameraDriftsOnOverTheProseFindingNothing() throws {
         let page = page()
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
+        func inView(_ place: BookPage.Place, _ camera: BookCamera) -> Bool {
+            let a = onStage(CGPoint(x: place.frame.minX, y: place.frame.minY), camera: camera, em: em, stage: stage)
+            let b = onStage(CGPoint(x: place.frame.maxX, y: place.frame.maxY), camera: camera, em: em, stage: stage)
+            return b.x > 0 && a.x < stage.width && b.y > 0 && a.y < stage.height
+        }
         // The test song's break: "all the streetlights" ends before 9, the next line is at 15.
         XCTAssertEqual(page.rests.count, 2, "one in the break, one after the last line")
-        for time in [11.0, 12.5, 30.0] {
-            let camera = BookCamera.at(time, page: page, view: view, drift: true)
-            for place in page.places {
-                let a = onStage(CGPoint(x: place.frame.minX, y: place.frame.minY), camera: camera, em: em, stage: stage)
-                let b = onStage(CGPoint(x: place.frame.maxX, y: place.frame.maxY), camera: camera, em: em, stage: stage)
-                let seen = b.x > 0 && a.x < stage.width && b.y > 0 && a.y < stage.height
-                XCTAssertFalse(seen, "line \(place.row) is in view at \(time)")
+        XCTAssertTrue(page.rests.allSatisfy { $0.roam != nil }, "no credits to come to rest on")
+        let stops = BookCamera.stops(page, view: view, framing: .closeUp)
+        let next = try XCTUnwrap(page.place(row: 4))
+        let back = try XCTUnwrap(stops.first { $0.focus == next.start }).set
+        for rest in page.rests {
+            let until = rest == page.rests.last ? rest.set + 30 : back
+            for time in stride(from: rest.set + 0.05, to: until, by: 0.05) {
+                let camera = BookCamera.at(time, page: page, view: view, drift: false)
+                // Away from the line it left within a few seconds, and onto no other.
+                for place in page.places where inView(place, camera) {
+                    XCTAssertLessThan(time, rest.set + 3.5, "line \(place.row) still in view at \(time)")
+                    XCTAssertTrue(place.end < rest.set && place.end > rest.set - 1, "came on line \(place.row) at \(time)")
+                }
+                // Never still and never fast: easing off, then a steady drift.
+                let before = BookCamera.at(time - 0.05, page: page, view: view, drift: false)
+                let speed = hypot(camera.centre.x - before.centre.x, camera.centre.y - before.centre.y) / 0.05
+                XCTAssertLessThan(speed, BookCamera.Roam.pace * 1.6, "at \(time)")
+                if time > rest.set + 1.5 { XCTAssertGreaterThan(speed, BookCamera.Roam.pace * 0.6, "still drifting at \(time)") }
+                // The focus goes along with it.
+                if time > rest.set + 1.5 { XCTAssertEqual(camera.focus, Double(camera.centre.y), accuracy: 0.6) }
             }
         }
-        // And it is back on the next line as it is sung.
-        let next = try XCTUnwrap(page.place(row: 4))
+        // Back on the next line as it is sung.
         let camera = BookCamera.at(next.start + 0.4, page: page, view: view, drift: false)
         XCTAssertLessThan(hypot(camera.centre.x - next.frame.midX, camera.centre.y - next.frame.midY), BookCamera.overshoot)
         // A short gap between lines is not a break.
         XCTAssertFalse(page.rests.contains { $0.set > 2 && $0.set < 7 })
+        // With Reduce Motion it holds on the line it left.
+        let left = BookCamera.at(page.rests[0].set, page: page, view: view, drift: false, roams: false)
+        for time in [11.0, 12.5] {
+            XCTAssertEqual(BookCamera.at(time, page: page, view: view, drift: false, roams: false), left)
+        }
+        // The app draws the drift at full rate, from where the page's lines end.
+        XCTAssertTrue(BookPage.roams(song, at: 11))
+        var timed = song
+        timed[2] = LyricsFetcher.Line(start: 7, end: 15, endFromNextLine: true, text: "all the streetlights know my name",
+                                      words: [], isInstrumental: false)
+        timed.remove(at: 3)
+        XCTAssertTrue(BookPage.roams(timed, at: 11), "a line timed at its start ends at a speaking pace")
+        XCTAssertFalse(BookPage.roams(timed, at: 8))
+        XCTAssertFalse(BookPage.roams(song, at: 5))
+        XCTAssertTrue(BookPage.roams(song, at: 30))
+    }
+
+    func testCreditsAreStillCameToRestOn() {
+        let page = BookPage.compose(song.map { var l = $0; l.start += 8; l.end += 8
+                                               l.words = l.words.map { .init(text: $0.text, start: $0.start + 8, end: $0.end + 8) }; return l },
+                                    seed: 7, title: "Half Past Nine", metrics: metrics, credits: ["Written by: A. Person"])
+        XCTAssertNotNil(page.colophon)
+        XCTAssertNil(page.rests[0].roam, "the camera comes to rest on the credits")
+        XCTAssertNotNil(page.rests[1].roam)
     }
 
     func testTheCameraOvershootsALittleAndSettlesExactly() {

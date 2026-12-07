@@ -428,8 +428,10 @@ struct LyricLayer: View {
             // Road's star or lane dashes stream on between words.
             if composition(at: index) == .road, !reduceMotion, RoadMarkings.chosen != .none { return .active }
             if composition(at: index) == .book {
-                // The camera drifts over the page the whole time.
-                return reduceMotion ? .still : .ambient
+                // The camera drifts over the page the whole time; in a break
+                // it pans across the prose, which steps at a low frame rate.
+                if reduceMotion { return .still }
+                return BookPage.roams(lines, at: time) ? .active : .ambient
             }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
