@@ -15,8 +15,6 @@ public sealed partial class AppController
     private readonly Lock _songEndGate = new();
     private KaraokeSongEnd? _songEnd;
     private ITimer? _songEndTimer;
-    private string? _songEndKey;
-    private double _songEndDuration;
     private bool _songEndReached;
 
     partial void KaraokeSongEndSettingsChanged(AppSettings old, AppSettings settings)
@@ -27,15 +25,7 @@ public sealed partial class AppController
 
     partial void KaraokeSongEndTrackChanging(bool nothingPlaying) => EnsureKaraokeSongEnd();
 
-    partial void KaraokeSongEndSongKnown(MediaTrackInfo track, double duration)
-    {
-        lock (_songEndGate)
-        {
-            _songEndKey = track.TrackKey;
-            _songEndDuration = duration;
-        }
-        EnsureKaraokeSongEnd();
-    }
+    partial void KaraokeSongEndSongKnown(MediaTrackInfo track, double duration) => EnsureKaraokeSongEnd();
 
     /// <summary>
     /// Karaoke's pause reached a song's end (not the pause of a song that followed one which slipped past): scoring
@@ -102,15 +92,14 @@ public sealed partial class AppController
     }
 
     /// <summary>
-    /// The song playing, as the monitor follows it (the Mac's <c>monitor.current</c>): its length once known, 0 until
-    /// then (left alone: shorter than <see cref="KaraokeSongEndRule.Shortest"/>), so a new track is seen as one at once.
-    /// A stream never gets a length, so it is never paused.
+    /// The song playing, as the monitor follows it (the Mac's <c>monitor.current</c>), with the length its player gives
+    /// (read from the song clock, so it needs no lyric lookup). A stream or radio gives none (0): it is never paused.
     /// </summary>
     private KaraokeSongEndTrack? KaraokeSongEndTrackNow()
     {
         if (Monitor.Track is not { IsEmpty: false } track) return null;
-        var key = track.TrackKey;
-        return new KaraokeSongEndTrack(key, key == _songEndKey ? _songEndDuration : 0, false);
+        var length = Monitor.Clock.Read().Duration?.TotalSeconds ?? 0;
+        return new KaraokeSongEndTrack(track.TrackKey, length, length <= 0);
     }
 
     /// <summary>The player's own position (no lyric offsets, no scrub preview) and whether it plays.</summary>
