@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using Lunalyr.Core.Karaoke.Scoring;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Visualisers;
 using Lunalyr.Core.Visualisers.Capture;
@@ -86,6 +87,17 @@ public sealed class SystemAudioService : IDisposable
     public void Reconcile() => _controller.Reconcile();
 
     public string Diagnostics() => _controller.Diagnostics();
+
+    /// <summary>
+    /// The PC's audio for Karaoke scoring's Pitch: a listener on this capture, which runs a quiet session of its own
+    /// while the visuals don't want one. Never under --demo (whose signal isn't the song), nor while
+    /// <paramref name="allowed"/> says no (--no-playback).
+    /// </summary>
+    public IKaraokeMusicSource KaraokeMusic(Func<bool> allowed)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        return new KaraokeSystemAudio(_controller, () => !Demo && allowed());
+    }
 
     public void Dispose()
     {

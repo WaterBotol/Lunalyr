@@ -115,6 +115,9 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private KaraokeSongResult? _result;
     private KaraokeRankingEntry? _rankedEntry;
     private double? _cardStart;
+    // What other threads read of the four above, replaced whole on each change (a struct or double? could tear).
+    private sealed record Shared(KaraokeScoringStatus Status, KaraokeSongResult? Result, KaraokeRankingEntry? RankedEntry, double? CardStart);
+    private volatile Shared _shared = new(KaraokeScoringStatus.Off, null, null, null);
     private (KaraokeLiveBoard Board, KaraokeVoiceSample? Sample) _voice = (KaraokeLiveBoard.Empty, null);
 
     public KaraokeScoringModel(Options options)
@@ -124,11 +127,11 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     }
 
     public KaraokeRanking Ranking { get; }
-    public KaraokeScoringStatus Status => _status;
+    public KaraokeScoringStatus Status => _shared.Status;
     public KaraokeLiveBoard Live => _live;
-    public KaraokeSongResult? Result => _result;
-    public KaraokeRankingEntry? RankedEntry => _rankedEntry;
-    public double? CardStart => _cardStart;
+    public KaraokeSongResult? Result => _shared.Result;
+    public KaraokeRankingEntry? RankedEntry => _shared.RankedEntry;
+    public double? CardStart => _shared.CardStart;
 
     public event EventHandler? Changed;
     public event EventHandler? LiveChanged;
@@ -347,7 +350,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             _status = KaraokeScoringStatus.Waiting;
         var schedule = KaraokeSchedule.Build(lines);
         _cardStart = schedule.Lines.Count > 0 ? schedule.Lines[^1].Leave + KaraokeSchedule.LeaveSpan : null;
-        Changed?.Invoke(this, EventArgs.Empty);
+        Announce();
     }
 
     /// <summary>Checks access once (one permission covers every device), then opens the picks not open yet.</summary>
@@ -447,6 +450,13 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     {
         if (_status == status) return;
         _status = status;
+        Announce();
+    }
+
+    /// <summary>Publishes the status, result, ranked entry and card time to other threads, then says so.</summary>
+    private void Announce()
+    {
+        _shared = new Shared(_status, _result, _rankedEntry, _cardStart);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -478,7 +488,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         if (first is not null && _mics.TryGetValue(first.Id, out var logged) && logged.Session is { } loggedSession)
             KaraokeLog.Song(_o.Log, playing?.Title ?? "", _result?.Total ?? first.Score.Total, first.Score,
                             KaraokeLog.Lines(loggedSession.Song, reference, first.Score), ReferenceNote());
-        Changed?.Invoke(this, EventArgs.Empty);
+        Announce();
     }
 
     /// <summary>Why the reference melody was, or wasn't, there, for the log.</summary>
