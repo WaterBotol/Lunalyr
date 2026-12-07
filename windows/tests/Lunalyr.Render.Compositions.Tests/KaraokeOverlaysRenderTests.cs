@@ -54,10 +54,20 @@ public sealed class KaraokeOverlaysRenderTests : IDisposable
         return layer;
     }
 
-    private byte[] Frame(IRenderLayer layer, SceneSnapshot scene, double time)
+    private byte[] Frame(IRenderLayer layer, SceneSnapshot scene, double time, double wall = 100, bool playing = true)
     {
-        _stage.Render(layer, scene, time, 100, 1, Background, playing: true);
+        _stage.Render(layer, scene, time, wall, 1, Background, playing);
         return _stage.Pixels();
+    }
+
+    private static int CardScore(byte[] pixels) => Bright(pixels, 60, Width / 2, 140, 330);
+
+    private static SceneSnapshot CardScene(string song, double cardStart, bool stripShows = true)
+    {
+        var result = KaraokeSongResult.Of([new("a", 0, "Lead", Score(96))])!;
+        var scoring = new FakeScoring { Result = result, CardStart = cardStart, Live = Board(cardStart + 3) };
+        var overlay = new KaraokeOverlayState { Scoring = scoring, Night = new KaraokeNight(), StripShows = stripShows };
+        return ExtrasFixtures.KaraokeGap() with { Karaoke = true, TrackKey = song, KaraokeOverlay = overlay };
     }
 
     private static int Bright(byte[] pixels, int fromX, int toX, int fromY, int toY)
@@ -112,6 +122,39 @@ public sealed class KaraokeOverlaysRenderTests : IDisposable
         using var early = Layer();
         var start = Frame(early, scene, cardStart + 0.5);
         Assert.True(Bright(start, 60, Width / 2, 140, 330) < score, "the score counts up");
+        Assert.Empty(_sink.Entries);
+    }
+
+    // Windows only: a song left and come back to (Previous) is live again: its new card draws (just begun), not the
+    // card it had reached before, leaving.
+    [Fact]
+    public void ASongComeBackToIsLiveAgain()
+    {
+        using var layer = Layer();
+        const double cardStart = 40;
+        var first = CardScore(Frame(layer, CardScene("a", cardStart), cardStart + 3, wall: 100));
+        Assert.True(first > 1500, $"{first} bright pixels of the first song's card");
+        var other = ExtrasFixtures.KaraokeGap() with
+        {
+            Karaoke = true, TrackKey = "b",
+            KaraokeOverlay = new KaraokeOverlayState { Scoring = new FakeScoring(), Night = new KaraokeNight(), StripShows = true },
+        };
+        Frame(layer, other, 5, wall: 100.1);
+        var back = CardScore(Frame(layer, CardScene("a", cardStart), cardStart + 0.5, wall: 100.2));
+        Assert.True(back < first / 2, $"{back} bright pixels of the card come back to: its own, just begun");
+        Assert.Empty(_sink.Entries);
+    }
+
+    // Windows only: the card is drawn at a song's end while it stands paused (Stop after each song), and the layer asks for
+    // frames to go on moving it (the night stats show only in the pause).
+    [Fact]
+    public void TheCardDrawsAndMovesWhilePaused()
+    {
+        using var layer = Layer();
+        const double cardStart = 40;
+        var paused = Frame(layer, CardScene("a", cardStart, stripShows: false), cardStart + 3, playing: false);
+        Assert.True(CardScore(paused) > 1500, $"{CardScore(paused)} bright pixels of the card while paused");
+        Assert.True(((LyricCompositionLayer)layer).KaraokeOverlaysAwake, "the overlays want frames while paused");
         Assert.Empty(_sink.Entries);
     }
 

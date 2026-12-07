@@ -122,12 +122,6 @@ internal static class KaraokeScoreDrawing
 
     // ---- The end card (D3) ----
 
-    public static double CardScrim(KaraokeCardState state) =>
-        state.Motion.Progress(KaraokeCardTimeline.Scrim.Start, KaraokeCardTimeline.Scrim.Duration) * state.Exit.Scrim;
-
-    public static double StatsScrim(KaraokeStatsState state) =>
-        state.Motion.Progress(KaraokeStatsTimeline.Scrim.Start, KaraokeStatsTimeline.Scrim.Duration) * state.Exit.Scrim;
-
     public static void Card(KaraokeOverlayInk ink, KaraokeCardState state, float w, float h) =>
         Lifted(ink, h, state.Exit, () =>
         {
