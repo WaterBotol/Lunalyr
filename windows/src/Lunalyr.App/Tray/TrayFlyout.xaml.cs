@@ -434,6 +434,7 @@ public sealed partial class TrayFlyout : Window
             AutomationProperties.SetHelpText(KaraokeToggle, state.KaraokeHint);
             ToolTipService.SetToolTip(KaraokeToggle, state.KaraokeTooltip);
             SingAlongButton.Visibility = state.ShowsSingAlong ? Visibility.Visible : Visibility.Collapsed;
+            RefreshKaraokePanel(settings);
             ShowLyricsControl(settings);
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;

@@ -331,7 +331,7 @@ public sealed partial record AppSettings
             KaraokePlayerBefore = KaraokePlayerBefore is null ? null : Core.NowPlaying.PlayerChoice.Normalize(KaraokePlayerBefore),
             OpeningTitleStrength = Core.Compositions.OpeningTitle.KeptStrength(OpeningTitleStrength),
         }).WithTitlePlacement(TitlePlacement()).WithTitleRow(TitleRow()).WithTitleRowCarriedOver().WithAddedSources().NormalizedWindowSettings().NormalizedLyricTools().NormalizedWallpaper().NormalizedFloating()
-            .NormalizedDiscord().NormalizedLyricExtras();
+            .NormalizedDiscord().NormalizedLyricExtras().NormalizedKaraoke();
     }
 
     /// <summary>

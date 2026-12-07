@@ -111,6 +111,24 @@ public sealed record SceneSnapshot
     public bool Karaoke { get; init; }
 
     /// <summary>
+    /// Karaoke's own choices (the Mac's <c>KaraokeOptions</c>, Test Builds 180–191): the look, the title, the font,
+    /// readings, duet parts and voice-lit. Read only while <see cref="Karaoke"/> is on.
+    /// </summary>
+    public Lunalyr.Core.Compositions.KaraokeSceneOptions KaraokeOptions { get; init; } = Lunalyr.Core.Compositions.KaraokeSceneOptions.Default;
+
+    /// <summary>What the karaoke background is doing (scenes, My videos, dramas); <see cref="KaraokeBackdropState.None"/> otherwise.</summary>
+    public KaraokeBackdropState KaraokeBackdrop { get; init; } = KaraokeBackdropState.None;
+
+    /// <summary>What the karaoke stage draws over its lyrics (scores, cards, cheers); <see cref="KaraokeOverlayState.None"/> otherwise.</summary>
+    public KaraokeOverlayState KaraokeOverlay { get; init; } = KaraokeOverlayState.None;
+
+    /// <summary>
+    /// The singer's voice while karaoke scoring listens (voice-lit lyrics read it each frame), or null. The same object
+    /// for as long as scoring runs; its samples change, the scene doesn't.
+    /// </summary>
+    public Lunalyr.Core.Karaoke.IKaraokeLiveVoice? KaraokeVoice { get; init; }
+
+    /// <summary>
     /// The Wallpaper page's adjustments (motion speed, colour richness, darkening, text backing, pattern visibility),
     /// read by the backgrounds every frame so a slider applies at once. Neutral by default.
     /// </summary>

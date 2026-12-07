@@ -258,7 +258,7 @@ public sealed partial class AppController : IAsyncDisposable
         _settings = settings.Normalized();
         _globalOffset = _settings.LyricOffset;
         _reduceMotion = _options.ReduceMotion;
-        _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion, Karaoke = _settings.Karaoke };
+        _scene = WithKaraokeLocked(new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion }, _settings);
         _status = new AppStatus { WallpaperPaused = _settings.WallpaperPaused, PlaybackCommandsBlocked = guard.Reason };
         // The scrub preview stands in for the player's clock on the wallpaper only (LineBeingSung keeps ReadClock).
         _clockReader = ReadRendererClock;
@@ -376,10 +376,10 @@ public sealed partial class AppController : IAsyncDisposable
                 _scene = _scene with { Style = style };
                 scene = _scene;
             }
-            // Karaoke mode is app-wide: every surface's scene carries it.
-            if (settings.Karaoke != _scene.Karaoke)
+            // Karaoke mode and its choices are app-wide: every surface's scene carries them.
+            if (WithKaraokeLocked(_scene, settings) is var karaoke && karaoke != _scene)
             {
-                _scene = _scene with { Karaoke = settings.Karaoke };
+                _scene = karaoke;
                 scene = _scene;
             }
             // The Wallpaper page's sliders reach the backgrounds through the scene, so a drag applies at once.
@@ -417,6 +417,7 @@ public sealed partial class AppController : IAsyncDisposable
         ApplyLayoutSettings(old, settings, oldLayout != newLayout);
         ApplyCustomWallpaper(old, settings);
         MusicVideoSettingsChanged(old, settings);
+        KaraokeSettingsChanged(old, settings);
         ApplyMotionSettings(old, settings);
         ApplyLyricsHidden(old, settings);
         if (old.Player != settings.Player) _followed.SetChoice(settings.Player);
@@ -546,7 +547,7 @@ public sealed partial class AppController : IAsyncDisposable
             _tools = LyricToolsState.Empty;
             if (session is null) _palette = PaletteMapper.Fallback;
             _cover = null;
-            _scene = new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion, Karaoke = _settings.Karaoke };
+            _scene = WithKaraokeLocked(new SceneSnapshot { Style = _settings.Style(), Adjustments = _settings.Adjustments(), Palette = _palette, ReduceMotion = _reduceMotion }, _settings);
             _status = _status with
             {
                 Player =session?.SourceApp.DisplayName,
@@ -564,6 +565,7 @@ public sealed partial class AppController : IAsyncDisposable
         _player.Info(session is null ? "No player is sharing what it plays." : $"Following {session.SourceApp.DisplayName} ({session.SourceAppUserModelId}).");
         WatchArtwork(session);
         MusicVideoTrackChanging(nothingPlaying: session is null);
+        KaraokeTrackChanging(nothingPlaying: session is null);
         UpdateMotionArtwork();
         PublishScene();
         RaiseStatusChanged();
@@ -577,6 +579,7 @@ public sealed partial class AppController : IAsyncDisposable
         UpdateMotionArtwork();
         ForgetLyricTools();
         MusicVideoTrackChanging(nothingPlaying: false);
+        KaraokeTrackChanging(nothingPlaying: false);
         lock (_gate)
         {
             // A new track gets its own look again (the Mac's onlineRetries, reset on a track change).
@@ -688,7 +691,6 @@ public sealed partial class AppController : IAsyncDisposable
                 Status = disabled is null ? StatusText.LookingUp : StatusText.LookupsOff,
                 NoneFound = disabled is not null,
                 ReduceMotion = _reduceMotion,
-                Karaoke = _settings.Karaoke,
                 Album = track.AlbumTitle.Length > 0 ? track.AlbumTitle : null,
                 TrackKey = track.TrackKey,
                 Cover = _cover,
@@ -697,6 +699,7 @@ public sealed partial class AppController : IAsyncDisposable
                 // Looking the same song up again keeps its title's reading.
                 TitleReading = _scene.Title == track.Title ? _scene.TitleReading : null,
             };
+            _scene = WithKaraokeLocked(_scene, _settings);
             titleReadings = _settings.Readings();
             _status = _status with
             {
@@ -810,6 +813,7 @@ public sealed partial class AppController : IAsyncDisposable
             if (restyled) PublishScene();
 
             MusicVideoSongKnown(track, duration.TotalSeconds);
+            KaraokeSongKnown(track, duration.TotalSeconds);
 
             await LookUpAndShowAsync(generation, query, query, search: false, ct).ConfigureAwait(false);
         }

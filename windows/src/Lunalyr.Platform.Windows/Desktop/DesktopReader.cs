@@ -88,7 +88,7 @@ public static unsafe class DesktopReader
                 && flags == LWA_ALPHA ? a / 255.0 : double.NaN;
         }
         scan.Windows.Add(new WindowRecord(hwnd, bounds, ClassOf(hwnd), true, false, cloaked != 0, alpha,
-            (ex & WS_EX_TRANSPARENT) != 0, scan.Own.Contains(hwnd), IsZoomed(hwnd)));
+            (ex & WS_EX_TRANSPARENT) != 0, scan.Own.Contains(hwnd) || OwnWindows.Contains(hwnd), IsZoomed(hwnd)));
         return 1;
     }
 

@@ -297,6 +297,7 @@ internal sealed partial class AppHost
             StartVisualisers(controller);
             WatchPlayerCoverage();
             StartMusicVideo(controller);
+            StartKaraoke(controller);
             StartMotionCovers(controller);
             StartDiscordAndTicker(controller);
             _controller = controller;
@@ -540,6 +541,7 @@ internal sealed partial class AppHost
             }
             await StopDiscordAndTickerAsync().ConfigureAwait(false);
             StopVisualisers();
+            StopKaraoke();
             StopMusicVideo();
             if (_controller is { } controller) await controller.DisposeAsync().ConfigureAwait(false);
             _wallpaper?.Dispose(); // detaches from the desktop, leaving the system wallpaper

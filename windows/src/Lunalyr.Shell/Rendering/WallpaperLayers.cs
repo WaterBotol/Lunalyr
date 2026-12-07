@@ -37,6 +37,7 @@ public static partial class WallpaperLayers
         AddPatternLayers(list, options, logger);
         AddVisualiserLayers(list, options, logger);
         AddMusicVideoLayers(list, options, logger);
+        AddKaraokeLayers(list, options, logger);
         return list;
     }
 
@@ -67,4 +68,10 @@ public static partial class WallpaperLayers
 
     /// <summary>Music video: the file and YouTube layers, ids <c>musicVideo</c> and <c>musicVideo.youtube</c> (in <c>WallpaperLayers.MusicVideo.cs</c>).</summary>
     static partial void AddMusicVideoLayers(List<IRenderLayerFactory> into, BackgroundOptions options, Logger? logger);
+
+    /// <summary>
+    /// Karaoke's backgrounds: the code-drawn scenes, My Videos and the drama reel, ids starting <c>karaoke.</c> (in
+    /// <c>WallpaperLayers.Karaoke.cs</c>); AppController's KaraokeBackgroundLayer hook picks among them.
+    /// </summary>
+    static partial void AddKaraokeLayers(List<IRenderLayerFactory> into, BackgroundOptions options, Logger? logger);
 }

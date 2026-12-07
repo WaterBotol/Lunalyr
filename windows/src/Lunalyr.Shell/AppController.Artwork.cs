@@ -35,12 +35,14 @@ public sealed partial class AppController
     /// </summary>
     private void PublishScene()
     {
+        SceneSnapshot scene;
         lock (_publishGate)
         {
-            SceneSnapshot scene;
             lock (_gate) scene = _scene;
             _renderer.SetScene(scene);
         }
+        // Karaoke's parts (scoring, overlays, the chat screen) follow the scene handed over (AppController.Karaoke.cs).
+        KaraokeScenePublished(scene);
         // Lyrics arriving, a song changing or none found decide whether the floating window shows.
         UpdateFloating();
     }

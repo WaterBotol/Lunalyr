@@ -351,6 +351,9 @@
                                            AutomationProperties.AccessibilityView="Raw" />
                             </StackPanel>
                         </Grid>
+                        <!-- Karaoke's own rows while Karaoke is on (the Mac's MenuBarKaraokeRows, Test Builds 180–191):
+                             built in code (TrayFlyout.Karaoke.cs). -->
+                        <StackPanel x:Name="KaraokePanel" Spacing="2" Visibility="Collapsed" />
                         <!-- The Karaoke how-to again, while Karaoke is on (the Mac panel's "How to Sing Along…" row) -->
                         <HyperlinkButton x:Name="SingAlongButton" Padding="6,4,6,4" Margin="-6,0,0,0" Visibility="Collapsed"
                                          Click="SingAlongButton_Click">

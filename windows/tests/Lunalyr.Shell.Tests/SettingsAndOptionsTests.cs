@@ -78,13 +78,18 @@ public sealed class AppSettingsTests
             "lyricsHidden", "karaoke",
             // Receive AirPlay and the Karaoke how-to (karaokePlayerBefore is written only while a player is remembered)
             "airPlayReceiver", "karaokeGuideHidden",
+            // Karaoke's own settings (the Mac's custom.karaoke.*, Test Builds 180–191; karaokeVideoFolder, karaokeScreen,
+            // karaokeReadings, karaokeDuetColour and karaokeControlsWindow are written only once set)
+            "karaokeLook", "karaokeTitle", "karaokeTitleCorner", "karaokeBackground", "karaokeScene", "karaokeScreenDeclined",
+            "karaokeScoring", "karaokeLyricFont", "karaokeMicrophones", "karaokeRanking", "karaokeHearMics", "karaokeMicEffects",
+            "karaokeCheerVolume", "karaokeCheerAuto", "karaokeDuetParts", "karaokeVoiceLit",
             // Discord status and the tray lyric (discordSongButton is written only once it is set)
             "discordPresence", "discordStatusText", "discordLyric", "discordCover", "discordButton", "discordProgress", "discordPaused",
             "discordLyricLead", "translationPlacement", "trayLyric", "trayLyricLength",
             "lyricCardComposition", "lyricCardLinesBefore", "lyricCardLinesAfter", "lyricCardAspect", "lyricCardFormats",
             "lyricCardBackgroundPath", "lyricCardUseSong", "lyricCardTextScale",
             // Updates and the first-run welcome (milestone 8)
-            "automaticUpdateChecks", "onboardingDone", "onBattery",
+            "automaticUpdateChecks", "onboardingDone", "onboardingRevision", "onBattery",
             // Windows' Animation effects: followed or not, and the notice saying why nothing moves
             "motionFollowsWindows", "motionNoticeShown", "reduceFlicker",
             // Word symbols and action words (the Mac's custom.wordSymbols.* and custom.actionWords.*)

@@ -64,6 +64,13 @@ public sealed partial class AppController
     /// <summary>The background layer id <paramref name="settings"/> draw for the song on screen.</summary>
     private string BackgroundLayerFor(AppSettings settings)
     {
+        // Karaoke's own background (scenes, videos, dramas), unless it is My Wallpaper (AppController.Karaoke.cs).
+        if (settings.Karaoke)
+        {
+            string? karaoke = null;
+            KaraokeBackgroundLayer(settings, ref karaoke);
+            if (karaoke is not null) return karaoke;
+        }
         // Power saving may draw a lighter type than the one chosen (WallpaperPower); "Without a video" goes through it too.
         var power = Power;
         var drawn = WallpaperPower.EffectiveMode(settings.BackgroundMode, power);
