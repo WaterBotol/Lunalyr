@@ -3,7 +3,7 @@ using Lunalyr.Core.NowPlaying;
 namespace Lunalyr.Core.Tests.NowPlaying;
 
 // Written from the Mac's 29 Nov handoff notes (System Now Playing, Test Build 179), then corrected to the Mac's commit
-// a0868de (SystemNowPlayingFilter.videoSong); its own test is AKaraokeVideoNamesItsSong.
+// a0868de (SystemNowPlayingFilter.videoSong) and its five fixes in 26a72b7; its own test is AKaraokeVideoNamesItsSong.
 public sealed class BrowserMediaTitleTests
 {
     [Theory]
@@ -17,11 +17,11 @@ public sealed class BrowserMediaTitleTests
         Assert.Equal((artist, song), BrowserMediaTitle.Read(title, channel));
 
     [Fact]
-    public void TheSeparatorsAreTriedInTheMacsOrder()
+    public void TheFirstDashOfAnyKindEndsTheArtist()
     {
-        // " - " first, wherever it is; then " – ", then " — " (the Mac's videoSong).
+        // Whichever dash comes first in the title (the Mac's 26a72b7; until then " - " was tried first, wherever it was).
         Assert.Equal(("A", "B – C"), BrowserMediaTitle.Read("A - B – C", "Channel"));
-        Assert.Equal(("A — B", "C"), BrowserMediaTitle.Read("A — B - C", "Channel"));
+        Assert.Equal(("A", "B - C"), BrowserMediaTitle.Read("A — B - C", "Channel"));
         Assert.Null(BrowserMediaTitle.Split("A-B"));
         Assert.Null(BrowserMediaTitle.Split(" - B"));
     }
@@ -70,12 +70,12 @@ public sealed class BrowserMediaTitleTests
 
     [Theory]
     [InlineData("Artist - Song Karaoke", "Song")]
-    // The Mac drops the phrase and leaves the separator before it.
-    [InlineData("Artist - Song - Karaoke Version", "Song -")]
+    // The dash or slash a dropped phrase leaves goes with it (the Mac's 26a72b7).
+    [InlineData("Artist - Song - Karaoke Version", "Song")]
     [InlineData("Artist - Song Instrumental", "Song")]
     [InlineData("Artist - Song Instrumental Version", "Song")]
     [InlineData("Artist - Song off vocal", "Song")]
-    [InlineData("Artist - Song / Off Vocal", "Song /")]
+    [InlineData("Artist - Song / Off Vocal", "Song")]
     [InlineData("Artist - Song Instrumental Karaoke", "Song")]
     [InlineData("Artist - Superkaraoke", "Superkaraoke")]
     [InlineData("Artist - Instrumental", "Instrumental")]
@@ -97,16 +97,17 @@ public sealed class BrowserMediaTitleTests
     public void NothingIsLeftEmpty()
     {
         Assert.Equal(("Channel", "(Official Video)"), BrowserMediaTitle.Read("(Official Video)", "Channel"));
-        // Only the title's notes are dropped: an artist part keeps its brackets, as on the Mac.
-        Assert.Equal(("[MV]", "Song"), BrowserMediaTitle.Read("[MV] - Song", "Channel"));
-        Assert.Equal(("[MV] YOASOBI", "Idol"), BrowserMediaTitle.Read("[MV] YOASOBI - Idol", "Channel"));
+        // Notes are dropped from the artist's side too (the Mac's 26a72b7), and the dash they leave with them.
+        Assert.Equal(("Channel", "Song"), BrowserMediaTitle.Read("[MV] - Song", "Channel"));
+        Assert.Equal(("YOASOBI", "Idol"), BrowserMediaTitle.Read("[MV] YOASOBI - Idol", "Channel"));
     }
 
-    // The Mac's bracket rule: ( [ 【 open, ) ] 】 close, words matched against ASCII letters and digits only.
+    // The Mac's bracket rule: ( [ 【 （ ［ open, ) ] 】 ） ］ close (fullwidth since 26a72b7), words matched against ASCII
+    // letters and digits only.
     [Fact]
     public void BracketsAndWordsAreTheMacs()
     {
-        Assert.Equal("Idol （Official Video）", BrowserMediaTitle.Read("YOASOBI - Idol （Official Video）", "Channel").Title);
+        Assert.Equal("Idol", BrowserMediaTitle.Read("YOASOBI - Idol （Official Video）", "Channel").Title);
         Assert.Equal("Idol", BrowserMediaTitle.Read("YOASOBI - Idol (ライブvideo)", "Channel").Title);
         Assert.Equal("Idol (inst.version)", BrowserMediaTitle.Read("YOASOBI - Idol (inst.version)", "Channel").Title);
     }
@@ -130,6 +131,33 @@ public sealed class BrowserMediaTitleTests
         Assert.Equal("Frank Sinatra | Fly Me to the Moon (2008 Remastered)", Song("Fly Me to the Moon (2008 Remastered)", "Frank Sinatra"));
         // Words are matched whole, not inside other words.
         Assert.Equal("Artist | Childhood (feat. Someone)", Song("Childhood (feat. Someone)", "Artist"));
+
+        // The Mac's 26a72b7. What a dropped note leaves behind goes with it.
+        Assert.Equal("Artist | Song", Song("Artist - Song - Karaoke Version", "Sing King"));
+        Assert.Equal("Artist | Song", Song("Artist - Song - (Karaoke)", "Sing King"));
+        Assert.Equal("Artist | Song", Song("Song / Off Vocal", "Artist"));
+        // Every bare note at the end goes, one after another.
+        Assert.Equal("Artist | Song", Song("Artist - Song Instrumental - Karaoke", "Channel"));
+        Assert.Equal("Artist | Song", Song("Artist - Song - Instrumental - Karaoke", "Channel"));
+        // Nothing dropped, nothing trimmed.
+        Assert.Equal("Artist | Song -", Song("Artist - Song -", "Channel"));
+        // Tildes stay.
+        Assert.Equal("Artist | Song ～English ver.～", Song("Artist - Song ～English ver.～ (Official Video)", "Channel"));
+        // Notes on the artist's side.
+        Assert.Equal("YOASOBI | Idol", Song("[MV] YOASOBI - Idol", "Ayase / YOASOBI"));
+        Assert.Equal("YOASOBI | Idol", Song("【MV】 YOASOBI - Idol", "Channel"));
+        Assert.Equal("YOASOBI | Idol", Song("[MV] - Idol", "YOASOBI"));
+        // A bracket that is part of the name stays.
+        Assert.Equal("(G)I-DLE | Queencard", Song("(G)I-DLE - Queencard (Official Music Video)", "Channel"));
+        // The first dash, whichever kind, ends the artist.
+        Assert.Equal("A | B - C", Song("A — B - C", "Channel"));
+        Assert.Equal("A | B — C", Song("A - B — C", "Channel"));
+        Assert.Equal("A | B — C", Song("A – B — C", "Channel"));
+        // Fullwidth brackets, with or without a space before them.
+        Assert.Equal("YOASOBI | Idol", Song("YOASOBI - Idol（Official Video）", "Channel"));
+        Assert.Equal("YOASOBI | Idol", Song("YOASOBI - Idol （Official Video）", "Channel"));
+        Assert.Equal("YOASOBI | Idol", Song("YOASOBI - Idol［MV］", "Channel"));
+        Assert.Equal("YOASOBI | Idol（2023 Remaster）", Song("Idol（2023 Remaster）", "YOASOBI"));
 
         var chrome = BrowserMediaTitle.Normalize(new MediaTrackInfo("YOASOBI - Idol (Karaoke Version)", "Sing King", "", ""), MediaSourceKind.Browser);
         Assert.Equal(("YOASOBI", "Idol"), (chrome.Artist, chrome.Title));
