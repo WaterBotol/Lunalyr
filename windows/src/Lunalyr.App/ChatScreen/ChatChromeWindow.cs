@@ -338,8 +338,8 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
                 return 0;
 
             case PlayerNative.WM_CAPTURECHANGED:
-                // Capture taken away mid-press (a system dialog, Alt+Tab): nothing is sent.
-                if (lParam != hwnd) CancelDrag();
+                // Capture taken away mid-press (a system dialog, Alt+Tab): nothing is sent. (A release lets it go itself.)
+                if (lParam != hwnd && _pressed != ChatChromePart.None) CancelDrag();
                 return 0;
 
             case PlayerNative.WM_DISPLAYCHANGE:
