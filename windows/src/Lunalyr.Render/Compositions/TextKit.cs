@@ -77,6 +77,9 @@ internal sealed class TextKit : IDisposable
         _shadowOut = _shadow.Output;
     }
 
+    /// <summary>The DirectWrite factory text is laid out with (karaoke's own faces use it too).</summary>
+    public IDWriteFactory DWrite => _dwrite;
+
     /// <summary>The device context words are drawn on (the engine's): their effects are created on it.</summary>
     public ID2D1DeviceContext Draw => _draw;
 

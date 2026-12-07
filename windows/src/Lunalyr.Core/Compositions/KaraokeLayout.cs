@@ -8,7 +8,7 @@ namespace Lunalyr.Core.Compositions;
 public static class KaraokeLayout
 {
     /// <summary>The type size as a share of the layer's height, at the size slider's middle.</summary>
-    public const double TypeShare = 0.085;
+    public const double TypeShare = KaraokeType.Size.Stage;
     /// <summary>The smallest type size.</summary>
     public const double SmallestType = 12;
     /// <summary>The side margins as a share of the layer's width, each side.</summary>
@@ -27,6 +27,21 @@ public static class KaraokeLayout
     /// <param name="lyricScale">The size slider (the Mac's <c>lyricScale</c>, 1 by default).</param>
     public static double TypeSize(double height, double lyricScale) =>
         Math.Max(SmallestType, Math.Round(TypeShare * Math.Max(0, height) * Scale(lyricScale), MidpointRounding.AwayFromZero));
+
+    /// <summary>
+    /// <paramref name="look"/>'s type size (the Mac's <c>KaraokeStage.typeSize(_:height:scale:)</c>, cf423e4): Stage's and
+    /// Neon's as <see cref="TypeSize(double, double)"/>, Band's 0.07 and Scroll's 0.075 of the height (KaraokeType.Size).
+    /// </summary>
+    public static double TypeSize(KaraokeLook look, double height, double lyricScale)
+    {
+        var share = look switch
+        {
+            KaraokeLook.Band => KaraokeType.Size.Band,
+            KaraokeLook.Scroll => KaraokeType.Size.Scroll,
+            _ => KaraokeType.Size.Stage,
+        };
+        return Math.Max(SmallestType, Math.Round(share * Math.Max(0, height) * Scale(lyricScale), MidpointRounding.AwayFromZero));
+    }
 
     /// <summary>
     /// The user's lyric size against the shipped one (1.5), within reason: <c>clamp(lyricScale / 1.5, 0.6, 1.4)</c> (the

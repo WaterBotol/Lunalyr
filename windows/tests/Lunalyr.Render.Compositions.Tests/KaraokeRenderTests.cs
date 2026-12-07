@@ -1,5 +1,6 @@
-// Karaoke mode's stage drawn offscreen (the Mac's Test Build 178). The Mac commit (39988e53) is not reachable yet, so
-// these tests are written from the Mac's handoff notes of 29 Nov 2026; none is ported from a Swift test.
+// Karaoke mode's stage drawn offscreen through the lyric layer (the Mac's Test Build 178, and Test Builds 180–191's
+// numbered countdown, karaoke title and LyricLayerView wiring: cf423e4, 9787454, 23fe510). Windows' own tests: the Mac
+// tests its stage by itself (KaraokeLooksRenderTests ports those).
 
 using System.Numerics;
 using Lunalyr.Core.Logging;
@@ -22,6 +23,10 @@ public sealed class KaraokeRenderTests : IDisposable
     // At 960 × 540: type 31 (0.085 × 540 / 1.5), margins 67.2, baselines 450.1 (top) and 494.1 (bottom).
     private const int Margin = 67;
     private const int TopBaseline = 450, BottomBaseline = 494;
+    // The corner title "Paper Lanterns · Fixture Ensemble" sits above this, top left.
+    private const int CornerFoot = 60;
+    // The countdown's badge: a disc 0.68 type round, at the left margin over the top row.
+    private const int BadgeTop = TopBaseline - 85, BadgeFoot = TopBaseline - 26, BadgeRight = Margin + 60;
 
     public KaraokeRenderTests() => _logger = new Logger(LogLevel.Warn, _sink);
 
@@ -77,12 +82,11 @@ public sealed class KaraokeRenderTests : IDisposable
     public void TheStageDrawsTwoRowsAtTheFoot()
     {
         using var layer = Layer();
-        // The first verse's two lines, both in, nothing sung yet (the countdown's four dots wait over the top row, as the
-        // Mac shows them from when the line comes in).
+        // The first verse's two lines, both in, nothing sung yet (the countdown's badge waits over the top row).
         var pixels = Frame(layer, Karaoke(ExtrasFixtures.KaraokeGap()), 0.9);
-        var white = Where(pixels, White).ToList();
+        var white = Where(pixels, White, fromY: CornerFoot).Where(p => !(p.X < BadgeRight && p.Y is > BadgeTop and < BadgeFoot)).ToList();
         Assert.True(white.Count > 500, $"{white.Count}");
-        // Nothing above the rows.
+        // Nothing above the rows but the corner title and the badge.
         Assert.DoesNotContain(white, p => p.Y < TopBaseline - 45);
         var top = white.Where(p => p.Y is > TopBaseline - 30 and < TopBaseline - 2).ToList();
         var bottom = white.Where(p => p.Y is > BottomBaseline - 22 and < BottomBaseline + 2).ToList();
@@ -92,7 +96,7 @@ public sealed class KaraokeRenderTests : IDisposable
         Assert.InRange(bottom.Max(p => p.X), Width - Margin - 8, Width - Margin + 2);
         Assert.True(top.Max(p => p.X) < Width - Margin - 100, "the top row does not reach the right margin");
         Assert.True(bottom.Min(p => p.X) > Margin + 100, "the bottom row does not start at the left margin");
-        Assert.Empty(Where(pixels, Blue, TopBaseline - 25, Height));
+        Assert.Empty(Where(pixels, Blue, BadgeFoot, Height));
         Assert.Empty(_sink.Entries);
     }
 
@@ -121,20 +125,28 @@ public sealed class KaraokeRenderTests : IDisposable
     {
         using var layer = Layer();
         var scene = Karaoke(ExtrasFixtures.KaraokeGap());
-        // The second verse starts at 18.5 s after 10 s without singing: its lines come in at 16 s with all four dots, 1.05
-        // em over the top row, which go one every half second from 16.5 s (the Mac's countdown, 39988e5).
-        var dots = (From: TopBaseline - 48, To: TopBaseline - 26, ToX: Margin + 80);
-        int DotPixels(double time) => Where(Frame(layer, scene, time), Blue, dots.From, dots.To, Margin - 4, dots.ToX).Count();
-        Assert.Equal(0, DotPixels(15.9));
-        Assert.True(DotPixels(16.3) > 40, $"{DotPixels(16.3)}");
-        Assert.True(DotPixels(16.6) > 40, $"{DotPixels(16.6)}");
-        // The rightmost has gone by 17.2 s: three left.
-        var three = DotPixels(17.2);
-        Assert.True(three > 30 && three < DotPixels(16.6), $"{three}");
+        // The second verse starts at 18.5 s after 10 s without singing: a blue badge over the top row counts 3, 2, 1 into
+        // it from 15.5 s, before its lines come in at 16 s (the Mac's numbered countdown, 23fe510).
+        byte[] Badge(double time) => Frame(layer, scene, time);
+        int BadgePixels(byte[] pixels) => Where(pixels, Blue, BadgeTop, BadgeFoot, Margin - 8, BadgeRight).Count();
+        Assert.Equal(0, BadgePixels(Badge(15.4)));
+        var three = Badge(15.9);
+        var two = Badge(16.9);
+        Assert.True(BadgePixels(three) > 400, $"{BadgePixels(three)}");
+        Assert.True(BadgePixels(two) > 400, $"{BadgePixels(two)}");
+        // Its number changes: white inside the badge, in a different shape.
+        var numbers = 0;
+        for (var y = BadgeTop; y < BadgeFoot; y++)
+        for (var x = Margin - 8; x < BadgeRight; x++)
+        {
+            var i = (y * Width + x) * 4;
+            if ((three[i + 2] > 225) != (two[i + 2] > 225)) numbers++;
+        }
+        Assert.True(numbers > 30, $"{numbers}");
         // Gone once the line is under way.
-        Assert.Equal(0, DotPixels(18.8));
+        Assert.Equal(0, BadgePixels(Badge(18.8)));
         // No countdown before a verse's second line, nor mid-verse.
-        Assert.Equal(0, DotPixels(21.0));
+        Assert.Equal(0, BadgePixels(Badge(21.0)));
         Assert.Empty(_sink.Entries);
     }
 
@@ -171,7 +183,9 @@ public sealed class KaraokeRenderTests : IDisposable
     {
         using var layer = Layer();
         var pixels = Frame(layer, Karaoke(ExtrasFixtures.KaraokeGap()), 12);
-        Assert.Empty(Where(pixels, Bright));
+        // Only the corner title.
+        Assert.Empty(Where(pixels, Bright, fromY: CornerFoot));
+        Assert.NotEmpty(Where(pixels, Bright, toY: CornerFoot));
         Assert.Empty(_sink.Entries);
     }
 
@@ -183,10 +197,10 @@ public sealed class KaraokeRenderTests : IDisposable
         var paced = Assert.IsAssignableFrom<ISongPacedLayer>(layer);
         Frame(layer, scene, 3.72);
         Assert.True(layer.IsAnimating);
-        // The break: still until the next verse comes in at 16.0 s (0.15 s ahead).
+        // The break: still until the next verse's countdown starts at 15.5 s (0.15 s ahead).
         Frame(layer, scene, 12);
         Assert.False(layer.IsAnimating);
-        Assert.Equal(15.85, paced.NextMoveAt, 6);
+        Assert.Equal(15.35, paced.NextMoveAt, 6);
         // Paused mid-wipe: nothing moves.
         Frame(layer, scene, 3.72, playing: false);
         Assert.False(layer.IsAnimating);
@@ -197,31 +211,29 @@ public sealed class KaraokeRenderTests : IDisposable
     }
 
     [Fact]
-    public void TheTitleCardKeepsTheClockRunningWhileTheStageRests()
+    public void KaraokesTitleCardTakesTheOpeningTitlesPlaceAndMovesOnlyWhileItFades()
     {
         using var layer = Layer();
         var english = Fixtures.English();
-        var scene = Karaoke(english) with { Style = english.Style with { OpeningTitle = true } };
-        // The card enters and holds long before the first line comes in at 7.5 s: the stage is still, the card is not.
-        foreach (var time in new[] { 1.0, 3.0 })
-        {
-            Frame(layer, scene, time);
-            Assert.True(layer.IsAnimating, $"{time}");
-        }
-        Assert.Empty(_sink.Entries);
-    }
-
-    [Fact]
-    public void ATitleCardKeptAtTheFootLiftsTheRows()
-    {
-        using var layer = Layer();
-        var english = Fixtures.English();
-        var shown = Karaoke(english) with { Style = english.Style with { OpeningTitle = true } };
-        var kept = shown with { Style = shown.Style with { OpeningTitleKeep = true } };
-        // The bottom row (ending at the right margin) is clear of the card on the left: its lowest white pixel.
-        int Foot(SceneSnapshot scene) => Where(Frame(layer, scene, 11.0), White, fromX: Width / 2).Max(p => p.Y);
-        var lifted = Foot(shown) - Foot(kept);
-        Assert.True(lifted > 10, $"{lifted}");
+        var scene = Karaoke(english);
+        var paced = Assert.IsAssignableFrom<ISongPacedLayer>(layer);
+        // The card arrives before the first line comes in at 7.5 s and leaves 0.5 s before it: moving while it fades in,
+        // then still (the Mac's testTheTitleMovesOnlyWhileItFades, 9787454).
+        Frame(layer, scene, 0.3);
+        Assert.True(layer.IsAnimating);
+        var card = Frame(layer, scene, 3.0);
+        Assert.False(layer.IsAnimating);
+        Assert.True(paced.NextMoveAt > 3.0 && paced.NextMoveAt < 7.5, $"{paced.NextMoveAt}");
+        // The title, centred at 0.43 of the height.
+        var middle = Where(card, White, (int)(Height * 0.43) - 40, (int)(Height * 0.43) + 4).ToList();
+        Assert.True(middle.Count > 300, $"{middle.Count}");
+        Assert.InRange((middle.Min(p => p.X) + middle.Max(p => p.X)) / 2, Width / 2 - 20, Width / 2 + 20);
+        // The opening title is not drawn as well.
+        var opening = Frame(layer, scene with { Style = english.Style with { OpeningTitle = true, OpeningTitleKeep = true } }, 3.0);
+        Assert.Equal(0, Differing(card, opening));
+        // "Off" draws no title at all.
+        var off = Frame(layer, scene with { KaraokeOptions = scene.KaraokeOptions with { Title = Core.Compositions.KaraokeTitleMode.Off } }, 3.0);
+        Assert.Empty(Where(off, Bright));
         Assert.Empty(_sink.Entries);
     }
 
@@ -236,6 +248,8 @@ public sealed class KaraokeRenderTests : IDisposable
         var lit = Where(pixels, Bright).ToList();
         Assert.True(lit.Count > 300, $"{lit.Count}");
         Assert.DoesNotContain(lit, p => p.X < inset || p.X >= Width - inset || p.Y < inset || p.Y >= Height - inset);
+        // No corner title in the floating lyrics: the wallpaper's alone.
+        Assert.DoesNotContain(lit, p => p.Y < CornerFoot + inset);
         Assert.NotEmpty(Where(pixels, Blue));
         Assert.Empty(_sink.Entries);
     }

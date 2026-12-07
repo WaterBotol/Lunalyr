@@ -133,23 +133,6 @@ public sealed class KaraokeLayoutTests
         Assert.Equal((8, 2), found[4]);
     }
 
-    [Fact]
-    public void CountdownDotsGoRightmostFirstShrinkingToFortyPercent()
-    {
-        // Dot 3 (the rightmost) is gone 1.5 s before the start, dot 0 as the line starts, each shrinking over the 0.12 s
-        // before (the Mac's countdown, 39988e5).
-        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(3, 8.38, 10));
-        var half = KaraokeCountdown.Dot(3, 8.44, 10);
-        Assert.Equal(0.7, half.Scale, 9);
-        Assert.Equal(0.5, half.Opacity, 9);
-        Assert.Equal((0.4, 0.0), KaraokeCountdown.Dot(3, 8.5, 10));
-        Assert.Equal((1.0, 1.0), KaraokeCountdown.Dot(0, 9.87, 10));
-        Assert.Equal(0.0, KaraokeCountdown.Dot(0, 10, 10).Opacity);
-        // Placed from the line's x: 0.1 em in, 0.3 em wide, 0.5 em apart.
-        Assert.Equal(0.25, KaraokeCountdown.CentreX(0), 9);
-        Assert.Equal(1.75, KaraokeCountdown.CentreX(3), 9);
-    }
-
     private static LyricLine Japanese() => new()
     {
         Start = 10, End = 13, WordTimed = true, Text = "夕焼けの帰り道",

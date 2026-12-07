@@ -406,12 +406,15 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             IsAnimating = false;
             NextMoveAt = double.PositiveInfinity;
             TitlePresence = 0;
-            var opening = PrepareOpening(frame);
+            // Karaoke's own title stands in for the opening title over synced lyrics (the Mac's 9787454).
+            var karaoke = KaraokeShown(frame);
+            var opening = karaoke ? null : PrepareOpening(frame);
+            if (karaoke) _openingSchedule = null;
             var time = frame.SongSeconds;
             // The floating song title card's own window draws only the card.
             if (frame.Scene.Style.FloatingTitleOnly) { }
             // Karaoke mode draws its stage over the whole lyric layer in the layout's place (the layout is left as it is).
-            else if (Sheet is { Count: > 0 } && double.IsFinite(time) && frame.Scene.Karaoke)
+            else if (karaoke)
             {
                 DrawKaraoke(dc, frame);
             }
@@ -435,7 +438,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 // Nothing to say: a status shown again later eases in again.
                 _statusText = null;
             }
-            DrawOpening(dc, opening, frame);
+            if (!karaoke) DrawOpening(dc, opening, frame);
             // What is left of the pass's allowance bakes what has been laid out ahead; a frame that laid a line out
             // leaves its baking to the next (a slice begun near the end of the allowance would run past it).
             if (Kit is { HasPending: true } kit && !_laidOutAhead && BeginAhead()) kit.RunPending(_aheadDeadline);

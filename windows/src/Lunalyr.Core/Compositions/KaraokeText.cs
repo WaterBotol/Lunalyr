@@ -30,6 +30,15 @@ public sealed record KaraokeText(string Text, IReadOnlyList<LyricWord> Words, st
         return new KaraokeText(line.Text, line.Words, null, []);
     }
 
+    /// <summary>
+    /// How karaoke shows readings (the Mac's LyricLayerView, Test Build 191's 063c541): Settings' "In place of the line"
+    /// still replaces the line; otherwise Karaoke's Readings › romanisation draws them under it, and anything else none.
+    /// </summary>
+    public static RomanizationDisplay DisplayFor(RomanizationDisplay settings, KaraokeReadingsMode readings) =>
+        settings == RomanizationDisplay.Replace ? RomanizationDisplay.Replace
+        : readings.Romanises() ? RomanizationDisplay.Below
+        : RomanizationDisplay.Off;
+
     /// <summary>The line's reading as one text and its words, or null when it has none.</summary>
     private static (string Text, IReadOnlyList<LyricWord> Words)? ReadingOf(LyricLine line, IReadOnlyList<LyricWord>? wordReadings,
                                                                             string? lineReading)

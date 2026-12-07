@@ -118,28 +118,15 @@ public sealed class KaraokeScheduleTests
     public void TheCountdownRunsOnlyBeforeAVerseWithTwoAndAHalfSecondsOfRoom()
     {
         var schedule = Schedule(Sung(3, 5), Sung(5.5, 7), Sung(13, 15), Sung(15.5, 16));
-        // The first line, 3 s into the song: counts in from 3 − 4 × 0.5.
-        Assert.Equal(1.0, schedule.Lines[0].Countdown);
+        // The first line, 3 s into the song: counts in from 3 − 3 (the Mac's numbered countdown, 9787454).
+        Assert.Equal(0.0, schedule.Lines[0].Countdown);
         Assert.Null(schedule.Lines[1].Countdown);
         // A verse start 6 s after the singing before it.
-        Assert.Equal(11.0, schedule.Lines[2].Countdown);
+        Assert.Equal(10.0, schedule.Lines[2].Countdown);
         Assert.Null(schedule.Lines[3].Countdown);
         // A song that starts singing at once has no room for one.
         Assert.Null(Schedule(Sung(2, 4)).Lines[0].Countdown);
-        Assert.Equal(0.5, Schedule(Sung(2.5, 4)).Lines[0].Countdown);
-    }
-
-    [Fact]
-    public void TheCountdownIsShownUntilAFifthOfASecondPastTheStart()
-    {
-        // From when the line comes in (all four dots until the countdown starts at 8), as the Mac draws it (39988e5).
-        var line = Schedule(Sung(10, 12)).Lines[0];
-        Assert.True(line.CountsDownAt(7.5));
-        Assert.True(line.CountsDownAt(7.99));
-        Assert.True(line.CountsDownAt(8.0));
-        Assert.True(line.CountsDownAt(10.19));
-        Assert.False(line.CountsDownAt(10.2));
-        Assert.False(Schedule(Sung(10, 12), Sung(12.5, 14)).Lines[1].CountsDownAt(11));
+        Assert.Equal(-0.5, Schedule(Sung(2.5, 4)).Lines[0].Countdown);
     }
 
     [Fact]
@@ -164,10 +151,11 @@ public sealed class KaraokeScheduleTests
     public void TheFrameClockRunsAroundEachMovementAndRestsBetween()
     {
         var schedule = Schedule(Sung(10, 12));
-        // Countdown from 8 (and the arrival at 7.5, to 7.73), each from 0.15 s before.
-        Assert.False(schedule.IsActive(7.3));
-        Assert.True(schedule.IsActive(7.36));
-        Assert.True(schedule.IsActive(7.72));
+        // The count in from 7 (3, 2, 1; the Mac's 9787454), each window from 0.15 s before; the arrival at 7.5 runs to
+        // 7.85 (its romanisation and translation come in up to 0.12 s after it, 063c541).
+        Assert.False(schedule.IsActive(6.8));
+        Assert.True(schedule.IsActive(6.86));
+        Assert.True(schedule.IsActive(7.84));
         // The countdown runs into the wipe, which runs to 12.05.
         Assert.True(schedule.IsActive(9.0));
         Assert.True(schedule.IsActive(12.04));
@@ -184,7 +172,7 @@ public sealed class KaraokeScheduleTests
     public void TheNextMovementIsWhereTheNextWindowOpens()
     {
         var schedule = Schedule(Sung(10, 12));
-        Assert.Equal(7.35, schedule.NextActive(0), 9);
+        Assert.Equal(6.85, schedule.NextActive(0), 9);
         Assert.Equal(9.0, schedule.NextActive(9.0));
         Assert.Equal(12.85, schedule.NextActive(12.5), 9);
         Assert.Equal(double.PositiveInfinity, schedule.NextActive(14));

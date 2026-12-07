@@ -50,10 +50,10 @@ public sealed class KaraokeStageTests
         var entries = KaraokeSchedule.Build(Song).Lines;
         Assert.Equal(4 - KaraokeSchedule.VerseLead, entries[0].Appear, 1e-9);
         Assert.Equal(entries[0].Appear, entries[1].Appear, 1e-9);
-        Assert.Equal(4 - 4 * 0.5, entries[0].Countdown!.Value, 1e-9);
+        Assert.Equal(4 - 3, entries[0].Countdown!.Value, 1e-9);
         Assert.Null(entries[1].Countdown);
         // After the 5 s break, verse two counts in again.
-        Assert.Equal(19, entries[4].Countdown!.Value, 1e-9);
+        Assert.Equal(18, entries[4].Countdown!.Value, 1e-9);
         Assert.Equal(21 - KaraokeSchedule.VerseLead, entries[4].Appear, 1e-9);
     }
 
@@ -111,7 +111,7 @@ public sealed class KaraokeStageTests
         Assert.True(schedule.IsActive(5)); // a wipe
         Assert.True(schedule.IsActive(2.5)); // the countdown
         Assert.True(schedule.IsActive(8.1 - 0.1)); // just before a line comes in
-        Assert.False(schedule.IsActive(18.0)); // the empty break
+        Assert.False(schedule.IsActive(17.5)); // the empty break, before the count in
     }
 
     // Ported from KaraokeStageTests.swift: testLineTimedLinesWipeToTheirEstimatedEnd (the Mac's makeLine: a line with no
