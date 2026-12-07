@@ -1,3 +1,4 @@
+using Lunalyr.Core.Playback;
 using Lunalyr.Platform.AirPlay;
 
 namespace Lunalyr.Platform.NowPlaying;
@@ -10,13 +11,15 @@ namespace Lunalyr.Platform.NowPlaying;
 /// <remarks>
 /// Thread-safe. The inner source's events are passed on; a sender arriving or leaving raises
 /// <see cref="SessionsChanged"/> after the list has changed (and, leaving, after the old session has said it is closed).
-/// Nothing here starts the receiver or sends it anything: it only listens.
+/// Nothing here starts the receiver or sends it anything: it only listens. The sessions it makes send the sender commands
+/// only when their Try… methods are called.
 /// </remarks>
 public sealed class AirPlaySessionSource : IMediaSessionSource
 {
     private readonly IMediaSessionSource _inner;
     private readonly IAirPlaySenderFeed _feed;
     private readonly TimeProvider _time;
+    private readonly PlaybackGuard? _guard;
     private readonly bool _ownsInner;
     private readonly Lock _gate = new();
     private AirPlayMediaSession? _session;
@@ -26,7 +29,9 @@ public sealed class AirPlaySessionSource : IMediaSessionSource
     /// <param name="feed">The receiver (or a fake).</param>
     /// <param name="time">The wall clock for the AirPlay timeline.</param>
     /// <param name="ownsInner">Whether disposing this disposes <paramref name="inner"/>.</param>
-    public AirPlaySessionSource(IMediaSessionSource inner, IAirPlaySenderFeed feed, TimeProvider? time = null, bool ownsInner = false)
+    /// <param name="guard">Asked before every command the AirPlay session sends (the app's process guard).</param>
+    public AirPlaySessionSource(IMediaSessionSource inner, IAirPlaySenderFeed feed, TimeProvider? time = null, bool ownsInner = false,
+        PlaybackGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(feed);
@@ -34,12 +39,13 @@ public sealed class AirPlaySessionSource : IMediaSessionSource
         _feed = feed;
         _time = time ?? TimeProvider.System;
         _ownsInner = ownsInner;
+        _guard = guard;
         _inner.SessionsChanged += OnInnerSessionsChanged;
         _inner.CurrentSessionChanged += OnInnerCurrentChanged;
         _feed.Changed += OnSenderChanged;
         if (_feed.Current is { IsConnected: true } connected)
         {
-            _session = new AirPlayMediaSession(_feed, _time);
+            _session = new AirPlayMediaSession(_feed, _time, _guard);
             _session.Apply(connected);
         }
     }
@@ -75,7 +81,7 @@ public sealed class AirPlaySessionSource : IMediaSessionSource
         var arrived = false;
         // A new sender's session takes in its first snapshot before it is listed (nobody watches it yet), so the first
         // reads find the song.
-        var fresh = snapshot.IsConnected && AirPlaySession is null ? new AirPlayMediaSession(_feed, _time) : null;
+        var fresh = snapshot.IsConnected && AirPlaySession is null ? new AirPlayMediaSession(_feed, _time, _guard) : null;
         fresh?.Apply(snapshot);
         lock (_gate)
         {

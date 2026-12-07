@@ -1,13 +1,16 @@
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Timeline;
 using Lunalyr.Core.NowPlaying;
+using Lunalyr.Core.Playback;
 using Lunalyr.Platform.NowPlaying;
 using Lunalyr.Tests.Shared;
 
 namespace Lunalyr.Platform.Windows.Tests.NowPlaying;
 
 /// <summary>
-/// The AirPlay receiver as one more media session: its song, artwork, timeline and play state, no commands, present only
-/// while a sender is connected, and ranked against Windows' players (the Mac's SystemNowPlayingTests, TB179).
+/// The AirPlay receiver as one more media session: its song, artwork, timeline and play state, commands only once the
+/// sender has given its remote control (DACP) and only when asked, present only while a sender is connected, and ranked
+/// against Windows' players (the Mac's SystemNowPlayingTests, TB179). The receiver is a fake: no command reaches a device.
 /// </summary>
 public sealed class AirPlayMediaSessionTests : IDisposable
 {
@@ -70,11 +73,13 @@ public sealed class AirPlayMediaSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task EveryCommandIsRefusedAndNoControlIsOffered()
+    public async Task BeforeTheRemoteControlEveryCommandIsRefusedAndNoControlIsOffered()
     {
         var session = new AirPlayMediaSession(_feed, _time);
+        Assert.False(await session.TryPauseAsync()); // nobody connected
         _feed.Cast();
         session.Apply(_feed.Current);
+        Assert.Equal(MediaControls.None, session.GetPlaybackInfo().Controls);
         Assert.False(await session.TryPlayAsync());
         Assert.False(await session.TryPauseAsync());
         Assert.False(await session.TryTogglePlayPauseAsync());
@@ -89,6 +94,93 @@ public sealed class AirPlayMediaSessionTests : IDisposable
         Assert.False(caps.CanSkipNext);
         Assert.False(caps.CanSkipPrevious);
         Assert.False(caps.CanSeek);
+        Assert.Equal(PlayerCapabilities.AirPlayHelp, caps[PlayerControl.PlayPause].Reason);
+        Assert.Empty(_feed.RemoteCommands); // nothing reached the receiver
+    }
+
+    [Fact]
+    public async Task OnceTheSenderGivesItsRemoteControlEachCommandReachesIt()
+    {
+        var session = new AirPlayMediaSession(_feed, _time);
+        _feed.Cast(remote: true);
+        session.Apply(_feed.Current);
+        Assert.Empty(_feed.RemoteCommands); // known, not used: nothing is sent until asked
+
+        var playback = session.GetPlaybackInfo();
+        Assert.Equal(MediaControls.Play | MediaControls.Pause | MediaControls.Next | MediaControls.Previous | MediaControls.Seek, playback.Controls);
+        var caps = PlayerCapabilities.From(playback, session.SourceApp);
+        Assert.True(caps.CanPlayPause);
+        Assert.True(caps.CanSkipNext);
+        Assert.True(caps.CanSkipPrevious);
+        Assert.True(caps.CanSeek);
+        Assert.False(caps[PlayerControl.PlaybackRate].IsSupported);
+        Assert.Equal(PlayerCapabilities.AirPlayHelp, caps[PlayerControl.Shuffle].Reason);
+
+        Assert.True(await session.TryPauseAsync());
+        Assert.True(await session.TryPlayAsync());
+        Assert.True(await session.TryTogglePlayPauseAsync());
+        Assert.True(await session.TrySkipNextAsync());
+        Assert.True(await session.TrySkipPreviousAsync());
+        Assert.True(await session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(83.5)));
+        Assert.Equal([DacpCommand.Pause, DacpCommand.Play, DacpCommand.PlayPause, DacpCommand.NextItem, DacpCommand.PreviousItem,
+            DacpCommand.SeekTo(TimeSpan.FromSeconds(83.5))], _feed.RemoteCommands);
+
+        // Never sent: rate, shuffle and repeat are the phone's.
+        Assert.False(await session.TryChangePlaybackRateAsync(2));
+        Assert.False(await session.TryChangeShuffleActiveAsync(true));
+        Assert.False(await session.TryChangeRepeatModeAsync(MediaRepeatMode.List));
+        Assert.Equal(6, _feed.RemoteCommands.Count);
+
+        // The sender didn't take it (no answer, or not 204/200): false.
+        _feed.RemoteAnswers = false;
+        Assert.False(await session.TryPauseAsync());
+
+        // Gone: nothing is sent.
+        _feed.Leave();
+        session.Apply(_feed.Current);
+        Assert.False(await session.TryPauseAsync());
+        Assert.Equal(7, _feed.RemoteCommands.Count);
+    }
+
+    [Fact]
+    public async Task TheGuardRefusesBeforeAnythingIsSent()
+    {
+        var guard = new PlaybackGuard();
+        guard.Block("--no-playback");
+        var session = new AirPlayMediaSession(_feed, _time, guard);
+        _feed.Cast(remote: true);
+        session.Apply(_feed.Current);
+        Assert.False(await session.TryPauseAsync());
+        Assert.False(await session.TrySkipNextAsync());
+        Assert.False(await session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(_feed.RemoteCommands);
+        Assert.Equal(3, guard.RefusedCount);
+    }
+
+    [Fact]
+    public void TheRemoteControlArrivingTurnsTheControlsOnThroughThePlaybackEvent()
+    {
+        var (source, followed, monitor, music) = Harness();
+        using var s = source;
+        using var f = followed;
+        using var m = monitor;
+        _feed.Cast(elapsed: 15);
+        Assert.Equal(MediaSourceKind.AirPlay, monitor.Session?.SourceApp.Kind);
+        Assert.False(monitor.Capabilities.CanPlayPause);
+
+        _feed.Cast(elapsed: 16, remote: true); // the remote control came with a later request
+        Assert.True(monitor.Capabilities.CanPlayPause);
+        Assert.True(monitor.Capabilities.CanSkipNext);
+        Assert.True(monitor.Capabilities.CanSkipPrevious);
+        Assert.True(monitor.Capabilities.CanSeek);
+
+        // Following the sender, through songs, pauses and its leaving, sends it nothing by itself.
+        _feed.Cast(title: "Harujion", elapsed: 0, remote: true);
+        _feed.Cast(title: "Harujion", playing: false, elapsed: 3, remote: true);
+        _feed.Leave();
+        Assert.Same(music, monitor.Session);
+        Assert.Empty(_feed.RemoteCommands);
+        Assert.Empty(music.Commands);
     }
 
     [Fact]
@@ -121,6 +213,11 @@ public sealed class AirPlayMediaSessionTests : IDisposable
 
         raised.Clear(); // paused
         _feed.Cast(playing: false, elapsed: 121, artwork: _feed.Current.Artwork, startedAt: _time.UtcNow);
+        session.Apply(_feed.Current);
+        Assert.Equal(["playback", "timeline"], raised);
+
+        raised.Clear(); // the remote control becomes known: the controls change
+        _feed.Cast(playing: false, elapsed: 121, artwork: _feed.Current.Artwork, startedAt: _time.UtcNow, remote: true);
         session.Apply(_feed.Current);
         Assert.Equal(["playback", "timeline"], raised);
     }
@@ -237,7 +334,7 @@ public sealed class AirPlayMediaSessionTests : IDisposable
         _time.AdvanceSeconds(3);
         Assert.Equal(18, monitor.Clock.Read().Position.TotalSeconds, 0.2);
 
-        // Lunalyr's buttons must never start Music under an AirPlay song.
+        // Lunalyr's buttons must never start Music under an AirPlay song (and this sender gave no remote control).
         Assert.False(monitor.Capabilities.CanPlayPause);
         Assert.False(monitor.Capabilities.CanSkipNext);
         Assert.False(monitor.Capabilities.CanSeek);
@@ -245,6 +342,14 @@ public sealed class AirPlayMediaSessionTests : IDisposable
         Assert.False(await monitor.Session.TrySkipNextAsync());
         Assert.False(await monitor.Session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(100)));
         Assert.Empty(music.Commands); // nothing was sent to Music
+        Assert.Empty(_feed.RemoteCommands);
+
+        // Windows: once the iPhone gives its remote control, the buttons control the iPhone, still never Music.
+        _feed.Cast(elapsed: 18, artwork: _feed.Current.Artwork, remote: true);
+        Assert.True(monitor.Capabilities.CanPlayPause);
+        Assert.True(await monitor.Session.TryPauseAsync());
+        Assert.Equal([DacpCommand.Pause], _feed.RemoteCommands);
+        Assert.Empty(music.Commands);
 
         // Paused on the iPhone: it stays, held where it stopped.
         _feed.Cast(playing: false, elapsed: 30, artwork: _feed.Current.Artwork);

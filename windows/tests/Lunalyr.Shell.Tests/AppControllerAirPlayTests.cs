@@ -1,3 +1,4 @@
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
@@ -5,6 +6,7 @@ using Lunalyr.Core.NowPlaying;
 using Lunalyr.Core.Playback;
 using Lunalyr.Render.Scene;
 using Lunalyr.Shell.Demo;
+using Lunalyr.Shell.Flyout;
 using Lunalyr.Platform.Windows.Tests.NowPlaying;
 using Lunalyr.Shell.Settings;
 using Lunalyr.Shell.Tests.Fakes;
@@ -152,7 +154,7 @@ public sealed class AppControllerAirPlayTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task ACastSongIsFollowedAndItsTransportIsOff()
+    public async Task ACastSongIsFollowedAndItsTransportIsOffUntilItGivesItsRemoteControl()
     {
         _lyrics.Answer("Encore", TestLyrics.Found(TestLyrics.Synced("LRCLIB", "A line")));
         var music = _source.Add(new FakeMediaSession("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", _time)
@@ -168,6 +170,7 @@ public sealed class AppControllerAirPlayTests : IAsyncDisposable
         Assert.Equal(MediaSourceApp.AirPlayAppId, controller.Status.PlayerAppId);
         Assert.Equal("Encore", controller.Status.Title);
         Assert.False(controller.Monitor.Capabilities.CanPlayPause);
+        Assert.Empty(_receiver.RemoteCommands);
 
         // Switched off: the sender is let go and Music's paused song comes back.
         controller.ApplySettings(controller.Settings.WithAirPlayReceiver(false));
@@ -175,6 +178,51 @@ public sealed class AppControllerAirPlayTests : IAsyncDisposable
         await controller.WhenIdleAsync();
         Assert.Same(music, controller.Monitor.Session);
         Assert.Empty(music.Commands);
+    }
+
+    // The owner's choice of 7 Dec 2026: with the sender's remote control (DACP) known, Lunalyr's buttons reach the iPhone,
+    // but only when pressed. Following the song, Karaoke going on and off and the receiver stopping send it nothing.
+    [Fact]
+    public async Task ACastSongWithItsRemoteControlTakesTheButtonsOnlyWhenPressed()
+    {
+        _lyrics.Answer("Encore", TestLyrics.Found(TestLyrics.Synced("LRCLIB", "A line")));
+        var controller = Controller(new AppSettings().WithAirPlayReceiver(true));
+        controller.Start();
+        await controller.WhenAirPlaySettledAsync();
+        _receiver.Cast(remote: true);
+        await controller.WhenIdleAsync();
+        Assert.Equal(MediaSourceApp.AirPlayAppId, controller.Status.PlayerAppId);
+        Assert.True(controller.Monitor.Capabilities.CanPlayPause);
+        Assert.True(controller.Monitor.Capabilities.CanSkipNext);
+        Assert.True(controller.Monitor.Capabilities.CanSkipPrevious);
+        Assert.True(controller.Monitor.Capabilities.CanSeek);
+
+        controller.ApplySettings(controller.Settings with { Karaoke = true });
+        await controller.WhenIdleAsync();
+        _receiver.Cast(title: "Harujion", elapsed: 0, remote: true);
+        await controller.WhenIdleAsync();
+        controller.ApplySettings(controller.Settings with { Karaoke = false });
+        await controller.WhenIdleAsync();
+        Assert.Empty(_receiver.RemoteCommands);
+
+        // A click on the tray's pause reaches the iPhone.
+        var transport = new PlaybackCommands(_guard);
+        Assert.Equal(TransportOutcome.Sent,
+            await transport.SendAsync(controller.Monitor.Session, controller.Monitor.Capabilities, TransportCommand.PlayPause, playing: true));
+        Assert.Equal(TransportOutcome.Sent,
+            await transport.SendAsync(controller.Monitor.Session, controller.Monitor.Capabilities, TransportCommand.Next, playing: true));
+        Assert.Equal([DacpCommand.Pause, DacpCommand.NextItem], _receiver.RemoteCommands);
+
+        // With playback commands off for the run nothing goes, whatever the session.
+        _guard.Block("--no-playback");
+        Assert.Equal(TransportOutcome.Refused,
+            await transport.SendAsync(controller.Monitor.Session, controller.Monitor.Capabilities, TransportCommand.PlayPause, playing: true));
+        Assert.Equal(2, _receiver.RemoteCommands.Count);
+
+        controller.ApplySettings(controller.Settings.WithAirPlayReceiver(false));
+        await controller.WhenAirPlaySettledAsync();
+        await controller.WhenIdleAsync();
+        Assert.Equal(2, _receiver.RemoteCommands.Count);
     }
 
     private static async Task WaitUntil(Func<bool> condition)

@@ -38,8 +38,9 @@ public sealed class PlayerCapabilities
     }
 
     /// <summary>
-    /// Why Lunalyr's controls are off for a song AirPlayed to this PC (the Mac's TransportControls.systemHelp, TB179): the
-    /// receiver takes no command, so it is controlled on the device playing it.
+    /// Why Lunalyr's controls are off for a song AirPlayed to this PC (the Mac's TransportControls.systemHelp, TB179): until
+    /// the sender gives its remote control (DACP) the receiver can't send it anything, so it is controlled on the device
+    /// playing it. Also the reason for the controls a remote control never takes (rate, shuffle, repeat).
     /// </summary>
     public const string AirPlayHelp = "Control AirPlay on the iPhone or iPad playing it";
 
@@ -72,9 +73,20 @@ public sealed class PlayerCapabilities
         var support = new ControlSupport[ControlCount];
         if (app.IsAirPlay)
         {
-            // Every control says the same: play it, skip it and seek it on the iPhone or iPad.
-            Array.Fill(support, ControlSupport.Unsupported(AirPlayHelp));
-            return new PlayerCapabilities(MediaControls.None, app, support);
+            // What the sender's remote control takes (play, pause, next, previous, seek once it is known); every other
+            // control says the same: do it on the iPhone or iPad.
+            var remote = controls & (MediaControls.Play | MediaControls.Pause | MediaControls.PlayPauseToggle | MediaControls.Next
+                                     | MediaControls.Previous | MediaControls.Seek);
+            var remoteToggle = remote.HasFlag(MediaControls.PlayPauseToggle);
+            var help = ControlSupport.Unsupported(AirPlayHelp);
+            Array.Fill(support, help);
+            support[(int)PlayerControl.PlayPause] = (status == PlaybackStatus.Playing
+                ? remoteToggle || remote.HasFlag(MediaControls.Pause)
+                : remoteToggle || remote.HasFlag(MediaControls.Play)) ? ControlSupport.Supported : help;
+            if (remote.HasFlag(MediaControls.Next)) support[(int)PlayerControl.Next] = ControlSupport.Supported;
+            if (remote.HasFlag(MediaControls.Previous)) support[(int)PlayerControl.Previous] = ControlSupport.Supported;
+            if (remote.HasFlag(MediaControls.Seek)) support[(int)PlayerControl.Seek] = ControlSupport.Supported;
+            return new PlayerCapabilities(remote, app, support);
         }
 
         var toggle = controls.HasFlag(MediaControls.PlayPauseToggle);

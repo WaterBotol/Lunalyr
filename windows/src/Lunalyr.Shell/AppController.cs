@@ -264,7 +264,7 @@ public sealed partial class AppController : IAsyncDisposable
         _clockReader = ReadRendererClock;
         // Songs AirPlayed to this PC are one more session (listed only while a sender is connected).
         _airPlay = _options.AirPlay;
-        if (_airPlay is not null) source = _airPlaySource = new AirPlaySessionSource(source, _airPlay, _options.TimeProvider);
+        if (_airPlay is not null) source = _airPlaySource = new AirPlaySessionSource(source, _airPlay, _options.TimeProvider, guard: guard);
         _followed = new FollowedSessionSource(source, _settings.Player, log: message => _player.Info(message), time: _options.TimeProvider);
         Monitor = new NowPlayingMonitor(_followed, _options.TimeProvider, _options.Clock, message => _player.Debug(message));
     }

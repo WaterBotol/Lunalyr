@@ -50,16 +50,50 @@ public sealed class AirPlayCopyTests
         Assert.Equal("AirPlay", TrayFlyoutState.From(Inputs(AirPlaySong(artist: null))).Subtitle);
     }
 
+    // Before the sender gives its remote control (DACP), every control says to use the iPhone.
     [Fact]
-    public void EveryControlSaysToUseTheIPhone()
+    public void WithoutTheRemoteControlEveryControlSaysToUseTheIPhone()
     {
-        var caps = PlayerCapabilities.From(MediaControls.Play | MediaControls.Next | MediaControls.Seek, PlaybackStatus.Playing, MediaSourceApp.AirPlay);
+        var caps = PlayerCapabilities.From(MediaControls.None, PlaybackStatus.Playing, MediaSourceApp.AirPlay);
         foreach (var control in Enum.GetValues<PlayerControl>())
         {
             Assert.False(caps[control].IsSupported);
             Assert.Equal(PlayerCapabilities.AirPlayHelp, caps[control].Reason);
         }
         Assert.Equal(MediaControls.None, caps.Controls);
+    }
+
+    // With it, what the remote control takes works (owner's choice, 7 Dec 2026); rate, shuffle and repeat still say to use
+    // the iPhone.
+    [Fact]
+    public void WithTheRemoteControlItsControlsWork()
+    {
+        const MediaControls remote = MediaControls.Play | MediaControls.Pause | MediaControls.Next | MediaControls.Previous | MediaControls.Seek;
+        var caps = PlayerCapabilities.From(remote | MediaControls.Shuffle | MediaControls.PlaybackRate, PlaybackStatus.Playing, MediaSourceApp.AirPlay);
+        Assert.True(caps.CanPlayPause);
+        Assert.True(caps.CanSkipNext);
+        Assert.True(caps.CanSkipPrevious);
+        Assert.True(caps.CanSeek);
+        foreach (var control in new[] { PlayerControl.PlaybackRate, PlayerControl.Shuffle, PlayerControl.Repeat })
+        {
+            Assert.False(caps[control].IsSupported);
+            Assert.Equal(PlayerCapabilities.AirPlayHelp, caps[control].Reason);
+        }
+        Assert.Equal(remote, caps.Controls);
+
+        // Play/pause follows the state: paused needs Play, playing needs Pause.
+        var pauseOnly = PlayerCapabilities.From(MediaControls.Pause, PlaybackStatus.Paused, MediaSourceApp.AirPlay);
+        Assert.False(pauseOnly.CanPlayPause);
+        Assert.Equal(PlayerCapabilities.AirPlayHelp, pauseOnly[PlayerControl.PlayPause].Reason);
+
+        // The tray: the buttons are on and there's no note.
+        var state = TrayFlyoutState.From(Inputs(AirPlaySong()) with { Capabilities = caps });
+        Assert.True(state.FromAirPlay);
+        Assert.True(state.PlayPause.Enabled);
+        Assert.True(state.Next.Enabled);
+        Assert.True(state.Previous.Enabled);
+        Assert.Null(state.TransportNote);
+        Assert.Equal("YOASOBI · AirPlay", state.Subtitle);
     }
 
     // Ported from SystemNowPlayingTests.swift: testWithAirPlayChosenTheIdleLineSaysSo (the words; the following is
