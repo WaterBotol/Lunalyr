@@ -150,12 +150,17 @@ public sealed class AppControllerKaraokeBackgroundTests : IAsyncDisposable
         var (app, video) = Start(new AppSettings { BackgroundMode = "auto", Karaoke = true, KaraokeBackground = "musicVideo" }, new Embeddable());
         await WaitUntil(() => app.KaraokeDramas?.Available == true);
         await WaitUntil(() => video.Status is MusicVideoStatus.Missing && _renderer.Layers.Background == "karaoke.dramas.city");
+        Assert.True(app.KaraokeShowsDramas);
         // Dramas chosen outright: the same.
         app.ApplySettings(app.Settings with { KaraokeBackground = "dramas" });
         Assert.Equal("karaoke.dramas.city", _renderer.Layers.Background);
-        // Off: the reel stops, what it learnt is kept.
+        // Off: the reel stops, what it learnt is kept, and YouTube's player host is told the dramas went.
+        var told = 0;
+        app.StatusChanged += (_, _) => Interlocked.Increment(ref told);
         app.ApplySettings(app.Settings with { Karaoke = false });
         Assert.False(app.KaraokeDramas!.IsActive);
+        Assert.False(app.KaraokeShowsDramas);
+        Assert.True(Volatile.Read(ref told) > 0);
     }
 
     [Fact]

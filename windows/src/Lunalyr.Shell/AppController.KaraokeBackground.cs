@@ -59,8 +59,16 @@ public sealed partial class AppController
         FollowKaraokeBackground(settings);
         if (!settings.Karaoke)
         {
-            lock (_gate) _karaokePublished = null;
+            string? was;
+            lock (_gate)
+            {
+                was = _karaokePublished;
+                _karaokePublished = null;
+            }
             _karaokeLayer = null;
+            // YouTube's player host lets the dramas go (or the song's video, if the wallpaper type doesn't show it).
+            if (was is not null) RaiseStatusChanged();
+            return;
         }
         RefreshKaraokeLayers();
     }
