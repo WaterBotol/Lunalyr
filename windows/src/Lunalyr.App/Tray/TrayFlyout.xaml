@@ -204,8 +204,9 @@
                                     Padding="10,4,10,5" Click="SearchAgainButton_Click" />
                         </StackPanel>
 
-                        <!-- Search YouTube…: the Search YouTube window (the Mac's picker), never the browser. -->
-                        <Grid ColumnSpacing="8">
+                        <!-- Search YouTube…: the Search YouTube window (the Mac's picker), never the browser. Hidden while
+                             Karaoke is on, as the Mac panel's Search is. -->
+                        <Grid x:Name="SearchRow" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -264,7 +265,8 @@
                             <ComboBox x:Name="PlayerBox" Grid.Column="1" MinWidth="190" AutomationProperties.Name="Player"
                                       SelectionChanged="PlayerBox_SelectionChanged" />
                         </Grid>
-                        <Grid ColumnSpacing="8">
+                        <!-- The usual Layout list; while Karaoke is on its own Layout › stands in for it (KaraokePanel). -->
+                        <Grid x:Name="LayoutRow" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -366,8 +368,9 @@
                     </StackPanel>
                 </Border>
 
-                <!-- ===== Discord status, then the lyric card (the Mac panel's order) ===== -->
-                <Border Style="{StaticResource FlyoutCard}">
+                <!-- ===== Discord status, then the lyric card (the Mac panel's order); hidden while Karaoke is on, as
+                     the Mac's are ===== -->
+                <Border x:Name="ExtrasCard" Style="{StaticResource FlyoutCard}">
                     <Grid ColumnSpacing="4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
