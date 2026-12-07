@@ -110,6 +110,29 @@ public sealed class AirPlayReceiverLogTests : IDisposable
         sender.SendAsync("SET_PARAMETER", "rtsp://192.168.1.50/1",
             Dmap.Body(("minm", Dmap.Text("Encore")), ("asar", Dmap.Text("YOASOBI")), ("astm", Dmap.UInt32(271_440))), RtspContentTypes.Dmap);
 
+    // DACP on the first live cast: which requests carried the remote-control headers, whether they were usable, and when
+    // the remote control became known; never Active-Remote's value.
+    [Fact]
+    public async Task TheRemoteControlHeadersAreToldWithoutTheirValue()
+    {
+        Assert.True(_receiver.Start());
+        var sender = new TestAirPlaySender(_transport.Connect(7000, "192.168.1.20:50123"));
+        using var _1 = sender;
+        Assert.Equal(200, (await sender.SendAsync("GET", "/info", null, null, ("Active-Remote", "1986535575"))).Status);
+        await sender.PairAsync();
+        Assert.False(Logged("remote control is known")); // half a pair
+        Assert.Equal(200, (await sender.SendAsync("SETUP", "rtsp://192.168.1.50/1", BinaryPlistWriter.Write(SessionBody()),
+            RtspContentTypes.BinaryPlist, ("DACP-ID", "not-hex"), ("Active-Remote", "1986535575"))).Status);
+        Assert.True(Logged("AirPlay: 192.168.1.20:50123 GET /info [Active-Remote] → 200"));
+        Assert.True(Logged("SETUP rtsp://192.168.1.50/1 [DACP-ID, Active-Remote: unusable] → 200"));
+        Assert.False(Logged("remote control is known"));
+
+        Assert.Equal(200, (await sender.SendAsync("POST", "/feedback", null, null, ("DACP-ID", "1A2B3C4D5E6F7081"))).Status);
+        Assert.True(Logged("AirPlay: the sender's remote control is known (DACP-ID 1A2B3C4D5E6F7081); Lunalyr's play, pause, skip and seek can reach it"));
+        Assert.Single(_log.Lines, l => l.Contains("remote control is known", StringComparison.Ordinal));
+        Assert.DoesNotContain("1986535575", _log.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AConversationIsToldRequestByRequestWithoutASecret()
     {

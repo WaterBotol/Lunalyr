@@ -32,8 +32,9 @@ Nothing was translated.
 - **shairport-sync's `pair_ap` folder** (MIT/BSD, ejurgensen): the transient pair-setup and the encrypted channel's
   key derivation and framing.
 - **shairport-sync's `dacp.c` and `rtsp.c`** (MIT-style): the DACP-ID and Active-Remote headers, the
-  `iTunes_Ctrl_<DACP-ID>._dacp._tcp` service, and the `/ctrl-int/1/` commands. These are recalled protocol facts, written
-  down and implemented in Lunalyr's own structure; no code was copied.
+  `iTunes_Ctrl_<DACP-ID>._dacp._tcp` service, and the `/ctrl-int/1/` commands. Which requests carry the headers was
+  checked in `rtsp.c` (`GET /info` and the AirPlay 2 SETUP); the rest are protocol facts, written down and implemented
+  in Lunalyr's own structure. No code was copied.
 
 **No GPL project was opened**: not owntone/forked-daapd, UxPlay, RPiPlay, playfair or airplay2-receiver.
 
@@ -57,8 +58,9 @@ knowing they come from an Apple device (a legal grey area like the AirPort Expre
 The owner chose this on 7 Dec 2026 ("AirPlay pause: Add it"): Karaoke's pause after each song, and Lunalyr's own play,
 pause and skip, must reach the iPhone that is casting.
 
-1. **Headers.** Any RTSP request may carry `DACP-ID` (up to 16 hex digits) and `Active-Remote` (a 32-bit number). The
-   session keeps the latest of each for its connection. Once it holds the receiver it reports the pair
+1. **Headers.** Any RTSP request may carry `DACP-ID` (up to 16 hex digits) and `Active-Remote` (a 32-bit number);
+   shairport-sync reads them on `GET /info` and on the AirPlay 2 stream SETUP. The session keeps the latest of each
+   for its connection. Once it holds the receiver it reports the pair
    (`AirPlayRemoteControlChanged`), after the request that made it known or changed it. A refused sender, or a
    remote-control-only connection (which never takes the slot), reports nothing. The pair is on the sender snapshot
    (`RemoteControl`, `HasRemoteControl`) until the sender leaves. `DacpRemote.ToString` never shows Active-Remote.
@@ -70,8 +72,10 @@ pause and skip, must reach the iPhone that is casting.
 3. **Commands.** `GET /ctrl-int/1/<command>` with `Active-Remote: <value>`: `play`, `pause`, `playpause`, `nextitem`,
    `previtem`, and seek as `setproperty?dacp.playingtime=<ms>`. The connection goes first to the address the sender's
    RTSP connection came from (with its IPv6 scope, for link-local), on the resolved port, then to Bonjour's addresses
-   (IPv4 first). 204 or 200 counts as taken. Anything else, or no answer within 2 s, is false. HttpClient runs with no
-   proxy, no redirects and no cookies.
+   (IPv4 first; an address that doesn't answer gets at most 1 s while others are left). 204 or 200 counts as taken.
+   Anything else, or no answer within 2 s, is false. HttpClient runs with no proxy, no redirects and no cookies, and
+   closes each connection, so a `nextitem` is never re-sent on a stale one. The first command to a sender can take up
+   to 3 s (lookup) plus 2 s (command); later ones only the command.
 4. **Who sends.** Only `AirPlayMediaSession`'s `Try…` methods, which only the UI (a click or a key) and Karaoke's
    song-end pause call, the same rule as every `IMediaSession`. The `PlaybackGuard` is asked first. Nothing is sent at
    start-up, from background logic, from diagnostics or from tests (the tests use fakes for DNS-SD and HTTP).
@@ -157,8 +161,12 @@ phone name (nor the phone's Bonjour host name) is ever written.
    - No anchor, or only a pause anchor, while the phone shows it playing: it may expect PTP timing, which we don't
      answer.
 4. **Lunalyr's pause, skip or seek don't reach the iPhone** → DACP.
-   - Look for `the sender's remote control is known (DACP-ID …)`. Without it, the phone never sent both headers on
-     the connection that holds the receiver, and the buttons stay off with the help line.
+   - Look for `the sender's remote control is known (DACP-ID …)`. Without it, the buttons stay off with the help line.
+     Each request line shows which remote-control headers came with it, never their values: `GET /info
+     [DACP-ID, Active-Remote] → 200`. No such mark on any line: the phone never sent them. Marks only on a connection
+     whose SETUP says `remote control only`: they came where they are deliberately not used (that connection never
+     holds the receiver). `[DACP-ID, Active-Remote: unusable]`: the DACP-ID wasn't hex or Active-Remote wasn't a
+     32-bit number.
    - The first command logs `DNS-SD resolved iTunes_Ctrl_… : port N, K addresses`. `DNS-SD did not find … within 3 s`,
      `found no usable …` or `could not resolve …` mean Bonjour didn't find the phone's remote control.
    - Each command logs `DACP pause → 204 (port N)`. A status with `(not taken)` means the phone refused it (403: its

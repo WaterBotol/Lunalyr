@@ -13,6 +13,7 @@ using System.Net;
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.AirPlay.Channel;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Rtsp;
 using Lunalyr.Core.Logging;
 
@@ -400,13 +401,25 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
     private void LogRequest(SessionState state, RtspRequest request, AirPlayReply reply)
     {
         var kind = request.Method == RtspMethods.SetParameter && request.Headers["Content-Type"] is { } type ? $" [{type}]" : "";
-        var line = $"AirPlay: {state.Session.SenderAddress} {request.Method} {request.Path}{kind} → {reply.Response.Status}"
+        var line = $"AirPlay: {state.Session.SenderAddress} {request.Method} {request.Path}{kind}{RemoteControlHeaders(request)} → {reply.Response.Status}"
                    + (reply.Note is { } note ? $" ({note})" : "");
         var feedback = request.Method == RtspMethods.Post && request.Path.EndsWith("/feedback", StringComparison.Ordinal);
         var quiet = (feedback && Interlocked.Increment(ref state.Feedbacks) > 1)
             || (request.Method == RtspMethods.SetParameter && reply.Response.Status == 200 && Interlocked.Increment(ref state.SetParameters) > 3);
         if (quiet) _log.Debug(line);
         else _log.Info(line);
+    }
+
+    // Which of the sender's remote-control headers came with a request (never their values), and whether the pair is
+    // unusable: " [DACP-ID, Active-Remote]", " [Active-Remote]", " [DACP-ID, Active-Remote: unusable]".
+    private static string RemoteControlHeaders(RtspRequest request)
+    {
+        var id = request.Headers[DacpRemote.DacpIdHeader];
+        var remote = request.Headers[DacpRemote.ActiveRemoteHeader];
+        if (id is null && remote is null) return "";
+        var names = id is not null && remote is not null ? "DACP-ID, Active-Remote" : id is not null ? "DACP-ID" : "Active-Remote";
+        var unusable = id is not null && remote is not null && DacpRemote.FromHeaders(id, remote) is null ? ": unusable" : "";
+        return $" [{names}{unusable}]";
     }
 
     // The first packet each stream opens, and packets that don't open: the first, then every 100th, never each.

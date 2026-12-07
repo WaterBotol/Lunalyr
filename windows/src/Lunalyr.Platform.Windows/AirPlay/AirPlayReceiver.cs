@@ -320,7 +320,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
                 var known = remote.IsAttached;
                 remote.Attach(changed.Remote, server.SenderAddressOf(session));
                 if (!known)
-                    _logger.Player.Info($"AirPlay: the sender's remote control is known ({changed.Remote}); Lunalyr's play, pause, skip and seek can reach it");
+                    _logger.Player.Info($"AirPlay: the sender's remote control is known (DACP-ID {changed.Remote.DacpId}); Lunalyr's play, pause, skip and seek can reach it");
                 break;
             case AirPlayTornDown { WholeConnection: true }:
                 remote?.Detach();

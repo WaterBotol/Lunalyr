@@ -1,7 +1,8 @@
 // DACP, the sender's remote control: an AirPlay sender that can be controlled from the receiver sends two RTSP headers,
 // DACP-ID (a 64-bit id in hex) and Active-Remote (a number the sender checks on each command). It publishes a Bonjour
 // service iTunes_Ctrl_<DACP-ID>._dacp._tcp on its own HTTP port, and takes GET /ctrl-int/1/<command> there with the
-// Active-Remote header. Facts from shairport-sync's dacp.c and rtsp.c (MIT-style), written down first, not translated.
+// Active-Remote header. Protocol facts as shairport-sync (MIT-style) uses them (rtsp.c reads the headers on GET /info and
+// the AirPlay 2 SETUP), written down and implemented in Lunalyr's own structure; nothing was translated.
 // Active-Remote is a credential for the phone's remote control: it is never logged, and the types below keep it out of
 // their ToString.
 
