@@ -165,6 +165,8 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
     private void Follow()
     {
         if (_disposed) return;
+        // Karaoke's drama compilations have the player while Karaoke shows them (YouTubeWallpaperHost.Dramas.cs).
+        if (FollowDramas()) return;
         // The type drawn, not the one chosen: power saving can show Line patterns or Colour only instead of the video. Under
         // Reduce Motion (Animation effects off) no player is opened: the wallpaper shows the video's still, as on the Mac.
         // Karaoke's Music video background shows the song's video whatever the wallpaper type (AppController.KaraokeBackground.cs).
@@ -221,7 +223,8 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
             // A song change while WebView2 was being made: the video wanted now, not the one asked for then.
             if (_videoId is not { } current) return;
             Perform(_session.Attach(current));
-            _loop.Start();
+            // The dramas play on their own clock, never synced to the song.
+            if (!_dramaMode) _loop.Start();
             _placement ??= Repeat(2, () =>
             {
                 Place();
@@ -232,7 +235,8 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         {
             _opening = false;
             _log.Warn("Music video: YouTube's player (WebView2) couldn't be started.", ex);
-            _video.ReportPlaybackFailure(new MusicVideoSource.YouTube(videoId), MusicVideoPlaybackFailure.Transient);
+            if (_dramaMode) DramaFailed(videoId, MusicVideoPlaybackFailure.Transient);
+            else _video.ReportPlaybackFailure(new MusicVideoSource.YouTube(videoId), MusicVideoPlaybackFailure.Transient);
         }
     }
 
@@ -300,7 +304,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         {
             var (framing, box, _) = Look();
             var captions = AskCaptions(video);
-            var html = Encoding.UTF8.GetBytes(YouTubeEmbed.Html(video, _pageStart, _pageNumber, overscan: framing.YouTubeOverscan(), box: box,
+            var html = Encoding.UTF8.GetBytes(YouTubeEmbed.Html(video, _pageStart, _pageNumber, overscan: Overscan(framing), box: box,
                 captions: captions));
             e.Response = _environment.CreateWebResourceResponse(Stream(html), 200, "OK",
                 "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: strict-origin-when-cross-origin");
@@ -319,7 +323,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
     /// </summary>
     private string? AskCaptions(string video)
     {
-        if (!_video.WantsCaptions(new MusicVideoSource.YouTube(video))) return null;
+        if (_dramaMode || !_video.WantsCaptions(new MusicVideoSource.YouTube(video))) return null;
         var lyricLanguage = _video.CaptionLanguage();
         var language = YouTubeEmbed.CaptionLanguage(lyricLanguage);
         _video.LogCaption(MusicVideoCaptionLog.AskedLine(language ?? "the video's own"));
@@ -449,7 +453,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
                 _look = null;
                 ApplyLook();
                 if (_controller is not null) _controller.IsVisible = _session.HasPlayer;
-                _loop.Tick();
+                if (!_dramaMode) _loop.Tick();
                 break;
             case YouTubeEmbedSession.EffectKind.Load when _controller is not null:
                 _reveal.Reset();
@@ -457,7 +461,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
                 _controller.IsVisible = false;
                 _pageVideo = effect.VideoId;
                 _pageNumber = effect.Page;
-                _pageStart = MusicVideoTiming.VideoTime(_app.ReadSongPosition().Time, _video.CurrentOffset, null) ?? 0;
+                _pageStart = _dramaMode ? DramaStart : MusicVideoTiming.VideoTime(_app.ReadSongPosition().Time, _video.CurrentOffset, null) ?? 0;
                 _look = null;
                 ApplyLook();
                 _controller.CoreWebView2.Navigate(YouTubeEmbed.PageUrl(effect.Page).AbsoluteUri);
@@ -468,7 +472,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
                 Uncover(false);
                 _pageVideo = next;
                 _pageNumber = effect.Page;
-                _pageStart = MusicVideoTiming.VideoTime(_app.ReadSongPosition().Time, _video.CurrentOffset, null) ?? 0;
+                _pageStart = _dramaMode ? DramaStart : MusicVideoTiming.VideoTime(_app.ReadSongPosition().Time, _video.CurrentOffset, null) ?? 0;
                 _look = null;
                 ApplyLook();
                 _ = SwitchAsync(next, effect.Page);
@@ -481,6 +485,11 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
                 if (_controller is not null) _controller.IsVisible = false;
                 _idle.Reset();
                 Run("window.lunalyrPause && window.lunalyrPause()");
+                if (_dramaMode)
+                {
+                    DramaFailed(id, effect.Failure);
+                    break;
+                }
                 _log.Info($"Music video: YouTube's player couldn't show the video ({effect.Failure}).");
                 _video.ReportPlaybackFailure(new MusicVideoSource.YouTube(id), effect.Failure);
                 break;
@@ -514,6 +523,8 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
             width = client.Right - client.Left;
             height = client.Bottom - client.Top;
         }
+        // The dramas: filled, past the screen's edges so their captions and YouTube's title fall off.
+        if (_dramaMode) return (MusicVideoFraming.Fill, null, DramaBounds(Math.Max(0, width), Math.Max(0, height)));
         if (!framing.IsWhole() || width <= 0 || height <= 0)
             return (framing, null, new Windows.Foundation.Rect(0, 0, Math.Max(0, width), Math.Max(0, height)));
         // Shown whole: never larger than the screen; the page draws the 16:9 player at the box inside it, so YouTube's own
@@ -536,10 +547,13 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         _look = (framing, box, blur, bounds);
         _controller.Bounds = bounds;
         if (!_session.Ready) return; // a loading page gets its framing and box in its HTML; the blur once it is ready
-        Run(YouTubeEmbed.OverscanScript(framing.YouTubeOverscan()));
+        Run(YouTubeEmbed.OverscanScript(Overscan(framing)));
         Run(YouTubeEmbed.BoxScript(box));
         Run($"window.lunalyrBlur && window.lunalyrBlur({blur.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
     }
+
+    /// <summary>How far the page zooms the player: the framing's, or none for the dramas (their bounds crop them already).</summary>
+    private double Overscan(MusicVideoFraming framing) => _dramaMode ? 1 : framing.YouTubeOverscan();
 
     private void Run(string script)
     {
@@ -575,7 +589,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         // covered or hidden wallpaper) is what reopens it when the song plays again. Waiting for a player here left the
         // video gone for good once both had happened (seen live on the Yoga, 15 Nov 2026: Apple Music paused for over
         // ten minutes, the screen off, then playing again showed only the still).
-        if (_disposed || _videoId is null) return;
+        if (_disposed || _videoId is null || _dramaMode) return;
         var paused = SurfacePaused();
         _loop.SetSurfacePaused(paused);
         if (!paused && !_loop.IsRunning) _loop.Start();
@@ -648,6 +662,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         _session.Stop();
         Run("window.lunalyrPause && window.lunalyrPause()");
         CloseWebView();
+        if (_dramaMode) DramaPlayerClosed();
     }
 
     public void RecreatePlayer()
@@ -758,7 +773,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         // Power saving samples half as often (MusicVideoAmbience.IntervalFor); it can come and go while the video plays.
         var interval = TimeSpan.FromSeconds(MusicVideoAmbience.IntervalFor(_engine.PowerSaving));
         if (_glowTimer is { } timer && timer.Interval != interval) timer.Interval = interval;
-        if (_glowBusy || _core is not { } core || !_feed.PlayerVisible || !_settings().YouTubeFraming.FollowsVideo()
+        if (_glowBusy || _dramaMode || _core is not { } core || !_feed.PlayerVisible || !_settings().YouTubeFraming.FollowsVideo()
             || !_app.ReadSongPosition().Playing) return;
         // Not while YouTube's controls are drawn (covered only on screen): they would tint the glow.
         if (!MusicVideoOverlayMask.Capturable(Environment.TickCount64 / 1000.0, _controlsAt)) return;
@@ -830,6 +845,7 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         _glowTimer?.Stop();
         void Teardown()
         {
+            StopDramas();
             Close();
             if (_hwnd != 0) DestroyWindow(_hwnd);
             _hwnd = 0;

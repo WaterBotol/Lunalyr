@@ -29,6 +29,9 @@ public sealed partial class AppController
     /// <summary>The drama compilations' reel (YouTube's player host shows its cuts), or null until <see cref="UseKaraokeDramas"/>.</summary>
     public KaraokeDramaReel? KaraokeDramas => _karaokeReel;
 
+    /// <summary>Karaoke's background is the drama compilations now: YouTube's player shows the reel's parts (<see cref="StatusChanged"/> says when this changes).</summary>
+    public bool KaraokeShowsDramas => Settings.Karaoke && _karaokePublished is { } layer && layer.StartsWith("karaoke.dramas.", StringComparison.Ordinal);
+
     /// <summary>
     /// Connects the drama compilations: their reel, checking each video with oEmbed through <paramref name="http"/> (null:
     /// none is checked, so none is shown). Call once, after <see cref="UseMusicVideo"/>; never in tests with a real client.
@@ -116,6 +119,8 @@ public sealed partial class AppController
         }
         _app.Info($"Karaoke: the wallpaper draws {layer}.");
         PublishLayers();
+        // YouTube's player host follows: it shows the dramas, or the song's video, or closes.
+        RaiseStatusChanged();
     }
 
     partial void KaraokeBackgroundLayer(AppSettings settings, ref string? layer)
