@@ -49,7 +49,7 @@ public sealed class SpreadSetupRenderTests : IDisposable
     public static readonly string[] Ids =
     [
         "editorial", "spoken", "cascade", "cutout", "scattered", "constellation", "constellationEditorial", "echo",
-        "hinge", "broadside", "portal", "mosaic", "torque", "fable",
+        "hinge", "broadside", "portal", "mosaic", "torque", "fable", "road",
     ];
 
     public static TheoryData<string> Compositions()

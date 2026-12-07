@@ -1,3 +1,4 @@
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Render.Scene;
@@ -52,13 +53,14 @@ public sealed class FableFactory(IWordBreaker? breaker = null, Logger? logger = 
     public IRenderLayer Create() => new FableLayer(breaker ?? SimpleWordBreaker.Instance, logger);
 }
 
-/// <summary>The stage layouts' factories (the six, and Text messages), registered under the Mac's ids.</summary>
+/// <summary>The stage layouts' factories (the six, Road, and Text messages), registered under the Mac's ids.</summary>
 public static class StageFactories
 {
-    public static IRenderLayerFactory[] All(IWordBreaker? breaker = null, Logger? logger = null) =>
+    /// <param name="roadMarkings">What Road's road shows (the hidden <c>custom.roadMarkings</c>), read each frame; none when null.</param>
+    public static IRenderLayerFactory[] All(IWordBreaker? breaker = null, Logger? logger = null, Func<RoadMarkings>? roadMarkings = null) =>
     [
         new HingeFactory(breaker, logger), new BroadsideFactory(breaker, logger), new PortalFactory(breaker, logger),
         new MosaicFactory(breaker, logger), new TorqueFactory(breaker, logger), new FableFactory(breaker, logger),
-        new TextMessagesFactory(breaker, logger),
+        new RoadFactory(breaker, logger, roadMarkings), new TextMessagesFactory(breaker, logger),
     ];
 }

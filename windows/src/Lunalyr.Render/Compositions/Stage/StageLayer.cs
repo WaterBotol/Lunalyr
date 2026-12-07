@@ -183,7 +183,7 @@ internal class StageLine : IDisposable
     }
 }
 
-/// <summary>The shared stage of Hinge, Broadside, Portal, Mosaic, Torque and Fable.</summary>
+/// <summary>The shared stage of Hinge, Broadside, Portal, Mosaic, Torque, Fable and Road.</summary>
 internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, Logger? logger)
     : LyricCompositionLayer(kind, breaker, logger)
 {
@@ -438,6 +438,12 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
     protected virtual bool OwnsReduceMotion => false;
 
     /// <summary>
+    /// Whether a word-timed line stays where it is as a whole, neither swelling nor sliding as it comes and goes (the Mac's
+    /// <c>pinned</c> in LyricLayerView, d075554): Road's words sit on the road under them.
+    /// </summary>
+    protected virtual bool PinsLine => false;
+
+    /// <summary>
     /// Draws the line's words. <paramref name="stage"/> maps stage pixels (top-left origin, <see cref="Stage"/> in
     /// size) to the device; <paramref name="alpha"/> is the line's opacity and <paramref name="blur"/> a line-timed
     /// line's entrance blur (device pixels). <paramref name="shown"/> is how many of the line's runs are laid out (the
@@ -476,9 +482,10 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         if (source.WordTimed)
         {
             alpha = presence * opacity;
-            // Reduce Motion: the line fades; it does not slide or swell.
-            var swell = reduce ? 1 : (float)(0.965 + 0.035 * arrived - 0.012 * gone);
-            var slide = reduce ? 0 : (float)(((1 - arrived) * 0.20 - gone * 0.10) * BaseSize);
+            // Reduce Motion: the line fades; it does not slide or swell. Nor does a pinned line (Road's words sit on the road).
+            var still = reduce || PinsLine;
+            var swell = still ? 1 : (float)(0.965 + 0.035 * arrived - 0.012 * gone);
+            var slide = still ? 0 : (float)(((1 - arrived) * 0.20 - gone * 0.10) * BaseSize);
             local = Matrix3x2.CreateScale(swell, centre) * Matrix3x2.CreateTranslation(0, slide);
         }
         else

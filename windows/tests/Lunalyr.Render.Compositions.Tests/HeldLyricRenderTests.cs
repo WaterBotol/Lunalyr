@@ -37,7 +37,7 @@ public sealed class HeldLyricRenderTests : IDisposable
     private static readonly string[] Ids =
     [
         "editorial", "spoken", "cascade", "cutout", "scattered", "constellation", "constellationEditorial", "echo",
-        "hinge", "broadside", "portal", "mosaic", "torque", "fable",
+        "hinge", "broadside", "portal", "mosaic", "torque", "fable", "road",
     ];
 
     /// <summary>Song times in "Neon Harbour": two in the wrapping line (the M5 report's 0:33.75, and 0:36 from

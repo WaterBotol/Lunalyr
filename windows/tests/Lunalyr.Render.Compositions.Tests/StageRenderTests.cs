@@ -9,7 +9,7 @@ using Lunalyr.Tools.CompositionPreview;
 namespace Lunalyr.Render.Compositions.Tests;
 
 /// <summary>
-/// The stage layouts (Hinge, Broadside, Portal, Mosaic, Torque, Fable) drawn offscreen: the drawing parts of the Mac's
+/// The stage layouts (Hinge, Broadside, Portal, Mosaic, Torque, Fable, Road) drawn offscreen: the drawing parts of the Mac's
 /// StageLyricSnapshotTests, StageMotionTests, FableRenderTests and StageReadingTests, on the same lines.
 /// </summary>
 [Collection(GpuCollection.Name)]
@@ -22,7 +22,7 @@ public sealed class StageRenderTests : IDisposable
     private readonly Logger _logger;
     private static readonly Vector4 Background = Fixtures.Night.Base;
 
-    public static readonly string[] Ids = ["hinge", "broadside", "portal", "mosaic", "torque", "fable"];
+    public static readonly string[] Ids = ["hinge", "broadside", "portal", "mosaic", "torque", "fable", "road"];
 
     public StageRenderTests() => _logger = new Logger(LogLevel.Warn, _sink);
 
@@ -255,7 +255,7 @@ public sealed class StageRenderTests : IDisposable
     }
 
     /// <summary>Whether the layout hands the scene's first line on to the next inside a phrase run (Torque, Hinge, Portal).</summary>
-    private static bool Carries(string id, bool reduceMotion) => !reduceMotion && id is "torque" or "hinge" or "portal";
+    private static bool Carries(string id, bool reduceMotion) => !reduceMotion && id is "torque" or "hinge" or "portal" or "road";
 
     /// <summary>A line 2.3 s after <paramref name="line"/>, so no instrumental break (2.4 s or more) opens before it.</summary>
     private static LyricLine Following(LyricLine line) => new()

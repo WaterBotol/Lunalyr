@@ -11,7 +11,7 @@
 // and a hash of the frame every tenth of a second to compare two builds pixel for pixel.
 //
 // Compositions: editorial, spoken, cascade, cutout, scattered, constellation, constellationEditorial, echo, and the
-// stage layouts hinge, broadside, portal, mosaic, torque, fable. With -reveal, every fixture uses that word entrance
+// stage layouts hinge, broadside, portal, mosaic, torque, fable, road. With -reveal, every fixture uses that word entrance
 // and the file names carry it (<composition>-<reveal>-<fixture>-<seconds>.png). With -reduce, every scene asks for
 // Reduce Motion (SceneSnapshot.ReduceMotion, as with Windows' "Animation effects" off) and the names carry "-reduced"
 // after the composition and reveal; the tool never reads the system's own setting.
@@ -22,6 +22,9 @@
 //
 // With -karaoke, every scene asks for Karaoke mode (SceneSnapshot.Karaoke, the Mac's Test Build 178): synced lyrics are
 // drawn as the karaoke stage instead of the layout, and the file names carry "-karaoke" after the composition.
+//
+// With -roadMarkings stars|lanes, Road draws that road under its words (the hidden custom.roadMarkings; none by default);
+// add -tag to keep the files apart.
 //
 // With -cover, every scene takes the album colours of the picture given (decoded as the app decodes artwork) and the
 // lyrics are drawn over the album colour background ("gradient", with its scrim and text backing), as on the desktop,
@@ -60,6 +63,7 @@ var extras = new List<(string Name, string Value)>();
 string? tag = null;
 string? cover = null;
 var karaoke = false;
+var roadMarkings = Lunalyr.Core.Compositions.RoadMarkings.None;
 for (var i = 0; i < args.Length; i++)
 {
     string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -84,6 +88,7 @@ for (var i = 0; i < args.Length; i++)
         case "tag": tag = Next(); break;
         case "cover": cover = Next(); break;
         case "karaoke": karaoke = true; break;
+        case "roadMarkings": roadMarkings = Lunalyr.Core.Compositions.RoadGeometry.ParseMarkings(Next()); break;
         case "dump":
             foreach (var line in ((Lunalyr.Core.Lyrics.LyricResult.Synced)Fixtures.English().Lyrics!).Lines)
                 Console.WriteLine($"{line.Start:0.00}-{line.End:0.00} wt={line.WordTimed} [{line.Text}] " + string.Join(" | ", line.Words.Select(w => $"{w.Text}@{w.Start:0.00}")));
@@ -109,7 +114,7 @@ IRenderLayerFactory[] factories =
     new ScatteredFactory(breaker), new ConstellationFactory(breaker), new ConstellationEditorialFactory(breaker),
     new EchoFactory(breaker),
 ];
-factories = [.. factories, .. StageFactories.All(breaker)];
+factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings)];
 var style = reveal is null ? null : LyricStyle.Default with { Reveal = reveal };
 var fixtures = new Dictionary<string, Func<SceneSnapshot>>
 {

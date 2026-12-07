@@ -29,7 +29,7 @@ public sealed class LayoutColourMatrixTests : IDisposable
     /// </summary>
     public static readonly TheoryData<string> Layouts = new()
     {
-        "scattered", "constellation", "echo", "editorial", "spoken", "cascade", "hinge", "torque", "fable",
+        "scattered", "constellation", "echo", "editorial", "spoken", "cascade", "hinge", "torque", "fable", "road",
     };
 
     private IRenderLayer Layer(string id)
