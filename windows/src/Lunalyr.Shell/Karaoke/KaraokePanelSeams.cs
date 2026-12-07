@@ -15,8 +15,10 @@ public enum KaraokeMenuItemKind
 }
 
 /// <summary>One item of a karaoke submenu (the Mac's <c>MenuPanelMenuItem</c>).</summary>
+/// <param name="Badge">A tag at the item's trailing edge (the Microphones menu's "Mic 2"), or null.</param>
+/// <param name="Greyed">Shown greyed though it can be chosen (a picked microphone that isn't connected).</param>
 public sealed record KaraokeMenuItem(string Id, string Title, bool Checked = false, bool Enabled = true, string? Help = null,
-    KaraokeMenuItemKind Kind = KaraokeMenuItemKind.Item)
+    KaraokeMenuItemKind Kind = KaraokeMenuItemKind.Item, string? Badge = null, bool Greyed = false)
 {
     public static KaraokeMenuItem Separator(string id) => new(id, "", Kind: KaraokeMenuItemKind.Separator);
 
