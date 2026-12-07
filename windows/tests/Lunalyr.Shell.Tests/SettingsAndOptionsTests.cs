@@ -59,7 +59,7 @@ public sealed class AppSettingsTests
             "pauseWhenCovered", "pauseOnBatterySaver", "pauseWhenFullScreen", "lyricOffset", "repairQQGaps", "songOffsets",
             "lyricSourceOrder", "lyricSources", "lyricMatchMode", "lyrimuseFolder", "artistAliases", "creditsLayer", "openingTitle", "openingTitleCover", "openingTitleAlways", "openingTitleStrength",
             // The title's place (openingTitleLeft/Lift and floatingTitleEdge are written only once it is moved)
-            "openingTitleScale", "floatingTitleCard", "floatingTitleCentre", "floatingTitleFrames", "floatingTitleScale", "showInterludes", "thinkingOrbStyle",
+            "openingTitleScale", "floatingTitleCard", "floatingTitleCentre", "floatingTitleFrames", "floatingTitleScale", "showInterludes",
             "lyricHighlightMode", "lyricHighlightCustom", "rotateLayouts", "rotateLayoutCounts", "rotateLayoutsCursor",
             "constellationSpread", "constellationLinkOpacity", "echoStrength", "wordEntranceMix", "wordArrivalByStyle", "appTheme",
             "showControlsOnHover", "desktopPlayerTimeMode", "player",

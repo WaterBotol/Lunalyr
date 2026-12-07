@@ -131,10 +131,10 @@ public static class SettingsCopy
     /// <summary>What "Treat long pauses as breaks" (Lyrics › Instrumental breaks) changes (the Mac's <c>TimingPage.pauseCaption</c>).</summary>
     public static string PauseCaption(bool showInterludes)
     {
-        const string caption = "Lyrics timed only by line don’t say when singing stops. With the glowing orb on, a long gap after a line is shown as a break instead of one held line. Turn this off for songs with long held notes.";
+        const string caption = "Lyrics timed only by line don’t say when singing stops. With the typing dots on, a long gap after a line is shown as a break instead of one held line. Turn this off for songs with long held notes.";
         return showInterludes
             ? caption
-            : caption + " The orb is off, so this changes only QQ Music’s lyrics, whose held lines end early, and how long the words of a line before a long gap take to light up.";
+            : caption + " The dots are off, so this changes only QQ Music’s lyrics, whose held lines end early, and how long the words of a line before a long gap take to light up.";
     }
 
     public static IReadOnlyList<SettingsChoice> MatchModes { get; } =

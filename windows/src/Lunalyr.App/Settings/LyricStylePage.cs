@@ -1,4 +1,3 @@
-using Lunalyr.Core.Motion.ThinkingOrbs;
 using Lunalyr.Core.Colour;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Shell;
@@ -266,25 +265,10 @@ internal static class LyricStylePage
 
         // ---- Instrumental breaks ----
         Section(page, "Instrumental breaks");
-        page.Children.Add(Card("Glowing orb during breaks", null, "",
+        // The typing dots are the only break cue (the Mac's fbce9a6 and d41c2ee: the orbs, their style picker and preview
+        // are gone).
+        page.Children.Add(Card("Show typing dots during instrumental breaks", null, "",
             Toggle(ctx, s => s.ShowInterludes, (s, v) => s with { ShowInterludes = v })));
-        // The orb's style (the Mac's 13b8ed6): thinking-orbs' nine states, or Mix, with a live 64 pt preview.
-        var orbPreview = new OrbPreview(() => ctx.Current.ThinkingOrbStyle, reduceMotion);
-        SettingsChoice[] orbStyles =
-        [
-            new("listening", "Listening"), new("searching", "Searching"), new("solving", "Solving"), new("working", "Working"),
-            new("weaving", "Weaving"), new("connecting", "Connecting"), new("composing", "Composing"), new("shaping", "Shaping"),
-            new("breathing", "Breathing"), new("mix", "Mix"),
-        ];
-        var orbPicker = Combo(ctx, orbStyles,
-            s => ThinkingOrbStage.StyleValues.Contains(s.ThinkingOrbStyle ?? "") ? s.ThinkingOrbStyle! : "listening",
-            (s, v) => s with { ThinkingOrbStyle = v }, width: 180);
-        ctx.OnRefresh(_ => orbPreview.Refresh());
-        var orbControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        orbControls.Children.Add(orbPreview);
-        orbControls.Children.Add(orbPicker);
-        page.Children.Add(Indented(Card("Orb style", "Mix picks a different one for each break.", null,
-            orbControls)).ShowWhen(ctx, s => s.ShowInterludes));
 
         // Advanced instrumental breaks (moved from Timing: it decides when a break is shown).
         var pauses = Card("Treat long pauses as breaks", null, "",

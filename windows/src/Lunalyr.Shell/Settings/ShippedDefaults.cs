@@ -75,7 +75,6 @@ public static class ShippedDefaults
     public const double ConstellationSpread = 0.7000000000000001;
     public const double ConstellationLinkOpacity = 0;
     public const double EchoStrength = 1.8;
-    public const string ThinkingOrbStyle = "composing";
     public const string BackingVocalStyle = "scattered";
     public const string LyricColourMode = "sungSweep";
     public const double LyricColourSpeed = 0.8259117625584113;
@@ -103,7 +102,7 @@ public static class ShippedDefaults
 
     /// <summary>
     /// The Floating style a new install starts with (the Mac's <c>ShippedDefaults.floatingStyle</c>): Hinge at its own
-    /// size, pastel sung-sweep colour, Editorial type and the Listening orb. The keys it does not name take the Desktop
+    /// size, pastel sung-sweep colour and Editorial type. The keys it does not name take the Desktop
     /// style's new values.
     /// </summary>
     public static AppSettings FloatingLook(AppSettings desktop) => desktop with
@@ -116,7 +115,6 @@ public static class ShippedDefaults
         LyricColourMode = "sungSweep",
         EditorialAmount = 1.0,
         RomanizationDisplay = "below",
-        ThinkingOrbStyle = "listening",
         ConstellationLinkOpacity = 0.6,
         EchoStrength = 1.8,
         WordArrivalByStyle = new Dictionary<string, string>
@@ -176,7 +174,6 @@ public static class ShippedDefaults
             ConstellationSpread = ConstellationSpread,
             ConstellationLinkOpacity = ConstellationLinkOpacity,
             EchoStrength = EchoStrength,
-            ThinkingOrbStyle = ThinkingOrbStyle,
             BackingVocalStyle = BackingVocalStyle,
             LyricColourMode = LyricColourMode,
             LyricColourSpeed = LyricColourSpeed,

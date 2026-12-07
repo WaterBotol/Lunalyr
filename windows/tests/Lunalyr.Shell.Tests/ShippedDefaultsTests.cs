@@ -61,7 +61,6 @@ public sealed class ShippedDefaultsTests
         Assert.Equal(0.7, s.ConstellationSpread, 6);
         Assert.Equal(0, s.ConstellationLinkOpacity);
         Assert.Equal(1.8, s.EchoStrength);
-        Assert.Equal("composing", s.ThinkingOrbStyle);
         Assert.Equal("scattered", s.BackingVocalStyle);
         Assert.Equal("sungSweep", s.LyricColourMode);
         Assert.Equal(0.826, s.LyricColourSpeed, 3);
@@ -81,7 +80,6 @@ public sealed class ShippedDefaultsTests
         var floating = ShippedDefaults.ForNewInstall().WithLyricsSurface(LyricsSurface.Floating);
         Assert.Equal("hinge", floating.LyricComposition);
         Assert.Equal(1.0, floating.LyricScale);
-        Assert.Equal("listening", floating.ThinkingOrbStyle);
         Assert.Equal(2.0, floating.LyricColourSpeed);
         Assert.True(floating.LyricColourPastel);
         Assert.True(floating.EditorialTypography);

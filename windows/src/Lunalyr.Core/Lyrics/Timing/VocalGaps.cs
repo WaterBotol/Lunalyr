@@ -27,7 +27,7 @@ public readonly record struct VocalGap(double Start, double End, int NextVocal)
     /// The interlude dots for this break at <paramref name="time"/>, or null while they are invisible. They fade in
     /// after a short delay and out before the singing returns (ahead of it by up to the next-word preview lead).
     /// </summary>
-    public InstrumentalCue? InterludeCue(double time, double previewLead, double energy = 0)
+    public InstrumentalCue? InterludeCue(double time, double previewLead, InterludeDotsAudio? audio = null)
     {
         var elapsed = time - Start;
         var fadeIn = Easing.Smoothstep((elapsed - WallpaperMotion.InterludeInDelay) / WallpaperMotion.InterludeIn);
@@ -37,21 +37,26 @@ public readonly record struct VocalGap(double Start, double End, int NextVocal)
         var fadeOut = knownEnd ? Easing.Smoothstep((cueEnd - time) / WallpaperMotion.InterludeOut) : 1;
         var opacity = Math.Min(fadeIn, fadeOut);
         double? progress = knownEnd ? Math.Min(1, Math.Max(0, elapsed / Math.Max(0.01, cueEnd - Start))) : null;
-        var seed = LyricPhraseTiming.TimeSeed(Start) ^ 0x1D07_5EEDUL;
-        return opacity > 0 ? new InstrumentalCue(elapsed, opacity, progress, seed, energy, fadeOut, knownEnd ? cueEnd - Start : null) : null;
+        return opacity > 0
+            ? new InstrumentalCue(elapsed, opacity, progress, audio, fadeIn, 1 - fadeOut, knownEnd ? cueEnd - Start : null)
+            : null;
     }
 }
 
-/// <summary>The three interlude dots of an instrumental break.</summary>
+/// <summary>One frame of an instrumental break, for the typing dots (<see cref="InterludeDots"/>).</summary>
 /// <param name="Elapsed">Seconds since the break began.</param>
 /// <param name="Opacity">0…1.</param>
 /// <param name="Progress">How far through the break, 0…1; null when its end is unknown.</param>
-/// <param name="Seed">Seeds the dots' wander, so each break moves in its own way.</param>
-/// <param name="Energy">Live or timing-derived intensity, 0…1: livelier music, livelier dots.</param>
-/// <param name="Span">From the break's start to where the cue hands over (its end less the preview), null when unknown.</param>
-/// <param name="FadeOut">1 until the cue starts leaving, falling to 0 as it goes (the orb shrinks as it leaves).</param>
-public readonly record struct InstrumentalCue(double Elapsed, double Opacity, double? Progress, ulong Seed = 0x1D07_5EED,
-                                             double Energy = 0, double FadeOut = 1, double? Span = null);
+/// <param name="Audio">The music, smoothed (<see cref="InterludeDotsAudioFollower"/>), or null when audio capture is off: then the dots only take their turns.</param>
+/// <param name="Entering">0…1: the arrival's ease (smoothstep over <see cref="WallpaperMotion.InterludeIn"/>).</param>
+/// <param name="Leaving">0…1: the leave as the next line comes (over <see cref="WallpaperMotion.InterludeOut"/>).</param>
+/// <param name="Span">How long the dots are up, from the break's start to where the next line's preview takes over; null when unknown.</param>
+public readonly record struct InstrumentalCue(double Elapsed, double Opacity, double? Progress, InterludeDotsAudio? Audio = null,
+                                             double Entering = 1, double Leaving = 0, double? Span = null)
+{
+    /// <summary>Seconds until the next line's preview takes over; null when unknown.</summary>
+    public double? Remaining => Span is { } span ? Math.Max(0, span - Elapsed) : null;
+}
 
 /// <summary>Finds the instrumental break, if any, at a moment of the song.</summary>
 /// <remarks>

@@ -256,8 +256,8 @@ public sealed class SettingsCopyTests
     [Fact]
     public void ThePauseCaptionSaysWhenTheDotsAreOff()
     {
-        Assert.DoesNotContain("The orb is off", SettingsCopy.PauseCaption(showInterludes: true));
-        Assert.Contains("The orb is off", SettingsCopy.PauseCaption(showInterludes: false));
+        Assert.DoesNotContain("The dots are off", SettingsCopy.PauseCaption(showInterludes: true));
+        Assert.Contains("The dots are off", SettingsCopy.PauseCaption(showInterludes: false));
     }
 
     [Fact]

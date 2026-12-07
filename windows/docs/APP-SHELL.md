@@ -679,7 +679,7 @@ their own style. Details, checks and what wasn't seen live: [milestones/M7.md](m
   to Floating starts from the desktop's style with `lyricScale` 1 (Floating has its own text size). Style keys:
   `fontChoice`, `fontFamily`, `lyricComposition`, `constellationSpread`, `constellationLinkOpacity`,
   `wordRevealByStyle`, `wordArrival`, `wordArrivalByStyle`, `nextWordPreviewByStyle`, `nextWordPreviewLead`,
-  `wordEntranceMix`, `echoStrength`, `lyricScale`, `showInterludes`, `thinkingOrbStyle`, `wordSymbolsEnabled`,
+  `wordEntranceMix`, `echoStrength`, `lyricScale`, `showInterludes`, `wordSymbolsEnabled`,
   `actionWordsEnabled`, `actionWordsStrength`, `editorialTypography`, `editorialAmount`,
   `randomizeLyricFonts`, `rotateLayouts`, `backingVocalsLayer`, `backingVocalStyle`, `creditsLayer`, `openingTitle`,
   `openingTitleCover`, `romanizationDisplay`, `lyricColourMode`, `lyricColourSpeed`, `lyricColourStrength`,
@@ -1338,7 +1338,7 @@ remembered styles, which belong to the music.
   grey under it until the wipe is done (`StageLayer.DrawSwept`, `DrawLive`); Torque and Fable then show a word that is
   no longer live at 0.86 of its white, Portal's words off the pill and Mosaic's small stack are grey until sung (the
   Mac's 8249b92). The text on Cutout's labels, the Cutout · Highlight tiles, Portal's pill and Mosaic's bar sweeps
-  from 0.4 of the card's text to full. Unsynced lyrics are white. The highlight, orb and dots
+  from 0.4 of the card's text to full. Unsynced lyrics are white. The highlight and the break dots
   keep the cover's colours; there is no underline under sung words.
   **Music reactive**: a line takes the cover's colours brighter and deeper by its loudest moment
   (`OrganicMotion.VocalIntensity`), from six settled inks; the Mac follows the voice frame by frame (or live audio),

@@ -185,7 +185,7 @@ public sealed partial record AppSettings
 /// <summary>Which settings belong to a monitor's look.</summary>
 public static class MonitorLookKeys
 {
-    /// <summary>Kept per slot: the lyric style (layout, typeface, colours, highlights, readings and translations shown, entrances, the orb, word symbols and action words, the title card).</summary>
+    /// <summary>Kept per slot: the lyric style (layout, typeface, colours, highlights, readings and translations shown, entrances, the break dots, word symbols and action words, the title card).</summary>
     public static IReadOnlyList<string> Style => LyricStyleProfiles.Keys;
 
     /// <summary>
