@@ -34,10 +34,12 @@ public sealed class KaraokeMusicVideoTests
     }
 
     [Fact]
-    public void KaraokesWishChangesNothingWhileMusicVideoIsTheWallpaper()
+    public async Task KaraokesWishChangesNothingWhileMusicVideoIsTheWallpaper()
     {
         var controller = _world.Controller(_world.Resolver());
         controller.Update(_world.Track, enabled: true, online: false);
+        // The look-up's own news comes first: only the wish's would count.
+        await controller.SettleAsync();
         var changes = 0;
         controller.Changed += () => changes++;
         controller.SetKaraokeWants(true);
