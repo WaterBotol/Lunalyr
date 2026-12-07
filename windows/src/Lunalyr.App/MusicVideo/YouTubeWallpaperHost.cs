@@ -167,8 +167,9 @@ internal sealed partial class YouTubeWallpaperHost : IMusicVideoPlaybackSurface,
         if (_disposed) return;
         // The type drawn, not the one chosen: power saving can show Line patterns or Colour only instead of the video. Under
         // Reduce Motion (Animation effects off) no player is opened: the wallpaper shows the video's still, as on the Mac.
-        var wanted = WallpaperPower.EffectiveMode(_settings().BackgroundMode, _app.Power) == "musicVideo" && !_app.Scene.ReduceMotion
-            ? _video.ShowingYouTubeId : null;
+        // Karaoke's Music video background shows the song's video whatever the wallpaper type (AppController.KaraokeBackground.cs).
+        var shown = WallpaperPower.EffectiveMode(_settings().BackgroundMode, _app.Power) == "musicVideo" || _video.KaraokeWants;
+        var wanted = shown && !_app.Scene.ReduceMotion ? _video.ShowingYouTubeId : null;
         if (wanted == _videoId) return;
         if (wanted is null)
         {

@@ -138,6 +138,37 @@ public sealed class MusicVideoController
             return _status is MusicVideoStatus.Showing showing && _song is { } song && track.Song.Key == song.Key ? showing.Source : null;
     }
 
+    /// <summary>
+    /// The song and choices last handed in, and whether Karaoke wants the song's video (the Mac's MusicVideoController
+    /// with Karaoke's Music video background, b165366): Karaoke shows the video whatever the wallpaper type, so it looks
+    /// for one while Karaoke wants it even when <c>enabled</c> is false.
+    /// </summary>
+    private (MusicVideoTrack? Track, bool Enabled, bool Online)? _asked;
+    private bool _karaokeWants;
+
+    /// <summary>Whether Karaoke shows the song's video now (Karaoke on, its background Music video).</summary>
+    public bool KaraokeWants
+    {
+        get { lock (_gate) return _karaokeWants; }
+    }
+
+    /// <summary>Karaoke wants the song's video, or no longer does: the last song handed in is looked up, or let go, now.</summary>
+    public void SetKaraokeWants(bool wants)
+    {
+        (MusicVideoTrack? Track, bool Enabled, bool Online)? asked;
+        lock (_gate)
+        {
+            if (_karaokeWants == wants) return;
+            _karaokeWants = wants;
+            asked = _asked;
+        }
+        if (asked is { } last) Update(last.Track, last.Enabled, last.Online);
+    }
+
+    /// <summary>
+    /// The playing song (null: nothing plays), whether Music video is the wallpaper, and whether lookups may go online.
+    /// Karaoke's wish (<see cref="SetKaraokeWants"/>) enables it too.
+    /// </summary>
     public void Update(MusicVideoTrack? track, bool enabled, bool online)
     {
         var next = track is null || track.IsStream || track.IsAdvert ? null : track.Song;
@@ -145,6 +176,8 @@ public sealed class MusicVideoController
         var playing = next?.Key ?? (advertOrStream ? NotASongKey : null);
         lock (_gate)
         {
+            _asked = (track, enabled, online);
+            enabled |= _karaokeWants;
             var changed = playing != _playingKey || enabled != _enabled || online != _online;
             _enabled = enabled;
             _online = online;
