@@ -23,6 +23,7 @@ public static class CompositionTraits
         CompositionKind.Constellation => "constellation",
         CompositionKind.ConstellationEditorial => "constellationEditorial",
         CompositionKind.Echo => "echo",
+        CompositionKind.TextMessages => "textMessages",
         _ => kind.ToString(),
     };
 
@@ -42,6 +43,7 @@ public static class CompositionTraits
         CompositionKind.Constellation => "Constellation",
         CompositionKind.ConstellationEditorial => "Constellation + Editorial",
         CompositionKind.Echo => "Echo",
+        CompositionKind.TextMessages => "Text messages",
         _ => kind.ToString(),
     };
 
@@ -61,6 +63,7 @@ public static class CompositionTraits
         CompositionKind.Constellation => "Fragments linked by hairlines, like a star chart.",
         CompositionKind.ConstellationEditorial => "Connected fragments with Editorial’s contrasting typefaces.",
         CompositionKind.Echo => "The phrase repeated at many sizes, some inverted.",
+        CompositionKind.TextMessages => "A chat thread: each line a bubble that grows as it is sung, backing vocals reply.",
         _ => "",
     };
 

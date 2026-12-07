@@ -59,7 +59,8 @@ public class MatchTheMusicTests
     {
         var rotation = new LayoutRotation();
         var seen = Enumerable.Range(0, 24).Select(index => rotation.Layout($"A|{index}", TrackCharacter.Neutral, Every)).ToHashSet();
-        Assert.Equal(LayoutRotation.Order.ToHashSet(), seen);
+        // Every layout but those the user adds themselves (Text messages).
+        Assert.Equal(LayoutRotation.Order.Except(LayoutRotation.OptIn).ToHashSet(), seen);
     }
 
     // Ported from MatchTheMusicTests.swift: testSlowSongsSkipTheBusyLayouts (the Mac's "ambient" genre is not known here;

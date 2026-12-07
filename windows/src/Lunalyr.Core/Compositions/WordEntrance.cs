@@ -24,6 +24,8 @@ public enum CompositionKind
     Constellation,
     ConstellationEditorial,
     Echo,
+    /// <summary>Text messages: the lyrics as a chat thread, each line a bubble (Mac Test Builds 180–191; <see cref="TextThread"/>).</summary>
+    TextMessages,
 }
 
 /// <summary>How a word makes its entrance (the Mac's <c>WordArrival</c>; raw ids in <see cref="WordArrivals.Id"/>).</summary>
@@ -139,8 +141,8 @@ public static class WordArrivals
 
     /// <summary>
     /// "Match the style" resolved for a composition: Editorial fades in, Spoken glides, Scattered pops, Constellation
-    /// orbits, Constellation + Editorial, Echo and Cascade float up, Cutout folds in (Cutout · Fold) and the stage
-    /// layouts fade in.
+    /// orbits, Constellation + Editorial, Echo and Cascade float up, Cutout folds in (Cutout · Fold), Text messages floats
+    /// up (its words glide into their bubbles) and the stage layouts fade in.
     /// </summary>
     public static WordArrival Resolved(this WordArrival arrival, CompositionKind composition) =>
         arrival != WordArrival.Automatic ? arrival : composition switch
@@ -150,6 +152,7 @@ public static class WordArrivals
             CompositionKind.ConstellationEditorial or CompositionKind.Echo => WordArrival.Lift,
             CompositionKind.Spoken => WordArrival.Glide,
             CompositionKind.Cascade => WordArrival.Lift,
+            CompositionKind.TextMessages => WordArrival.Lift,
             CompositionKind.Cutout => WordArrival.CutoutFold,
             _ => WordArrival.Fade,
         };

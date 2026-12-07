@@ -130,13 +130,19 @@ public sealed class LayoutRotation
     /// <summary>The order songs step through: contrasting looks sit next to each other.</summary>
     public static IReadOnlyList<string> Order { get; } =
         ["cutout", "hinge", "constellation", "portal", "spoken", "mosaic", "echo", "torque",
-         "cascade", "fable", "scattered"];
+         "cascade", "fable", "scattered", "textMessages"];
+
+    /// <summary>
+    /// Layouts added after the rotation shipped, left out of it until the user adds them, so an existing mix doesn't
+    /// change under them (the Mac's <c>LyricLayoutRotation.optIn</c>): Text messages.
+    /// </summary>
+    public static IReadOnlySet<string> OptIn { get; } = new HashSet<string>(StringComparer.Ordinal) { "textMessages" };
 
     private readonly Dictionary<string, string> _assigned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
 
     /// <param name="cursor">Where the rotation got to last time.</param>
-    /// <param name="counts">Songs in a row per layout (a layout missing here gets 1).</param>
+    /// <param name="counts">Songs in a row per layout (a layout missing here gets 1, or 0 when it is <see cref="OptIn"/>).</param>
     public LayoutRotation(int cursor = 0, IReadOnlyDictionary<string, int>? counts = null)
     {
         Cursor = Math.Max(0, cursor);
@@ -149,11 +155,11 @@ public sealed class LayoutRotation
     /// <summary>Raised with the new cursor when a song moves the rotation on.</summary>
     public event Action<int>? CursorChanged;
 
-    public int Count(string layout) => _counts.TryGetValue(layout, out var count) ? count : 1;
+    public int Count(string layout) => _counts.TryGetValue(layout, out var count) ? count : OptIn.Contains(layout) ? 0 : 1;
 
     public void SetCount(int value, string layout) => _counts[layout] = Math.Clamp(value, 0, MaximumCount);
 
-    /// <summary>Takes in the counts from settings (layouts missing get 1 again).</summary>
+    /// <summary>Takes in the counts from settings (layouts missing get 1 again, or 0 when <see cref="OptIn"/>).</summary>
     public void SetCounts(IReadOnlyDictionary<string, int>? counts)
     {
         _counts.Clear();
