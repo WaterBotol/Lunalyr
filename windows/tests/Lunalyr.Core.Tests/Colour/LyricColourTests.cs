@@ -380,6 +380,7 @@ public class LyricColourTests
     [InlineData(0.14)]
     [InlineData(0.3)]
     [InlineData(0.6)]
+    [InlineData(0.9)]
     public void SungSweepIsGreySweptToSoftCoverColours(double backdrop)
     {
         var director = new LyricInkDirector();
