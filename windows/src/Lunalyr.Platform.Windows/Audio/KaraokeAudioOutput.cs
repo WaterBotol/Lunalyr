@@ -351,6 +351,7 @@ public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
         IAudioClient? client = null;
         IAudioRenderClient? render = null;
         var started = false;
+        var idle = false;
         try
         {
             enumerator = WasapiNative.CreateEnumerator();
@@ -371,7 +372,9 @@ public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
                         if (double.IsNaN(quietSince)) quietSince = clock.Elapsed.TotalSeconds;
                         if (clock.Elapsed.TotalSeconds - quietSince >= IdleStop)
                         {
+                            // Quiet: a Play from now on starts a new thread, so nothing below touches the voices again.
                             _running = false;
+                            idle = true;
                             break;
                         }
                     }
@@ -396,10 +399,13 @@ public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
         }
         finally
         {
-            lock (_lock)
+            if (!idle)
             {
-                _running = false;
-                _voices.Clear();
+                lock (_lock)
+                {
+                    _running = false;
+                    _voices.Clear();
+                }
             }
             if (started) client?.Stop();
             WasapiNative.Release(render);

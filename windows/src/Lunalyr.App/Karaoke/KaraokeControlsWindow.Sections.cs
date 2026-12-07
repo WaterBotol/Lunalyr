@@ -244,7 +244,8 @@ internal sealed partial class KaraokeControlsWindow
         {
             if (_putting || Chosen(effects) is not { } chosen) return;
             var preset = KaraokeEffectPresets.Parse(chosen);
-            Update(s => KaraokeMicEdits.SetEffects(s, id, KaraokeMicEdits.EffectsFor(s, id).Choosing(preset)));
+            // Only a new preset sets Echo and Reverb (a late selection of the one saved changes nothing).
+            Update(s => KaraokeMicEdits.EffectsFor(s, id) is var now && now.Preset == preset ? s : KaraokeMicEdits.SetEffects(s, id, now.Choosing(preset)));
         };
         var remove = new Button { Content = new FontIcon { Glyph = "", FontSize = 12 }, VerticalAlignment = VerticalAlignment.Top };
         ToolTipService.SetToolTip(remove, $"Remove {name}");
@@ -462,7 +463,8 @@ internal sealed partial class KaraokeControlsWindow
         _fullScreen.SelectionChanged += (_, _) =>
         {
             if (_putting || Chosen(_fullScreen) is not { } id) return;
-            _s.Screen?.Choose(id == KaraokePanel.OffItem ? null : id);
+            var display = id == KaraokePanel.OffItem ? null : id;
+            if (_s.Screen is { } screen && screen.Raised?.Id != display) screen.Choose(display);
         };
         return panel;
     }

@@ -145,6 +145,20 @@ public sealed class KaraokeOverlaysRenderTests : IDisposable
         Assert.Empty(_sink.Entries);
     }
 
+    // Windows only: the scene fader's picture of the scene leaving (the same scene drawn again at no time since) carries
+    // the card as it stands, so it leaves with its scene.
+    [Fact]
+    public void TheLeavingPictureCarriesTheCard()
+    {
+        using var layer = Layer();
+        const double cardStart = 40;
+        var scene = CardScene("a", cardStart);
+        var first = CardScore(Frame(layer, scene, cardStart + 3, wall: 100));
+        var again = CardScore(Frame(layer, scene, cardStart + 3, wall: 100));
+        Assert.True(again > first * 0.9, $"{again} bright pixels of the card in the leaving picture, {first} live");
+        Assert.Empty(_sink.Entries);
+    }
+
     // Windows only: the card is drawn at a song's end while it stands paused (Stop after each song), and the layer asks for
     // frames to go on moving it (the night stats show only in the pause).
     [Fact]

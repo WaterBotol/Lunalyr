@@ -114,7 +114,8 @@ public sealed class KaraokeMonitorService : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        using var done = new ManualResetEventSlim();
+        // Not disposed: after a timed-out wait the queued stop still sets it.
+        var done = new ManualResetEventSlim();
         _queue.Post(() =>
         {
             Monitor.Stop();

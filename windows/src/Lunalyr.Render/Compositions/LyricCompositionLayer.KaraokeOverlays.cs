@@ -4,11 +4,11 @@
 // tonight's ranges and the floats are shared through the scene (KaraokeOverlayState). Each frame is fed the song, its time
 // and play state, the host's wall clock (the one the Cheer pad stamps its floats with) and what scoring holds.
 //
-// A song change: the scene fader redraws the last scene once, as it last stood, onto a picture it fades (the Mac draws
-// the leaving scene live each frame). That draw is recognised (the last scene drawn, at no time since) and draws no
-// overlays: a frozen card would fade twice. Instead the live scene draws the last song's overlays leaving, on their own
-// exit (the Mac's leaving scene), under this song's. While anything here moves the layer stays awake, playing or paused
-// (KaraokeOverlaysAwake, read by the layer's frame pacing).
+// A song change: the scene fader redraws the last scene once, as it last stood, onto a picture it fades out (the Mac
+// draws the leaving scene live each frame), while the new scene fades in. That draw is recognised (the last scene drawn,
+// at no time since): it draws the score as the stage stands, without feeding it, so the last song's card and stats leave
+// in the fading picture, with their scene. Cheers aren't drawn into it: they float on with the live scene. While
+// anything here moves the layer stays awake, playing or paused (KaraokeOverlaysAwake, read by the layer's frame pacing).
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
@@ -36,9 +36,9 @@ internal abstract partial class LyricCompositionLayer
     {
         KaraokeOverlaysAwake = false;
         if (frame.Scene?.KaraokeOverlay is not { } state || ReferenceEquals(state, KaraokeOverlayState.None)) return;
-        // The scene fader's picture of the scene leaving: the live scene draws its overlays leaving instead.
-        if (frame.DeltaSeconds == 0 && ReferenceEquals(frame.Scene, _overlayScene)) return;
-        _overlayScene = frame.Scene;
+        // The scene fader's picture of the scene leaving: drawn as the stage stands, nothing fed.
+        var capture = frame.DeltaSeconds == 0 && ReferenceEquals(frame.Scene, _overlayScene);
+        if (!capture) _overlayScene = frame.Scene;
         var wall = KaraokeSongClock.HostNow();
         var w = stage.Size.X;
         var h = stage.Size.Y;
@@ -50,21 +50,21 @@ internal abstract partial class LyricCompositionLayer
         var awake = false;
         try
         {
-            if (state is { Scoring: { } scoring, Night: { } night }) awake |= DrawScore(ink, frame, scoring, night, state.StripShows, wall, w, h);
-            if (state.Cheers is { } cheers) awake |= DrawCheers(ink, frame, stage, cheers, state.StripShows, wall, w, h);
+            if (state is { Scoring: { } scoring, Night: { } night }) awake |= DrawScore(ink, frame, scoring, night, state.StripShows, wall, w, h, !capture);
+            if (!capture && state.Cheers is { } cheers) awake |= DrawCheers(ink, frame, stage, cheers, state.StripShows, wall, w, h);
         }
         finally
         {
             dc.Transform = saved;
         }
-        if (!awake) return;
+        if (!awake || capture) return;
         KaraokeOverlaysAwake = true;
         moving = true;
         nextMove = Math.Min(nextMove, frame.SongSeconds);
     }
 
     private bool DrawScore(KaraokeOverlayInk ink, in FrameContext frame, IKaraokeScoring scoring, Core.Karaoke.Night.KaraokeNight night,
-                           bool stripShows, double wall, float w, float h)
+                           bool stripShows, double wall, float w, float h, bool feed)
     {
         var score = _scoreStage ??= new KaraokeScoreStage();
         var song = frame.Scene!.TrackKey;
@@ -72,17 +72,17 @@ internal abstract partial class LyricCompositionLayer
         var listening = stripShows && status is not (KaraokeScoringStatusKind.Off or KaraokeScoringStatusKind.NoMicrophone);
         var board = scoring.Live;
         var ranking = scoring.Ranking;
-        score.Feed(new KaraokeScoreStage.Facts
+        if (feed)
         {
-            Song = song, Lines = Sheet?.Lines ?? [], Time = frame.SongSeconds, Playing = frame.IsPlaying, Wall = wall,
-            CardStart = scoring.CardStart, Result = scoring.Result, Entry = scoring.RankedEntry, Entries = ranking.Entries,
-            TonightSince = ranking.TonightSince, Board = board, Now = DateTimeOffset.Now,
-        }, night);
-        // The last song's card and stats leaving (until they have cleared), under this song's.
-        var leaving = score.LeavingNow is null ? default : score.Frame(board, frame.SongSeconds, wall, listening, ReduceMotion, live: false);
+            score.Feed(new KaraokeScoreStage.Facts
+            {
+                Song = song, Lines = Sheet?.Lines ?? [], Time = frame.SongSeconds, Playing = frame.IsPlaying, Wall = wall,
+                CardStart = scoring.CardStart, Result = scoring.Result, Entry = scoring.RankedEntry, Entries = ranking.Entries,
+                TonightSince = ranking.TonightSince, Board = board, Now = DateTimeOffset.Now,
+            }, night);
+        }
         var shown = score.Frame(board, frame.SongSeconds, wall, listening, ReduceMotion);
-        KaraokeScoreDrawing.Scrim(ink, w, h, Math.Max(leaving.Scrim, shown.Scrim));
-        Draw(ink, leaving, w, h);
+        KaraokeScoreDrawing.Scrim(ink, w, h, shown.Scrim);
         Draw(ink, shown, w, h);
         return score.Moves(wall, listening);
     }

@@ -140,6 +140,15 @@ internal sealed partial class KaraokeControlsWindow : Window
         ShowSong();
         Closed += (_, _) =>
         {
+            // AppWindow.Closing comes only from the title bar's close; Esc and the host close through here.
+            try
+            {
+                if (!_closed) SaveFrame();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _host.Log.App.Warn("Karaoke Controls couldn't keep where it was.", ex);
+            }
             _closed = true;
             _meters.Stop();
             _clock.Stop();
