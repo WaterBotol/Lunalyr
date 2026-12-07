@@ -69,8 +69,9 @@ public sealed class KaraokeLooksRenderTests : IDisposable
         var readings = lines.Count == Song.Length ? Readings(lines) : [];
         using var stage = new KaraokeStage();
         stage.Prepare(lines, row => KaraokeText.For(lines[row], readings.GetValueOrDefault(row), null, RomanizationDisplay.Below));
-        var frame = new KaraokeFrame(Vector2.Zero, new Vector2(Width, Height), KaraokeLayout.TypeSize(Height, 1), look, reduceMotion,
-                                     colours?.Unsung, colours?.Sung);
+        // The Mac's tests draw at karaoke scale 1 (the stage's own, not the lyric layer's two thirds at the shipped size).
+        var type = Math.Round(KaraokeLayout.TypeShare * Height, MidpointRounding.AwayFromZero);
+        var frame = new KaraokeFrame(Vector2.Zero, new Vector2(Width, Height), type, look, reduceMotion, colours?.Unsung, colours?.Sung);
         var dc = _stage.Dc;
         dc.Target = _stage.Target;
         dc.BeginDraw();
@@ -185,8 +186,8 @@ public sealed class KaraokeLooksRenderTests : IDisposable
             // A line of only backing words, in focus and partly sung.
             Assert.True(Count(Render(look, 7.6, alone), KaraokeStage.BackingAqua, 3) > 20, $"{look}: a line of only backing words");
             // ...and before it, as the next line, it is up too (unsung grey).
-            Assert.True(Bright(Render(look, 5.0, alone)).Count > Bright(Render(look, 5.0, [alone[0]])).Count + 50,
-                        $"{look}: the backing line waits like any other");
+            var (waiting, without) = (Bright(Render(look, 5.0, alone)).Count, Bright(Render(look, 5.0, [alone[0]])).Count);
+            Assert.True(waiting > without + 50, $"{look}: the backing line waits like any other ({waiting} vs {without})");
             // 1.2 s: the 3 is up, before any line has come in.
             Assert.True(Bright(Render(look, 1.2)).Count > 100, $"{look}: the countdown");
         }
@@ -202,5 +203,31 @@ public sealed class KaraokeLooksRenderTests : IDisposable
             Assert.Equal(accent, KaraokeStage.Accent(look));
             Assert.True(Count(Render(look, 1.2), accent, 3) > 200, $"{look}");
         }
+    }
+
+    // Windows' own (the owner's choice of 7 Dec 2026): karaoke's faces are the bundled M PLUS Rounded 1c, ExtraBold for the
+    // lines and Bold for readings, its licence beside it, and a Japanese line's kana and kanji are set in it too.
+    [Fact]
+    public void TheRoundedFaceIsBundledWithItsLicence()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "Fonts");
+        Assert.Contains("SIL Open Font License", File.ReadAllText(Path.Combine(folder, "OFL.txt")), StringComparison.Ordinal);
+        using var fonts = new Karaoke.KaraokeFonts(_stage.DWrite);
+        Assert.True(fonts.Bundled);
+        using var line = fonts.Layout("City lights", KaraokeType.Role.Lyric, KaraokeType.Script.Latin, 40, "en-us", false);
+        Assert.Equal(KaraokeType.RoundedFamily, line.FontFamilyName);
+        line.GetFontWeight(0, out var lineWeight, out _);
+        Assert.Equal(Vortice.DirectWrite.FontWeight.ExtraBold, lineWeight);
+        using var reading = fonts.Layout("yozora", KaraokeType.Role.Reading, KaraokeType.Script.Japanese, 20, "ja-jp", false);
+        reading.GetFontWeight(0, out var readingWeight, out _);
+        Assert.Equal(Vortice.DirectWrite.FontWeight.Bold, readingWeight);
+        using var japanese = fonts.Layout("夜空に光る星", KaraokeType.Role.Lyric, KaraokeType.Script.Japanese, 40, "ja-jp", false);
+        Assert.Equal(KaraokeType.RoundedFamily, japanese.GetFontFamilyName(0, out _));
+        Assert.Equal(KaraokeType.RoundedFamily, japanese.GetFontFamilyName(2, out _));
+        // Without the files, the stand-in.
+        using var none = new Karaoke.KaraokeFonts(_stage.DWrite, Path.Combine(folder, "missing"));
+        Assert.False(none.Bundled);
+        using var standIn = none.Layout("City lights", KaraokeType.Role.Lyric, KaraokeType.Script.Latin, 40, "en-us", false);
+        Assert.Equal(KaraokeType.FallbackFamily, standIn.FontFamilyName);
     }
 }

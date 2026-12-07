@@ -28,4 +28,8 @@
     <Compile Include="..\..\tools\CompositionPreview\OpeningFixtures.cs" Link="Preview\OpeningFixtures.cs" />
     <Compile Include="..\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Karaoke's bundled faces and their licence, beside the tests as beside Lunalyr.exe. -->
+    <None Include="..\..\src\Lunalyr.App\Assets\Fonts\*.*" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

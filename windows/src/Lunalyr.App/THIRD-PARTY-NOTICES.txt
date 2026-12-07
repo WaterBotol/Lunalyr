@@ -10,6 +10,7 @@ Synesthia visualisers (analyser, Aurora scenes, resolution ladder) — Jon Jaque
 Fosfora Aurora visualiser scene — Kevin Raymond. MIT licence.
 Wavefield visualiser scenes — Niko Dellic. MIT licence.
 thinking-orbs 0.3.1 (the thinking orb shown during instrumental breaks) — Jakub Antalik. MIT licence; full text below.
+M PLUS Rounded 1c ExtraBold and Bold (Karaoke's lettering; Fonts folder) — Copyright 2016 The Rounded M+ Project Authors. SIL Open Font License 1.1; full text in Fonts\OFL.txt.
 
 Lunalyr also uses services built into Windows (Global System Media Transport Controls, ICU, the Japanese phonetic analyzer, Extended Linguistic Services); they are part of Windows and are not redistributed.
 The full licence texts ship with each package and are available on request.

@@ -40,8 +40,11 @@ public static class KaraokeType
     /// <summary>A face: its family and weight (DirectWrite's 100–950), and the families cascaded after it, in order.</summary>
     public sealed record Face(string Family, int Weight, IReadOnlyList<string> Cascade);
 
-    /// <summary>The bundled rounded family (M PLUS Rounded 1c), standing in for SF Pro Rounded and Hiragino Maru Gothic.</summary>
-    public const string RoundedFamily = "M PLUS Rounded 1c";
+    /// <summary>
+    /// The bundled rounded family (M PLUS Rounded 1c), standing in for SF Pro Rounded and Hiragino Maru Gothic: the name its
+    /// files give their family, which Google Fonts lists as "M PLUS Rounded 1c".
+    /// </summary>
+    public const string RoundedFamily = "Rounded Mplus 1c";
 
     /// <summary>The faces used when the bundled family is missing.</summary>
     public const string FallbackFamily = "Segoe UI Variable Display", FallbackJapanese = "Yu Gothic UI";

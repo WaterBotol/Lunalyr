@@ -21,7 +21,7 @@ namespace Lunalyr.Render.Compositions;
 /// <param name="ReduceMotion">Band's and Scroll's rolls, Scroll's word lift and the sub-lines' rise become cross-fades.</param>
 /// <param name="ScrollRest">Scroll's unsung colour: the layer's lyric colours, drawn as picked (the Sung sweep's grey when null).</param>
 /// <param name="ScrollSung">Scroll's sung colour (white when null).</param>
-/// <param name="LyricScale">The lyric size as a share of the shipped one (Band's band grows with its square root).</param>
+/// <param name="LyricScale">Karaoke's scale (<see cref="KaraokeLayout.Scale(double)"/>, the Mac's <c>scale</c>): Band's band grows with its square root.</param>
 internal readonly record struct KaraokeFrame(Vector2 Origin, Vector2 Size, double TypeSize, KaraokeLook Look = KaraokeLook.Stage,
                                             bool ReduceMotion = false, Vector4? ScrollRest = null, Vector4? ScrollSung = null,
                                             double LyricScale = 1);

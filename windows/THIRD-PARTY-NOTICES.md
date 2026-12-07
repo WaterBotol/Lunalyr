@@ -189,6 +189,20 @@ Microsoft's, redistributed under the Microsoft Software License Terms for the Wi
 redistributing files that its NuGet package places with the app. The terms and Microsoft's own notices are in the
 package (`license.txt`, `NOTICE.txt`); the installer (milestone 8) will ship them beside this file.
 
+## M PLUS Rounded 1c (Karaoke's lettering)
+
+- **What:** the ExtraBold and Bold cuts of M PLUS Rounded 1c, unmodified, which set Karaoke mode's lines, readings and
+  title in Latin and Japanese (`src/Lunalyr.App/Assets/Fonts`, copied to `Fonts` beside the app and loaded privately,
+  never installed).
+- **Source:** Google Fonts (<https://github.com/google/fonts/tree/main/ofl/mplusrounded1c>), from the M+ FONTS project.
+- **Licence:** the SIL Open Font License 1.1, which allows the fonts to be bundled and redistributed with software
+  provided the copyright notice and the licence accompany them. Its full text is `Fonts/OFL.txt`, beside the fonts.
+
+```text
+Copyright 2016 The Rounded M+ Project Authors.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+```
+
 ## Synesthia (visualiser analyser, uniforms, Aurora and resolution ladder)
 
 - **What:** the visualisers' audio analyser (`src/Lunalyr.Core/Visualisers/Audio/`), the scenes' uniform layout and

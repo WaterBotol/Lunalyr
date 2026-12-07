@@ -57,7 +57,7 @@ internal abstract partial class LyricCompositionLayer : ISongPacedLayer
             rest = LyricInks.Vector(ink.Rest);
             sung = LyricInks.Vector(ink.Sung);
         }
-        var karaokeFrame = new KaraokeFrame(new Vector2(BoxInset), size, type, look, ReduceMotion, rest, sung, lyricScale);
+        var karaokeFrame = new KaraokeFrame(new Vector2(BoxInset), size, type, look, ReduceMotion, rest, sung, KaraokeLayout.Scale(lyricScale));
         stage.Draw(dc, Kit!, karaokeFrame, time);
         var moving = stage.Schedule.Moves(time, look);
         var next = stage.Schedule.NextActive(time, look);
