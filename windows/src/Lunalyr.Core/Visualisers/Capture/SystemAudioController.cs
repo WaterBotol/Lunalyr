@@ -9,6 +9,12 @@
 //     stream that stops, or a start that never completes, is shown as needing attention with Reconnect.
 //   * The default output device changing, or the device going away, reconnects after the route settles (0.45 s); a
 //     failure waits for the user, a route change, a wake or playback starting again.
+//   * Listeners (Karaoke's Key fit and Melody; the Mac's 310ef90 and c5649fe, re-implemented from their behaviour, not
+//     translated): while one listens and the visuals don't want capture, a quiet session runs for it alone. It feeds no
+//     visuals and shows nothing: the status stays the visuals' own, it never connects aloud and never needs
+//     attention. It closes quietly when it fails, when its stream delivers nothing although something plays, or when
+//     it stalls, and waits for a listener to come back, a route change or a wake. The visuals and a listener share one
+//     session: either may come or go while the other holds it, with no restart.
 // Nothing here touches a device: the environment opens sessions (WASAPI loopback on Windows, a synthetic source under
 // --demo, fakes in tests).
 
@@ -89,6 +95,8 @@ public sealed class SystemAudioController : IDisposable
     private double? _outputLastActiveAt;
     private bool _following;
     private bool _wasPlaying;
+    private readonly HashSet<string> _listeners = [];
+    private bool _listenerOnly, _listenerBlocked;
 
     private readonly Action<Action> _background;
 
@@ -120,10 +128,54 @@ public sealed class SystemAudioController : IDisposable
     /// <summary>The session's method ("System audio"), or empty.</summary>
     public string MethodLabel { get; private set; } = "";
 
-    /// <summary>Capture IO is running.</summary>
+    /// <summary>Capture IO is running (for the visuals, a listener or both).</summary>
     public bool Running
     {
         get { lock (_lock) return _running; }
+    }
+
+    /// <summary>The session runs (or connects) for a listener alone: the visuals neither show nor follow it.</summary>
+    public bool ListenerOnly
+    {
+        get { lock (_lock) return _listenerOnly && (_running || _starting); }
+    }
+
+    /// <summary>A running session feeds the visuals.</summary>
+    public bool DrivesVisuals
+    {
+        get { lock (_lock) return _running && !_listenerOnly; }
+    }
+
+    /// <summary>Where listeners get the decoded audio while a session runs.</summary>
+    public SystemAudioSamples Samples { get; } = new();
+
+    /// <summary>The running session's output latency (s), or null.</summary>
+    public double? OutputLatency
+    {
+        get { lock (_lock) return _session?.OutputLatency; }
+    }
+
+    /// <summary>
+    /// A listener (<paramref name="id"/>) wants the PC's audio, or no longer does. Without the visuals it gets a quiet
+    /// session of its own; asking twice changes nothing. The first listener to come clears an earlier quiet failure.
+    /// </summary>
+    public void Listen(bool wanted, string id)
+    {
+        lock (_lock)
+        {
+            if (_disposed) return;
+            if (wanted)
+            {
+                if (_listeners.Count == 0) _listenerBlocked = false;
+                if (!_listeners.Add(id)) return;
+            }
+            else if (!_listeners.Remove(id))
+            {
+                return;
+            }
+            ReconcileLocked();
+        }
+        Raise();
     }
 
     /// <summary>Reconnect helps whenever capture is meant to be running.</summary>
@@ -172,6 +224,7 @@ public sealed class SystemAudioController : IDisposable
                 lock (_lock)
                 {
                     _blocked = false;
+                    _listenerBlocked = false;
                     ReconcileLocked();
                 }
                 Raise();
@@ -195,6 +248,7 @@ public sealed class SystemAudioController : IDisposable
                 $"Levels: rms {Levels.Rms:0.000}; bass {Levels.Bass:0.000}; mid {Levels.Mid:0.000}; treble {Levels.Treble:0.000}",
                 $"Demand: enabled {prefs.Enabled}; visualiser {prefs.VisualiserChosen}; displays awake {_env.DisplaysAwake()}; surfaces {surfaces.Count(s => s == SurfaceDrawing.Drawing)} of {surfaces.Count} drawing; wallpaper paused {prefs.WallpaperPaused}",
                 $"Player: {(playback.PlayerPlaying ? playback.PlayerTitle + " playing" : "nothing playing")}; output active: {(playback.AnyOutput is { } any ? any.ToString() : "unknown")}",
+                $"Listeners: {(_listeners.Count == 0 ? "none" : string.Join(", ", _listeners.Order(StringComparer.Ordinal)))}{(_listenerOnly && (_running || _starting) ? "; a quiet session of their own" : "")}{(_listenerBlocked ? "; their session failed (waits for a route change or a wake)" : "")}",
                 $"Alignment: output latency {(latency is { } l ? $"{l * 1000:0} ms" : "not reported")}; visuals delayed {_audio.VisualDelay * 1000:0} ms",
                 $"Status: {Status}");
         }
@@ -226,33 +280,73 @@ public sealed class SystemAudioController : IDisposable
         var playback = _env.Playback();
         TrackOutput(playback, now);
         var decision = AudioCaptureGate.Decide(Demand(now, prefs, playback));
+        var listening = _listeners.Count > 0;
         // Playback and the stream's health are followed (on a half-second tick) only while they decide something.
-        Follow(decision.FollowsPlayback || prefs.Enabled && prefs.VisualiserChosen && !prefs.MusicVideoShowing);
+        Follow(decision.FollowsPlayback || prefs.Enabled && prefs.VisualiserChosen && !prefs.MusicVideoShowing || listening);
         switch (decision.Kind)
         {
             case AudioCaptureGate.DecisionKind.Off:
-                TearDown();
+                ForListeners(now, playback);
                 _blocked = false;
                 _userStartedAt = null;
                 Set(AudioCaptureState.Off, OffMessage);
-                Follow(false);
+                if (!listening) Follow(false);
                 break;
             case AudioCaptureGate.DecisionKind.Paused:
-                TearDown();
+                ForListeners(now, playback);
                 _blocked = false;
                 Set(AudioCaptureState.Paused, decision.Reason!.Value.Message);
                 break;
             case AudioCaptureGate.DecisionKind.Standby:
-                TearDown();
+                ForListeners(now, playback);
                 _blocked = false;
                 Set(AudioCaptureState.Standby, AudioCaptureGate.StandbyMessage(playback));
                 break;
             default:
                 if (_blocked) return;
-                if (_session is null && !_starting) Connect("");
-                else UpdateHealth(now, playback);
+                if (_session is null && !_starting)
+                {
+                    Connect("");
+                    break;
+                }
+                if (_listenerOnly)
+                {
+                    // The visuals take over the listener's session as it is.
+                    _listenerOnly = false;
+                    _feed?.FeedsVisuals = true;
+                    if (_starting) Set(AudioCaptureState.Connecting, "Connecting audio…");
+                }
+                UpdateHealth(now, playback);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The visuals don't want capture: a listener keeps the session (quietly, feeding no visuals) or starts a quiet one
+    /// of its own; with no listener, or after the listener's session failed, it stops.
+    /// </summary>
+    private void ForListeners(double now, AudioPlayback playback)
+    {
+        if (_listeners.Count == 0 || _listenerBlocked)
+        {
+            TearDown();
+            return;
+        }
+        if (_session is null && !_starting)
+        {
+            Connect("", quiet: true);
+            return;
+        }
+        if (!_listenerOnly)
+        {
+            _listenerOnly = true;
+            _feed?.FeedsVisuals = false;
+            _note = "";
+            Levels = default;
+            _audio.Reset();
+            _changed = true;
+        }
+        ListenerHealth(now, playback);
     }
 
     /// <summary>The output hang time starts when playback stops; playback starting again retries a failure.</summary>
@@ -304,10 +398,12 @@ public sealed class SystemAudioController : IDisposable
 
     // ---- Sessions ----
 
-    private void Connect(string reason)
+    /// <param name="quiet">For a listener alone: feeds no visuals, says nothing, and fails without a warning.</param>
+    private void Connect(string reason, bool quiet = false)
     {
         TearDown();
         _blocked = false;
+        _listenerOnly = quiet;
         var generation = ++_generation;
         _starting = true;
         _note = reason;
@@ -320,15 +416,16 @@ public sealed class SystemAudioController : IDisposable
         Levels = default;
         Packets = 0;
         _audio.Reset();
-        var feed = new CaptureFeed(_audio);
+        var feed = new CaptureFeed(_audio, Samples) { FeedsVisuals = !quiet };
         _feed = feed;
-        Set(AudioCaptureState.Connecting, reason.Length > 0 ? reason : "Connecting audio…");
+        if (!quiet) Set(AudioCaptureState.Connecting, reason.Length > 0 ? reason : "Connecting audio…");
         _watchdog = _env.Schedule(StartupTimeout, () =>
         {
             lock (_lock)
             {
                 if (generation != _generation || !_starting) return;
-                Fail(AudioCaptureProblem.Failed, "Audio startup timed out. Reconnect to try again.");
+                if (_listenerOnly) ListenerFailed();
+                else Fail(AudioCaptureProblem.Failed, "Audio startup timed out. Reconnect to try again.");
             }
             Raise();
         });
@@ -355,7 +452,11 @@ public sealed class SystemAudioController : IDisposable
                 }
                 _watchdog?.Dispose();
                 _watchdog = null;
-                if (session is null)
+                if (session is null && _listenerOnly)
+                {
+                    ListenerFailed();
+                }
+                else if (session is null)
                 {
                     var note = _note.Length > 0 ? _note + "\n" : "";
                     Fail(AudioCaptureProblem.Failed, $"{note}Couldn’t start audio: {error} Reconnect to try again.");
@@ -384,7 +485,8 @@ public sealed class SystemAudioController : IDisposable
             lock (owner._lock)
             {
                 if (generation != owner._generation) return;
-                owner.Fail(AudioCaptureProblem.Failed, $"Audio stopped: {message} Reconnect to retry.");
+                if (owner._listenerOnly) owner.ListenerFailed();
+                else owner.Fail(AudioCaptureProblem.Failed, $"Audio stopped: {message} Reconnect to retry.");
             }
             owner.Raise();
         }
@@ -395,7 +497,7 @@ public sealed class SystemAudioController : IDisposable
     {
         lock (_lock)
         {
-            if (generation != _generation || !_env.Preferences().Enabled) return;
+            if (generation != _generation || !_env.Preferences().Enabled && _listeners.Count == 0) return;
             _routeTimer?.Dispose();
             _routeTimer = _env.Schedule(RouteSettle, () =>
             {
@@ -405,6 +507,7 @@ public sealed class SystemAudioController : IDisposable
                     var wasLive = _running || _starting;
                     TearDown();
                     _blocked = false;
+                    _listenerBlocked = false;
                     var now = _env.Now();
                     var playback = _env.Playback();
                     if (wasLive && AudioCaptureGate.Decide(Demand(now, _env.Preferences(), playback)).Kind == AudioCaptureGate.DecisionKind.Capture)
@@ -424,6 +527,17 @@ public sealed class SystemAudioController : IDisposable
         Set(AudioCaptureState.Attention(problem), message);
     }
 
+    /// <summary>
+    /// The listener's own session failed: it closes without a word (the visuals' state stays shown) and waits for a
+    /// listener to come back, a route change or a wake.
+    /// </summary>
+    private void ListenerFailed()
+    {
+        TearDown();
+        _listenerBlocked = true;
+        ReconcileLocked();
+    }
+
     private void TearDown()
     {
         _generation++;
@@ -435,6 +549,7 @@ public sealed class SystemAudioController : IDisposable
         _feed = null;
         _starting = false;
         _running = false;
+        _listenerOnly = false;
         if (hadSession)
         {
             Levels = default;
@@ -482,6 +597,27 @@ public sealed class SystemAudioController : IDisposable
         Set(state, message);
     }
 
+    /// <summary>
+    /// A listener's own session: closed only when its stream delivers nothing although something plays, stalls, or
+    /// can't be decoded. Digital silence keeps it (the listener judges what it hears); nothing is shown.
+    /// </summary>
+    private void ListenerHealth(double now, AudioPlayback playback)
+    {
+        if (!_running || _feed is not { } feed) return;
+        if (feed.Read(now) is { } report)
+        {
+            _lastSample = report.DeliveredAt;
+            Packets = report.Packets;
+            DroppedFrames = report.DroppedFrames;
+            FormatLabel = report.FormatLabel;
+            if (report.Problem is { } problem) _formatProblem = problem;
+        }
+        var packets = Math.Max(0, Packets - _packetBaseline);
+        var packetAge = _lastSample > 0 ? now - _lastSample : 0;
+        var health = AudioCaptureHealthRules.Evaluate(now - _startedAt, packets, packetAge, 0, false, false, playback.OutputActive);
+        if (_formatProblem is not null || health is AudioCaptureHealth.NoSamples or AudioCaptureHealth.Stalled) ListenerFailed();
+    }
+
     private static double Max(double a, double b, double c, double d) => Math.Max(Math.Max(a, b), Math.Max(c, d));
 
     private bool _changed;
@@ -499,7 +635,7 @@ public sealed class SystemAudioController : IDisposable
         bool changed;
         lock (_lock)
         {
-            changed = _changed || _running;
+            changed = _changed || _running && !_listenerOnly;
             _changed = false;
         }
         if (changed) Changed?.Invoke(this, EventArgs.Empty);
@@ -509,6 +645,7 @@ public sealed class SystemAudioController : IDisposable
     {
         lock (_lock)
         {
+            _listeners.Clear();
             TearDown();
             Follow(false);
             _routeTimer?.Dispose();

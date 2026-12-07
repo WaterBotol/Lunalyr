@@ -4,6 +4,8 @@
 // in pieces that end on the analyser's 1,024-sample hop so its pass rate never depends on the packet size, stamp each
 // piece with the capture time of its last sample, keep live levels, notice real (non-zero) sound, label the format,
 // count packets and dropped frames, flag a format it can't decode once, and publish a report at most 15 times a second.
+// Listeners (Karaoke's Key fit and Melody, Mac 310ef90 and c5649fe, re-implemented from their behaviour) get the same
+// decoded chunks, each stamped with its first sample's capture time, whether or not the visuals are fed.
 
 using System.Buffers.Binary;
 
@@ -79,6 +81,36 @@ public readonly record struct CaptureReport
 }
 
 /// <summary>
+/// Who else hears the PC's audio while capture runs, besides the visuals. Listeners are called on the capture thread,
+/// with chunks they must copy to keep. Adding and removing are thread-safe.
+/// </summary>
+public sealed class SystemAudioSamples
+{
+    private readonly Lock _lock = new();
+    private (string Id, Karaoke.Scoring.KaraokeMusicSink Sink)[] _listeners = [];
+
+    /// <summary>Whether anyone listens.</summary>
+    public bool Any => Volatile.Read(ref _listeners).Length > 0;
+
+    /// <summary>Adds <paramref name="sink"/> as <paramref name="id"/>, replacing an earlier one of that id.</summary>
+    public void Add(string id, Karaoke.Scoring.KaraokeMusicSink sink)
+    {
+        lock (_lock) Volatile.Write(ref _listeners, [.. _listeners.Where(l => l.Id != id), (id, sink)]);
+    }
+
+    public void Remove(string id)
+    {
+        lock (_lock) Volatile.Write(ref _listeners, [.. _listeners.Where(l => l.Id != id)]);
+    }
+
+    /// <summary>One decoded chunk: <paramref name="right"/> is empty for mono; <paramref name="hostTime"/> is its first sample's capture time.</summary>
+    public void Deliver(ReadOnlySpan<float> left, ReadOnlySpan<float> right, double rate, double hostTime)
+    {
+        foreach (var (_, sink) in Volatile.Read(ref _listeners)) sink(left, right, rate, hostTime);
+    }
+}
+
+/// <summary>
 /// Feeds captured PCM to a <see cref="VisualizerAudio"/>. <see cref="Write"/> runs on the capture thread and never
 /// allocates; <see cref="Read"/> may be called from any thread.
 /// </summary>
@@ -92,10 +124,13 @@ public sealed class CaptureFeed
     public const string UnsupportedMessage = "This audio format isn’t supported by Lunalyr's analysis.";
 
     private readonly VisualizerAudio _target;
+    private readonly SystemAudioSamples? _listeners;
     private readonly Lock _lock = new();
     private readonly float[] _left = new float[ChunkFrames];
     private readonly float[] _right = new float[ChunkFrames];
     private int _channels;
+    private volatile bool _feedsVisuals = true;
+    private bool _fedVisuals = true;
     private int _hopRemaining = AnalyserHop;
     private PcmFormat _labelled;
     private bool _unsupportedSaid;
@@ -110,9 +145,24 @@ public sealed class CaptureFeed
     private double _delivered;
     private float _rms;
 
-    public CaptureFeed(VisualizerAudio target) => _target = target;
+    /// <param name="listeners">Who else hears the decoded audio (Karaoke), if anyone.</param>
+    public CaptureFeed(VisualizerAudio target, SystemAudioSamples? listeners = null)
+    {
+        _target = target;
+        _listeners = listeners;
+    }
 
     public VisualizerAudio Target => _target;
+
+    /// <summary>
+    /// Whether the visuals' analyser is fed (default true). False while only a listener wants the audio: the analyser
+    /// gets nothing, and picks up from the next packet when this turns back on.
+    /// </summary>
+    public bool FeedsVisuals
+    {
+        get => _feedsVisuals;
+        set => _feedsVisuals = value;
+    }
 
     /// <summary>
     /// One captured packet: <paramref name="frames"/> interleaved frames in <paramref name="data"/> (null data, or
@@ -133,7 +183,15 @@ public sealed class CaptureFeed
         }
         if (frames <= 0) return;
         var channels = Math.Min(2, f.Channels);
-        if (channels != _channels)
+        var visuals = _feedsVisuals;
+        if (visuals != _fedVisuals)
+        {
+            // The analyser was reset while it wasn't fed: its channel count and hop start over.
+            _fedVisuals = visuals;
+            _channels = 0;
+            _hopRemaining = AnalyserHop;
+        }
+        if (visuals && channels != _channels)
         {
             _channels = channels;
             _target.SetChannelCount(channels);
@@ -161,9 +219,12 @@ public sealed class CaptureFeed
                 if (m > peak) peak = m;
                 sum += Math.Max(l * l, r * r);
             }
+            if (_listeners is { Any: true } listeners)
+                listeners.Deliver(_left.AsSpan(0, count), channels > 1 ? _right.AsSpan(0, count) : default, rate,
+                                  lastSampleTime - (frames - 1 - start) / rate);
             // Pieces end on the analyser's hop, each stamped with the capture time of its own last sample.
             var offset = 0;
-            while (offset < count)
+            while (visuals && offset < count)
             {
                 var piece = Math.Min(count - offset, _hopRemaining);
                 var framesAfter = frames - (start + offset + piece);

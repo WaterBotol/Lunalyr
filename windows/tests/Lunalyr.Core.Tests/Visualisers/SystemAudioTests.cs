@@ -455,4 +455,175 @@ public class SystemAudioTests
         Assert.True(env.Session!.Disposed);
         Assert.False(controller.OffersReconnect);
     }
+
+    // ---- Listeners (Karaoke's Key fit and Melody) ----
+
+    // Adapted from KaraokeKeyFitTests.swift: testTheProcessorHandsDecodedAudioToListeners (Windows' feed decodes each
+    // packet as it arrives: a chunk is stamped with its first sample's capture time, from the packet's last one)
+    [Fact]
+    public void TheFeedHandsDecodedAudioToListeners()
+    {
+        var listeners = new SystemAudioSamples();
+        var feed = new CaptureFeed(new VisualizerAudio(now: () => 0), listeners);
+        var data = new byte[1024 * 8];
+        for (var i = 0; i < 1024; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(i * 8), 0.25f);
+            BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(i * 8 + 4), -0.25f);
+        }
+        feed.Write(data, 1024, Stereo, 500, 500);
+        var got = new List<(int Count, double Rate, double Host, float Left, float? Right)>();
+        Assert.False(listeners.Any);
+        listeners.Add("keyfit", (left, right, rate, host) => got.Add((left.Length, rate, host, left[0], right.IsEmpty ? null : right[0])));
+        Assert.True(listeners.Any);
+        feed.Write(data, 1024, Stereo, 500, 500);
+        Assert.Single(got);
+        Assert.Equal(1024, got[0].Count);
+        Assert.Equal(48_000, got[0].Rate);
+        Assert.Equal(500 - 1023.0 / 48_000, got[0].Host, 1e-9); // stamped back from the last sample
+        Assert.Equal(0.25f, got[0].Left);
+        Assert.Equal(-0.25f, got[0].Right);
+        listeners.Remove("keyfit");
+        feed.Write(data, 1024, Stereo, 500, 500);
+        Assert.Single(got); // no listeners, nothing handed on
+    }
+
+    // Windows' own: while only a listener wants the audio the visuals' analyser gets nothing; it picks up again after.
+    [Fact]
+    public void AFeedForAListenerAloneLeavesTheVisualsUnfed()
+    {
+        var listeners = new SystemAudioSamples();
+        var heard = 0;
+        listeners.Add("keyfit", (left, _, _, _) => heard += left.Length);
+        var audio = new VisualizerAudio(now: () => 0);
+        var feed = new CaptureFeed(audio, listeners) { FeedsVisuals = false };
+        feed.Write(Tone(4_800, Stereo), 4_800, Stereo, 1, 1);
+        Assert.Equal(4_800, heard);
+        Assert.Equal(0, audio.SampleCount);
+        feed.FeedsVisuals = true;
+        feed.Write(Tone(4_800, Stereo), 4_800, Stereo, 1.1, 1.1);
+        Assert.Equal(9_600, heard);
+        Assert.Equal(4_800, audio.SampleCount);
+    }
+
+    private static (FakeEnvironment Env, SystemAudioController Controller, VisualizerAudio Audio) MakeWithAudio()
+    {
+        var env = new FakeEnvironment();
+        var audio = new VisualizerAudio(now: () => env.Time);
+        return (env, new SystemAudioController(env, audio, work => work()), audio);
+    }
+
+    // Adapted from AudioCaptureControllerTests.swift: testAListenerAloneRunsAQuietSession (Windows' loopback needs no
+    // permission, so there is none to know)
+    [Fact]
+    public void A_listener_alone_runs_a_quiet_session()
+    {
+        var (env, controller, audio) = MakeWithAudio();
+        env.Prefs = env.Prefs with { Enabled = false };
+        controller.Reconcile();
+        var changes = 0;
+        controller.Changed += (_, _) => changes++;
+        var heard = 0;
+        controller.Samples.Add("keyfit", (left, _, _, _) => heard += left.Length);
+        controller.Listen(true, "keyfit");
+        Assert.Equal(1, env.Opened);
+        Assert.True(controller.Running);
+        Assert.True(controller.ListenerOnly);
+        Assert.False(controller.DrivesVisuals); // the visuals don't follow it
+        Assert.Equal(AudioCaptureState.Off, controller.State); // the visuals' own state is shown
+        Assert.Equal(SystemAudioController.OffMessage, controller.Status);
+        Assert.False(env.Prefs.Enabled); // the user's switch is untouched
+        controller.Listen(true, "keyfit");
+        Assert.Equal(1, env.Opened); // asking again changes nothing
+        // It hears; the visuals' analyser and meters get nothing, and nothing is announced on every tick.
+        env.Advance(2, now => env.Session?.Deliver(now));
+        Assert.True(heard > 0);
+        Assert.Equal(0, audio.SampleCount);
+        Assert.Equal(default, controller.Levels);
+        Assert.Equal(0, changes);
+        Assert.True(controller.Running);
+        Assert.Contains("Listeners: keyfit; a quiet session of their own", controller.Diagnostics());
+        var session = env.Session!;
+        controller.Listen(false, "keyfit");
+        Assert.False(controller.Running);
+        Assert.True(session.Disposed);
+    }
+
+    // Adapted from AudioCaptureControllerTests.swift: testAListenerOnlySessionFailsQuietly (Windows has no second
+    // capture method to try; digital silence is the listener's to judge, so it keeps the session)
+    [Fact]
+    public void A_listener_only_session_fails_quietly()
+    {
+        var (env, controller) = Make();
+        env.Prefs = env.Prefs with { Enabled = false };
+        controller.Listen(true, "keyfit");
+        Assert.True(controller.Running);
+        env.Advance(15, now => env.Session?.Deliver(now, amplitude: 0));
+        Assert.True(controller.Running); // digital silence keeps it
+        // Nothing arrives although something plays (a dead route): the session closes quietly.
+        env.Advance(30);
+        Assert.False(controller.Running);
+        Assert.Equal(AudioCaptureState.Off, controller.State); // never "needs attention"
+        Assert.Equal(1, env.Opened);
+        env.Advance(30);
+        Assert.Equal(1, env.Opened); // no retry loop
+        // A failed open is quiet too; the listener coming back tries again.
+        controller.Listen(false, "keyfit");
+        env.FailOpen = "no device";
+        controller.Listen(true, "keyfit");
+        Assert.Equal(2, env.Opened);
+        Assert.Equal(AudioCaptureState.Off, controller.State);
+        Assert.False(controller.Running);
+        Assert.Contains("their session failed", controller.Diagnostics());
+        // A wake tries again; so does a stream that fails, quietly.
+        env.FailOpen = null;
+        controller.Woke();
+        env.Advance(0.5);
+        Assert.True(controller.Running);
+        Assert.Equal(3, env.Opened);
+        env.Events!.Failed("The stream ended.");
+        Assert.False(controller.Running);
+        Assert.Equal(AudioCaptureState.Off, controller.State);
+        Assert.Equal(SystemAudioController.OffMessage, controller.Status);
+    }
+
+    // Adapted from AudioCaptureControllerTests.swift: testTheVisualsAndAListenerShareOneSession
+    [Fact]
+    public void The_visuals_and_a_listener_share_one_session()
+    {
+        var (env, controller) = Make();
+        controller.Reconcile();
+        var session = env.Session!;
+        Assert.True(controller.DrivesVisuals);
+
+        controller.Listen(true, "keyfit");
+        Assert.False(controller.ListenerOnly);
+        // The visualiser goes: the listener keeps the same session.
+        env.Prefs = env.Prefs with { VisualiserChosen = false };
+        controller.Reconcile();
+        Assert.True(controller.Running);
+        Assert.True(controller.ListenerOnly);
+        Assert.False(controller.DrivesVisuals);
+        Assert.Equal(AudioCaptureState.Paused, controller.State);
+        Assert.Equal(AudioCaptureGate.PauseReason.Wallpaper.Message, controller.Status);
+        // And comes back.
+        env.Prefs = env.Prefs with { VisualiserChosen = true };
+        controller.Reconcile();
+        Assert.True(controller.DrivesVisuals);
+        controller.Listen(false, "keyfit");
+        Assert.True(controller.Running); // the visuals keep it
+        Assert.Equal(1, env.Opened);
+        Assert.False(session.Disposed);
+
+        // The listener alone again, then gone: now it stops, once.
+        env.Prefs = env.Prefs with { VisualiserChosen = false };
+        controller.Listen(true, "keyfit");
+        controller.Reconcile();
+        Assert.True(controller.Running);
+        Assert.False(session.Disposed);
+        controller.Listen(false, "keyfit");
+        Assert.False(controller.Running);
+        Assert.True(session.Disposed);
+        Assert.Equal(1, env.Opened);
+    }
 }
