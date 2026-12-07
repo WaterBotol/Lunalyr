@@ -47,7 +47,7 @@ public sealed partial record LyricLine
         other is not null && Start == other.Start && End == other.End && EndFromNextLine == other.EndFromNextLine
         && Text == other.Text && Words.SequenceEqual(other.Words) && IsInstrumental == other.IsInstrumental
         && WordTimed == other.WordTimed && Romanization == other.Romanization && Translation == other.Translation
-        && Credit == other.Credit;
+        && Credit == other.Credit && Part == other.Part;
 
     public override int GetHashCode() => HashCode.Combine(Start, End, Text, Words.Count, IsInstrumental, WordTimed);
 }

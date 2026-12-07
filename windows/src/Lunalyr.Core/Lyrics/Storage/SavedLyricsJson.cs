@@ -77,6 +77,10 @@ internal sealed class SavedLineDto
 
     [JsonPropertyName("credit")]
     public bool? Credit { get; set; }
+
+    /// <summary>The duet part ("main", "duet", "both"; the Mac's <c>Line.part</c>); absent in older files and for lines without one.</summary>
+    [JsonPropertyName("part")]
+    public string? Part { get; set; }
 }
 
 internal sealed class SavedWordDto

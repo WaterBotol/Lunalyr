@@ -211,6 +211,7 @@ public sealed class SavedLyrics
                 Romanization = line.Romanization,
                 Translation = line.Translation,
                 Credit = line.Credit,
+                Part = line.Part?.RawValue(),
             })],
         },
         LyricResult.Plain plain => new SavedResultDto
@@ -241,6 +242,7 @@ public sealed class SavedLyrics
                     Romanization = line.Romanization,
                     Translation = line.Translation,
                     Credit = line.Credit,
+                    Part = LyricParts.FromRawValue(line.Part),
                 })],
                 provenance),
             "plain" => new LyricResult.Plain([.. dto.Text ?? []], provenance),

@@ -11,6 +11,12 @@
 //     over 2 MB, nesting deeper than 64 elements or more than 15,000 lines.
 // Everything else (syllable gluing, background vocals, inline and Apple-supplied readings and translations, the
 // translation language choice, credits) is Lunalyr's and ported as written.
+//
+// Duet parts (the Mac's cd3d983, Lunalyr's own lines, ported into this reader's structure): each open <body> or <div>
+// gives the lines inside it its ttm:agent, or else the agent of the scope around it; a <p>'s own ttm:agent wins over
+// its scope's. The head's <ttm:agent xml:id type> elements declare the singers in order. Once the document is read,
+// LyricParts turns each line's agent into its part. (The one Verso line in that hunk is the Mac's `if name == "p"`,
+// which this reader already had in its own form.)
 
 using System.Globalization;
 using System.Text;
@@ -25,7 +31,8 @@ namespace Lunalyr.Core.Lyrics.Parsing;
 /// "Ev'ry") and stay separate timed tokens in CJK; a line's text keeps the source spacing exactly. Background vocals
 /// (<c>ttm:role="x-bg"</c>) become a parenthesised segment beside the main words so the main words keep their timing.
 /// Supplied readings and translations, inline (<c>x-roman</c>, <c>x-translation</c>) or in Apple's
-/// <c>&lt;iTunesMetadata&gt;</c> keyed by <c>itunes:key</c>, attach to their line instead of being shown as lyrics.
+/// <c>&lt;iTunesMetadata&gt;</c> keyed by <c>itunes:key</c>, attach to their line instead of being shown as lyrics. Each
+/// line's singer (<c>ttm:agent</c>, on the line or its <c>div</c>) becomes its duet part (<see cref="LyricParts"/>).
 /// </summary>
 public static class TtmlParser
 {
@@ -110,10 +117,12 @@ public static class TtmlParser
         public readonly StringBuilder Text = new();
     }
 
-    private sealed class Paragraph(double start, double end, string? key)
+    private sealed class Paragraph(double start, double end, string? key, string? agent)
     {
         public readonly double Start = start, End = end;
         public readonly string? Key = key;
+        /// <summary>The line's singer (<c>ttm:agent</c>, on the line or its <c>div</c>).</summary>
+        public readonly string? Agent = agent;
         public readonly Segment Main = new(), Background = new();
         public readonly Dictionary<Reading, Dictionary<Part, List<Inline>>> Readings = [];
     }
@@ -133,6 +142,11 @@ public static class TtmlParser
         private bool _inCredits = true;
         private readonly List<string?> _keys = [];
         private readonly List<bool> _leadingBackground = [];
+        /// <summary>Each line's singer (<c>ttm:agent</c>), in step with the lines, and the agents the head declares.</summary>
+        private readonly List<string?> _agents = [];
+        private readonly List<LyricParts.Agent> _declaredAgents = [];
+        /// <summary>The agent each open <c>body</c> or <c>div</c> gives the lines inside it.</summary>
+        private readonly List<string?> _agentScopes = [];
         private Paragraph? _paragraph;
         private readonly List<OpenSpan> _spans = [];
         private int _depth;
@@ -201,6 +215,9 @@ public static class TtmlParser
             return key is null ? null : attributes[key];
         }
 
+        /// <summary>The agent the innermost open <c>body</c> or <c>div</c> gives its lines, if any.</summary>
+        private string? ScopeAgent => _agentScopes.Count > 0 ? _agentScopes[^1] : null;
+
         private static Reading? ReadingForRole(string role) => role switch
         {
             "x-translation" => TtmlParser.Reading.Translation,
@@ -219,13 +236,18 @@ public static class TtmlParser
                 return true;
             }
             var role = Attribute("role", attributes) ?? "";
-            if (name == "p")
+            if (name is "body" or "div")
+            {
+                _agentScopes.Add(Attribute("agent", attributes) ?? ScopeAgent);
+            }
+            else if (name == "p")
             {
                 var start = Seconds(attributes.GetValueOrDefault("begin"));
                 if (start is null) return true;
                 var end = Seconds(attributes.GetValueOrDefault("end")) ?? (Seconds(attributes.GetValueOrDefault("dur")) is { } dur ? start + dur : null);
                 if (end is null || !(end > start) || !(duration <= 0 || start <= duration + 8)) return true;
-                _paragraph = new Paragraph(start.Value, end.Value, attributes.GetValueOrDefault("itunes:key") ?? Attribute("key", attributes));
+                _paragraph = new Paragraph(start.Value, end.Value, attributes.GetValueOrDefault("itunes:key") ?? Attribute("key", attributes),
+                    Attribute("agent", attributes) ?? ScopeAgent);
                 _spans.Clear();
             }
             else if (name == "span" && _paragraph is { } p)
@@ -338,6 +360,10 @@ public static class TtmlParser
                     _paragraph = null;
                     _spans.Clear();
                 }
+                else if (name is "body" or "div" && _agentScopes.Count > 0)
+                {
+                    _agentScopes.RemoveAt(_agentScopes.Count - 1);
+                }
             }
             finally
             {
@@ -378,6 +404,7 @@ public static class TtmlParser
                 _lines.Add(new LyricLine { Start = p.Start, End = p.Start + 0.01, Text = text, IsInstrumental = true, Credit = true });
                 _keys.Add(null);
                 _leadingBackground.Add(false);
+                _agents.Add(null);
                 return;
             }
             var line = LyricLines.MakeLine(text, p.Start, end, distribute);
@@ -387,6 +414,7 @@ public static class TtmlParser
                 _lines.Add(line);
                 _keys.Add(null);
                 _leadingBackground.Add(false);
+                _agents.Add(null);
                 return;
             }
             if (timed)
@@ -401,6 +429,7 @@ public static class TtmlParser
             _lines.Add(line);
             _keys.Add(p.Key);
             _leadingBackground.Add(leads);
+            _agents.Add(p.Agent);
         }
 
         /// <summary>Background words overlapping the end of the main line start no earlier than the word before them.</summary>
@@ -486,6 +515,10 @@ public static class TtmlParser
                         _entrySpans.Clear();
                     }
                     break;
+                case "agent":
+                    // <ttm:agent type="person" xml:id="v1"/>: each singer, in order.
+                    if (Attribute("id", attributes) is { Length: > 0 } id) _declaredAgents.Add(new LyricParts.Agent(id, Attribute("type", attributes)));
+                    break;
                 case "span":
                     if (_entry is not null) _entrySpans.Add(Attribute("role", attributes) == "x-bg" || _entrySpans.Contains(true));
                     break;
@@ -531,6 +564,7 @@ public static class TtmlParser
                 };
             }
             AttachSuppliedReadings();
+            AttachParts();
             var ordered = _lines.Select((line, index) => (line, index)).OrderBy(pair => pair.line.Start).ThenBy(pair => pair.index)
                 .Select(pair => pair.line).ToList();
             return LyricCredits.MarkingTitleHeader(ordered);
@@ -558,6 +592,16 @@ public static class TtmlParser
                 }
             }
             return order.Where(language => TranslationLanguages.Readable(texts.GetValueOrDefault(language) ?? [], preferredLanguages)).ToList();
+        }
+
+        /// <summary>Each line's duet part, once every agent is known.</summary>
+        private void AttachParts()
+        {
+            var parts = LyricParts.Parts(_agents, _declaredAgents);
+            for (var index = 0; index < _lines.Count && index < parts.Count; index++)
+            {
+                if (parts[index] is { } part) _lines[index] = _lines[index] with { Part = part };
+            }
         }
 
         private void AttachSuppliedReadings()

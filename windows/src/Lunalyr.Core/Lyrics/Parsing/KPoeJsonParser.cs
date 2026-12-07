@@ -17,6 +17,13 @@
 // line timing, with estimated words, instead of being dropped. An entry without a duration ends where the next entry
 // starts; the last one ends with the track, or 4 s after it starts (the LRC parser's rule; the description doesn't say).
 // A word reply with a line that has no syllables keeps that line at line timing, so the reply ranks as mixed timing.
+//
+// Duet parts (the Mac's cd3d983; KPoeLyricsProvider.swift is on PROVENANCE's describe-then-reimplement list, so this is
+// written from this description): an entry may carry "element": {"singer": "v1"}, the line's singer as Apple's TTML
+// marks it, and "metadata" may carry "agents": {"v1": {"type": "person"}, "v1000": {"type": "group"}}. The agents are
+// taken in the natural order of their ids (v2 before v1000) and each kept line's singer becomes its part through
+// LyricParts. An element of another shape, or an empty singer, is no singer and never fails the reply; nor does an
+// agents value of another shape.
 
 using System.Text.Json;
 using Lunalyr.Core.Lyrics.Timing;
@@ -28,7 +35,8 @@ public sealed record KPoeHit(IReadOnlyList<LyricLine> Lines, string Source, stri
 
 public static class KPoeJsonParser
 {
-    private sealed record Entry(double Time, double? Duration, string Text, List<(double Time, double Duration, string Text)> Syllables);
+    private sealed record Entry(double Time, double? Duration, string Text, List<(double Time, double Duration, string Text)> Syllables,
+        string? Singer);
 
     /// <summary>The node's lines, or null when the reply is unreadable or has none.</summary>
     /// <param name="json">The reply body.</param>
@@ -51,17 +59,27 @@ public static class KPoeJsonParser
                 }
             }
             var lines = new List<LyricLine>();
+            var singers = new List<string?>();
             for (var index = 0; index < entries.Count; index++)
             {
-                if (Line(entries, index, trackDuration, distribute) is { } line) lines.Add(line);
+                if (Line(entries, index, trackDuration, distribute) is not { } line) continue;
+                lines.Add(line);
+                singers.Add(entries[index].Singer);
             }
             if (lines.Count == 0) return null;
             string? source = null, title = null, artist = null;
+            List<LyricParts.Agent> agents = [];
             if (root.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object)
             {
                 source = Text(metadata, "source");
                 title = Text(metadata, "title") ?? Text(metadata, "name");
                 artist = Text(metadata, "artist") ?? Text(metadata, "artists") ?? Text(metadata, "artistName");
+                agents = Agents(metadata);
+            }
+            var parts = LyricParts.Parts(singers, agents);
+            for (var index = 0; index < lines.Count; index++)
+            {
+                if (parts[index] is { } part) lines[index] = lines[index] with { Part = part };
             }
             // The node reports which upstream it pulled from, e.g. "Apple" or "Lyrics+ (via Apple with QQ)"; keep the leading name.
             var raw = source ?? "Lyrics+";
@@ -99,8 +117,37 @@ public static class KPoeJsonParser
                 syllables.Add((at, length, piece.GetString()!));
             }
         }
-        entry = new Entry(time, duration, textElement.GetString()!, syllables);
+        entry = new Entry(time, duration, textElement.GetString()!, syllables, Singer(item));
         return true;
+    }
+
+    /// <summary>The entry's singer (<c>"element": {"singer": "v1"}</c>), or null for none, an empty one or another shape.</summary>
+    private static string? Singer(JsonElement item) =>
+        item.TryGetProperty("element", out var element) && element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty("singer", out var singer) && singer.ValueKind == JsonValueKind.String
+        && singer.GetString() is { Length: > 0 } id ? id : null;
+
+    /// <summary>
+    /// The singers the metadata declares, by id with their type, in the natural order of their ids. None when the list
+    /// is of another shape: not an object, an agent that is not an object, or a type that is not a string.
+    /// </summary>
+    private static List<LyricParts.Agent> Agents(JsonElement metadata)
+    {
+        if (!metadata.TryGetProperty("agents", out var agents) || agents.ValueKind != JsonValueKind.Object) return [];
+        var declared = new List<LyricParts.Agent>();
+        foreach (var agent in agents.EnumerateObject())
+        {
+            if (agent.Value.ValueKind != JsonValueKind.Object) return [];
+            string? type = null;
+            if (agent.Value.TryGetProperty("type", out var value) && value.ValueKind != JsonValueKind.Null)
+            {
+                if (value.ValueKind != JsonValueKind.String) return [];
+                type = value.GetString();
+            }
+            declared.Add(new LyricParts.Agent(agent.Name, type));
+        }
+        declared.Sort((a, b) => LyricParts.NaturalCompare(a.Id, b.Id));
+        return declared;
     }
 
     /// <summary>
