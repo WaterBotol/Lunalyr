@@ -603,4 +603,101 @@ public sealed class AirPlayReceiverSessionTests
             typeof(AirPlayVolumeChanged), typeof(AirPlayFlushRequested), typeof(AirPlayTornDown),
         ], host.Events.Select(e => e.GetType()));
     }
+
+    // ---- The sender's remote control (DACP) ----
+
+    private const string DacpId = "1A2B3C4D5E6F7081";
+    private const string ActiveRemote = "1986535575";
+
+    private static (string Name, string Value)[] DacpHeaders(string id = DacpId, string remote = ActiveRemote) =>
+        [("DACP-ID", id), ("Active-Remote", remote)];
+
+    private static RtspTestResponse SetupWithHeaders(FakeSender sender, PlistDictionary body, params (string Name, string Value)[] headers) =>
+        sender.Send("SETUP", "rtsp://192.168.1.50/9", BinaryPlistWriter.Write(body), RtspContentTypes.BinaryPlist, headers);
+
+    [Fact]
+    public void TheRemoteControlHeadersAreReportedOnceTheSenderHoldsTheReceiver()
+    {
+        var (sender, host) = Connect();
+        using var _1 = sender;
+        // Sent before pairing: kept, but nothing is reported while the session holds nothing.
+        Assert.Equal(200, sender.Send("GET", "/info", null, null, DacpHeaders()).Status);
+        Assert.Equal(DacpId, sender.Connection.Session.RemoteControl?.DacpId);
+        Assert.Equal(ActiveRemote, sender.Connection.Session.RemoteControl?.ActiveRemote);
+        Assert.Empty(host.Events);
+
+        sender.Pair();
+        Assert.Equal(200, sender.SendPlist("SETUP", "rtsp://192.168.1.50/9", SetupSessionBody()).Status);
+        var reported = host.Last<AirPlayRemoteControlChanged>().Remote;
+        Assert.Equal(DacpId, reported.DacpId);
+        Assert.Equal(ActiveRemote, reported.ActiveRemote);
+        Assert.Equal("iTunes_Ctrl_1A2B3C4D5E6F7081._dacp._tcp.local", reported.ServiceName);
+        // After the sender's own event, once.
+        Assert.Equal([typeof(AirPlaySenderConnected), typeof(AirPlayRemoteControlChanged)], host.Events.Select(e => e.GetType()));
+
+        // The same pair again changes nothing; a new Active-Remote is reported (the latest wins).
+        SetupWithHeaders(sender, SetupStreamBody(103), DacpHeaders());
+        Assert.Single(host.Events.OfType<AirPlayRemoteControlChanged>());
+        Assert.Equal(200, sender.Send("POST", "/feedback", null, null, ("Active-Remote", "42")).Status);
+        Assert.Equal(2, host.Events.OfType<AirPlayRemoteControlChanged>().Count());
+        Assert.Equal("42", host.Last<AirPlayRemoteControlChanged>().Remote.ActiveRemote);
+        Assert.Equal(DacpId, host.Last<AirPlayRemoteControlChanged>().Remote.DacpId);
+    }
+
+    [Fact]
+    public void TheRemoteControlComesWithTheSetupThatClaimsTheReceiver()
+    {
+        var (sender, host) = Connect();
+        using var _1 = sender;
+        sender.Pair();
+        Assert.Equal(200, SetupWithHeaders(sender, SetupSessionBody(), DacpHeaders()).Status);
+        Assert.Equal(DacpId, host.Last<AirPlayRemoteControlChanged>().Remote.DacpId);
+
+        // A whole teardown lets the receiver go and closes the connection: nothing more is reported.
+        Assert.Equal(200, sender.Send("TEARDOWN", "rtsp://192.168.1.50/9", null, null, DacpHeaders(remote: "99")).Status);
+        Assert.Single(host.Events.OfType<AirPlayRemoteControlChanged>());
+    }
+
+    [Fact]
+    public void ARefusedOrRemoteOnlySenderReportsNoRemoteControl()
+    {
+        var slot = new FakeReceiverSlot();
+        var (first, _) = Connect(slot, 1);
+        using var _1 = first;
+        first.Pair();
+        Assert.Equal(200, first.SendPlist("SETUP", "rtsp://x/1", SetupSessionBody()).Status);
+
+        var (second, secondHost) = Connect(slot, 2);
+        using var _2 = second;
+        second.Pair();
+        Assert.Equal(453, SetupWithHeaders(second, SetupSessionBody(), DacpHeaders("FFFF000011112222")).Status);
+        Assert.Empty(secondHost.Events);
+
+        var (remote, remoteHost) = Connect(slot, 3);
+        using var _3 = remote;
+        remote.Pair();
+        Assert.Equal(200, SetupWithHeaders(remote, SetupSessionBody("None", remoteOnly: true), DacpHeaders("FFFF000011112223")).Status);
+        Assert.Empty(remoteHost.Events.OfType<AirPlayRemoteControlChanged>());
+    }
+
+    [Fact]
+    public void HalfAPairOrAMalformedOneIsNoRemoteControl()
+    {
+        var (sender, host) = Connect();
+        using var _1 = sender;
+        sender.Pair();
+        Assert.Equal(200, SetupWithHeaders(sender, SetupSessionBody(), ("DACP-ID", DacpId)).Status);
+        Assert.Null(sender.Connection.Session.RemoteControl);
+        Assert.Empty(host.Events.OfType<AirPlayRemoteControlChanged>());
+
+        Assert.Equal(200, sender.Send("POST", "/feedback", null, null, ("Active-Remote", "not a number")).Status);
+        Assert.Null(sender.Connection.Session.RemoteControl);
+        Assert.Equal(200, sender.Send("POST", "/feedback", null, null, ("DACP-ID", "nothex!"), ("Active-Remote", "7")).Status);
+        Assert.Null(sender.Connection.Session.RemoteControl);
+        Assert.Empty(host.Events.OfType<AirPlayRemoteControlChanged>());
+
+        // The id comes later, on another request: the latest of each makes the pair.
+        Assert.Equal(200, sender.Send("POST", "/feedback", null, null, ("DACP-ID", DacpId)).Status);
+        Assert.Equal("7", host.Last<AirPlayRemoteControlChanged>().Remote.ActiveRemote);
+    }
 }

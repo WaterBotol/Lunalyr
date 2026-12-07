@@ -3,6 +3,8 @@
 // connection SETUP (phase 1: timing and event port; phase 2: the audio stream), RECORD, SETRATEANCHORTIME, metadata
 // SET_PARAMETERs, FLUSHBUFFERED on seeks and track changes, /feedback every ~2 s, and TEARDOWN. Stream methods need a
 // completed pair-setup first (470), and only one session at a time may hold the receiver for audio (453 for the rest).
+// Any request may carry the sender's DACP-ID and Active-Remote headers (its remote control); the latest of each is kept
+// for the connection and reported once the session holds the receiver.
 
 using System.Globalization;
 using System.Text;
@@ -11,6 +13,7 @@ using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.AirPlay.Metadata;
 using Lunalyr.Core.AirPlay.Pairing;
 using Lunalyr.Core.AirPlay.Plist;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Rtsp;
 
 namespace Lunalyr.Core.AirPlay;
@@ -43,6 +46,9 @@ public sealed class AirPlayReceiverSession : IDisposable
     private int? _eventPort;
     private AirPlayStreamSetup? _stream;
     private bool _closed;
+    private string? _dacpId;
+    private string? _activeRemote;
+    private DacpRemote? _remoteReported;
 
     /// <param name="host">The platform side.</param>
     /// <param name="options">Name, identity and version.</param>
@@ -75,11 +81,19 @@ public sealed class AirPlayReceiverSession : IDisposable
     /// <summary>True while this session holds the receiver.</summary>
     public bool HoldsReceiver => _holdsReceiver;
 
+    /// <summary>
+    /// The sender's remote control from the latest DACP-ID and Active-Remote headers on this connection, or null until
+    /// both have come. Never log its Active-Remote.
+    /// </summary>
+    public DacpRemote? RemoteControl => DacpRemote.FromHeaders(_dacpId, _activeRemote);
+
     /// <summary>Answers one request.</summary>
     public AirPlayReply Handle(RtspRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (_closed) return Reply(RtspStatus.InternalServerError);
+        _dacpId = request.Headers[DacpRemote.DacpIdHeader] ?? _dacpId;
+        _activeRemote = request.Headers[DacpRemote.ActiveRemoteHeader] ?? _activeRemote;
         try
         {
             return Dispatch(request);
@@ -88,6 +102,19 @@ public sealed class AirPlayReceiverSession : IDisposable
         {
             return Reply(RtspStatus.BadRequest);
         }
+        finally
+        {
+            ReportRemoteControl();
+        }
+    }
+
+    // After the request: the claim happens inside SETUP, so the remote control is reported once the session holds the
+    // receiver, and again whenever the sender sends a different pair.
+    private void ReportRemoteControl()
+    {
+        if (!_holdsReceiver || _closed || RemoteControl is not { } remote || remote.Equals(_remoteReported)) return;
+        _remoteReported = remote;
+        Deliver(new AirPlayRemoteControlChanged(remote));
     }
 
     /// <summary>The connection closed: releases the receiver and reports a whole teardown if a stream was up.</summary>
@@ -359,6 +386,7 @@ public sealed class AirPlayReceiverSession : IDisposable
         _host.OnEvent(this, new AirPlayTornDown(WholeConnection: true));
         _stream = null;
         _holdsReceiver = false;
+        _remoteReported = null;
         _host.ReleaseReceiver(this);
     }
 

@@ -2,6 +2,7 @@
 // open, when to play or pause, what to flush, and the volume and track metadata to show.
 
 using Lunalyr.Core.AirPlay.Metadata;
+using Lunalyr.Core.AirPlay.Remote;
 
 namespace Lunalyr.Core.AirPlay;
 
@@ -83,3 +84,9 @@ public sealed record AirPlayProgressChanged(RtpProgress Progress) : AirPlayRecei
 
 /// <summary>TEARDOWN, or the connection went away. <paramref name="WholeConnection"/> false: only the stream stopped.</summary>
 public sealed record AirPlayTornDown(bool WholeConnection) : AirPlayReceiverEvent;
+
+/// <summary>
+/// The sender's remote control (its DACP-ID and Active-Remote headers) became known or changed. Its ToString never
+/// shows Active-Remote.
+/// </summary>
+public sealed record AirPlayRemoteControlChanged(DacpRemote Remote) : AirPlayReceiverEvent;
