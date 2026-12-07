@@ -1,0 +1,428 @@
+// Karaoke's two sounds through the PC's output (U7), with WASAPI in shared mode: Hear mics (each picked mic played back
+// with its echo and reverb, the Mac's AVAudioEngine chain in KaraokeMonitor.swift) and the Cheer pad's player (the Mac's
+// KaraokeCheerEnginePlayer: four voices, stopped 3 s after the last sound ends). Written for Windows after b9f8b37 and
+// 0dfd93e (Test Builds 180–191); Lunalyr's own lines.
+//
+// THIS CODE IS NEVER RUN BY A TEST OR A CHECK, and was not run while it was written: it opens a microphone and the
+// default output. Tests use Core's silent chain and player (KaraokeSilentChain, KaraokeCheerSilentPlayer); the host hands
+// these in only while the app may make sound (not under --demo or --no-playback, nor while PlaybackGuard blocks), and
+// each class checks that again itself before opening anything.
+//
+// Both render in the stream's own format (mono 32-bit float at the source's rate) and let Windows convert to the
+// endpoint's mix format (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | SRC_DEFAULT_QUALITY, from audioclient.h and
+// Audiosessiontypes.h of SDK 10.0.26100), so there is no resampler here. Hear mics opens its own capture of the mic in
+// shared mode beside scoring's (scoring's endpoint hands out analysed frames, not samples); Windows shares the device.
+
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using Lunalyr.Core.Karaoke.CheerPad;
+using Lunalyr.Core.Karaoke.HearMics;
+using Lunalyr.Core.Karaoke.Scoring;
+using Lunalyr.Core.Logging;
+using Lunalyr.Core.Playback;
+using Lunalyr.Core.Visualisers.Capture;
+
+namespace Lunalyr.Platform.Audio;
+
+/// <summary>IAudioRenderClient (audioclient.h): the two methods after IUnknown's.</summary>
+[GeneratedComInterface, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2")]
+internal partial interface IAudioRenderClient
+{
+    [PreserveSig] int GetBuffer(uint framesRequested, out nint data);
+    [PreserveSig] int ReleaseBuffer(uint framesWritten, uint flags);
+}
+
+/// <summary>Opening the default output for a mono float stream that Windows converts.</summary>
+internal static unsafe class KaraokeRender
+{
+    public static readonly Guid IidAudioRenderClient = new("F294ACFC-3146-4483-A7BF-ADDCA7C260E2");
+    public const uint StreamFlagsAutoConvertPcm = 0x80000000;
+    public const uint StreamFlagsSrcDefaultQuality = 0x08000000;
+
+    /// <summary>Whether sound may be made now: the host's gate and the process's playback guard.</summary>
+    public static bool MayPlay(Func<bool> mayPlay) => mayPlay() && !PlaybackGuard.Process.IsBlocked;
+
+    /// <summary>
+    /// The default output (multimedia role), initialised for mono float at <paramref name="rate"/> with a buffer of
+    /// <paramref name="bufferSeconds"/>, not yet started. On the calling thread, which has initialised COM.
+    /// </summary>
+    public static (IMMDevice Device, IAudioClient Client, IAudioRenderClient Render, uint Frames) Open(IMMDeviceEnumerator enumerator, double rate,
+                                                                                                       double bufferSeconds)
+    {
+        WasapiNative.Check(enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole.Multimedia, out var device), "finding the output");
+        if (device is null) throw new KaraokeMicrophoneException("There is no sound output.");
+        IAudioClient? client = null;
+        try
+        {
+            WasapiNative.Check(device.Activate(WasapiNative.IidAudioClient, WasapiNative.ClsctxAll, 0, out var pointer), "opening the output");
+            client = WasapiNative.Wrap<IAudioClient>(pointer);
+            // WAVEFORMATEX, 18 bytes: tag, channels, rate, bytes a second, block, bits, extra.
+            var format = stackalloc byte[18];
+            *(ushort*)format = WasapiNative.WaveFormatIeeeFloat;
+            *(ushort*)(format + 2) = 1;
+            *(uint*)(format + 4) = (uint)Math.Round(rate);
+            *(uint*)(format + 8) = (uint)Math.Round(rate) * 4;
+            *(ushort*)(format + 12) = 4;
+            *(ushort*)(format + 14) = 32;
+            *(ushort*)(format + 16) = 0;
+            WasapiNative.Check(client.Initialize(WasapiNative.SharedMode, StreamFlagsAutoConvertPcm | StreamFlagsSrcDefaultQuality,
+                                                 (long)(bufferSeconds * 10_000_000), 0, (nint)format, 0), "opening the output");
+            WasapiNative.Check(client.GetBufferSize(out var frames), "reading the output's buffer");
+            WasapiNative.Check(client.GetService(IidAudioRenderClient, out var render), "getting the render client");
+            return (device, client, WasapiNative.Wrap<IAudioRenderClient>(render), frames);
+        }
+        catch
+        {
+            WasapiNative.Release(client);
+            WasapiNative.Release(device);
+            throw;
+        }
+    }
+
+    /// <summary>Writes as many of <paramref name="samples"/> as fit now; returns how many.</summary>
+    public static int Write(IAudioClient client, IAudioRenderClient render, uint bufferFrames, ReadOnlySpan<float> samples)
+    {
+        WasapiNative.Check(client.GetCurrentPadding(out var padding), "reading the output's padding");
+        var count = (int)Math.Min(bufferFrames - Math.Min(padding, bufferFrames), (uint)samples.Length);
+        if (count <= 0) return 0;
+        WasapiNative.Check(render.GetBuffer((uint)count, out var data), "getting an output buffer");
+        samples[..count].CopyTo(new Span<float>((void*)data, count));
+        WasapiNative.Check(render.ReleaseBuffer((uint)count, 0), "writing an output buffer");
+        return count;
+    }
+}
+
+/// <summary>
+/// Hear mics' chain for one pick: its input captured, run through its volume, echo and reverb, and played through the
+/// default output; its level reported for the meters. One thread per pick.
+/// </summary>
+public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
+{
+    /// <summary>More than this much queued for the output (s) and new input is dropped: the singer is never heard late.</summary>
+    public const double MostLatency = 0.06;
+
+    private readonly Func<bool> _mayPlay;
+    private readonly CategoryLogger _log;
+    private Thread? _thread;
+    private volatile bool _stopping;
+    private volatile bool _running;
+    private KaraokeMonitorEffects? _effects;
+
+    /// <param name="mayPlay">False while nothing may be opened or played (--demo, --no-playback).</param>
+    public KaraokeMonitorOutput(Func<bool> mayPlay, Logger? logger = null)
+    {
+        _mayPlay = mayPlay ?? throw new ArgumentNullException(nameof(mayPlay));
+        _log = (logger ?? Logger.Null).App;
+    }
+
+    public bool IsRunning => _running;
+
+    public void Authorize(Action<bool> done)
+    {
+        ArgumentNullException.ThrowIfNull(done);
+        done(KaraokeRender.MayPlay(_mayPlay) && MicrophoneAccess.Allowed());
+    }
+
+    public void Start(KaraokeMicPick pick, KaraokeEffectParameters parameters, Action<double> level, Action stopped)
+    {
+        ArgumentNullException.ThrowIfNull(pick);
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(stopped);
+        if (!KaraokeRender.MayPlay(_mayPlay)) throw new KaraokeMicrophoneException(WasapiMicrophones.ClosedMessage);
+        Stop();
+        _stopping = false;
+        var started = new Started();
+        var thread = new Thread(() => Run(pick, parameters, level, stopped, started))
+        {
+            IsBackground = true, Name = "Lunalyr Hear mics", Priority = ThreadPriority.AboveNormal,
+        };
+        _thread = thread;
+        thread.Start();
+        if (!started.Ready.Wait(TimeSpan.FromSeconds(5)))
+        {
+            Stop();
+            throw new KaraokeMicrophoneException($"{pick.Device ?? "The microphone"} didn't start in time.");
+        }
+        if (started.Error is { } error)
+        {
+            thread.Join(2000);
+            throw error as KaraokeMicrophoneException ?? new KaraokeMicrophoneException($"{pick.Device ?? "The microphone"} couldn't be played: {error.Message}");
+        }
+    }
+
+    public void Apply(KaraokeEffectParameters parameters)
+    {
+        if (_effects is { } effects) effects.Parameters = parameters;
+    }
+
+    public void Stop()
+    {
+        _stopping = true;
+        var thread = _thread;
+        _thread = null;
+        if (thread is not null && thread != Thread.CurrentThread) thread.Join(2000);
+        _running = false;
+    }
+
+    private sealed class Started
+    {
+        public ManualResetEventSlim Ready { get; } = new();
+        public Exception? Error { get; set; }
+    }
+
+    private void Run(KaraokeMicPick pick, KaraokeEffectParameters parameters, Action<double> level, Action stopped, Started started)
+    {
+        WasapiNative.CoInitializeEx(0, 0); // multithreaded
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDevice? input = null, output = null;
+        IAudioClient? capture = null, playback = null;
+        IAudioCaptureClient? captureClient = null;
+        IAudioRenderClient? renderClient = null;
+        nint wake = 0, mix = 0;
+        var capturing = false;
+        var playing = false;
+        var name = pick.Device ?? "The microphone";
+        try
+        {
+            enumerator = WasapiNative.CreateEnumerator();
+            if (enumerator.GetDevice(pick.Uid, out input) < 0 || input is null
+                || input.GetState(out var state) < 0 || state != WasapiNative.DeviceStateActive)
+                throw new KaraokeMicrophoneException($"{name} isn't connected.");
+            var hr = input.Activate(WasapiNative.IidAudioClient, WasapiNative.ClsctxAll, 0, out var pointer);
+            if (hr == WasapiNative.EAccessDenied) throw new KaraokeMicrophoneException(MicrophoneAccess.DeniedMessage);
+            WasapiNative.Check(hr, "opening the microphone");
+            capture = WasapiNative.Wrap<IAudioClient>(pointer);
+            WasapiNative.Check(capture.GetMixFormat(out mix), "reading the microphone's format");
+            var size = 18 + *(ushort*)(mix + 16);
+            var format = WasapiMicrophones.FormatOf(new ReadOnlySpan<byte>((void*)mix, Math.Clamp(size, 16, 64)))
+                         ?? throw new KaraokeMicrophoneException($"{name} uses a format Lunalyr can't read.");
+            hr = capture.Initialize(WasapiNative.SharedMode, WasapiNative.StreamFlagsEventCallback, 200_000, 0, mix, 0);
+            if (hr == WasapiNative.EAccessDenied) throw new KaraokeMicrophoneException(MicrophoneAccess.DeniedMessage);
+            WasapiNative.Check(hr, "opening the microphone");
+            wake = WasapiNative.CreateEvent(0, false, false, 0);
+            WasapiNative.Check(capture.SetEventHandle(wake), "setting the microphone's event");
+            WasapiNative.Check(capture.GetService(WasapiNative.IidAudioCaptureClient, out var captureInstance), "getting the capture client");
+            captureClient = WasapiNative.Wrap<IAudioCaptureClient>(captureInstance);
+
+            IAudioClient client;
+            uint frames;
+            (output, client, renderClient, frames) = KaraokeRender.Open(enumerator, format.SampleRate, 0.1);
+            playback = client;
+            _effects = new KaraokeMonitorEffects(format.SampleRate, parameters);
+
+            WasapiNative.Check(playback.Start(), "starting the output");
+            playing = true;
+            WasapiNative.Check(capture.Start(), "starting the microphone");
+            capturing = true;
+            _running = true;
+            _log.Info($"Karaoke: Hear mics plays {name} through the PC ({(int)format.SampleRate} Hz). Nothing is recorded.");
+            started.Ready.Set();
+            Loop(captureClient, playback, renderClient, frames, wake, format, pick.Channel, level);
+        }
+        catch (Exception ex) when (!started.Ready.IsSet)
+        {
+            started.Error = ex;
+            started.Ready.Set();
+        }
+        catch (Exception ex)
+        {
+            if (!_stopping) _log.Warn($"Karaoke: Hear mics stopped playing {name}.", ex);
+        }
+        finally
+        {
+            var byItself = _running && !_stopping;
+            _running = false;
+            if (capturing) capture?.Stop();
+            if (playing) playback?.Stop();
+            if (mix != 0) WasapiNative.CoTaskMemFree(mix);
+            if (wake != 0) WasapiNative.CloseHandle(wake);
+            WasapiNative.Release(captureClient);
+            WasapiNative.Release(renderClient);
+            WasapiNative.Release(capture);
+            WasapiNative.Release(playback);
+            WasapiNative.Release(input);
+            WasapiNative.Release(output);
+            WasapiNative.Release(enumerator);
+            WasapiNative.CoUninitialize();
+            _effects = null;
+            if (byItself) stopped();
+        }
+    }
+
+    private void Loop(IAudioCaptureClient capture, IAudioClient playback, IAudioRenderClient render, uint renderFrames, nint wake, PcmFormat format,
+                      int? channel, Action<double> level)
+    {
+        var interleaved = new float[format.Channels * 4_096];
+        var most = (uint)(MostLatency * format.SampleRate);
+        while (!_stopping)
+        {
+            WasapiNative.WaitForSingleObject(wake, 20);
+            while (!_stopping)
+            {
+                WasapiNative.Check(capture.GetNextPacketSize(out var next), "reading the next packet");
+                if (next == 0) break;
+                WasapiNative.Check(capture.GetBuffer(out var data, out var frames, out var flags, out _, out _), "reading a packet");
+                float[]? mono;
+                try
+                {
+                    var count = (int)frames;
+                    if (count <= 0) continue;
+                    if (interleaved.Length < count * format.Channels) interleaved = new float[count * format.Channels];
+                    var samples = interleaved.AsSpan(0, count * format.Channels);
+                    if ((flags & WasapiNative.BufferFlagsSilent) != 0 || data == 0) samples.Clear();
+                    else WasapiMicrophones.Decode(new ReadOnlySpan<byte>((void*)data, count * format.BlockAlign), format, count, samples);
+                    mono = KaraokeChannelSplit.Samples(samples, format.Channels, count, channel);
+                }
+                finally
+                {
+                    capture.ReleaseBuffer(frames);
+                }
+                if (mono is null) continue;
+                level(KaraokeMonitorEffects.Rms(mono));
+                _effects?.Process(mono);
+                // Behind (the output's clock runs slower, or a stall): this packet is dropped rather than heard late.
+                WasapiNative.Check(playback.GetCurrentPadding(out var padding), "reading the output's padding");
+                if (padding > most) continue;
+                KaraokeRender.Write(playback, render, renderFrames, mono);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// The Cheer pad's player through the default output: up to four sounds at once (a fifth replaces the oldest), each at its
+/// volume, mixed with the song by Windows; the output closes 3 s after the last sound ends. The sounds come from
+/// <c>source</c>: made in code now (KaraokeCheerSynth), recordings in later builds.
+/// </summary>
+public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
+{
+    public const int Voices = 4;
+    public const double IdleStop = 3.0;
+
+    private readonly Func<bool> _mayPlay;
+    private readonly Func<KaraokeCheerSound, float[]> _source;
+    private readonly double _rate;
+    private readonly CategoryLogger _log;
+    private readonly Lock _lock = new();
+    private readonly Dictionary<KaraokeCheerSound, float[]> _sounds = [];
+    private readonly List<Voice> _voices = [];
+    private bool _running;
+    private volatile bool _disposed;
+
+    private sealed class Voice(float[] samples, float volume)
+    {
+        public float[] Samples { get; } = samples;
+        public float Volume { get; } = volume;
+        public int Position { get; set; }
+    }
+
+    /// <param name="mayPlay">False while nothing may be played (--demo, --no-playback).</param>
+    /// <param name="source">Each sound's samples, mono at <paramref name="sampleRate"/> (default: made in code).</param>
+    public KaraokeCheerOutput(Func<bool> mayPlay, Logger? logger = null, Func<KaraokeCheerSound, float[]>? source = null,
+                              double sampleRate = KaraokeCheerSynth.SampleRate)
+    {
+        _mayPlay = mayPlay ?? throw new ArgumentNullException(nameof(mayPlay));
+        _source = source ?? KaraokeCheerSynth.Samples;
+        _rate = sampleRate;
+        _log = (logger ?? Logger.Null).App;
+    }
+
+    public void Play(KaraokeCheerSound sound, double volume)
+    {
+        if (_disposed || !(volume > 0.005) || !KaraokeRender.MayPlay(_mayPlay)) return;
+        lock (_lock)
+        {
+            if (!_sounds.TryGetValue(sound, out var samples)) _sounds[sound] = samples = _source(sound);
+            if (_voices.Count >= Voices) _voices.RemoveAt(0);
+            _voices.Add(new Voice(samples, (float)Math.Clamp(volume, 0, 1)));
+            if (_running) return;
+            _running = true;
+        }
+        new Thread(Run) { IsBackground = true, Name = "Lunalyr Cheer pad" }.Start();
+    }
+
+    public void Dispose() => _disposed = true;
+
+    private void Run()
+    {
+        WasapiNative.CoInitializeEx(0, 0);
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDevice? device = null;
+        IAudioClient? client = null;
+        IAudioRenderClient? render = null;
+        var started = false;
+        try
+        {
+            enumerator = WasapiNative.CreateEnumerator();
+            uint frames;
+            (device, client, render, frames) = KaraokeRender.Open(enumerator, _rate, 0.1);
+            var mix = new float[frames];
+            var quietSince = double.NaN;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!_disposed)
+            {
+                WasapiNative.Check(client.GetCurrentPadding(out var padding), "reading the output's padding");
+                var free = (int)(frames - Math.Min(padding, frames));
+                int written;
+                lock (_lock)
+                {
+                    if (_voices.Count == 0)
+                    {
+                        if (double.IsNaN(quietSince)) quietSince = clock.Elapsed.TotalSeconds;
+                        if (clock.Elapsed.TotalSeconds - quietSince >= IdleStop)
+                        {
+                            _running = false;
+                            break;
+                        }
+                    }
+                    else quietSince = double.NaN;
+                    written = Mix(mix.AsSpan(0, free));
+                }
+                if (written > 0)
+                {
+                    KaraokeRender.Write(client, render, frames, mix.AsSpan(0, written));
+                    if (!started)
+                    {
+                        WasapiNative.Check(client.Start(), "starting the output");
+                        started = true;
+                    }
+                }
+                Thread.Sleep(10);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Karaoke: the Cheer pad couldn't play.", ex);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                _running = false;
+                _voices.Clear();
+            }
+            if (started) client?.Stop();
+            WasapiNative.Release(render);
+            WasapiNative.Release(client);
+            WasapiNative.Release(device);
+            WasapiNative.Release(enumerator);
+            WasapiNative.CoUninitialize();
+        }
+    }
+
+    /// <summary>Mixes the voices into <paramref name="into"/> (under the lock); the frames written, 0 when none play.</summary>
+    private int Mix(Span<float> into)
+    {
+        if (_voices.Count == 0 || into.IsEmpty) return 0;
+        into.Clear();
+        foreach (var voice in _voices)
+        {
+            var left = Math.Min(into.Length, voice.Samples.Length - voice.Position);
+            for (var i = 0; i < left; i++) into[i] += voice.Samples[voice.Position + i] * voice.Volume;
+            voice.Position += left;
+        }
+        _voices.RemoveAll(v => v.Position >= v.Samples.Length);
+        for (var i = 0; i < into.Length; i++) into[i] = Math.Clamp(into[i], -1f, 1f);
+        return into.Length;
+    }
+}
