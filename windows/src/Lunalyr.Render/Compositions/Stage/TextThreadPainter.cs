@@ -782,6 +782,29 @@ internal sealed class TextThreadPainter : IDisposable
         }
     }
 
+    // ---- Docked: the chat screen's panels ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The chat screen's sidebar and header as the wallpaper draws them (the Mac's <c>ChatChrome</c> under its panels):
+    /// their fill and dividers, at <paramref name="scale"/> pixels a point. Their contents are the windows' over them.
+    /// </summary>
+    public void Panels(in ChatScreenParts parts, float scale)
+    {
+        _dc.Transform = Matrix3x2.Identity;
+        var fill = new Vector4((float)ChatChromeGeometry.PanelWhite, (float)ChatChromeGeometry.PanelWhite, (float)ChatChromeGeometry.PanelWhite, 1);
+        var divider = new Vector4(1, 1, 1, (float)ChatChromeGeometry.DividerOpacity);
+        var line = Math.Max(1, (int)Math.Round(scale));
+        if (parts.Sidebar is { } side)
+        {
+            var (l, t, r, b) = ChatScreenLayout.Pixels(side, scale);
+            Fill(new Vortice.RawRectF(l, t, r, b), 0, fill);
+            Fill(new Vortice.RawRectF(r - line, t, r, b), 0, divider);
+        }
+        var (hl, ht, hr, hb) = ChatScreenLayout.Pixels(parts.Header, scale);
+        Fill(new Vortice.RawRectF(hl, ht, hr, hb), 0, fill);
+        Fill(new Vortice.RawRectF(hl, hb - line, hr, hb), 0, divider);
+    }
+
     // ---- Shapes -----------------------------------------------------------------------------------------------------
 
     private void Fill(Vortice.RawRectF rect, float radius, Vector4 colour)

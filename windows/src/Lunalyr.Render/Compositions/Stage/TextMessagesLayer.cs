@@ -11,6 +11,7 @@ using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Render.Scene;
+using Vortice.Direct2D1;
 
 namespace Lunalyr.Render.Compositions.Stage;
 
@@ -23,12 +24,12 @@ namespace Lunalyr.Render.Compositions.Stage;
 internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
 {
     private readonly CategoryLogger _log;
-    private readonly Func<ThreadDocking?> _dock;
+    private readonly Func<ChatDock?> _dock;
     private TextThreadPainter? _painter;
     private bool _logged;
 
-    /// <param name="dock">Where the chat screen docks the thread, read each frame on the main display (null: not docked).</param>
-    public TextMessagesLayer(IWordBreaker breaker, Logger? logger, Func<ThreadDocking?>? dock = null)
+    /// <param name="dock">The chat screen, read each frame on the main display (null: not docked).</param>
+    public TextMessagesLayer(IWordBreaker breaker, Logger? logger, Func<ChatDock?>? dock = null)
         : base(CompositionKind.TextMessages, breaker, logger)
     {
         _log = (logger ?? Logger.Null).Render;
@@ -39,17 +40,21 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
 
     private SceneSnapshot? _quietSource;
     private SceneSnapshot? _quiet;
+    private bool _quietDocked;
 
     /// <summary>
     /// The scene the shared stage draws: no credits, interlude orb or translations, which the thread has as replies, its
-    /// typing bubble and its bubbles' notes. The same object while the scene is (the stage keys its work on it).
+    /// typing bubble and its bubbles' notes; docked, no opening title either (the chat screen's header names the song).
+    /// The same object while the scene is (the stage keys its work on it).
     /// </summary>
-    private SceneSnapshot Quiet(SceneSnapshot scene)
+    private SceneSnapshot Quiet(SceneSnapshot scene, bool docked)
     {
-        if (ReferenceEquals(scene, _quietSource) && _quiet is not null) return _quiet;
+        if (ReferenceEquals(scene, _quietSource) && docked == _quietDocked && _quiet is not null) return _quiet;
         _quietSource = scene;
-        _quiet = scene.Style is { Credits: false, Interludes: false, Translations: false } ? scene
-            : scene with { Style = scene.Style with { Credits = false, Interludes = false, Translations = false } };
+        _quietDocked = docked;
+        var style = scene.Style with { Credits = false, Interludes = false, Translations = false };
+        if (docked) style = style with { OpeningTitle = false };
+        _quiet = style == scene.Style ? scene : scene with { Style = style };
         return _quiet;
     }
 
@@ -63,12 +68,14 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
             Render(frame);
             return;
         }
-        Render(frame with { Scene = Quiet(scene) });
+        // Docked into the chat screen's chat: on the main display's wallpaper only, never in a floating window.
+        var dock = frame.IsMainDisplay && scene.Style.FloatingTextSize is null ? _dock() : null;
+        Render(frame with { Scene = Quiet(scene, dock is not null) });
         var dc = frame.Dc;
         var saved = dc.Transform;
         try
         {
-            DrawThread(frame);
+            DrawThread(frame, dock);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -93,6 +100,9 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
         _messages.Clear();
         _sides = null;
         _credits = null;
+        _avatar?.Dispose();
+        _avatar = null;
+        _avatarFor = null;
     }
 
     // ---- The thread -----------------------------------------------------------------------------------------------
@@ -103,15 +113,25 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
     private List<ThreadMessage>? _credits;
     private static readonly List<ThreadMessage> NoCredits = [];
 
-    private void DrawThread(in FrameContext frame)
+    private void DrawThread(in FrameContext frame, ChatDock? chat)
     {
+        ThreadDocking? dock = null;
+        if (chat is { } d)
+        {
+            // The chat screen's sidebar and header, drawn plain beneath the windows over them that draw their contents
+            // and take the clicks; the thread docks in the chat under the header.
+            var parts = d.Parts(frame.Size, frame.Scale);
+            _painter ??= new TextThreadPainter(frame.Dc, frame.DWrite);
+            _painter.Panels(parts, frame.Scale);
+            var (left, top, right, bottom) = ChatScreenLayout.Pixels(parts.Pane, frame.Scale);
+            if (right > left && bottom > top)
+                dock = new ThreadDocking(new Vortice.RawRectF(left, top, right, bottom), Avatar(frame.Dc, frame.Scene.Cover));
+        }
         var time = frame.SongSeconds;
         if (Sheet is not { Count: > 0 } sheet || !double.IsFinite(time) || SceneShown is null) return;
         if (frame.Scene.Lyrics is not LyricResult.Synced) return;
         var style = frame.Scene.Style;
         var lines = sheet.Lines;
-        // Docked into the chat screen's chat: on the main display's wallpaper only, never in a floating window.
-        var dock = frame.IsMainDisplay && style.FloatingTextSize is null ? _dock() : null;
         var index = Math.Clamp(sheet.Index.LineAt(time) ?? 0, 0, lines.Count - 1);
         var back = dock is null ? TextThread.LinesBack : TextThread.LinesBackDocked;
         var low = Math.Max(0, index - back);
@@ -150,6 +170,28 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
             Glides = Choice.Selected == WordArrival.Automatic, Choice = Choice, Reveal = Options,
             ActionStrength = style.ActionWords ? style.ActionStrength : 0, Scale = Scale, Dock = dock,
         });
+    }
+
+    // ---- Docked: the singer's picture ----------------------------------------------------------------------------
+
+    private ID2D1Bitmap1? _avatar;
+    private CoverArt? _avatarFor;
+
+    /// <summary>The song's cover as the singer's picture (the Mac's <c>textThreadAvatar</c>), made once per cover.</summary>
+    private unsafe ID2D1Bitmap1? Avatar(ID2D1DeviceContext dc, CoverArt? cover)
+    {
+        if (cover is null) return null;
+        if (ReferenceEquals(cover, _avatarFor) && _avatar is not null) return _avatar;
+        _avatar?.Dispose();
+        _avatar = null;
+        _avatarFor = cover;
+        fixed (byte* pixels = cover.Pixels)
+        {
+            _avatar = dc.CreateBitmap(new Vortice.Mathematics.SizeI(cover.Width, cover.Height), (IntPtr)pixels, (uint)(cover.Width * 4),
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                    96, 96, BitmapOptions.None));
+        }
+        return _avatar;
     }
 
     /// <summary>The thread's bubbles from row <paramref name="low"/> to <paramref name="high"/>, with the credits among them.</summary>
