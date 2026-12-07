@@ -22,6 +22,8 @@ public sealed record ThreadWord(string Text, double Start, double End, LyricWord
     /// <summary>Its word symbol and action word, if it has either.</summary>
     public RunAccent Accent { get; init; }
     public string? Reading { get; init; }
+    /// <summary>The run as one word (its text and times): what its reveal and preview are worked out from.</summary>
+    public LyricWord Source { get; } = new(Text, Start, End);
 }
 
 /// <summary>One bubble: a line's lead words, or one of its backing groups (or a credit).</summary>

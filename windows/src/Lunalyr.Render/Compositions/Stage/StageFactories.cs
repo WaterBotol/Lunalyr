@@ -52,12 +52,13 @@ public sealed class FableFactory(IWordBreaker? breaker = null, Logger? logger = 
     public IRenderLayer Create() => new FableLayer(breaker ?? SimpleWordBreaker.Instance, logger);
 }
 
-/// <summary>The six stage layouts' factories, registered under the Mac's ids.</summary>
+/// <summary>The stage layouts' factories (the six, and Text messages), registered under the Mac's ids.</summary>
 public static class StageFactories
 {
     public static IRenderLayerFactory[] All(IWordBreaker? breaker = null, Logger? logger = null) =>
     [
         new HingeFactory(breaker, logger), new BroadsideFactory(breaker, logger), new PortalFactory(breaker, logger),
         new MosaicFactory(breaker, logger), new TorqueFactory(breaker, logger), new FableFactory(breaker, logger),
+        new TextMessagesFactory(breaker, logger),
     ];
 }

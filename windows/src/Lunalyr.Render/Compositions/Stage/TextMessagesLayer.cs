@@ -1,0 +1,230 @@
+// Text messages, the lyric layout (the Mac's LyricLayer.textThread in LyricLayerView.swift, Test Builds 180–191): Lunalyr's
+// own code, ported as it is. The lines up to the one after the current, as bubbles with their backing replies,
+// reactions, readings and translations; the song's credits reply among them; the typing bubble takes the interlude
+// orb's place. Drawn by TextThreadPainter.
+
+using System.Numerics;
+using Lunalyr.Core.Colour;
+using Lunalyr.Core.Compositions;
+using Lunalyr.Core.Logging;
+using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Readings;
+using Lunalyr.Core.Lyrics.Timing;
+using Lunalyr.Render.Scene;
+
+namespace Lunalyr.Render.Compositions.Stage;
+
+/// <summary>
+/// The Text messages layer. The shared lyric stage still runs underneath for everything a layout shares (the scene, the
+/// opening title, plain lyrics, status text, Karaoke mode), but with the credits, interlude orb and translations the
+/// thread carries itself turned off, and it sets no lines (the layout fills the stage, drawing nothing per line); the
+/// thread is drawn over it.
+/// </summary>
+internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
+{
+    private readonly CategoryLogger _log;
+    private readonly Func<ThreadDocking?> _dock;
+    private TextThreadPainter? _painter;
+    private bool _logged;
+
+    /// <param name="dock">Where the chat screen docks the thread, read each frame on the main display (null: not docked).</param>
+    public TextMessagesLayer(IWordBreaker breaker, Logger? logger, Func<ThreadDocking?>? dock = null)
+        : base(CompositionKind.TextMessages, breaker, logger)
+    {
+        _log = (logger ?? Logger.Null).Render;
+        _dock = dock ?? (static () => null);
+    }
+
+    // ---- The shared stage, quieted ------------------------------------------------------------------------------------
+
+    private SceneSnapshot? _quietSource;
+    private SceneSnapshot? _quiet;
+
+    /// <summary>
+    /// The scene the shared stage draws: no credits, interlude orb or translations, which the thread has as replies, its
+    /// typing bubble and its bubbles' notes. The same object while the scene is (the stage keys its work on it).
+    /// </summary>
+    private SceneSnapshot Quiet(SceneSnapshot scene)
+    {
+        if (ReferenceEquals(scene, _quietSource) && _quiet is not null) return _quiet;
+        _quietSource = scene;
+        _quiet = scene.Style is { Credits: false, Interludes: false, Translations: false } ? scene
+            : scene with { Style = scene.Style with { Credits = false, Interludes = false, Translations = false } };
+        return _quiet;
+    }
+
+    void IRenderLayer.Render(in FrameContext frame)
+    {
+        var scene = frame.Scene;
+        // Karaoke mode and the floating title card's own window draw as the shared stage has them.
+        var threaded = !scene.Karaoke && !scene.Style.FloatingTitleOnly;
+        if (!threaded)
+        {
+            Render(frame);
+            return;
+        }
+        Render(frame with { Scene = Quiet(scene) });
+        var dc = frame.Dc;
+        var saved = dc.Transform;
+        try
+        {
+            DrawThread(frame);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (!_logged) _log.Error("The Text messages layer could not draw its thread", exception);
+            _logged = true;
+        }
+        finally
+        {
+            dc.Transform = saved;
+        }
+    }
+
+    /// <summary>The stage sets no lines of its own: the thread is the layout.</summary>
+    protected override bool StagePrepared(int row) => true;
+
+    protected override void Invalidate()
+    {
+        base.Invalidate();
+        _painter?.Dispose();
+        _painter = null;
+        _messagesKey = default;
+        _messages.Clear();
+        _sides = null;
+        _credits = null;
+    }
+
+    // ---- The thread -----------------------------------------------------------------------------------------------
+
+    private readonly List<ThreadMessage> _messages = [];
+    private (LyricSheet? Sheet, int Low, int High, int Credits, bool Docked, LyricStyle? Style) _messagesKey;
+    private HashSet<int>? _sides;
+    private List<ThreadMessage>? _credits;
+    private static readonly List<ThreadMessage> NoCredits = [];
+
+    private void DrawThread(in FrameContext frame)
+    {
+        var time = frame.SongSeconds;
+        if (Sheet is not { Count: > 0 } sheet || !double.IsFinite(time) || SceneShown is null) return;
+        if (frame.Scene.Lyrics is not LyricResult.Synced) return;
+        var style = frame.Scene.Style;
+        var lines = sheet.Lines;
+        // Docked into the chat screen's chat: on the main display's wallpaper only, never in a floating window.
+        var dock = frame.IsMainDisplay && style.FloatingTextSize is null ? _dock() : null;
+        var index = Math.Clamp(sheet.Index.LineAt(time) ?? 0, 0, lines.Count - 1);
+        var back = dock is null ? TextThread.LinesBack : TextThread.LinesBackDocked;
+        var low = Math.Max(0, index - back);
+        // Up to the next sung line, past any instrumental rows, so its typing bubble and bubble arrive on time.
+        var high = Math.Min(lines.Count - 1, index + 1);
+        while (high < lines.Count - 1 && !TextThread.IsSung(lines[high])) high++;
+        var credits = CreditReplies(style, lines, frame.Scene);
+        var from = lines[low].Start;
+        var creditCount = 0;
+        foreach (var credit in credits)
+            if (credit.Start >= from - 30 && credit.Start <= time + 1) creditCount++;
+        var key = (sheet, low, high, creditCount, dock is not null, style);
+        if (key != _messagesKey)
+        {
+            _messagesKey = key;
+            Build(sheet, low, high, style, credits, from, time);
+        }
+        _painter ??= new TextThreadPainter(frame.Dc, frame.DWrite);
+        // The song's first sung line: the typing bubble waits in its lead-in.
+        var first = lines.Count;
+        foreach (var message in _messages)
+            if (!message.Backing && message.Line < TextThread.CreditLines) first = Math.Min(first, message.Line);
+        var songStart = true;
+        for (var row = 0; row < Math.Min(first, lines.Count); row++)
+            if (TextThread.IsSung(lines[row])) { songStart = false; break; }
+        var ink = InkAt(time);
+        Vector4? own = ink.Mode == LyricColourMode.CustomGradient ? LyricInks.Vector(Perceptual.ToColour(ink.Stops.S0)) : null;
+        var stage = new Vortice.RawRectF(StageOrigin.X, StageOrigin.Y, StageOrigin.X + (float)Stage.Width, StageOrigin.Y + (float)Stage.Height);
+        var em = dock is null
+            ? TextThread.TypeSize(BaseSize * Metrics.UserScale, Stage.Width, Stage.Height)
+            : TextThread.DockType * Scale * Metrics.UserScale;
+        _painter.Draw(_messages, time, new ThreadFrame
+        {
+            Stage = stage, Em = em, Lead = ThreadBubbleStyle.Grey, Reply = ThreadBubbleStyle.Violet(own),
+            Typing = style.Interludes, SongStart = songStart, FootInset = TitleFootInset, ReduceMotion = ReduceMotion,
+            Glides = Choice.Selected == WordArrival.Automatic, Choice = Choice, Reveal = Options,
+            ActionStrength = style.ActionWords ? style.ActionStrength : 0, Scale = Scale, Dock = dock,
+        });
+    }
+
+    /// <summary>The thread's bubbles from row <paramref name="low"/> to <paramref name="high"/>, with the credits among them.</summary>
+    private void Build(LyricSheet sheet, int low, int high, LyricStyle style, List<ThreadMessage> credits, double from, double time)
+    {
+        _messages.Clear();
+        var lines = sheet.Lines;
+        // Every other verse or chorus is sent, in a song with no backing vocals.
+        _sides ??= TextThread.AlternatingSides(lines, style.BackingVocals);
+        for (var row = low; row <= Math.Max(low, high); row++)
+        {
+            var line = lines[row];
+            if (!TextThread.IsSung(line)) continue;
+            // "Instead": the readings in place of the words; "Below": each run's reading under it.
+            var list = WordReadingList(row);
+            var replaced = ReadingDisplay == RomanizationDisplay.Replace && list is { Count: > 0 };
+            var words = replaced ? list! : line.Words;
+            IReadOnlyList<bool> glue = replaced ? LyricRuns.Glue(line, words) : sheet.Glue[row];
+            var accents = line.WordTimed ? Accents(row, words, glue, style) : null;
+            var pairs = ReadingDisplay == RomanizationDisplay.Below && list is not null
+                ? LyricReadingPairs.Shares(list, line.Words, glue) : null;
+            var translation = style.Translations ? LineTranslations.Of(line) : null;
+            foreach (var message in TextThread.Messages(row, words, glue, line.WordTimed, style.BackingVocals, accents, pairs, translation))
+                _messages.Add(message with { Sent = !message.Backing && _sides.Contains(row) });
+        }
+        // The song's credits reply in the thread, among the lines they came with.
+        var added = false;
+        foreach (var credit in credits)
+        {
+            if (!(credit.Start >= from - 30 && credit.Start <= time + 1)) continue;
+            _messages.Add(credit);
+            added = true;
+        }
+        if (added)
+        {
+            var ordered = _messages.Select((message, order) => (message, order))
+                .OrderBy(pair => TextThread.Appear(pair.message)).ThenBy(pair => pair.order).Select(pair => pair.message).ToList();
+            _messages.Clear();
+            _messages.AddRange(ordered);
+        }
+    }
+
+    /// <summary>A line's word symbols and action word, keyed by each run's first visible token (as the thread looks them up).</summary>
+    private Dictionary<LyricWord, RunAccent>? Accents(int row, IReadOnlyList<LyricWord> words, IReadOnlyList<bool> glue, LyricStyle style)
+    {
+        if (!style.WordSymbols && !style.ActionWords) return null;
+        var ranges = LyricRuns.Ranges(glue, words.Count);
+        var texts = LyricRuns.Labels(words, glue);
+        if (texts.Count != ranges.Count) return null;
+        var plan = WordAccents.Plan(texts, style.WordSymbols, style.ActionWords, style.WordLists, style.ActionWords && GentleRow(row));
+        var accents = new Dictionary<LyricWord, RunAccent>();
+        for (var r = 0; r < ranges.Count; r++)
+        {
+            if (plan[r].IsEmpty) continue;
+            var (start, end) = ranges[r];
+            var lead = words[start];
+            for (var i = start; i < end; i++)
+                if (LyricRuns.IsVisible(words[i].Text)) { lead = words[i]; break; }
+            accents[lead] = plan[r];
+        }
+        return accents;
+    }
+
+    /// <summary>The song's credits as replies (worked out once per song), when Credits is on.</summary>
+    private List<ThreadMessage> CreditReplies(LyricStyle style, IReadOnlyList<LyricLine> lines, SceneSnapshot scene)
+    {
+        if (!style.Credits) return NoCredits;
+        return _credits ??= TextThread.Credits(CreditCues.Cues(lines, scene.Title, scene.Artist, EstimatedWords.Distributor(Breaker), 0));
+    }
+}
+
+/// <summary>Creates Text messages layers ("textMessages"): the lyrics as a chat thread.</summary>
+public sealed class TextMessagesFactory(IWordBreaker? breaker = null, Logger? logger = null) : IRenderLayerFactory
+{
+    public const string FactoryId = "textMessages";
+    public string Id => FactoryId;
+    public IRenderLayer Create() => new TextMessagesLayer(breaker ?? SimpleWordBreaker.Instance, logger, TextThreadDock.Current);
+}

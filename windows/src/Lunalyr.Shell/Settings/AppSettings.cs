@@ -280,7 +280,7 @@ public sealed partial record AppSettings
     /// </summary>
     public static IReadOnlyList<string> Compositions { get; } =
         ["automatic", "scattered", "constellation", "echo", "spoken", "cascade", "cutout", "hinge",
-         "portal", "mosaic", "torque", "fable"];
+         "portal", "mosaic", "torque", "fable", "textMessages"];
 
     /// <summary>A saved layout id as it is now: Editorial is Scattered, Constellation + Editorial is Constellation, Broadside is Hinge.</summary>
     public static string MigratedLayout(string? id) => id switch
