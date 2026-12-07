@@ -411,7 +411,7 @@ public class TextMessagesLayoutTests
     /// <summary>
     /// The Mac's KaraokeSchedule (Test Build 191) for <see cref="KaraokeSong"/>, as entries: each line comes in well
     /// before its singing, and the verse after the break counts in from 3 s before it. Windows'
-    /// KaraokeSchedule is still Test Build 178's, so these are set by hand (WP1 ports the schedule).
+    /// KaraokeSchedule is still Test Build 178's, so these are built by hand (to re-point at the schedule once WP1 ports it).
     /// </summary>
     private static List<ThreadKaraokeEntry> KaraokeEntries =>
     [
