@@ -1,0 +1,110 @@
+// What Karaoke draws over its lyrics on the wallpaper (U6 and U7; the Mac's KaraokeScoreLayer and KaraokeCheerLayer in
+// LyricLayerView, 0dfd93e and b9f8b37, re-implemented from their behaviour): the scrim, the live strip, the night stats
+// and the end card, then the Cheer pad's floats. The score's memory between frames (KaraokeScoreStage) is this layer's;
+// tonight's ranges and the floats are shared through the scene (KaraokeOverlayState). Each frame is fed the song, its time
+// and play state, the host's wall clock (the one the Cheer pad stamps its floats with) and what scoring holds.
+//
+// A song change: the scene fader redraws the last song once, as it last stood, and fades that picture; that draw is
+// recognised by its song (the one just left) and draws the leaving overlays without feeding the stage. While anything
+// here moves the layer stays awake, playing or paused (KaraokeOverlaysAwake, read by the layer's frame pacing).
+
+using System.Numerics;
+using Lunalyr.Core.Compositions;
+using Lunalyr.Core.Karaoke.CheerPad;
+using Lunalyr.Core.Karaoke.ScoreScreen;
+using Lunalyr.Core.Karaoke.Scoring;
+using Lunalyr.Render.Scene;
+using Vortice.Direct2D1;
+
+namespace Lunalyr.Render.Compositions;
+
+internal abstract partial class LyricCompositionLayer
+{
+    private KaraokeScoreStage? _scoreStage;
+    private KaraokeOverlayInk? _overlayInk;
+    private string? _overlaySong, _overlayLeft;
+
+    /// <summary>
+    /// The overlays move on the wall clock even while the song stands still (the card counting up at a song's end, the
+    /// night stats, a cheer): the layer wants frames until they settle.
+    /// </summary>
+    internal bool KaraokeOverlaysAwake { get; private set; }
+
+    partial void DrawKaraokeOverlays(ID2D1DeviceContext dc, in FrameContext frame, in KaraokeFrame stage, ref bool moving, ref double nextMove)
+    {
+        KaraokeOverlaysAwake = false;
+        if (frame.Scene?.KaraokeOverlay is not { } state || ReferenceEquals(state, KaraokeOverlayState.None)) return;
+        var wall = KaraokeSongClock.HostNow();
+        var w = stage.Size.X;
+        var h = stage.Size.Y;
+        if (!(w > 1) || !(h > 1)) return;
+        var ink = _overlayInk ??= new KaraokeOverlayInk(Kit!.DWrite);
+        ink.Ensure(dc);
+        var saved = dc.Transform;
+        ink.Transform = Matrix3x2.CreateTranslation(stage.Origin) * saved;
+        var awake = false;
+        try
+        {
+            if (state is { Scoring: { } scoring, Night: { } night }) awake |= DrawScore(ink, frame, scoring, night, state.StripShows, wall, w, h);
+            if (state.Cheers is { } cheers) awake |= DrawCheers(ink, frame, stage, cheers, state.StripShows, wall, w, h);
+        }
+        finally
+        {
+            dc.Transform = saved;
+        }
+        if (!awake) return;
+        KaraokeOverlaysAwake = true;
+        moving = true;
+        nextMove = Math.Min(nextMove, frame.SongSeconds);
+    }
+
+    private bool DrawScore(KaraokeOverlayInk ink, in FrameContext frame, IKaraokeScoring scoring, Core.Karaoke.Night.KaraokeNight night,
+                           bool stripShows, double wall, float w, float h)
+    {
+        var score = _scoreStage ??= new KaraokeScoreStage();
+        var song = frame.Scene!.TrackKey;
+        // The scene fader's last picture of the song just left draws its overlays leaving, and feeds nothing.
+        var live = !(song is not null && song != _overlaySong && song == _overlayLeft);
+        if (live && song != _overlaySong)
+        {
+            _overlayLeft = _overlaySong;
+            _overlaySong = song;
+        }
+        var status = scoring.Status.Kind;
+        var listening = stripShows && status is not (KaraokeScoringStatusKind.Off or KaraokeScoringStatusKind.NoMicrophone);
+        var board = scoring.Live;
+        if (live)
+        {
+            var ranking = scoring.Ranking;
+            score.Feed(new KaraokeScoreStage.Facts
+            {
+                Song = song, Lines = Sheet?.Lines ?? [], Time = frame.SongSeconds, Playing = frame.IsPlaying, Wall = wall,
+                CardStart = scoring.CardStart, Result = scoring.Result, Entry = scoring.RankedEntry, Entries = ranking.Entries,
+                TonightSince = ranking.TonightSince, Board = board, Now = DateTimeOffset.Now,
+            }, night);
+        }
+        var shown = score.Frame(board, frame.SongSeconds, wall, listening, ReduceMotion, live);
+        var scrim = Math.Max(shown.Card is { } c ? KaraokeScoreDrawing.CardScrim(c) : 0, shown.Stats is { } st ? KaraokeScoreDrawing.StatsScrim(st) : 0);
+        KaraokeScoreDrawing.Scrim(ink, w, h, scrim);
+        if (shown.Strip is { } strip) KaraokeScoreDrawing.Strip(ink, strip, w, h, ReduceMotion);
+        if (shown.Stats is { } stats) KaraokeScoreDrawing.Stats(ink, stats, w, h);
+        if (shown.Card is { } card) KaraokeScoreDrawing.Card(ink, card, w, h);
+        return score.Moves(wall, listening) || (!live && (shown.Card is not null || shown.Stats is not null));
+    }
+
+    private bool DrawCheers(KaraokeOverlayInk ink, in FrameContext frame, in KaraokeFrame stage, KaraokeCheerBoard cheers, bool stripShows,
+                            double wall, float w, float h)
+    {
+        if (cheers.End(ReduceMotion) is not { } end || end <= wall) return false;
+        var options = frame.Scene!.KaraokeOptions;
+        var karaoke = _karaoke;
+        var spaced = karaoke is not null && KaraokeCheerLane.Spaced(karaoke.Schedule, _ => karaoke.HasReadings);
+        var lyricTop = KaraokeCheerLane.LyricTop(stage.Look, h, stage.LyricScale, spaced);
+        // The corner title sits top right when picked there, and while the strip shows (it moves out of the strip's way).
+        var titleTopRight = options.Title is not (KaraokeTitleMode.Off or KaraokeTitleMode.IntroOnly)
+                            && (options.Corner == KaraokeTitleCorner.TopTrailing || stripShows);
+        var lane = new KaraokeCheerLane(w, h, lyricTop, titleTopRight);
+        KaraokeCheerDrawing.Draw(ink, cheers, lane, wall, ReduceMotion);
+        return true;
+    }
+}
