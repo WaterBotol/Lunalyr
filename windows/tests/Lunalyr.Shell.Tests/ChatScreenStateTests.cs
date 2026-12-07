@@ -19,8 +19,9 @@ public class ChatScreenStateTests
         Assert.True(ChatScreenState.Shows(TextMessages, null));
         Assert.True(ChatScreenState.Shows(TextMessages, "main"));
         Assert.False(ChatScreenState.Shows(new AppSettings { LyricComposition = "hinge" }.Normalized(), "main"));
-        // Not in Karaoke mode, nor while the main display's lyrics float over the apps instead.
+        // Not in Karaoke mode, nor on a paused wallpaper, nor while the main display's lyrics float over the apps instead.
         Assert.False(ChatScreenState.Shows(TextMessages with { Karaoke = true }, "main"));
+        Assert.False(ChatScreenState.Shows(TextMessages with { WallpaperPaused = true }, "main"));
         Assert.False(ChatScreenState.Shows(TextMessages.WithDisplayChoice("main", DisplayLyrics.Floating), "main"));
         Assert.True(ChatScreenState.Shows(TextMessages.WithDisplayChoice("main", DisplayLyrics.Both), "main"));
     }

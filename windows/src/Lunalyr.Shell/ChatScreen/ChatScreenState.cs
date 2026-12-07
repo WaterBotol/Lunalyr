@@ -74,12 +74,12 @@ public sealed class ChatScreenState
     /// <summary>
     /// Whether the wallpaper on <paramref name="main"/> (the main display's key; null while displays aren't known) is
     /// the chat screen (the Mac's <c>ChatScreen.shows(display:)</c>): its lyrics are on the desktop in the Text messages
-    /// layout, outside Karaoke mode.
+    /// layout, outside Karaoke mode, and (Windows' own) the wallpaper isn't paused: a paused wallpaper draws no chat.
     /// </summary>
     public static bool Shows(AppSettings settings, string? main)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Karaoke) return false;
+        if (settings.Karaoke || settings.WallpaperPaused) return false;
         if (main is null)
             return settings.Surface == LyricsSurface.Desktop && settings.LyricComposition == CompositionKind.TextMessages.Id();
         return settings.DisplayChoice(main).OnDesktop()
