@@ -111,7 +111,15 @@ public class LyricTextRulesTests
         {
             Assert.True(LyricCredits.IsSectionLabel(label), label);
         }
-        foreach (var lyric in new[] { "Chorus", "Verse of a love song", "[oh oh oh]", "Bridge over troubled water", "(Intro) and then we go" })
+        foreach (var lyric in new[]
+                 {
+                     "Chorus", "Verse of a love song", "[oh oh oh]", "Bridge over troubled water", "(Intro) and then we go",
+                     // Sung lines that start with a section word and end with an ad-lib (Iggy Azalea's "Fancy", the
+                     // owner, 30 Nov 2026; the Mac's 5244cd3).
+                     "Drop it low and pick it up just like this (Yeah)",
+                     "Drop this and let the whole world feel it (Let 'em feel it)",
+                     "Hook me up (uh)", "Solo dolo（yeah）", "Bridge to nowhere [ooh]",
+                 })
         {
             Assert.False(LyricCredits.IsSectionLabel(lyric), lyric);
         }
@@ -129,5 +137,13 @@ public class LyricTextRulesTests
         Assert.True(shown[0].IsInstrumental);
         Assert.Equal("", shown[0].Text);
         Assert.False(shown[1].IsInstrumental);
+        var sung = LyricCredits.Flagging(
+            [
+                WordTimed("You should want a bad bitch like this (Huh?)", 17.94, 20.08),
+                WordTimed("Drop it low and pick it up just like this (Yeah)", 20.11, 22.63),
+            ],
+            title: "Fancy (feat. Charli XCX)", artist: "Iggy Azalea");
+        Assert.False(sung[1].IsInstrumental);
+        Assert.Equal("Drop it low and pick it up just like this (Yeah)", sung[1].Text);
     }
 }

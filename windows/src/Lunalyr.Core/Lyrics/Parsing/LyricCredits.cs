@@ -143,12 +143,23 @@ public static partial class LyricCredits
     [GeneratedRegex(@"^[\[【(（]?\s*(" + SectionWords + @")\b[^\]】)）]*[\]】)）]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SectionLabelPattern();
 
-    /// <summary>A bracketed section label ("[Verse 1]", "[Chorus: Name]", "Verse 3]"). A bare "Chorus" is left alone: it could be sung.</summary>
+    /// <summary>A section label without its opening bracket ("Verse 3]"): nothing inside it opens or closes a bracket.</summary>
+    [GeneratedRegex(@"^[\[【(（]?\s*(" + SectionWords + @")\b[^\[【(（\]】)）]*[\]】)）]?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnopenedSectionLabelPattern();
+
+    /// <summary>
+    /// A bracketed section label ("[Verse 1]", "[Chorus: Name]", "Verse 3]"). A bare "Chorus" is left alone: it could be
+    /// sung, and so could a line that only starts with a section word and ends with an ad-lib in brackets ("Drop it low
+    /// and pick it up just like this (Yeah)"): without its opening bracket, the closing bracket must close the label
+    /// itself, not an ad-lib opened inside the line (the Mac's 5244cd3).
+    /// </summary>
     public static bool IsSectionLabel(string text)
     {
         var line = text.Trim();
-        if (line.Length == 0 || !("[【(（".Contains(line[0]) || "]】)）".Contains(line[^1]))) return false;
-        return SectionLabelPattern().IsMatch(line);
+        if (line.Length == 0) return false;
+        var opens = "[【(（".Contains(line[0]);
+        if (!opens && !"]】)）".Contains(line[^1])) return false;
+        return (opens ? SectionLabelPattern() : UnopenedSectionLabelPattern()).IsMatch(line);
     }
 
     /// <summary>
