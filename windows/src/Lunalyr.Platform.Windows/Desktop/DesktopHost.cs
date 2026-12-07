@@ -77,6 +77,10 @@ public sealed unsafe class DesktopHost : IDisposable
 
     public IReadOnlyList<MonitorInfo> Monitors => Volatile.Read(ref _monitors);
 
+    /// <summary>How many times the wallpaper windows were found behind Windows' own wallpaper and put back.</summary>
+    public int Restacks => Volatile.Read(ref _restacks);
+    private int _restacks;
+
     /// <summary>Starts the host thread and returns once the first windows are handed to the renderer.</summary>
     public void Start()
     {
@@ -248,6 +252,7 @@ public sealed unsafe class DesktopHost : IDisposable
                 foreach (var monitor in monitors) CreateWallpaperWindow(monitor, target, inst);
                 Mode = target.Mode;
                 LastTree = DesktopAttach.DescribeTree();
+                _log.Info($"Desktop windows: {LastTree}");
             }
             _generation++;
             _visibility = new MonitorVisibility[_windows.Count];
@@ -308,7 +313,8 @@ public sealed unsafe class DesktopHost : IDisposable
             return;
         }
         // Directly below the icons (24H2+), so above the system wallpaper.
-        if (target.InsertAfter != 0) SetWindowPos(hwnd, target.InsertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (target.InsertAfter != 0 && !SetWindowPos(hwnd, target.InsertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+            _log.Warn($"Couldn't place the wallpaper on {monitor.DeviceName} below the icons: {Marshal.GetLastPInvokeError()}");
         _own.Add(hwnd);
         _windows.Add(new SurfaceWindow(hwnd, monitor, w, h, target.Mode));
     }
@@ -442,9 +448,41 @@ public sealed unsafe class DesktopHost : IDisposable
             }
         }
         if (!_options.Windowed && _windows.Count == 0 && !_forceRebuild) ScheduleLayout(force: true, "no surfaces");
+        if (Mode == AttachMode.Progman24H2 && !_building && !_forceRebuild) KeepInPlace();
         bool saver = DesktopReader.ScreenSaverRunning();
         if (saver != _system.ScreenSaver) _system = _system with { ScreenSaver = saver };
         CheckVisibility(force: false);
+    }
+
+    /// <summary>
+    /// Puts the wallpaper windows back directly below the icons when Explorer has raised its own wallpaper over them
+    /// (24H2+). Checked with every poll: reading Progman's few children costs next to nothing.
+    /// </summary>
+    private void KeepInPlace()
+    {
+        if (_windows.Count == 0) return;
+        var children = DesktopAttach.ProgmanChildren();
+        var ours = _windows.Select(w => w.Hwnd).ToList();
+        switch (DesktopAttach.Check(children, ours))
+        {
+            case DesktopAttach.Placement.InPlace:
+                return;
+            case DesktopAttach.Placement.Rebuild:
+                _log.Warn($"A wallpaper window left the desktop; re-attaching. Desktop windows: {DesktopAttach.DescribeTree()}");
+                ScheduleLayout(force: true, "window left the desktop");
+                return;
+        }
+        string before = DesktopAttach.DescribeTree();
+        nint after = children.First(c => c.ClassName == "SHELLDLL_DefView").Handle;
+        foreach (nint hwnd in ours)
+        {
+            SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            after = hwnd;
+        }
+        int count = Interlocked.Increment(ref _restacks);
+        LastTree = DesktopAttach.DescribeTree();
+        if (count <= 5 || count % 100 == 0)
+            _log.Warn($"The wallpaper was behind Windows' own wallpaper ({count}x); put back in front. Before: {before}. After: {LastTree}");
     }
 
     // ---- Window procedures (host thread) ----

@@ -100,6 +100,9 @@ public sealed partial class RenderEngine : IDisposable
     /// <summary>Progman's children after the last attach.</summary>
     public string AttachTree => _host?.LastTree ?? "";
 
+    /// <summary>How many times the wallpapers were found behind Windows' own wallpaper and put back.</summary>
+    public int AttachRestacks => _host?.Restacks ?? 0;
+
     public bool IsRunning => _thread is not null;
 
     public PerformanceOptions Performance => _performance;

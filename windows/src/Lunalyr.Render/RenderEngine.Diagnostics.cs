@@ -97,6 +97,12 @@ public sealed partial class RenderEngine
                 + $"{(s.Presented ? "" : ", never presented")}");
             text.AppendLine($"     layers: {(layers.Length == 0 ? "none" : layers)}");
         }
+        if (AttachMode is { } mode && mode != Platform.Desktop.AttachMode.Windowed)
+        {
+            // Which window is in front of which behind the icons: a wallpaper drawn but never seen shows here.
+            text.AppendLine($"Desktop windows ({mode}, put back in front {AttachRestacks}x):");
+            text.AppendLine($"  {(AttachTree.Length == 0 ? "unknown" : AttachTree)}");
+        }
         return text.ToString();
     }
 }

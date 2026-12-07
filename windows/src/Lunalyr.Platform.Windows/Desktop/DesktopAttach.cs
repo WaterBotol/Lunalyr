@@ -63,6 +63,56 @@ public static class DesktopAttach
         return new Target(AttachMode.LegacyWorkerW, legacy, 0, lr.Left, lr.Top);
     }
 
+    /// <summary>One of Progman's children, read front to back.</summary>
+    public readonly record struct DesktopChild(nint Handle, string ClassName);
+
+    /// <summary>Where the wallpaper windows stand among Progman's children.</summary>
+    public enum Placement
+    {
+        /// <summary>Every wallpaper window is below the icons and above the system wallpaper.</summary>
+        InPlace,
+        /// <summary>One is behind a <c>WorkerW</c> (Windows' own wallpaper) or in front of the icons: put them back.</summary>
+        Restack,
+        /// <summary>One isn't Progman's child any more: make the windows again.</summary>
+        Rebuild,
+    }
+
+    /// <summary>
+    /// Whether the wallpaper windows (<paramref name="ours"/>) still sit directly below the icons on 24H2+. Explorer
+    /// can raise its own wallpaper <c>WorkerW</c> after the attach (a new wallpaper, a slideshow or Spotlight change),
+    /// and then only Windows' wallpaper shows, with nothing in the log: an ultrawide tester's report, Dec 2026.
+    /// Without the icons' window there is nothing to judge, so that reads as in place.
+    /// </summary>
+    public static Placement Check(IReadOnlyList<DesktopChild> frontToBack, IReadOnlyCollection<nint> ours)
+    {
+        bool icons = false, worker = false, wrong = false;
+        int found = 0;
+        foreach (var child in frontToBack)
+        {
+            if (child.ClassName == "SHELLDLL_DefView") icons = true;
+            else if (ours.Contains(child.Handle))
+            {
+                found++;
+                if (!icons || worker) wrong = true;
+            }
+            else if (child.ClassName == "WorkerW") worker = true;
+        }
+        if (!icons) return Placement.InPlace;
+        if (found < ours.Count) return Placement.Rebuild;
+        return wrong ? Placement.Restack : Placement.InPlace;
+    }
+
+    /// <summary>Progman's children, front to back (empty while Explorer isn't running).</summary>
+    public static List<DesktopChild> ProgmanChildren()
+    {
+        var list = new List<DesktopChild>();
+        nint progman = FindWindow("Progman", null);
+        if (progman == 0) return list;
+        for (nint c = GetWindow(progman, GW_CHILD); c != 0 && list.Count < 64; c = GetWindow(c, GW_HWNDNEXT))
+            list.Add(new DesktopChild(c, ClassOf(c)));
+        return list;
+    }
+
     /// <summary>Progman's children, front to back, for logs and checks.</summary>
     public static string DescribeTree()
     {
