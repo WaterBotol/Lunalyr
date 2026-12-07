@@ -1,10 +1,12 @@
 using Lunalyr.Core.NowPlaying;
+using Lunalyr.Core.Playback;
 
 namespace Lunalyr.Platform.NowPlaying;
 
 /// <summary>
 /// Follows the system's current media session and keeps a <see cref="SongClock"/>, the track and the player's
-/// capabilities up to date from it. Read-only: it never sends a command to any player.
+/// capabilities up to date from it. Read-only, but for one command: <see cref="TryPauseForKaraokeAsync"/>, Karaoke's
+/// "stop after each song" pause, sent only when that feature asks for it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -88,6 +90,30 @@ public sealed class NowPlayingMonitor : IDisposable
         _source.CurrentSessionChanged += OnSourceChanged;
         _source.SessionsChanged += OnSourceChanged;
         FollowCurrentSession();
+    }
+
+    /// <summary>
+    /// Pauses the followed player: Karaoke's "stop after each song" (the Mac's <c>NowPlayingMonitor.pause()</c>), its one
+    /// caller. A plain Pause, never a toggle, so a player that already stopped stays stopped. <paramref name="guard"/> is
+    /// asked first (with <c>--no-playback</c> nothing is sent); the session's own command asks it again. False when nothing
+    /// was sent or the player refused; never throws.
+    /// </summary>
+    public async Task<bool> TryPauseForKaraokeAsync(PlaybackGuard guard)
+    {
+        ArgumentNullException.ThrowIfNull(guard);
+        IMediaSession? session;
+        lock (_gate) session = _disposed ? null : _session;
+        if (!guard.TryAllow("pause", session?.SourceAppUserModelId ?? "", _log)) return false;
+        if (session is null) return false;
+        try
+        {
+            return await session.TryPauseAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"Karaoke's pause at the song's end failed: {ex.Message}");
+            return false;
+        }
     }
 
     public void Dispose()
