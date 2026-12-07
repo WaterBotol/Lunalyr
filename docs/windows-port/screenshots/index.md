@@ -1,0 +1,472 @@
+# UI snapshots
+
+Rendered 2026-12-07 11:43:35 +0000 at 2x. Case, look, size in points, note.
+
+- [settings/wallpaper-light.webp](settings/wallpaper-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/wallpaper-dark.webp](settings/wallpaper-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/wallpaper-full-light.webp](settings/wallpaper-full-light.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/wallpaper-full-dark.webp](settings/wallpaper-full-dark.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/typography-light.webp](settings/typography-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/typography-dark.webp](settings/typography-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/typography-full-light.webp](settings/typography-full-light.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/typography-full-dark.webp](settings/typography-full-dark.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/animation-light.webp](settings/animation-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/animation-dark.webp](settings/animation-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/animation-full-light.webp](settings/animation-full-light.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/animation-full-dark.webp](settings/animation-full-dark.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/covers-light.webp](settings/covers-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/covers-dark.webp](settings/covers-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/covers-full-light.webp](settings/covers-full-light.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/covers-full-dark.webp](settings/covers-full-dark.webp) — 1102 x 4200 — the whole page, preview hidden
+- [settings/lyrics-light.webp](settings/lyrics-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/lyrics-dark.webp](settings/lyrics-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/lyrics-full-light.webp](settings/lyrics-full-light.webp) — 1102 x 1082 — the whole page, preview hidden
+- [settings/lyrics-full-dark.webp](settings/lyrics-full-dark.webp) — 1102 x 1082 — the whole page, preview hidden
+- [settings/readings-light.webp](settings/readings-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/readings-dark.webp](settings/readings-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/readings-full-light.webp](settings/readings-full-light.webp) — 1102 x 631 — the whole page, preview hidden
+- [settings/readings-full-dark.webp](settings/readings-full-dark.webp) — 1102 x 631 — the whole page, preview hidden
+- [settings/general-light.webp](settings/general-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/general-dark.webp](settings/general-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/general-full-light.webp](settings/general-full-light.webp) — 1102 x 909 — the whole page, preview hidden
+- [settings/general-full-dark.webp](settings/general-full-dark.webp) — 1102 x 909 — the whole page, preview hidden
+- [settings/share-light.webp](settings/share-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/share-dark.webp](settings/share-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/share-full-light.webp](settings/share-full-light.webp) — 1102 x 403 — the whole page, preview hidden
+- [settings/share-full-dark.webp](settings/share-full-dark.webp) — 1102 x 403 — the whole page, preview hidden
+- [settings/performance-light.webp](settings/performance-light.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/performance-dark.webp](settings/performance-dark.webp) — 1102 x 780 — 13-inch default window, nothing playing
+- [settings/performance-full-light.webp](settings/performance-full-light.webp) — 1102 x 364 — the whole page, preview hidden
+- [settings/performance-full-dark.webp](settings/performance-full-dark.webp) — 1102 x 364 — the whole page, preview hidden
+- [settings/wallpaper-inspector-light.webp](settings/wallpaper-inspector-light.webp) — 286 x 832 — the whole inspector at its 286-point width, a song playing
+- [settings/wallpaper-inspector-dark.webp](settings/wallpaper-inspector-dark.webp) — 286 x 832 — the whole inspector at its 286-point width, a song playing
+- [settings/typography-inspector-light.webp](settings/typography-inspector-light.webp) — 286 x 1582 — the whole inspector at its 286-point width, a song playing
+- [settings/typography-inspector-dark.webp](settings/typography-inspector-dark.webp) — 286 x 1582 — the whole inspector at its 286-point width, a song playing
+- [settings/animation-inspector-light.webp](settings/animation-inspector-light.webp) — 286 x 598 — the whole inspector at its 286-point width, a song playing
+- [settings/animation-inspector-dark.webp](settings/animation-inspector-dark.webp) — 286 x 598 — the whole inspector at its 286-point width, a song playing
+- [settings/covers-inspector-light.webp](settings/covers-inspector-light.webp) — 286 x 269 — the whole inspector at its 286-point width, a song playing
+- [settings/covers-inspector-dark.webp](settings/covers-inspector-dark.webp) — 286 x 269 — the whole inspector at its 286-point width, a song playing
+- [settings/lyrics-inspector-light.webp](settings/lyrics-inspector-light.webp) — 900 x 10 — the whole inspector at its 900-point width, a song playing
+- [settings/lyrics-inspector-dark.webp](settings/lyrics-inspector-dark.webp) — 900 x 10 — the whole inspector at its 900-point width, a song playing
+- [settings/readings-inspector-light.webp](settings/readings-inspector-light.webp) — 640 x 572 — the whole inspector at its 640-point width, a song playing
+- [settings/readings-inspector-dark.webp](settings/readings-inspector-dark.webp) — 640 x 572 — the whole inspector at its 640-point width, a song playing
+- [settings/general-inspector-light.webp](settings/general-inspector-light.webp) — 640 x 856 — the whole inspector at its 640-point width, a song playing
+- [settings/general-inspector-dark.webp](settings/general-inspector-dark.webp) — 640 x 856 — the whole inspector at its 640-point width, a song playing
+- [settings/share-inspector-light.webp](settings/share-inspector-light.webp) — 640 x 327 — the whole inspector at its 640-point width, a song playing
+- [settings/share-inspector-dark.webp](settings/share-inspector-dark.webp) — 640 x 327 — the whole inspector at its 640-point width, a song playing
+- [settings/performance-inspector-light.webp](settings/performance-inspector-light.webp) — 640 x 296 — the whole inspector at its 640-point width, a song playing
+- [settings/performance-inspector-dark.webp](settings/performance-inspector-dark.webp) — 640 x 296 — the whole inspector at its 640-point width, a song playing
+- [settings/typography-inspector-kept-title-light.webp](settings/typography-inspector-kept-title-light.webp) — 286 x 1582 — Text inspector with Song title › Whole song (Title strength under More options)
+- [settings/typography-inspector-kept-title-dark.webp](settings/typography-inspector-kept-title-dark.webp) — 286 x 1582 — Text inspector with Song title › Whole song (Title strength under More options)
+- [settings/typography-more-options-light.webp](settings/typography-more-options-light.webp) — 286 x 2305 — Text, song title kept on screen, every More options open
+- [settings/typography-more-options-dark.webp](settings/typography-more-options-dark.webp) — 286 x 2305 — Text, song title kept on screen, every More options open
+- [settings/animation-more-options-light.webp](settings/animation-more-options-light.webp) — 286 x 867 — Animation, Custom Mix, every More options open
+- [settings/animation-more-options-dark.webp](settings/animation-more-options-dark.webp) — 286 x 867 — Animation, Custom Mix, every More options open
+- [settings/wallpaper-visualiser-more-options-light.webp](settings/wallpaper-visualiser-more-options-light.webp) — 286 x 1098 — Wallpaper, Visualiser, every More options open
+- [settings/wallpaper-visualiser-more-options-dark.webp](settings/wallpaper-visualiser-more-options-dark.webp) — 286 x 1098 — Wallpaper, Visualiser, every More options open
+- [settings/wallpaper-music-video-more-options-light.webp](settings/wallpaper-music-video-more-options-light.webp) — 286 x 1368 — Wallpaper, Music video, every More options open
+- [settings/wallpaper-music-video-more-options-dark.webp](settings/wallpaper-music-video-more-options-dark.webp) — 286 x 1368 — Wallpaper, Music video, every More options open
+- [settings/wallpaper-patterns-more-options-light.webp](settings/wallpaper-patterns-more-options-light.webp) — 286 x 663 — Wallpaper, Line patterns, every More options open
+- [settings/wallpaper-patterns-more-options-dark.webp](settings/wallpaper-patterns-more-options-dark.webp) — 286 x 663 — Wallpaper, Line patterns, every More options open
+- [settings/performance-more-options-light.webp](settings/performance-more-options-light.webp) — 286 x 587 — Performance, every More options open
+- [settings/performance-more-options-dark.webp](settings/performance-more-options-dark.webp) — 286 x 587 — Performance, every More options open
+- [settings/general-more-options-light.webp](settings/general-more-options-light.webp) — 640 x 1588 — General, every More options open: Lunalyr Guide… beside Show Welcome Again…
+- [settings/general-more-options-dark.webp](settings/general-more-options-dark.webp) — 640 x 1588 — General, every More options open: Lunalyr Guide… beside Show Welcome Again…
+- [settings/share-more-options-light.webp](settings/share-more-options-light.webp) — 640 x 378 — Discord & sharing, no relay, every More options open
+- [settings/share-more-options-dark.webp](settings/share-more-options-dark.webp) — 640 x 378 — Discord & sharing, no relay, every More options open
+- [settings/floating-nudge-light.webp](settings/floating-nudge-light.webp) — 286 x 59 — the Nudge row shown while placing floating lyrics
+- [settings/floating-nudge-dark.webp](settings/floating-nudge-dark.webp) — 286 x 59 — the Nudge row shown while placing floating lyrics
+- [settings/wallpaper-playing-light.webp](settings/wallpaper-playing-light.webp) — 1102 x 780 — a song playing, with its cover
+- [settings/wallpaper-playing-dark.webp](settings/wallpaper-playing-dark.webp) — 1102 x 780 — a song playing, with its cover
+- [settings/wallpaper-visualiser-light.webp](settings/wallpaper-visualiser-light.webp) — 1102 x 780 — Visualisers with System audio on
+- [settings/wallpaper-visualiser-dark.webp](settings/wallpaper-visualiser-dark.webp) — 1102 x 780 — Visualisers with System audio on
+- [settings/wallpaper-visualiser-full-light.webp](settings/wallpaper-visualiser-full-light.webp) — 1102 x 4200 — Visualisers with System audio on, the whole page
+- [settings/wallpaper-visualiser-full-dark.webp](settings/wallpaper-visualiser-full-dark.webp) — 1102 x 4200 — Visualisers with System audio on, the whole page
+- [settings/wallpaper-wavefield-controls-light.webp](settings/wallpaper-wavefield-controls-light.webp) — 1102 x 780 — Wavefield’s selectors and sensitivity beside the larger preview
+- [settings/wallpaper-wavefield-controls-dark.webp](settings/wallpaper-wavefield-controls-dark.webp) — 1102 x 780 — Wavefield’s selectors and sensitivity beside the larger preview
+- [settings/wallpaper-music-response-light.webp](settings/wallpaper-music-response-light.webp) — 1102 x 780 — opened at Music response (the menu's destination)
+- [settings/wallpaper-music-response-dark.webp](settings/wallpaper-music-response-dark.webp) — 1102 x 780 — opened at Music response (the menu's destination)
+- [settings/wallpaper-audio-attention-light.webp](settings/wallpaper-audio-attention-light.webp) — 1102 x 780 — System audio failing: the warning and its fixes
+- [settings/wallpaper-audio-attention-dark.webp](settings/wallpaper-audio-attention-dark.webp) — 1102 x 780 — System audio failing: the warning and its fixes
+- [settings/wallpaper-audio-attention-full-light.webp](settings/wallpaper-audio-attention-full-light.webp) — 1102 x 4200 — System audio failing, the whole page
+- [settings/wallpaper-audio-attention-full-dark.webp](settings/wallpaper-audio-attention-full-dark.webp) — 1102 x 4200 — System audio failing, the whole page
+- [settings/wallpaper-your-wallpaper-light.webp](settings/wallpaper-your-wallpaper-light.webp) — 1102 x 780 — Your wallpaper (lyrics only)
+- [settings/wallpaper-your-wallpaper-dark.webp](settings/wallpaper-your-wallpaper-dark.webp) — 1102 x 780 — Your wallpaper (lyrics only)
+- [settings/wallpaper-imported-light.webp](settings/wallpaper-imported-light.webp) — 1102 x 780 — an imported video
+- [settings/wallpaper-imported-dark.webp](settings/wallpaper-imported-dark.webp) — 1102 x 780 — an imported video
+- [settings/wallpaper-power-saving-light.webp](settings/wallpaper-power-saving-light.webp) — 1102 x 780 — Low Power Mode on: the power-saving banner
+- [settings/wallpaper-power-saving-dark.webp](settings/wallpaper-power-saving-dark.webp) — 1102 x 780 — Low Power Mode on: the power-saving banner
+- [settings/wallpaper-paused-light.webp](settings/wallpaper-paused-light.webp) — 1102 x 780 — wallpaper paused: the chip above the preview
+- [settings/wallpaper-paused-dark.webp](settings/wallpaper-paused-dark.webp) — 1102 x 780 — wallpaper paused: the chip above the preview
+- [settings/wallpaper-paused-hidden-preview-light.webp](settings/wallpaper-paused-hidden-preview-light.webp) — 1102 x 780 — paused, with the preview hidden
+- [settings/wallpaper-paused-hidden-preview-dark.webp](settings/wallpaper-paused-hidden-preview-dark.webp) — 1102 x 780 — paused, with the preview hidden
+- [settings/wallpaper-denied-light.webp](settings/wallpaper-denied-light.webp) — 1102 x 780 — Music refused in Automation
+- [settings/wallpaper-denied-dark.webp](settings/wallpaper-denied-dark.webp) — 1102 x 780 — Music refused in Automation
+- [settings/wallpaper-needs-consent-light.webp](settings/wallpaper-needs-consent-light.webp) — 1102 x 780 — macOS hasn't asked about Music yet
+- [settings/wallpaper-needs-consent-dark.webp](settings/wallpaper-needs-consent-dark.webp) — 1102 x 780 — macOS hasn't asked about Music yet
+- [settings/wallpaper-large-light.webp](settings/wallpaper-large-light.webp) — 1200 x 780 — 1200 x 780 with the larger preview
+- [settings/wallpaper-large-dark.webp](settings/wallpaper-large-dark.webp) — 1200 x 780 — 1200 x 780 with the larger preview
+- [settings/wallpaper-larger-preview-light.webp](settings/wallpaper-larger-preview-light.webp) — 1102 x 780 — 13-inch default with the larger preview
+- [settings/wallpaper-larger-preview-dark.webp](settings/wallpaper-larger-preview-dark.webp) — 1102 x 780 — 13-inch default with the larger preview
+- [settings/wallpaper-larger-text-light.webp](settings/wallpaper-larger-text-light.webp) — 984 x 510 — 13-inch Air at its Larger Text resolution (984 x 510)
+- [settings/wallpaper-larger-text-dark.webp](settings/wallpaper-larger-text-dark.webp) — 984 x 510 — 13-inch Air at its Larger Text resolution (984 x 510)
+- [settings/wallpaper-larger-text-denied-light.webp](settings/wallpaper-larger-text-denied-light.webp) — 984 x 510 — Larger Text, Music refused and the wallpaper paused
+- [settings/wallpaper-larger-text-denied-dark.webp](settings/wallpaper-larger-text-denied-dark.webp) — 984 x 510 — Larger Text, Music refused and the wallpaper paused
+- [settings/wallpaper-narrow-light.webp](settings/wallpaper-narrow-light.webp) — 860 x 700 — a 700 x 700 window: the stage above the inspector
+- [settings/wallpaper-narrow-dark.webp](settings/wallpaper-narrow-dark.webp) — 860 x 700 — a 700 x 700 window: the stage above the inspector
+- [settings/wallpaper-narrow-short-light.webp](settings/wallpaper-narrow-short-light.webp) — 860 x 452 — the smallest window, 700 x 420: the strip beside the preview
+- [settings/wallpaper-narrow-short-dark.webp](settings/wallpaper-narrow-short-dark.webp) — 860 x 452 — the smallest window, 700 x 420: the strip beside the preview
+- [settings/wallpaper-narrow-large-light.webp](settings/wallpaper-narrow-large-light.webp) — 860 x 700 — 700 x 700 with the larger preview
+- [settings/wallpaper-narrow-large-dark.webp](settings/wallpaper-narrow-large-dark.webp) — 860 x 700 — 700 x 700 with the larger preview
+- [settings/typography-playing-full-light.webp](settings/typography-playing-full-light.webp) — 1102 x 4200 — Lyric style with a song playing (remember a style)
+- [settings/typography-playing-full-dark.webp](settings/typography-playing-full-dark.webp) — 1102 x 4200 — Lyric style with a song playing (remember a style)
+- [settings/typography-remembered-light.webp](settings/typography-remembered-light.webp) — 440 x 1637 — a style remembered for the playing song
+- [settings/typography-remembered-dark.webp](settings/typography-remembered-dark.webp) — 440 x 1637 — a style remembered for the playing song
+- [settings/lyrics-playing-light.webp](settings/lyrics-playing-light.webp) — 1102 x 780 — Timing & sources with a song playing and an offset
+- [settings/lyrics-playing-dark.webp](settings/lyrics-playing-dark.webp) — 1102 x 780 — Timing & sources with a song playing and an offset
+- [settings/lyrics-paused-full-light.webp](settings/lyrics-paused-full-light.webp) — 1102 x 1082 — Timing & sources with the song paused: still this song
+- [settings/lyrics-paused-full-dark.webp](settings/lyrics-paused-full-dark.webp) — 1102 x 1082 — Timing & sources with the song paused: still this song
+- [settings/covers-playing-light.webp](settings/covers-playing-light.webp) — 1102 x 780 — Animated covers with a song playing
+- [settings/covers-playing-dark.webp](settings/covers-playing-dark.webp) — 1102 x 780 — Animated covers with a song playing
+- [settings/covers-needs-match-light.webp](settings/covers-needs-match-light.webp) — 1102 x 780 — covers on, wallpaper not Custom Mix; two excluded albums
+- [settings/covers-needs-match-dark.webp](settings/covers-needs-match-dark.webp) — 1102 x 780 — covers on, wallpaper not Custom Mix; two excluded albums
+- [settings/share-discord-on-light.webp](settings/share-discord-on-light.webp) — 1102 x 780 — Discord and lyric card with Rich Presence on
+- [settings/share-discord-on-dark.webp](settings/share-discord-on-dark.webp) — 1102 x 780 — Discord and lyric card with Rich Presence on
+- [settings/general-pilot-light.webp](settings/general-pilot-light.webp) — 1102 x 780 — General in the chosen look, with the sidebar
+- [settings/general-pilot-dark.webp](settings/general-pilot-dark.webp) — 1102 x 780 — General in the chosen look, with the sidebar
+- [settings/general-denied-light.webp](settings/general-denied-light.webp) — 1102 x 780 — General › Music players with Music refused (a page stored as players)
+- [settings/general-denied-dark.webp](settings/general-denied-dark.webp) — 1102 x 780 — General › Music players with Music refused (a page stored as players)
+- [settings/general-needs-consent-light.webp](settings/general-needs-consent-light.webp) — 1102 x 780 — General before macOS has asked about Music
+- [settings/general-needs-consent-dark.webp](settings/general-needs-consent-dark.webp) — 1102 x 780 — General before macOS has asked about Music
+- [settings/extras-mirroring-light.webp](settings/extras-mirroring-light.webp) — 1102 x 780 — General › On screen while mirroring hides the lyrics
+- [settings/extras-mirroring-dark.webp](settings/extras-mirroring-dark.webp) — 1102 x 780 — General › On screen while mirroring hides the lyrics
+- [settings/extras-shortcuts-full-light.webp](settings/extras-shortcuts-full-light.webp) — 1102 x 909 — global shortcuts on, the menu-bar line shown
+- [settings/extras-shortcuts-full-dark.webp](settings/extras-shortcuts-full-dark.webp) — 1102 x 909 — global shortcuts on, the menu-bar line shown
+- [settings/performance-battery-light.webp](settings/performance-battery-light.webp) — 1102 x 780 — on battery with power saving in effect
+- [settings/performance-battery-dark.webp](settings/performance-battery-dark.webp) — 1102 x 780 — on battery with power saving in effect
+- [settings/about-sheet-light.webp](settings/about-sheet-light.webp) — 520 x 600 — About Lunalyr, the sheet General › App opens
+- [settings/about-sheet-dark.webp](settings/about-sheet-dark.webp) — 520 x 600 — About Lunalyr, the sheet General › App opens
+- [settings/lyric-colour-albumDrift-light.webp](settings/lyric-colour-albumDrift-light.webp) — 440 x 312 — Album drift
+- [settings/lyric-colour-albumDrift-dark.webp](settings/lyric-colour-albumDrift-dark.webp) — 440 x 312 — Album drift
+- [settings/lyric-colour-sungSweep-light.webp](settings/lyric-colour-sungSweep-light.webp) — 440 x 326 — Sung sweep
+- [settings/lyric-colour-sungSweep-dark.webp](settings/lyric-colour-sungSweep-dark.webp) — 440 x 326 — Sung sweep
+- [settings/lyric-colour-customGradient-light.webp](settings/lyric-colour-customGradient-light.webp) — 440 x 326 — Custom gradient
+- [settings/lyric-colour-customGradient-dark.webp](settings/lyric-colour-customGradient-dark.webp) — 440 x 326 — Custom gradient
+- [settings/look-wallpaper-playing-light.webp](settings/look-wallpaper-playing-light.webp) — 1100 x 720 — Look, Wallpaper selected, a song playing
+- [settings/look-wallpaper-playing-dark.webp](settings/look-wallpaper-playing-dark.webp) — 1100 x 720 — Look, Wallpaper selected, a song playing
+- [settings/look-lyrics-playing-light.webp](settings/look-lyrics-playing-light.webp) — 1100 x 720 — Look, Text selected: the line's handles
+- [settings/look-lyrics-playing-dark.webp](settings/look-lyrics-playing-dark.webp) — 1100 x 720 — Look, Text selected: the line's handles
+- [settings/look-animation-playing-light.webp](settings/look-animation-playing-light.webp) — 1100 x 720 — Look, Animation selected
+- [settings/look-animation-playing-dark.webp](settings/look-animation-playing-dark.webp) — 1100 x 720 — Look, Animation selected
+- [settings/look-covers-playing-light.webp](settings/look-covers-playing-light.webp) — 1100 x 720 — Look, Animated covers selected
+- [settings/look-covers-playing-dark.webp](settings/look-covers-playing-dark.webp) — 1100 x 720 — Look, Animated covers selected
+- [settings/look-nothing-playing-light.webp](settings/look-nothing-playing-light.webp) — 1100 x 720 — Look with nothing playing: the sample line
+- [settings/look-nothing-playing-dark.webp](settings/look-nothing-playing-dark.webp) — 1100 x 720 — Look with nothing playing: the sample line
+- [settings/look-floating-light.webp](settings/look-floating-light.webp) — 1100 x 720 — Look, Floating over apps, Text selected
+- [settings/look-floating-dark.webp](settings/look-floating-dark.webp) — 1100 x 720 — Look, Floating over apps, Text selected
+- [settings/look-floating-title-light.webp](settings/look-floating-title-light.webp) — 1100 x 720 — Look, Floating over apps, Text: the kept title's row and its handles
+- [settings/look-floating-title-dark.webp](settings/look-floating-title-dark.webp) — 1100 x 720 — Look, Floating over apps, Text: the kept title's row and its handles
+- [settings/look-smallest-light.webp](settings/look-smallest-light.webp) — 860 x 452 — Look at the smallest window, 860 x 420
+- [settings/look-smallest-dark.webp](settings/look-smallest-dark.webp) — 860 x 452 — Look at the smallest window, 860 x 420
+- [settings/general-1100-light.webp](settings/general-1100-light.webp) — 1100 x 720 — a page without a picture at 1100 x 720
+- [settings/general-1100-dark.webp](settings/general-1100-dark.webp) — 1100 x 720 — a page without a picture at 1100 x 720
+- [menu-bar/karaoke-light.webp](menu-bar/karaoke-light.webp) — 420 x 781 — Karaoke on: its own settings in the middle of the panel
+- [menu-bar/karaoke-dark.webp](menu-bar/karaoke-dark.webp) — 420 x 781 — Karaoke on: its own settings in the middle of the panel
+- [menu-bar/karaoke-scoring-light.webp](menu-bar/karaoke-scoring-light.webp) — 420 x 836 — Karaoke with Scoring on and two microphones picked
+- [menu-bar/karaoke-scoring-dark.webp](menu-bar/karaoke-scoring-dark.webp) — 420 x 836 — Karaoke with Scoring on and two microphones picked
+- [menu-bar/idle-light.webp](menu-bar/idle-light.webp) — 420 x 574 — Music open, nothing playing (SPEC 7: menu-panel-nothing-playing)
+- [menu-bar/idle-dark.webp](menu-bar/idle-dark.webp) — 420 x 574 — Music open, nothing playing (SPEC 7: menu-panel-nothing-playing)
+- [menu-bar/not-running-light.webp](menu-bar/not-running-light.webp) — 420 x 574 — no player open
+- [menu-bar/not-running-dark.webp](menu-bar/not-running-dark.webp) — 420 x 574 — no player open
+- [menu-bar/spec-light.webp](menu-bar/spec-light.webp) — 420 x 685 — a song playing, Matched chosen (SPEC 7: menu-panel)
+- [menu-bar/spec-dark.webp](menu-bar/spec-dark.webp) — 420 x 685 — a song playing, Matched chosen (SPEC 7: menu-panel)
+- [menu-bar/playing-light.webp](menu-bar/playing-light.webp) — 420 x 685 — a song playing, a line being sung, the song 0.25 s earlier
+- [menu-bar/playing-dark.webp](menu-bar/playing-dark.webp) — 420 x 685 — a song playing, a line being sung, the song 0.25 s earlier
+- [menu-bar/paused-light.webp](menu-bar/paused-light.webp) — 420 x 702 — music and wallpaper paused
+- [menu-bar/paused-dark.webp](menu-bar/paused-dark.webp) — 420 x 702 — music and wallpaper paused
+- [menu-bar/airplay-light.webp](menu-bar/airplay-light.webp) — 420 x 685 — an iPhone AirPlaying to the Mac while Music is paused: the source named, the transport off
+- [menu-bar/airplay-dark.webp](menu-bar/airplay-dark.webp) — 420 x 685 — an iPhone AirPlaying to the Mac while Music is paused: the source named, the transport off
+- [menu-bar/denied-light.webp](menu-bar/denied-light.webp) — 420 x 661 — Music refused in Automation
+- [menu-bar/denied-dark.webp](menu-bar/denied-dark.webp) — 420 x 661 — Music refused in Automation
+- [menu-bar/needs-consent-light.webp](menu-bar/needs-consent-light.webp) — 420 x 689 — macOS hasn't asked about Music yet
+- [menu-bar/needs-consent-dark.webp](menu-bar/needs-consent-dark.webp) — 420 x 689 — macOS hasn't asked about Music yet
+- [menu-bar/visualiser-audio-light.webp](menu-bar/visualiser-audio-light.webp) — 420 x 685 — Visualisers with System audio on: the scene picker
+- [menu-bar/visualiser-audio-dark.webp](menu-bar/visualiser-audio-dark.webp) — 420 x 685 — Visualisers with System audio on: the scene picker
+- [menu-bar/audio-attention-light.webp](menu-bar/audio-attention-light.webp) — 420 x 786 — System audio failing: the warning and its fixes
+- [menu-bar/audio-attention-dark.webp](menu-bar/audio-attention-dark.webp) — 420 x 786 — System audio failing: the warning and its fixes
+- [menu-bar/mirroring-light.webp](menu-bar/mirroring-light.webp) — 420 x 772 — lyrics hidden while mirroring, asked the first time
+- [menu-bar/mirroring-dark.webp](menu-bar/mirroring-dark.webp) — 420 x 772 — lyrics hidden while mirroring, asked the first time
+- [menu-bar/power-saving-light.webp](menu-bar/power-saving-light.webp) — 420 x 796 — Low Power Mode drawing Line patterns instead of GPU effects
+- [menu-bar/power-saving-dark.webp](menu-bar/power-saving-dark.webp) — 420 x 796 — Low Power Mode drawing Line patterns instead of GPU effects
+- [menu-bar/mirroring-answered-light.webp](menu-bar/mirroring-answered-light.webp) — 420 x 758 — lyrics hidden while mirroring, after the question
+- [menu-bar/mirroring-answered-dark.webp](menu-bar/mirroring-answered-dark.webp) — 420 x 758 — lyrics hidden while mirroring, after the question
+- [menu-bar/lyrics-hidden-light.webp](menu-bar/lyrics-hidden-light.webp) — 420 x 685 — lyrics hidden by the person: the panel doesn't quote them
+- [menu-bar/lyrics-hidden-dark.webp](menu-bar/lyrics-hidden-dark.webp) — 420 x 685 — lyrics hidden by the person: the panel doesn't quote them
+- [menu-bar/shortcuts-light.webp](menu-bar/shortcuts-light.webp) — 420 x 685 — global shortcuts on: each tile shows its keys
+- [menu-bar/shortcuts-dark.webp](menu-bar/shortcuts-dark.webp) — 420 x 685 — global shortcuts on: each tile shows its keys
+- [menu-bar/looking-for-lyrics-light.webp](menu-bar/looking-for-lyrics-light.webp) — 420 x 685 — a new song, lyrics being looked up
+- [menu-bar/looking-for-lyrics-dark.webp](menu-bar/looking-for-lyrics-dark.webp) — 420 x 685 — a new song, lyrics being looked up
+- [menu-bar/no-synced-lyrics-light.webp](menu-bar/no-synced-lyrics-light.webp) — 420 x 685 — the lookup found no timed lyrics
+- [menu-bar/no-synced-lyrics-dark.webp](menu-bar/no-synced-lyrics-dark.webp) — 420 x 685 — the lookup found no timed lyrics
+- [menu-bar/between-lines-light.webp](menu-bar/between-lines-light.webp) — 420 x 685 — an instrumental break: a note between lines
+- [menu-bar/between-lines-dark.webp](menu-bar/between-lines-dark.webp) — 420 x 685 — an instrumental break: a note between lines
+- [menu-bar/two-statuses-light.webp](menu-bar/two-statuses-light.webp) — 420 x 741 — four statuses raised: the panel shows the first two
+- [menu-bar/two-statuses-dark.webp](menu-bar/two-statuses-dark.webp) — 420 x 741 — four statuses raised: the panel shows the first two
+- [menu-bar/update-available-light.webp](menu-bar/update-available-light.webp) — 420 x 760 — the daily check found an update: the row at the top
+- [menu-bar/update-available-dark.webp](menu-bar/update-available-dark.webp) — 420 x 760 — the daily check found an update: the row at the top
+- [menu-bar/update-and-statuses-light.webp](menu-bar/update-and-statuses-light.webp) — 420 x 840 — an update waiting, with two statuses raised
+- [menu-bar/update-and-statuses-dark.webp](menu-bar/update-and-statuses-dark.webp) — 420 x 840 — an update waiting, with two statuses raised
+- [menu-bar/busiest-light.webp](menu-bar/busiest-light.webp) — 420 x 800 — the tallest: two statuses, the scene picker, a paused wallpaper
+- [menu-bar/busiest-dark.webp](menu-bar/busiest-dark.webp) — 420 x 800 — the tallest: two statuses, the scene picker, a paused wallpaper
+- [onboarding/1-welcome-light.webp](onboarding/1-welcome-light.webp) — 640 x 540 — Welcome: Sung sweep on the desktop; no Back on the first step
+- [onboarding/1-welcome-dark.webp](onboarding/1-welcome-dark.webp) — 640 x 540 — Welcome: Sung sweep on the desktop; no Back on the first step
+- [onboarding/2-music-light.webp](onboarding/2-music-light.webp) — 640 x 540 — Your music: Music open and allowed, Spotify not open
+- [onboarding/2-music-dark.webp](onboarding/2-music-dark.webp) — 640 x 540 — Your music: Music open and allowed, Spotify not open
+- [onboarding/2-music-needs-consent-light.webp](onboarding/2-music-needs-consent-light.webp) — 640 x 540 — Your music: macOS hasn't asked about Music; Continue will
+- [onboarding/2-music-needs-consent-dark.webp](onboarding/2-music-needs-consent-dark.webp) — 640 x 540 — Your music: macOS hasn't asked about Music; Continue will
+- [onboarding/2-music-denied-light.webp](onboarding/2-music-denied-light.webp) — 640 x 540 — Your music: Music refused in Automation, with its fix
+- [onboarding/2-music-denied-dark.webp](onboarding/2-music-denied-dark.webp) — 640 x 540 — Your music: Music refused in Automation, with its fix
+- [onboarding/2-music-not-running-light.webp](onboarding/2-music-not-running-light.webp) — 640 x 540 — Your music: no player open
+- [onboarding/2-music-not-running-dark.webp](onboarding/2-music-not-running-dark.webp) — 640 x 540 — Your music: no player open
+- [onboarding/3-sound-light.webp](onboarding/3-sound-light.webp) — 640 x 540 — Sound: macOS hasn't asked about either; Continue will
+- [onboarding/3-sound-dark.webp](onboarding/3-sound-dark.webp) — 640 x 540 — Sound: macOS hasn't asked about either; Continue will
+- [onboarding/3-sound-allowed-light.webp](onboarding/3-sound-allowed-light.webp) — 640 x 540 — Sound: system audio heard and the microphone allowed
+- [onboarding/3-sound-allowed-dark.webp](onboarding/3-sound-allowed-dark.webp) — 640 x 540 — Sound: system audio heard and the microphone allowed
+- [onboarding/3-sound-refused-light.webp](onboarding/3-sound-refused-light.webp) — 640 x 540 — Sound: system audio asked (maybe refused), the microphone refused
+- [onboarding/3-sound-refused-dark.webp](onboarding/3-sound-refused-dark.webp) — 640 x 540 — Sound: system audio asked (maybe refused), the microphone refused
+- [onboarding/4-look-light.webp](onboarding/4-look-light.webp) — 640 x 540 — Look: the wallpaper types over the live preview
+- [onboarding/4-look-dark.webp](onboarding/4-look-dark.webp) — 640 x 540 — Look: the wallpaper types over the live preview
+- [onboarding/4-look-your-wallpaper-light.webp](onboarding/4-look-your-wallpaper-light.webp) — 640 x 540 — Look: Your wallpaper (lyrics only)
+- [onboarding/4-look-your-wallpaper-dark.webp](onboarding/4-look-your-wallpaper-dark.webp) — 640 x 540 — Look: Your wallpaper (lyrics only)
+- [onboarding/4-look-power-saving-light.webp](onboarding/4-look-power-saving-light.webp) — 640 x 540 — Look: Visualisers, held back by Low Power Mode
+- [onboarding/4-look-power-saving-dark.webp](onboarding/4-look-power-saving-dark.webp) — 640 x 540 — Look: Visualisers, held back by Low Power Mode
+- [onboarding/4-look-layout-light.webp](onboarding/4-look-layout-light.webp) — 640 x 540 — Look › Layout: Custom Mix and four layouts as stills
+- [onboarding/4-look-layout-dark.webp](onboarding/4-look-layout-dark.webp) — 640 x 540 — Look › Layout: Custom Mix and four layouts as stills
+- [onboarding/4-look-layout-text-messages-light.webp](onboarding/4-look-layout-text-messages-light.webp) — 640 x 540 — Look › Layout: Text messages chosen
+- [onboarding/4-look-layout-text-messages-dark.webp](onboarding/4-look-layout-text-messages-dark.webp) — 640 x 540 — Look › Layout: Text messages chosen
+- [onboarding/4-look-layout-other-light.webp](onboarding/4-look-layout-other-light.webp) — 640 x 540 — Look › Layout: a layout not featured leads the row
+- [onboarding/4-look-layout-other-dark.webp](onboarding/4-look-layout-other-dark.webp) — 640 x 540 — Look › Layout: a layout not featured leads the row
+- [onboarding/4-look-typeface-light.webp](onboarding/4-look-typeface-light.webp) — 640 x 540 — Look › Typeface: the sample line in each face, Charter chosen
+- [onboarding/4-look-typeface-dark.webp](onboarding/4-look-typeface-dark.webp) — 640 x 540 — Look › Typeface: the sample line in each face, Charter chosen
+- [onboarding/4-look-video-light.webp](onboarding/4-look-video-light.webp) — 640 x 540 — Look › Music video: off, YouTube search off
+- [onboarding/4-look-video-dark.webp](onboarding/4-look-video-dark.webp) — 640 x 540 — Look › Music video: off, YouTube search off
+- [onboarding/4-look-video-on-light.webp](onboarding/4-look-video-on-light.webp) — 640 x 540 — Look › Music video: on, shown whole, YouTube search on
+- [onboarding/4-look-video-on-dark.webp](onboarding/4-look-video-on-dark.webp) — 640 x 540 — Look › Music video: on, shown whole, YouTube search on
+- [onboarding/5-lyrics-light.webp](onboarding/5-lyrics-light.webp) — 640 x 540 — Lyrics: sources, timing, readings and translations
+- [onboarding/5-lyrics-dark.webp](onboarding/5-lyrics-dark.webp) — 640 x 540 — Lyrics: sources, timing, readings and translations
+- [onboarding/6-karaoke-light.webp](onboarding/6-karaoke-light.webp) — 640 x 540 — Karaoke: the Stage look's recording (its countdown frame)
+- [onboarding/6-karaoke-dark.webp](onboarding/6-karaoke-dark.webp) — 640 x 540 — Karaoke: the Stage look's recording (its countdown frame)
+- [onboarding/6-karaoke-neon-light.webp](onboarding/6-karaoke-neon-light.webp) — 640 x 540 — Karaoke: the Neon look's recording
+- [onboarding/6-karaoke-neon-dark.webp](onboarding/6-karaoke-neon-dark.webp) — 640 x 540 — Karaoke: the Neon look's recording
+- [onboarding/7-extras-light.webp](onboarding/7-extras-light.webp) — 640 x 540 — Everywhere else, first run: extras and the menu bar; Open Settings is the default
+- [onboarding/7-extras-dark.webp](onboarding/7-extras-dark.webp) — 640 x 540 — Everywhere else, first run: extras and the menu bar; Open Settings is the default
+- [onboarding/7-extras-on-light.webp](onboarding/7-extras-on-light.webp) — 640 x 540 — Everywhere else: the line in the menu bar, floating lyrics, Discord on
+- [onboarding/7-extras-on-dark.webp](onboarding/7-extras-on-dark.webp) — 640 x 540 — Everywhere else: the line in the menu bar, floating lyrics, Discord on
+- [onboarding/7-extras-again-light.webp](onboarding/7-extras-again-light.webp) — 640 x 540 — Everywhere else, shown again from Settings: Done just closes
+- [onboarding/7-extras-again-dark.webp](onboarding/7-extras-again-dark.webp) — 640 x 540 — Everywhere else, shown again from Settings: Done just closes
+- [design/tokens-light.webp](design/tokens-light.webp) — 640 x 563 — colours, status, type scale
+- [design/tokens-dark.webp](design/tokens-dark.webp) — 640 x 563 — colours, status, type scale
+- [design/status-light.webp](design/status-light.webp) — 420 x 716 — StatusBanner and StatusChip
+- [design/status-dark.webp](design/status-dark.webp) — 420 x 716 — StatusBanner and StatusChip
+- [design/now-playing-light.webp](design/now-playing-light.webp) — 360 x 555 — TrackSummary, TransportControls, LyricQuoteView
+- [design/now-playing-dark.webp](design/now-playing-dark.webp) — 360 x 555 — TrackSummary, TransportControls, LyricQuoteView
+- [design/quick-controls-light.webp](design/quick-controls-light.webp) — 340 x 120 — SongTimingNudge, TimingNudge, LunalyrPlayerPicker
+- [design/quick-controls-dark.webp](design/quick-controls-dark.webp) — 340 x 120 — SongTimingNudge, TimingNudge, LunalyrPlayerPicker
+- [design/form-light.webp](design/form-light.webp) — 420 x 250 — captions, disabled reasons, value sliders
+- [design/form-dark.webp](design/form-dark.webp) — 420 x 250 — captions, disabled reasons, value sliders
+- [design/player-access-light.webp](design/player-access-light.webp) — 420 x 428 — PlayerAccessRow in every state
+- [design/player-access-dark.webp](design/player-access-dark.webp) — 420 x 428 — PlayerAccessRow in every state
+- [design/sketch-menu-panel-light.webp](design/sketch-menu-panel-light.webp) — 420 x 288 — reference: shared components in the menu-bar panel's frame
+- [design/sketch-menu-panel-dark.webp](design/sketch-menu-panel-dark.webp) — 420 x 288 — reference: shared components in the menu-bar panel's frame
+- [design/sketch-menu-panel-denied-light.webp](design/sketch-menu-panel-denied-light.webp) — 420 x 397 — reference: the panel with Music refused
+- [design/sketch-menu-panel-denied-dark.webp](design/sketch-menu-panel-denied-dark.webp) — 420 x 397 — reference: the panel with Music refused
+- [design/sketch-settings-light.webp](design/sketch-settings-light.webp) — 1100 x 720 — reference: Settings, stage beside the inspector (13-inch default)
+- [design/sketch-settings-dark.webp](design/sketch-settings-dark.webp) — 1100 x 720 — reference: Settings, stage beside the inspector (13-inch default)
+- [design/sketch-onboarding-light.webp](design/sketch-onboarding-light.webp) — 640 x 572 — reference: the access step of onboarding
+- [design/sketch-onboarding-dark.webp](design/sketch-onboarding-dark.webp) — 640 x 572 — reference: the access step of onboarding
+- [lyric-card/window-light.webp](lyric-card/window-light.webp) — 700 x 708 — three lines picked, MP4 and PNG
+- [lyric-card/window-dark.webp](lyric-card/window-dark.webp) — 700 x 708 — three lines picked, MP4 and PNG
+- [lyric-card/song-sound-light.webp](lyric-card/song-sound-light.webp) — 700 x 1268 — the song's sound on, a card just copied, every option showing
+- [lyric-card/song-sound-dark.webp](lyric-card/song-sound-dark.webp) — 700 x 1268 — the song's sound on, a card just copied, every option showing
+- [lyric-card/making-light.webp](lyric-card/making-light.webp) — 700 x 708 — a card being made: the bar and Cancel
+- [lyric-card/making-dark.webp](lyric-card/making-dark.webp) — 700 x 708 — a card being made: the bar and Cancel
+- [pages/timing-sources-light.webp](pages/timing-sources-light.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/timing-sources-dark.webp](pages/timing-sources-dark.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/timing-sources-full-light.webp](pages/timing-sources-full-light.webp) — 1100 x 1300 — the whole page
+- [pages/timing-sources-full-dark.webp](pages/timing-sources-full-dark.webp) — 1100 x 1300 — the whole page
+- [pages/romanisation-translation-light.webp](pages/romanisation-translation-light.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/romanisation-translation-dark.webp](pages/romanisation-translation-dark.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/romanisation-translation-full-light.webp](pages/romanisation-translation-full-light.webp) — 1100 x 1300 — the whole page
+- [pages/romanisation-translation-full-dark.webp](pages/romanisation-translation-full-dark.webp) — 1100 x 1300 — the whole page
+- [pages/general-light.webp](pages/general-light.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/general-dark.webp](pages/general-dark.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/general-full-light.webp](pages/general-full-light.webp) — 1100 x 1300 — the whole page
+- [pages/general-full-dark.webp](pages/general-full-dark.webp) — 1100 x 1300 — the whole page
+- [pages/discord-sharing-light.webp](pages/discord-sharing-light.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/discord-sharing-dark.webp](pages/discord-sharing-dark.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/discord-sharing-full-light.webp](pages/discord-sharing-full-light.webp) — 1100 x 1300 — the whole page
+- [pages/discord-sharing-full-dark.webp](pages/discord-sharing-full-dark.webp) — 1100 x 1300 — the whole page
+- [pages/performance-light.webp](pages/performance-light.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/performance-dark.webp](pages/performance-dark.webp) — 1100 x 720 — 1100 x 720, a song playing
+- [pages/performance-full-light.webp](pages/performance-full-light.webp) — 1100 x 1300 — the whole page
+- [pages/performance-full-dark.webp](pages/performance-full-dark.webp) — 1100 x 1300 — the whole page
+- [pages/timing-sources-nothing-playing-light.webp](pages/timing-sources-nothing-playing-light.webp) — 1100 x 1300 — nothing playing
+- [pages/timing-sources-nothing-playing-dark.webp](pages/timing-sources-nothing-playing-dark.webp) — 1100 x 1300 — nothing playing
+- [pages/general-bold-light.webp](pages/general-bold-light.webp) — 1100 x 720 — Window style Bold
+- [pages/general-bold-dark.webp](pages/general-bold-dark.webp) — 1100 x 720 — Window style Bold
+- [extras/looks-before-import-light.webp](extras/looks-before-import-light.webp) — 286 x 240 — the Looks at the top of the inspector, Matched chosen
+- [extras/looks-before-import-dark.webp](extras/looks-before-import-dark.webp) — 286 x 240 — the Looks at the top of the inspector, Matched chosen
+- [extras/looks-after-import-light.webp](extras/looks-after-import-light.webp) — 286 x 316 — a Look added from a shared file: a tile of its own, nothing applied
+- [extras/looks-after-import-dark.webp](extras/looks-after-import-dark.webp) — 286 x 316 — a Look added from a shared file: a tile of its own, nothing applied
+- [extras/look-code-sheet-light.webp](extras/look-code-sheet-light.webp) — 360 x 174 — Add Look from Code…, from a Look tile's context menu
+- [extras/look-code-sheet-dark.webp](extras/look-code-sheet-dark.webp) — 360 x 174 — Add Look from Code…, from a Look tile's context menu
+- [extras/menu-bar-whats-new-light.webp](extras/menu-bar-whats-new-light.webp) — 420 x 806 — the first launch after the update: the card at the top of the panel
+- [extras/menu-bar-whats-new-dark.webp](extras/menu-bar-whats-new-dark.webp) — 420 x 806 — the first launch after the update: the card at the top of the panel
+- [extras/menu-bar-whats-new-and-update-light.webp](extras/menu-bar-whats-new-and-update-light.webp) — 420 x 760 — an update waiting as well: only the update row shows
+- [extras/menu-bar-whats-new-and-update-dark.webp](extras/menu-bar-whats-new-and-update-dark.webp) — 420 x 760 — an update waiting as well: only the update row shows
+- [extras/about-whats-new-light.webp](extras/about-whats-new-light.webp) — 520 x 600 — About Lunalyr: the What's New link under the version
+- [extras/about-whats-new-dark.webp](extras/about-whats-new-dark.webp) — 520 x 600 — About Lunalyr: the What's New link under the version
+- [extras/about-whats-new-popover-light.webp](extras/about-whats-new-popover-light.webp) — 320 x 302 — the link's popover
+- [extras/about-whats-new-popover-dark.webp](extras/about-whats-new-popover-dark.webp) — 320 x 302 — the link's popover
+- [extras/menu-bar-lyric-sheet-closed-light.webp](extras/menu-bar-lyric-sheet-closed-light.webp) — 420 x 689 — a song with lyrics: the sheet's button at the end of the progress row
+- [extras/menu-bar-lyric-sheet-closed-dark.webp](extras/menu-bar-lyric-sheet-closed-dark.webp) — 420 x 689 — a song with lyrics: the sheet's button at the end of the progress row
+- [extras/menu-bar-lyric-sheet-open-light.webp](extras/menu-bar-lyric-sheet-open-light.webp) — 420 x 907 — the sheet open: every line, the one being sung marked
+- [extras/menu-bar-lyric-sheet-open-dark.webp](extras/menu-bar-lyric-sheet-open-dark.webp) — 420 x 907 — the sheet open: every line, the one being sung marked
+- [extras/menu-bar-lyric-sheet-hidden-lyrics-light.webp](extras/menu-bar-lyric-sheet-hidden-lyrics-light.webp) — 420 x 685 — lyrics hidden: no sheet and no button, even asked open
+- [extras/menu-bar-lyric-sheet-hidden-lyrics-dark.webp](extras/menu-bar-lyric-sheet-hidden-lyrics-dark.webp) — 420 x 685 — lyrics hidden: no sheet and no button, even asked open
+- [extras/menu-bar-lyric-source-light.webp](extras/menu-bar-lyric-source-light.webp) — 420 x 685 — the panel's Lyrics section: where the lyrics came from, one other found
+- [extras/menu-bar-lyric-source-dark.webp](extras/menu-bar-lyric-source-dark.webp) — 420 x 685 — the panel's Lyrics section: where the lyrics came from, one other found
+- [extras/menu-bar-wrong-lyrics-light.webp](extras/menu-bar-wrong-lyrics-light.webp) — 420 x 907 — the lyric sheet's header: where the lyrics came from, and Wrong lyrics?
+- [extras/menu-bar-wrong-lyrics-dark.webp](extras/menu-bar-wrong-lyrics-dark.webp) — 420 x 907 — the lyric sheet's header: where the lyrics came from, and Wrong lyrics?
+- [extras/karaoke-guide-light.webp](extras/karaoke-guide-light.webp) — 440 x 472 — the how-to shown when Karaoke is turned on
+- [extras/karaoke-guide-dark.webp](extras/karaoke-guide-dark.webp) — 440 x 472 — the how-to shown when Karaoke is turned on
+- [extras/karaoke-panel-light.webp](extras/karaoke-panel-light.webp) — 420 x 781 — Karaoke on: Player is AirPlay, an iPhone AirPlaying, How to Sing Along…
+- [extras/karaoke-panel-dark.webp](extras/karaoke-panel-dark.webp) — 420 x 781 — Karaoke on: Player is AirPlay, an iPhone AirPlaying, How to Sing Along…
+- [extras/karaoke-settings-light.webp](extras/karaoke-settings-light.webp) — 1102 x 895 — General › On screen with Karaoke on: the caption and How to Sing Along…
+- [extras/karaoke-settings-dark.webp](extras/karaoke-settings-dark.webp) — 1102 x 895 — General › On screen with Karaoke on: the caption and How to Sing Along…
+- [karaoke-controls/effects-dark.webp](karaoke-controls/effects-dark.webp) — 960 x 720 — Hear mics and learning tunes on: Lead with Hall, Alto at the defaults; the month's top five
+- [karaoke-controls/effects-light.webp](karaoke-controls/effects-light.webp) — 960 x 720 — Hear mics and learning tunes on: Lead with Hall, Alto at the defaults; the month's top five
+- [karaoke-controls/effects-off-dark.webp](karaoke-controls/effects-off-dark.webp) — 960 x 720 — Hear mics off (the default): the effects dimmed
+- [karaoke-controls/empty-dark.webp](karaoke-controls/empty-dark.webp) — 960 x 720 — No microphone picked, no scores yet
+- [karaoke-controls/empty-light.webp](karaoke-controls/empty-light.webp) — 960 x 720 — No microphone picked, no scores yet
+- [karaoke-cheer/controls-dark.webp](karaoke-cheer/controls-dark.webp) — 480 x 430 — Karaoke Controls · Cheer Pad, Sound volume at 40 %
+- [karaoke-cheer/controls-light.webp](karaoke-cheer/controls-light.webp) — 480 x 430 — Karaoke Controls · Cheer Pad, Sound volume at 40 %
+- [karaoke-cheer/tv-taps-dark.webp](karaoke-cheer/tv-taps-dark.webp) — 960 x 540 — Cheer pad taps mid-song: 👏 and ❤️ rising the right edge
+- [karaoke-cheer/tv-auto-dark.webp](karaoke-cheer/tv-auto-dark.webp) — 960 x 540 — The automatic cheer on a 96: 👏 🔥 rising beside the end card
+- [karaoke/drama-crop-16x9-dark.webp](karaoke/drama-crop-16x9-dark.webp) — 1920 x 1080 — the dramas on a 16x9 screen: the caption band is off the foot
+- [karaoke/drama-crop-16x9-geometry-dark.webp](karaoke/drama-crop-16x9-geometry-dark.webp) — 960 x 640 — the whole picture; the outline is the 16x9 screen
+- [karaoke/drama-crop-21x9-dark.webp](karaoke/drama-crop-21x9-dark.webp) — 2560 x 1080 — the dramas on a 21x9 screen: the caption band is off the foot
+- [karaoke/drama-crop-21x9-geometry-dark.webp](karaoke/drama-crop-21x9-geometry-dark.webp) — 960 x 640 — the whole picture; the outline is the 21x9 screen
+- [karaoke-score/strip-1-mic-dark.webp](karaoke-score/strip-1-mic-dark.webp) — 960 x 540 — One mic (Lead): colour, head dot and note; Vibrato beside the head
+- [karaoke-score/strip-2-mics-dark.webp](karaoke-score/strip-2-mics-dark.webp) — 960 x 540 — Two mics on one grid, an octave apart (E2a)
+- [karaoke-score/strip-3-mics-dark.webp](karaoke-score/strip-3-mics-dark.webp) — 960 x 540 — Three mics: Bass a harmony over Lead
+- [karaoke-score/strip-chevron-dark.webp](karaoke-score/strip-chevron-dark.webp) — 960 x 540 — Bass two octaves up: wider than the window, Lead shows as a chevron
+- [karaoke-score/strip-reference-dark.webp](karaoke-score/strip-reference-dark.webp) — 960 x 540 — Two mics over the song's melody (the faint white guide line)
+- [karaoke-score/strip-2-mics-neon-dark.webp](karaoke-score/strip-2-mics-neon-dark.webp) — 960 x 540 — The strip over the Neon look (checks the lyrics stay clear)
+- [karaoke-score/strip-2-mics-band-dark.webp](karaoke-score/strip-2-mics-band-dark.webp) — 960 x 540 — The strip over the Band look
+- [karaoke-score/strip-2-mics-scroll-dark.webp](karaoke-score/strip-2-mics-scroll-dark.webp) — 960 x 540 — The strip over the Scroll look
+- [karaoke-score/card-1-mic-dark.webp](karaoke-score/card-1-mic-dark.webp) — 960 x 540 — D3 end card: Lead alone, 97, New No. 3
+- [karaoke-score/card-2-mics-dark.webp](karaoke-score/card-2-mics-dark.webp) — 960 x 540 — D3 end card: Lead & Alto, 96 (93 and 99), New No. 3
+- [karaoke-score/card-2-mics-melody-dark.webp](karaoke-score/card-2-mics-melody-dark.webp) — 960 x 540 — D3 end card when Pitch used the song's melody: the footnote says so
+- [karaoke-score/stats-2-dark.webp](karaoke-score/stats-2-dark.webp) — 960 x 540 — Night stats, N1 Columns, two singers; Alto a new best
+- [karaoke-score/stats-3-dark.webp](karaoke-score/stats-3-dark.webp) — 960 x 540 — Night stats, N1 Columns, three singers
+- [karaoke-score/stats-3-no-up-next-dark.webp](karaoke-score/stats-3-no-up-next-dark.webp) — 960 x 540 — Night stats when the next song isn't known: no Up next
+- [karaoke-score/motion/a-card-enter-dark.webp](karaoke-score/motion/a-card-enter-dark.webp) — 1920 x 540 — a. The end card entering
+- [karaoke-score/motion/a-card-exit-dark.webp](karaoke-score/motion/a-card-exit-dark.webp) — 1920 x 540 — a. The end card leaving, then the night stats entering
+- [karaoke-score/motion/a-card-reduced-dark.webp](karaoke-score/motion/a-card-reduced-dark.webp) — 1920 x 540 — a. Reduce Motion: 180 ms fades in and out, no count-up
+- [karaoke-score/motion/b-stats-enter-dark.webp](karaoke-score/motion/b-stats-enter-dark.webp) — 1920 x 540 — b. Night stats entering, then a change (Alto's best rolls on)
+- [karaoke-score/motion/c-strip-dark.webp](karaoke-score/motion/c-strip-dark.webp) — 1920 x 540 — c. The strip: in, voices entering, a voice leaving the window, out
+- [karaoke-score/motion/c-strip-reduced-dark.webp](karaoke-score/motion/c-strip-reduced-dark.webp) — 1920 x 540 — c. Reduce Motion: fades only, heads at full size
+- [karaoke-lyrics/R1-stage-both-dark.webp](karaoke-lyrics/R1-stage-both-dark.webp) — 960 x 540 — Stage, Readings Both: romaji wiped with the line, the translation never wiped
+- [karaoke-lyrics/R1-stage-both-bright-beach-dark.webp](karaoke-lyrics/R1-stage-both-bright-beach-dark.webp) — 960 x 540 — R1 over round 2f's very bright frame (option A's known weakness)
+- [karaoke-lyrics/E1-duet-main-and-duet-bright-beach-dark.webp](karaoke-lyrics/E1-duet-main-and-duet-bright-beach-dark.webp) — 960 x 540 — E1 over round 2f's very bright frame
+- [karaoke-lyrics/R1b-stage-romanisation-dark.webp](karaoke-lyrics/R1b-stage-romanisation-dark.webp) — 960 x 540 — Stage, Readings Romanisation
+- [karaoke-lyrics/R1c-stage-translation-dark.webp](karaoke-lyrics/R1c-stage-translation-dark.webp) — 960 x 540 — Stage, Readings Translation
+- [karaoke-lyrics/R2-band-romaji-dark.webp](karaoke-lyrics/R2-band-romaji-dark.webp) — 960 x 540 — Band, romaji only (a focus line without backing)
+- [karaoke-lyrics/R2b-band-bright-beach-dark.webp](karaoke-lyrics/R2b-band-bright-beach-dark.webp) — 960 x 540 — Band over round 2f's very bright frame: its lines' legibility without a band
+- [karaoke-lyrics/R3-scroll-romaji-dark.webp](karaoke-lyrics/R3-scroll-romaji-dark.webp) — 960 x 540 — Scroll, romaji only
+- [karaoke-lyrics/R4b-collision-fixed-dark.webp](karaoke-lyrics/R4b-collision-fixed-dark.webp) — 960 x 540 — Stage, Romanisation, the backing word sung: rows spaced by the deepest stack
+- [karaoke-lyrics/R4c-collision-fixed-both-dark.webp](karaoke-lyrics/R4c-collision-fixed-both-dark.webp) — 960 x 540 — Stage, Both, the backing word sung: the deepest stack
+- [karaoke-lyrics/R4d-band-collision-fixed-dark.webp](karaoke-lyrics/R4d-band-collision-fixed-dark.webp) — 960 x 540 — Band, romaji, the backing word sung: the line moved up clear of the next
+- [karaoke-lyrics/R4e-neon-collision-fixed-dark.webp](karaoke-lyrics/R4e-neon-collision-fixed-dark.webp) — 960 x 540 — Neon, Romanisation, the backing word sung
+- [karaoke-lyrics/E1-duet-main-and-duet-dark.webp](karaoke-lyrics/E1-duet-main-and-duet-dark.webp) — 960 x 540 — A main line sung in karaoke blue above a duet line wiping in coral; no chips
+- [karaoke-lyrics/E1a-duet-both-duet-colour-dark.webp](karaoke-lyrics/E1a-duet-both-duet-colour-dark.webp) — 960 x 540 — A line both sing wipes in plain coral (the owner's pick, option a)
+- [karaoke-lyrics/D3-duet-alternate-dark.webp](karaoke-lyrics/D3-duet-alternate-dark.webp) — 960 x 540 — Lyrics without parts, Alternate Lines: the bottom row's lines in coral; no chips
+- [karaoke-lyrics/E1n-duet-neon-band-scroll-dark.webp](karaoke-lyrics/E1n-duet-neon-band-scroll-dark.webp) — 960 x 540 — The duet colour in Neon, Band and Scroll (each look's own colour for main lines)
+- [karaoke-lyrics/T1-title-card-corner-shade-dark.webp](karaoke-lyrics/T1-title-card-corner-shade-dark.webp) — 1920 x 540 — The title card in Karaoke over a dim video: with the dark corner shade (2.3.0, left) and without it (now, right)
+- [karaoke-lyrics/T1b-title-card-corner-shade-bright-dark.webp](karaoke-lyrics/T1b-title-card-corner-shade-bright-dark.webp) — 1920 x 540 — The same over a very bright video
+- [karaoke-lyrics/C1-cjk-japanese-band-dark.webp](karaoke-lyrics/C1-cjk-japanese-band-dark.webp) — 960 x 540 — Japanese in Band, dense kanji (舞 野 晒 愛 鬱 龍) mid-wipe
+- [karaoke-lyrics/C2-cjk-chinese-band-dark.webp](karaoke-lyrics/C2-cjk-chinese-band-dark.webp) — 960 x 540 — Simplified Chinese in Band, dense characters mid-wipe
+- [karaoke-lyrics/C3-cjk-korean-band-dark.webp](karaoke-lyrics/C3-cjk-korean-band-dark.webp) — 960 x 540 — Korean in Band (a real heavy face, no added weight)
+- [karaoke-lyrics/C4-cjk-japanese-stage-dark.webp](karaoke-lyrics/C4-cjk-japanese-stage-dark.webp) — 960 x 540 — Japanese in Stage, dense kanji mid-wipe
+- [karaoke-lyrics/S1-karaoke-screen-display-choice-dark.webp](karaoke-lyrics/S1-karaoke-screen-display-choice-dark.webp) — 960 x 540 — The karaoke screen on a display set to Floating lyrics or None: no lyrics before, the lyrics now
+- [karaoke-lyrics/V2-voice-lit-dark.webp](karaoke-lyrics/V2-voice-lit-dark.webp) — 960 x 540 — Voice-lit: level 0.76, vibrato, the singer's own pitch shape
+- [karaoke-lyrics/V1-voice-lit-sheet-dark.webp](karaoke-lyrics/V1-voice-lit-sheet-dark.webp) — 960 x 540 — Six 1:1 cuts: none, quiet, medium, loud, vibrato, pitch shape
+- [karaoke-lyrics/Me-readings-storyboard-dark.webp](karaoke-lyrics/Me-readings-storyboard-dark.webp) — 1920 x 540 — Romaji then translation coming in with their line
+- [karaoke-lyrics/Md-duet-switch-storyboard-dark.webp](karaoke-lyrics/Md-duet-switch-storyboard-dark.webp) — 1920 x 540 — The duet colour switching only as a new line comes in
+- [karaoke-lyrics/Mg-voice-lit-storyboard-dark.webp](karaoke-lyrics/Mg-voice-lit-storyboard-dark.webp) — 1920 x 540 — The glow following the level over about 1 s
+- [karaoke-backing/built-stage-dark.webp](karaoke-backing/built-stage-dark.webp) — 1920 x 540 — As built (B): Stage's backing line on its own lane with its own 3-2-1, the real KaraokeStage
+- [karaoke-backing/A-own-row-dark.webp](karaoke-backing/A-own-row-dark.webp) — 1920 x 540 — A: the backing line takes its turn in the two rows, full size, aqua, its own 3-2-1
+- [karaoke-backing/B-backing-lane-dark.webp](karaoke-backing/B-backing-lane-dark.webp) — 1920 x 540 — B: a lane of its own above the rows, smaller, aqua, its own 3-2-1 beside it
+- [karaoke-backing/built-stage-big-count-dark.webp](karaoke-backing/built-stage-big-count-dark.webp) — 960 x 540 — built-stage, one 1080p frame, the backing line 1 to go
+- [karaoke-backing/built-stage-big-sung-dark.webp](karaoke-backing/built-stage-big-sung-dark.webp) — 960 x 540 — built-stage, one 1080p frame, the backing line being sung
+- [karaoke-backing/built-neon-big-count-dark.webp](karaoke-backing/built-neon-big-count-dark.webp) — 960 x 540 — built-neon, one 1080p frame, the backing line 1 to go
+- [karaoke-backing/built-neon-big-sung-dark.webp](karaoke-backing/built-neon-big-sung-dark.webp) — 960 x 540 — built-neon, one 1080p frame, the backing line being sung
+- [karaoke-backing/built-band-big-count-dark.webp](karaoke-backing/built-band-big-count-dark.webp) — 960 x 540 — built-band, one 1080p frame, the backing line 1 to go
+- [karaoke-backing/built-band-big-sung-dark.webp](karaoke-backing/built-band-big-sung-dark.webp) — 960 x 540 — built-band, one 1080p frame, the backing line being sung
+- [karaoke-backing/A-big-count-dark.webp](karaoke-backing/A-big-count-dark.webp) — 960 x 540 — A, one 1080p frame, the backing line 1 to go
+- [karaoke-backing/A-big-sung-dark.webp](karaoke-backing/A-big-sung-dark.webp) — 960 x 540 — A, one 1080p frame, the backing line being sung
+- [karaoke-backing/B-big-count-dark.webp](karaoke-backing/B-big-count-dark.webp) — 960 x 540 — B, one 1080p frame, the backing line 1 to go
+- [karaoke-backing/B-big-sung-dark.webp](karaoke-backing/B-big-sung-dark.webp) — 960 x 540 — B, one 1080p frame, the backing line being sung
+- [karaoke-score/timing-card-at-the-pause-dark.webp](karaoke-score/timing-card-at-the-pause-dark.webp) — 960 x 400 — When the score card comes in: 2.3.0 (as the last line goes) and now (at the end pause)
+- [guide/window-welcome-dark.webp](guide/window-welcome-dark.webp) — 940 x 660 — The guide open at Welcome to Lunalyr
+- [guide/window-install-dark.webp](guide/window-install-dark.webp) — 940 x 660 — The guide open at Install and first launch
+- [guide/window-layouts-dark.webp](guide/window-layouts-dark.webp) — 940 x 660 — The guide open at Layouts
+- [guide/window-textMessages-dark.webp](guide/window-textMessages-dark.webp) — 940 x 660 — The guide open at Text messages
+- [guide/window-words-dark.webp](guide/window-words-dark.webp) — 940 x 660 — The guide open at How the words move
+- [guide/window-openingTitles-dark.webp](guide/window-openingTitles-dark.webp) — 940 x 660 — The guide open at Opening titles
+- [guide/window-backgrounds-dark.webp](guide/window-backgrounds-dark.webp) — 940 x 660 — The guide open at Backgrounds
+- [guide/window-readings-dark.webp](guide/window-readings-dark.webp) — 940 x 660 — The guide open at Readings and translation
+- [guide/window-karaoke-dark.webp](guide/window-karaoke-dark.webp) — 940 x 660 — The guide open at Karaoke mode
+- [guide/window-karaokeNight-dark.webp](guide/window-karaokeNight-dark.webp) — 940 x 660 — The guide open at Scoring and Karaoke Controls
+- [guide/window-singFromPhone-dark.webp](guide/window-singFromPhone-dark.webp) — 940 x 660 — The guide open at Sing from your iPhone
+- [guide/window-menuBar-dark.webp](guide/window-menuBar-dark.webp) — 940 x 660 — The guide open at The menu-bar panel
+- [guide/window-floating-dark.webp](guide/window-floating-dark.webp) — 940 x 660 — The guide open at Floating lyrics
+- [guide/window-desktopPlayer-dark.webp](guide/window-desktopPlayer-dark.webp) — 940 x 660 — The guide open at The desktop player
+- [guide/window-lyricCards-dark.webp](guide/window-lyricCards-dark.webp) — 940 x 660 — The guide open at Lyric cards
+- [guide/window-discord-dark.webp](guide/window-discord-dark.webp) — 940 x 660 — The guide open at Discord and listening along
+- [guide/window-shortcuts-dark.webp](guide/window-shortcuts-dark.webp) — 940 x 660 — The guide open at Keyboard shortcuts
+- [guide/window-sources-dark.webp](guide/window-sources-dark.webp) — 940 x 660 — The guide open at Where lyrics come from
+- [guide/window-players-dark.webp](guide/window-players-dark.webp) — 940 x 660 — The guide open at Music apps
+- [guide/window-accessibility-dark.webp](guide/window-accessibility-dark.webp) — 940 x 660 — The guide open at Accessibility
+- [guide/window-permissions-dark.webp](guide/window-permissions-dark.webp) — 940 x 660 — The guide open at Permissions and privacy
+- [guide/window-updating-dark.webp](guide/window-updating-dark.webp) — 940 x 660 — The guide open at Updating and uninstalling
+- [guide/window-faq-dark.webp](guide/window-faq-dark.webp) — 940 x 660 — The guide open at FAQ and troubleshooting
+- [guide/page-welcome-dark.webp](guide/page-welcome-dark.webp) — 711 x 1005 — The whole of Welcome to Lunalyr, at its own height
+- [guide/page-install-dark.webp](guide/page-install-dark.webp) — 711 x 1074 — The whole of Install and first launch, at its own height
+- [guide/page-layouts-dark.webp](guide/page-layouts-dark.webp) — 711 x 1250 — The whole of Layouts, at its own height
+- [guide/page-textMessages-dark.webp](guide/page-textMessages-dark.webp) — 711 x 1436 — The whole of Text messages, at its own height
+- [guide/page-words-dark.webp](guide/page-words-dark.webp) — 711 x 1256 — The whole of How the words move, at its own height
+- [guide/page-openingTitles-dark.webp](guide/page-openingTitles-dark.webp) — 711 x 611 — The whole of Opening titles, at its own height
+- [guide/page-backgrounds-dark.webp](guide/page-backgrounds-dark.webp) — 711 x 1099 — The whole of Backgrounds, at its own height
+- [guide/page-readings-dark.webp](guide/page-readings-dark.webp) — 711 x 918 — The whole of Readings and translation, at its own height
+- [guide/page-karaoke-dark.webp](guide/page-karaoke-dark.webp) — 711 x 1397 — The whole of Karaoke mode, at its own height
+- [guide/page-karaokeNight-dark.webp](guide/page-karaokeNight-dark.webp) — 711 x 1489 — The whole of Scoring and Karaoke Controls, at its own height
+- [guide/page-singFromPhone-dark.webp](guide/page-singFromPhone-dark.webp) — 711 x 527 — The whole of Sing from your iPhone, at its own height
+- [guide/page-menuBar-dark.webp](guide/page-menuBar-dark.webp) — 711 x 836 — The whole of The menu-bar panel, at its own height
+- [guide/page-floating-dark.webp](guide/page-floating-dark.webp) — 711 x 530 — The whole of Floating lyrics, at its own height
+- [guide/page-desktopPlayer-dark.webp](guide/page-desktopPlayer-dark.webp) — 711 x 837 — The whole of The desktop player, at its own height
+- [guide/page-lyricCards-dark.webp](guide/page-lyricCards-dark.webp) — 711 x 627 — The whole of Lyric cards, at its own height
+- [guide/page-discord-dark.webp](guide/page-discord-dark.webp) — 711 x 713 — The whole of Discord and listening along, at its own height
+- [guide/page-shortcuts-dark.webp](guide/page-shortcuts-dark.webp) — 711 x 907 — The whole of Keyboard shortcuts, at its own height
+- [guide/page-sources-dark.webp](guide/page-sources-dark.webp) — 711 x 871 — The whole of Where lyrics come from, at its own height
+- [guide/page-players-dark.webp](guide/page-players-dark.webp) — 711 x 712 — The whole of Music apps, at its own height
+- [guide/page-accessibility-dark.webp](guide/page-accessibility-dark.webp) — 711 x 508 — The whole of Accessibility, at its own height
+- [guide/page-permissions-dark.webp](guide/page-permissions-dark.webp) — 711 x 837 — The whole of Permissions and privacy, at its own height
+- [guide/page-updating-dark.webp](guide/page-updating-dark.webp) — 711 x 730 — The whole of Updating and uninstalling, at its own height
+- [guide/page-faq-dark.webp](guide/page-faq-dark.webp) — 711 x 557 — The whole of FAQ and troubleshooting, at its own height
+- [guide/search-karaoke-dark.webp](guide/search-karaoke-dark.webp) — 940 x 660 — Searching for “karaoke”: only the pages that mention it
+- [guide/search-nothing-dark.webp](guide/search-nothing-dark.webp) — 940 x 660 — A search no page matches
+- [guide/faq-open-dark.webp](guide/faq-open-dark.webp) — 940 x 660 — FAQ with No lyrics appear open
+- [guide/minimum-layouts-dark.webp](guide/minimum-layouts-dark.webp) — 820 x 560 — Layouts at the smallest window
+- [guide/shortcuts-on-dark.webp](guide/shortcuts-on-dark.webp) — 940 x 660 — Shortcuts on, with ⌃⇧⌘
