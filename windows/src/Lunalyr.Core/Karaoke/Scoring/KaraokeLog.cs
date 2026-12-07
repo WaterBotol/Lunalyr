@@ -16,8 +16,8 @@ public static class KaraokeLog
 
     public static string LineText(Line line)
     {
-        var confidence = line.MedianConfidence is { } c ? c.ToString("0.00", CultureInfo.InvariantCulture) : "-";
-        var margin = line.MedianMargin is { } m ? m.ToString("0.0", CultureInfo.InvariantCulture) + " dB" : "-";
+        var confidence = line.MedianConfidence is { } c ? Fixed(c, 2) : "-";
+        var margin = line.MedianMargin is { } m ? Fixed(m, 1) + " dB" : "-";
         return $"line {line.Index + 1}: reference {Percent(line.ConfidentShare)} %, confidence {confidence}, voice margin {margin}, pitch by {line.ScoredBy}";
     }
 
@@ -63,4 +63,8 @@ public static class KaraokeLog
     }
 
     private static int Percent(double share) => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
+
+    /// <summary>Fixed-point as the Mac's printf writes it: a value exactly halfway goes to the even digit (−4.25 → "-4.2").</summary>
+    private static string Fixed(double value, int digits) =>
+        Math.Round(value, digits, MidpointRounding.ToEven).ToString(digits == 1 ? "0.0" : "0.00", CultureInfo.InvariantCulture);
 }

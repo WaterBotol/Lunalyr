@@ -51,12 +51,8 @@ public static class KaraokePitch
 
         // Cross term r(τ) = Σ_{j<W} x_j·x_{j+τ}, τ = 0…tauMax (single precision, as the Mac's vDSP_conv).
         var cross = new float[tauMax + 1];
-        for (var tau = 0; tau <= tauMax; tau++)
-        {
-            float sum = 0;
-            for (var j = 0; j < window; j++) sum += frame[j] * frame[j + tau];
-            cross[tau] = sum;
-        }
+        var head = frame[..window];
+        for (var tau = 0; tau <= tauMax; tau++) cross[tau] = Dot(head, frame.Slice(tau, window));
         // Energy terms from a running sum of squares (in double, so long sums don't lose the small differences).
         var squares = new double[n + 1];
         for (var i = 0; i < n; i++) squares[i + 1] = squares[i] + (double)frame[i] * frame[i];
@@ -113,6 +109,19 @@ public static class KaraokePitch
         var hz = sampleRate / period;
         if (hz < LowestHz * 0.97 || hz > HighestHz * 1.03) return new KaraokePitchReading(null, clarity, rms);
         return new KaraokePitchReading(hz, clarity, rms);
+    }
+
+    /// <summary>Σ a·b over two spans of the same length, in SIMD lanes (single precision).</summary>
+    private static float Dot(ReadOnlySpan<float> a, ReadOnlySpan<float> b)
+    {
+        var width = System.Numerics.Vector<float>.Count;
+        var lanes = System.Numerics.Vector<float>.Zero;
+        var i = 0;
+        for (; i <= a.Length - width; i += width)
+            lanes += new System.Numerics.Vector<float>(a[i..]) * new System.Numerics.Vector<float>(b[i..]);
+        var sum = System.Numerics.Vector.Sum(lanes);
+        for (; i < a.Length; i++) sum += a[i] * b[i];
+        return sum;
     }
 
     /// <summary>Cents from <paramref name="reference"/> to <paramref name="hz"/> (1200 per octave).</summary>
