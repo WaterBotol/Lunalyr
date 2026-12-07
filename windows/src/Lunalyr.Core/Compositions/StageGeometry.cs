@@ -41,13 +41,13 @@ public readonly record struct StageRect(double X, double Y, double Width, double
 public static class StageCompositions
 {
     /// <summary>
-    /// Hinge, Broadside, Portal, Mosaic, Torque and Fable: drawn by the stage view, one line at a time. Text messages too:
-    /// its thread is the whole stage, so the shared stage sets no line of its own for it (the Mac draws its thread in the
-    /// line's place).
+    /// Hinge, Broadside, Portal, Mosaic, Torque, Fable and Road: drawn by the stage view, one line at a time. Text messages
+    /// too: its thread is the whole stage, so the shared stage sets no line of its own for it (the Mac draws its thread in
+    /// the line's place). Book is not one: it sets its own page.
     /// </summary>
     public static bool FillsStage(this CompositionKind kind) => kind is CompositionKind.Hinge or CompositionKind.Broadside
         or CompositionKind.Portal or CompositionKind.Mosaic or CompositionKind.Torque or CompositionKind.Fable
-        or CompositionKind.TextMessages;
+        or CompositionKind.TextMessages or CompositionKind.Road;
 }
 
 /// <summary>What every stage layout shares: per-line chance, the line's pace, readings' sizes and chosen entrances.</summary>

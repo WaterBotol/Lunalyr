@@ -247,7 +247,7 @@ public sealed class NativeGroupingTests
         Assert.True(CompositionKind.Constellation.HasConnections());
         foreach (var kind in new[] { CompositionKind.Spoken, CompositionKind.Cascade, CompositionKind.Cutout, CompositionKind.Hinge,
                                      CompositionKind.Portal, CompositionKind.Mosaic, CompositionKind.Torque, CompositionKind.Fable,
-                                     CompositionKind.Constellation })
+                                     CompositionKind.Constellation, CompositionKind.Road, CompositionKind.Book })
             Assert.False(kind.PartsLongRuns(), kind.ToString());
     }
 }

@@ -1,8 +1,9 @@
 // The carrying layouts' hand-over from one line to the next inside a phrase run, ported from the Mac's
 // LyricPhraseRuns.swift (StageCarry.heldUntil, handoverStart and the StageMotion hand-overs; ddb1a3c5, e6959bca; Lunalyr's
 // own code). Torque's column turns on from one line's last face into the next line's first, Hinge's last page turns
-// over onto the next line's page, and Portal's trail climbs away as the next line's first pill takes its place. A line
-// that hands on is held on the stage until its hand-over has played; that hold is its exit.
+// over onto the next line's page, Portal's trail climbs away as the next line's first pill takes its place, and Road's
+// line steps back as the next line's first word lands, then runs on over the crest (the Mac's d075554). A line that
+// hands on is held on the stage until its hand-over has played; that hold is its exit.
 
 using Lunalyr.Core.Motion;
 
@@ -10,9 +11,9 @@ namespace Lunalyr.Core.Compositions;
 
 public static class StageCarryMotion
 {
-    /// <summary>Layouts whose stage hands one line straight on to the next inside a run: Torque, Hinge and Portal.</summary>
+    /// <summary>Layouts whose stage hands one line straight on to the next inside a run: Torque, Hinge, Portal and Road.</summary>
     public static bool CarriesStage(this CompositionKind kind) =>
-        kind is CompositionKind.Torque or CompositionKind.Hinge or CompositionKind.Portal;
+        kind is CompositionKind.Torque or CompositionKind.Hinge or CompositionKind.Portal or CompositionKind.Road;
 
     /// <summary>
     /// When a carrying layout's hand-over to the next line starts, or null (no hand-over, or a layout that does not
@@ -26,6 +27,7 @@ public static class StageCarryMotion
         {
             CompositionKind.Torque => TorqueHandover(hand),
             CompositionKind.Hinge => HingeHandover(hand),
+            CompositionKind.Road => RoadHandover(hand),
             _ => PortalHandover(hand),
         };
     }
@@ -38,9 +40,21 @@ public static class StageCarryMotion
         {
             CompositionKind.Torque => TorqueHandover(hand) + TorqueHandoverSpan,
             CompositionKind.Hinge => HingeHandover(hand) + HingeGeometry.Turn,
+            CompositionKind.Road => RoadHandover(hand) + RoadHandoverSpan,
             _ => PortalHandover(hand),
         };
     }
+
+    // ---- Road ----
+
+    /// <summary>
+    /// Road: when the next line's first word starts its rush, pushing this line's words a step back (never before the next
+    /// line is on the stage).
+    /// </summary>
+    public static double RoadHandover(StageCarry.Hand hand) => Math.Max(hand.Boundary.NextOnset - StageMotion.Lead, hand.LaterStart);
+
+    /// <summary>Road: the hand-over's length: the step back, then over the crest.</summary>
+    public const double RoadHandoverSpan = RoadGeometry.Rush + RoadGeometry.CrestDelay + RoadGeometry.CrestTime;
 
     // ---- Torque ----
 

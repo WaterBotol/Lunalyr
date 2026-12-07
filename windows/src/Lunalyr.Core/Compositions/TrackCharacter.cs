@@ -130,13 +130,13 @@ public sealed class LayoutRotation
     /// <summary>The order songs step through: contrasting looks sit next to each other.</summary>
     public static IReadOnlyList<string> Order { get; } =
         ["cutout", "hinge", "constellation", "portal", "spoken", "mosaic", "echo", "torque",
-         "cascade", "fable", "scattered", "textMessages"];
+         "cascade", "fable", "scattered", "road", "textMessages", "book"];
 
     /// <summary>
     /// Layouts added after the rotation shipped, left out of it until the user adds them, so an existing mix doesn't
-    /// change under them (the Mac's <c>LyricLayoutRotation.optIn</c>): Text messages.
+    /// change under them (the Mac's <c>LyricLayoutRotation.optIn</c>): Text messages, Road and Book.
     /// </summary>
-    public static IReadOnlySet<string> OptIn { get; } = new HashSet<string>(StringComparer.Ordinal) { "textMessages" };
+    public static IReadOnlySet<string> OptIn { get; } = new HashSet<string>(StringComparer.Ordinal) { "textMessages", "road", "book" };
 
     private readonly Dictionary<string, string> _assigned = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);

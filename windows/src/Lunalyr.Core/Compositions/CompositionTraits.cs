@@ -24,6 +24,8 @@ public static class CompositionTraits
         CompositionKind.ConstellationEditorial => "constellationEditorial",
         CompositionKind.Echo => "echo",
         CompositionKind.TextMessages => "textMessages",
+        CompositionKind.Road => "road",
+        CompositionKind.Book => "book",
         _ => kind.ToString(),
     };
 
@@ -44,6 +46,8 @@ public static class CompositionTraits
         CompositionKind.ConstellationEditorial => "Constellation + Editorial",
         CompositionKind.Echo => "Echo",
         CompositionKind.TextMessages => "Text messages",
+        CompositionKind.Road => "Road",
+        CompositionKind.Book => "Book",
         _ => kind.ToString(),
     };
 
@@ -64,6 +68,8 @@ public static class CompositionTraits
         CompositionKind.ConstellationEditorial => "Connected fragments with Editorial’s contrasting typefaces.",
         CompositionKind.Echo => "The phrase repeated at many sizes, some inverted.",
         CompositionKind.TextMessages => "A chat thread: each line a bubble that grows as it is sung, backing vocals reply.",
+        CompositionKind.Road => "Each word rushes up the road and lands big; earlier words slide back towards the horizon.",
+        CompositionKind.Book => "A close-up of a book page: each line set in the prose, highlighted as it is sung.",
         _ => "",
     };
 

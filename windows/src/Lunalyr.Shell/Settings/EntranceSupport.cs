@@ -6,10 +6,11 @@ namespace Lunalyr.Shell.Settings;
 
 /// <summary>
 /// Which word entrances a layout actually shows, for the Lyric style page. The stage layouts move word-timed lyrics
-/// their own way: Hinge, Broadside, Portal and Mosaic never read the chosen entrance's motion, and Torque and Fable take
-/// every chosen motion except Soft focus (their own default) and the swipes (Satin Ribbon, Split Ink). Every stage
-/// layout still draws Cutout · Highlight's tiles. Lyrics timed only by the line enter as a whole with any entrance, in
-/// every layout, so an entrance a layout ignores is marked, not removed.
+/// their own way: Hinge, Broadside, Portal, Mosaic and Road never read the chosen entrance's motion, and Torque and Fable
+/// take every chosen motion except Soft focus (their own default) and the swipes (Satin Ribbon, Split Ink). Every stage
+/// layout still draws Cutout · Highlight's tiles. Book prints its words on the page and moves only its highlighter: no
+/// entrance is left out, none is drawn. Lyrics timed only by the line enter as a whole with any entrance, in every
+/// layout, so an entrance a layout ignores is marked, not removed.
 /// </summary>
 public static class EntranceSupport
 {
@@ -20,7 +21,8 @@ public static class EntranceSupport
         if (arrival is WordArrival.Automatic or WordArrival.Mix or WordArrival.CutoutHighlight) return true;
         return layout switch
         {
-            CompositionKind.Hinge or CompositionKind.Broadside or CompositionKind.Portal or CompositionKind.Mosaic => false,
+            CompositionKind.Hinge or CompositionKind.Broadside or CompositionKind.Portal or CompositionKind.Mosaic
+                or CompositionKind.Road => false,
             CompositionKind.Torque or CompositionKind.Fable => arrival != WordArrival.Fade && !arrival.IsSwipe(),
             _ => true,
         };

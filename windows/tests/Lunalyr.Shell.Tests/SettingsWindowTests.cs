@@ -298,7 +298,8 @@ public sealed class EntranceSupportTests
     [Fact]
     public void TestStageLayoutsThatIgnoreEveryChosenMotion()
     {
-        foreach (var layout in new[] { CompositionKind.Hinge, CompositionKind.Broadside, CompositionKind.Portal, CompositionKind.Mosaic })
+        // Road joins them (the Mac's d075554).
+        foreach (var layout in new[] { CompositionKind.Hinge, CompositionKind.Broadside, CompositionKind.Portal, CompositionKind.Mosaic, CompositionKind.Road })
         {
             foreach (var arrival in Enum.GetValues<WordArrival>())
             {
@@ -327,7 +328,8 @@ public sealed class EntranceSupportTests
     [Fact]
     public void TestOtherLayoutsShowEveryEntrance()
     {
-        var stage = new[] { CompositionKind.Hinge, CompositionKind.Broadside, CompositionKind.Portal, CompositionKind.Mosaic, CompositionKind.Torque, CompositionKind.Fable };
+        // Book prints its words on the page: no entrance is left out (the Mac's 73efed4).
+        var stage = new[] { CompositionKind.Hinge, CompositionKind.Broadside, CompositionKind.Portal, CompositionKind.Mosaic, CompositionKind.Torque, CompositionKind.Fable, CompositionKind.Road };
         foreach (var layout in Enum.GetValues<CompositionKind>().Except(stage))
         {
             foreach (var arrival in Enum.GetValues<WordArrival>())

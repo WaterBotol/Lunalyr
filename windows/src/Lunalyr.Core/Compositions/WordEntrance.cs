@@ -26,6 +26,10 @@ public enum CompositionKind
     Echo,
     /// <summary>Text messages: the lyrics as a chat thread, each line a bubble (Mac Test Builds 180–191; <see cref="TextThread"/>).</summary>
     TextMessages,
+    /// <summary>Road: each word rushes up the road and lands big; earlier words slide back towards the horizon (Mac Test Builds 192–203; <see cref="RoadGeometry"/>).</summary>
+    Road,
+    /// <summary>Book: a close-up of a book page, each line set in the prose and highlighted as it is sung (Mac Test Builds 192–203).</summary>
+    Book,
 }
 
 /// <summary>How a word makes its entrance (the Mac's <c>WordArrival</c>; raw ids in <see cref="WordArrivals.Id"/>).</summary>
@@ -142,7 +146,7 @@ public static class WordArrivals
     /// <summary>
     /// "Match the style" resolved for a composition: Editorial fades in, Spoken glides, Scattered pops, Constellation
     /// orbits, Constellation + Editorial, Echo and Cascade float up, Cutout folds in (Cutout · Fold), Text messages floats
-    /// up (its words glide into their bubbles) and the stage layouts fade in.
+    /// up (its words glide into their bubbles), and the stage layouts (Road among them) and Book fade in.
     /// </summary>
     public static WordArrival Resolved(this WordArrival arrival, CompositionKind composition) =>
         arrival != WordArrival.Automatic ? arrival : composition switch

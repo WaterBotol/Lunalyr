@@ -168,12 +168,14 @@ public sealed class LyricPhraseRunsTests
         // Layouts that do not carry keep their own exits.
         Assert.Null(StageCarryMotion.HeldUntil(Carry(0, song), CompositionKind.Mosaic));
         Assert.Null(StageCarryMotion.HeldUntil(Carry(0, song), CompositionKind.Fable));
+        Assert.Null(StageCarryMotion.HeldUntil(Carry(0, song), CompositionKind.Book));
+        Assert.True(CompositionKind.Road.CarriesStage());
         // After a long gap nothing is held.
         var apart = Lines(6);
         Assert.Null(StageCarryMotion.HeldUntil(Carry(0, apart), CompositionKind.Torque));
         Assert.Null(StageCarryMotion.HandoverStart(Carry(0, apart), CompositionKind.Torque));
         // Text beside the stage (a translation) leaves as the hand-over starts.
-        foreach (var kind in new[] { CompositionKind.Torque, CompositionKind.Hinge, CompositionKind.Portal })
+        foreach (var kind in new[] { CompositionKind.Torque, CompositionKind.Hinge, CompositionKind.Portal, CompositionKind.Road })
             Assert.True(StageCarryMotion.HandoverStart(Carry(0, song), kind) <= StageCarryMotion.HeldUntil(Carry(0, song), kind));
     }
 
