@@ -2,6 +2,8 @@
 // accepted client, UDP ports that receive datagrams, and this machine's addresses. The real one is
 // SocketAirPlayTransport; tests drive a whole receiver over in-memory streams without opening a socket.
 
+using System.Net;
+
 namespace Lunalyr.Platform.AirPlay;
 
 /// <summary>Opens the receiver's sockets. Every port is closed by disposing what returned it.</summary>
@@ -38,6 +40,12 @@ public interface IAirPlayTcpClient : IDisposable
 
     /// <summary>The peer as "ip:port" (IPv4-mapped addresses shown as IPv4).</summary>
     string RemoteAddress { get; }
+
+    /// <summary>
+    /// The peer's address with its IPv6 scope (IPv4-mapped addresses as IPv4), or null when unknown: where the sender's
+    /// remote-control commands go.
+    /// </summary>
+    IPAddress? RemoteIPAddress => null;
 }
 
 /// <summary>A bound UDP port.</summary>

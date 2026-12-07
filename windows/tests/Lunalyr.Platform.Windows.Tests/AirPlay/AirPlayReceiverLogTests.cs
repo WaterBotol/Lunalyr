@@ -58,6 +58,8 @@ public sealed class AirPlayReceiverLogTests : IDisposable
             Random = new SeededRandom(33),
             Time = _time,
             HostName = "test-pc.local",
+            DacpResolver = () => new FakeDacpResolver(),
+            DacpHttp = () => new FakeDacpHttp(),
         });
     }
 

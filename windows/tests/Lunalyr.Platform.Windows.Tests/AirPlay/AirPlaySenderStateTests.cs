@@ -1,5 +1,6 @@
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Metadata;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Platform.AirPlay;
 
 namespace Lunalyr.Platform.Windows.Tests.AirPlay;
@@ -149,5 +150,30 @@ public sealed class AirPlaySenderStateTests
 
         state.Apply(new AirPlayTornDown(WholeConnection: true));
         Assert.Same(AirPlaySenderSnapshot.None, state.Snapshot(null));
+    }
+
+    [Fact]
+    public void TheSendersRemoteControlIsKeptUntilItLeaves()
+    {
+        var state = Connected();
+        Assert.Null(state.Snapshot(null).RemoteControl);
+        Assert.False(state.Snapshot(null).HasRemoteControl);
+
+        var remote = new DacpRemote("1A2B3C4D5E6F7081", "1986535575");
+        Assert.True(state.Apply(new AirPlayRemoteControlChanged(remote)));
+        Assert.False(state.Apply(new AirPlayRemoteControlChanged(new DacpRemote("1A2B3C4D5E6F7081", "1986535575"))));
+        Assert.Same(remote, state.Snapshot(null).RemoteControl);
+        Assert.True(state.Snapshot(null).HasRemoteControl);
+
+        // A new stream or song keeps it; the sender leaving forgets it.
+        state.Apply(new AirPlayTornDown(WholeConnection: false));
+        state.Apply(new AirPlayStreamStarted(Buffered));
+        state.Apply(Track("Ref:rain"));
+        Assert.True(state.Snapshot(null).HasRemoteControl);
+        Assert.True(state.Apply(new AirPlayTornDown(WholeConnection: true)));
+        Assert.Null(state.RemoteControl);
+        Assert.Same(AirPlaySenderSnapshot.None, state.Snapshot(null));
+        state.Apply(new AirPlaySenderConnected("iPad", "iPad16,3", null, "PTP", false));
+        Assert.Null(state.Snapshot(null).RemoteControl);
     }
 }

@@ -1,10 +1,12 @@
 // The AirPlay 2 receiver as the app sees it: Start opens the RTSP port and publishes the Bonjour services (nothing else
 // does), Stop withdraws and closes everything, and Current/Changed say what the casting sender is playing. The
 // identity is kept in <data folder>\AirPlay\identity.json. Sockets, Bonjour and audio come from factories, real by
-// default, so tests run the whole receiver silently and offline.
+// default, so tests run the whole receiver silently and offline. SendRemoteCommandAsync sends the casting sender a
+// remote-control command (DACP); only the AirPlay media session's Try… methods call it.
 
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Advertising;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Timeline;
 using Lunalyr.Core.Logging;
 
@@ -30,6 +32,12 @@ public sealed record AirPlayReceiverParts
 
     /// <summary>The mDNS host name (default: <see cref="AirPlayBonjour.LocalHostName"/>).</summary>
     public string? HostName { get; init; }
+
+    /// <summary>Finds a sender's remote-control service (default: Windows' DNS-SD).</summary>
+    public Func<IDacpServiceResolver>? DacpResolver { get; init; }
+
+    /// <summary>Sends remote-control commands (default: <see cref="HttpDacpClient"/>).</summary>
+    public Func<IDacpHttpClient>? DacpHttp { get; init; }
 }
 
 /// <summary>What the casting sender plays, as Now Playing reads it (<see cref="AirPlayReceiver"/>, or a fake in tests).</summary>
@@ -43,6 +51,9 @@ public interface IAirPlaySenderFeed
 
     /// <inheritdoc cref="AirPlayReceiver.ReadTimeline"/>
     AirPlayTimelineReading ReadTimeline();
+
+    /// <inheritdoc cref="AirPlayReceiver.SendRemoteCommandAsync"/>
+    Task<bool> SendRemoteCommandAsync(DacpCommand command);
 }
 
 /// <summary>The receiver as the app switches it (<see cref="AirPlayReceiver"/>, or a fake in tests).</summary>
@@ -76,6 +87,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
     private AirPlayReceiverServer? _server;
     private AirPlayBonjour? _bonjour;
     private IServiceAdvertiser? _advertiser;
+    private DacpRemoteControl? _remote;
     private ITimer? _progressCheck;
     private int _progressCheckSong = -1;
     private bool _disposed;
@@ -153,6 +165,19 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
     }
 
     /// <summary>
+    /// Sends the casting sender <paramref name="command"/> through its remote control (DACP). True when it took it; false
+    /// when the receiver isn't running, no sender gave its remote control, or it didn't answer in time. It controls the
+    /// owner's phone: call it only in direct response to the user (a click, a key) or Karaoke's pause at a song's end.
+    /// </summary>
+    public Task<bool> SendRemoteCommandAsync(DacpCommand command)
+    {
+        DacpRemoteControl? remote;
+        lock (_gate) remote = _remote;
+        if (remote is null) return Task.FromResult(false);
+        return remote.SendAsync(command);
+    }
+
+    /// <summary>
     /// Opens the RTSP port (7000, or any free port) and publishes the receiver. True when it is running (or already
     /// was); false when it could not start (logged).
     /// </summary>
@@ -175,8 +200,12 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
             server = new AirPlayReceiverServer(options, transport, outputs, _logger, _parts.Random);
             server.EventReceived += OnEvent;
             server.ReceiverInUseChanged += OnReceiverInUse;
+            // Nothing is resolved or sent until a command is (DacpRemoteControl.SendAsync).
+            var remote = new DacpRemoteControl(_parts.DacpResolver?.Invoke() ?? new DnsSdDacpServiceResolver(),
+                _parts.DacpHttp?.Invoke() ?? new HttpDacpClient(), _logger, _time);
             lock (_gate)
             {
+                if (_disposed || _server is not null) remote.Dispose();
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 if (_server is not null)
                 {
@@ -184,6 +213,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
                     return true;
                 }
                 _server = server;
+                _remote = remote;
                 Identity = identity;
             }
             server.Start();
@@ -202,12 +232,19 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
         }
         catch (Exception e)
         {
+            DacpRemoteControl? remote = null;
             lock (_gate)
             {
-                if (_server == server) _server = null;
+                if (_server == server)
+                {
+                    _server = null;
+                    remote = _remote;
+                    _remote = null;
+                }
                 if (_bonjour == bonjour) _bonjour = null;
                 if (_advertiser == advertiser) _advertiser = null;
             }
+            remote?.Dispose();
             bonjour?.Withdraw();
             advertiser?.Dispose();
             server?.Dispose();
@@ -224,6 +261,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
         AirPlayReceiverServer? server;
         AirPlayBonjour? bonjour;
         IServiceAdvertiser? advertiser;
+        DacpRemoteControl? remote;
         bool wasConnected;
         ITimer? progressCheck;
         lock (_gate)
@@ -231,6 +269,8 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
             server = _server;
             bonjour = _bonjour;
             advertiser = _advertiser;
+            remote = _remote;
+            _remote = null;
             _server = null;
             _bonjour = null;
             _advertiser = null;
@@ -241,6 +281,7 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
             _progressCheckSong = -1;
         }
         progressCheck?.Dispose();
+        remote?.Dispose(); // cancels a resolve or command under way
         if (server is null) return;
         server.EventReceived -= OnEvent;
         server.ReceiverInUseChanged -= OnReceiverInUse;
@@ -270,6 +311,21 @@ public sealed class AirPlayReceiver : IAirPlayReceiver
         lock (_gate) server = _server;
         if (server is null) return;
         var rtp = server.RtpNowPlaying;
+        DacpRemoteControl? remote;
+        lock (_gate) remote = _server == server ? _remote : null;
+        switch (receiverEvent)
+        {
+            // Only noted: the service is found when the first command is sent.
+            case AirPlayRemoteControlChanged changed when remote is not null:
+                var known = remote.IsAttached;
+                remote.Attach(changed.Remote, server.SenderAddressOf(session));
+                if (!known)
+                    _logger.Player.Info($"AirPlay: the sender's remote control is known ({changed.Remote}); Lunalyr's play, pause, skip and seek can reach it");
+                break;
+            case AirPlayTornDown { WholeConnection: true }:
+                remote?.Detach();
+                break;
+        }
         AirPlaySenderSnapshot snapshot;
         bool firstProgress;
         string? metadata = null;

@@ -3,10 +3,12 @@
 // the current song started playing. A new song is a new stream, a DMAP change of title/artist/album/persistent id, or a
 // progress whose start moved while it reads at the song's beginning (a repeat). Metadata is applied when it arrives;
 // its RTP-Info time is not waited for. Realtime audio plays as it comes, so RECORD on a realtime stream counts as
-// playing until an anchor says otherwise.
+// playing until an anchor says otherwise. The sender's remote control (DACP-ID and Active-Remote) is kept until it
+// leaves.
 
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Metadata;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Timeline;
 
 namespace Lunalyr.Platform.AirPlay;
@@ -25,6 +27,8 @@ namespace Lunalyr.Platform.AirPlay;
 /// <param name="Timeline">The position when this snapshot was taken.</param>
 /// <param name="VolumeDecibels">The sender's volume: 0 full, -144 mute.</param>
 /// <param name="SongStartedAt">When the current song first played, or null before it has.</param>
+/// <param name="RemoteControl">The sender's remote control (DACP), once it has sent its DACP-ID and Active-Remote; its
+/// ToString never shows Active-Remote.</param>
 public sealed record AirPlaySenderSnapshot(
     bool IsConnected,
     string? SenderName,
@@ -38,8 +42,12 @@ public sealed record AirPlaySenderSnapshot(
     bool IsPlaying,
     AirPlayTimelineReading Timeline,
     double VolumeDecibels,
-    DateTimeOffset? SongStartedAt)
+    DateTimeOffset? SongStartedAt,
+    DacpRemote? RemoteControl = null)
 {
+    /// <summary>Lunalyr can send the sender play, pause, skip and seek (it gave its remote control).</summary>
+    public bool HasRemoteControl => IsConnected && RemoteControl is not null;
+
     /// <summary>Nobody connected.</summary>
     public static AirPlaySenderSnapshot None { get; } =
         new(false, null, null, null, null, null, null, null, null, false, default, AirPlayReceiverOptions.DefaultInitialVolume, null);
@@ -68,6 +76,7 @@ internal sealed class AirPlaySenderState(TimeProvider time)
     private bool _songHasProgress;
     private bool _noProgressSaid;
     private DateTimeOffset? _lastProgressAt;
+    private DacpRemote? _remote;
 
     public bool IsConnected => _connected;
 
@@ -82,6 +91,9 @@ internal sealed class AirPlaySenderState(TimeProvider time)
 
     /// <summary>When the song playing started, or null.</summary>
     public DateTimeOffset? SongStartedAt => _songStartedAt;
+
+    /// <summary>The connected sender's remote control, or null.</summary>
+    public DacpRemote? RemoteControl => _connected ? _remote : null;
 
     /// <summary>
     /// True once per song when it has played <paramref name="after"/> with its metadata but no progress line (the
@@ -150,6 +162,10 @@ internal sealed class AirPlaySenderState(TimeProvider time)
                 _clock.SetProgress(p);
                 StartSongIfPlaying();
                 return true;
+            case AirPlayRemoteControlChanged remote:
+                if (remote.Remote.Equals(_remote)) return false;
+                _remote = remote.Remote;
+                return true;
             case AirPlayTornDown { WholeConnection: true }:
                 Reset();
                 return true;
@@ -182,6 +198,7 @@ internal sealed class AirPlaySenderState(TimeProvider time)
         _songHasProgress = false;
         _noProgressSaid = false;
         _lastProgressAt = null;
+        _remote = null;
     }
 
     /// <summary>Where the song is, given the RTP timestamp leaving the speakers.</summary>
@@ -194,7 +211,7 @@ internal sealed class AirPlaySenderState(TimeProvider time)
         var timeline = _clock.Read(rtpNowPlaying);
         return new AirPlaySenderSnapshot(true, _senderName, _senderModel, _track?.Title, _track?.Artist, _track?.Album,
             timeline.Duration ?? _track?.Duration, _artwork?.Bytes, _artwork?.ContentType, _clock.IsRunning, timeline, _volume,
-            _songStartedAt);
+            _songStartedAt, _remote);
     }
 
     private void NewSong()

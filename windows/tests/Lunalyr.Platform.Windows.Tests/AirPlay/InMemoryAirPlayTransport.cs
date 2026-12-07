@@ -128,6 +128,9 @@ internal sealed class InMemoryAirPlayTransport : IAirPlayTransport
 
         public string RemoteAddress { get; } = remoteAddress;
 
+        public System.Net.IPAddress? RemoteIPAddress { get; } =
+            System.Net.IPEndPoint.TryParse(remoteAddress, out var endPoint) ? endPoint.Address : null;
+
         public bool IsClosed { get; private set; }
 
         public void Dispose()

@@ -1,6 +1,7 @@
 using System.Text;
 using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.AirPlay.Plist;
+using Lunalyr.Core.AirPlay.Remote;
 using Lunalyr.Core.AirPlay.Rtsp;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Tests.AirPlay;
@@ -20,6 +21,8 @@ public sealed class AirPlayReceiverEndToEndTests : IDisposable
     private readonly FakeServiceAdvertiser _advertiser = new();
     private readonly NullOutputs _outputs = new();
     private readonly TimerTimeProvider _time = new();
+    private readonly FakeDacpResolver _dacpResolver = new();
+    private readonly FakeDacpHttp _dacpHttp = new();
     private readonly List<AirPlaySenderSnapshot> _changes = [];
     private readonly AirPlayReceiver _receiver;
 
@@ -33,6 +36,8 @@ public sealed class AirPlayReceiverEndToEndTests : IDisposable
             Random = new SeededRandom(21),
             Time = _time,
             HostName = "test-pc.local",
+            DacpResolver = () => _dacpResolver,
+            DacpHttp = () => _dacpHttp,
         });
         _receiver.Changed += snapshot =>
         {
@@ -319,6 +324,48 @@ public sealed class AirPlayReceiverEndToEndTests : IDisposable
         Assert.Equal(7000, _receiver.Port);
         Assert.Equal(identity, _receiver.Identity);
         await Eventually.True(() => _advertiser.Live.Count == 2, "the services again");
+    }
+
+    // DACP: the sender's remote control is noted from its headers, found only when a command is sent, sent to the address
+    // its RTSP connection came from, and forgotten when it leaves. Fakes only: no mDNS, no HTTP.
+    [Fact]
+    public async Task TheSendersRemoteControlIsUsedOnlyWhenACommandIsSent()
+    {
+        Assert.True(_receiver.Start());
+        Assert.False(await _receiver.SendRemoteCommandAsync(DacpCommand.Pause)); // nobody connected
+
+        var sender = await PairedSenderAsync("192.168.1.20:50123");
+        using var _1 = sender;
+        var session = await sender.SendAsync("SETUP", "rtsp://192.168.1.50/1", BinaryPlistWriter.Write(SessionBody()), RtspContentTypes.BinaryPlist,
+            ("DACP-ID", "1A2B3C4D5E6F7081"), ("Active-Remote", "1986535575"));
+        Assert.Equal(200, session.Status);
+        var snapshot = _receiver.Current;
+        Assert.True(snapshot.HasRemoteControl);
+        Assert.Equal("1A2B3C4D5E6F7081", snapshot.RemoteControl!.DacpId);
+        Assert.DoesNotContain("1986535575", snapshot.ToString(), StringComparison.Ordinal);
+        lock (_changes) Assert.True(_changes[^1].HasRemoteControl);
+        // Known, but nothing looked up or sent: that waits for a command.
+        Assert.Empty(_dacpResolver.Asked);
+        Assert.Empty(_dacpHttp.Sent);
+
+        Assert.True(await _receiver.SendRemoteCommandAsync(DacpCommand.Pause));
+        Assert.Equal(["iTunes_Ctrl_1A2B3C4D5E6F7081._dacp._tcp.local"], _dacpResolver.Asked);
+        var request = Assert.Single(_dacpHttp.Sent);
+        Assert.Equal("http://192.168.1.20:3689/ctrl-int/1/pause", request.Url.ToString());
+        Assert.Equal("1986535575", request.ActiveRemote);
+        Assert.Equal(new System.Net.IPEndPoint(System.Net.IPAddress.Parse("192.168.1.20"), 3689), request.EndPoints[0]);
+
+        // The sender leaves: its remote control is forgotten and nothing more is sent.
+        Assert.Equal(200, (await sender.SendAsync("TEARDOWN", "rtsp://192.168.1.50/1")).Status);
+        await Eventually.True(() => !_receiver.Current.IsConnected, "the sender gone");
+        Assert.False(_receiver.Current.HasRemoteControl);
+        Assert.False(await _receiver.SendRemoteCommandAsync(DacpCommand.Play));
+        Assert.Single(_dacpHttp.Sent);
+
+        _receiver.Stop();
+        Assert.True(_dacpResolver.IsDisposed);
+        Assert.True(_dacpHttp.IsDisposed);
+        Assert.False(await _receiver.SendRemoteCommandAsync(DacpCommand.Play));
     }
 }
 

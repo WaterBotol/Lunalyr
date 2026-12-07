@@ -9,6 +9,7 @@
 // don't open, anchors and flushes. It never holds a key, shk, an SRP value, the shared secret, a proof or audio bytes.
 
 using System.Globalization;
+using System.Net;
 using Lunalyr.Core.AirPlay;
 using Lunalyr.Core.AirPlay.Audio;
 using Lunalyr.Core.AirPlay.Channel;
@@ -83,6 +84,12 @@ public sealed class AirPlayReceiverServer : IAirPlayReceiverHost, IDisposable
     }
 
     public IReadOnlyList<string> LocalAddresses => _transport.LocalAddresses();
+
+    /// <summary>Where <paramref name="session"/>'s RTSP connection came from (with its IPv6 scope), or null.</summary>
+    public IPAddress? SenderAddressOf(AirPlayReceiverSession session)
+    {
+        lock (_gate) return _sessions.TryGetValue(session, out var state) ? state.Client.RemoteIPAddress : null;
+    }
 
     /// <summary>Opens the RTSP port and starts accepting senders.</summary>
     /// <exception cref="InvalidOperationException">Already started or stopped.</exception>

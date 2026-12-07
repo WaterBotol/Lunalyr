@@ -158,6 +158,10 @@ public sealed class SocketAirPlayTransport(AirPlayKeepAlive? keepAlive = null) :
 
         public string RemoteAddress { get; } = Describe(socket.RemoteEndPoint);
 
+        public IPAddress? RemoteIPAddress { get; } = socket.RemoteEndPoint is IPEndPoint ip
+            ? ip.Address.IsIPv4MappedToIPv6 ? ip.Address.MapToIPv4() : ip.Address
+            : null;
+
         public void Dispose() => Stream.Dispose();
     }
 
