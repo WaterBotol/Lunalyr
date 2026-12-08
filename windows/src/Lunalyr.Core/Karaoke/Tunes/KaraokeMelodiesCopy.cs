@@ -59,7 +59,8 @@ public static class KaraokeMelodiesCopy
     public const string Clear = "Clear…";
     public const string ClearButton = "Clear Melodies";
     public const string ClearTitle = "Clear every song melody?";
-    public const string ClearMessage = "The learned melodies and the added charts are removed from this PC. Your original chart files stay where they are.";
+    /// <summary>The Mac's "The learned melodies and the added charts…": Windows learns none, so only the charts.</summary>
+    public const string ClearMessage = "The added charts are removed from this PC. Your original chart files stay where they are.";
 
     /// <summary>"12 learned, 3 charts".</summary>
     public static string? Count(int learned, int charts)
