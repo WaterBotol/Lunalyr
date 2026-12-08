@@ -57,10 +57,12 @@ public sealed class FableFactory(IWordBreaker? breaker = null, Logger? logger = 
 public static class StageFactories
 {
     /// <param name="roadMarkings">What Road's road shows (the hidden <c>custom.roadMarkings</c>), read each frame; none when null.</param>
-    public static IRenderLayerFactory[] All(IWordBreaker? breaker = null, Logger? logger = null, Func<RoadMarkings>? roadMarkings = null) =>
+    /// <param name="messageCards">Text messages' "Picture cards" (<c>custom.messageCards</c>), read each frame; on when null.</param>
+    public static IRenderLayerFactory[] All(IWordBreaker? breaker = null, Logger? logger = null, Func<RoadMarkings>? roadMarkings = null,
+                                            Func<bool>? messageCards = null) =>
     [
         new HingeFactory(breaker, logger), new BroadsideFactory(breaker, logger), new PortalFactory(breaker, logger),
         new MosaicFactory(breaker, logger), new TorqueFactory(breaker, logger), new FableFactory(breaker, logger),
-        new RoadFactory(breaker, logger, roadMarkings), new TextMessagesFactory(breaker, logger),
+        new RoadFactory(breaker, logger, roadMarkings), new TextMessagesFactory(breaker, logger, messageCards),
     ];
 }

@@ -64,8 +64,8 @@ public sealed class AppSettingsTests
             "constellationSpread", "constellationLinkOpacity", "echoStrength", "wordEntranceMix", "wordArrivalByStyle", "appTheme",
             "showControlsOnHover", "desktopPlayerTimeMode", "player",
             // The chat screen's sidebar and full screen, and Road's hidden markings (the Mac's custom.chatScreen.sidebar,
-            // custom.chatScreen.fullScreenLeft, custom.roadMarkings)
-            "chatScreenSidebar", "chatScreenFullScreenLeft", "roadMarkings",
+            // custom.chatScreen.fullScreenLeft, custom.roadMarkings) and Text messages' picture cards (custom.messageCards)
+            "chatScreenSidebar", "chatScreenFullScreenLeft", "roadMarkings", "messageCards",
             "noLyrics", "showTranslations",
             "albumGradientWallpaper", "shaderStyle", "patternStyle", "wallpaperPath", "wallpaperName", "wallpaperPlacement",
             "effectSpeed", "vividness", "scrimStrength", "patternOpacity", "motionBlur", "textBackingAutomatic", "textBacking",

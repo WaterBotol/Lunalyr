@@ -16,8 +16,8 @@ public static partial class WallpaperLayers
 {
     /// <summary>Every layer: <see cref="Backgrounds"/> then <see cref="Compositions"/>.</summary>
     public static IReadOnlyList<IRenderLayerFactory> Factories(IWordBreaker breaker, Logger? logger = null,
-        BackgroundOptions? options = null, Func<Core.Compositions.RoadMarkings>? roadMarkings = null) =>
-        [.. Backgrounds(options ?? BackgroundOptions.Default, logger), .. Compositions(breaker, logger, roadMarkings)];
+        BackgroundOptions? options = null, Func<Core.Compositions.RoadMarkings>? roadMarkings = null, Func<bool>? messageCards = null) =>
+        [.. Backgrounds(options ?? BackgroundOptions.Default, logger), .. Compositions(breaker, logger, roadMarkings, messageCards)];
 
     /// <summary>
     /// Road's markings as the hidden <c>roadMarkings</c> setting names them, read each frame on the render thread: parsed
@@ -62,15 +62,18 @@ public static partial class WallpaperLayers
         return list;
     }
 
-    /// <summary>Every lyric composition. <paramref name="roadMarkings"/>: what Road draws under its words (none when null).</summary>
+    /// <summary>
+    /// Every lyric composition. <paramref name="roadMarkings"/>: what Road draws under its words (none when null);
+    /// <paramref name="messageCards"/>: whether Text messages shows picture cards (on when null).
+    /// </summary>
     public static IReadOnlyList<IRenderLayerFactory> Compositions(IWordBreaker breaker, Logger? logger = null,
-        Func<Core.Compositions.RoadMarkings>? roadMarkings = null) =>
+        Func<Core.Compositions.RoadMarkings>? roadMarkings = null, Func<bool>? messageCards = null) =>
     [
         new EditorialFactory(breaker, logger),
         new SpokenFactory(breaker, logger),
         new CascadeFactory(breaker, logger),
         new CutoutFactory(breaker, logger),
-        .. Lunalyr.Render.Compositions.Stage.StageFactories.All(breaker, logger, roadMarkings),
+        .. Lunalyr.Render.Compositions.Stage.StageFactories.All(breaker, logger, roadMarkings, messageCards),
         new ScatteredFactory(breaker, logger),
         new ConstellationFactory(breaker, logger),
         new ConstellationEditorialFactory(breaker, logger),

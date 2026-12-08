@@ -195,9 +195,10 @@ internal sealed partial class AppHost
         if (_settings.Current.ReduceFlicker) _log.Info("Simpler drawing (Reduce flicker) is on: wallpapers use plain window swap chains.");
         // Every background and composition, as the settings preview has them (WallpaperLayers); the backgroundMode
         // setting and "Custom Mix" pick the background (AppController.Wallpaper.cs).
-        // Road's markings follow the hidden roadMarkings setting.
+        // Road's markings follow the hidden roadMarkings setting, and Text messages' picture cards their setting.
         var roadMarkings = WallpaperLayers.RoadMarkingsFrom(() => _settings.Current.RoadMarkings);
-        foreach (var factory in WallpaperLayers.Factories(readings.WordBreaker, Log, roadMarkings: roadMarkings)) engine.RegisterLayer(factory);
+        foreach (var factory in WallpaperLayers.Factories(readings.WordBreaker, Log, roadMarkings: roadMarkings,
+                     messageCards: () => _settings.Current.MessageCards)) engine.RegisterLayer(factory);
         _settings.Changed += (_, e) => engine.SetPerformance(PerformanceFrom(e.NewValue));
         _log.Info($"Wallpaper layers: {string.Join(", ", engine.LayerIds.Order())}.");
         return new EngineWallpaperRenderer(engine, Log);

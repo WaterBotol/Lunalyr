@@ -279,6 +279,12 @@ public sealed partial record AppSettings
     /// </summary>
     public string RoadMarkings { get; init; } = "none";
 
+    /// <summary>
+    /// Text messages' picture cards: a line that plainly pictures something arrives as a card with its photograph (Mac
+    /// <c>custom.messageCards</c>, on by default; its "Picture cards" row is in the Mac's Animation page).
+    /// </summary>
+    public bool MessageCards { get; init; } = true;
+
     // ---- Derived values ----
 
     /// <summary>
