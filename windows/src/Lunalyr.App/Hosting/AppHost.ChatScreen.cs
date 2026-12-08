@@ -90,8 +90,10 @@ internal sealed partial class AppHost
     /// <summary>The main display's full screen: the choices, the raised window, and the header's button. UI thread.</summary>
     private sealed class ChatFullScreenPart(AppHost host, AppController controller, ChatChromeWindow chrome) : IChatScreenRaise
     {
-        // Kept for the session until the settings have ChatFullScreen.OffKey (custom.chatScreen.fullScreenLeft).
-        private readonly ChatFullScreen _choices = new();
+        // The displays left on purpose are kept in the settings (chatScreenFullScreenLeft, the Mac's ChatFullScreen.OffKey).
+        private readonly ChatFullScreen _choices = new(
+            load: () => host._settings.Current.ChatScreenFullScreenLeft,
+            save: off => host._settings.Update(s => s with { ChatScreenFullScreenLeft = off }));
         private RaisedScreenWindow? _window;
         private IDisposable? _attachment;
         private string? _raisedKey;

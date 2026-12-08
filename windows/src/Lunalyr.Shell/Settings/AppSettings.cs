@@ -268,6 +268,12 @@ public sealed partial record AppSettings
     public bool ChatScreenSidebar { get; init; } = true;
 
     /// <summary>
+    /// The displays (by display key, sorted) whose chat screen was left full screen on purpose: they stay out until its
+    /// button is pressed again (Mac <c>custom.chatScreen.fullScreenLeft</c>, <c>ChatFullScreen</c>).
+    /// </summary>
+    public IReadOnlyList<string> ChatScreenFullScreenLeft { get; init; } = [];
+
+    /// <summary>
     /// What Road draws under its words: "none" (the default), "stars" or "lanes"; anything else reads as none. Hidden: no
     /// control sets it (Mac <c>custom.roadMarkings</c>, read by <c>RoadGeometry.ParseMarkings</c>).
     /// </summary>
