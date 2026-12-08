@@ -120,6 +120,48 @@ public sealed class ChatScreenRenderTests : IDisposable
         Assert.True(Bright(ChatChromeGeometry.Row(ChatScreenLayout.SidebarWidth, 3) with { X = 80 }) == 0, "no fourth row");
     }
 
+    /// <summary>
+    /// Windows' own (the Mac's ChatHeader, Test Builds 192–203): the full-screen button ends the header's row only when a
+    /// display can be raised, its arrows out (Full Screen) or in (Exit Full Screen), and the player's buttons make room.
+    /// </summary>
+    [Fact]
+    public void TheFullScreenButtonShowsOnlyWhenTheDisplayCanBeRaised()
+    {
+        const int width = 1280, height = 800;
+        var header = ChatScreenLayout.Layout(width, height, 0, true).Header;
+        var button = ChatChromeGeometry.FullScreenButton(header.Width, header.Height);
+        var square = button with { X = button.X + header.X, Y = button.Y + header.Y };
+        byte[] Drawn(bool? full)
+        {
+            var surface = Surface(width, height);
+            using var probe = new ChromeProbe(Playing with { FullScreen = full }, sidebarShown: true);
+            surface.Render(probe, new SceneSnapshot(), 0, 0, 1, new Vector4(1, 0, 0, 1));
+            return surface.Pixels();
+        }
+        int Bright(byte[] pixels, RectD r)
+        {
+            var count = 0;
+            for (var y = (int)r.Y; y < (int)(r.Y + r.Height); y++)
+                for (var x = (int)r.X; x < (int)(r.X + r.Width); x++)
+                {
+                    var c = Colour(pixels, width, x, y);
+                    if (c.X > 0.7f && c.Y > 0.7f && c.Z > 0.7f) count++;
+                }
+            return count;
+        }
+        var none = Drawn(null);
+        var enter = Drawn(false);
+        var leave = Drawn(true);
+        Assert.True(Bright(enter, square) > 10, "Full Screen");
+        Assert.True(Bright(leave, square) > 10, "Exit Full Screen");
+        Assert.NotEqual(enter, leave);
+        // Without it the next button ends the row, in its square; with it the next button moves over.
+        Assert.NotEqual(none, enter);
+        var next = ChatChromeGeometry.Control(header.Width, header.Height, ChatChromePart.Next, fullScreen: true);
+        Assert.Equal(square.X - ChatChromeGeometry.HeaderGap, next.X + header.X + next.Width);
+        Assert.True(Bright(enter, next with { X = next.X + header.X, Y = next.Y + header.Y }) > 10, "the next button moves over");
+    }
+
     // ---- The wallpaper docked ----
 
     private static List<LyricWord> Words(string text, double start, double step = 0.3) =>

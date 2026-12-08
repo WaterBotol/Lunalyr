@@ -1,5 +1,6 @@
 // The chat screen's click-taking chrome (the Mac's ChatChromeController in ChatChromeController.swift, Test Builds
-// 180–191): Lunalyr's own code, ported. Windows has no search box, so the windows never take the keyboard.
+// 180–191, and its full screen from Test Builds 192–203): Lunalyr's own code, ported. Windows has no search box, so the
+// windows never take the keyboard (Esc reaches a full-screen chat screen through its raised window, once it is clicked).
 
 using System.Runtime.InteropServices;
 using Lunalyr.App.Player;
@@ -39,7 +40,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
     private readonly CategoryLogger _log;
     private readonly Part _sidebar, _header;
     private readonly IDWriteFactory _dwrite = DWrite.DWriteCreateFactory<IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
-    private bool _started, _showing, _disposed;
+    private bool _started, _showing, _disposed, _raised;
     private ChatScreenParts _parts;
     private double _scale = 1;
     private int _originX, _originY;
@@ -125,9 +126,13 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         var work = info.rcWork;
         _originX = bounds.Left;
         _originY = bounds.Top;
-        // The taskbar's room along the top and the foot: the parts keep clear of it, as the Mac's keep below its menu bar.
-        var top = Math.Max(0, work.Top - bounds.Top) / _scale;
-        var bottom = Math.Max(0, bounds.Bottom - work.Bottom) / _scale;
+        // The taskbar's room along the top and the foot: the parts keep clear of it, as the Mac's keep below its menu bar;
+        // full screen, over a raised wallpaper, there is no taskbar to keep clear of (the Mac's top 0).
+        var raised = Raise?.Raised == true;
+        if (_raised && !raised) Unpin();
+        _raised = raised;
+        var top = raised ? 0 : Math.Max(0, work.Top - bounds.Top) / _scale;
+        var bottom = raised ? 0 : Math.Max(0, bounds.Bottom - work.Bottom) / _scale;
         var shown = chat.SidebarShown;
         _parts = ChatScreenLayout.Layout((bounds.Right - bounds.Left) / _scale, (bounds.Bottom - bounds.Top) / _scale, top, shown, bottom);
         Place(_sidebar, _parts.Sidebar);
@@ -155,12 +160,40 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         part.Rect = r;
         var (left, topPx, right, bottomPx) = ChatScreenLayout.Pixels(r, _scale, _originX, _originY);
         OwnWindows.Add(hwnd);
-        PlayerNative.SetWindowPos(hwnd, AboveDesktop(hwnd), left, topPx, right - left, bottomPx - topPx,
+        PlayerNative.SetWindowPos(hwnd, Above(hwnd), left, topPx, right - left, bottomPx - topPx,
             PlayerNative.SWP_NOACTIVATE | PlayerNative.SWP_NOOWNERZORDER);
         part.Surface.EnsureSize(right - left, bottomPx - topPx);
         part.DrawnKey = null;
         if (!part.Visible) PlayerNative.ShowWindow(hwnd, PlayerNative.SW_SHOWNOACTIVATE);
         part.Visible = true;
+    }
+
+    /// <summary>The main display's full screen (the header's button and the raised window), or null: none. Set before <see cref="Start"/>.</summary>
+    public IChatScreenRaise? Raise { get; set; }
+
+    /// <summary>
+    /// Where a part goes in the z-order: above everything while the display is raised (over its raised window, the Mac's
+    /// screen-saver level + 1), else just above the desktop.
+    /// </summary>
+    private nint Above(nint self) => _raised ? HwndTopmost : AboveDesktop(self);
+
+    /// <summary>The raised window came forward (a click on the chat): the parts go back above it. UI thread.</summary>
+    public void Restack()
+    {
+        if (_disposed || !_showing || !_raised) return;
+        foreach (var part in (Part[])[_sidebar, _header])
+            if (part.Visible)
+                PlayerNative.SetWindowPos(part.Surface.Hwnd, HwndTopmost, 0, 0, 0, 0,
+                    PlayerNative.SWP_NOMOVE | PlayerNative.SWP_NOSIZE | PlayerNative.SWP_NOACTIVATE | PlayerNative.SWP_NOOWNERZORDER);
+    }
+
+    /// <summary>Out of full screen: the parts stop being topmost (they go back above the desktop as they are placed).</summary>
+    private void Unpin()
+    {
+        foreach (var part in (Part[])[_sidebar, _header])
+            if (part.Surface.Hwnd != 0)
+                PlayerNative.SetWindowPos(part.Surface.Hwnd, HwndNoTopmost, 0, 0, 0, 0,
+                    PlayerNative.SWP_NOMOVE | PlayerNative.SWP_NOSIZE | PlayerNative.SWP_NOACTIVATE | PlayerNative.SWP_NOOWNERZORDER);
     }
 
     /// <summary>The window to sit under: the one just above the desktop, so app windows stay above the chrome.</summary>
@@ -179,6 +212,8 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         _log.Info("Chat screen: off.");
         PlayerNative.KillTimer(_header.Surface.Hwnd, TickTimer);
         CancelDrag();
+        if (_raised) Unpin();
+        _raised = false;
         foreach (var part in (Part[])[_sidebar, _header])
         {
             if (part.Visible) PlayerNative.ShowWindow(part.Surface.Hwnd, PlayerNative.SW_HIDE);
@@ -202,7 +237,9 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         var now = _now = controller?.ReadPlayer();
         var recent = controller?.Chat.Recent.Songs ?? [];
         var shown = controller?.Chat.SidebarShown ?? true;
-        if (now is not { HasSong: true }) return new ChatChromeView { Recent = recent, SidebarShown = shown, CanControl = false };
+        var full = Raise?.Button;
+        if (now is not { HasSong: true })
+            return new ChatChromeView { Recent = recent, SidebarShown = shown, CanControl = false, FullScreen = full };
         var position = _dragging ?? (double.IsFinite(now.Position) ? now.Position : 0);
         // A song with a length (the Mac's: not a stream).
         var seeks = now.HasTimeline && now.Duration > 0;
@@ -216,6 +253,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
             CanControl = now.Capabilities.CanPlayPause,
             Recent = recent,
             SidebarShown = shown,
+            FullScreen = full,
         };
     }
 
@@ -241,7 +279,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
             view.Recent.Count > 0 ? view.Recent[0] : null, _parts.Compact);
         var headerKey = (view.Playing?.Title, view.Playing?.Artist, view.Playing?.Cover, view.IsPlaying,
             ChatScreenLayout.Clock(view.Position), Math.Round(view.Position / Math.Max(1, view.Duration) * 520), view.Duration,
-            view.CanControl, view.SidebarShown, _pressed);
+            view.CanControl, view.SidebarShown, _pressed, view.FullScreen);
         if (_parts.Sidebar is { } side && _sidebar.Visible && (force || !Equals(_sidebar.DrawnKey, sidebarKey)))
             Paint(_sidebar, painter => painter.DrawSidebar(view, side with { X = 0, Y = 0 }, _parts.Compact, (float)_scale), sidebarKey);
         if (_header.Visible && (force || !Equals(_header.DrawnKey, headerKey)))
@@ -304,7 +342,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
                 if (++_ticks % 12 == 0)
                     foreach (var p in (Part[])[_sidebar, _header])
                         if (p.Visible)
-                            PlayerNative.SetWindowPos(p.Surface.Hwnd, AboveDesktop(p.Surface.Hwnd), 0, 0, 0, 0,
+                            PlayerNative.SetWindowPos(p.Surface.Hwnd, Above(p.Surface.Hwnd), 0, 0, 0, 0,
                                 PlayerNative.SWP_NOMOVE | PlayerNative.SWP_NOSIZE | PlayerNative.SWP_NOACTIVATE | PlayerNative.SWP_NOOWNERZORDER);
                 Draw();
                 return 0;
@@ -393,7 +431,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         var seeks = now is { HasSong: true, HasTimeline: true, Duration: > 0 } && now.Capabilities.CanSeek;
         var artist = !string.IsNullOrEmpty(now?.Artist);
         var hit = ChatChromeGeometry.HeaderHit(part.Rect.Width, part.Rect.Height, !(_controller()?.Chat.SidebarShown ?? true), artist,
-            seeks, at.X, at.Y);
+            seeks, at.X, at.Y, fullScreen: Raise?.Button is not null);
         return hit switch
         {
             ChatChromePart.PlayPause when now?.Capabilities.CanPlayPause != true => ChatChromePart.None,
@@ -451,6 +489,9 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
                 if (_controller()?.Chat is { } show) show.SidebarShown = true;
                 SidebarChosen?.Invoke(true);
                 break;
+            case ChatChromePart.FullScreen when inside:
+                Raise?.Toggle();
+                break;
             case ChatChromePart.Previous when inside:
                 Run("previous", _commands.SkipAsync(forward: false));
                 break;
@@ -495,6 +536,7 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
     // ---- Native -----------------------------------------------------------------------------------------------------
 
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
+    private static readonly nint HwndTopmost = -1, HwndNoTopmost = -2;
     private const int DWMWCP_DONOTROUND = 1;
 
     [LibraryImport("user32")]
@@ -530,4 +572,20 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
         _dwrite.Dispose();
         if (s_instance == this) s_instance = null;
     }
+}
+
+/// <summary>
+/// The main display's full-screen chat screen, as the chrome sees it (AppHost.ChatScreen.cs): its header button and
+/// whether the display is raised now. UI thread.
+/// </summary>
+internal interface IChatScreenRaise
+{
+    /// <summary>The button: null hides it (nothing can be raised), else whether full screen is on for the display.</summary>
+    bool? Button { get; }
+
+    /// <summary>The display is raised now: its wallpaper fills a window over the taskbar, and the parts go above it.</summary>
+    bool Raised { get; }
+
+    /// <summary>The button pressed: in or out of full screen.</summary>
+    void Toggle();
 }

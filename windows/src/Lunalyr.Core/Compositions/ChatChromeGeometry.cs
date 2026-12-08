@@ -17,6 +17,8 @@ public enum ChatChromePart
     Next,
     /// <summary>The seek bar: click or drag to seek.</summary>
     Seek,
+    /// <summary>The header's full-screen button, last in its row (the Mac's Test Builds 192–203: ChatFullScreen).</summary>
+    FullScreen,
 }
 
 /// <summary>
@@ -101,13 +103,23 @@ public static class ChatChromeGeometry
         return cover.X + cover.Width + HeaderGap;
     }
 
-    /// <summary>The previous, play/pause and next buttons, from the header's trailing padding.</summary>
-    public static RectD Control(double width, double height, ChatChromePart part)
+    /// <summary>
+    /// The previous, play/pause and next buttons, from the header's trailing padding, or left of the full-screen button
+    /// when <paramref name="fullScreen"/> shows it (the header row's gap apart).
+    /// </summary>
+    public static RectD Control(double width, double height, ChatChromePart part, bool fullScreen = false)
     {
         var index = part switch { ChatChromePart.Previous => 0, ChatChromePart.PlayPause => 1, _ => 2 };
-        var left = width - HeaderPadding - 3 * Button - 2 * ControlGap;
+        var left = width - HeaderPadding - (fullScreen ? Button + HeaderGap : 0) - 3 * Button - 2 * ControlGap;
         return new RectD(left + index * (Button + ControlGap), (height - Button) / 2, Button, Button);
     }
+
+    /// <summary>
+    /// The full-screen button, last in the header's row (the Mac's <c>ChatIconButton</c> with
+    /// <c>arrow.up.left.and.arrow.down.right</c>, or <c>arrow.down.right.and.arrow.up.left</c> while full screen).
+    /// </summary>
+    public static RectD FullScreenButton(double width, double height) =>
+        new(width - HeaderPadding - Button, (height - Button) / 2, Button, Button);
 
     /// <summary>
     /// The words' block, centred in the header: the name's line, the artist's, then the seek bar 3 pt below (a line
@@ -139,13 +151,16 @@ public static class ChatChromeGeometry
 
     /// <summary>
     /// What the point in the header is over: <paramref name="sidebarHidden"/> puts the show button first;
-    /// <paramref name="seek"/> (a song with a length) and <paramref name="artist"/> place the seek bar.
+    /// <paramref name="seek"/> (a song with a length) and <paramref name="artist"/> place the seek bar;
+    /// <paramref name="fullScreen"/> shows the full-screen button.
     /// </summary>
-    public static ChatChromePart HeaderHit(double width, double height, bool sidebarHidden, bool artist, bool seek, double x, double y)
+    public static ChatChromePart HeaderHit(double width, double height, bool sidebarHidden, bool artist, bool seek, double x, double y,
+        bool fullScreen = false)
     {
         if (sidebarHidden && Inside(ShowButton(height), x, y)) return ChatChromePart.ShowSidebar;
+        if (fullScreen && Inside(FullScreenButton(width, height), x, y)) return ChatChromePart.FullScreen;
         foreach (var part in (ReadOnlySpan<ChatChromePart>)[ChatChromePart.Previous, ChatChromePart.PlayPause, ChatChromePart.Next])
-            if (Inside(Control(width, height, part), x, y)) return part;
+            if (Inside(Control(width, height, part, fullScreen), x, y)) return part;
         if (seek)
         {
             // The band takes the click a little either side of the track, as a finger-wide target.

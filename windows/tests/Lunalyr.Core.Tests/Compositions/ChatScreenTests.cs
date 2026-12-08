@@ -180,4 +180,40 @@ public class ChatScreenTests
         Assert.Equal(ChatChromePart.HideSidebar, ChatChromeGeometry.SidebarHit(ChatScreenLayout.SidebarWidth, false, hide.MidX, hide.MidY));
         Assert.Equal(ChatChromePart.None, ChatChromeGeometry.SidebarHit(ChatScreenLayout.SidebarWidth, false, 40, 300));
     }
+
+    // Ported from ChatScreenTests.swift: testAFullScreenChatStartsAtTheTop
+    /// <summary>Full screen, the chat is laid out from the very top: no menu bar's (taskbar's) room.</summary>
+    [Fact]
+    public void AFullScreenChatStartsAtTheTop()
+    {
+        const double width = 1728, height = 1117;
+        var windowed = ChatScreenLayout.Layout(width, height, top: 33, sidebarShown: true);
+        var full = ChatScreenLayout.Layout(width, height, top: 0, sidebarShown: true);
+        Assert.Equal(0, full.Header.Y);
+        Assert.Equal(0, full.Sidebar?.Y);
+        Assert.Equal(height, full.Sidebar?.Height);
+        Assert.Equal(windowed.Pane.Height + 33, full.Pane.Height);
+    }
+
+    // Windows' own (the Mac's ChatHeader, Test Builds 192–203: its HStack ends with the full-screen button, 14 pt after
+    // the player's buttons): the button sits at the trailing padding and takes its click, and the player's buttons make
+    // room for it.
+    [Fact]
+    public void TheFullScreenButtonEndsTheHeader()
+    {
+        const double width = 1192, height = ChatScreenLayout.HeaderHeight;
+        var button = ChatChromeGeometry.FullScreenButton(width, height);
+        Assert.Equal(width - ChatChromeGeometry.HeaderPadding, button.X + button.Width);
+        Assert.Equal(ChatChromePart.FullScreen,
+            ChatChromeGeometry.HeaderHit(width, height, false, true, true, button.MidX, button.MidY, fullScreen: true));
+        // Without the button (nothing can be raised) the same point is the next button.
+        Assert.Equal(ChatChromePart.Next, ChatChromeGeometry.HeaderHit(width, height, false, true, true, button.MidX, button.MidY));
+        var next = ChatChromeGeometry.Control(width, height, ChatChromePart.Next, fullScreen: true);
+        Assert.Equal(button.X - ChatChromeGeometry.HeaderGap, next.X + next.Width);
+        foreach (var part in new[] { ChatChromePart.Previous, ChatChromePart.PlayPause, ChatChromePart.Next })
+        {
+            var r = ChatChromeGeometry.Control(width, height, part, fullScreen: true);
+            Assert.Equal(part, ChatChromeGeometry.HeaderHit(width, height, false, true, true, r.MidX, r.MidY, fullScreen: true));
+        }
+    }
 }

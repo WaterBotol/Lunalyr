@@ -37,6 +37,12 @@ public sealed record ChatChromeView
 
     public bool SidebarShown { get; init; } = true;
 
+    /// <summary>
+    /// The header's full-screen button: null hides it (nothing can be raised), true while the display is full screen
+    /// (Exit Full Screen), false while it isn't (Full Screen).
+    /// </summary>
+    public bool? FullScreen { get; init; }
+
     /// <summary>The seek bar shows: a song with a length.</summary>
     public bool Seeks => Playing is not null && Duration > 0;
 
@@ -53,6 +59,8 @@ public sealed class ChatChromePainter : IDisposable
     private const string TextFamily = "Segoe UI Variable Text", GlyphFamily = "Segoe Fluent Icons";
 
     // Segoe Fluent Icons for the Mac's SF Symbols: sidebar.left (DockLeft), backward.fill, play.fill, pause.fill, forward.fill.
+    // …and arrow.up.left.and.arrow.down.right (FullScreen), arrow.down.right.and.arrow.up.left (BackToWindow).
+    private const string FullScreenGlyph = "", ExitFullScreenGlyph = "";
     private const string SidebarGlyph = "", PreviousGlyph = "", PlayGlyph = "", PauseGlyph = "", NextGlyph = "";
 
     private readonly ID2D1DeviceContext _dc;
@@ -144,7 +152,8 @@ public sealed class ChatChromePainter : IDisposable
             var cover = ChatChromeGeometry.Cover(h, hidden);
             Cover(view.Playing ?? new ChatSong("", ""), cover, ring: view.Playing is not null);
 
-            var controls = ChatChromeGeometry.Control(w, h, ChatChromePart.Previous);
+            var full = view.FullScreen is not null;
+            var controls = ChatChromeGeometry.Control(w, h, ChatChromePart.Previous, full);
             var left = ChatChromeGeometry.TextLeft(h, hidden);
             var room = Math.Max(0, controls.X - 12 - left);
             var rows = ChatChromeGeometry.TextRows(h, view.HasArtist, view.Seeks);
@@ -157,8 +166,11 @@ public sealed class ChatChromePainter : IDisposable
 
             var dim = view.CanControl ? 1 : 0.4;
             Glyph(PreviousGlyph, controls, dim);
-            Glyph(view.IsPlaying ? PauseGlyph : PlayGlyph, ChatChromeGeometry.Control(w, h, ChatChromePart.PlayPause), dim);
-            Glyph(NextGlyph, ChatChromeGeometry.Control(w, h, ChatChromePart.Next), dim);
+            Glyph(view.IsPlaying ? PauseGlyph : PlayGlyph, ChatChromeGeometry.Control(w, h, ChatChromePart.PlayPause, full), dim);
+            Glyph(NextGlyph, ChatChromeGeometry.Control(w, h, ChatChromePart.Next, full), dim);
+            // Not dimmed with the player's buttons: it is the chat screen's own.
+            if (view.FullScreen is { } raised)
+                Glyph(raised ? ExitFullScreenGlyph : FullScreenGlyph, ChatChromeGeometry.FullScreenButton(w, h), 1);
             // The divider along its foot.
             Rect(new RectD(0, h - 1, w, 1), 1, ChatChromeGeometry.DividerOpacity);
         }
