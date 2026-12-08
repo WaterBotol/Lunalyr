@@ -34,6 +34,7 @@ internal sealed partial class OnboardingWindow
     private readonly List<OnboardingClipView> _clips = [];
     private BitmapImage? _discordRecording;
     private LayoutThumbnails? _thumbnails;
+    private SettingsContext? _partCtx;
     private IMediaSessionSource? _watchedSessions;
     private WallpaperImporter? _importer;
 
@@ -42,7 +43,7 @@ internal sealed partial class OnboardingWindow
         OnboardingStep.Welcome => WelcomeStep(),
         OnboardingStep.Music => MusicStep(ctx),
         OnboardingStep.Sound => SoundStep(ctx),
-        OnboardingStep.Look => LookStep(ctx),
+        OnboardingStep.Look => LookStep(),
         OnboardingStep.Lyrics => LyricsStep(ctx),
         OnboardingStep.Karaoke => KaraokeStep(),
         _ => ExtrasStep(ctx),
@@ -57,6 +58,8 @@ internal sealed partial class OnboardingWindow
         _discordRecording = null;
         _thumbnails?.Dispose();
         _thumbnails = null;
+        _partCtx?.Detach();
+        _partCtx = null;
     }
 
     /// <summary>
@@ -267,7 +270,7 @@ internal sealed partial class OnboardingWindow
 
     // ---- 4. Look: the wallpaper, the lyrics' layout, their typeface and music videos, over the live preview ----
 
-    private Grid LookStep(SettingsContext ctx)
+    private Grid LookStep()
     {
         var previewBox = new Grid { Height = PreviewHeight, Margin = new Thickness(0, -6, 0, 0) };
         _preview ??= SettingsPreview.TryCreate(_host, DispatcherQueue, () => AppWindow.IsVisible, width: PreviewWidth, titleHandles: false, framed: false);
@@ -319,12 +322,17 @@ internal sealed partial class OnboardingWindow
             part.Children.Clear();
             _thumbnails?.Dispose();
             _thumbnails = null;
+            // Each part follows the settings through its own context, let go with the part: a part left behind
+            // refreshes nothing and listens to nothing (the importer, the layout tiles).
+            _partCtx?.Detach();
+            var partCtx = _partCtx = new SettingsContext(_host.Settings, DispatcherQueue, message =>
+                _host.Log.App.Info(message.Replace("in the window", "in the welcome", StringComparison.Ordinal)));
             FrameworkElement content = _flow.LookPart switch
             {
-                OnboardingLookPart.Wallpaper => WallpaperPart(ctx),
-                OnboardingLookPart.Layout => LayoutPart(ctx),
-                OnboardingLookPart.Typeface => TypefacePart(ctx),
-                _ => VideoPart(ctx),
+                OnboardingLookPart.Wallpaper => WallpaperPart(partCtx),
+                OnboardingLookPart.Layout => LayoutPart(partCtx),
+                OnboardingLookPart.Typeface => TypefacePart(partCtx),
+                _ => VideoPart(partCtx),
             };
             if (fade && AnimationsEnabled() && !_capture)
             {
