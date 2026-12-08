@@ -4,13 +4,16 @@
 // px scaled by the layer's height, the same beats (Core's KaraokeScoreMotion), the same words. Differences, all in how a
 // pixel is made: SwiftUI's blur filters on a fresh trail become wider, fainter strokes; the type's soft shadow is one
 // shadow behind the whole group (KaraokeOverlayInk.Shadowed); the faces are Windows' (see KaraokeOverlayInk). Each frame
-// is a pure function of the state handed in.
+// is a pure function of the state handed in. When the song's notes are known ahead (an UltraStar chart that fits it,
+// KaraokeLiveBoard.Guide; the Mac's 2388a67), "now" moves towards the middle at the same speed and the notes come in from
+// the right as pale bars on their lanes, in place of the melody as heard.
 
 using System.Globalization;
 using System.Numerics;
 using Lunalyr.Core.Karaoke.Night;
 using Lunalyr.Core.Karaoke.ScoreScreen;
 using Lunalyr.Core.Karaoke.Scoring;
+using Lunalyr.Core.Karaoke.Tunes;
 using Lunalyr.Core.Motion;
 using Vortice.DirectWrite;
 
@@ -437,10 +440,12 @@ internal static class KaraokeScoreDrawing
         var lane = (float)(rh / span);
         var gutter = (float)(h * KaraokeStripLayout.Gutter);
         var plotLeft = minX + gutter;
-        var nowX = minX + (float)(rw * KaraokeStripLayout.Now);
+        // With the notes ahead known, "now" moves towards the middle at the same speed.
+        var guided = board.Guide is not null;
+        var nowX = minX + (float)KaraokeStripLayout.X(time, time, rw, gutter, guided);
         var line = Math.Max(2, (float)(h * KaraokeStripLayout.Line));
         float Y(double midi) => midY - (float)(midi - centre) * lane;
-        float X(double t) => nowX - (float)((time - t) / KaraokeStripLayout.Seconds) * (nowX - plotLeft);
+        float X(double t) => minX + (float)KaraokeStripLayout.X(t, time, rw, gutter, guided);
         Vector2 Place(Vector2 p) => new(p.X + (maxY - p.Y) * k, p.Y);
         var lowNote = (int)Math.Floor(centre - span / 2);
         var highNote = (int)Math.Ceiling(centre + span / 2);
@@ -487,12 +492,14 @@ internal static class KaraokeScoreDrawing
             ink.Draw(text, at.X, at.Y + text.Ascent * 0.36f, White(opacity));
         }
 
-        // The song's melody, faint white; then each mic's trail; the "now" line.
+        // The song's notes known ahead as pale bars, or else its melody as heard, faint white; then each mic's trail;
+        // the "now" line.
         ink.Transform = leaned;
         ink.Dc.PushAxisAlignedClip(new Vortice.RawRectF(plotLeft, minY - 1, minX + (float)rw, maxY + 1), Vortice.Direct2D1.AntialiasMode.PerPrimitive);
         try
         {
-            Reference(ink, board, time, line, Y, X);
+            if (board.Guide is { } guide) Guide(ink, guide, time, lane, Y, X);
+            else Reference(ink, board, time, line, Y, X);
             foreach (var mic in mics) Trail(ink, mic, voiceTime, lane, line, Y, X);
         }
         finally
@@ -504,11 +511,54 @@ internal static class KaraokeScoreDrawing
         ink.Line(nowTop, nowFoot, Faded(Edge, 0.8), line * 0.5f * 2.6f);
         ink.Line(nowTop, nowFoot, White(0.9 * 0.8), line * 0.5f);
 
-        Heads(ink, mics, voiceTime, minY, maxY, lane, line, X(voiceTime), h, s, centre, span, Y, Place, leaned, based, reduced);
+        Heads(ink, mics, voiceTime, minY, maxY, lane, line, X(voiceTime), h, s, centre, span, Y, Place, leaned, based, reduced,
+              guided ? h * (float)KaraokeStripLayout.GuidedNoteLift : 0);
     }
 
     private static string NoteLabel(int note) =>
         "CCDDEFFGGAAB"[KaraokeNoteName.PitchClass(note)] + (KaraokeNoteName.IsSharp(note) ? "♯" : "") + KaraokeNoteName.Octave(note).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The notes known ahead: pale bars on their lanes, dimmer once past "now" (a note being sung is split there).</summary>
+    private static void Guide(KaraokeOverlayInk ink, IReadOnlyList<KaraokeTuneNote> notes, double time, float lane, Func<double, float> y, Func<double, float> x)
+    {
+        var height = lane * (float)KaraokeStripLayout.BarShare;
+        var now = x(time);
+        foreach (var note in notes)
+        {
+            var left = x(note.Start);
+            var width = Math.Max(height * 0.6f, x(note.End) - left - 1);
+            var top = y(Math.Round(note.Midi, MidpointRounding.AwayFromZero)) - height / 2;
+            var radius = Math.Min(height, width) / 2;
+            if (left + width <= now || left >= now)
+            {
+                ink.FillRounded(left, top, width, height, radius, White(left >= now ? KaraokeStripLayout.GuideAhead : KaraokeStripLayout.GuidePast));
+                continue;
+            }
+            // The note being sung, split at "now": each half through a mask that leans with the strip, so the cut runs
+            // along the "now" line.
+            foreach (var past in (bool[])[true, false])
+            {
+                var half = past ? new Vortice.RawRectF(left - 1, top - 1, now, top + height + 1)
+                    : new Vortice.RawRectF(now, top - 1, left + width + 1, top + height + 1);
+                using var factory = ink.Dc.Factory;
+                using var mask = factory.CreateRectangleGeometry(half);
+                var parameters = new Vortice.Direct2D1.LayerParameters1
+                {
+                    ContentBounds = half, GeometricMask = mask, MaskAntialiasMode = Vortice.Direct2D1.AntialiasMode.PerPrimitive,
+                    MaskTransform = Matrix3x2.Identity, Opacity = 1, LayerOptions = Vortice.Direct2D1.LayerOptions1.None,
+                };
+                ink.Dc.PushLayer(ref parameters, null);
+                try
+                {
+                    ink.FillRounded(left, top, width, height, radius, White(past ? KaraokeStripLayout.GuidePast : KaraokeStripLayout.GuideAhead));
+                }
+                finally
+                {
+                    ink.Dc.PopLayer();
+                }
+            }
+        }
+    }
 
     private static void Reference(KaraokeOverlayInk ink, KaraokeLiveBoard board, double time, float line, Func<double, float> y, Func<double, float> x)
     {
@@ -624,7 +674,7 @@ internal static class KaraokeScoreDrawing
     /// </summary>
     private static void Heads(KaraokeOverlayInk ink, IReadOnlyList<KaraokeMicLive> mics, double voiceTime, float minY, float maxY, float lane, float line,
                               float nowX, float h, float s, double centre, double span, Func<double, float> y, Func<Vector2, Vector2> place,
-                              Matrix3x2 leaned, Matrix3x2 based, bool reduced)
+                              Matrix3x2 leaned, Matrix3x2 based, bool reduced, float noteLift)
     {
         var low = centre - span / 2;
         var high = centre + span / 2;
@@ -668,7 +718,7 @@ internal static class KaraokeScoreDrawing
             placed.Add(noteY);
             ink.Transform = based;
             Tag(ink, KaraokeNoteName.Name(sung), colour, h * (float)KaraokeStripLayout.NoteSize,
-                place(new Vector2(nowX + r + (float)(KaraokeStripLayout.NoteGap * s), noteY)), Math.Min(1, scale));
+                place(new Vector2(nowX + r + (float)(KaraokeStripLayout.NoteGap * s), noteY - noteLift)), Math.Min(1, scale));
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
         if (mics.Count != 1) return;

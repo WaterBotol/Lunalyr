@@ -53,6 +53,12 @@ public static class KaraokeStripLayout
     public const double Left = 0.035, Right = 0.33, Top = 0.05, Bottom = 0.615, Lean = 7.0;
     /// <summary>"Now" along the strip, and the seconds shown.</summary>
     public const double Now = 0.84, Seconds = 4.0;
+    /// <summary>"Now" when the notes ahead are known (<see cref="KaraokeLiveBoard.Guide"/>): the same speed, about two seconds behind and three ahead.</summary>
+    public const double GuidedNow = 0.42;
+    /// <summary>The notes ahead: their fill, sung past and still to come.</summary>
+    public const double GuidePast = 0.16, GuideAhead = 0.42;
+    /// <summary>With the notes ahead known, the head note is lifted this much (share of h), off the bar being sung.</summary>
+    public const double GuidedNoteLift = 0.03;
     /// <summary>The note names' gutter (share of h).</summary>
     public const double Gutter = 0.055;
     /// <summary>Line width (share of h, at least 2 px).</summary>
@@ -69,6 +75,15 @@ public static class KaraokeStripLayout
     public const double ReferenceOpacity = 0.34, ReferenceWidth = 1.1, ReferenceGap = 0.12;
     /// <summary>Pop-ups (one mic): beside the head, stepping right and up.</summary>
     public const double PopupSize = 0.04, PopupStep = 0.2, PopupLift = 0.05;
+
+    /// <summary>
+    /// How far along the strip (px from its left) song time <paramref name="t"/> is drawn at song time
+    /// <paramref name="time"/>, in a strip <paramref name="width"/> wide with a gutter <paramref name="gutter"/> wide:
+    /// <see cref="Seconds"/> from the gutter to <see cref="Now"/> always, so "now" moving to <see cref="GuidedNow"/> keeps
+    /// the speed.
+    /// </summary>
+    public static double X(double t, double time, double width, double gutter, bool guided) =>
+        width * (guided ? GuidedNow : Now) - (time - t) * (width * Now - gutter) / Seconds;
 
     /// <summary>The strip's rectangle (x, y, width, height) in a layer <paramref name="width"/> by <paramref name="height"/> (before its lean).</summary>
     public static (double X, double Y, double Width, double Height) Rect(double width, double height) =>

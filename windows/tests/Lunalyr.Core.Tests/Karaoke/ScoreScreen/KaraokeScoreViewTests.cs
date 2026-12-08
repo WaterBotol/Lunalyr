@@ -165,6 +165,27 @@ public class KaraokeScoreViewTests
         Assert.Equal(20.34, height / KaraokeViewFollow.Span, 2);
     }
 
+    // Windows' own, for the Mac's 2388a67 (KaraokeStripDrawing's guidedNow and speed): with the notes ahead known, "now"
+    // moves to the middle at the same speed, about two seconds behind and three ahead; without them nothing moves.
+    [Fact]
+    public void WithTheNotesAheadKnownNowMovesToTheMiddleAtTheSameSpeed()
+    {
+        var (_, _, width, _) = KaraokeStripLayout.Rect(1920, 1080);
+        var gutter = 1080 * KaraokeStripLayout.Gutter;
+        // Unguided, as before: the gutter is Seconds behind "now" at Now.
+        Assert.Equal(width * KaraokeStripLayout.Now, KaraokeStripLayout.X(10, 10, width, gutter, guided: false), 9);
+        Assert.Equal(gutter, KaraokeStripLayout.X(10 - KaraokeStripLayout.Seconds, 10, width, gutter, guided: false), 9);
+        // Guided: "now" at GuidedNow, the same speed.
+        var now = KaraokeStripLayout.X(10, 10, width, gutter, guided: true);
+        Assert.Equal(width * KaraokeStripLayout.GuidedNow, now, 9);
+        var speed = KaraokeStripLayout.X(11, 10, width, gutter, guided: true) - now;
+        Assert.Equal(KaraokeStripLayout.X(11, 10, width, gutter, guided: false) - KaraokeStripLayout.X(10, 10, width, gutter, guided: false), speed, 9);
+        var behind = (now - gutter) / speed;
+        var ahead = (width - now) / speed;
+        Assert.InRange(behind, 1.5, 2.2);
+        Assert.InRange(ahead, 2.8, 3.4);
+    }
+
     // ---- Held notes and ranges ----
 
     // Ported from KaraokeScoreViewTests.swift: testHeldNotes
