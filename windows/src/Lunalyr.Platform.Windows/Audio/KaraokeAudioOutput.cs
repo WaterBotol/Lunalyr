@@ -433,7 +433,8 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
 /// <summary>
 /// The Cheer pad's player through the default output: up to four sounds at once (a fifth replaces the oldest), each at its
 /// volume, mixed with the song by Windows; the output closes 3 s after the last sound ends. The sounds come from
-/// <c>source</c>: made in code now (KaraokeCheerSynth), recordings in later builds.
+/// <c>source</c>: the bundled recordings (KaraokeCheerRecordings, the Mac's f990254), or the ones made in code
+/// (KaraokeCheerSynth) when a recording can't be read.
 /// </summary>
 public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
 {
@@ -458,12 +459,12 @@ public sealed unsafe class KaraokeCheerOutput : IKaraokeCheerPlayer, IDisposable
     }
 
     /// <param name="mayPlay">False while nothing may be played (--demo, --no-playback).</param>
-    /// <param name="source">Each sound's samples, mono at <paramref name="sampleRate"/> (default: made in code).</param>
+    /// <param name="source">Each sound's samples, mono at <paramref name="sampleRate"/> (default: its recording, or made in code).</param>
     public KaraokeCheerOutput(Func<bool> mayPlay, Logger? logger = null, Func<KaraokeCheerSound, float[]>? source = null,
                               double sampleRate = KaraokeCheerSynth.SampleRate)
     {
         _mayPlay = mayPlay ?? throw new ArgumentNullException(nameof(mayPlay));
-        _source = source ?? KaraokeCheerSynth.Samples;
+        _source = source ?? KaraokeCheerRecordings.Source(logger: logger);
         _rate = sampleRate;
         _log = (logger ?? Logger.Null).App;
     }

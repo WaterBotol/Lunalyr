@@ -339,3 +339,17 @@ This Font Software is licensed under the SIL Open Font License, Version 1.1.
   Wikimedia Commons, Creative Commons 0.
 - **Birthday** (`CardBirthday.jpg`): ["Happy birthday candles (Unsplash)"](https://commons.wikimedia.org/wiki/File:Happy_birthday_candles_(Unsplash).jpg),
   by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
+
+## Cheer pad sounds (Karaoke)
+
+- **What:** four crowd recordings from Freesound, trimmed, faded, mixed to mono and levelled for Lunalyr (the Mac's
+  files as they are), played by Karaoke's Cheer pad (`src/Lunalyr.App/Assets/Cheer`, copied to `Assets\Cheer` beside
+  the app) as Cheer-Applause.m4a, Cheer-Cheer.m4a, Cheer-Laugh.m4a and Cheer-Wow.m4a.
+- **Applause** (`Cheer-Applause.m4a`): ["Applause"](https://freesound.org/people/Kubuzz/sounds/334941/) by Kubuzz.
+- **Cheer** (`Cheer-Cheer.m4a`): ["Crowd Cheering Yahoo"](https://freesound.org/people/Kinoton/sounds/511788/) by Kinoton.
+- **Laugh** (`Cheer-Laugh.m4a`): ["Crowd laughters & clap.wav"](https://freesound.org/people/deleted_user_2104797/sounds/346688/)
+  by a since-deleted Freesound user.
+- **Wow** (`Cheer-Wow.m4a`): ["Crowd aah.wav"](https://freesound.org/people/deleted_user_2104797/sounds/324896/) by the
+  same since-deleted Freesound user.
+- **Licence:** each released under Creative Commons 0 (public domain dedication,
+  <https://creativecommons.org/publicdomain/zero/1.0/>); no attribution is required, and they are credited here as thanks.

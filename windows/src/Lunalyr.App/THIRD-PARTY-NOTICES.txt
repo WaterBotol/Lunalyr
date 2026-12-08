@@ -9,6 +9,7 @@ SharpGen.Runtime, SharpGen.Runtime.COM — SharpGenTools contributors. MIT licen
 EB Garamond and Noto Serif JP (the Book layout's type; Assets\Book\Fonts folder) — Copyright 2017 The EB Garamond Project Authors; Copyright 2012 Google Inc. SIL Open Font License 1.1; full texts in Assets\Book\Fonts\EBGaramond-OFL.txt and NotoSerifJP-OFL.txt.
 Paper001 (the Book layout's paper grain; Assets\Book\BookPaper.jpg) — ambientCG. CC0 1.0 Universal (public domain).
 Picture card photographs (Text messages; Assets\MessageCards folder) — Moon: "Moon Phase and Libration", NASA's Scientific Visualization Studio (svs.gsfc.nasa.gov/5587; NASA does not endorse Lunalyr). Snow: "Falling snow in a forest (Unsplash)", Fire: "Bonfire flames (Unsplash)" and Birthday: "Happy birthday candles (Unsplash)" by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
+Cheer pad sounds (Karaoke; Assets\Cheer folder: Cheer-Applause.m4a, Cheer-Cheer.m4a, Cheer-Laugh.m4a, Cheer-Wow.m4a) — Freesound: "Applause" by Kubuzz (334941), "Crowd Cheering Yahoo" by Kinoton (511788), "Crowd laughters & clap.wav" (346688) and "Crowd aah.wav" (324896) by a since-deleted Freesound user; trimmed, faded, mixed to mono and levelled. Creative Commons 0.
 Synesthia visualisers (analyser, Aurora scenes, resolution ladder) — Jon Jaques. MIT licence.
 Fosfora Aurora visualiser scene — Kevin Raymond. MIT licence.
 Wavefield visualiser scenes — Niko Dellic. MIT licence.

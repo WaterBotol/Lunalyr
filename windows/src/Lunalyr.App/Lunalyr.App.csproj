@@ -67,5 +67,8 @@
     <!-- Text messages' picture card photographs (the Mac's Sources/Resources/MessageCards; NASA's moon and three Creative
          Commons 0 photographs, credited in THIRD-PARTY-NOTICES.txt): loaded by path next to Lunalyr.exe. -->
     <Content Include="Assets\MessageCards\*.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The Cheer pad's four crowd recordings (the Mac's Sources/Resources/Cheer-*.m4a; Creative Commons 0 from Freesound,
+         credited in THIRD-PARTY-NOTICES.txt): decoded by path next to Lunalyr.exe (KaraokeCheerRecordings). -->
+    <Content Include="Assets\Cheer\*.m4a" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

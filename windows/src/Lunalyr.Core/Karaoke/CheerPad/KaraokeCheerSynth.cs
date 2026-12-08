@@ -1,7 +1,10 @@
-// The Cheer pad's sounds, made in code (ported from the Mac's KaraokeCheerSynth.swift, b9f8b37; Lunalyr's own lines).
-// Four short crowd sounds synthesised the first time one plays: no recording, sample or downloaded file is used. Each
-// is drawn from a fixed seed, so the same sound comes out every time and the tests check it as plain numbers. Nothing
-// here plays anything; the player (Lunalyr.Platform.Windows' CheerPlayer) takes the buffers.
+// The Cheer pad's sounds (ported from the Mac's KaraokeCheerSynth.swift, b9f8b37 and f990254; Lunalyr's own lines).
+// The pad plays four real crowd recordings, bundled as Cheer-<Title>.m4a in Assets\Cheer next to Lunalyr.exe (CC0 from
+// Freesound; see THIRD-PARTY-NOTICES): trimmed, faded and levelled to the same loudness, mono at 44.1 kHz, decoded by
+// Lunalyr.Platform.Windows' KaraokeCheerRecordings. The sounds made in code below are only a fallback, played if a
+// recording can't be read. Each is drawn from a fixed seed, so the same sound comes out every time and the tests check
+// it as plain numbers. Nothing here plays anything; the player (Lunalyr.Platform.Windows' KaraokeCheerOutput) takes the
+// buffers.
 //
 // - Applause: sixteen clappers, each a train of short noise bursts through a band-pass of its own (900–2600 Hz),
 //   clapping at 3.4–5.2 a second with a little jitter and stopping one by one.
@@ -41,6 +44,9 @@ public static class KaraokeCheerSounds
 
     /// <summary>The Mac's raw value ("applause", …).</summary>
     public static string Id(KaraokeCheerSound sound) => Title(sound).ToLowerInvariant();
+
+    /// <summary>The bundled recording's name, without <c>.m4a</c> ("Cheer-Applause"; the Mac's <c>recording</c>, f990254).</summary>
+    public static string Recording(KaraokeCheerSound sound) => $"Cheer-{Title(sound)}";
 }
 
 /// <summary>Seeded random numbers (SplitMix64): the same seed, the same sound.</summary>

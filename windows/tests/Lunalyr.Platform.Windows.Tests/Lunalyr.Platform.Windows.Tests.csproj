@@ -20,6 +20,8 @@
     <None Include="Fixtures\Artwork\*.jpg;Fixtures\Artwork\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Made by tools/WallpaperTestMedia: clip.mp4 (its "clip" mode) and turned.jpg (EXIF orientation 6). -->
     <None Include="Fixtures\Wallpaper\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The app's Cheer pad recordings, decoded (never played) by KaraokeCheerRecordingsTests. -->
+    <None Include="..\..\src\Lunalyr.App\Assets\Cheer\*.m4a" Link="Fixtures\Cheer\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The AirPlay sender's half of pair-setup and the seeded randomness, shared with the core's AirPlay tests. -->
