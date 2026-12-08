@@ -97,10 +97,11 @@ public sealed record KaraokeStackPlan
     /// <summary>
     /// The plan for <paramref name="schedule"/>'s lines: per line, whether it shows a reading, a translation and backing
     /// words (<paramref name="hasReading"/> and <paramref name="hasTranslation"/> by the line's index), with Band's
-    /// <paramref name="readingDrop"/> where given.
+    /// <paramref name="readingDrop"/> where given. With a backing <paramref name="lane"/> (Stage, Neon, Band) backing words
+    /// hang under no line but one made only of them (<see cref="KaraokeBackingLane.UnderLine"/>).
     /// </summary>
     public static KaraokeStackPlan For(KaraokeSchedule schedule, Func<int, bool> hasReading, Func<int, bool> hasTranslation,
-                                       double readingDrop = KaraokeStack.ReadingDrop)
+                                       double readingDrop = KaraokeStack.ReadingDrop, bool lane = false)
     {
         ArgumentNullException.ThrowIfNull(schedule);
         ArgumentNullException.ThrowIfNull(hasReading);
@@ -111,7 +112,7 @@ public sealed record KaraokeStackPlan
         {
             var reading = hasReading(line.Row);
             var translation = hasTranslation(line.Row);
-            var backing = schedule.Backing.ContainsKey(line.Row);
+            var backing = schedule.Backing.TryGetValue(line.Row, out var lifted) && (!lane || lifted.Lead.Words.Count == 0);
             spaced = spaced || reading || translation || backing;
             stacks[line.Row] = new KaraokeStack(reading, translation, backing, readingDrop);
         }

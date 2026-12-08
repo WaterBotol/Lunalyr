@@ -58,7 +58,8 @@ public sealed partial class KaraokeSchedule
     /// <summary>
     /// Whether anything moves at <paramref name="time"/> in <paramref name="look"/> (the Mac's <c>moves(at:look:)</c>):
     /// Stage and Neon as <see cref="IsActive(double)"/>; Band and Scroll also while a verse fades and while they roll, and
-    /// Scroll while its last word is still rising. Text messages, which this build does not draw, moves as Stage.
+    /// Scroll while its last word is still rising; the backing lane's arrivals and counts in Stage, Neon and Band. Text
+    /// messages, which this build does not draw, moves as Stage.
     /// </summary>
     public bool Moves(double time, KaraokeLook look) => IsActive(time, look);
 
@@ -70,6 +71,7 @@ public sealed partial class KaraokeSchedule
             AddStageWindows(windows);
             return;
         }
+        if (KaraokeBackingLane.HasLane(look)) Lane.AddWindows(windows);
         var duration = RollDuration(look);
         // Scroll's lift runs at least 0.15 s from a word's start.
         var tail = look == KaraokeLook.Scroll ? 0.2 : 0.05;

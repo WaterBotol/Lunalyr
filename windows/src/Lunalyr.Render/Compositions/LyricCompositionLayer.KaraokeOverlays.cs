@@ -101,7 +101,8 @@ internal abstract partial class LyricCompositionLayer
         var options = frame.Scene!.KaraokeOptions;
         var karaoke = _karaoke;
         var spaced = karaoke is not null && KaraokeCheerLane.Spaced(karaoke.Schedule, _ => karaoke.HasReadings);
-        var lyricTop = KaraokeCheerLane.LyricTop(stage.Look, h, stage.LyricScale, spaced);
+        var lyricTop = KaraokeCheerLane.LyricTop(stage.Look, h, stage.LyricScale, spaced, karaoke?.LatestPlan,
+                                                 lane: karaoke is not null && karaoke.Schedule.Lane.Items.Count > 0);
         // The corner title sits top right when picked there, and while the strip shows (it moves out of the strip's way).
         var titleTopRight = options.Title is not (KaraokeTitleMode.Off or KaraokeTitleMode.IntroOnly)
                             && (options.Corner == KaraokeTitleCorner.TopTrailing || stripShows);

@@ -150,8 +150,12 @@ public sealed class KaraokeLyricsRound3Tests
         LyricLine[] lines = [Line("夜空", 1, 2, ["夜空"]), Line("星", 3, 4, ["星"]), Line("月 (月)", 30, 32, ["月", "(月)"])];
         var schedule = KaraokeSchedule.Build(lines);
         var plan = KaraokeStackPlan.For(schedule, row => row == 0, _ => false);
-        // The backing line later in the song is counted from the start.
+        // The backing line later in the song is counted from the start (where backing hangs under its line: Scroll).
         Assert.Equal(new KaraokeStack(false, false, true).Depth, plan.Depth, 6);
+        // Stage sets backing words on their own lane (KaraokeBackingLane), so the deepest stack is the first line's reading,
+        // counted at the song's end too (the Mac's db72d4b change to this test).
+        var laned = KaraokeStackPlan.For(schedule, row => row == 0, _ => false, lane: true);
+        Assert.Equal(new KaraokeStack(true, false, false).Depth, laned.Depth, 6);
     }
 
     [Fact]

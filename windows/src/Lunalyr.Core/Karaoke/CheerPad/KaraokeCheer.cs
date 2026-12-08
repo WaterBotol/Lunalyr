@@ -83,21 +83,37 @@ public readonly record struct KaraokeCheerLane
     /// <paramref name="height"/> tall at karaoke's <paramref name="scale"/> (<see cref="KaraokeLayout.Scale(double)"/>): the
     /// top row's capitals (and kanji, with their edge) for Stage, its glow for Neon, the band's soft top for Band. Scroll's
     /// lines end short of the lane, and Text messages' thread fills the layer: null. <paramref name="plan"/> is the song's
-    /// row spacing as the stage set it, when known.
+    /// row spacing as the stage set it, when known. A song with backing words on their own <paramref name="lane"/> (Stage,
+    /// Neon, Band; <see cref="KaraokeBackingLane"/>) reaches up to the lane's capitals, Band's band over it (the Mac's
+    /// db72d4b and 47c23fb).
     /// </summary>
-    public static double? LyricTop(KaraokeLook look, double height, double scale, bool spaced, KaraokeStackPlan? plan = null)
+    public static double? LyricTop(KaraokeLook look, double height, double scale, bool spaced, KaraokeStackPlan? plan = null, bool lane = false)
     {
         var type = TypeSize(look, height, scale);
         double TopRow() => plan is not null
             ? plan.Baselines(height, type, 0).Top
             : KaraokeLayout.Baselines(height, type, spaced, 0).Top;
-        return look switch
+        var laneTop = lane && KaraokeBackingLane.HasLane(look)
+            ? type * (KaraokeBackingLane.Rise(look) + KaraokeBackingLane.Size * 0.9) : 0;
+        switch (look)
         {
-            KaraokeLook.Stage => TopRow() - type * 0.9,
-            KaraokeLook.Neon => TopRow() - type * 1.0,
-            KaraokeLook.Band => height * (1 - BandShare * Math.Sqrt(Math.Max(0, scale))) - height * 0.05,
-            _ => null,
-        };
+            case KaraokeLook.Stage:
+                return TopRow() - Math.Max(type * 0.9, laneTop);
+            case KaraokeLook.Neon:
+                return TopRow() - Math.Max(type * 1.0, laneTop);
+            case KaraokeLook.Band:
+                var bandTop = height * (1 - BandShare * Math.Sqrt(Math.Max(0, scale)));
+                // The band reaches over a backing lane.
+                if (lane && plan is not null)
+                {
+                    var main = KaraokeLayout.BandMain(bandTop, height, type, plan);
+                    return Math.Min(bandTop, main - type * (KaraokeBackingLane.Rise(KaraokeLook.Band) + KaraokeBackingLane.Size * 1.15))
+                           - height * 0.05;
+                }
+                return bandTop - height * 0.05;
+            default:
+                return null;
+        }
     }
 
     /// <summary><paramref name="look"/>'s type size at karaoke's <paramref name="scale"/> (the Mac's <c>KaraokeStage.typeSize</c>).</summary>

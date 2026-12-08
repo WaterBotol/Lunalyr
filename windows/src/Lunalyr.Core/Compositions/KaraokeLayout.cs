@@ -98,4 +98,21 @@ public static class KaraokeLayout
     /// <summary>How far a reading <paramref name="readingWidth"/> wide is scaled: no more than its line's fit, and to fit the room.</summary>
     public static double ReadingFit(double lineFit, double width, double readingWidth) =>
         readingWidth > 0 ? Math.Min(lineFit, Room(width) / readingWidth) : lineFit;
+
+    /// <summary>Band's next line is set at this share of the type size (the Mac's <c>KaraokeStage.bandNextShare</c>).</summary>
+    public const double BandNextShare = 0.62;
+
+    /// <summary>
+    /// Where Band sets the line being sung: halfway down the band (<paramref name="top"/> to <paramref name="foot"/>), or
+    /// higher when the song's deepest stack under it would reach the next line's capitals (that line is set at
+    /// <see cref="BandNextShare"/>, its baseline at 0.82 of the band). The Mac's <c>KaraokeStage.bandMain</c>.
+    /// </summary>
+    public static double BandMain(double top, double foot, double type, KaraokeStackPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var main = top + (foot - top) * 0.50;
+        var next = top + (foot - top) * 0.82;
+        var needed = type * (plan.Depth + BandNextShare * 0.84 + 0.06);
+        return Math.Min(main, next - needed);
+    }
 }

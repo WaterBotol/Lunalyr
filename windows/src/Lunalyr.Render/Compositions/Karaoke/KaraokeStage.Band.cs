@@ -15,7 +15,7 @@ internal sealed partial class KaraokeStage
     /// <summary>Above Band's line, the band keeps this much room (type sizes).</summary>
     public const double BandHeadroom = 1.05;
     /// <summary>Band's next line is set at this share of the type size.</summary>
-    public const double BandNextShare = 0.62;
+    public const double BandNextShare = KaraokeLayout.BandNextShare;
     /// <summary>Band's and Scroll's shadow under their letters.</summary>
     private const double BandShadow = 0.25;
 
@@ -23,13 +23,7 @@ internal sealed partial class KaraokeStage
     /// Where Band sets the line being sung: halfway down the band, or higher when the song's deepest stack under it would
     /// reach the next line's capitals (that line is set at <see cref="BandNextShare"/>, its baseline at 0.82 of the band).
     /// </summary>
-    public static double BandMain(double top, double foot, double type, KaraokeStackPlan plan)
-    {
-        var main = top + (foot - top) * 0.50;
-        var next = top + (foot - top) * 0.82;
-        var needed = type * (plan.Depth + BandNextShare * 0.84 + 0.06);
-        return Math.Min(main, next - needed);
-    }
+    public static double BandMain(double top, double foot, double type, KaraokeStackPlan plan) => KaraokeLayout.BandMain(top, foot, type, plan);
 
     private void DrawBand()
     {
@@ -40,6 +34,12 @@ internal sealed partial class KaraokeStage
         // up with it.
         var main = BandMain(bandTop, foot, type, PlanFor(band: true));
         var fillTop = Math.Min(bandTop, main - type * BandHeadroom);
+        // A song with backing on the lane: the band reaches over it, all song long.
+        if (Schedule.Lane.Items.Count > 0)
+        {
+            var lane = main - type * KaraokeBackingLane.Rise(KaraokeLook.Band);
+            fillTop = Math.Min(fillTop, lane - type * KaraokeBackingLane.Size * 1.15);
+        }
         var level = 0.0;
         foreach (var line in Schedule.Lines) level = Math.Max(level, KaraokeSchedule.VersePresence(line, _time));
         if (level > 0.001)
@@ -61,6 +61,7 @@ internal sealed partial class KaraokeStage
         var nextBaseline = bandTop + (foot - bandTop) * 0.82;
         foreach (var (at, roll, weight) in KaraokeLooks.Arrangements(Schedule, focus, KaraokeLook.Band, _time, _f.ReduceMotion))
             DrawBandLines(type, at, roll, weight, main, nextBaseline);
+        DrawLane(KaraokeLook.Band, type, main);
         DrawCountdowns(type, BandGold, null, _ => KaraokeCountdown.BadgeCentre(Width / 2 - type * KaraokeCountdown.Radius, main, type));
     }
 
@@ -112,6 +113,7 @@ internal sealed partial class KaraokeStage
                                  reading.WipeAt(_time), unsung, sung, BandShadow, weighted: false);
                 }
             }
+            if (!KaraokeBackingLane.UnderLine(Schedule, line.Row, KaraokeLook.Band)) continue;
             DrawBacking(line, piece, x, baseline, fit, type,
                         hasReading ? type * fit * (BandReadingDrop + KaraokeType.Share.Reading * 1.1) : type * 0.66 * fit,
                         margin, Align.Centre, near, shrink, neon: false);

@@ -57,7 +57,7 @@ internal sealed partial class KaraokeStage : IDisposable
     private const long KeepFrames = 90;
 
     /// <summary>What a piece is, for its cache key.</summary>
-    private enum PieceKind { Line, Reading, Translation, Backing, Numeral, Title }
+    private enum PieceKind { Line, Reading, Translation, Backing, Lane, Numeral, Title }
 
     private readonly KaraokePainter _paint = new();
     private KaraokeFonts? _fonts;
@@ -81,6 +81,9 @@ internal sealed partial class KaraokeStage : IDisposable
 
     /// <summary>Some sung line has a reading drawn under it.</summary>
     public bool HasReadings { get; private set; }
+
+    /// <summary>The rows' spacing the look drawn last set (the Mac's <c>latestPlan</c>), for the Cheer pad's lane; null before.</summary>
+    public KaraokeStackPlan? LatestPlan { get; private set; }
 
     /// <summary>
     /// Takes in the song's <paramref name="lines"/> (once per song: the same list again keeps what is set), each line's
@@ -109,6 +112,7 @@ internal sealed partial class KaraokeStage : IDisposable
         _texts.Clear();
         _plan = null;
         _bandPlan = null;
+        LatestPlan = null;
         _partsFor = null;
         Schedule = KaraokeSchedule.Empty;
         HasReadings = false;
@@ -152,8 +156,9 @@ internal sealed partial class KaraokeStage : IDisposable
                 if (ReadingOf(line) is not null) readings.Add(line.Row);
                 if (TranslationOf(line) is not null) translations.Add(line.Row);
             }
-        if (band) return _bandPlan ??= KaraokeStackPlan.For(Schedule, readings.Contains, _ => false, readingDrop: BandReadingDrop);
-        return _plan ??= KaraokeStackPlan.For(Schedule, readings.Contains, translations.Contains);
+        // Stage, Neon and Band set backing words on their lane (KaraokeBackingLane): only a line made of them hangs them under itself.
+        if (band) return LatestPlan = _bandPlan ??= KaraokeStackPlan.For(Schedule, readings.Contains, _ => false, readingDrop: BandReadingDrop, lane: true);
+        return LatestPlan = _plan ??= KaraokeStackPlan.For(Schedule, readings.Contains, translations.Contains, lane: true);
     }
 
     /// <summary>
@@ -272,9 +277,12 @@ internal sealed partial class KaraokeStage : IDisposable
                 _paint.Paint(translation, At(tx, y), setFit, KaraokeSubLines.Presence(line, 2, _time, _f.ReduceMotion),
                              translation.Unwiped, Unsung, sung, KaraokeType.ShadowOpacity);
             }
-            DrawBacking(line, piece, x, baseline, fit, type, type * stack.Backing, margin, line.StageRow == 0 ? Align.Leading : Align.Trailing,
-                        presence, 1, neon: false);
+            if (KaraokeBackingLane.UnderLine(Schedule, line.Row, KaraokeLook.Stage))
+                DrawBacking(line, piece, x, baseline, fit, type, type * stack.Backing, margin, line.StageRow == 0 ? Align.Leading : Align.Trailing,
+                            presence, 1, neon: false);
         }
+        // Backing words on their own lane above the rows (KaraokeBackingLane).
+        DrawLane(KaraokeLook.Stage, type, top);
         // A verse's first line takes the top row, from the left margin.
         DrawCountdowns(type, Sung, null, line => KaraokeCountdown.BadgeCentre(margin, line.StageRow == 0 ? top : bottom, type));
     }
@@ -359,6 +367,37 @@ internal sealed partial class KaraokeStage : IDisposable
             }
             if (neon) _paint.PaintNeon(text, At(atX, atY), scale, opacity, text.WipeAt(_time), BackingAqua);
             else _paint.Paint(text, At(atX, atY), scale, opacity, text.WipeAt(_time), BackingUnsung, BackingAqua, KaraokeType.ShadowOpacity);
+        }
+    }
+
+    // ---- The backing lane (the Mac's KaraokeBackingLane.swift drawLane) ----
+
+    /// <summary>
+    /// The backing lane above the rows (Stage, Neon) or the line being sung (Band), its baseline
+    /// <see cref="KaraokeBackingLane.Rise"/> type sizes above <paramref name="topBaseline"/>: centred, clear of a verse badge
+    /// at Stage's left margin, with room for its own aqua badge counting in.
+    /// </summary>
+    private void DrawLane(KaraokeLook look, double type, double topBaseline)
+    {
+        var items = Schedule.Lane.Items;
+        if (items.Count == 0) return;
+        var size = Math.Round(type * KaraokeBackingLane.Size, MidpointRounding.AwayFromZero);
+        var baseline = topBaseline - type * KaraokeBackingLane.Rise(look);
+        var room = Width * (1 - 2 * MarginShare) - 2 * type * 2.4;
+        var neon = look == KaraokeLook.Neon;
+        foreach (var item in items)
+        {
+            if (_time < item.Appear - 0.05 || _time > item.Leave + KaraokeSchedule.LeaveSpan + 0.05) continue;
+            var presence = KaraokeBackingLane.Presence(item, _time);
+            if (!(presence > 0.002)) continue;
+            if (Piece(PieceKind.Lane, item.Line, 0, item.Text, item.Words, size, KaraokeType.Role.Lyric, item.Start, item.End, neon) is not { } text) continue;
+            var fit = Math.Min(1, room / Math.Max(text.Width, 1));
+            var x = (Width - text.Width * fit) / 2;
+            if (neon) _paint.PaintNeon(text, At(x, baseline), fit, presence, text.WipeAt(_time), BackingAqua);
+            else _paint.Paint(text, At(x, baseline), fit, presence, text.WipeAt(_time), BackingUnsung, BackingAqua, KaraokeType.ShadowOpacity);
+            if (KaraokeBackingLane.Count(item, _time) is { } count)
+                DrawBadge(count with { Opacity = count.Opacity * presence }, At(x - size * 1.2, baseline - size * 0.36), size, BackingAqua,
+                          neon ? BackingAqua : null);
         }
     }
 

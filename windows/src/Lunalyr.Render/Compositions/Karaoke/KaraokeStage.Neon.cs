@@ -54,8 +54,10 @@ internal sealed partial class KaraokeStage
                 _paint.PaintNeon(translation, At((Width - translation.Width * setFit) / 2, y), setFit,
                                  KaraokeSubLines.Presence(line, 2, _time, _f.ReduceMotion), translation.Unwiped, glow);
             }
-            DrawBacking(line, piece, x, baseline, fit, type, type * stack.Backing, margin, Align.Centre, presence, 1, neon: true);
+            if (KaraokeBackingLane.UnderLine(Schedule, line.Row, KaraokeLook.Neon))
+                DrawBacking(line, piece, x, baseline, fit, type, type * stack.Backing, margin, Align.Centre, presence, 1, neon: true);
         }
+        DrawLane(KaraokeLook.Neon, type, top);
         DrawCountdowns(type, NeonGlow, NeonGlow, line => KaraokeCountdown.BadgeCentre(Width / 2 - type * KaraokeCountdown.Radius,
                                                                                      line.StageRow == 0 ? top : bottom, type));
     }

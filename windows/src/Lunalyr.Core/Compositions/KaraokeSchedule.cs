@@ -2,7 +2,8 @@
 // 96abb8e for the numbered countdown and the backing words, and cf423e4 for the verse times Band and Scroll roll by;
 // Lunalyr's own lines). Which lines are sung, when each verse starts, which of the two rows a line takes, and when it
 // appears, leaves and counts in. Backing words in brackets are lifted out of their line (KaraokeBacking): the lead's
-// words time the line, and the line lingers after the last of either. Pure: song time in, presence out.
+// words time the line, and the line lingers after the last of either; Stage, Neon and Band set them on a lane of their
+// own (KaraokeBackingLane, the Mac's db72d4b and 47c23fb). Pure: song time in, presence out.
 
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Timing;
@@ -75,6 +76,7 @@ public sealed partial class KaraokeSchedule
     {
         Lines = lines;
         Backing = backing;
+        Lane = KaraokeBackingLane.For(backing);
     }
 
     /// <summary>The sung lines, in order.</summary>
@@ -82,6 +84,9 @@ public sealed partial class KaraokeSchedule
 
     /// <summary>The lines that had backing words, by their index in the song's lines: their lead and the backing lifted out.</summary>
     public IReadOnlyDictionary<int, KaraokeBacking> Backing { get; }
+
+    /// <summary>Those backing words on a lane of their own (Stage, Neon, Band; <see cref="KaraokeBackingLane"/>).</summary>
+    public KaraokeBackingLane Lane { get; }
 
     /// <summary>A song with nothing to sing.</summary>
     public static KaraokeSchedule Empty { get; } = new([], new Dictionary<int, KaraokeBacking>());
@@ -237,9 +242,10 @@ public sealed partial class KaraokeSchedule
         }
     }
 
-    /// <summary>Stage and Neon's windows (the Mac's <c>moves(at:)</c>), each from a moment before it until just after.</summary>
+    /// <summary>Stage and Neon's windows (the Mac's <c>moves(at:)</c>), each from a moment before it until just after; the backing lane's too.</summary>
     private void AddStageWindows(List<(double From, double To)> windows)
     {
+        Lane.AddWindows(windows);
         foreach (var line in Lines)
         {
             windows.Add((line.WipeFrom - PaceLead, line.SungUntil + 0.05));
