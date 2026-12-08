@@ -35,6 +35,18 @@ public class CreditCueTests
         Assert.Equal(["作词 : 方文山"], CreditCues.Cues(chinese).Select(c => c.Text));
     }
 
+    // Ported from CreditsLayerTests.swift: testAJapaneseSongFullOfKanjiIsNotTakenForChinese (1f5e96d: a Japanese line can
+    // be mostly kanji; its kana still say it isn't Chinese)
+    [Fact]
+    public void AJapaneseSongFullOfKanjiIsNotTakenForChinese()
+    {
+        static IEnumerable<string> CuesOf(params string[] sung) =>
+            CreditCues.Cues([Credit("词：　Nagi", 1), .. sung.Select((text, i) => new LyricLine { Start = 10 + i * 4, End = 13 + i * 4, Text = text })])
+                .Select(cue => cue.Text);
+        Assert.Equal(["Lyrics by: Nagi"], CuesOf("朝焼色の海岸線を走る", "透明な季節の青空"));
+        Assert.Equal(["词：　Nagi"], CuesOf("我们在海边等天亮", "晚风吹过旧街道")); // a Chinese song keeps its own
+    }
+
     // Ported from CreditsLayerTests.swift: testCuesArriveOneAfterAnother
     [Fact]
     public void CuesArriveOneAfterAnother()

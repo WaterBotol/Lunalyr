@@ -9,13 +9,14 @@ namespace Lunalyr.Core.Lyrics.Parsing;
 public static partial class LyricCredits
 {
     /// <summary>
-    /// Whether the song is sung in something other than Chinese: its sung lines are under 30% Han. No sung lines:
-    /// unknown, so false (credits are kept as they are).
+    /// Whether the song is sung in something other than Chinese: its sung lines are under 30% Han, or at least a tenth
+    /// kana (Japanese, however many kanji it has; the Mac's 1f5e96d). No sung lines: unknown, so false (credits are kept
+    /// as they are).
     /// </summary>
     public static bool SungInAnotherLanguage(IReadOnlyList<LyricLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        int han = 0, letters = 0;
+        int han = 0, kana = 0, letters = 0;
         foreach (var line in lines)
         {
             if (line.Credit == true) continue;
@@ -24,9 +25,10 @@ public static partial class LyricCredits
                 if (!IsLetterOrMark(rune)) continue;
                 letters++;
                 if (IsHan(rune)) han++;
+                if (rune.Value is >= 0x3041 and <= 0x30FF) kana++;
             }
         }
-        return letters > 0 && (double)han / letters < 0.3;
+        return letters > 0 && ((double)han / letters < 0.3 || (double)kana / letters >= 0.1);
     }
 
     /// <summary>
