@@ -223,7 +223,7 @@ public sealed class KaraokeScoringService : IKaraokeMicrophones, IDisposable
 
     public event EventHandler? Changed;
 
-    /// <summary>The menu, listing the devices as it opens. Each item's Help carries its badge ("Mic 2") for now.</summary>
+    /// <summary>The menu, listing the devices as it opens: a pick carries its badge ("Mic 2"), and is greyed while its device is away.</summary>
     public IReadOnlyList<KaraokeMenuItem> MenuItems()
     {
         IReadOnlyList<KaraokeInputDevice> devices;
@@ -245,7 +245,7 @@ public sealed class KaraokeScoringService : IKaraokeMicrophones, IDisposable
     {
         KaraokeMicMenu.EntryKind.Header => KaraokeMenuItem.Header(entry.Title, entry.Id),
         KaraokeMicMenu.EntryKind.Separator => KaraokeMenuItem.Separator(entry.Id),
-        _ => new KaraokeMenuItem(entry.Id, entry.Title, entry.Checked, entry.Enabled, entry.Badge),
+        _ => new KaraokeMenuItem(entry.Id, entry.Title, entry.Checked, entry.Enabled, Badge: entry.Badge, Greyed: entry.Greyed),
     };
 
     /// <summary>An item of the menu last read was chosen: it is picked, or unpicked (its Hear mics effects go with it).</summary>

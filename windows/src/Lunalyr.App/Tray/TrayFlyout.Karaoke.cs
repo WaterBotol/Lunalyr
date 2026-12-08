@@ -157,7 +157,12 @@ public sealed partial class TrayFlyout
             {
                 KaraokeMenuItemKind.Separator => new MenuFlyoutSeparator(),
                 KaraokeMenuItemKind.Header => new MenuFlyoutItem { Text = item.Title, IsEnabled = false },
-                _ => new ToggleMenuFlyoutItem { Text = item.Title, IsChecked = item.Checked, IsEnabled = item.Enabled },
+                // A microphone pick's badge ("Mic 2") sits at the right, and a pick whose device is away is greyed (as Controls' menu).
+                _ => new ToggleMenuFlyoutItem
+                {
+                    Text = item.Title, IsChecked = item.Checked, IsEnabled = item.Enabled,
+                    KeyboardAcceleratorTextOverride = item.Badge ?? "", Opacity = item.Greyed ? 0.5 : 1,
+                },
             };
             if (item.Help is { } help)
             {

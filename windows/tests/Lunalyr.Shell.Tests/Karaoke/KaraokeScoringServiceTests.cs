@@ -115,7 +115,9 @@ public class KaraokeScoringServiceTests
         var again = service.MenuItems();
         var picked = again.Single(i => i.Id == "scarlett#1");
         Assert.True(picked.Checked);
-        Assert.Equal("Mic 1", picked.Help); // the badge, until the panel's items carry one
+        Assert.Equal("Mic 1", picked.Badge);
+        Assert.Null(picked.Help);
+        Assert.False(picked.Greyed);
         service.Choose("scarlett#1");
         Assert.Equal(["shure"], service.Picks().Select(p => p.Id));
         Assert.Empty(world.Settings.KaraokeMicEffects);
