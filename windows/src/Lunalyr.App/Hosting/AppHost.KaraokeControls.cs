@@ -77,6 +77,8 @@ internal sealed partial class AppHost
                     Scoring = _karaokeScoring,
                     Monitor = _karaokeMonitor,
                     Cheer = _karaokeCheer,
+                    Melodies = KaraokeMelodies.For(_karaokeScoring, () => controller?.KaraokeScoringSong() ?? KaraokeSongNow.None,
+                                                   Lunalyr.App.Tray.ShellUrlLauncher.Instance),
                     Devices = _microphones,
                     Screen = KaraokeFullScreen,
                     Bounds = DisplayBounds,

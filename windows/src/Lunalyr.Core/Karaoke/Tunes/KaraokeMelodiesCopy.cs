@@ -39,19 +39,25 @@ public enum KaraokeGuideKind
 /// <summary>
 /// Karaoke Controls › Song Melodies: its words (the Mac's KaraokeMelodiesCopy, KaraokeMelodiesSection.swift, 2388a67,
 /// ab4f605, f013f64, 9caf4d5). Windows words where the Mac names its own things: "this PC", Windows' music apps,
-/// Energy saver, and no macOS privacy pane.
+/// Energy saver, and no macOS privacy pane. Windows learns no tune while listening, so the caption doesn't say it does.
 /// </summary>
 public static class KaraokeMelodiesCopy
 {
     public const string Title = "Song Melodies";
-    public const string Caption = "The pitch strip shows the notes ahead for songs it knows. Lunalyr learns a song’s tune when you sing it with the vocal audible. It saves notes, never sound, on this PC.";
+    public const string Caption = "The pitch strip shows the notes ahead for songs it knows. It saves notes, never sound, on this PC.";
     public const string Learn = "Learn tunes while I listen";
     public static readonly string LearnCaption = $"Also learns songs you just play in Apple Music or Spotify, with Karaoke off too. It hears only that app, and stops once it knows a song, after about {KaraokeTune.MostTakes} plays. Uses a little more power; pauses while Energy saver is on.";
     public const string Add = "Add UltraStar Charts…";
+    public const string AddHelp = "Choose UltraStar .txt files, or a folder of them. Each is matched to songs by its title and artist.";
     public const string AddForSong = "Add for This Song…";
+    public const string AddForSongHelp = "Choose the chart for the song playing now, even if its title is spelled another way";
+    /// <summary>Add for This Song with nothing playing.</summary>
+    public const string PlayFirst = "Play the song first, then add its chart.";
     public const string Find = "Find Charts on USDB";
+    public const string FindHelp = "Opens USDB, a community library of UltraStar charts, in your browser. It needs a free account.";
     public const string Site = "https://usdb.animux.de/";
     public const string Clear = "Clear…";
+    public const string ClearButton = "Clear Melodies";
     public const string ClearTitle = "Clear every song melody?";
     public const string ClearMessage = "The learned melodies and the added charts are removed from this PC. Your original chart files stay where they are.";
 

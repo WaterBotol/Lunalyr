@@ -9,6 +9,7 @@
 
 using System.Collections.Concurrent;
 using Lunalyr.Core.Karaoke.Scoring;
+using Lunalyr.Core.Karaoke.Tunes;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Shell.Settings;
@@ -46,6 +47,8 @@ public sealed class KaraokeScoringService : IKaraokeMicrophones, IDisposable
         public IKaraokeMusicSource? Music { get; init; }
         /// <summary>The voice separator for the reference melody (null: Key fit only).</summary>
         public IVoiceSeparator? Separator { get; init; }
+        /// <summary>The UltraStar charts kept (Song Melodies; null: none are looked up).</summary>
+        public KaraokeTuneStore? Guides { get; init; }
         /// <summary>The model's thread (default: one of its own). Tests pass their own.</summary>
         public IKaraokeDispatcher? Dispatcher { get; init; }
         /// <summary>Whether the timer ticks (tests drive <see cref="Tick"/> themselves).</summary>
@@ -89,6 +92,7 @@ public sealed class KaraokeScoringService : IKaraokeMicrophones, IDisposable
             Music = wiring.Music,
             MakeSeparator = wiring.Separator is { } separator ? rate => new KaraokePieceSeparator(separator, rate) : null,
             MicsAudible = () => _micsAudible(),
+            Guides = wiring.Guides,
             Log = wiring.Log,
         });
         Model.Changed += (_, _) => Announce();
@@ -99,6 +103,9 @@ public sealed class KaraokeScoringService : IKaraokeMicrophones, IDisposable
 
     /// <summary>The 30-day ranking (Karaoke Controls' Top Scores and Clear Ranking), saved in the settings.</summary>
     public KaraokeRanking Ranking { get; }
+
+    /// <summary>The UltraStar charts kept, the model's notes ahead (Song Melodies), or null.</summary>
+    public KaraokeTuneStore? Guides => _w.Guides;
 
     /// <summary>Each mic's level, for Karaoke Controls' meters.</summary>
     public KaraokeMicLevels Levels { get; } = new();

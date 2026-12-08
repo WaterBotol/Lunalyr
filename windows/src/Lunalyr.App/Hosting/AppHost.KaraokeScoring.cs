@@ -1,8 +1,10 @@
 // Karaoke scoring in the host (Mac Test Builds 180–191): the picked microphones through WASAPI, the PC's audio through
-// System audio's capture (a listener), and the voice separator when this build has one. Nothing opens under --demo or
-// --no-playback: one gate closes the microphones and the PC's audio alike.
+// System audio's capture (a listener), the voice separator when this build has one, and the UltraStar charts kept in
+// %LOCALAPPDATA%\Lunalyr\Melodies (Song Melodies). Nothing opens under --demo or --no-playback: one gate closes the
+// microphones and the PC's audio alike.
 
 using Lunalyr.Core.Karaoke.Scoring;
+using Lunalyr.Core.Karaoke.Tunes;
 using Lunalyr.Core.Playback;
 using Lunalyr.Platform.Audio;
 using Lunalyr.Shell;
@@ -32,6 +34,7 @@ internal sealed partial class AppHost
             Devices = microphones,
             Music = _systemAudio?.KaraokeMusic(() => KaraokeAudioAllowed),
             Separator = separator,
+            Guides = new KaraokeTuneStore(Path.Combine(DataRoot, "Melodies")),
             Log = Log,
         });
         _microphones = microphones;

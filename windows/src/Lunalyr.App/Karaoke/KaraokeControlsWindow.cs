@@ -21,6 +21,8 @@ internal sealed record KaraokeControlsSources
     public KaraokeScoringService? Scoring { get; init; }
     public KaraokeMonitorService? Monitor { get; init; }
     public KaraokeCheerService? Cheer { get; init; }
+    /// <summary>Song Melodies' charts (null: the section isn't shown).</summary>
+    public KaraokeMelodies? Melodies { get; init; }
     public IKaraokeInputDevices? Devices { get; init; }
     public IKaraokeFullScreen? Screen { get; init; }
     /// <summary>The raised display's bounds on the desktop, in pixels, or null (the full-screen part knows its displays).</summary>
@@ -30,7 +32,8 @@ internal sealed record KaraokeControlsSources
 /// <summary>
 /// Karaoke Controls (U7; the Mac's KaraokeControlsWindow.swift and KaraokeControlsView.swift, Test Builds 180–191), built
 /// in code. Left: Now Playing, Scoring, Microphones (Hear mics through this PC, then each pick with its name, level,
-/// effects and sliders, then Add Microphone), the Cheer Pad. Right: Karaoke Settings and Top Scores · last 30 days. One
+/// effects and sliders, then Add Microphone), the Cheer Pad. Right: Karaoke Settings, Song Melodies and Top Scores · last
+/// 30 days. One
 /// window per app, 960 × 720 (no smaller than 900 × 560), where it was last left. It never sits on the raised karaoke
 /// screen (KaraokeControlsPlacement): moved to the middle of another display, or put away while full screen lasts when
 /// there is none. Closing saves where it was and lets it go (the Mac's windowWillClose, re-implemented from its behaviour).
@@ -106,6 +109,7 @@ internal sealed partial class KaraokeControlsWindow : Window
         left.Children.Add(CheerPad());
         var right = new StackPanel { Spacing = 26, Margin = new Thickness(24, 0, 28, 0) };
         right.Children.Add(SettingsSection());
+        if (_s.Melodies is not null) right.Children.Add(MelodiesSection());
         right.Children.Add(RankingSection());
         var columns = new Grid { Padding = new Thickness(0, 24, 0, 20) };
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -214,6 +218,7 @@ internal sealed partial class KaraokeControlsWindow : Window
                 scoring.Ranking.Changed += OnAnything;
             }
             if (_s.Monitor is { } monitor) monitor.Changed += OnAnything;
+            if (_s.Melodies is { } melodies) melodies.Changed += OnAnything;
             if (_s.Screen is { } screen) screen.Changed += OnScreen;
         }
         else
@@ -225,6 +230,7 @@ internal sealed partial class KaraokeControlsWindow : Window
                 scoring.Ranking.Changed -= OnAnything;
             }
             if (_s.Monitor is { } monitor) monitor.Changed -= OnAnything;
+            if (_s.Melodies is { } melodies) melodies.Changed -= OnAnything;
             if (_s.Screen is { } screen) screen.Changed -= OnScreen;
         }
     }
@@ -454,6 +460,7 @@ internal sealed partial class KaraokeControlsWindow : Window
         RefreshMicrophones(settings, picks);
         RefreshCheer(settings);
         RefreshSettings(settings);
+        RefreshMelodies();
         RefreshRanking();
     }
 }
