@@ -17,6 +17,7 @@
 // on the dispatcher's thread, and what arrives from the sessions' and the permission's threads is posted there.
 
 using Lunalyr.Core.Compositions;
+using Lunalyr.Core.Karaoke.Tunes;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 
@@ -76,6 +77,11 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         public Func<double, IKaraokeStreamSeparator?>? MakeSeparator { get; init; }
         /// <summary>Hear mics is playing a singer through the PC: the PC's audio then carries the singer too, so it isn't listened to.</summary>
         public Func<bool> MicsAudible { get; init; } = () => false;
+        /// <summary>
+        /// The song melodies kept on this PC, whose UltraStar charts give the notes ahead and what Pitch judges by (null:
+        /// none used). Windows only reads charts from it: no tune is learned (no vocal remover).
+        /// </summary>
+        public KaraokeTuneStore? Guides { get; init; }
         public Logger Log { get; init; } = Logger.Null;
     }
 
@@ -120,6 +126,12 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private bool _publishPending;
     private double _lastPublish = double.NegativeInfinity;
     private string[] _published = [];
+    /// <summary>This song's chart, placed on the song's time, and the song it was looked up for.</summary>
+    private KaraokeTune? _guide;
+    private string? _guideSong;
+    /// <summary>Octaves the guide is drawn away from where it is written.</summary>
+    private int _guideOctave;
+    private KaraokeGuideStatus _guideStatus = KaraokeGuideStatus.None;
     private bool _authorizing;
     private int _authorizingThread;
 
@@ -130,8 +142,9 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private KaraokeRankingEntry? _rankedEntry;
     private double? _cardStart;
     // What other threads read of the four above, replaced whole on each change (a struct or double? could tear).
-    private sealed record Shared(KaraokeScoringStatus Status, KaraokeSongResult? Result, KaraokeRankingEntry? RankedEntry, double? CardStart);
-    private volatile Shared _shared = new(KaraokeScoringStatus.Off, null, null, null);
+    private sealed record Shared(KaraokeScoringStatus Status, KaraokeSongResult? Result, KaraokeRankingEntry? RankedEntry, double? CardStart,
+                                 KaraokeGuideStatus GuideStatus);
+    private volatile Shared _shared = new(KaraokeScoringStatus.Off, null, null, null, KaraokeGuideStatus.None);
     private (KaraokeLiveBoard Board, KaraokeVoiceSample? Sample) _voice = (KaraokeLiveBoard.Empty, null);
 
     public KaraokeScoringModel(Options options)
@@ -152,6 +165,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     /// then: the score is made as the last line goes either way.
     /// </summary>
     public double? CardStart => _shared.CardStart;
+    /// <summary>What the strip knows of this song ahead, for Karaoke Controls (the Mac's <c>guideStatus</c>).</summary>
+    public KaraokeGuideStatus GuideStatus => _shared.GuideStatus;
 
     public event EventHandler? Changed;
     public event EventHandler? LiveChanged;
@@ -227,6 +242,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         }
         _lastTime = time;
         _lastPlaying = playing;
+        FindGuide();
         if (time is { } now) _clock.Set(now, _o.HostNow(), playing);
         else _clock.Set(0, _o.HostNow(), false);
         if (time is { } at)
@@ -388,6 +404,74 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         _harmony?.Drain();
     }
 
+    // ---- The tune known ahead (the Mac's 2388a67; charts only on Windows) ----
+
+    /// <summary>The notes around now that the board carries (s): what the strip shows behind and ahead of it.</summary>
+    public const double GuideBehind = 4.5;
+    public const double GuideAhead = 4.5;
+    /// <summary>The guide changes octave only when the window's middle is this far (semitones) from its own.</summary>
+    private const double OctaveSlack = 8.0;
+
+    /// <summary>
+    /// Looks the song's chart up once its name is known: the best of its charts that fits the lyrics' timing
+    /// (<see cref="KaraokeChartFit"/>), placed on the song's time; none when none fits. The Mac falls back to a tune learned
+    /// from an earlier play; Windows learns none.
+    /// </summary>
+    private void FindGuide()
+    {
+        if (_o.Guides is not { } guides || _o.NowPlaying() is not { } now || now.Title.Length == 0 || now.IsStream) return;
+        var song = GuideKey(now);
+        if (song == _guideSong) return;
+        _guideSong = song;
+        _guideOctave = 0;
+        var timed = new KaraokeScoringSong(_lines);
+        var charts = guides.Charts(now.Title, now.Artist);
+        KaraokeTune? best = null;
+        KaraokeChartFit.Fit? bestFit = null;
+        foreach (var chart in charts)
+        {
+            if (KaraokeChartFit.Best(chart, timed) is not { Accepted: true } fit || (bestFit is { } so && !(fit.Score > so.Score))) continue;
+            best = chart;
+            bestFit = fit;
+        }
+        _guide = best is not null && bestFit is { } placed ? best.Shifted(placed.Offset) : null;
+        var status = _guide is not null ? KaraokeGuideStatus.Chart
+            : charts.Count > 0 ? KaraokeGuideStatus.ChartDoesNotFit(learned: false)
+            : KaraokeGuideStatus.None;
+        if (status == _guideStatus) return;
+        _guideStatus = status;
+        Announce();
+    }
+
+    /// <summary>The song a guide is for: the track can move on before its score is made.</summary>
+    private static string GuideKey(KaraokeNowPlaying now) =>
+        $"{now.Artist}\n{now.Title}\n{(long)Math.Round(now.Duration, MidpointRounding.AwayFromZero)}";
+
+    /// <summary>
+    /// Looks again: a chart was added or the melodies were cleared (Karaoke Controls). Posted to the model's thread, as
+    /// everything that changes the model is.
+    /// </summary>
+    public void GuidesChanged() => _o.Dispatcher.Post(() =>
+    {
+        _guideSong = null;
+        _guide = null;
+        _guideOctave = 0;
+        var had = _guideStatus;
+        _guideStatus = KaraokeGuideStatus.None;
+        FindGuide();
+        if (_guideStatus == KaraokeGuideStatus.None && had != KaraokeGuideStatus.None) Announce();
+    });
+
+    /// <summary>The guide's notes within <see cref="GuideBehind"/> and <see cref="GuideAhead"/> of <paramref name="time"/>, in the octave nearest <paramref name="centre"/>.</summary>
+    private List<KaraokeTuneNote>? GuideNotes(double time, double centre)
+    {
+        if (_guide is not { } guide || guide.Median is not { } median) return null;
+        if (Math.Abs(centre - (median + 12 * _guideOctave)) > OctaveSlack)
+            _guideOctave = (int)Math.Round((centre - median) / 12, MidpointRounding.AwayFromZero);
+        double from = time - GuideBehind, to = time + GuideAhead;
+        return [.. guide.Notes.Where(n => n.End >= from && n.Start <= to).Select(n => n with { Midi = n.Midi + 12 * _guideOctave })];
+    }
+
     // ---- Inside ----
 
     /// <summary>Start times and ends of the sung lines and their words.</summary>
@@ -408,6 +492,11 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         _harmony = _o.Music is null ? null : new KaraokeHarmonyFeed(_clock.SongTime, _o.MakeSeparator);
         _musicPermitted = null;
         _musicHeldForHearMics = false;
+        // Looked up again against these lines.
+        _guide = null;
+        _guideSong = null;
+        _guideOctave = 0;
+        _guideStatus = KaraokeGuideStatus.None;
         _generation++;
         _songId = songId;
         _lines = lines;
@@ -540,7 +629,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     /// <summary>Publishes the status, result, ranked entry and card time to other threads, then says so.</summary>
     private void Announce()
     {
-        _shared = new Shared(_status, _result, _rankedEntry, _cardStart);
+        _shared = new Shared(_status, _result, _rankedEntry, _cardStart, _guideStatus);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -553,9 +642,10 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         // No pause to wait for: the card comes in now, as the singing ends.
         if (_cardStart is null && !PausesAtEnd()) _cardStart = _singingEnd ?? _lastTime;
         ListenToMusic(false);
-        // One harmony and one reference for every mic (neither: Pitch is left out).
+        // One harmony and one reference for every mic (neither: Pitch is left out). A chart of the song is the reference.
         var track = _harmony?.Track();
-        var reference = _harmony?.Reference();
+        var heard = _harmony?.Reference();
+        var reference = _guide is { } guide ? guide.Reference(heard) : heard;
         var picks = KaraokeMicPick.Unique(_o.Picks());
         var scored = new List<KaraokeSongResult.Mic>();
         for (var index = 0; index < picks.Count; index++)
@@ -596,7 +686,11 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     }
 
     /// <summary>Why the reference melody was, or wasn't, there, for the log.</summary>
-    public string ReferenceNote()
+    public string ReferenceNote() =>
+        _guide is null ? HeardNote() : "an UltraStar chart was used; " + HeardNote();
+
+    /// <summary>What was heard of the song's own vocal, for the log.</summary>
+    private string HeardNote()
     {
         if (_o.Music is null) return "no system-audio source";
         if (_musicHeldForHearMics && _musicPermitted != true) return "not listened to: Hear mics was playing the singers through the PC";
@@ -683,6 +777,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             View = _follow,
             Lag = _lag.Value,
             Reference = _harmony?.RecentReference(board.Time - KaraokeScoring.TrailSeconds, board.Time) ?? [],
+            Guide = GuideNotes(board.Time, _follow.Centre),
         };
         if (!board.Equals(_live)) SetLive(board);
     }

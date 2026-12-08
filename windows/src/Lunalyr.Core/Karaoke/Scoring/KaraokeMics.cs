@@ -4,6 +4,8 @@
 // scored on its own; the song gets one score, the mean of the mics that sang. Every mic's live pitch is drawn on one
 // shared note grid, 2.5 octaves tall, that follows the voices up and down.
 
+using Lunalyr.Core.Karaoke.Tunes;
+
 namespace Lunalyr.Core.Karaoke.Scoring;
 
 /// <summary>One microphone the user picked: a capture endpoint, or one input channel of it, with the name the user gave it.</summary>
@@ -64,6 +66,11 @@ public sealed record KaraokeLiveBoard
     public IReadOnlyList<KaraokeReferencePoint> Reference { get; init; } = [];
     /// <summary>How far behind now the voices are drawn (<see cref="KaraokeVoiceLag"/>).</summary>
     public double Lag { get; init; }
+    /// <summary>
+    /// The song's notes known ahead (an UltraStar chart that fits it, N8), around now and in the octave nearest the
+    /// window: the strip draws them as pale bars instead of <see cref="Reference"/>. Null when none is known.
+    /// </summary>
+    public IReadOnlyList<KaraokeTuneNote>? Guide { get; init; }
 
     /// <summary>The newest frame time across the mics (song seconds).</summary>
     public double Time => Mics.Count == 0 ? 0 : Mics.Max(m => m.State.Time);
@@ -73,7 +80,7 @@ public sealed record KaraokeLiveBoard
 
     public bool Equals(KaraokeLiveBoard? other) =>
         other is not null && Mics.SequenceEqual(other.Mics) && View == other.View && Reference.SequenceEqual(other.Reference)
-        && Lag == other.Lag;
+        && Lag == other.Lag && (Guide is null ? other.Guide is null : other.Guide is not null && Guide.SequenceEqual(other.Guide));
 
     public override int GetHashCode() => HashCode.Combine(Mics.Count, View, Reference.Count, Lag);
 }
