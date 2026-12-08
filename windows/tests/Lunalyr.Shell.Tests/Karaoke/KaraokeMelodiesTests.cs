@@ -4,8 +4,10 @@
 
 using Lunalyr.Core.Karaoke.Scoring;
 using Lunalyr.Core.Karaoke.Tunes;
+using Lunalyr.Core.Lyrics;
 using Lunalyr.Shell.Flyout;
 using Lunalyr.Shell.Karaoke;
+using Lunalyr.Shell.Settings;
 using Lunalyr.Shell.Tests.Fakes;
 
 namespace Lunalyr.Shell.Tests.Karaoke;
@@ -36,6 +38,19 @@ public sealed class KaraokeMelodiesTests : IDisposable
         {
             Opened.Add(url);
             return true;
+        }
+    }
+
+    private sealed class QueueDispatcher : IKaraokeDispatcher
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _queue = new();
+        public int Waiting => _queue.Count;
+        public void Post(Action action) => _queue.Enqueue(action);
+        public void PostAfter(double seconds, Action action) => _queue.Enqueue(action);
+
+        public void Pump()
+        {
+            for (var guard = 0; guard < 10_000 && _queue.TryDequeue(out var action); guard++) action();
         }
     }
 
@@ -117,6 +132,43 @@ public sealed class KaraokeMelodiesTests : IDisposable
         Assert.False(melodies.CanClear);
         Assert.Empty(melodies.Store.Charts("Neon Harbour", "The Lanterns"));
         Assert.True(System.IO.File.Exists(chosen));
+    }
+
+    // Windows' own: Song Melodies wired to scoring: its store is the one the model looks charts up in, and adding a chart
+    // has the model look again on its own thread, where the playing song's chart is then found.
+    [Fact]
+    public async Task SongMelodiesAreWiredToScoring()
+    {
+        var dispatcher = new QueueDispatcher();
+        var store = new KaraokeTuneStore(_store.Path);
+        var settings = new AppSettings { Karaoke = true, KaraokeScoring = true }.Normalized();
+        LyricLine[] lines = [new() { Start = 2, End = 4, Text = "we sing the night" }, new() { Start = 5, End = 7, Text = "under the moon" }];
+        _song = new KaraokeSongNow("song", lines, 3, true, new KaraokeNowPlaying("Neon Harbour", "The Lanterns", 200, 3));
+        using var service = new KaraokeScoringService(new KaraokeScoringService.Wiring
+        {
+            Settings = () => settings,
+            UpdateSettings = _ => { },
+            Song = () => _song,
+            MakeInput = () => throw new InvalidOperationException("no microphone in this test"),
+            Dispatcher = dispatcher,
+            Ticks = false,
+            Guides = store,
+        });
+        var melodies = KaraokeMelodies.For(service, () => _song, _launcher);
+        Assert.NotNull(melodies);
+        Assert.Same(store, melodies.Store);
+        Assert.Same(store, service.Guides);
+        service.Tick();
+        dispatcher.Pump();
+        Assert.Equal(KaraokeGuideStatus.None, service.Model.GuideStatus);
+        Assert.Null(melodies.Status);
+
+        await melodies.AddAsync([File("a.txt", Chart)]);
+        // Posted to the model's thread, not done on the caller's.
+        Assert.True(dispatcher.Waiting > 0);
+        dispatcher.Pump();
+        Assert.NotEqual(KaraokeGuideStatus.None, service.Model.GuideStatus);
+        Assert.NotNull(melodies.Status);
     }
 
     // Windows' own, for the Mac's status line: what the song being scored has of them, from the model; nothing said
