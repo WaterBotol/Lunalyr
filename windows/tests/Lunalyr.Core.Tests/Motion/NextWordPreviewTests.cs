@@ -76,4 +76,23 @@ public class NextWordPreviewTests
         Assert.False(PreviewWords.IsPreviewWord("…"));
         Assert.Equal(0, WordPresentation.Make(new LyricWord("hold on", 1, 2), 0, 0, 0.9, options).Opacity);
     }
+
+    // The Mac's 9f86259 (WordPresentation.make inRuns:): a run of a script written without spaces, as its layout sets it,
+    // is previewed though it reads as more than one word; given as one token outside a run, or spaced, it still is not.
+    [Fact]
+    public void ARunWrittenWithoutSpacesIsPreviewed()
+    {
+        var options = new WordRevealOptions(RevealsWords: true, PreviewsNextWord: true, PreviewLead: 0.5);
+        foreach (var text in new[] { "窓辺に", "夕焼けの帰り道", "ฉันรักเธอ" })
+        {
+            var word = new LyricWord(text, 1, 2);
+            Assert.False(PreviewWords.IsPreviewWord(text), text);
+            Assert.Equal(0, WordPresentation.Make(word, 0, 0, 0.9, options).Opacity);
+            var run = WordPresentation.Make(word, 0, 0, 0.9, options, inRuns: true);
+            Assert.True(run.Opacity > 0 && run.Preview, text);
+            // From the onset it carries the preview's quarter, as a word does.
+            Assert.True(WordPresentation.Make(word, 0, 0, 1.0, options, inRuns: true).Opacity >= 0.25, text);
+        }
+        Assert.Equal(0, WordPresentation.Make(new LyricWord("hold on", 1, 2), 0, 0, 0.9, options, inRuns: true).Opacity);
+    }
 }

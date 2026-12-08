@@ -21,8 +21,19 @@ public class ReadingSyllableRevealTests
     private static readonly Dictionary<int, List<LyricWord>> Readings = T.Song(Lines, StageReadingRevealTests.Options);
     private static IWordBreaker Breaker => TestReadingServices.Windows.WordBreaker;
 
-    /// <summary>The part of <paramref name="shares"/> that shows given each share's opacity (empty: the whole).</summary>
-    private static string Shown(ReadingShares? shares, ReadOnlySpan<double> opacities) => shares?.Shown(opacities) ?? "";
+    /// <summary>
+    /// The part of <paramref name="shares"/> that has come in given each share's opacity (empty: the whole). A share only
+    /// previewed (a quarter, Show next word) is not in yet (the Mac's fbce9a6 changed this helper the same way).
+    /// </summary>
+    private static string Shown(ReadingShares? shares, ReadOnlySpan<double> opacities)
+    {
+        if (shares is null) return "";
+        if (opacities.Length != shares.Shares.Count || !shares.Reveals) return shares.Text;
+        var text = new System.Text.StringBuilder();
+        for (var i = 0; i < shares.Shares.Count; i++)
+            if (opacities[i] > 0.251) text.Append(shares.Shares[i].Text);
+        return text.ToString();
+    }
 
     // ---- The text is what it was ------------------------------------------------------------------------------------
 
@@ -191,5 +202,105 @@ public class ReadingSyllableRevealTests
             Assert.Equal(done.Reading, done.Shown);
         }
         Assert.Equal("waratte", Rolling(3, "笑", CompositionKind.Cutout, 28.4).Shown);
+    }
+
+    // ---- Show next word: a reading previews with its word -----------------------------------------------------------
+
+    // Ported from ReadingSyllableRevealTests.swift: testAReadingPreviewsWithItsWord (fbce9a6: a word's reading previews
+    // with it, at its strength and over the same lead, and is handed over at the onset without a step; inside a run,
+    // each character's share previews with it). As LyricCompositionLayer draws a word-timed line's run and its reading.
+    [Fact]
+    public void AReadingPreviewsWithItsWord()
+    {
+        LyricWord[] words = [new("夜", 10, 11), new("空", 12, 13), new("星", 13, 14)];
+        string[] readings = ["yoru", "sora", "hoshi"];
+        foreach (var (ahead, composition) in new[] { (true, CompositionKind.Scattered), (true, CompositionKind.Echo), (false, CompositionKind.Scattered) })
+        foreach (var glue in new[] { new[] { false, false, false }, new[] { false, false, true } })
+        {
+            var options = new WordRevealOptions(true, ahead, 0.45);
+            var runReadings = glue[2] ? new string?[] { "yoru", "sorahoshi" } : readings;
+            var typography = EditorialSetting.Layout(words, glue, 60, 11, 0, wordTimed: true,
+                                                     editorial: composition.HasEditorialTypography(), runReadings, composition);
+            var tokens = typography.Tokens;
+            var run = typography.Runs[1];
+            var shares = ReadingShares.Of(tokens.Skip(run.TokenStart).Take(run.TokenCount).Select(token => token.Source),
+                                          tokens.Select((token, i) => (token.Source, readings[i])).ToDictionary());
+            // The second word and its reading as drawn at `time`, and, glued, the third character and its share.
+            (double Word, double Reading, double Part, double Share) Shown(double time)
+            {
+                int? next = null;
+                for (var i = 0; i < tokens.Count; i++)
+                    if (tokens[i].Source.Start > time) { next = i; break; }
+                var frames = new EditorialTokenFrame[tokens.Count];
+                for (var i = 0; i < tokens.Count; i++)
+                    frames[i] = EditorialTokenFrame.Make(tokens[i], next, time, 0, double.PositiveInfinity, false,
+                                                         i > 0 ? tokens[i - 1].Source.Start : double.NegativeInfinity, options);
+                var tokenOpacities = new double[tokens.Count];
+                var runTokens = tokenOpacities.AsSpan(run.TokenStart, run.TokenCount);
+                var frame = EditorialRunFrame.Make(run, frames, options.RevealsWords, runTokens);
+                var reading = frame.Presentation.Opacity * frame.ReadingOpacity(runTokens);
+                var share = 0.0;
+                if (glue[2])
+                {
+                    var syllables = new double[run.TokenCount];
+                    ReadingShares.RelativeToFirst(runTokens, syllables);
+                    share = reading * shares!.Opacity(1, time, frame.RevealsByToken ? syllables : default, false);
+                }
+                return (frames[1].Presentation.Opacity, reading, frames[2].Presentation.Opacity, share);
+            }
+            var label = $"{composition}, ahead {ahead}, glued {glue[2]}";
+            Assert.Equal(0, Shown(11.3).Reading, 6); // before the lead
+            if (ahead) Assert.True(Math.Abs(Shown(11.95).Reading - 0.25) < 0.01, $"previewed at a quarter: {label}");
+            else Assert.Equal(0, Shown(11.95).Reading, 6); // Show next word is off
+            var last = Shown(11.4).Reading;
+            for (var time = 11.4; time <= 14; time += 1.0 / 120)
+            {
+                var now = Shown(time);
+                Assert.True(Math.Abs(now.Reading - now.Word) < 1e-6, $"the reading is its word's strength at {time}: {label}");
+                Assert.True(Math.Abs(now.Reading - last) < 0.12, $"no step at {time}: {label}");
+                if (glue[2]) Assert.True(Math.Abs(now.Share - now.Part) < 0.01, $"its share, as its character, at {time}: {label} ({now})");
+                last = now.Reading;
+            }
+        }
+    }
+
+    // Ported from ReadingSyllableRevealTests.swift: testARunOfUnspacedWordsPreviewsOnTheRollingStages (9f86259: a rolling
+    // word set as a run, 窓辺に, previews with its reading as a single word does: its first character, then up from the
+    // onset with no step. A phrase given as one token still waits for its onset.)
+    [Fact]
+    public void ARunOfUnspacedWordsPreviewsOnTheRollingStages()
+    {
+        // An invented line.
+        LyricWord[] words = [new("青い", 10, 11), new("窓", 12, 12.3), new("辺", 12.3, 12.6), new("に", 12.6, 13)];
+        var readings = words.Zip(["aoi", "mado", "be", "ni"], (word, text) => new LyricWord(text, word.Start, word.End)).ToList();
+        var line = new LyricLine { Start = 10, End = 13, Text = "青い 窓辺に", Words = words, WordTimed = true };
+        var options = new WordRevealOptions(true, true, 0.45);
+        foreach (var composition in new[] { CompositionKind.Spoken, CompositionKind.Cutout })
+        {
+            var song = new RollingSong([line], Breaker, new Dictionary<int, IReadOnlyList<LyricWord>> { [0] = readings },
+                                       RomanizationDisplay.Below);
+            var window = song.Window(0, 11.9, 1.2);
+            var prepared = RollingWords.Prepare(window.Words, 60, window.Readings, window.Following, window.Ordinals, window.Parts,
+                                                composition);
+            var token = prepared.FirstOrDefault(word => word.Source.Text == "窓辺に");
+            Assert.True(token is not null, string.Join(" | ", prepared.Select(word => word.Source.Text)));
+            Assert.NotNull(token.Reading);
+            Assert.False(PreviewWords.IsPreviewWord(token.Source.Text)); // the run that had no preview
+            double Shown(double time) =>
+                RollingTokenState.Make(token, token.Source.Start > time ? token.Index : null, 0, time, 60, 1200, 0, false,
+                                       WordArrival.Glide, options, 10, composition: composition).Shown;
+            Assert.Equal(0, Shown(11.3), 6);
+            Assert.True(Math.Abs(Shown(11.95) - 0.25) < 0.01, $"{composition}: {Shown(11.95)}");
+            var last = Shown(11.4);
+            for (var time = 11.4; time <= 13; time += 1.0 / 120)
+            {
+                var now = Shown(time);
+                Assert.True(now > last - 0.01, $"{composition}: no dip at {time}");
+                Assert.True(now - last < 0.12, $"{composition}: no step at {time}");
+                last = now;
+            }
+            var phrase = new LyricWord("夕焼けの帰り道", 12, 13);
+            Assert.Equal(0, WordPresentation.Make(phrase, 1, 1, 11.95, options).Opacity);
+        }
     }
 }

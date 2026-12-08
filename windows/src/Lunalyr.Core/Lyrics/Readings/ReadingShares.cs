@@ -75,19 +75,18 @@ public sealed record ReadingShares(string Text, IReadOnlyList<ReadingShares.Shar
 
     /// <summary>
     /// How far share <paramref name="index"/> shows at <paramref name="time"/>: from its token's onset it fades in over
-    /// <see cref="StageMotion.SyllableFade"/> (as a stage word's syllables do), and never ahead of its own syllable,
-    /// whose opacity relative to the word's is <paramref name="syllables"/>[index] where the layout reveals a word
-    /// syllable by syllable (one per share; empty otherwise). The first share comes with the word. With Reduce Motion
-    /// a share appears at its onset.
+    /// <see cref="StageMotion.SyllableFade"/> (as a stage word's syllables do). Where the layout reveals a word syllable
+    /// by syllable, <paramref name="syllables"/> is each one's opacity relative to the word's (one per share; empty
+    /// otherwise), and a share shows exactly as its own does: faint while it is previewed (Show next word), then up with
+    /// it (the Mac's fbce9a6). The first share comes with the word. With Reduce Motion a share appears at its onset.
     /// </summary>
     public double Opacity(int index, double time, ReadOnlySpan<double> syllables, bool reduceMotion)
     {
         if (index <= 0 || index >= Shares.Count) return 1;
         var age = time - (Shares[index].Start - 0.03);
-        if (reduceMotion) return age >= 0 ? 1 : 0;
-        var own = LyricMotion.Settle(age, StageMotion.SyllableFade);
-        if (syllables.Length != Shares.Count) return own;
-        return Math.Min(own, Math.Max(0, syllables[index]));
+        if (reduceMotion && age >= 0) return 1;
+        if (syllables.Length != Shares.Count) return reduceMotion ? 0 : LyricMotion.Settle(age, StageMotion.SyllableFade);
+        return Math.Min(1, Math.Max(0, syllables[index]));
     }
 
     /// <summary>

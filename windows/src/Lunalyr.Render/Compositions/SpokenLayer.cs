@@ -391,7 +391,8 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                     DrawAccent(dc, token, unit, labelWorld, world, scale, opacity, blur, action, time, state.Presentation.Preview, clip,
                                lettersDrawn, reduce);
                 var readingWorld = Matrix3x2.CreateTranslation(unit.ReadingOffset) * world;
-                var reading = state.Presentation.Preview ? null : unit.Reading;
+                // Previewed with its word (Show next word), at its strength (the Mac's fbce9a6).
+                var reading = unit.Reading;
                 reading?.Draw(dc, readingWorld, scale, (float)opacity, blur, GlowSpec.None, 1, readingBoundaries, readingShares, clip: clip);
                 if (tile.IsVisible)
                 {
@@ -426,7 +427,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         var boundaries = reveal.IsEmpty ? default : AsSpan(token.Boundaries);
         var labelWorld = Matrix3x2.CreateTranslation(unit.LabelOffset) * world;
         var readingWorld = Matrix3x2.CreateTranslation(unit.ReadingOffset) * world;
-        var reading = state.Presentation.Preview ? null : unit.Reading;
+        var reading = unit.Reading;
         // Used with restraint: only the word in focus wears its label; as it steps back the label lifts away and it is
         // plain type again (the Mac's RollingUnit.labelHold).
         var hold = RollingLabel.Hold(state.Slot.Rank);

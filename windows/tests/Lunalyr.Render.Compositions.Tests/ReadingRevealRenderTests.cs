@@ -69,6 +69,70 @@ public sealed class ReadingRevealRenderTests : IDisposable
         Assert.True(differing > 60, $"{id}: no reading was drawn ({differing} pixels differ)");
     }
 
+    /// <summary>
+    /// Two line-timed lines (LRC, 夜 星 from 5 s, 空 窓 from 10 s), the second with <paramref name="reading"/> under it.
+    /// </summary>
+    private static SceneSnapshot LineTimed(string? reading)
+    {
+        const string lrc = """
+            [00:05.00]夜 星
+            [00:10.00]空 窓
+            [00:16.00]
+            """;
+        var lyrics = Lunalyr.Shell.Demo.LyricBuilder.Parse(Lunalyr.Core.Lyrics.LyricFormat.Lrc, lrc, 30);
+        return new SceneSnapshot
+        {
+            Title = "Window", Artist = "Fixture Ensemble", Lyrics = lyrics, Palette = Fixtures.Night,
+            Readings = reading is null ? new Dictionary<int, string>() : new Dictionary<int, string> { [1] = reading },
+        };
+    }
+
+    /// <summary>
+    /// The pixels lit above the background (a quarter-strength preview included) below row <paramref name="below"/>:
+    /// how many, and the columns they span.
+    /// </summary>
+    private static (int Count, int Left, int Right, int Bottom) Lit(byte[] pixels, int below = -1)
+    {
+        var floor = Math.Max(Background.X, Math.Max(Background.Y, Background.Z)) * 255 + 6;
+        int count = 0, left = Width, right = -1, bottom = -1;
+        for (var y = below + 1; y < Height; y++)
+        for (var x = 0; x < Width; x++)
+        {
+            var i = (y * Width + x) * 4;
+            if (!(Math.Max(pixels[i], Math.Max(pixels[i + 1], pixels[i + 2])) > floor)) continue;
+            count++;
+            left = Math.Min(left, x);
+            right = Math.Max(right, x);
+            bottom = y;
+        }
+        return (count, left, right, bottom);
+    }
+
+    private byte[] EditorialAt(SceneSnapshot scene, double time)
+    {
+        using var layer = Layer("editorial");
+        for (var t = time - 2; t < time; t += 1.0 / 15) Frame(layer, scene, t);
+        return Frame(layer, scene, time);
+    }
+
+    // Ported from ReadingSyllableRevealTests.swift: testALineTimedPreviewDrawsTheFirstReading (fbce9a6: a line-timed
+    // line's previewed first word shows its reading with it, and only its own). The Mac counts the ink of a rendered
+    // LyricLineView (Scattered); here Editorial, drawing the same line-timed phrase, renders it offscreen with and without
+    // the line's reading: what the reading adds lies below the lyrics.
+    [Fact]
+    public void ALineTimedPreviewDrawsTheFirstReading()
+    {
+        var with = LineTimed("sora mado");
+        var without = LineTimed(null);
+        // 9.9 s: 空 previewed ahead of the line's onset (Show next word), over the line being sung; 13 s: the whole line.
+        var preview = Lit(EditorialAt(with, 9.9), Lit(EditorialAt(without, 9.9)).Bottom + 2);
+        var whole = Lit(EditorialAt(with, 13), Lit(EditorialAt(without, 13)).Bottom + 2);
+        Assert.True(preview.Count > 30, $"the first word's reading shows with it ({preview.Count} pixels)");
+        Assert.True(whole.Count > 30, $"the line's readings ({whole.Count} pixels)");
+        Assert.True(preview.Right - preview.Left < 0.75 * (whole.Right - whole.Left),
+                    $"only its own reading ({preview.Left}…{preview.Right} previewed, {whole.Left}…{whole.Right} for the line)");
+    }
+
     /// <summary>A layer that only runs <paramref name="draw"/> on the frame's device context.</summary>
     private sealed class Drawing(Action<ID2D1DeviceContext> draw) : IRenderLayer
     {

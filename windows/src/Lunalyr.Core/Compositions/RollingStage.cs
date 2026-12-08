@@ -235,7 +235,9 @@ public readonly record struct RollingTokenState(
         var word = token.Source;
         var motion = LyricMotion.ForWord(time, word.Start, word.End, token.Cadence, double.PositiveInfinity, 0, token.Seed,
                                          intensity, reduceMotion);
-        var presentation = WordPresentation.Make(word, token.Index, next, time, options, motion, eligibleSince);
+        // A run of a script written without spaces (窓辺に) is previewed as a word is (the Mac's 9f86259).
+        var presentation = WordPresentation.Make(word, token.Index, next, time, options, motion, eligibleSince,
+                                                 inRuns: token.Parts.Count > 1);
         var style = composition.RollingStyle();
         var pose = RollingMotion.Pose(style, rank, time - word.Start, word.End - word.Start, token.Seed, intensity, reduceMotion);
         var focus = Math.Exp(-rank * rank * 2.4);

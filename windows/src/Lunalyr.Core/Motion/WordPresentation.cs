@@ -1,6 +1,7 @@
 using System.Text;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Parsing;
+using Lunalyr.Core.Lyrics.Readings;
 
 namespace Lunalyr.Core.Motion;
 
@@ -56,12 +57,17 @@ public readonly record struct WordPresentation(double Progress, double Arrival, 
     /// <param name="motion">The word's motion if the caller already has it; otherwise the default for its timing.</param>
     /// <param name="eligibleSince">When this word could first be previewed: the onset of the word before it, or when its
     /// line's preview was allowed. The preview ramps in from then, so it never appears part-way up.</param>
+    /// <param name="inRuns">The word is a run of a script written without spaces, as its layout sets it (a rolling 窓辺に,
+    /// a bubble's 夕焼けの帰り道): it is previewed though it reads as more than one word (the Mac's 9f86259; counted as a
+    /// phrase, most of a Japanese song, and its romanisation, had no preview).</param>
     /// <remarks>
     /// The faint preview ramps up to a quarter and hands over, without a blink, to the word's own reveal at its onset.
-    /// Only a single word is previewed (<see cref="PreviewWords.IsPreviewWord"/>), never a phrase or punctuation.
+    /// Only a single word is previewed (<see cref="PreviewWords.IsPreviewWord"/>), or such a run, never a phrase given as
+    /// one token or punctuation.
     /// </remarks>
     public static WordPresentation Make(LyricWord word, int index, int? nextIndex, double time, WordRevealOptions options,
-                                        WordMotion? motion = null, double eligibleSince = double.NegativeInfinity)
+                                        WordMotion? motion = null, double eligibleSince = double.NegativeInfinity,
+                                        bool inRuns = false)
     {
         ArgumentNullException.ThrowIfNull(word);
         if (!options.RevealsWords) return Whole;
@@ -73,15 +79,18 @@ public readonly record struct WordPresentation(double Progress, double Arrival, 
         {
             var hint = WordReveal.Visibility(time, word.Start, word.End, ahead, index == nextIndex, options.PreviewLead)
                 * Easing.Smoothstep((time - eligibleSince) / WallpaperMotion.PreviewRamp);
-            opacity = hint > 0 && PreviewWords.IsPreviewWord(word.Text) ? hint : 0;
+            opacity = hint > 0 && OneLabel(word.Text, inRuns) ? hint : 0;
         }
         else
         {
-            var carriesPreview = ahead && (m.Reveal == 1 || PreviewWords.IsPreviewWord(word.Text));
+            var carriesPreview = ahead && (m.Reveal == 1 || OneLabel(word.Text, inRuns));
             opacity = carriesPreview ? 0.25 + 0.75 * m.Reveal : m.Reveal;
         }
         return new WordPresentation(m.Reveal, m.Enter, opacity, time < word.Start && opacity > 0);
     }
+
+    private static bool OneLabel(string text, bool inRuns) =>
+        PreviewWords.IsPreviewWord(text) || (inRuns && LyricRuns.WrittenWithoutSpaces(text));
 }
 
 /// <summary>A lyric style's word settings.</summary>

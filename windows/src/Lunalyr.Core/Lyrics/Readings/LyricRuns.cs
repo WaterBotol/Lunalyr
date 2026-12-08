@@ -78,10 +78,18 @@ public static class LyricRuns
     }
 
     /// <summary>Han characters and kana, and Thai, Lao, Myanmar and Khmer: scripts that do not separate words with
-    /// spaces, so a run of them can hold several words. (Korean does separate them.)</summary>
-    public static bool WrittenWithoutSpaces(string text) =>
-        text.EnumerateRunes().Any(scalar => JapaneseReading.IsJapanese(scalar)
-            || scalar.Value is >= 0x0E00 and <= 0x0EFF or >= 0x1000 and <= 0x109F or >= 0x1780 and <= 0x17FF);
+    /// spaces, so a run of them can hold several words. (Korean does separate them.) Asked every frame for a rolling
+    /// word's preview (<see cref="Motion.WordPresentation.Make"/>): a plain loop, nothing allocated.</summary>
+    public static bool WrittenWithoutSpaces(string text)
+    {
+        foreach (var scalar in text.EnumerateRunes())
+        {
+            if (JapaneseReading.IsJapanese(scalar)
+                || scalar.Value is >= 0x0E00 and <= 0x0EFF or >= 0x1000 and <= 0x109F or >= 0x1780 and <= 0x17FF)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// Whether a glued run shows its tokens one by one as they are sung rather than whole from its first (the Mac's

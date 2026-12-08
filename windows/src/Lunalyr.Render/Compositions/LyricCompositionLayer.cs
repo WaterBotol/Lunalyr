@@ -1891,7 +1891,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         var alpha = previewing ? 1 : visibility;
         // The line itself (in preview: only its first word, where it will be).
         DrawPhraseRuns(dc, plan, phrase, entranceScale, alpha * opacity, blur, firstRunOnly: previewing ? previewOpacity : null,
-                       hidesFirstRun: holdsFirstRun, readings: !previewing, cropLeft, cropRight);
+                       hidesFirstRun: holdsFirstRun, readings: true, cropLeft, cropRight);
         // "Sung sweep": a line sung as one fills with the sung colour over its time, from its leading edge.
         if (!previewing && plan.Runs.Length > 0 && plan.Runs[0].Sung is not null && SungSweep.Progress(line, time) is var tint and > 0)
         {
@@ -1907,10 +1907,11 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         }
         if (holdsFirstRun)
         {
-            // The previewed first word stays where the preview showed it while the rest makes its entrance.
+            // The previewed first word stays where the preview showed it while the rest makes its entrance, its reading
+            // with it (the line's own copy of both is hidden meanwhile).
             DrawPhraseRuns(dc, plan, content, scale, opacity, 0,
                            firstRunOnly: LineFlow.HeldFirstRunOpacity(pose.Presence) * (1 - 0.5 * drawn.Yield),
-                           hidesFirstRun: false, readings: false, double.NegativeInfinity, double.PositiveInfinity);
+                           hidesFirstRun: false, readings: true, double.NegativeInfinity, double.PositiveInfinity);
         }
         if (!previewing) DrawLineReading(dc, plan, content, scale, pose.Progress * (1 - pose.Exit) * opacity);
     }
@@ -1939,14 +1940,14 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 continue;
             }
             ink.Label.Draw(dc, Matrix3x2.CreateTranslation(ink.LabelOffset) * local, (float)scale, (float)alpha, blur, GlowSpec.None, 1, clip: clip);
-            if (readings && firstRunOnly is null && ink.Reading is { } reading)
+            // Previewed, and handed over, with its word (the Mac's fbce9a6): a preview's first word shows its own reading.
+            if (readings && ink.Reading is { } reading)
                 reading.Draw(dc, Matrix3x2.CreateTranslation(ink.ReadingOffset) * local, (float)scale, (float)alpha, blur, GlowSpec.None, 1, clip: clip);
         }
     }
 
     // ---- Instrumental breaks, plain lyrics, status -----------------------------------------------------------------
 
-    /// <summary>The three interlude dots of an instrumental break, in the album's accent.</summary>
     /// <summary>Unsynced lyrics: the whole block, fitted to the stage and still.</summary>
     private void DrawPlain(ID2D1DeviceContext dc, IReadOnlyList<string> lines)
     {

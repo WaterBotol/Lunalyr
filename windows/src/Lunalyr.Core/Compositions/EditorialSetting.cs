@@ -601,9 +601,13 @@ public readonly record struct EditorialRunFrame(WordPresentation Presentation, d
                                                 double DriftX, double DriftY, double DriftScale, double DriftAngle,
                                                 double Visible, bool RevealsByToken, double Leave)
 {
-    /// <summary>The reveal mask does not cover a glued run's reading, which comes with its first token.</summary>
+    /// <summary>
+    /// The reveal mask does not cover a glued run's reading, which comes with the run's first token, as a single word's
+    /// does: faint while that token is previewed (Show next word), then up with it (the Mac's fbce9a6; it used to wait
+    /// for the onset, and cut in under a word already there).
+    /// </summary>
     public double ReadingOpacity(ReadOnlySpan<double> tokenOpacities) =>
-        Presentation.Preview ? 0 : RevealsByToken && tokenOpacities.Length > 0 ? tokenOpacities[0] : 1;
+        RevealsByToken && tokenOpacities.Length > 0 ? tokenOpacities[0] : 1;
 
     /// <summary>
     /// The run's frame; per-token opacities go into <paramref name="tokenOpacities"/> (one per token) when the run
