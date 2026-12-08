@@ -303,6 +303,8 @@ public sealed class MusicVideoController
                     // The user's own link is kept as it is, so they can fix it.
                     if (_resolver.Links.VideoId(song.Key) == youTube.VideoId) break;
                     if (_resolver.MarkNotEmbeddable(song, _online ? youTube.VideoId : null)) RelookLocked(song);
+                    // Several songs refused in a row: YouTube is refusing this network.
+                    if (_resolver.IsYouTubeBlocked) _status = new MusicVideoStatus.Missing(MusicVideoMiss.YouTubeBlocked, song.Title);
                     break;
             }
         }
@@ -837,6 +839,8 @@ public sealed class MusicVideoController
                     MusicVideoMiss.NotFound => $"No official video found for “{title}”. {instead} You can paste a YouTube link for it below.",
                     MusicVideoMiss.NotEmbeddable => $"The video for “{title}” can’t be shown outside YouTube. {instead}",
                     MusicVideoMiss.RateLimited => $"Too many lookups just now; trying again shortly. {instead}",
+                    MusicVideoMiss.YouTubeBlocked => "YouTube is asking this network to prove it isn’t a bot, so its videos won’t play in apps for now. "
+                        + $"Lunalyr leaves YouTube alone for half an hour, then tries again. {instead}",
                     MusicVideoMiss.LookupFailed when searchUnavailable => $"{UnavailableNote} {instead} You can paste a YouTube link for it below.",
                     MusicVideoMiss.LookupFailed => $"Couldn’t search YouTube just now. {instead} You can paste a YouTube link for it below.",
                     MusicVideoMiss.NotASong => $"Radio and adverts have no video. {instead}",

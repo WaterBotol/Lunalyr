@@ -217,6 +217,14 @@ public sealed class MusicVideoTests
         Assert.Equal(9, MusicVideoCache.EmbedVersion);
     }
 
+    // Ported from MusicVideoTests.swift: testTheBlockHasItsOwnNote
+    [Fact]
+    public void TheBlockHasItsOwnNote()
+    {
+        var note = MusicVideoController.Note(new MusicVideoStatus.Missing(MusicVideoMiss.YouTubeBlocked, "Pompeii"), online: true, fallback: "the pattern");
+        Assert.Contains("isn’t a bot", note, StringComparison.Ordinal);
+    }
+
     // ---- Failures and rate limits ----
 
     // Ported from MusicVideoTests.swift: testAVersionWithNoVideoOfItsOwnSearchesItsPlainTitle (the owner, 20 Nov 2026)
