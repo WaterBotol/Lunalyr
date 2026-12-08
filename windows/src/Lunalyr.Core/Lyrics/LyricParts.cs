@@ -6,9 +6,8 @@
 // agents' types in its metadata. These become LyricLine.Part: the first person is the main part, any other person the
 // duet part, a group both. A song whose marks name one singer only has no parts.
 //
-// LyricPart and LyricLine.Part live in LyricLine.Part.cs, kept byte for byte as Karaoke's package (WP1) added it, so the
-// two branches merge cleanly. Its header predates this file: the TTML and Lyrics+ parsers now set Part, and LyricLine's
-// Equals and the saved lyrics carry it (null when the source names no singers or only one, and in older saved lyrics).
+// LyricPart and LyricLine.Part live in LyricLine.Part.cs (null when the source names no singers or only one, and in
+// older saved lyrics).
 
 namespace Lunalyr.Core.Lyrics;
 
