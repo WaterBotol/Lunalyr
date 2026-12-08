@@ -5,9 +5,10 @@ using Lunalyr.Shell.Onboarding;
 namespace Lunalyr.App.Hosting;
 
 /// <summary>
-/// The first-run welcome (docs/APP-SHELL.md, "Onboarding"): shown by itself on a true first run only
-/// (<see cref="OnboardingGate"/>), again from Settings › General, and for checks with <c>--onboarding-capture</c>.
-/// However it ends, and if Lunalyr quits while it is up, it counts as seen (<c>onboardingDone</c>).
+/// The welcome (docs/APP-SHELL.md, "Onboarding"): shown by itself on a true first run and once after an update that
+/// changed it (<see cref="OnboardingGate"/>, <see cref="OnboardingRevision"/>), again from Settings › General, and for
+/// checks with <c>--onboarding-capture</c>. However it ends it counts as seen (<c>onboardingDone</c> and
+/// <c>onboardingRevision</c>), and so does quitting with a first run's welcome up.
 /// </summary>
 internal sealed partial class AppHost
 {
@@ -50,15 +51,24 @@ internal sealed partial class AppHost
             return;
         }
 
-        var (show, reason) = OnboardingGate.Decide(OnboardingGate.IsFirstRun(_settings.LoadReport), _settings.Current, _options);
-        if (!show)
+        var (decision, reason) = OnboardingGate.Decide(OnboardingGate.IsFirstRun(_settings.LoadReport), _settings.Current, _options);
+        switch (decision)
         {
-            _log.Debug($"Welcome: not shown ({reason}).");
-            return;
+            case OnboardingRevision.Decision.FirstRun:
+                _log.Info("Welcome: first run, showing the welcome.");
+                _welcomeShownAsFirstRun = true;
+                app.ShowOnboarding(firstRun: true, OnboardingStep.Welcome, quiet: QuietWindows, capturePath: null);
+                break;
+            case OnboardingRevision.Decision.AfterUpdate:
+                // Shown once after the update, as Show welcome… shows it: finishing just closes. Closing it counts; quit
+                // with it open and it shows again at the next launch (the Mac's rule), so nothing is recorded at quit.
+                _log.Info($"Welcome: {reason}; showing it once.");
+                app.ShowOnboarding(firstRun: false, OnboardingStep.Welcome, quiet: QuietWindows, capturePath: null);
+                break;
+            default:
+                _log.Debug($"Welcome: not shown ({reason}).");
+                break;
         }
-        _log.Info("Welcome: first run, showing the welcome.");
-        _welcomeShownAsFirstRun = true;
-        app.ShowOnboarding(firstRun: true, OnboardingStep.Welcome, quiet: QuietWindows, capturePath: null);
     }
 
     /// <summary>Settings › General's Show Welcome…: the same steps; finishing just closes.</summary>

@@ -304,7 +304,9 @@ public sealed class WelcomeTests
         {
             Assert.False(OnboardingGate.IsFirstRun(store.LoadReport));
             Assert.False(store.Current.OnboardingDone);
-            Assert.False(OnboardingGate.Decide(OnboardingGate.IsFirstRun(store.LoadReport), store.Current, ShellOptions.Parse([])).Show);
+            // Not a first run: the new welcome once, as after an update (OnboardingRevisionTests).
+            Assert.Equal(OnboardingRevision.Decision.AfterUpdate,
+                OnboardingGate.Decide(OnboardingGate.IsFirstRun(store.LoadReport), store.Current, ShellOptions.Parse([])).Decision);
         }
 
         // A damaged file is an existing user's, not a first run.
@@ -330,12 +332,16 @@ public sealed class WelcomeTests
     public void AFirstRunShowsItUnlessTheLaunchIsADemoACheckOrAskedForAnotherWindow()
     {
         var fresh = new AppSettings();
-        Assert.True(OnboardingGate.Decide(firstRun: true, fresh, ShellOptions.Parse([])).Show);
+        const OnboardingRevision.Decision firstRun = OnboardingRevision.Decision.FirstRun;
+        Assert.Equal(firstRun, OnboardingGate.Decide(firstRun: true, fresh, ShellOptions.Parse([])).Decision);
         // Links, --quiet-windows, --no-playback and --data don't stop a first run.
-        Assert.True(OnboardingGate.Decide(true, fresh, ShellOptions.Parse(["lunalyr://card", "--quiet-windows", "--no-playback", "--data", "x"])).Show);
+        Assert.Equal(firstRun, OnboardingGate.Decide(true, fresh, ShellOptions.Parse(["lunalyr://card", "--quiet-windows", "--no-playback", "--data", "x"])).Decision);
 
-        Assert.False(OnboardingGate.Decide(firstRun: false, fresh, ShellOptions.Parse([])).Show);
-        Assert.False(OnboardingGate.Decide(true, fresh with { OnboardingDone = true }, ShellOptions.Parse([])).Show);
+        // An existing user, or a welcome already seen, is no first run: the current revision seen, nothing shows.
+        Assert.NotEqual(firstRun, OnboardingGate.Decide(firstRun: false, fresh, ShellOptions.Parse([])).Decision);
+        Assert.NotEqual(firstRun, OnboardingGate.Decide(true, fresh with { OnboardingDone = true }, ShellOptions.Parse([])).Decision);
+        Assert.Equal(OnboardingRevision.Decision.Nothing,
+            OnboardingGate.Decide(true, OnboardingGate.Completed(fresh), ShellOptions.Parse([])).Decision);
         string[][] never =
         [
             ["--demo"], ["--settings"], ["--settings-page", "general"], ["--lyric-card"], ["--seconds", "20"], ["--stats", "s.json"],
@@ -345,8 +351,8 @@ public sealed class WelcomeTests
         ];
         foreach (var args in never)
         {
-            var (show, reason) = OnboardingGate.Decide(true, fresh, ShellOptions.Parse(args));
-            Assert.False(show, string.Join(' ', args));
+            var (decision, reason) = OnboardingGate.Decide(true, fresh, ShellOptions.Parse(args));
+            Assert.Equal(OnboardingRevision.Decision.Nothing, decision);
             Assert.False(string.IsNullOrEmpty(reason));
         }
     }
@@ -356,6 +362,7 @@ public sealed class WelcomeTests
     {
         var done = OnboardingGate.Completed(new AppSettings());
         Assert.True(done.OnboardingDone);
+        Assert.Equal(OnboardingRevision.Current, done.OnboardingRevision);
         Assert.Same(done, OnboardingGate.Completed(done));
         Assert.True(done.Normalized().OnboardingDone);
         Assert.True(OnboardingGate.OpensSettings(OnboardingEnding.OpenSettings));

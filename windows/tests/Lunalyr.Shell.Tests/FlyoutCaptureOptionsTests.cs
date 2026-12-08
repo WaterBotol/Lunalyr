@@ -21,7 +21,7 @@ public class FlyoutCaptureOptionsTests
     [Fact]
     public void AFlyoutCaptureNeverShowsTheWelcome()
     {
-        var (show, _) = OnboardingGate.Decide(firstRun: true, new AppSettings(), ShellOptions.Parse(["--flyout-capture", "a.png"]));
-        Assert.False(show);
+        var (decision, _) = OnboardingGate.Decide(firstRun: true, new AppSettings(), ShellOptions.Parse(["--flyout-capture", "a.png"]));
+        Assert.Equal(OnboardingRevision.Decision.Nothing, decision);
     }
 }
