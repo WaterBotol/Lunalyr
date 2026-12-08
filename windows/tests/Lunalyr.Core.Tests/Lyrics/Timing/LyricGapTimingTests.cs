@@ -1,4 +1,5 @@
 using Lunalyr.Core.Lyrics;
+using Lunalyr.Core.Lyrics.Ranking;
 using Lunalyr.Core.Lyrics.Timing;
 using static Lunalyr.Core.Tests.Lyrics.Timing.TimingTestLines;
 
@@ -215,6 +216,29 @@ public class LyricGapTimingTests
             Words = [new LyricWord("Hold", 1, 2), new LyricWord("on", 2, 30)],
         };
         Assert.Equal([30.0], LyricPauseTiming.Prepare([words], "NetEase", true).VocalWindows().Select(w => w.End));
+    }
+
+    // Ported from LyricGapTimingTests.swift: testALineWithoutWordsGetsEstimatedOnes (8085971: Lyrics+ sends a line-timed
+    // song with no words at all, and answers of it were saved so; every layout skips a line without words, so the
+    // wallpaper stayed empty while the menu showed the line's text). The Mac runs it through the presentation, whose
+    // word step is EstimatingWords on Windows (LyricPresentation.Prepare), with the gap repair on and off.
+    [Fact]
+    public void ALineWithoutWordsGetsEstimatedOnes()
+    {
+        LyricLine[] bare =
+        [
+            new() { Start = 1, End = 4, Text = "Lanterns on the harbour" },
+            new() { Start = 4, End = 7, Text = "♪" },
+            new() { Start = 7, End = 9, Text = "", IsInstrumental = true },
+        ];
+        foreach (var repairing in new[] { true, false })
+        {
+            var shown = LyricGapTiming.EstimatingWords(bare, repairing);
+            Assert.Equal(["Lanterns", "on", "the", "harbour"], shown[0].Words.Select(word => word.Text.Trim()));
+            Assert.False(shown[0].WordTimed);
+            Assert.Equal("Line-synced", LyricTimingRules.Precision(shown));
+            Assert.All(shown.Skip(1), line => Assert.Empty(line.Words));
+        }
     }
 
     // Ported from LyricGapTimingTests.swift: testCJKSyllablesCountPerCharacter

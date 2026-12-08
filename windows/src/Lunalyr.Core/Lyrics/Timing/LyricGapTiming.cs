@@ -78,7 +78,8 @@ public static class LyricGapTiming
     /// An ordinary line is never shortened: a cap for every line raced slow lines and held notes to their end long
     /// before the singing. Without <paramref name="inferringPauses"/> (the setting is off, for songs with long held
     /// notes) no line is shortened. Line starts and ends, supplied word timing and supplied line ends are never
-    /// changed. Every such line is spread again here, so words saved by an older estimate are corrected.
+    /// changed. Every such line is spread again here, so words saved by an older estimate are corrected, and a line that
+    /// came without any (Lyrics+'s line timing) gets them: no layout draws a line without words (the Mac's 8085971).
     /// </summary>
     public static LyricLine[] EstimatingWords(IReadOnlyList<LyricLine> lines, bool inferringPauses,
                                               WordDistributor? distribute = null)
@@ -91,7 +92,7 @@ public static class LyricGapTiming
         {
             var line = lines[index];
             result[index] = line;
-            if (line.WordTimed || line.IsInstrumental || line.Words.Count == 0
+            if (line.WordTimed || line.IsInstrumental
                 || !double.IsFinite(line.Start) || !double.IsFinite(line.End) || !(line.End > line.Start)) continue;
             var end = line.End;
             if (inferringPauses && line.EndFromNextLine == true && EndsAtNextLine(lines, index)
