@@ -10,6 +10,8 @@
 //     fit this version.
 // A chart that fits is used before a learned tune. The notes ahead are drawn on the strip, and Pitch is judged by them.
 
+using Lunalyr.Core.Karaoke.Scoring;
+
 namespace Lunalyr.Core.Karaoke.Tunes;
 
 public enum KaraokeTuneSource
@@ -91,7 +93,7 @@ public sealed record KaraokeTune
     public const double Shortest = 0.08;
 
     /// <summary>The notes in a heard reference, confident frames only. <paramref name="shift"/> is what the frames' time is ahead of the notes'.</summary>
-    public static List<KaraokeTuneNote> NotesOf(IReadOnlyList<KaraokeTuneFrame> frames, double shift = 0)
+    public static List<KaraokeTuneNote> NotesOf(IReadOnlyList<KaraokeMelody.Frame> frames, double shift = 0)
     {
         ArgumentNullException.ThrowIfNull(frames);
         var heard = frames.Where(f => f.Confident && f.Midi is not null).Select(f => (Time: f.Time, Midi: f.Midi!.Value)).ToList();
@@ -266,14 +268,14 @@ public sealed record KaraokeTune
     /// One listen's tune, or null when too little of the singing was heard. <paramref name="shift"/> is what the
     /// lyrics' time is ahead of the player's, and <paramref name="framesShift"/> what the frames' is.
     /// </summary>
-    public static KaraokeLearnedListen Learned(string title, string artist, double duration, IReadOnlyList<KaraokeTuneFrame> frames,
-                                               KaraokeTuneSong song, double shift, double framesShift)
+    public static KaraokeLearnedListen Learned(string title, string artist, double duration, IReadOnlyList<KaraokeMelody.Frame> frames,
+                                               KaraokeScoringSong song, double shift, double framesShift)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(song);
         var lines = song.Lines.Select(l => Window(l.Start, l.End, shift)).ToList();
         var next = 0;
-        var sungFrames = new List<KaraokeTuneFrame>();
+        var sungFrames = new List<KaraokeMelody.Frame>();
         foreach (var frame in frames)
         {
             var time = frame.Time - framesShift;
@@ -407,7 +409,7 @@ public sealed record KaraokeTune
             }
             return span;
         }).ToList();
-        var frames = new List<KaraokeTuneFrame>();
+        var frames = new List<KaraokeMelody.Frame>();
         var pitches = new List<double>();
         for (var k = 0; k < length; k++)
         {
@@ -448,7 +450,7 @@ public sealed record KaraokeTune
             {
                 continue;
             }
-            frames.Add(new KaraokeTuneFrame(k * hop, best.Sum() / best.Count, 1, true, -120));
+            frames.Add(new KaraokeMelody.Frame(k * hop, best.Sum() / best.Count, 1, true, -120));
         }
         return NotesOf(frames);
     }
@@ -456,22 +458,22 @@ public sealed record KaraokeTune
     // MARK: Judging
 
     /// <summary>The guide as the reference Pitch judges by: a frame each 10 ms.</summary>
-    public IEnumerable<KaraokeTuneFrame> Frames => Notes.SelectMany(note =>
+    public IEnumerable<KaraokeMelody.Frame> Frames => Notes.SelectMany(note =>
     {
         var count = Math.Max(1, (int)Round((note.End - note.Start) / KaraokeTuneScale.HopSeconds));
         return Enumerable.Range(0, count)
-            .Select(j => new KaraokeTuneFrame(note.Start + j * KaraokeTuneScale.HopSeconds, note.Midi, 1, true, -120));
+            .Select(j => new KaraokeMelody.Frame(note.Start + j * KaraokeTuneScale.HopSeconds, note.Midi, 1, true, -120));
     });
 
     /// <summary>What Pitch judges a play by: a chart on its own; else what was heard this time, with the learned notes where nothing confident was.</summary>
-    public KaraokeTuneReference Reference(KaraokeTuneReference? heard)
+    public KaraokeMelody.Reference Reference(KaraokeMelody.Reference? heard)
     {
         if (Source != KaraokeTuneSource.Learned || heard is null)
         {
-            return new KaraokeTuneReference(Frames);
+            return new KaraokeMelody.Reference(Frames);
         }
-        var confident = new KaraokeTuneReference(heard.Frames.Where(f => f.Confident));
-        var missing = Frames.Where(f => !confident.FramesIn(f.Time - 0.05, f.Time + 0.05).Any());
-        return new KaraokeTuneReference(heard.Frames.Concat(missing));
+        var confident = new KaraokeMelody.Reference(heard.Frames.Where(f => f.Confident));
+        var missing = Frames.Where(f => !confident.In(f.Time - 0.05, f.Time + 0.05).Any());
+        return new KaraokeMelody.Reference(heard.Frames.Concat(missing));
     }
 }

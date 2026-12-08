@@ -1,3 +1,4 @@
+using Lunalyr.Core.Karaoke.Scoring;
 using Lunalyr.Core.Karaoke.Tunes;
 using Lunalyr.Core.Lyrics;
 
@@ -116,14 +117,14 @@ internal static class KaraokeTuneFixtures
     }
 
     /// <summary>Confident frames every 10 ms from <paramref name="from"/> to <paramref name="to"/>.</summary>
-    public static List<KaraokeTuneFrame> Frames(double from, double to, Func<double, double> midi)
+    public static List<KaraokeMelody.Frame> Frames(double from, double to, Func<double, double> midi)
     {
-        var frames = new List<KaraokeTuneFrame>();
+        var frames = new List<KaraokeMelody.Frame>();
         // Swift's stride(from:to:by:) counts its steps: from + k·0.01.
         for (var k = 0; from + k * 0.01 < to - 1e-9; k++)
         {
             var time = from + k * 0.01;
-            frames.Add(new KaraokeTuneFrame(time, midi(time), 1, true, -3));
+            frames.Add(new KaraokeMelody.Frame(time, midi(time), 1, true, -3));
         }
         return frames;
     }

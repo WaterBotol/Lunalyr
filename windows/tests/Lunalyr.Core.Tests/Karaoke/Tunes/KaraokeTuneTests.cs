@@ -1,4 +1,5 @@
 using System.Text;
+using Lunalyr.Core.Karaoke.Scoring;
 using Lunalyr.Core.Karaoke.Tunes;
 using static Lunalyr.Core.Tests.Karaoke.Tunes.KaraokeTuneFixtures;
 
@@ -142,7 +143,7 @@ public sealed class KaraokeTuneTests : IDisposable
             {
                 var lines = SongOf(seed, wordTimed: wordTimed);
                 var chart = ChartOf(lines, late: seed * 2.1 - 13, jitter: 0.05, seed: seed);
-                var fit = KaraokeChartFit.Best(chart, KaraokeTuneSong.From(lines));
+                var fit = KaraokeChartFit.Best(chart, new KaraokeScoringSong(lines));
                 Assert.NotNull(fit);
                 Assert.True(fit.Value.Accepted, $"seed {seed}, words {wordTimed}: {fit}");
                 Assert.True(Math.Abs(fit.Value.Offset - (13 - seed * 2.1)) <= 0.05, $"seed {seed}, words {wordTimed}: {fit}");
@@ -159,7 +160,7 @@ public sealed class KaraokeTuneTests : IDisposable
             foreach (var wordTimed in new[] { true, false })
             {
                 var other = ChartOf(SongOf(seed + 100), late: 0, jitter: 0.03);
-                var fit = KaraokeChartFit.Best(other, KaraokeTuneSong.From(SongOf(seed, wordTimed: wordTimed)));
+                var fit = KaraokeChartFit.Best(other, new KaraokeScoringSong(SongOf(seed, wordTimed: wordTimed)));
                 Assert.NotNull(fit);
                 Assert.False(fit.Value.Accepted, $"seed {seed}, words {wordTimed}: {fit}");
             }
@@ -168,8 +169,8 @@ public sealed class KaraokeTuneTests : IDisposable
         var lines = SongOf(3);
         var chart = ChartOf(lines, late: 0, jitter: 0);
         var slower = chart with { Phrases = [.. chart.Phrases.Select(p => p * 1.04)], Syllables = [.. chart.Syllables.Select(s => s * 1.04)] };
-        Assert.False(KaraokeChartFit.Best(slower, KaraokeTuneSong.From(lines))!.Value.Accepted);
-        Assert.Null(KaraokeChartFit.Best(slower, KaraokeTuneSong.From([.. lines.Take(3)])));
+        Assert.False(KaraokeChartFit.Best(slower, new KaraokeScoringSong(lines))!.Value.Accepted);
+        Assert.Null(KaraokeChartFit.Best(slower, new KaraokeScoringSong([.. lines.Take(3)])));
     }
 
     // MARK: Keeping
@@ -341,14 +342,14 @@ public sealed class KaraokeTuneTests : IDisposable
     [Fact]
     public void OnlyTheLinesOwnStretchesAreLearned()
     {
-        var song = KaraokeTuneSong.From(Song);
+        var song = new KaraokeScoringSong(Song);
         var end = song.Lines[^1].End + 30;
         // A voice and a synth lead that never stops, the lyrics 0.2 s ahead.
         var found = KaraokeTune.Learned("a", "b", end, Frames(0, end, _ => 60), song, shift: 0.2, framesShift: 0);
         Assert.NotNull(found.Tune);
         Assert.True(found.Tune.Notes[^1].End <= song.Lines[^1].End - 0.2 + KaraokeTune.LineTail + 0.02);
         Assert.True(found.Tune.Notes[0].Start >= song.Lines[0].Start - 0.2 - KaraokeTune.LineLead - 0.02);
-        Assert.Null(KaraokeTune.Learned("a", "b", end, Frames(0, end, _ => 60), KaraokeTuneSong.Empty, 0, 0).Tune);
+        Assert.Null(KaraokeTune.Learned("a", "b", end, Frames(0, end, _ => 60), new KaraokeScoringSong([]), 0, 0).Tune);
     }
 
     // Ported from KaraokeTuneTests.swift: testChartsAreAddedFromFilesAndFolders
@@ -399,13 +400,13 @@ public sealed class KaraokeTuneTests : IDisposable
         {
             Source = KaraokeTuneSource.Learned, Title = "", Artist = "", Duration = 60, Notes = [new(1, 2, 60), new(5, 6, 64)],
         };
-        var heard = new KaraokeTuneReference(Frames(1, 2, _ => 61));
+        var heard = new KaraokeMelody.Reference(Frames(1, 2, _ => 61));
         var filled = guide.Reference(heard);
-        Assert.All(filled.FramesIn(1.1, 1.9), f => Assert.Equal(61, f.Midi));
-        Assert.All(filled.FramesIn(5.1, 5.9), f => Assert.Equal(64, f.Midi));
-        Assert.Equal(80, filled.FramesIn(5.1, 5.9).Count(), 2.0);
+        Assert.All(filled.In(1.1, 1.9), f => Assert.Equal(61, f.Midi));
+        Assert.All(filled.In(5.1, 5.9), f => Assert.Equal(64, f.Midi));
+        Assert.Equal(80, filled.In(5.1, 5.9).Count(), 2.0);
         var chart = guide with { Source = KaraokeTuneSource.Chart };
-        Assert.All(chart.Reference(heard).FramesIn(1.1, 1.9), f => Assert.Equal(60, f.Midi));
+        Assert.All(chart.Reference(heard).In(1.1, 1.9), f => Assert.Equal(60, f.Midi));
         Assert.Equal(200, chart.Reference(null).ConfidentCount, 2.0);
     }
 }

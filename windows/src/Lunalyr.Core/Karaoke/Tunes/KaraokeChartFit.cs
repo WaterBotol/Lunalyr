@@ -1,3 +1,5 @@
+using Lunalyr.Core.Karaoke.Scoring;
+
 namespace Lunalyr.Core.Karaoke.Tunes;
 
 /// <summary>
@@ -36,7 +38,7 @@ public static class KaraokeChartFit
     }
 
     /// <summary>The best place for <paramref name="chart"/> on <paramref name="song"/>'s lines, accepted or not.</summary>
-    public static Fit? Best(KaraokeTune chart, KaraokeTuneSong song)
+    public static Fit? Best(KaraokeTune chart, KaraokeScoringSong song)
     {
         ArgumentNullException.ThrowIfNull(chart);
         ArgumentNullException.ThrowIfNull(song);
