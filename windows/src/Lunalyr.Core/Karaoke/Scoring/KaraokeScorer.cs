@@ -1,5 +1,6 @@
 // Karaoke scoring, Tier 1: a performance score from the mic alone. Ported from the Mac's KaraokeScorer.swift (a201739,
-// c64a988, 2c4e346, 310ef90, ed1d155; Test Builds 180–191, Lunalyr's own lines, no Verso lines). Lunalyr has the song's
+// c64a988, 2c4e346, 310ef90, ed1d155; Test Builds 180–191; 8959e8d, fbce9a6; Test Builds 192–203; Lunalyr's own
+// lines, no Verso lines). Lunalyr has the song's
 // words and their times, so this scores how the singer performed: you sang the lines, on time, held notes steadily, used
 // dynamics and vibrato, and (Pitch, KaraokeKeyFit.cs and KaraokeMelody.cs) held the song's notes where its vocal was heard
 // or notes of its harmony where only the band was. The parts and weights are listed in KaraokeScoreTypes.cs.
@@ -80,6 +81,10 @@ public sealed partial class KaraokeScorer
     private const int BinCount = 840;
 
     private readonly List<KaraokeFrame> _frames = [];
+    /// <summary>Frames from after a step back not reached again yet, in song order.</summary>
+    private readonly List<KaraokeFrame> _unsung = [];
+    /// <summary>A gap in song time longer than this (s) is a skip ahead.</summary>
+    private const double SkipAhead = 0.3;
     private readonly int[] _bins = new int[BinCount];
     private int _binTotal;
 
@@ -102,7 +107,7 @@ public sealed partial class KaraokeScorer
 
     public KaraokeScoringSong Song { get; }
 
-    /// <summary>Every frame added, in the order received.</summary>
+    /// <summary>Every frame kept, in song order: after a step back the part sung again takes the place of what was sung there before.</summary>
     public IReadOnlyList<KaraokeFrame> Frames => _frames;
 
     /// <summary>The live state now (a snapshot).</summary>
@@ -121,6 +126,7 @@ public sealed partial class KaraokeScorer
     public void Reset()
     {
         _frames.Clear();
+        _unsung.Clear();
         Array.Clear(_bins);
         _binTotal = 0;
         _trail.Clear();
@@ -140,12 +146,7 @@ public sealed partial class KaraokeScorer
 
     public void Add(KaraokeFrame frame)
     {
-        // Frames out of order (a seek back) start the live state over; the final score uses frames sorted.
-        if (_frames.Count > 0 && frame.Time < _frames[^1].Time - 0.5)
-        {
-            _trail.Clear();
-            _runStart = null;
-        }
+        Stepped(frame.Time);
         if (frame.Hz is { } given && !(double.IsFinite(given) && given > 0)) frame = frame with { Hz = null };
         if (!double.IsFinite(frame.Rms) || frame.Rms < 0) frame = frame with { Rms = 0 };
         _frames.Add(frame);
@@ -172,9 +173,48 @@ public sealed partial class KaraokeScorer
         _trail.Add(new KaraokeLivePoint(frame.Time, cents, midi));
         var cutoff = frame.Time - KaraokeScoring.TrailSeconds;
         var keep = _trail.FindIndex(p => p.Time >= cutoff);
-        if (keep > 0) _trail.RemoveRange(0, keep);
+        if (keep > 0)
+        {
+            while (keep > 0 && _trail[keep - 1].Midi is not null && _trail[keep - 1].Time >= cutoff - KaraokeScoring.TrailPhrase) keep--;
+            _trail.RemoveRange(0, keep);
+        }
         NoticeTechniques(frame, voiced);
         _snapshot = null;
+    }
+
+    /// <summary>
+    /// Keeps the frames and the trail in song order. After a step back the part sung again takes the place of what was sung
+    /// there before, frame by frame as it comes; what was sung after it, and is not sung again, still counts (unsung).
+    /// </summary>
+    private void Stepped(double time)
+    {
+        if (_frames.Count > 0)
+        {
+            var last = _frames[^1].Time;
+            if (time <= last)
+            {
+                var keep = _frames.FindLastIndex(f => f.Time < time) + 1;
+                _unsung.InsertRange(0, _frames.GetRange(keep, _frames.Count - keep));
+                _frames.RemoveRange(keep, _frames.Count - keep);
+                _trail.RemoveAll(p => p.Time >= time);
+                _events.RemoveAll(e => e.Time >= time);
+                _runStart = null;
+                _runLastVoiced = double.NegativeInfinity;
+            }
+            else if (time - last > SkipAhead)
+            {
+                // Skipped ahead over a part sung before: that part stands.
+                var passed = _unsung.FindIndex(f => f.Time >= time);
+                if (passed < 0) passed = _unsung.Count;
+                _frames.AddRange(_unsung.GetRange(0, passed));
+                _unsung.RemoveRange(0, passed);
+                _trail.Add(new KaraokeLivePoint(last + KaraokePitch.HopSeconds, null, null));
+                _runStart = null;
+            }
+        }
+        var sung = _unsung.FindIndex(f => f.Time > time);
+        if (sung < 0) sung = _unsung.Count;
+        if (sung > 0) _unsung.RemoveRange(0, sung);
     }
 
     private double? MedianHz()
@@ -290,7 +330,7 @@ public sealed partial class KaraokeScorer
         heldNotes = [];
         offset = 0;
         var result = KaraokeScore.Zero;
-        var frames = _frames.OrderBy(f => f.Time).ToArray();
+        var frames = _frames.Concat(_unsung).OrderBy(f => f.Time).ToArray();
         if (frames.Length < 2 || Song.Words.Count == 0) return result;
         var steps = new List<double>();
         for (var i = 1; i < frames.Length; i++)

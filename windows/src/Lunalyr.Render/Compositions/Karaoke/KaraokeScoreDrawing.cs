@@ -418,6 +418,13 @@ internal static class KaraokeScoreDrawing
     {
         var board = state.Board;
         var time = state.Time;
+        // The song time the voices are drawn up to: a little behind now, so the notes drawn next have always come
+        // already (KaraokeVoiceLag). Their place along the strip stays their own.
+        var voiceTime = time - board.Lag;
+        var mics = board.Mics.Select(mic => mic with
+        {
+            State = mic.State with { Trail = KaraokeSteadyTrail.Cut(KaraokeSteadyTrail.Steady(mic.State.Trail), voiceTime) },
+        }).ToList();
         var (rx, ry, rw, rh) = KaraokeStripLayout.Rect(w, h);
         var minX = (float)rx;
         var minY = (float)ry;
@@ -426,7 +433,7 @@ internal static class KaraokeScoreDrawing
         var k = (float)Math.Tan(KaraokeStripLayout.Lean * Math.PI / 180);
         var leaned = new Matrix3x2(1, 0, -k, 1, k * maxY, 0) * based;
         var span = KaraokeViewFollow.Span;
-        var centre = board.View.Centre;
+        var centre = board.View.CentreAt(voiceTime);
         var lane = (float)(rh / span);
         var gutter = (float)(h * KaraokeStripLayout.Gutter);
         var plotLeft = minX + gutter;
@@ -486,7 +493,7 @@ internal static class KaraokeScoreDrawing
         try
         {
             Reference(ink, board, time, line, Y, X);
-            foreach (var mic in board.Mics) Trail(ink, mic, time, lane, line, Y, X);
+            foreach (var mic in mics) Trail(ink, mic, voiceTime, lane, line, Y, X);
         }
         finally
         {
@@ -497,7 +504,7 @@ internal static class KaraokeScoreDrawing
         ink.Line(nowTop, nowFoot, Faded(Edge, 0.8), line * 0.5f * 2.6f);
         ink.Line(nowTop, nowFoot, White(0.9 * 0.8), line * 0.5f);
 
-        Heads(ink, board, time, minY, maxY, midY, lane, line, nowX, h, s, centre, span, Y, Place, leaned, based, reduced);
+        Heads(ink, mics, voiceTime, minY, maxY, lane, line, X(voiceTime), h, s, centre, span, Y, Place, leaned, based, reduced);
     }
 
     private static string NoteLabel(int note) =>
@@ -512,14 +519,17 @@ internal static class KaraokeScoreDrawing
         {
             var a = points[i - 1];
             var b = points[i];
-            if (b.Time - a.Time > KaraokeStripLayout.ReferenceGap) continue;
+            if (b.Time - a.Time > KaraokeStripLayout.ReferenceGap || KaraokeSteadyTrail.Leaps(a.Midi, b.Midi)) continue;
             var strength = KaraokeStripLayout.ReferenceOpacity * Math.Clamp((a.Confidence + b.Confidence) / 2, 0, 1);
             if (strength > 0.01) ink.Line(new Vector2(x(a.Time), y(a.Midi)), new Vector2(x(b.Time), y(b.Midi)), White(strength), width);
         }
     }
 
-    /// <summary>One mic: its held notes as bars, a thin line for the rest, the part being sung glowing; all in its colour.</summary>
-    private static void Trail(KaraokeOverlayInk ink, KaraokeMicLive mic, double time, float lane, float line, Func<double, float> y, Func<double, float> x)
+    /// <summary>
+    /// One mic: its held notes as bars, a thin line for the rest, the part being sung glowing; all in its colour.
+    /// <paramref name="voiceTime"/> is the time the voices are drawn up to.
+    /// </summary>
+    private static void Trail(KaraokeOverlayInk ink, KaraokeMicLive mic, double voiceTime, float lane, float line, Func<double, float> y, Func<double, float> x)
     {
         var trail = mic.State.Trail;
         if (trail.Count < 2) return;
@@ -539,8 +549,15 @@ internal static class KaraokeScoreDrawing
                 freshRun = null;
                 continue;
             }
+            // A leap is two notes: never a line up or down the lanes between them.
+            var leapt = i > 0 && trail[i - 1].Midi is { } before && KaraokeSteadyTrail.Leaps(before, m);
+            if (leapt)
+            {
+                run = null;
+                freshRun = null;
+            }
             var p = new Vector2(x(trail[i].Time), y(m));
-            var isFresh = time - trail[i].Time < KaraokeStripLayout.Fresh;
+            var isFresh = voiceTime - trail[i].Time < KaraokeStripLayout.Fresh;
             if (inBar[i])
             {
                 if (run is not null)
@@ -555,7 +572,7 @@ internal static class KaraokeScoreDrawing
             if (run is null)
             {
                 run = [];
-                if (i > 0 && inBar[i - 1] && trail[i - 1].Midi is { } previous) run.Add(new Vector2(x(trail[i - 1].Time), y(previous)));
+                if (i > 0 && !leapt && inBar[i - 1] && trail[i - 1].Midi is { } previous) run.Add(new Vector2(x(trail[i - 1].Time), y(previous)));
                 run.Add(p);
                 thin.Add(run);
                 freshRun = [p];
@@ -576,11 +593,11 @@ internal static class KaraokeScoreDrawing
         var height = lane * (float)KaraokeStripLayout.BarShare;
         foreach (var bar in bars)
         {
-            var end = Math.Min(bar.End, time);
+            var end = Math.Min(bar.End, voiceTime);
             var left = x(bar.Start);
             var top = y(bar.Lane) - height / 2;
             var width = Math.Max(height, x(end) - left);
-            var isFresh = time - end < KaraokeStripLayout.Fresh;
+            var isFresh = voiceTime - end < KaraokeStripLayout.Fresh;
             ink.FillRounded(left, top + line * 0.3f, width, height, height / 2, new Vector4(0, 0, 0, 0.25f));
             ink.FillRounded(left, top, width, height, height / 2, isFresh ? White(1) : Edge);
             var inset = line * 0.55f;
@@ -601,30 +618,34 @@ internal static class KaraokeScoreDrawing
         ink.Polyline(fresh, colour, thinWidth * 1.3f);
     }
 
-    /// <summary>Heads at "now", with their note; chevrons for voices outside; one mic's pop-ups.</summary>
-    private static void Heads(KaraokeOverlayInk ink, KaraokeLiveBoard board, double time, float minY, float maxY, float midY, float lane, float line,
+    /// <summary>
+    /// Heads just behind "now" (at <paramref name="voiceTime"/>, where the lines end), with their note; chevrons for
+    /// voices outside; one mic's pop-ups.
+    /// </summary>
+    private static void Heads(KaraokeOverlayInk ink, IReadOnlyList<KaraokeMicLive> mics, double voiceTime, float minY, float maxY, float lane, float line,
                               float nowX, float h, float s, double centre, double span, Func<double, float> y, Func<Vector2, Vector2> place,
                               Matrix3x2 leaned, Matrix3x2 based, bool reduced)
     {
         var low = centre - span / 2;
         var high = centre + span / 2;
         var placed = new List<float>();
-        foreach (var mic in board.Mics)
+        foreach (var mic in mics)
         {
             var colour = Colour(KaraokeMicSwatch.Colour(mic.Index));
             var state = mic.State;
-            double? head = null;
+            KaraokeLivePoint? recent = null;
             for (var i = state.Trail.Count - 1; i >= 0; i--)
-                if (state.Trail[i].Midi is { } m && time - state.Trail[i].Time < 0.3) { head = m; break; }
-            var voiced = state.Voiced && time - state.Time < 0.3 && state.Midi is not null;
-            var (outside, back) = KaraokeStripLayout.Outside(state.Trail, low, high, time);
+                if (state.Trail[i].Midi is not null && voiceTime - state.Trail[i].Time < 0.3) { recent = state.Trail[i]; break; }
+            var head = recent?.Midi;
+            var voiced = recent is { } r0 && voiceTime - r0.Time < 0.05;
+            var (outside, back) = KaraokeStripLayout.Outside(state.Trail, low, high, voiceTime);
             var chevron = KaraokeStripTimeline.Chevron(outside, back, reduced);
             double? chevronNote = outside is not null ? head : state.Trail.LastOrDefault(p => p.Midi is { } m && (m > high || m < low)).Midi;
             if (chevron > 0.002 && chevronNote is { } note)
                 Chevron(ink, minY, maxY, lane, nowX, h, note > centre, note, colour, chevron, place, leaned, based);
             if (head is { } outOf && (outOf > high || outOf < low)) continue;
-            var headY = head is { } hm ? y(hm) : midY;
-            var entered = KaraokeStripLayout.Entered(state.Trail) is { } began ? time - began : (double?)null;
+            var headY = RestingY(state.Trail, minY, maxY, y);
+            var entered = KaraokeStripLayout.Entered(state.Trail) is { } began ? voiceTime - began : (double?)null;
             var scale = (float)KaraokeStripTimeline.PopScale(entered, reduced);
             var r = line * (float)KaraokeStripLayout.Head * scale;
             ink.Transform = leaned;
@@ -650,14 +671,15 @@ internal static class KaraokeScoreDrawing
                 place(new Vector2(nowX + r + (float)(KaraokeStripLayout.NoteGap * s), noteY)), Math.Min(1, scale));
         }
         // One mic: "Long tone" and "Vibrato" rise beside its head.
-        if (board.Mics.Count != 1) return;
-        var only = board.Mics[0];
-        var lastY = only.State.Trail.LastOrDefault(p => p.Midi is not null && time - p.Time < 0.3).Midi is { } lm ? y(lm) : midY;
-        var due = only.State.Events.Where(e => time - e.Time >= 0 && time - e.Time < 1.8).ToList();
+        if (mics.Count != 1) return;
+        var only = mics[0];
+        var lastY = only.State.Trail.LastOrDefault(p => p.Midi is not null && voiceTime - p.Time < 0.3).Midi is { } lm ? y(lm)
+            : RestingY(only.State.Trail, minY, maxY, y);
+        var due = only.State.Events.Where(e => voiceTime - e.Time >= 0 && voiceTime - e.Time < 1.8).ToList();
         ink.Transform = based;
         for (var n = 0; n < due.Count; n++)
         {
-            var age = time - due[n].Time;
+            var age = voiceTime - due[n].Time;
             var shown = reduced
                 ? Easing.Smoothstep(age / KaraokeMotion.ReducedFade) * (1 - Easing.Smoothstep((age - 1.6) / 0.18))
                 : Easing.Smoothstep(age / 0.18) * (1 - Easing.Smoothstep((age - 1.4) / 0.4));
@@ -669,6 +691,9 @@ internal static class KaraokeScoreDrawing
             Edged(ink, text, p.X - text.Width / 2, p.Y, Colour(KaraokeMicSwatch.Colour(only.Index)), shown);
         }
     }
+
+    private static float RestingY(IReadOnlyList<KaraokeLivePoint> trail, float minY, float maxY, Func<double, float> y) =>
+        (float)KaraokeStripLayout.RestingY(trail, minY, maxY, midi => y(midi));
 
     private static void Chevron(KaraokeOverlayInk ink, float minY, float maxY, float lane, float nowX, float h, bool up, double note, Vector4 colour,
                                 double opacity, Func<Vector2, Vector2> place, Matrix3x2 leaned, Matrix3x2 based)

@@ -152,6 +152,7 @@ public sealed class KaraokeScoreStage
             FirstLine = schedule.Lines.Count > 0 ? facts.Lines[schedule.Lines[0].Row].Start : null;
             LastLeave = schedule.Lines.Count > 0 ? schedule.Lines[^1].Leave : null;
         }
+        if (_cardStart is not null && facts.CardStart is null) _clock.RestartHold();
         _cardStart = facts.CardStart;
         _lastTime = facts.Time;
         // Only standing still once the card is due counts (a pause mid-song doesn't move the card on); the model has

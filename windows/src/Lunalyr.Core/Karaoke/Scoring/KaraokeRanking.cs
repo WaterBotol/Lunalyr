@@ -79,6 +79,19 @@ public sealed class KaraokeRanking
         return entry;
     }
 
+    /// <summary>Takes an entry out (a song skipped back and sung again: its new score takes the place of the first). Mac fbce9a6.</summary>
+    public void Remove(Guid id)
+    {
+        IReadOnlyList<KaraokeRankingEntry> saved;
+        lock (_lock)
+        {
+            if (!_entries.Any(e => e.Id == id)) return;
+            _entries = saved = [.. _entries.Where(e => e.Id != id)];
+        }
+        _save?.Invoke(saved);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>The best <paramref name="count"/> entries of the last 30 days.</summary>
     public IReadOnlyList<KaraokeRankingEntry> Top(int count) => Top(Entries, count, _now());
 

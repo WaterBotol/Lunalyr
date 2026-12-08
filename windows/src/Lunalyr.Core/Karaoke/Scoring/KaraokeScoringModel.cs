@@ -1,5 +1,6 @@
 // Karaoke scoring: what the app holds while a song plays. Ported from the Mac's KaraokeScoringModel.swift (2c4e346,
-// dd924cb, 28b56be, 929bb9e, 310ef90, ed1d155; Test Builds 180–191, Lunalyr's own lines).
+// dd924cb, 28b56be, 929bb9e, 310ef90, ed1d155; Test Builds 180–191; 011dffb, ebf6d5f, 795eadf, fbce9a6; Test Builds
+// 192–203; Lunalyr's own lines).
 //
 // The model listens only while all of these hold: Scoring is on, Karaoke is on, at least one microphone is picked, the
 // song has timed lines, and it is playing. It closes the microphones as soon as one stops holding and when the singing
@@ -99,6 +100,12 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private bool _finished;
     /// <summary>When the singing is over: the last line gone. The mics close and the song is scored and ranked here.</summary>
     private double? _singingEnd;
+    /// <summary>The furthest song time since the singing was over.</summary>
+    private double _furthest;
+    /// <summary>The ranking entry the score made again after a skip back replaces.</summary>
+    private KaraokeRankingEntry? _replacedEntry;
+    /// <summary>How far back (s) a skip goes to count as one, once the singing is over.</summary>
+    public const double SkipBack = 1.0;
     private double? _lastTime;
     private bool _lastPlaying;
     private bool? _musicPermitted;
@@ -107,6 +114,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private bool _musicHeldForHearMics;
     private KaraokeViewFollow _follow = KaraokeViewFollow.Start;
     private double? _followTime;
+    private readonly KaraokeVoiceLag _lag = new();
     private bool _publishPending;
     private double _lastPublish = double.NegativeInfinity;
     private string[] _published = [];
@@ -206,7 +214,10 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             // Back to the start (played again, or sought back): score afresh.
             Begin(songId, lines, timing);
         else
+        {
             _lines = lines;
+            if (time is { } skippedTo) FollowSkip(skippedTo, playing);
+        }
         _lastTime = time;
         _lastPlaying = playing;
         if (time is { } now) _clock.Set(now, _o.HostNow(), playing);
@@ -228,6 +239,34 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             }
         }
         Refresh();
+    }
+
+    /// <summary>
+    /// A skip back within the song. Once the singing was over it is sung again from there: the mics open again, the card
+    /// goes, and the score made at the end takes the first one's place. A mic that isn't listening keeps nothing from after
+    /// the new time, or the board would stay there.
+    /// </summary>
+    private void FollowSkip(double time, bool playing)
+    {
+        if (_finished)
+        {
+            _furthest = Math.Max(_furthest, time);
+            if (playing && _singingEnd is { } end && time < Math.Min(end, _furthest) - SkipBack)
+            {
+                KaraokeLog.Event(_o.Log, $"scoring taken up again: the song was skipped back to {(int)time} s after its last line");
+                _finished = false;
+                _result = null;
+                _cardStart = null;
+                _replacedEntry = _rankedEntry ?? _replacedEntry;
+                _rankedEntry = null;
+                Announce();
+            }
+        }
+        if (_lastTime is { } last && time < last - KaraokeSongClock.Jump)
+        {
+            KaraokeLog.Event(_o.Log, $"skipped back from {(int)last} s to {(int)time} s; {_mics.Values.Count(m => m.Running)} mic(s) listening, status {_status.Kind}");
+            foreach (var mic in _mics.Values.Where(m => !m.Running)) mic.Live = KaraokeLiveState.Empty;
+        }
     }
 
     /// <summary>The song stopped at its end (Karaoke's pause before the next song): the singing is over, if it wasn't already. Once per play.</summary>
@@ -369,6 +408,9 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         var firstSung = lines.FirstOrDefault(KaraokeSchedule.IsSung);
         _firstStart = firstSung?.Start;
         _finished = false;
+        _furthest = 0;
+        _replacedEntry = null;
+        _lag.Reset();
         _follow = KaraokeViewFollow.Start;
         _followTime = null;
         _published = [];
@@ -498,6 +540,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     {
         if (_finished) return;
         _finished = true;
+        _furthest = _lastTime ?? 0;
         // No pause to wait for: the card comes in now, as the singing ends.
         if (_cardStart is null && !PausesAtEnd()) _cardStart = _singingEnd ?? _lastTime;
         ListenToMusic(false);
@@ -517,7 +560,14 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         _result = KaraokeSongResult.Of(scored);
         var playing = _o.NowPlaying();
         if (_result is { } result)
+        {
+            if (_replacedEntry is { } old)
+            {
+                Ranking.Remove(old.Id);
+                _replacedEntry = null;
+            }
             _rankedEntry = Ranking.Add(result.Total, playing?.Title ?? "", playing?.Artist ?? "", result.SingerNames);
+        }
         // The log: the first mic that sang (or listened), per line and in sum.
         var first = _result?.Singers.FirstOrDefault() ?? scored.FirstOrDefault();
         if (first is not null && _mics.TryGetValue(first.Id, out var logged) && logged.Session is { } loggedSession)
@@ -566,6 +616,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private void Received(KaraokeLiveState state, string id)
     {
         if (!_mics.TryGetValue(id, out var mic)) return;
+        // How old the newest note had become when this one came.
+        if (_clock.SongTime(_o.HostNow()) is { } now && mic.Live.Time > 0 && state.Time > mic.Live.Time) _lag.Add(now - mic.Live.Time);
         mic.Live = state;
         _o.Levels?.Report(state.Level, id);
         if (_publishPending) return;
@@ -604,12 +656,13 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             var dt = _followTime is { } before ? Math.Clamp(now - before, 0, 1) : 0;
             var voices = new List<KaraokeViewFollow.Voice>();
             foreach (var m in mics) if (KaraokeViewFollow.VoiceOf(m.Id, m.Index, m.State, now) is { } voice) voices.Add(voice);
-            _follow = _follow.Step(voices, dt);
+            _follow = _follow.Step(voices, dt).Marked(now);
             _followTime = now;
         }
         board = board with
         {
             View = _follow,
+            Lag = _lag.Value,
             Reference = _harmony?.RecentReference(board.Time - KaraokeScoring.TrailSeconds, board.Time) ?? [],
         };
         if (!board.Equals(_live)) SetLive(board);

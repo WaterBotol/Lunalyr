@@ -299,6 +299,13 @@ public record struct KaraokeInterludeClock
         }
     }
 
+    /// <summary>The card went (the song skipped back): its time starts over. Mac fbce9a6.</summary>
+    public void RestartHold()
+    {
+        PausedTotal = 0;
+        PausedSince = null;
+    }
+
     /// <summary>Wall seconds song time has stood still this song, at <paramref name="wall"/>.</summary>
     public readonly double Held(double wall) => PausedTotal + (PausedSince is { } since ? Math.Max(0, wall - since) : 0);
 

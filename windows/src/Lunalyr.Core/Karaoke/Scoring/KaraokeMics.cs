@@ -1,5 +1,5 @@
 // Karaoke scoring, round 3: several microphones. Ported from the Mac's KaraokeMics.swift (c64a988, cac94cb, 929bb9e;
-// Test Builds 180–191, Lunalyr's own lines). The user picks each microphone beforehand (scoring doesn't listen until at
+// Test Builds 180–191; c34b460, fbce9a6; Test Builds 192–203; Lunalyr's own lines). The user picks each microphone beforehand (scoring doesn't listen until at
 // least one is picked). A pick is a device, or one input channel of a device (an interface's Input 2). Each pick is
 // scored on its own; the song gets one score, the mean of the mics that sang. Every mic's live pitch is drawn on one
 // shared note grid, 2.5 octaves tall, that follows the voices up and down.
@@ -62,6 +62,8 @@ public sealed record KaraokeLiveBoard
     public KaraokeViewFollow View { get; init; } = KaraokeViewFollow.Start;
     /// <summary>The song's own melody, as heard: the confident reference of the last <see cref="KaraokeScoring.TrailSeconds"/>, oldest first.</summary>
     public IReadOnlyList<KaraokeReferencePoint> Reference { get; init; } = [];
+    /// <summary>How far behind now the voices are drawn (<see cref="KaraokeVoiceLag"/>).</summary>
+    public double Lag { get; init; }
 
     /// <summary>The newest frame time across the mics (song seconds).</summary>
     public double Time => Mics.Count == 0 ? 0 : Mics.Max(m => m.State.Time);
@@ -70,9 +72,128 @@ public sealed record KaraokeLiveBoard
     public KaraokeLiveState First => Mics.Count > 0 ? Mics[0].State : KaraokeLiveState.Empty;
 
     public bool Equals(KaraokeLiveBoard? other) =>
-        other is not null && Mics.SequenceEqual(other.Mics) && View == other.View && Reference.SequenceEqual(other.Reference);
+        other is not null && Mics.SequenceEqual(other.Mics) && View == other.View && Reference.SequenceEqual(other.Reference)
+        && Lag == other.Lag;
 
-    public override int GetHashCode() => HashCode.Combine(Mics.Count, View, Reference.Count);
+    public override int GetHashCode() => HashCode.Combine(Mics.Count, View, Reference.Count, Lag);
+}
+
+/// <summary>
+/// When the voices are drawn. A mic's notes come a batch at a time (Windows hands its sound over in pieces, as macOS does)
+/// and a little after they were sung. Drawn as they came, the line would grow in jerks behind "now". This is how old the
+/// newest note gets before the next batch: drawn that far behind, the line always has its next point and runs on
+/// smoothly. It follows the slowest of the last <see cref="Kept"/> batches, gradually. Not thread-safe.
+/// </summary>
+public sealed class KaraokeVoiceLag
+{
+    public const double Least = 0.04;
+    public const double Most = 0.35;
+    public const double Spare = 0.03;
+    public const int Kept = 40;
+    /// <summary>Where it starts: the Mac's usual batch and the analysis frame.</summary>
+    public const double Start = 0.16;
+
+    private readonly List<double> _ages = [];
+
+    public double Value { get; private set; } = Start;
+
+    public void Reset()
+    {
+        Value = Start;
+        _ages.Clear();
+    }
+
+    public void Add(double age)
+    {
+        // Longer than any batch: a seek, a pause, or the mic opened again.
+        if (!double.IsFinite(age) || age < 0 || age >= 0.6) return;
+        _ages.Add(age);
+        if (_ages.Count > Kept) _ages.RemoveRange(0, _ages.Count - Kept);
+        var target = Math.Min(Most, Math.Max(Least, _ages.Max() + Spare));
+        Value += (target - Value) * (target > Value ? 0.2 : 0.03);
+    }
+
+    /// <summary>Whether nothing has been added since it was made or reset (the Mac compares the whole value).</summary>
+    public bool IsFresh => _ages.Count == 0 && Value == Start;
+}
+
+/// <summary>
+/// What of a trail is a note: a trail without its blips and its pinholes, for the strip and the window it sits in. The
+/// tracker loses a held note for a moment now and then (a consonant, breath, the room); a gap of up to <see cref="Bridge"/>
+/// s between two points that don't leap is joined, so one note is one line. A stretch of pitch that leaps in from its
+/// neighbours and is gone within <see cref="Shortest"/> is a slip of the tracker, not a note. Display only; the scorer
+/// keeps every frame. Pure.
+/// </summary>
+public static class KaraokeSteadyTrail
+{
+    /// <summary>Neighbouring points further apart than this (semitones) are a leap: separate notes, never joined by a line.</summary>
+    public const double Leap = 2.5;
+    /// <summary>A stretch between leaps or silences lasts at least this long (s). A new note therefore shows this much after it begins.</summary>
+    public const double Shortest = 0.06;
+    /// <summary>Gaps up to this long (s) inside a note are joined.</summary>
+    public const double Bridge = 0.09;
+
+    public static bool Leaps(double a, double b) => Math.Abs(a - b) > Leap;
+
+    public static IReadOnlyList<KaraokeLivePoint> Steady(IReadOnlyList<KaraokeLivePoint> trail) =>
+        // Joined first, so a note full of pinholes isn't taken for blips; again after, over the holes the blips leave.
+        Joined(WithoutBlips(Joined(trail)));
+
+    /// <summary>Short gaps filled along the line between their two sides.</summary>
+    public static IReadOnlyList<KaraokeLivePoint> Joined(IReadOnlyList<KaraokeLivePoint> trail)
+    {
+        var output = trail.ToArray();
+        int? last = null;
+        for (var k = 0; k < trail.Count; k++)
+        {
+            if (trail[k].Midi is not { } midi) continue;
+            if (last is { } from && k - from > 1 && trail[from].Midi is { } before && !Leaps(before, midi))
+            {
+                var span = trail[k].Time - trail[from].Time;
+                if (span > 0 && span <= Bridge + KaraokePitch.HopSeconds + 1e-6)
+                {
+                    for (var hole = from + 1; hole < k; hole++)
+                    {
+                        var share = (trail[hole].Time - trail[from].Time) / span;
+                        output[hole] = output[hole] with { Midi = before + (midi - before) * share };
+                    }
+                }
+            }
+            last = k;
+        }
+        return output;
+    }
+
+    /// <summary>The trail as far as <paramref name="time"/>, its last point exactly there: what is drawn at that time when the notes after it have already come.</summary>
+    public static IReadOnlyList<KaraokeLivePoint> Cut(IReadOnlyList<KaraokeLivePoint> trail, double time)
+    {
+        var next = -1;
+        for (var k = 0; k < trail.Count; k++) if (trail[k].Time > time) { next = k; break; }
+        if (next < 0) return trail;
+        if (next == 0) return [];
+        var output = new List<KaraokeLivePoint>(next + 1);
+        for (var k = 0; k < next; k++) output.Add(trail[k]);
+        KaraokeLivePoint a = trail[next - 1], b = trail[next];
+        if (a.Midi is { } from && b.Midi is { } to && !Leaps(from, to) && b.Time > a.Time && b.Time - a.Time < 0.1)
+            output.Add(new KaraokeLivePoint(time, null, from + (to - from) * (time - a.Time) / (b.Time - a.Time)));
+        return output;
+    }
+
+    private static KaraokeLivePoint[] WithoutBlips(IReadOnlyList<KaraokeLivePoint> trail)
+    {
+        var output = trail.ToArray();
+        var i = 0;
+        while (i < trail.Count)
+        {
+            if (trail[i].Midi is not { } last) { i++; continue; }
+            var j = i;
+            while (j + 1 < trail.Count && trail[j + 1].Midi is { } next && !Leaps(last, next)) { last = next; j++; }
+            if (trail[j].Time - trail[i].Time + KaraokePitch.HopSeconds < Shortest - 1e-6)
+                for (var k = i; k <= j; k++) output[k] = output[k] with { Midi = null, Cents = null };
+            i = j + 1;
+        }
+        return output;
+    }
 }
 
 /// <summary>Above or below the note window.</summary>
@@ -123,6 +244,52 @@ public sealed record KaraokeViewFollow
     public bool Started { get; private init; }
     /// <summary>Voices outside the window after the last step.</summary>
     public IReadOnlyList<Chevron> Chevrons { get; private init; } = [];
+    /// <summary>Where the last step was heading, and how fast (for <see cref="CentreAfter"/>).</summary>
+    private double Aim { get; init; } = StartCentre;
+    private double AimTau { get; init; } = Tau;
+
+    /// <summary>
+    /// The centre <paramref name="dt"/> seconds after the last step, still heading where that step was: the board comes
+    /// about 30 times a second, and a window drawn only where the steps left it would jerk the whole strip.
+    /// </summary>
+    public double CentreAfter(double dt)
+    {
+        if (!Started || !double.IsFinite(dt)) return Centre;
+        return Centre + (Aim - Centre) * (1 - Math.Exp(-Math.Min(0.2, Math.Max(0, dt)) / AimTau));
+    }
+
+    /// <summary>Where the window was after one of the last steps (song s).</summary>
+    public readonly record struct Mark(double Time, double Centre);
+
+    /// <summary>Where the window was after each of the last steps.</summary>
+    public IReadOnlyList<Mark> Marks { get; private init; } = [];
+    /// <summary>Long enough to reach back past <see cref="KaraokeVoiceLag.Most"/>.</summary>
+    public const double MarksKept = 0.8;
+
+    /// <summary>This window, remembering where the last step left it, at song time <paramref name="time"/>.</summary>
+    public KaraokeViewFollow Marked(double time)
+    {
+        var marks = Marks.Where(m => m.Time < time && m.Time >= time - MarksKept).ToList();
+        marks.Add(new Mark(time, Centre));
+        return this with { Marks = marks };
+    }
+
+    /// <summary>
+    /// The centre at song time <paramref name="time"/>, on the way between two steps: drawn behind now like the voices, the
+    /// window glides though its steps come a batch at a time and each knows better than the last where to go.
+    /// </summary>
+    public double CentreAt(double time)
+    {
+        if (Marks.Count == 0) return Centre;
+        Mark first = Marks[0], last = Marks[^1];
+        if (time >= last.Time) return CentreAfter(time - last.Time);
+        if (time <= first.Time) return first.Centre;
+        var next = -1;
+        for (var k = 0; k < Marks.Count; k++) if (Marks[k].Time > time) { next = k; break; }
+        if (next <= 0) return first.Centre;
+        Mark a = Marks[next - 1], b = Marks[next];
+        return a.Centre + (b.Centre - a.Centre) * (time - a.Time) / (b.Time - a.Time);
+    }
 
     public double Low => Centre - Span / 2;
     public double High => Centre + Span / 2;
@@ -130,8 +297,10 @@ public sealed record KaraokeViewFollow
     /// <summary>The voice for one mic's live state at <paramref name="now"/> (song s), or null when it hasn't been voiced in the last <see cref="Window"/> s.</summary>
     public static Voice? VoiceOf(string id, int index, KaraokeLiveState state, double now)
     {
+        var steady = KaraokeSteadyTrail.Steady(state.Trail);
+        var trail = steady.Any(p => p.Midi is not null && p.Time >= now - Window) ? steady : state.Trail;
         var notes = new List<double>();
-        foreach (var point in state.Trail)
+        foreach (var point in trail)
             if (point.Time >= now - Window && point.Time <= now + 1e-9 && point.Midi is { } midi) notes.Add(midi);
         if (notes.Count == 0) return null;
         return new Voice(id, index, KaraokePitchSmoother.Median(notes), notes[^1]);
@@ -162,18 +331,22 @@ public sealed record KaraokeViewFollow
     {
         var centre = Centre;
         var started = Started;
+        double heading = Aim, headingTau = AimTau;
         if (Target(voices) is { } aim)
         {
             if (!started)
             {
                 centre = aim.Target;
                 started = true;
+                heading = aim.Target;
             }
             else
             {
                 var tau = IsFast(voices, centre, aim.Fits) ? FastTau : Tau;
                 var elapsed = double.IsFinite(dt) ? Math.Max(0, dt) : 0;
                 centre += (aim.Target - centre) * (1 - Math.Exp(-elapsed / tau));
+                heading = aim.Target;
+                headingTau = tau;
             }
         }
         double low = centre - Span / 2, high = centre + Span / 2;
@@ -183,11 +356,12 @@ public sealed record KaraokeViewFollow
             if (voice.Head > high) chevrons.Add(new Chevron(voice.Id, voice.Index, KaraokeEdge.Above, voice.Head));
             else if (voice.Head < low) chevrons.Add(new Chevron(voice.Id, voice.Index, KaraokeEdge.Below, voice.Head));
         }
-        return new KaraokeViewFollow { Centre = centre, Started = started, Chevrons = chevrons };
+        return this with { Centre = centre, Started = started, Chevrons = chevrons, Aim = heading, AimTau = headingTau };
     }
 
     public bool Equals(KaraokeViewFollow? other) =>
-        other is not null && Centre == other.Centre && Started == other.Started && Chevrons.SequenceEqual(other.Chevrons);
+        other is not null && Centre == other.Centre && Started == other.Started && Chevrons.SequenceEqual(other.Chevrons)
+        && Aim == other.Aim && AimTau == other.AimTau && Marks.SequenceEqual(other.Marks);
 
     public override int GetHashCode() => HashCode.Combine(Centre, Started, Chevrons.Count);
 }

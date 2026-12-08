@@ -88,6 +88,75 @@ public class KaraokeScoringTests
         Assert.Null(KaraokeScorer.Vibrato(wobble, 100));
     }
 
+    /// <summary>A reading whose frame could be any of <paramref name="periods"/> (Hz, d′); YIN's own pick is <paramref name="first"/>.</summary>
+    private static KaraokePitchReading Reading(double first, params (double Hz, double Aperiodicity)[] periods) =>
+        new(first, 0.9, 0.1, [.. periods.Select(p => new KaraokePitchCandidate(p.Hz, p.Aperiodicity))]);
+
+    // Ported from KaraokeScoringTests.swift: testALongOctaveSlipDoesNotMoveTheNote
+    [Fact]
+    public void A_long_octave_slip_does_not_move_the_note()
+    {
+        // YIN's pick slips to a half or double for longer than the octave fold waits, while the true period is still
+        // there: the note doesn't move. Down: twice the period is a little clearer (a creaky voice). Up: half the
+        // period gets under YIN's threshold, so it is picked first, but the whole one is clearer (it always is).
+        foreach (var (slip, whole, slipped) in new[] { (110.0, 0.12, 0.08), (440.0, 0.03, 0.13) })
+        {
+            var smoother = new KaraokePitchSmoother();
+            var output = new List<double?>();
+            for (var frame = 0; frame < 40; frame++)
+            {
+                var slipping = frame is >= 15 and < 23;
+                output.Add(smoother.Push(slipping ? Reading(slip, (220, whole), (slip, slipped)) : Reading(220, (220, 0.03), (110, 0.05))).Hz);
+            }
+            foreach (var value in output.Skip(1)) Assert.True(Math.Abs((value ?? 0) - 220) <= 0.5, $"slip to {slip}: {value}");
+        }
+    }
+
+    // Ported from KaraokeScoringTests.swift: testAClearerWholePeriodIsKept
+    [Fact]
+    public void A_clearer_whole_period_is_kept()
+    {
+        // Half the true period, under YIN's threshold but less clear than the whole one, for a whole second: never
+        // taken, at a note's start or in it.
+        foreach (var lead in new[] { 0, 20 })
+        {
+            var smoother = new KaraokePitchSmoother();
+            for (var i = 0; i < lead; i++) smoother.Push(Reading(220, (220, 0.03)));
+            for (var frame = 0; frame < 100; frame++)
+            {
+                var hz = smoother.Push(Reading(440, (440, 0.10), (220, 0.03))).Hz;
+                if (frame > 0) Assert.True(Math.Abs((hz ?? 0) - 220) <= 0.5, $"frame {frame} after {lead}: {hz}");
+            }
+        }
+    }
+
+    // Ported from KaraokeScoringTests.swift: testASungLeapIsFollowed
+    [Fact]
+    public void A_sung_leap_is_followed()
+    {
+        // A note sung an octave up (its half is as clear as itself) and one a fifth up are both reached within 0.12 s.
+        foreach (var target in new[] { 440.0, 330 })
+        {
+            var smoother = new KaraokePitchSmoother();
+            int? arrived = null;
+            for (var frame = 0; frame < 60; frame++)
+            {
+                var after = frame >= 20;
+                var reading = after ? Reading(target, (target, 0.02), (target / 2, 0.02)) : Reading(220, (220, 0.02), (110, 0.02));
+                if (after && arrived is null)
+                {
+                    if (smoother.Push(reading).Hz is { } hz && Math.Abs(hz - target) < 1) arrived = frame - 20;
+                }
+                else
+                {
+                    var hz = smoother.Push(reading).Hz;
+                    if (arrived is not null) Assert.True(Math.Abs((hz ?? 0) - target) <= 1, $"to {target}: {hz}");
+                }
+            }
+            Assert.True((arrived ?? 99) <= 12, $"to {target}: {arrived}");
+        }
+    }
+
     // Ported from KaraokeScoringTests.swift: testSmootherFoldsOctaveSlips
     [Fact]
     public void Smoother_folds_octave_slips()

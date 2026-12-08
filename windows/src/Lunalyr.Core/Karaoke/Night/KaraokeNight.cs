@@ -36,6 +36,11 @@ public static class KaraokeNoteName
 public static class KaraokeHeldNotes
 {
     public const double Minimum = 0.12;
+    /// <summary>
+    /// A bar keeps the lane it was first put on (once <see cref="Minimum"/> long) until its median is this far (semitones)
+    /// from it: a note held between two semitones doesn't flip from one to the other as it goes on (Mac c34b460).
+    /// </summary>
+    public const double LaneHold = 0.65;
     public const double Band = 0.40;
     public const double WobbleWindow = 0.25;
     public const double WobbleCents = 15.0;
@@ -67,6 +72,7 @@ public static class KaraokeHeldNotes
             sorted.Clear();
             sorted.Add(first);
             double low = first, high = first;
+            int? lane = null;
             var j = i;
             while (j + 1 < count && trail[j + 1].Midi is { } next && !wobble[j + 1])
             {
@@ -83,10 +89,12 @@ public static class KaraokeHeldNotes
                 low = lo;
                 high = hi;
                 j++;
+                if (trail[j].Time - trail[i].Time >= Minimum && (lane is not { } held || Math.Abs(median - held) > LaneHold))
+                    lane = (int)Math.Round(median, MidpointRounding.AwayFromZero);
             }
             if (trail[j].Time - trail[i].Time >= Minimum)
             {
-                bars.Add(new Bar(trail[i].Time, trail[j].Time, (int)Math.Round(sorted[sorted.Count / 2], MidpointRounding.AwayFromZero), i, j));
+                bars.Add(new Bar(trail[i].Time, trail[j].Time, lane ?? (int)Math.Round(sorted[sorted.Count / 2], MidpointRounding.AwayFromZero), i, j));
                 i = j + 1;
             }
             else

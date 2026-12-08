@@ -116,6 +116,19 @@ public static class KaraokeStripLayout
         return (null, null);
     }
 
+    /// <summary>
+    /// Where a mic's dot sits: on its newest note, and there still through a breath (clamped inside
+    /// <paramref name="minY"/>–<paramref name="maxY"/>); the middle before it has sung. Mac 8959e8d.
+    /// </summary>
+    public static double RestingY(IReadOnlyList<KaraokeLivePoint> trail, double minY, double maxY, Func<double, double> y)
+    {
+        ArgumentNullException.ThrowIfNull(trail);
+        ArgumentNullException.ThrowIfNull(y);
+        for (var i = trail.Count - 1; i >= 0; i--)
+            if (trail[i].Midi is { } note) return Math.Min(maxY, Math.Max(minY, y(note)));
+        return (minY + maxY) / 2;
+    }
+
     /// <summary>Whether the strip is to show this song: Scoring on with a mic picked. The corner title moves to the top right for it.</summary>
     public static bool StripShows(bool scoring, IReadOnlyCollection<KaraokeMicPick> microphones)
     {

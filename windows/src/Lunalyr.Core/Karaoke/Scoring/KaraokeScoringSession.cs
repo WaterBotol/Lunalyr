@@ -51,7 +51,11 @@ public sealed class KaraokeScoringSession
     public KaraokeScore Stop(KaraokeHarmony.Track? harmony = null, KaraokeMelody.Reference? reference = null)
     {
         Input.Stop();
-        return _queue.Sync(() => _scorer.Score(harmony, reference));
+        return _queue.Sync(() =>
+        {
+            _smoother.Reset();
+            return _scorer.Score(harmony, reference);
+        });
     }
 
     /// <summary>The breakdown so far, without stopping.</summary>

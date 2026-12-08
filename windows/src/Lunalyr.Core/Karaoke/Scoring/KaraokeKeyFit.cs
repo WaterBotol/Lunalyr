@@ -1,5 +1,5 @@
 // Karaoke scoring, Key fit: the score, and the music it listens to. Ported from the Mac's KaraokeKeyFit.swift (310ef90,
-// ed1d155; Test Builds 180–191, Lunalyr's own lines). Key fit asks whether the singer's held notes belong to the song's
+// ed1d155; Test Builds 180–191; fbce9a6, Test Build 196; Lunalyr's own lines). Key fit asks whether the singer's held notes belong to the song's
 // harmony, as heard from the PC's own audio (KaraokeHarmony):
 //   • each held note Steadiness measures is folded to a pitch class from its median pitch, on the song's own tuning;
 //   • at every confident moment under it (a chord, at least KeyFitMinimumConfidence), it earns 1 for a tone of that
@@ -206,6 +206,9 @@ public sealed class KaraokeHarmonyFeed
         var newest = points[^1].Time;
         lock (_lock)
         {
+            // After a skip back the later ones are heard again.
+            var first = points[0].Time;
+            _recent.RemoveAll(p => p.Time >= first);
             _recent.AddRange(points);
             var drop = _recent.FindIndex(p => p.Time >= newest - KaraokeMelody.LiveSeconds);
             if (drop > 0) _recent.RemoveRange(0, drop);
@@ -229,14 +232,50 @@ public sealed class KaraokeHarmonyFeed
     {
         var (connected, frames) = _queue.Sync(() => (_connected, _frames.ToArray()));
         // Wanted but nothing ever arrived: the capture didn't run.
-        return connected && frames.Length > 0 ? new KaraokeHarmony.Track(frames) : null;
+        return connected && frames.Length > 0 ? new KaraokeHarmony.Track(Latest(frames, f => f.Time)) : null;
     }
 
     /// <summary>The song's reference melody so far, or null when there is no separator or the capture never ran.</summary>
     public KaraokeMelody.Reference? Reference()
     {
         var (connected, frames, made) = _queue.Sync(() => (_connected, _melody.ToArray(), _tracker?.Available));
-        return connected && made == true && frames.Length > 0 ? new KaraokeMelody.Reference(frames) : null;
+        return connected && made == true && frames.Length > 0 ? new KaraokeMelody.Reference(Latest(frames, f => f.Time)) : null;
+    }
+
+    /// <summary>
+    /// Frames in the order heard, in song order, each part of the song once: what a skip back played again replaces what
+    /// was heard there before.
+    /// </summary>
+    public static T[] Latest<T>(IReadOnlyList<T> frames, Func<T, double> time)
+    {
+        var passes = new List<(int Start, int End)>();
+        var start = 0;
+        for (var k = 1; k < frames.Count; k++)
+        {
+            if (time(frames[k]) >= time(frames[k - 1]) - KaraokeSongClock.Jump) continue;
+            passes.Add((start, k));
+            start = k;
+        }
+        if (passes.Count == 0) return [.. frames];
+        passes.Add((start, frames.Count));
+        var kept = new List<T>();
+        var covered = new List<(double Low, double High)>();
+        for (var p = passes.Count - 1; p >= 0; p--)
+        {
+            var (from, to) = passes[p];
+            for (var k = from; k < to; k++)
+            {
+                var t = time(frames[k]);
+                if (!covered.Any(c => t >= c.Low && t <= c.High)) kept.Add(frames[k]);
+            }
+            if (to > from)
+            {
+                double low = double.PositiveInfinity, high = double.NegativeInfinity;
+                for (var k = from; k < to; k++) { low = Math.Min(low, time(frames[k])); high = Math.Max(high, time(frames[k])); }
+                covered.Add((low, high));
+            }
+        }
+        return [.. kept.OrderBy(time)];
     }
 
     /// <summary>The confident reference inside [from, to] (song s), for the live strip. Any thread; never waits for the analysis.</summary>

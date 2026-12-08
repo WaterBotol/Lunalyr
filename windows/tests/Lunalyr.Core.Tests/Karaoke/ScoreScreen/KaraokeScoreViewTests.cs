@@ -182,6 +182,83 @@ public class KaraokeScoreViewTests
         Assert.Equal(2, KaraokeHeldNotes.Bars(Points(Rep(50, 15).Concat([null]).Concat(Rep(50, 15)))).Count);
     }
 
+    // Ported from KaraokeScoreViewTests.swift: testABarKeepsItsLane
+    [Fact]
+    public void ABarKeepsItsLane()
+    {
+        // A note held between two semitones keeps its lane as it goes on.
+        var drifting = Enumerable.Range(0, 80).Select(i => (double?)(54.46 + 0.1 * Math.Min(1, i / 40.0))).ToList();
+        var lanes = Enumerable.Range(20, 61)
+            .Select(n => KaraokeHeldNotes.Bars(Points(drifting.Take(n))) is { Count: > 0 } bars ? bars[0].Lane : (int?)null)
+            .OfType<int>().ToHashSet();
+        Assert.Equal([54], lanes);
+    }
+
+    // Ported from KaraokeScoreViewTests.swift: testWhatIsDrawnStaysDrawn
+    [Fact]
+    public void WhatIsDrawnStaysDrawn()
+    {
+        // A held note on the strip is drawn the same until it leaves it, even in one long breath that wanders between lanes.
+        static int Hundredths(double time) => (int)Math.Round(time * 100, MidpointRounding.AwayFromZero);
+        static int? Lane(Dictionary<int, int> lanes, int at) => lanes.TryGetValue(at, out var lane) ? lane : null;
+        var scorer = new KaraokeScorer([]);
+        var last = new Dictionary<int, int>();
+        int changed = 0, bars = 0, wasGrowing = 0;
+        for (var k = 0; k < 1000; k++)
+        {
+            var midi = 56 + 1.4 * Math.Sin(k * 0.013) + 0.5 * Math.Sin(k * 0.031);
+            scorer.Add(new KaraokeFrame(k / 100.0, k % 450 < 20 ? null : KaraokePitch.Hz(midi), 0.1));
+            if (k <= 100 || k % 3 != 0) continue;
+            var trail = scorer.Live.Trail;
+            var lanes = new Dictionary<int, int>();
+            var found = KaraokeHeldNotes.Bars(trail);
+            // The bar still being sung may yet move to the next lane.
+            var growing = found.Count > 0 ? Hundredths(found[^1].Last == trail.Count - 1 ? found[^1].Start : trail[^1].Time) : k;
+            foreach (var bar in found)
+            {
+                bars++;
+                for (var index = bar.First; index <= bar.Last; index++) lanes[Hundredths(trail[index].Time)] = bar.Lane;
+            }
+            var oldest = Math.Max(0, k - (int)(KaraokeStripLayout.Seconds * 100) + 1);
+            for (var old = oldest; old < Math.Max(oldest, Math.Min(k - 30, Math.Min(growing, wasGrowing))); old++)
+                if (last.Count > 0 && Lane(last, old) != Lane(lanes, old)) changed++;
+            last = lanes;
+            wasGrowing = growing;
+        }
+        Assert.True(bars > 100, $"{bars}");
+        Assert.Equal(0, changed);
+    }
+
+    // Ported from KaraokeScoreViewTests.swift: testTheDotRestsWhereTheVoiceWas
+    [Fact]
+    public void TheDotRestsWhereTheVoiceWas()
+    {
+        // Through a breath the dot stays by its last note, inside the strip. The strip: y 100 to 300.
+        static double Y(double midi) => 200 - (midi - 60) * 10;
+        Assert.Equal(200, KaraokeStripLayout.RestingY([], 100, 300, Y));
+        Assert.Equal(160, KaraokeStripLayout.RestingY(Points([64, 64, null, null]), 100, 300, Y));
+        Assert.Equal(100, KaraokeStripLayout.RestingY(Points([90, null]), 100, 300, Y));
+    }
+
+    // Ported from KaraokeScoreViewTests.swift: testTheStripDropsBlipsOnly
+    [Fact]
+    public void TheStripDropsBlipsOnly()
+    {
+        // Blips between leaps aren't notes; a note, a glide and a held leap are.
+        var held = Rep(55, 20).ToList();
+        var blip = Rep(67, 3).ToList();
+        var steady = KaraokeSteadyTrail.Steady(Points(held.Concat(blip).Concat(held)));
+        // Gone, and the note it cut is whole again.
+        Assert.Equal(held.Concat([55, 55, 55]).Concat(held), steady.Select(p => p.Midi));
+        // Between two different notes it leaves its gap.
+        var apart = Rep(60, 20).ToList();
+        Assert.Equal(held.Concat([null, null, null]).Concat(apart), KaraokeSteadyTrail.Steady(Points(held.Concat(blip).Concat(apart))).Select(p => p.Midi));
+        var leap = Points(held.Concat(Rep(67, 8)));
+        Assert.Equal(leap, KaraokeSteadyTrail.Steady(leap));
+        var glide = Points(Enumerable.Range(0, 24).Select(i => (double?)(50 + i * 0.5)));
+        Assert.Equal(glide, KaraokeSteadyTrail.Steady(glide));
+    }
+
     // Ported from KaraokeScoreViewTests.swift: testRangesAndTheSharedScale
     [Fact]
     public void RangesAndTheSharedScale()

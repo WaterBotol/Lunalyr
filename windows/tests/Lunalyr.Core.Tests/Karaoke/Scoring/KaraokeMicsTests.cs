@@ -115,6 +115,35 @@ public class KaraokeMicsTests
         Assert.Empty(leap.Chevrons); // 63.8 ± 15 holds 78
     }
 
+    // Ported from KaraokeMicsTests.swift: testTheWindowGlidesBetweenUpdates
+    [Fact]
+    public void The_window_glides_between_updates()
+    {
+        // Between the board's updates the window goes on as its next step will, so the strip glides instead of
+        // jerking 30 times a second.
+        KaraokeViewFollow.Voice[] voice = [new("a", 0, 66, 66)];
+        var follow = KaraokeViewFollow.Start;
+        Assert.Equal(63, follow.CentreAfter(0.02)); // before anyone sings
+        follow = follow.Step([new("a", 0, 60, 60)], 0);
+        follow = follow.Step(voice, 0.03);
+        Assert.Equal(follow.Centre, follow.CentreAfter(0));
+        var expected = follow.CentreAfter(0.03);
+        Assert.True(expected > follow.Centre);
+        follow = follow.Step(voice, 0.03);
+        Assert.Equal(expected, follow.Centre, 1e-9);
+    }
+
+    // Ported from KaraokeMicsTests.swift: testABlipDoesNotHeadTheWindow
+    [Fact]
+    public void A_blip_does_not_head_the_window()
+    {
+        // A slip an octave up for 30 ms neither heads nor moves the window.
+        var state = State(t => t > 1.975 ? 72 : 60, 2);
+        var voice = KaraokeViewFollow.VoiceOf("a", 0, state, 2);
+        Assert.NotNull(voice);
+        Assert.Equal(60, voice!.Value.Head);
+    }
+
     // Ported from KaraokeMicsTests.swift: testSharedWindowTakesTheMidpointAndKeepsEveryoneIn
     [Fact]
     public void Shared_window_takes_the_midpoint_and_keeps_everyone_in()

@@ -54,6 +54,9 @@ public static class KaraokeLog
         return lines;
     }
 
+    /// <summary>A line of its own (capture events, per-mic figures, skips). Mac 795eadf.</summary>
+    public static void Event(Logger log, string text) => log.App.Info("Karaoke " + text);
+
     /// <summary>Writes a song's lines and summary to <paramref name="log"/>.</summary>
     public static void Song(Logger log, string title, int total, KaraokeScore score, IReadOnlyList<Line> lines, string referenceNote)
     {

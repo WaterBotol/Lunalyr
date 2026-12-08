@@ -92,6 +92,11 @@ public static class KaraokeScoring
     public const double VoicingBridge = 0.03;
     /// <summary>How much pitch the live trail keeps.</summary>
     public const double TrailSeconds = 4.0;
+    /// <summary>
+    /// The trail is cut only where the voice paused, up to this much (s) further back: the strip finds its held notes from a
+    /// phrase's first point on, so a phrase cut in the middle would split anew, and its notes jump, as each point left.
+    /// </summary>
+    public const double TrailPhrase = 8.0;
 
     // Expression.
     public const double LineVoicedShare = 0.3;
