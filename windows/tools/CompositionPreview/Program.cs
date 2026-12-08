@@ -6,6 +6,7 @@
 //                      [-style name=value ...] [-tag text] [-cover picture] [-karaoke]
 //   CompositionPreview -setup [-runs 5] [-surfaces 1|2] [-only id] [-width 2560 -height 1440 -scale 1.25]
 //   CompositionPreview -hashes FILE [-only id] [-width 1280 -height 720 -scale 1]
+//   CompositionPreview -onboarding DIR [-only welcome|karaokeStage|karaokeNeon]   (the welcome's recordings, silent)
 //
 // -setup and -hashes play the --demo songs through every composition (see SetupBench.cs): the line-setup benchmark,
 // and a hash of the frame every tenth of a second to compare two builds pixel for pixel.
@@ -63,6 +64,7 @@ var extras = new List<(string Name, string Value)>();
 string? tag = null;
 string? cover = null;
 var karaoke = false;
+string? onboardingOut = null;
 var roadMarkings = Lunalyr.Core.Compositions.RoadMarkings.None;
 for (var i = 0; i < args.Length; i++)
 {
@@ -96,6 +98,7 @@ for (var i = 0; i < args.Length; i++)
         case "warp": warp = true; break;
         case "opening": opening = true; break;
         case "floating": floating = true; break;
+        case "onboarding": onboardingOut = Next(); break;
         case "screen": screenFilter = Next(); break;
         case "probe":
             using (var probeStage = new Offscreen(64, 64)) Probe.Run(probeStage);
@@ -117,6 +120,12 @@ IRenderLayerFactory[] factories =
 var bookPaper = BookPaper();
 factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings),
     new BookFactory(breaker, paperPath: bookPaper, fontFolder: bookPaper is null ? null : Path.Combine(Path.GetDirectoryName(bookPaper)!, "Fonts"))];
+if (onboardingOut is not null)
+{
+    // The welcome's recordings (OnboardingRecordings.cs): invented songs, silent H.264.
+    OnboardingRecordings.Run(onboardingOut, factories, only);
+    return;
+}
 var style = reveal is null ? null : LyricStyle.Default with { Reveal = reveal };
 var fixtures = new Dictionary<string, Func<SceneSnapshot>>
 {

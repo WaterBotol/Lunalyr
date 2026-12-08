@@ -16,6 +16,24 @@ internal static unsafe partial class Video
     public static void Write(string path, int w, int h, int fps, int seconds, bool timecode = false, bool fast = false,
         int bitrate = 4_000_000)
     {
+        var frames = fps * seconds;
+        WriteFrames(path, w, h, fps, frames, bitrate, (data, f) =>
+        {
+            if (timecode) PaintTimecode(data, w, h, f, frames);
+            else if (fast) PaintFast(data, w, h, f / (double)frames);
+            else Paint(data, w, h, f / (double)frames);
+        });
+    }
+
+    /// <summary>Fills one frame's BGRA pixels (top row first, <c>w * 4</c> bytes a row) for frame <c>f</c>.</summary>
+    public delegate void FramePainter(byte* data, int frame);
+
+    /// <summary>
+    /// Writes <paramref name="frames"/> frames painted by <paramref name="paint"/> as an H.264 MP4 with no audio track
+    /// (tools/CompositionPreview's onboarding recordings).
+    /// </summary>
+    public static void WriteFrames(string path, int w, int h, int fps, int frames, int bitrate, FramePainter paint)
+    {
         Check(MFStartup(0x00020070, 0));
         if (File.Exists(path)) File.Delete(path);
         nint writer;
@@ -26,7 +44,6 @@ internal static unsafe partial class Video
         Check(((delegate* unmanaged[Stdcall]<nint, nint, uint*, int>)Slot(writer, 3))(writer, output, &stream));
         Check(((delegate* unmanaged[Stdcall]<nint, uint, nint, nint, int>)Slot(writer, 4))(writer, stream, input, 0));
         Check(((delegate* unmanaged[Stdcall]<nint, int>)Slot(writer, 5))(writer));
-        var frames = fps * seconds;
         long duration = 10_000_000 / fps;
         for (var f = 0; f < frames; f++)
         {
@@ -35,9 +52,7 @@ internal static unsafe partial class Video
             byte* data;
             // IMFMediaBuffer: 3 Lock, 4 Unlock, 6 SetCurrentLength.
             Check(((delegate* unmanaged[Stdcall]<nint, byte**, uint*, uint*, int>)Slot(buffer, 3))(buffer, &data, null, null));
-            if (timecode) PaintTimecode(data, w, h, f, frames);
-            else if (fast) PaintFast(data, w, h, f / (double)frames);
-            else Paint(data, w, h, f / (double)frames);
+            paint(data, f);
             ((delegate* unmanaged[Stdcall]<nint, int>)Slot(buffer, 4))(buffer);
             Check(((delegate* unmanaged[Stdcall]<nint, uint, int>)Slot(buffer, 6))(buffer, (uint)(w * h * 4)));
             Check(MFCreateSample(&sample));

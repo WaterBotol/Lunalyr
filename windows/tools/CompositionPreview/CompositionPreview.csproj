@@ -16,5 +16,9 @@
     <ProjectReference Include="..\..\src\Lunalyr.Platform.Windows\Lunalyr.Platform.Windows.csproj" />
     <!-- The invented-lyric builders (Lunalyr.Shell.Demo.LyricBuilder). -->
     <ProjectReference Include="..\..\src\Lunalyr.Shell\Lunalyr.Shell.csproj" />
+    <!-- The H.264 writer for the welcome's recordings (-onboarding; silent: no audio track). -->
+    <Compile Include="..\WallpaperTestMedia\Video.cs" Link="Media\Video.cs" />
+    <!-- Karaoke's bundled rounded face, beside the tool as beside the app (KaraokeFonts reads the Fonts folder). -->
+    <None Include="..\..\src\Lunalyr.App\Assets\Fonts\MPLUSRounded1c-*.ttf" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
