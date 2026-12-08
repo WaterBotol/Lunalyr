@@ -1,10 +1,12 @@
 // Book's layer, drawn off screen (Windows' own; the Mac's Book tests are layout tests, ported in BookLayoutTests): the id
 // resolves to the Book layer, a synced song is set as dark ink on a light, warm page with the sung line's highlighter on
 // it (a close-up: the stage is past 1000 x 560), and a scene Book doesn't set (plain lyrics) falls back to the shared
-// stage. Structure only, not exact pixels.
+// stage. Structure only, not exact pixels. The bundled faces (this checkout's Assets/Book/Fonts) set Latin and Japanese
+// books, their licences beside them, and the system's faces stand in without them.
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
+using Lunalyr.Core.Compositions.Book;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
@@ -31,10 +33,21 @@ public sealed class BookRenderTests : IDisposable
 
     private IRenderLayer Layer()
     {
-        var factory = new BookFactory(SimpleWordBreaker.Instance, new Logger(LogLevel.Warn, _sink));
+        var factory = new BookFactory(SimpleWordBreaker.Instance, new Logger(LogLevel.Warn, _sink), fontFolder: FontFolder());
         var layer = factory.Create();
         layer.CreateResources(_stage.Dc, _stage.DWrite, new Vector2(Width, Height), 1);
         return layer;
+    }
+
+    /// <summary>The app's bundled book faces in this checkout.</summary>
+    private static string FontFolder()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var path = Path.Combine(folder.FullName, "src", "Lunalyr.App", "Assets", "Book", "Fonts");
+            if (Directory.Exists(path)) return path;
+        }
+        throw new DirectoryNotFoundException("src/Lunalyr.App/Assets/Book/Fonts");
     }
 
     private static LyricLine Line(double start, params string[] texts)
@@ -131,5 +144,44 @@ public sealed class BookRenderTests : IDisposable
         var (light, _, _) = Count(_stage.Pixels());
         Assert.True(light < Width * Height / 10, $"{light} pixels of a page under plain lyrics");
         Assert.Empty(_sink.Entries);
+    }
+
+    [Fact]
+    public void TheBundledFacesSetLatinAndJapaneseBooksWithTheirLicences()
+    {
+        var folder = FontFolder();
+        foreach (var file in BookFaces.BundledFiles.Concat(BookFaces.BundledLicences))
+            Assert.True(File.Exists(Path.Combine(folder, file)), $"{file} is missing");
+        using var faces = new BookFaces(_stage.DWrite, folder);
+        Assert.Equal("EB Garamond", faces.Family(BookLanguage.English));
+        Assert.Equal("EB Garamond", faces.Family(BookLanguage.French));
+        Assert.Equal("Noto Serif JP", faces.Family(BookLanguage.Japanese));
+        Assert.True(faces.IsBundled("EB Garamond"));
+        Assert.True(faces.IsBundled("Noto Serif JP"));
+        // Chinese and Korean books are set in the system's faces.
+        Assert.False(faces.IsBundled(faces.Family(BookLanguage.SimplifiedChinese)));
+        Assert.False(faces.IsBundled(faces.Family(BookLanguage.Korean)));
+        // The faces measure: EB Garamond's own italic is narrower than its upright, and Japanese is set a full em a
+        // character.
+        var english = faces.Measure(BookLanguage.English);
+        Assert.InRange(english.ItalicWidth("turn the page"), 0.1, english.Width("turn the page") - 0.05);
+        Assert.InRange(faces.Measure(BookLanguage.Japanese).Width("窓辺に座って"), 5.9, 6.1);
+    }
+
+    [Fact]
+    public void WithoutTheBundledFilesTheSystemFacesStandIn()
+    {
+        var empty = Directory.CreateTempSubdirectory("lunalyr-book-faces-");
+        try
+        {
+            using var faces = new BookFaces(_stage.DWrite, empty.FullName);
+            Assert.False(faces.IsBundled("EB Garamond"));
+            Assert.Contains(faces.Family(BookLanguage.English), BookLanguage.English.Faces());
+            Assert.Contains(faces.Family(BookLanguage.Japanese), BookLanguage.Japanese.Faces());
+        }
+        finally
+        {
+            empty.Delete(true);
+        }
     }
 }

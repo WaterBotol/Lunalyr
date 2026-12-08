@@ -31,9 +31,11 @@ public sealed class SpokenFactory(IWordBreaker? breaker = null, Logger? logger =
 /// <param name="breaker">Parts unspaced lines into words (the system's word breaker; a simple one when null).</param>
 /// <param name="logger">Where a layer reports a frame it could not draw.</param>
 /// <param name="paperPath">The paper's scan; Assets/Book/BookPaper.jpg next to Lunalyr.exe when null.</param>
-public sealed class BookFactory(IWordBreaker? breaker = null, Logger? logger = null, string? paperPath = null) : IRenderLayerFactory
+/// <param name="fontFolder">The bundled book faces; Assets/Book/Fonts next to Lunalyr.exe when null.</param>
+public sealed class BookFactory(IWordBreaker? breaker = null, Logger? logger = null, string? paperPath = null, string? fontFolder = null)
+    : IRenderLayerFactory
 {
     public const string FactoryId = "book";
     public string Id => FactoryId;
-    public IRenderLayer Create() => new BookLayer(breaker ?? SimpleWordBreaker.Instance, logger, paperPath);
+    public IRenderLayer Create() => new BookLayer(breaker ?? SimpleWordBreaker.Instance, logger, paperPath, fontFolder);
 }

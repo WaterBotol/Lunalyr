@@ -298,3 +298,30 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## EB Garamond and Noto Serif JP (the Book layout's type)
+
+- **What:** EB Garamond (upright and italic) and Noto Serif JP, the variable fonts, unmodified, which set the Book
+  layout's page for Latin-script and Japanese songs (`src/Lunalyr.App/Assets/Book/Fonts`, copied to `Assets\Book\Fonts`
+  beside the app and loaded privately, never installed).
+- **Source:** Google Fonts (<https://github.com/google/fonts/tree/main/ofl/ebgaramond> and
+  <https://github.com/google/fonts/tree/main/ofl/notoserifjp>).
+- **Licence:** the SIL Open Font License 1.1, which allows the fonts to be bundled and redistributed with software
+  provided the copyright notice and the licence accompany them. Their full texts are `EBGaramond-OFL.txt` and
+  `NotoSerifJP-OFL.txt`, beside the fonts.
+
+```text
+Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+Copyright 2012 Google Inc. All Rights Reserved.
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+```
+
+## ambientCG Paper001 (the Book layout's paper)
+
+- **What:** the Book layout's paper grain (`src/Lunalyr.App/Assets/Book/BookPaper.jpg`, copied to `Assets\Book` beside
+  the app), made from the 2K colour map of "Paper001": cropped, turned to grey and its contrast stretched about its mean.
+- **Source:** ambientCG (<https://ambientcg.com/view?id=Paper001>).
+- **Licence:** Creative Commons CC0 1.0 Universal (public domain dedication, <https://docs.ambientcg.com/license/>); no
+  notice is required. `BookPaper-LICENSE.txt` beside it says where it came from.

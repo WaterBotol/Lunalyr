@@ -6,6 +6,8 @@ Microsoft.Web.WebView2 1.0.3719.77 (a dependency of WinUI) — Microsoft Corpora
 C#/WinRT runtime (WinRT.Runtime) — Microsoft Corporation. MIT licence.
 Vortice.Direct2D1, Vortice.Direct3D11, Vortice.DXGI, Vortice.DirectX, Vortice.Mathematics — Amer Koleci and contributors. MIT licence.
 SharpGen.Runtime, SharpGen.Runtime.COM — SharpGenTools contributors. MIT licence.
+EB Garamond and Noto Serif JP (the Book layout's type; Assets\Book\Fonts folder) — Copyright 2017 The EB Garamond Project Authors; Copyright 2012 Google Inc. SIL Open Font License 1.1; full texts in Assets\Book\Fonts\EBGaramond-OFL.txt and NotoSerifJP-OFL.txt.
+Paper001 (the Book layout's paper grain; Assets\Book\BookPaper.jpg) — ambientCG. CC0 1.0 Universal (public domain).
 Synesthia visualisers (analyser, Aurora scenes, resolution ladder) — Jon Jaques. MIT licence.
 Fosfora Aurora visualiser scene — Kevin Raymond. MIT licence.
 Wavefield visualiser scenes — Niko Dellic. MIT licence.

@@ -5,11 +5,12 @@
 // not taken from any book. Japanese and Chinese are set without spaces, a character to a unit, with their punctuation
 // kept off the start of a line (kinsoku) and a lyric quoted in their own quotation marks.
 //
-// Windows departures: Apple's faces become the bundled-or-system faces in Faces (the owner's choice, 7 Dec 2026: EB
-// Garamond, Noto Serif JP/SC/KR, with Windows' own serifs behind them); NLLanguageRecognizer becomes the scripts' own
-// count (as the Mac counts them), ScriptLanguageGuesser for Traditional against Simplified Chinese, and a count of each
-// Latin language's commonest words for Spanish, French, German and Portuguese; and the Traditional Chinese prose, which
-// the Mac converts with ICU's "Hans-Hant" each time, is that conversion checked in.
+// Windows departures: Apple's faces become the faces in Faces (the owner's choice, 8 Dec 2026: EB Garamond and Noto
+// Serif JP bundled with the app; Noto Serif SC/TC/KR when installed, Windows' own serifs behind them all);
+// NLLanguageRecognizer becomes the scripts' own count (as the Mac counts them), ScriptLanguageGuesser for Traditional
+// against Simplified Chinese, and a count of each Latin language's commonest words for Spanish, French, German and
+// Portuguese; and the Traditional Chinese prose, which the Mac converts with ICU's "Hans-Hant" each time, is that
+// conversion checked in.
 
 using System.Text;
 using Lunalyr.Core.Lyrics;
@@ -116,14 +117,14 @@ public static class BookLanguages
         language is not (BookLanguage.Japanese or BookLanguage.SimplifiedChinese or BookLanguage.TraditionalChinese);
 
     /// <summary>
-    /// The book's face: the bundled face the owner chose in place of the Mac's (EB Garamond for Iowan Old Style, Noto Serif
-    /// JP for Hiragino Mincho, Noto Serif SC/TC for Songti, Noto Serif KR for AppleMyungjo).
+    /// The book's face: the face the owner chose in place of the Mac's (EB Garamond for Iowan Old Style and Noto Serif JP
+    /// for Hiragino Mincho, both bundled; Noto Serif SC/TC for Songti and Noto Serif KR for AppleMyungjo, when installed).
     /// </summary>
     public static string Face(this BookLanguage language) => Faces(language)[0];
 
     /// <summary>
-    /// The faces the book is set in, in order of choice: the bundled face, then Windows' own closest (a book serif; a
-    /// Mincho, Song or Myeongjo), the first one present setting the page.
+    /// The faces the book is set in, in order of choice: the chosen face (bundled for Latin and Japanese books), then
+    /// Windows' own closest (a book serif; a Mincho, Song or Myeongjo), the first one present setting the page.
     /// </summary>
     public static IReadOnlyList<string> Faces(this BookLanguage language) => language switch
     {

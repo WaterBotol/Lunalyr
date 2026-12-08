@@ -59,6 +59,7 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
 
     private readonly CategoryLogger _log;
     private readonly string? _paperPath;
+    private readonly string? _fontFolder;
     private readonly BookCanvas _canvas = new();
     private BookFaces? _faces;
     private ID2D1DeviceContext? _dc;
@@ -75,11 +76,12 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     private bool _logged;
     private bool _gpuFailed;
 
-    public BookLayer(IWordBreaker breaker, Logger? logger, string? paperPath = null)
+    public BookLayer(IWordBreaker breaker, Logger? logger, string? paperPath = null, string? fontFolder = null)
         : base(CompositionKind.Book, breaker, logger)
     {
         _log = (logger ?? Logger.Null).Render;
         _paperPath = paperPath;
+        _fontFolder = fontFolder;
     }
 
     // ---- The layer ------------------------------------------------------------------------------------------------
@@ -94,7 +96,7 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         _dwrite = dwrite;
         _size = size;
         _scale = scale > 0 && float.IsFinite(scale) ? scale : 1;
-        _faces = new BookFaces(dwrite);
+        _faces = new BookFaces(dwrite, _fontFolder);
         using (var factory = dc.Factory) _factory = factory.QueryInterface<ID2D1Factory1>();
         _brush = dc.CreateSolidColorBrush(new Color4(0, 0, 0, 1));
         _inks = Brushes(dc, Unpapered(InkColour));
@@ -584,16 +586,16 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         var family = _faces!.Family(page.Metrics.Language);
         if (page.Chapter is { } chapter)
         {
-            using var format = _dwrite!.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, (float)(em * 0.8), locale);
-            using var layout = _dwrite.CreateTextLayout(chapter, format, width, (float)(em * 4));
+            using var format = _faces.Format(family, FontStyle.Normal, (float)(em * 0.8), locale);
+            using var layout = _dwrite!.CreateTextLayout(chapter, format, width, (float)(em * 4));
             using (var spaced = layout.QueryInterface<IDWriteTextLayout1>())
                 spaced.SetCharacterSpacing(0, (float)(em * 0.2), 0, new TextRange(0, (uint)chapter.Length));
             layout.TextAlignment = TextAlignment.Center;
             dc.DrawTextLayout(new Vector2(left, (float)y), layout, Ink(0.75), DrawTextOptions.None);
             y += layout.Metrics.Height + em * 0.5;
         }
-        using (var format = _dwrite!.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Italic, FontStretch.Normal, (float)(em * 1.45), locale))
-        using (var layout = _dwrite.CreateTextLayout(title, format, width, (float)(em * 20)))
+        using (var format = _faces.Format(family, FontStyle.Italic, (float)(em * 1.45), locale))
+        using (var layout = _dwrite!.CreateTextLayout(title, format, width, (float)(em * 20)))
         {
             layout.TextAlignment = TextAlignment.Center;
             layout.WordWrapping = WordWrapping.Wrap;
@@ -777,9 +779,8 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     {
         if (text.Length == 0 || reveal <= 0) return;
         var top = ScreenY(shot, y);
-        using var format = _dwrite!.CreateTextFormat(_faces!.Pencil, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal,
-                                                     (float)(shot.Em * size), "en-us");
-        using var layout = _dwrite.CreateTextLayout(text, format, 100_000, (float)(shot.Em * size * 4));
+        using var format = _faces!.Format(_faces.Pencil, FontStyle.Normal, (float)(shot.Em * size), "en-us");
+        using var layout = _dwrite!.CreateTextLayout(text, format, 100_000, (float)(shot.Em * size * 4));
         var starts = StringInfo.ParseCombiningCharacters(text);
         for (var index = 0; index < starts.Length; index++)
         {
@@ -816,9 +817,8 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         var language = page.Metrics.Language;
         var shown = small && language.Spaced() ? text.ToUpperInvariant() : text;
         var size = shot.Em * (small ? RoleSize : 1);
-        using var format = _dwrite!.CreateTextFormat(_faces!.Family(language), null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal,
-                                                     (float)size, language.Locale());
-        using var layout = _dwrite.CreateTextLayout(shown, format, 100_000, (float)(size * 4));
+        using var format = _faces!.Format(_faces.Family(language), FontStyle.Normal, (float)size, language.Locale());
+        using var layout = _dwrite!.CreateTextLayout(shown, format, 100_000, (float)(size * 4));
         if (small)
         {
             using var spaced = layout.QueryInterface<IDWriteTextLayout1>();
@@ -860,8 +860,8 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         _layoutFamily = family;
         _layoutEm = em;
         _layoutLanguage = language;
-        _upright = _dwrite!.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Normal, FontStretch.Normal, (float)em, language.Locale());
-        _italic = _dwrite.CreateTextFormat(family, null, FontWeight.Normal, FontStyle.Italic, FontStretch.Normal, (float)em, language.Locale());
+        _upright = _faces!.Format(family, FontStyle.Normal, (float)em, language.Locale());
+        _italic = _faces.Format(family, FontStyle.Italic, (float)em, language.Locale());
     }
 
     private void DropLayouts()

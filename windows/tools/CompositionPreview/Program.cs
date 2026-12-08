@@ -114,7 +114,9 @@ IRenderLayerFactory[] factories =
     new ScatteredFactory(breaker), new ConstellationFactory(breaker), new ConstellationEditorialFactory(breaker),
     new EchoFactory(breaker),
 ];
-factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings), new BookFactory(breaker, paperPath: BookPaper())];
+var bookPaper = BookPaper();
+factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings),
+    new BookFactory(breaker, paperPath: bookPaper, fontFolder: bookPaper is null ? null : Path.Combine(Path.GetDirectoryName(bookPaper)!, "Fonts"))];
 var style = reveal is null ? null : LyricStyle.Default with { Reveal = reveal };
 var fixtures = new Dictionary<string, Func<SceneSnapshot>>
 {
@@ -278,7 +280,8 @@ static Palette CoverPalette(string path)
     return PaletteMapper.FromAlbum(new Lunalyr.Core.Colour.AlbumWallpaperPalette(Lunalyr.Core.Colour.AlbumColourGrid.Extract(pixels)));
 }
 
-// Book's paper scan from the app's assets in this checkout (the app has it next to Lunalyr.exe); null when not found.
+// Book's paper scan from the app's assets in this checkout (the app has it next to Lunalyr.exe), its faces in Fonts
+// beside it; null when not found.
 static string? BookPaper()
 {
     for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
