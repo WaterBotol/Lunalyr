@@ -1,7 +1,7 @@
 // Karaoke mode (the Mac's Test Build 178's 39988e5, and Test Builds 180–191's LyricLayerView wiring, re-implemented
 // from its behaviour): while the scene asks for it, a synced-lyrics scene draws the karaoke stage over the whole lyric
 // layer in place of this layer's own layout, on the wallpaper and the floating lyrics alike, in the look Karaoke ›
-// Layout picks. The layout keeps what it has set and draws again as soon as karaoke is off; the interlude orb, credits,
+// Layout picks. The layout keeps what it has set and draws again as soon as karaoke is off; the interlude dots, credits,
 // action words, word symbols and the layout's own backing vocals and translations are not drawn. The opening title
 // gives way to karaoke's own title card and corner title, drawn on the wallpaper only (the floating lyrics have none).
 // Plain lyrics and status text are drawn as ever.

@@ -37,7 +37,7 @@ public static class VisualiserServices
     {
         _audio = audio;
         _sound = sound;
-        // The thinking orb hears the same sound: its level, bass and beat (silent while capture is off).
+        // The typing dots hear the same sound (OrbSound keeps the thinking orb's name): its level, bass and beat (silent while capture is off).
         Lunalyr.Render.Compositions.OrbSound.Use(sound is null ? null : () =>
         {
             var heard = sound.Latest();

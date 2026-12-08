@@ -726,9 +726,9 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         // Cascade's held words take the highlight's hue as type of their own.
         if (Kind == CompositionKind.Cascade && token.Hero && !colours.Sweeps && ink.Accent is { } accent) rest = accent;
         var labelInk = kit.Bake(label, LyricInks.Vector(rest), raster, shadow);
-        // "Sung sweep", on every word: grey swept white (the Mac's Test Build 177). Cascade's held words take the highlight's
-        // hue only in the other modes, and a Cutout label's word takes it off its label, so a word sung on its label is
-        // white once the label lifts away (both stayed in their unsung colour, white until Test Build 177's grey).
+        // "Sung sweep", on every word: grey until swept, then the cover's soft colour (the Mac's Test Build 177 and
+        // f4bad58). Cascade's held words take the highlight's hue only in the other modes, and a Cutout label's word takes
+        // it off its label, so a word sung on its label is light once the label lifts away (both stayed in their unsung colour, white until Test Build 177's grey).
         var sungInk = colours.Sweeps ? kit.Bake(label, LyricInks.Vector(colours.Sung), raster, ShadowSpec.None) : null;
         var readingInk = reading is null ? null : kit.Bake(reading, LyricInks.Vector(colours.Reading), raster, shadow);
         var slices = reading is null ? null : ReadingSlices.Measure(reading, token.Reading, token.Shares);

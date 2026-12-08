@@ -108,7 +108,7 @@ public sealed class LyricPastelTests
         var withCustom = Settled(new LyricInkInputs(LyricColourMode.SungSweep) { Custom = green, Album = Album, Backdrop = 0.05 });
         var without = Settled(new LyricInkInputs(LyricColourMode.SungSweep) { Album = Album, Backdrop = 0.05 });
         // Since the Mac's Test Build 177 the words are grey and white either way: the cover's colours are in the stops the
-        // highlight, orb and dots take.
+        // highlight and dots take.
         for (var index = 0; index < 4; index++)
             Assert.Equal(without.Stops[index], withCustom.Stops[index]);
         Assert.Equal(without.Dot, withCustom.Dot);

@@ -1,7 +1,7 @@
 // Text messages, the lyric layout (the Mac's LyricLayer.textThread in LyricLayerView.swift, Test Builds 180–191): Lunalyr's
 // own code, ported as it is. The lines up to the one after the current, as bubbles with their backing replies,
 // reactions, readings and translations; the song's credits reply among them; the typing bubble takes the interlude
-// orb's place. Drawn by TextThreadPainter.
+// dots' place. Drawn by TextThreadPainter.
 
 using System.Numerics;
 using Lunalyr.Core.Colour;
@@ -17,7 +17,7 @@ namespace Lunalyr.Render.Compositions.Stage;
 
 /// <summary>
 /// The Text messages layer. The shared lyric stage still runs underneath for everything a layout shares (the scene, the
-/// opening title, plain lyrics, status text, Karaoke mode), but with the credits, interlude orb and translations the
+/// opening title, plain lyrics, status text, Karaoke mode), but with the credits, interlude dots and translations the
 /// thread carries itself turned off, and it sets no lines (the layout fills the stage, drawing nothing per line); the
 /// thread is drawn over it.
 /// </summary>
@@ -43,7 +43,7 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
     private bool _quietDocked;
 
     /// <summary>
-    /// The scene the shared stage draws: no credits, interlude orb or translations, which the thread has as replies, its
+    /// The scene the shared stage draws: no credits, interlude dots or translations, which the thread has as replies, its
     /// typing bubble and its bubbles' notes; docked, no opening title either (the chat screen's header names the song).
     /// The same object while the scene is (the stage keys its work on it).
     /// </summary>

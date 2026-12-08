@@ -179,7 +179,7 @@ public sealed class KaraokeRenderTests : IDisposable
     }
 
     [Fact]
-    public void ABreakBetweenVersesIsEmptyWithoutTheInterludeOrb()
+    public void ABreakBetweenVersesIsEmptyWithoutTheInterludeDots()
     {
         using var layer = Layer();
         var pixels = Frame(layer, Karaoke(ExtrasFixtures.KaraokeGap()), 12);

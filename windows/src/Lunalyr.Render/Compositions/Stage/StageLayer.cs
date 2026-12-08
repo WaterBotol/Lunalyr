@@ -574,8 +574,8 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
         InkSample(inkTime, count > 1 ? (double)run.Id / (count - 1) : 0.5, (ulong)Math.Abs(seed + run.Id));
 
     /// <summary>
-    /// Whether <paramref name="line"/>'s words are grey swept white (Sung sweep): drawn with <see cref="DrawSwept"/>, the
-    /// white wiping across each word as it is sung, rather than switching whole.
+    /// Whether <paramref name="line"/>'s words are grey until swept (Sung sweep): drawn with <see cref="DrawSwept"/>, the
+    /// sung colour wiping across each word as it is sung, rather than switching whole.
     /// </summary>
     protected bool Sweeps(StageLine line) => InkAt(line.InkTime).Mode == LyricColourMode.SungSweep;
 
