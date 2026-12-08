@@ -53,6 +53,7 @@ public static partial class WallpaperLayers
         new ConstellationFactory(breaker, logger),
         new ConstellationEditorialFactory(breaker, logger),
         new EchoFactory(breaker, logger),
+        new BookFactory(breaker, logger),
     ];
 
     // ---- Hooks: implemented by the GPU effects / line patterns / visualiser layers in their own files ----

@@ -114,7 +114,7 @@ IRenderLayerFactory[] factories =
     new ScatteredFactory(breaker), new ConstellationFactory(breaker), new ConstellationEditorialFactory(breaker),
     new EchoFactory(breaker),
 ];
-factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings)];
+factories = [.. factories, .. StageFactories.All(breaker, roadMarkings: () => roadMarkings), new BookFactory(breaker, paperPath: BookPaper())];
 var style = reveal is null ? null : LyricStyle.Default with { Reveal = reveal };
 var fixtures = new Dictionary<string, Func<SceneSnapshot>>
 {
@@ -276,6 +276,17 @@ static Palette CoverPalette(string path)
     var pixels = Lunalyr.Platform.Imaging.ArtworkDecoder.Decode(File.ReadAllBytes(path))
                  ?? throw new InvalidDataException($"{path} is not an image WIC can read.");
     return PaletteMapper.FromAlbum(new Lunalyr.Core.Colour.AlbumWallpaperPalette(Lunalyr.Core.Colour.AlbumColourGrid.Extract(pixels)));
+}
+
+// Book's paper scan from the app's assets in this checkout (the app has it next to Lunalyr.exe); null when not found.
+static string? BookPaper()
+{
+    for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+    {
+        var path = Path.Combine(folder.FullName, "src", "Lunalyr.App", "Assets", "Book", "BookPaper.jpg");
+        if (File.Exists(path)) return path;
+    }
+    return null;
 }
 
 static void Bench(Offscreen stage, IRenderLayerFactory factory, SceneSnapshot scene, double from, double to, float scale)
