@@ -1019,7 +1019,7 @@ public sealed class BookLayoutTests
     public void ADuetsSingersEachKeepTheirOwnHighlighter()
     {
         // Ported from BookLayoutTests.swift: testADuetsSingersEachKeepTheirOwnHighlighter (Windows: the singers come in as
-        // BookVoice by line, as Windows' lyrics carry no part of their own yet)
+        // BookVoice by line, mapped from LyricLine.Part by BookHighlight.VoicesOf)
         BookVoice?[] parts = [BookVoice.Main, BookVoice.Duet, BookVoice.Both, null, BookVoice.Main, BookVoice.Duet];
         var page = BookPage.Compose(Song, Faces, 7, metrics: Metrics, voices: BookHighlight.Voices(parts));
         Assert.Equal(BookVoice.Main, page.Marks[0].Voice);
@@ -1034,6 +1034,18 @@ public sealed class BookLayoutTests
         Assert.True(Math.Abs(pastels[pair.First].Hue - pastels[pair.Second].Hue) > 1.2);
         // A song with one singer marks as before.
         Assert.All(BookPage.Compose(Song, Faces, 7, metrics: Metrics).Marks.Values, mark => Assert.Null(mark.Voice));
+    }
+
+    [Fact]
+    public void TheLinesPartsAreTheDuetsVoices()
+    {
+        // Windows only: Book's voices come from each line's LyricLine.Part.
+        LyricPart?[] parts = [LyricPart.Main, LyricPart.Duet, LyricPart.Both, null];
+        var song = parts.Select((part, row) => Line($"line {row}", row * 4) with { Part = part }).ToList();
+        var voices = BookHighlight.VoicesOf(song);
+        Assert.Equal([BookVoice.Main, BookVoice.Duet, BookVoice.Both, BookVoice.Main], Enumerable.Range(0, 4).Select(row => voices[row]));
+        // No duet part named: one singer, no voices.
+        Assert.Empty(BookHighlight.VoicesOf([.. song.Select(line => line with { Part = line.Part == LyricPart.Duet ? null : line.Part })]));
     }
 
     [Fact]

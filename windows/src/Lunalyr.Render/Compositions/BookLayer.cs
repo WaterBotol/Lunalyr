@@ -232,7 +232,9 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         var credits = credited
             ? CreditCues.Cues(lines, scene.Title, scene.Artist, EstimatedWords.Distributor(Breaker)).Select(cue => cue.Text).ToList()
             : [];
-        _page = BookPage.Compose(song, _faces!, Fingerprint(lines), glue, scene.Title, prose, credits: credits);
+        // A duet's singers each keep their own highlighter, by the lines' parts.
+        _page = BookPage.Compose(song, _faces!, Fingerprint(lines), glue, scene.Title, prose, credits: credits,
+                                 voices: BookHighlight.VoicesOf(lines));
         _pageKey = (lines, scene.WordReadings, scene.Title, prose, placement, credited);
         _readings = placement == ReadingPlacement.Below ? BookReading.Lines(lines, scene.WordReadings) : [];
         _translations = [];

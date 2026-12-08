@@ -2,9 +2,10 @@
 // blame -w -M -C finds no line from the Verso import), ported as it is. Each word of a lyric is inked into its gap in the
 // prose just ahead of being sung, a letter at a time, each word in its own way; as it is sung a highlighter swipes over
 // it, a pastel of the wallpaper's colours. Pure functions of the page and the time.
-// Windows departure: a duet's singers come in by line (BookVoice), as Windows' lyrics carry no part of their own yet.
+// A duet's singers come in by line as BookVoice, mapped from each line's LyricLine.Part (BookHighlight.VoicesOf).
 
 using Lunalyr.Core.Colour;
+using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions.Book;
@@ -247,6 +248,22 @@ public static class BookHighlight
         for (var row = 0; row < parts.Count; row++) voices[row] = parts[row] ?? BookVoice.Main;
         return voices;
     }
+
+    /// <summary>A duet's singers, by line of the song, from each line's <see cref="LyricLine.Part"/> (as <see cref="Voices"/>).</summary>
+    public static Dictionary<int, BookVoice> VoicesOf(IReadOnlyList<LyricLine> song)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        return Voices([.. song.Select(line => VoiceOf(line.Part))]);
+    }
+
+    /// <summary>A line's part as Book's voice (null when the source names no singer).</summary>
+    public static BookVoice? VoiceOf(LyricPart? part) => part switch
+    {
+        LyricPart.Main => BookVoice.Main,
+        LyricPart.Duet => BookVoice.Duet,
+        LyricPart.Both => BookVoice.Both,
+        _ => null,
+    };
 
     /// <summary>The two highlighters a duet's singers take: the pair of the page's pastels furthest apart in colour, so the
     /// voices are told apart at a glance.</summary>
