@@ -11,6 +11,15 @@ public class OpeningTitleTests
 {
     private static OpeningSchedule Some(OpeningSchedule? schedule) => Assert.NotNull(schedule);
 
+    // Ported from LyricExtrasTests.swift: testTheTitleCardDarkensItsCornerOutsideKaraokeOnly
+    [Fact]
+    public void TheTitleCardDarkensItsCornerOutsideKaraokeOnly()
+    {
+        // The owner, 1 Dec 2026: "the black shade at the bottom is not useful".
+        Assert.False(OpeningTitle.ShadesCorner(karaoke: true)); // no dark corner behind the card in Karaoke
+        Assert.True(OpeningTitle.ShadesCorner(karaoke: false)); // the wallpaper's card keeps its shade
+    }
+
     // Ported from OpeningTitleTests.swift: testALongIntroGetsTheFullCardGoneBeforeTheFirstLine
     [Fact]
     public void ALongIntroGetsTheFullCardGoneBeforeTheFirstLine()

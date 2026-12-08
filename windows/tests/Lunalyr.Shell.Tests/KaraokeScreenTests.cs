@@ -1,6 +1,7 @@
 // Which display the karaoke screen covers, ported from the Mac's KaraokeScreenTitleTests.swift (23fe510, f60eaea): the
 // three display tests. The title and settings tests of that file are U1's (WP1).
 
+using Lunalyr.Core.Floating;
 using Lunalyr.Shell.Karaoke;
 using Lunalyr.Shell.Settings;
 
@@ -55,5 +56,21 @@ public sealed class KaraokeScreenTests
         var off = new AppSettings { Karaoke = false, KaraokeScreenDeclined = true, KaraokeScreen = null };
         Assert.False(KaraokeScreen.KaraokeTurned(off, "TV", [Laptop, Tv])!.KaraokeScreenDeclined);
         Assert.Null(KaraokeScreen.KaraokeTurned(new AppSettings(), "TV", [Laptop, Tv]));
+    }
+
+    // Ported from FloatingLyricsTests.swift: testEachDisplayDrawsWhatItsChoiceSays (the karaoke screen's part, 0503cfc)
+    [Fact]
+    public void TheKaraokeScreenDrawsTheLyricsWhateverItsDisplayIsSetTo()
+    {
+        Assert.True(KaraokeScreen.DrawsLyrics(false, DisplayLyrics.Desktop));
+        Assert.True(KaraokeScreen.DrawsLyrics(false, DisplayLyrics.Both));
+        Assert.False(KaraokeScreen.DrawsLyrics(false, DisplayLyrics.Floating));
+        Assert.False(KaraokeScreen.DrawsLyrics(false, DisplayLyrics.None));
+        Assert.True(KaraokeScreen.DrawsLyrics(true, DisplayLyrics.None)); // the Settings preview shows the style being edited
+        // The karaoke screen covers its display's floating window: whatever the display is set to, it draws the lyrics
+        // itself (Test Build 191: Karaoke full screen on a display set to Floating or None showed the video with no lyrics).
+        foreach (var choice in DisplayLyricsChoices.All)
+            Assert.True(KaraokeScreen.DrawsLyrics(false, choice, karaokeScreen: true), $"the karaoke screen draws the lyrics with {choice} chosen");
+        Assert.False(KaraokeScreen.DrawsLyrics(false, DisplayLyrics.Floating, karaokeScreen: false)); // a display that is not the karaoke screen keeps its choice
     }
 }

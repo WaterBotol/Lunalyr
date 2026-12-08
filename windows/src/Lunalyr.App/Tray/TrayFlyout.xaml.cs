@@ -840,11 +840,14 @@ public sealed partial class TrayFlyout : Window
     /// <summary>
     /// Hide lyrics follows what is on screen, mirroring included (the Mac's QuickToggle on extras.lyricsVisible): lit while
     /// the lyrics are off, and pressing it while mirroring hides them shows them anyway. The banner above says why.
+    /// Karaoke's screen is the lyrics, so Karaoke has no Hide lyrics (the Mac's c023b70): the tile goes, and its column.
     /// </summary>
     private void ShowLyricsControl(AppSettings settings)
     {
+        HideLyricsTile.Visibility = settings.Karaoke ? Visibility.Collapsed : Visibility.Visible;
+        HideLyricsColumn.Width = settings.Karaoke ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         var extras = _host.Mirroring.Extras();
-        var visible = extras?.LyricsVisible ?? !settings.LyricsHidden;
+        var visible = extras?.LyricsVisible ?? !settings.HiddenByUser;
         HideLyricsToggle.IsChecked = !visible;
         var title = extras?.LyricsActionTitle ?? (visible ? LunalyrExtras.HideLyricsTitle : LunalyrExtras.ShowLyricsTitle);
         AutomationProperties.SetName(HideLyricsToggle, title);

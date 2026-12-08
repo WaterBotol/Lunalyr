@@ -154,8 +154,8 @@ internal sealed class SettingsPreview : IDisposable
                         var floating = controller.EditedFloating is { Enabled: true } options ? options : null;
                         var card = floating is not null && settings.FloatingTitleCard ? CardFor(floating, settings) : null;
                         renderer.Render(scene, controller.BackgroundLayer, composition, seconds, playing, clock.Elapsed.TotalSeconds, pixels,
-                                        floating is not null, card, lyricsShown: !settings.LyricsHidden);
-                        Show(pixels, NoteFor(scene, settings.WallpaperPaused, settings.LyricsHidden));
+                                        floating is not null, card, lyricsShown: !settings.HiddenByUser);
+                        Show(pixels, NoteFor(scene, settings.WallpaperPaused, settings.HiddenByUser));
                         buffer = 1 - buffer;
                     }
                 }

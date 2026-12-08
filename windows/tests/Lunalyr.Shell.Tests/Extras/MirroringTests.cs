@@ -131,6 +131,66 @@ public sealed class MirroringTests
         Assert.False(_sent[^1]);
     }
 
+    // Ported from LyricExtrasTests.swift: testKaraokeKeepsItsLyricsOnWhateverHideSays. The Mac's menu-bar menu check is
+    // the tray's tile, which goes in Karaoke (TrayFlyout, not testable here); its visibility.target is the controller's,
+    // in AppControllerHideLyricsTests.
+    [Fact]
+    public void KaraokeKeepsItsLyricsOnWhateverHideSays()
+    {
+        // Test Build 191: Hide lyrics left on hid the karaoke screen's lyrics. Karaoke keeps them on: a saved Hide, the
+        // shortcut, a link or the tray can't hide them, and Hide holds again after Karaoke.
+        _settings = new AppSettings { LyricsHidden = true, Karaoke = true };
+        var extras = Extras();
+        Assert.True(_settings.LyricsHidden); // the saved choice is kept
+        Assert.True(extras.LyricsVisible); // a Hide saved on before Karaoke doesn't hide the karaoke lyrics
+        Assert.True(extras.LyricsVisibleInPreview);
+
+        // The shortcut, a link and the tray all toggle.
+        extras.ToggleLyrics();
+        Assert.True(extras.LyricsVisible);
+        Assert.Equal(LunalyrExtras.KaraokeKeepsLyrics, extras.Note?.Text);
+        extras.HideLyrics();
+        Assert.True(extras.LyricsVisible); // a link (it hides through here) can't either
+
+        // Karaoke off: the user's own Hide holds again.
+        Update(s => s with { Karaoke = false });
+        extras.SettingsChanged();
+        Assert.False(extras.LyricsVisible);
+        extras.ToggleLyrics();
+        Assert.True(extras.LyricsVisible);
+        extras.HideLyrics();
+        Assert.False(extras.LyricsVisible);
+        // Karaoke on again: back on screen.
+        Update(s => s with { Karaoke = true });
+        extras.SettingsChanged();
+        Assert.True(extras.LyricsVisible);
+    }
+
+    // Ported from LyricExtrasTests.swift: testMirroringDoesntHideTheKaraokeLyrics
+    [Fact]
+    public void MirroringDoesntHideTheKaraokeLyrics()
+    {
+        // Karaoke's TV is often a mirrored display: mirroring doesn't hide its lyrics, and says nothing; out of Karaoke it
+        // hides them as before.
+        _settings = new AppSettings { Karaoke = true };
+        var extras = Extras();
+        Assert.True(extras.HidesWhileMirroring);
+        extras.UpdateMirroring(true);
+        Assert.False(extras.HiddenByMirroring);
+        Assert.True(extras.LyricsVisible);
+        Assert.Null(extras.Note); // no "hidden while mirrored" note
+        Assert.Empty(_sent);
+        Update(s => s with { Karaoke = false });
+        extras.SettingsChanged();
+        Assert.True(extras.HiddenByMirroring);
+        Assert.False(extras.LyricsVisible);
+        Assert.Equal([true], _sent); // the wallpaper fades with it
+        Update(s => s with { Karaoke = true });
+        extras.SettingsChanged();
+        Assert.True(extras.LyricsVisible);
+        Assert.Equal([true, false], _sent);
+    }
+
     // Ported from LyricExtrasTests.swift: testTheFirstMirroringAsksOnceWhetherToKeepHiding.
     [Fact]
     public void TheFirstMirroringAsksOnceWhetherToKeepHiding()

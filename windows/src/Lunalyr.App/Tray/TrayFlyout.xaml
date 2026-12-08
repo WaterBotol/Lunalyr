@@ -277,7 +277,7 @@
                         <Grid ColumnSpacing="4" Padding="0,2,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="HideLyricsColumn" Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
@@ -289,7 +289,7 @@
                                 <TextBlock x:Name="PauseLabel" HorizontalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}"
                                            AutomationProperties.AccessibilityView="Raw" />
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="4">
+                            <StackPanel x:Name="HideLyricsTile" Grid.Column="1" Spacing="4">
                                 <ToggleButton x:Name="HideLyricsToggle" Style="{StaticResource QuickToggle}" Click="HideLyricsToggle_Click"
                                               AutomationProperties.Name="Hide lyrics">
                                     <FontIcon Glyph="&#xED1A;" FontSize="16" />

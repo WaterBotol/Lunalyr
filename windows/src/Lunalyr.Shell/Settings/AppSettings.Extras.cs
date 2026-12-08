@@ -24,6 +24,14 @@ public sealed partial record AppSettings
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? HideLyricsWhileMirroring { get; init; }
 
+    /// <summary>
+    /// The user's own Hide keeps the lyrics off screen. Not in Karaoke, whose screen is the lyrics: Hide lyrics left on
+    /// (or turned on by a stray shortcut) showed the karaoke video with no words (the Mac's hiddenByUser, Test Build 191,
+    /// c023b70). The choice is kept, and holds again once Karaoke is off.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HiddenByUser => LyricsHidden && !Karaoke;
+
     /// <summary>Whether mirroring hides the lyrics: the user's choice, else on.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HidesWhileMirroring => HideLyricsWhileMirroring ?? true;

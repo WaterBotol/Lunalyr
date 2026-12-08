@@ -60,7 +60,7 @@ public sealed partial class AppController
         lock (_gate)
         {
             status = _status;
-            hidden = _settings.LyricsHidden;
+            hidden = _settings.HiddenByUser;
             lyrics = _scene.Lyrics;
             var replace = _settings.Readings().Display == RomanizationDisplay.Replace;
             readings = replace ? _scene.Readings : null;

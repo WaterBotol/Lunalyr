@@ -18,8 +18,14 @@ internal static class LyricsOnScreenSection
 {
     public static void Add(StackPanel page, SettingsContext ctx, MirroringHooks? mirroring = null)
     {
-        page.Children.Add(Card(LyricsOnScreenCopy.HideLyrics, LyricsOnScreenCopy.HideLyricsDescription, "",
-            Toggle(ctx, s => s.LyricsHidden, (s, v) => s with { LyricsHidden = v })));
+        // Karaoke's screen is the lyrics: Hide lyrics waits until it is off (the Mac's c023b70).
+        var hide = Toggle(ctx, s => s.LyricsHidden, (s, v) => s with { LyricsHidden = v });
+        ctx.OnRefresh(s =>
+        {
+            hide.IsEnabled = !s.Karaoke;
+            ToolTipService.SetToolTip(hide, s.Karaoke ? LunalyrExtras.KaraokeKeepsLyrics : null);
+        });
+        page.Children.Add(Card(LyricsOnScreenCopy.HideLyrics, LyricsOnScreenCopy.HideLyricsDescription, "", hide));
         // Karaoke, with its how-to beside the switch (the Mac's "How to Sing Along…"); the caption mentions AirPlay only
         // while Karaoke switches Player to it (Receive AirPlay on).
         var singAlong = Button(KaraokeGuideCopy.Reopen, () => App.CurrentHost?.ShowKaraokeGuide());

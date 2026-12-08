@@ -303,8 +303,8 @@ internal abstract partial class LyricCompositionLayer
         var rise = reduce ? 0 : unit * 0.32;
 
         // Legible over a bright or busy picture: the wallpaper darkens softly towards the corner the card is in, like a
-        // film's grade, rather than a patch behind the words.
-        if (_shade is not null && !floating)
+        // film's grade, rather than a patch behind the words. Not in Karaoke (OpeningTitle.ShadesCorner).
+        if (_shade is not null && !floating && OpeningTitle.ShadesCorner(scene.Karaoke))
         {
             var shade = (float)(Math.Max(reveal.Title, reveal.Rule) * opacity);
             if (shade > 0.002f)

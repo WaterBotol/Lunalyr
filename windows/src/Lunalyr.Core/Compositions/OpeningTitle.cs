@@ -26,6 +26,13 @@ public static class OpeningTitle
     /// light one (<paramref name="dark"/>), where a glow would only muddy the words.
     /// </summary>
     public static double GlowStrength(bool dark) => dark ? 0.35 : 1;
+
+    /// <summary>
+    /// Whether the title card darkens the corner it sits in. Not in Karaoke: over its video or scene the shade read as a
+    /// black smudge at the bottom (the owner, 1 Dec 2026: "the black shade at the bottom is not useful"); the card's own
+    /// words keep their shadow. The Mac's 0e46822.
+    /// </summary>
+    public static bool ShadesCorner(bool karaoke) => !karaoke;
     public const double ReadingShare = 0.32;
     public const double AlbumShare = 0.26;
 

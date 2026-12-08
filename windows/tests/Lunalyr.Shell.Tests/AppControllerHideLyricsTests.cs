@@ -76,6 +76,21 @@ public sealed class AppControllerHideLyricsTests : IAsyncDisposable
         Assert.Equal([(false, false)], _renderer.LyricsShown);
     }
 
+    // The controller's half of LyricExtrasTests.swift: testKaraokeKeepsItsLyricsOnWhateverHideSays (the Mac's
+    // visibility.target): Karaoke keeps the lyrics on screen whatever Hide says, and Hide holds again after it.
+    [Fact]
+    public async Task KaraokeKeepsItsLyricsOnWhateverHideSays()
+    {
+        var controller = await PlayingWithLyrics(new AppSettings { LyricsHidden = true, Karaoke = true });
+        Assert.Equal([(true, false)], _renderer.LyricsShown); // the karaoke screen starts with its lyrics shown
+        Assert.True(controller.LyricsShown);
+        controller.ApplySettings(controller.Settings with { Karaoke = false });
+        Assert.Equal((false, true), _renderer.LyricsShown[^1]); // the user's own Hide holds again
+        controller.ApplySettings(controller.Settings with { Karaoke = true });
+        Assert.Equal((true, true), _renderer.LyricsShown[^1]);
+        Assert.True(controller.LyricsShown);
+    }
+
     [Fact]
     public async Task HiddenLyricsDontFloatEither()
     {

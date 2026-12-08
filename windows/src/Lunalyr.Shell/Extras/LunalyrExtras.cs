@@ -108,10 +108,13 @@ public sealed class LunalyrExtras
     public NoteOrigin ActionOrigin { get; private set; } = NoteOrigin.Window;
 
     /// <summary>On screen: neither the user's own Hide lyrics nor a mirrored display keeps them off.</summary>
-    public bool LyricsVisible => !_read().LyricsHidden && !HiddenByMirroring;
+    public bool LyricsVisible => !HiddenByUser && !HiddenByMirroring;
+
+    /// <summary>The user's own Hide keeps the lyrics off screen; never in Karaoke (<see cref="AppSettings.HiddenByUser"/>).</summary>
+    public bool HiddenByUser => _read().HiddenByUser;
 
     /// <summary>What the settings preview would follow: the user's own Hide, not mirroring (the Mac's lyricsVisibleInPreview).</summary>
-    public bool LyricsVisibleInPreview => !_read().LyricsHidden;
+    public bool LyricsVisibleInPreview => !HiddenByUser;
 
     // ---- Mirroring ----
 
@@ -138,8 +141,11 @@ public sealed class LunalyrExtras
     /// <summary>The user has said whether mirroring hides the lyrics, in Settings or when asked the first time.</summary>
     public bool MirroringChoiceMade => _read().HideLyricsWhileMirroring is not null;
 
-    /// <summary>Mirroring, not the user's own Hide, keeps the lyrics off screen.</summary>
-    public bool HiddenByMirroring => HidesWhileMirroring && _mirroring && !_showsWhileMirrored;
+    /// <summary>
+    /// Mirroring, not the user's own Hide, keeps the lyrics off screen. Not in Karaoke, whose TV is often a mirrored
+    /// display: there the lyrics are the point (the Mac's 47c23fb, the owner's "do whatever", 1 Dec 2026).
+    /// </summary>
+    public bool HiddenByMirroring => HidesWhileMirroring && _mirroring && !_showsWhileMirrored && !_read().Karaoke;
 
     /// <summary>The first time mirroring hides the lyrics, Lunalyr asks whether it should keep doing so.</summary>
     public bool AsksAboutMirroring => HiddenByMirroring && !MirroringChoiceMade;
@@ -176,6 +182,8 @@ public sealed class LunalyrExtras
     public const string MirroringBannerNote = "They come back when mirroring ends.";
 
     public const string HideLyricsTitle = "Hide lyrics";
+    /// <summary>Said when something asks Karaoke to hide its lyrics (the Mac's karaokeKeepsLyrics).</summary>
+    public const string KaraokeKeepsLyrics = "Karaoke keeps the lyrics on";
     public const string ShowLyricsTitle = "Show lyrics";
     public const string ShowLyricsAnywayTitle = "Show lyrics anyway";
     public const string HiddenWhileMirroredNote = "Lyrics hidden while a display is mirrored";
@@ -198,7 +206,7 @@ public sealed class LunalyrExtras
         if (mirrored && !resumed && HiddenByMirroring && !_read().LyricsHidden) Post(HiddenWhileMirroredNote, "eye.slash");
     }
 
-    /// <summary>The settings changed (perhaps "Hide lyrics while a display is mirrored" or Hide lyrics): follow them.</summary>
+    /// <summary>The settings changed (perhaps "Hide lyrics while a display is mirrored", Hide lyrics or Karaoke): follow them.</summary>
     public void SettingsChanged() => VisibilityChanged();
 
     /// <summary>The one-time question's first answer: keep hiding lyrics whenever a display is mirrored.</summary>
@@ -334,6 +342,12 @@ public sealed class LunalyrExtras
 
     public void HideLyrics()
     {
+        // Karaoke's screen is the lyrics: the shortcut, a link or the tray can't hide them there.
+        if (_read().Karaoke)
+        {
+            Post(KaraokeKeepsLyrics, "music.mic");
+            return;
+        }
         _update(s => s with { LyricsHidden = true });
         VisibilityChanged();
         Post("Lyrics hidden", "eye.slash");

@@ -1,6 +1,7 @@
 // Hide lyrics (milestone 7; the Mac's LunalyrExtras.lyricsHidden, Lunalyr's own lines) and hiding them while a display
 // is mirrored (the Mac's hiddenByMirroring, decided by LunalyrExtras): the renderer fades the wallpapers' lyrics and the
-// floating window hides (FloatingVisibility's LyricsVisible input).
+// floating window hides (FloatingVisibility's LyricsVisible input). Karaoke keeps its lyrics on whatever Hide says
+// (AppSettings.HiddenByUser, the Mac's c023b70).
 
 using Lunalyr.Shell.Settings;
 
@@ -13,7 +14,7 @@ public sealed partial class AppController
     /// <summary>The lyrics are shown: not hidden with Hide lyrics, nor by a mirrored display.</summary>
     public bool LyricsShown
     {
-        get { lock (_gate) return !_settings.LyricsHidden && !_hiddenByMirroring; }
+        get { lock (_gate) return !_settings.HiddenByUser && !_hiddenByMirroring; }
     }
 
     /// <summary>Mirroring hides the lyrics now (<see cref="Extras.LunalyrExtras.HiddenByMirroring"/>), or no longer does.</summary>
@@ -24,7 +25,7 @@ public sealed partial class AppController
         {
             if (_disposed || _hiddenByMirroring == hidden) return;
             _hiddenByMirroring = hidden;
-            shown = !_settings.LyricsHidden && !hidden;
+            shown = !_settings.HiddenByUser && !hidden;
         }
 
         _renderer.SetLyricsShown(shown, animate: true);
@@ -35,9 +36,9 @@ public sealed partial class AppController
     /// <summary>Hands Hide lyrics to the renderer: at once at start-up, faded on a change.</summary>
     private void ApplyLyricsHidden(AppSettings? old, AppSettings settings)
     {
-        if (old is not null && old.LyricsHidden == settings.LyricsHidden) return;
-        _renderer.SetLyricsShown(!settings.LyricsHidden && !_hiddenByMirroring, animate: old is not null);
-        if (old is not null) _app.Info(settings.LyricsHidden ? "Lyrics hidden." : "Lyrics shown.");
-        else if (settings.LyricsHidden) _app.Info("Lyrics start hidden (Hide lyrics was on last time).");
+        if (old is not null && old.HiddenByUser == settings.HiddenByUser) return;
+        _renderer.SetLyricsShown(!settings.HiddenByUser && !_hiddenByMirroring, animate: old is not null);
+        if (old is not null) _app.Info(settings.HiddenByUser ? "Lyrics hidden." : "Lyrics shown.");
+        else if (settings.HiddenByUser) _app.Info("Lyrics start hidden (Hide lyrics was on last time).");
     }
 }

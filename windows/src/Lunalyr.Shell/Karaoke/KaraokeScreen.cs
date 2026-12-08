@@ -5,6 +5,7 @@
 // that does it is Windows' own (Lunalyr.Platform's KaraokeScreenWindow, a topmost window over that display, since a
 // wallpaper under Explorer's desktop can't rise above the taskbar); these are its choices, pure.
 
+using Lunalyr.Core.Floating;
 using Lunalyr.Shell.Settings;
 
 namespace Lunalyr.Shell.Karaoke;
@@ -19,6 +20,16 @@ public static class KaraokeScreen
             if (display.Id == chosen) return display.Id;
         return null;
     }
+
+    /// <summary>
+    /// Whether a display's wallpaper draws the lyrics: as its display's choice says (Desktop lyrics or Both); the Settings
+    /// preview always does, to show the style being edited. So does the karaoke screen, whatever its display is set to:
+    /// raised over everything, it covers that display's floating lyrics, and with Floating lyrics or None chosen there it
+    /// showed the video or scene with no lyrics at all (the Mac's NowPlayingView.drawsLyrics, 0503cfc). Not yet followed
+    /// on Windows, where the karaoke screen isn't raised (AppHost.KaraokeScreen).
+    /// </summary>
+    public static bool DrawsLyrics(bool settingsPreview, DisplayLyrics choice, bool karaokeScreen = false) =>
+        settingsPreview || karaokeScreen || choice.OnDesktop();
 
     /// <summary>
     /// The display covered when Karaoke turns on: the one it was turned on from (the tray clicked, under the pointer), and
