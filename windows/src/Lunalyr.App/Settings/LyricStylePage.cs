@@ -488,7 +488,10 @@ internal static class LyricStylePage
             AutomationProperties.SetName(box, $"{title}: songs in a row");
             ctx.OnRefresh(s =>
             {
-                var n = (s.RotateLayoutCounts ?? new Dictionary<string, int>()).TryGetValue(layout, out var c) ? c : 1;
+                // A layout missing from the saved counts shows what the rotation itself gives it (LayoutRotation.Count),
+                // not a fixed 1: the Mac gives its opt-in layouts (Text messages, Road, Book) 0 until asked, which
+                // LayoutRotation takes on when those layouts arrive.
+                var n = new LayoutRotation(counts: s.RotateLayoutCounts).Count(layout);
                 box.Value = n;
                 count.Text = SettingsCopy.RotationCount(n);
             });
