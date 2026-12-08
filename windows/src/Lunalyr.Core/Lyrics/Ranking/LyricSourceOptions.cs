@@ -89,9 +89,11 @@ public sealed record LyricSourceSnapshot(
     /// added; choices cached under the earlier ranking are looked up again. v22 (the Mac's v18, 17 Nov 2026): Mixed timing
     /// with under 80% of its sung lines word-timed ranks below word-by-word timing
     /// (<see cref="LyricTimingRules.FullWordTimingShare"/>). v23 (the Mac's v20, 20 Nov 2026): an automatic lookup asks
-    /// every source, as a search does, unless Apple Music's own word-by-word lyrics are showing.
+    /// every source, as a search does, unless Apple Music's own word-by-word lyrics are showing. v24 (Mac Test Builds
+    /// 180–191's duet parts, 8 Dec 2026): Apple's and Lyrics+ lyrics carry each line's singer (LyricLine.Part), so
+    /// choices cached without it are looked up again.
     /// </summary>
-    public const string CachePolicy = "v23";
+    public const string CachePolicy = "v24";
 
     /// <summary>The order a fresh install uses.</summary>
     public static IReadOnlyList<LyricSourceId> RecommendedOrder { get; } =
