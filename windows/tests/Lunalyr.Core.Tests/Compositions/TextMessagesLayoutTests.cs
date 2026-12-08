@@ -68,14 +68,53 @@ public class TextMessagesLayoutTests
         Assert.Equal(tokens[2].End, messages[0].Words[0].End, 9);
     }
 
-    // Ported from TextMessagesLayoutTests.swift: testATranslationRidesWithTheLeadBubbleOnly
+    // Ported from TextMessagesLayoutTests.swift: testATranslationRepliesFromAcrossItsLine
+    // Owner, 3 Dec: "for translations of other languages, make it reply to the original on the other side instead of
+    // being under it".
     [Fact]
-    public void ATranslationRidesWithTheLeadBubbleOnly()
+    public void ATranslationRepliesFromAcrossItsLine()
     {
         var words = Words("I love you (love you)", 1);
-        var messages = TextThread.Messages(0, words, Flat(words), wordTimed: true, liftsBacking: true, translation: " Je t’aime ");
-        Assert.Equal("Je t’aime", messages[0].Translation);
-        Assert.Null(messages[^1].Translation);
+        List<ThreadMessage> Build(string? translation, List<LyricWord>? those = null)
+        {
+            var line = those ?? words;
+            return TextThread.Messages(0, line, Flat(line), wordTimed: true, liftsBacking: true, translation: translation);
+        }
+        var messages = Build(" Je t’aime ");
+        Assert.Equal([null, "Je t’aime", null], messages.Select(message => message.Translation)); // after its line, before a later backing reply
+        var reply = messages[1];
+        Assert.Equal(3, messages.Select(message => message.Id).Distinct().Count());
+        Assert.Equal(1 + TextThread.TranslationDelay, TextThread.Appear(reply), 9);
+        Assert.Equal("I love you", reply.Quote); // the line it answers over it, without the backing vocals
+        var japanese = TextThread.Messages(0, [new LyricWord("窓を", 1, 2), new LyricWord("開けて", 2, 3), new LyricWord("baby", 3, 4)],
+                                           [false, false, false], wordTimed: true, liftsBacking: true, translation: "Open it");
+        Assert.Equal("窓を開けて baby", japanese[^1].Quote);
+        Assert.Null(TextThread.Reaction(reply));
+        Assert.Equal(40 * TextThread.TranslationShare, TextThread.Size(reply, 40)); // small beside the line
+        Assert.True(TextThread.TranslationShare < 0.65);
+        // A backing reply already there comes first.
+        Assert.Equal([0, 1, TextThread.TranslationPart], Build("Je t’aime", Words("(ooh) I love you", 1)).Select(message => message.Part));
+        // None for nothing, for a line said again, or for a line of backing vocals.
+        Assert.Equal(2, Build("  ").Count);
+        Assert.Equal(2, Build("I love you, love you!").Count);
+        Assert.Single(Build("Oh", Words("(ooh)", 1)));
+        // Across from its line, whoever sings it.
+        LyricLine[] song = [SongLine("dejé la puerta abierta", 0), SongLine("ya te escucho desde el mar", 2, LyricPart.Duet),
+                            SongLine("después de tanto esperar", 12)];
+        var sides = TextThread.Sides(song);
+        int[][] expected = [[0, 1], [1, 0], [1, 0]];
+        for (var row = 0; row < song.Length; row++)
+        {
+            var line = song[row];
+            var placed = TextThread.Messages(row, line.Words, Flat(line.Words), wordTimed: true, liftsBacking: true,
+                                             translation: "said in English").Select(sides.Placed);
+            Assert.Equal(expected[row], placed.Select(TextThread.Side));
+        }
+        // It neither makes a typing bubble nor puts one off.
+        var late = Message("after the break", 8, line: 1);
+        Assert.Equal([ThreadElement.Bubble(0), ThreadElement.Bubble(1), ThreadElement.Bubble(2),
+                      ThreadElement.Typing(words[^1].End + TextThread.TypingDelay, 8 - 0.04), ThreadElement.Bubble(3)],
+                     TextThread.Elements([.. Build("Je t’aime"), .. late], typing: true, songStart: false));
     }
 
     // Ported from TextMessagesLayoutTests.swift: testOneReactionPerBubbleStrongestFirst
@@ -167,25 +206,104 @@ public class TextMessagesLayoutTests
         Assert.False(TextThread.Typing(lines, 9));
     }
 
-    // Ported from TextMessagesLayoutTests.swift: testABubblePopsInWithASmallSpringAndSettles
+    // Ported from TextMessagesLayoutTests.swift: testABubbleGlidesInWithoutABounceAndSettles
+    // Owner, 3 Dec: "i dont like how they come in n out". It opens or flies in and glides to a stop: no bounce, no step
+    // from frame to frame, all but landed as its first word is sung, and exactly itself after that.
     [Fact]
-    public void ABubblePopsInWithASmallSpringAndSettles()
+    public void ABubbleGlidesInWithoutABounceAndSettles()
     {
         var messages = Message("hi", 2);
-        var appear = TextThread.Appear(messages[0]);
-        var bubble = ThreadElement.Bubble(0);
-        Assert.False(TextThread.Pose(bubble, messages, appear - 0.01, reduceMotion: false).Shown);
-        var peak = Enumerable.Range(0, 61).Select(i => TextThread.Pose(bubble, messages, appear + i * 0.01, false).Scale).Max();
-        Assert.True(peak > 1.0);
-        Assert.True(peak < 1.08);
-        var settled = TextThread.Pose(bubble, messages, appear + 1.5, reduceMotion: false);
-        Assert.Equal(1, settled.Scale, 0.001);
-        Assert.Equal(1, settled.Room);
-        Assert.Equal(1, settled.Opacity);
-        // Reduce Motion: no spring, a fade.
-        var still = TextThread.Pose(bubble, messages, appear + 0.05, reduceMotion: true);
-        Assert.Equal(1, still.Scale);
-        Assert.True(still.Opacity < 1);
+        foreach (var flies in new[] { false, true })
+        {
+            var opens = TextThread.Opens(messages[0], flies);
+            var sections = new ThreadSections { Leaves = [null], Flies = flies ? new HashSet<int> { 0 } : new HashSet<int>() };
+            ThreadPose Pose(double time, bool still = false) => TextThread.Pose(ThreadElement.Bubble(0), messages, time, still, sections);
+            Assert.False(Pose(opens - 0.01).Shown);
+            Assert.Equal(0, Pose(opens).Opacity);
+            Assert.Equal(0, Pose(opens).Room);
+            var last = Pose(opens);
+            for (var step = 1; step <= 120; step++)
+            {
+                var next = Pose(opens + step / 120.0);
+                Assert.True(next.Width >= last.Width);
+                Assert.True(next.Width <= 1);
+                Assert.True(next.Height <= 1);
+                Assert.True(next.Room >= last.Room);
+                Assert.True(Math.Abs(next.DropEms - last.DropEms) <= 0.45);
+                last = next;
+            }
+            Assert.Equal(new ThreadPose(), Pose(opens + 0.6));
+            // The first word is sung in a bubble that is there to read.
+            var sung = Pose(2);
+            Assert.True(sung.Width > (flies ? 0.97 : 0.9));
+            Assert.True(Math.Abs(sung.Tilt) < 1.7);
+            Assert.True(Math.Abs(sung.Out) < 0.1);
+            Assert.True(sung.DropEms < 0.1);
+            Assert.Equal(1, sung.Opacity);
+            // Reduce Motion: a fade.
+            var still = Pose(opens + 0.05, still: true);
+            Assert.Equal([1.0, 1, 0, 0, 0, 0, 0], [still.Width, still.Height, still.Tilt, still.Out, still.Drop, still.DropEms, still.Blur]);
+            Assert.True(still.Opacity < 1);
+        }
+    }
+
+    /// <summary>The Mac test's <c>at(_:_:line:chunk:)</c>: a bubble in <paramref name="chunk"/>.</summary>
+    private static List<ThreadMessage> At(string text, double start, int line, int chunk, bool symbols = true) =>
+        [.. Message(text, start, line, symbols: symbols).Select(message => message with { Chunk = chunk })];
+
+    // Ported from TextMessagesLayoutTests.swift: testASectionLeavesTogetherOnceItIsSung
+    // At a new verse or chorus the old one's bubbles leave together, once they are sung, and the first new one flies in.
+    [Fact]
+    public void ASectionLeavesTogetherOnceItIsSung()
+    {
+        List<ThreadMessage> verse = [.. At("one two three", 1, 0, 0), .. At("four five six", 2, 1, 0)];
+        List<ThreadMessage> chorus = [.. At("seven eight", 4, 2, 1), .. At("nine ten", 5, 3, 1)];
+        List<ThreadMessage> messages = [.. verse, .. chorus];
+        var sections = TextThread.Sections(messages, songStart: true);
+        Assert.Equal([0, 2], sections.Flies.Order());
+        var leave = sections.Leave(0)!.Value;
+        Assert.Equal(TextThread.Appear(chorus[0]) - TextThread.LeaveLead, leave, 9);
+        Assert.Equal([leave, leave, null, null], sections.Leaves);
+        // Sung up to (or past) the chorus: not before its last word.
+        var tight = TextThread.Sections([.. At("one two three", 3.2, 0, 0), .. chorus]);
+        Assert.Equal(3.2 + 0.855 + 0.04, tight.Leave(0)!.Value, 9);
+        Assert.Equal([1], tight.Flies); // a thread picked up mid-song starts as it is
+        // Up, fading, and gone; from nothing, without a step.
+        ThreadPose Pose(double time, bool still = false) => TextThread.Pose(ThreadElement.Bubble(1), messages, time, still, sections);
+        Assert.Equal(new ThreadPose(), Pose(leave));
+        Assert.True(Pose(leave + 1 / 60.0).Lift < 0.01);
+        Assert.True(Pose(leave + TextThread.LeaveSpan * 0.8).Lift > 0.3);
+        Assert.True(Pose(leave + TextThread.LeaveSpan * 0.98).Opacity < 0.02);
+        Assert.False(Pose(leave + TextThread.LeaveSpan + 0.001).Shown);
+        Assert.Equal(0, Pose(leave + 0.2, still: true).Lift);
+        // A credit goes with the bubbles it came among, whatever its chunk, and is spelled out first.
+        var cue = new CreditCue(0, "Written by Juniper Hale", 2.5, 5, EstimatedWords.Distribute("Written by Juniper Hale", 2.5, 4.2));
+        var credited = TextThread.Sections([.. verse, .. TextThread.Credits([cue]), .. chorus]);
+        Assert.Equal(leave, credited.Leave(0));
+        Assert.True(credited.Leave(2)!.Value > 4.2);
+        Assert.Null(credited.Leave(3));
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testTheDotsHandTheirRoomToTheirBubble
+    // The dots give up their room exactly as their bubble takes it, so the thread above doesn't hop between them.
+    [Fact]
+    public void TheDotsHandTheirRoomToTheirBubble()
+    {
+        List<ThreadMessage> messages = [.. Message("hello there", 1), .. At("after the break", 8, 1, 1)];
+        foreach (var sections in new[] { ThreadSections.None, TextThread.Sections(messages) })
+        {
+            var elements = TextThread.Elements(messages, typing: true, songStart: false);
+            Assert.Equal(3, elements.Count);
+            foreach (var still in new[] { false, true })
+            {
+                for (var step = 0; step <= 90; step++)
+                {
+                    var time = 7.4 + step / 90.0;
+                    var rooms = elements.Skip(1).Sum(element => TextThread.Pose(element, messages, time, still, sections).Room);
+                    Assert.Equal(1, rooms, 9);
+                }
+            }
+        }
     }
 
     // Ported from TextMessagesLayoutTests.swift: testTheThreadIsCentredOnTheSingersWidestBubble

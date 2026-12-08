@@ -1,9 +1,10 @@
 // Text messages' drawing (the Mac's TextThreadView, ThreadStack, ThreadFlow, MessageBubble, TypingBubble, ReactionBadge,
-// ReactionFlightView, ThreadWordView and ThreadAvatar in TextMessagesLayout.swift, Test Builds 180–191): Lunalyr's own
-// code (git blame -w -M -C finds no line from the Verso import), ported as it is. The thread is stacked up from the
-// stage's foot in a column, each element taking room by its pose; a bubble is laid out whole from the start, its words
-// wrapped into rows from its leading edge, and its words come in as they are sung. Standalone (it reads no layer state),
-// so the layout, Karaoke's Text messages look and the chat screen all draw through it.
+// ReactionFlightView, ThreadWordView, ReplyQuote, BubbleMotion and ThreadAvatar in TextMessagesLayout.swift, Test Builds
+// 180–203): Lunalyr's own code (git blame -w -M -C finds no line from the Verso import), ported as it is. The thread is
+// stacked up from the stage's foot in a column, each element taking room by its pose and drawn whole as its pose has it
+// (blurred, moved and faded together); a bubble is laid out whole from the start, its words wrapped into rows from its
+// leading edge, and its words come in as they are sung. Standalone (it reads no layer state), so the layout, Karaoke's
+// Text messages look and the chat screen all draw through it.
 
 using System.Numerics;
 using Lunalyr.Core.Colour;
@@ -20,6 +21,9 @@ namespace Lunalyr.Render.Compositions.Stage;
 /// <param name="Sung">A word once it has.</param>
 internal sealed record ThreadBubbleStyle(Vector4 Fill, Vector4 Stroke, Vector4 Rest, Vector4 Sung, Vector4 Reading, Vector4 Dots, bool Sweeps)
 {
+    /// <summary>A reading's strength against its word's.</summary>
+    public const double ReadingShare = 0.8;
+
     private static Vector4 White(double alpha) => new(1, 1, 1, (float)alpha);
 
     /// <summary>The singer's dark glass (<see cref="TextThread.Glass"/>), its faint white edge.</summary>
@@ -80,6 +84,9 @@ internal readonly record struct ThreadFrame
     /// (<see cref="TextThread.Reactions"/>); null works them out from the messages alone.</summary>
     public IReadOnlyDictionary<int, ThreadReaction>? Reactions { get; init; }
 
+    /// <summary>Karaoke's Text messages look: the thread keeps still around the singer (no section leaves).</summary>
+    public bool Karaoke { get; init; }
+
     public ThreadFrame() { }
 }
 
@@ -88,10 +95,13 @@ internal sealed class TextThreadPainter : IDisposable
 {
     private readonly ID2D1DeviceContext _dc;
     private readonly TextKit _kit;
+    private readonly IDWriteFactory _dwrite;
     private readonly ID2D1SolidColorBrush _brush;
     private readonly ID2D1Factory _factory;
     private ID2D1GradientStopCollection? _fadeStops;
     private ID2D1LinearGradientBrush? _fade;
+    private Vortice.Direct2D1.Effects.GaussianBlur? _blur;
+    private ID2D1Image? _blurOut;
     private readonly Dictionary<(string Text, float Size, Face Face, int Kind), Entry<Ink>> _inks = [];
     private readonly Dictionary<GeometryKey, Entry<ID2D1Geometry>> _shapes = [];
     private readonly Dictionary<ThreadMessage, Entry<BubbleLayout>> _layouts = new(ReferenceEqualityComparer.Instance);
@@ -112,6 +122,7 @@ internal sealed class TextThreadPainter : IDisposable
     public TextThreadPainter(ID2D1DeviceContext dc, IDWriteFactory dwrite)
     {
         _dc = dc;
+        _dwrite = dwrite;
         _kit = new TextKit(dc, dwrite) { Defers = false };
         _kit.SetFamily(TextKitFamily);
         _brush = dc.CreateSolidColorBrush(new Color4(1, 1, 1, 1));
@@ -129,6 +140,8 @@ internal sealed class TextThreadPainter : IDisposable
         _shapes.Clear();
         _layouts.Clear();
         _fade?.Dispose();
+        _blurOut?.Dispose();
+        _blur?.Dispose();
         _fadeStops?.Dispose();
         _brush.Dispose();
         _factory.Dispose();
@@ -147,8 +160,8 @@ internal sealed class TextThreadPainter : IDisposable
         public Vector2[] Origins = [];
         public float[] Fits = [];
         public bool[] RightToLeft = [];
+        /// <summary>A translation's reply: its text, set as running text across the bubble.</summary>
         public Ink? Translation;
-        public Vector2 TranslationOrigin;
         public double ContentWidth, ContentHeight;
         public double Width, Height;
         public double PadX, PadY;
@@ -206,11 +219,10 @@ internal sealed class TextThreadPainter : IDisposable
         var contentHeight = flowHeight;
         if (message.Translation is { } translation)
         {
-            // Laid out from the start, so the bubble keeps its size; it shows with the first word.
-            var note = layout.Translation = Text(translation, size * 0.5, wrap: (float)available);
-            layout.TranslationOrigin = new Vector2(0, (float)(flowHeight + size * 0.12));
+            // Set as running text: a translation into Chinese or Thai has no spaces to wrap its rows at.
+            var note = layout.Translation = Text(translation, size, wrap: (float)available);
             contentWidth = Math.Max(contentWidth, note.Box.X);
-            contentHeight = flowHeight + size * 0.12 + note.Box.Y;
+            contentHeight = Math.Max(contentHeight, note.Box.Y);
         }
         layout.ContentWidth = contentWidth;
         layout.ContentHeight = contentHeight;
@@ -259,10 +271,60 @@ internal sealed class TextThreadPainter : IDisposable
         return ink;
     }
 
+    /// <summary>
+    /// A reply's quote or its label (the Mac's <c>ReplyQuote</c>): white, with the quote's soft shadow, wrapped at
+    /// <paramref name="wrap"/> (0 for one line) to at most two lines, the second ending in "…" where it is cut.
+    /// </summary>
+    private Ink QuoteText(string text, double size, float wrap, float shadow)
+    {
+        var pixels = MathF.Max(1, MathF.Round((float)size * 4) / 4);
+        var key = (text + "" + wrap.ToString(System.Globalization.CultureInfo.InvariantCulture), pixels, Face.Quiet, 3);
+        if (_inks.TryGetValue(key, out var found))
+        {
+            found.Used = _frame;
+            return found.Value;
+        }
+        var rightToLeft = ScriptDirection.IsRightToLeft(text);
+        using var layout = _kit.Layout(text, Face.Quiet, pixels, TextKit.LocaleFor(text), rightToLeft, wrap);
+        if (wrap > 0)
+        {
+            layout.TextAlignment = rightToLeft ? TextAlignment.Trailing : TextAlignment.Leading;
+            var lines = layout.LineMetrics;
+            if (lines.Length > 2)
+            {
+                // .lineLimit(2): the rest of it trimmed off the second line.
+                layout.MaxHeight = lines[0].Height + lines[1].Height;
+                using var sign = _dwrite.CreateEllipsisTrimmingSign(layout);
+                layout.SetTrimming(new Trimming { Granularity = TrimmingGranularity.Character }, sign);
+            }
+        }
+        var ink = _kit.Bake(layout, Vector4.One, 1, new ShadowSpec(0.25f, shadow, 0));
+        _inks[key] = new Entry<Ink>(ink) { Used = _frame };
+        return ink;
+    }
+
+    /// <summary>A reply's quote, laid out (the Mac's <c>ReplyQuote</c>): its label, its quote in a faint box with a bar
+    /// down its outer edge, and the room the whole takes over its bubble.</summary>
+    private readonly record struct QuoteLayout(Ink Label, Ink Text, double Bar, double BoxWidth, double BoxHeight, double Width, double Height);
+
+    private QuoteLayout Quote(string quote, double size, int side, double maxBubble, float scale)
+    {
+        var shadow = (float)(size * 0.08);
+        var label = QuoteText(side == 0 ? "Replied to you" : "You replied", size * 0.62, 0, shadow);
+        var bar = Math.Max(2 * scale, size * 0.08);
+        var wrap = (float)Math.Max(1, maxBubble - bar - size * 0.2 - size * 0.88);
+        var text = QuoteText(quote, size * 0.8, wrap, shadow);
+        double boxWidth = text.Box.X + size * 0.88, boxHeight = text.Box.Y + size * 0.52;
+        var width = Math.Max(label.Box.X + size * 0.84, bar + size * 0.2 + boxWidth);
+        var height = label.Box.Y + size * 0.16 + boxHeight + size * 0.14;
+        return new QuoteLayout(label, text, bar, boxWidth, boxHeight, width, height);
+    }
+
     // ---- The thread (the Mac's TextThreadView and ThreadStack) --------------------------------------------------------
 
-    private readonly record struct Placed(int Element, double X, double Y, double Width, double Height, double BubbleHeight, int Side,
-                                          double Size, ThreadCorners Corners, double Room);
+    /// <summary>One element where the stack puts it: its frame (the quote over a reply included), and its bubble's box.</summary>
+    private readonly record struct Placed(int Element, double X, double Y, double Width, double Height, Vortice.RawRectF Box, int Side,
+                                          double Size, ThreadCorners Corners, double Room, QuoteLayout? Quote);
 
     /// <summary>Draws the thread at <paramref name="time"/>. Restores the device context's transform.</summary>
     public void Draw(IReadOnlyList<ThreadMessage> messages, double time, in ThreadFrame frame)
@@ -275,9 +337,11 @@ internal sealed class TextThreadPainter : IDisposable
         try
         {
             var elements = TextThread.Elements(messages, frame.Typing, frame.SongStart);
+            // Karaoke keeps still around the singer; the chat screen keeps a section's bubbles, as a chat keeps its history.
+            var sections = frame.Karaoke ? ThreadSections.None : TextThread.Sections(messages, frame.SongStart, clears: frame.Dock is null);
             _reactions = frame.Reactions ?? TextThread.Reactions(messages);
             _poses.Clear();
-            foreach (var element in elements) _poses.Add(TextThread.Pose(element, messages, time, frame.ReduceMotion));
+            foreach (var element in elements) _poses.Add(TextThread.Pose(element, messages, time, frame.ReduceMotion, sections));
             _visible.Clear();
             for (var i = 0; i < elements.Count; i++)
                 if (_poses[i].Shown) _visible.Add(i);
@@ -301,6 +365,7 @@ internal sealed class TextThreadPainter : IDisposable
                 boxTop = chat.Top;
                 boxHeight = chat.Bottom - chat.Top;
                 bottom = chat.Bottom - TextThread.DockEdge * em / TextThread.DockType - frame.FootInset;
+                stageHeight = boxHeight;
             }
             else
             {
@@ -312,6 +377,7 @@ internal sealed class TextThreadPainter : IDisposable
                 boxTop = stage.Top + (stageHeight - boxHeight) / 2;
                 bottom = boxTop + boxHeight - (em * 0.75 + frame.FootInset);
             }
+            var columnRight = columnLeft + columnWidth;
 
             // Stacked up from the foot: each element takes room by its pose, so a new bubble pushes the thread up smoothly.
             _placed.Clear();
@@ -321,28 +387,36 @@ internal sealed class TextThreadPainter : IDisposable
                 var index = _visible[k];
                 var element = elements[index];
                 var pose = _poses[index];
-                var isTop = k == 0;
                 if (element.IsTyping)
                 {
                     var side = NextSide(elements, index, messages) ?? TextThread.SingerSide;
                     double width = em * (3 * 0.3 + 2 * 0.2) + 2 * em * 0.62, height = em * 1.2 + 2 * em * 0.4;
-                    var x = side == 1 ? columnLeft + columnWidth - width : columnLeft;
-                    _placed.Add(new Placed(index, x, y - height, width, height, height, side, em, default, 0));
+                    var x = side == 1 ? columnRight - width : columnLeft;
+                    var box = new Vortice.RawRectF((float)x, (float)(y - height), (float)(x + width), (float)y);
+                    _placed.Add(new Placed(index, x, y - height, width, height, box, side, em, default, 0, null));
                     y -= (height + em * 0.5) * pose.Room;
                 }
                 else
                 {
                     var message = messages[element.Message];
                     var side = TextThread.Side(message);
-                    var sameAbove = !isTop && SameSide(elements[index - 1], side, messages);
-                    var below = index + 1 < elements.Count && SameSide(elements[index + 1], side, messages) ? _poses[index + 1].Room : 0;
+                    var sameAbove = k != 0 && JoinsAbove(index, elements, messages, sections)
+                        && SameSide(elements[index - 1], side, messages);
+                    var below = JoinsBelow(index, elements, messages, sections) && SameSide(elements[index + 1], side, messages)
+                        ? _poses[index + 1].Room : 0;
                     var size = TextThread.Size(message, em);
                     var bubble = Layout(message, size, maxBubble);
                     var room = ReactionRoom(message, size, time, frame.ReduceMotion);
-                    var height = bubble.Height + room;
-                    var x = side == 1 ? columnLeft + columnWidth - bubble.Width : columnLeft;
-                    _placed.Add(new Placed(index, x, y - height, bubble.Width, height, bubble.Height, side, size,
-                                           TextThread.Corners(side, size, sameAbove, below), room));
+                    QuoteLayout? quote = message.Quote is { } said ? Quote(said, size, side, maxBubble, frame.Scale) : null;
+                    var over = quote?.Height ?? 0;
+                    var height = over + bubble.Height + room;
+                    var width = Math.Max(bubble.Width, quote?.Width ?? 0);
+                    var x = side == 1 ? columnRight - width : columnLeft;
+                    var boxLeft = side == 1 ? columnRight - bubble.Width : columnLeft;
+                    var bubbleTop = y - height + over;
+                    var box = new Vortice.RawRectF((float)boxLeft, (float)bubbleTop, (float)(boxLeft + bubble.Width), (float)(bubbleTop + bubble.Height));
+                    _placed.Add(new Placed(index, x, y - height, width, height, box, side, size,
+                                           TextThread.Corners(side, size, sameAbove, below), room, quote));
                     y -= (height + (sameAbove ? em * 0.12 : em * 0.5)) * pose.Room;
                 }
             }
@@ -359,7 +433,8 @@ internal sealed class TextThreadPainter : IDisposable
                 // Fading out at the top of the column (clear at its top, whole from a third of the way down).
                 var parameters = new LayerParameters1
                 {
-                    ContentBounds = new Vortice.RawRectF((float)(columnLeft - em * 3), (float)boxTop, (float)(columnLeft + columnWidth + em * 3), (float)(boxTop + boxHeight)),
+                    // Open below and to the sides: a bubble flying in comes from under the stage's edge.
+                    ContentBounds = new Vortice.RawRectF(-1e6f, (float)boxTop, 1e6f, 1e6f),
                     MaskTransform = Matrix3x2.Identity, Opacity = 1, OpacityBrush = fade, LayerOptions = LayerOptions1.None,
                 };
                 dc.PushLayer(ref parameters, null);
@@ -369,10 +444,7 @@ internal sealed class TextThreadPainter : IDisposable
             for (var k = _placed.Count - 1; k >= 0; k--)
             {
                 var placed = _placed[k];
-                var element = elements[placed.Element];
-                var pose = _poses[placed.Element];
-                if (element.IsTyping) DrawTyping(placed, element, elements, messages, time, pose, frame);
-                else DrawBubble(placed, messages[element.Message], elements, messages, time, pose, frame);
+                DrawElement(placed, elements, messages, time, _poses[placed.Element], frame, em, stageHeight);
             }
         }
         finally
@@ -395,6 +467,24 @@ internal sealed class TextThreadPainter : IDisposable
     /// <summary>Whether <paramref name="element"/> is a bubble on <paramref name="side"/> (consecutive bubbles there group).</summary>
     private static bool SameSide(ThreadElement element, int side, IReadOnlyList<ThreadMessage> messages) =>
         !element.IsTyping && TextThread.Side(messages[element.Message]) == side;
+
+    /// <summary>Whether the element above is in the same section, and the bubble here no quoted reply: a section leaves
+    /// without changing the next one's corners or gaps.</summary>
+    private static bool JoinsAbove(int index, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages, ThreadSections sections)
+    {
+        if (index <= 0) return false;
+        ThreadElement above = elements[index - 1], here = elements[index];
+        if (above.IsTyping || here.IsTyping) return true;
+        return messages[here.Message].Quote is null && sections.Leave(above.Message) == sections.Leave(here.Message);
+    }
+
+    private static bool JoinsBelow(int index, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages, ThreadSections sections)
+    {
+        if (index + 1 >= elements.Count) return false;
+        ThreadElement below = elements[index + 1], here = elements[index];
+        if (below.IsTyping || here.IsTyping) return true;
+        return messages[below.Message].Quote is null && sections.Leave(below.Message) == sections.Leave(here.Message);
+    }
 
     private ID2D1LinearGradientBrush? FadeBrush(double top, double height)
     {
@@ -422,14 +512,31 @@ internal sealed class TextThreadPainter : IDisposable
     }
 
     /// <summary>
-    /// Opens an element's group: its pose's scale about its foot on its own side, and its opacity over the whole element
-    /// (the Mac's <c>.scaleEffect</c> and <c>.opacity</c> on a composited view). Returns the transform to draw in.
+    /// A bubble against its place, as its pose has it (the Mac's <c>BubbleMotion</c>): from its side's bottom corner,
+    /// sized, swung by its tilt (its inner end down), out towards its own edge, and dropped or lifted.
     /// </summary>
-    private Matrix3x2 Begin(in Placed placed, in ThreadPose pose, out bool layer)
+    private static Matrix3x2 Motion(in Placed placed, in ThreadPose pose, double em, double stageHeight)
     {
+        var outward = placed.Side == 0 ? -1 : 1;
         var anchor = new Vector2((float)(placed.Side == 0 ? placed.X : placed.X + placed.Width), (float)(placed.Y + placed.Height));
-        var world = Matrix3x2.CreateScale((float)pose.Scale, anchor);
-        layer = pose.Opacity < 0.999;
+        var down = pose.Drop * placed.Height + pose.DropEms * em - pose.Lift * stageHeight;
+        return Matrix3x2.CreateTranslation(-anchor)
+            * Matrix3x2.CreateScale((float)pose.Width, (float)pose.Height)
+            * Matrix3x2.CreateRotation((float)(-outward * pose.Tilt * Math.PI / 180))
+            * Matrix3x2.CreateTranslation(anchor + new Vector2((float)(outward * pose.Out * em), (float)down));
+    }
+
+    /// <summary>
+    /// One element as its pose has it: the whole of it (a reply's quote included) blurred, moved and faded together, as
+    /// the Mac's <c>.blur</c>, <c>BubbleMotion</c> and <c>.opacity</c> take a composited view.
+    /// </summary>
+    private void DrawElement(in Placed placed, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages, double time,
+                             in ThreadPose pose, in ThreadFrame frame, double em, double stageHeight)
+    {
+        if (!(pose.Opacity > 0.002)) return;
+        var motion = Motion(placed, pose, em, stageHeight);
+        var element = elements[placed.Element];
+        var layer = pose.Opacity < 0.999;
         if (layer)
         {
             _dc.Transform = Matrix3x2.Identity;
@@ -440,110 +547,158 @@ internal sealed class TextThreadPainter : IDisposable
             };
             _dc.PushLayer(ref parameters, null);
         }
-        return world;
+        try
+        {
+            var sigma = (float)(pose.Blur * em * 0.5);
+            if (sigma < 0.2f)
+            {
+                DrawContents(placed, element, elements, messages, time, frame, motion);
+                return;
+            }
+            // Recorded where it stands, blurred, then moved into its pose.
+            using var list = _dc.CreateCommandList();
+            var previous = _dc.Target;
+            _dc.Target = list;
+            try
+            {
+                DrawContents(placed, element, elements, messages, time, frame, Matrix3x2.Identity);
+            }
+            finally
+            {
+                _dc.Target = previous;
+                previous?.Dispose();
+            }
+            list.Close();
+            _blur ??= new Vortice.Direct2D1.Effects.GaussianBlur(_dc) { BorderMode = BorderMode.Soft, Optimization = GaussianBlurOptimization.Balanced };
+            _blurOut ??= _blur.Output;
+            _blur.SetInput(0, list, true);
+            _blur.StandardDeviation = sigma;
+            _dc.Transform = motion;
+            _dc.DrawImage(_blurOut, InterpolationMode.Linear, CompositeMode.SourceOver);
+            _blur.SetInput(0, null, true);
+        }
+        finally
+        {
+            if (layer)
+            {
+                _dc.Transform = Matrix3x2.Identity;
+                _dc.PopLayer();
+            }
+        }
     }
 
-    private void End(bool layer)
+    private void DrawContents(in Placed placed, ThreadElement element, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages,
+                              double time, in ThreadFrame frame, in Matrix3x2 world)
     {
-        if (!layer) return;
-        _dc.Transform = Matrix3x2.Identity;
-        _dc.PopLayer();
+        if (element.IsTyping) DrawTyping(placed, element, elements, messages, time, frame, world);
+        else DrawBubble(placed, messages[element.Message], elements, messages, time, frame, world);
     }
 
     /// <summary>The typing bubble: three dots, in turn, on the side of the bubble it waits for.</summary>
     private void DrawTyping(in Placed placed, ThreadElement element, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages,
-                            double time, in ThreadPose pose, in ThreadFrame frame)
+                            double time, in ThreadFrame frame, in Matrix3x2 world)
     {
-        if (!(pose.Opacity > 0.002)) return;
-        var world = Begin(placed, pose, out var layer);
-        try
+        var style = placed.Side == TextThread.SingerSide ? frame.Lead : frame.Reply;
+        var size = placed.Size;
+        var radius = (float)(size * TextThread.CornerEms);
+        _dc.Transform = world;
+        Fill(placed.Box, radius, style.Fill);
+        var dot = size * 0.3;
+        var x = placed.X + size * 0.62;
+        var middle = placed.Y + placed.Height / 2;
+        for (var i = 0; i < 3; i++)
         {
-            var style = placed.Side == TextThread.SingerSide ? frame.Lead : frame.Reply;
-            var size = placed.Size;
-            var radius = (float)(size * TextThread.CornerEms);
-            _dc.Transform = world;
-            Fill(new Vortice.RawRectF((float)placed.X, (float)placed.Y, (float)(placed.X + placed.Width), (float)(placed.Y + placed.Height)), radius, style.Fill);
-            var dot = size * 0.3;
-            var x = placed.X + size * 0.62;
-            var middle = placed.Y + placed.Height / 2;
-            for (var i = 0; i < 3; i++)
-            {
-                var phase = (time - element.From - i * 0.16) / 1.1;
-                var wave = Math.Max(0, Math.Sin(2 * Math.PI * phase));
-                var lift = frame.ReduceMotion ? 0 : -size * 0.16 * wave;
-                var colour = style.Dots with { W = style.Dots.W * (float)(0.4 + 0.6 * wave) };
-                _brush.Color = new Color4(colour);
-                _dc.FillEllipse(new Ellipse(new Vector2((float)(x + dot / 2), (float)(middle + lift)), (float)dot / 2, (float)dot / 2), _brush);
-                x += dot + size * 0.2;
-            }
-            if (frame.Dock is { } dock && AvatarHere(placed.Element, placed.Side, false, elements, messages) is { } opacity)
-                DrawAvatar(dock, placed, opacity * pose.Opacity, size, world);
+            var phase = (time - element.From - i * 0.16) / 1.1;
+            var wave = Math.Max(0, Math.Sin(2 * Math.PI * phase));
+            var lift = frame.ReduceMotion ? 0 : -size * 0.16 * wave;
+            var colour = style.Dots with { W = style.Dots.W * (float)(0.4 + 0.6 * wave) };
+            _brush.Color = new Color4(colour);
+            _dc.FillEllipse(new Ellipse(new Vector2((float)(x + dot / 2), (float)(middle + lift)), (float)dot / 2, (float)dot / 2), _brush);
+            x += dot + size * 0.2;
         }
-        finally
-        {
-            End(layer);
-        }
+        if (frame.Dock is { } dock && AvatarHere(placed.Element, placed.Side, false, elements, messages) is { } opacity)
+            DrawAvatar(dock, placed, opacity, size, world);
     }
 
-    /// <summary>One message bubble, its words, translation, reaction, countdown and (docked) the singer's picture.</summary>
+    /// <summary>One message bubble (a reply with its quote over it), its words or translation, reaction, countdown and
+    /// (docked) the singer's picture.</summary>
     private void DrawBubble(in Placed placed, ThreadMessage message, List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages,
-                            double time, in ThreadPose pose, in ThreadFrame frame)
+                            double time, in ThreadFrame frame, in Matrix3x2 world)
     {
-        if (!(pose.Opacity > 0.002)) return;
-        var world = Begin(placed, pose, out var layer);
-        try
+        var size = placed.Size;
+        var left = placed.Side == 0;
+        // Received grey on the left, sent violet on the right.
+        var style = placed.Side == TextThread.SingerSide ? frame.Lead : frame.Reply;
+        var bubble = _layouts[message].Value;
+        var box = placed.Box;
+        if (placed.Quote is { } quote) DrawQuote(quote, placed, size, world);
+        var reaction = _reactions.GetValueOrDefault(message.Id);
+        var badge = size * TextThread.ReactionHeight;
+        var ring = size * TextThread.ReactionRing;
+        // The badge pops as the flying emoji lands in it.
+        var pop = reaction is null ? 0
+            : frame.ReduceMotion ? (time < reaction.Start ? 0 : Easing.Smoothstep((time - reaction.Start) / 0.2))
+            : time < reaction.Start + TextThread.ReactionLand ? 0 : TextThread.Spring(time - reaction.Start - TextThread.ReactionLand, 0.4);
+        var badgeCentre = new Vector2(
+            (float)(left ? box.Left + (size * TextThread.ReactionWidth + ring * 2) / 2 + size * 0.35
+                         : box.Right - (size * TextThread.ReactionWidth + ring * 2) / 2 - size * 0.35),
+            (float)(box.Bottom - (badge + ring * 2) / 2 + badge * 0.74));
+
+        // The bubble, with the ring round its badge cut through it, so the ring is the wallpaper's own colour.
+        var shape = Bubble(box, placed.Corners, reaction is not null && pop > 0.001 ? (badgeCentre, pop, size) : null);
+        _dc.Transform = Matrix3x2.CreateTranslation(box.Left, box.Top) * world;
+        _brush.Color = new Color4(style.Fill);
+        _dc.FillGeometry(shape, _brush);
+        // Its faint edge, a point wide (the Mac's strokeBorder).
+        if (style.Stroke.W > 0.002f)
         {
-            var size = placed.Size;
-            var left = placed.Side == 0;
-            // Received grey on the left, sent violet on the right.
-            var style = placed.Side == TextThread.SingerSide ? frame.Lead : frame.Reply;
-            var bubble = _layouts[message].Value;
-            var box = new Vortice.RawRectF((float)placed.X, (float)placed.Y, (float)(placed.X + bubble.Width), (float)(placed.Y + bubble.Height));
-            var reaction = _reactions.GetValueOrDefault(message.Id);
-            var badge = size * TextThread.ReactionHeight;
-            var ring = size * TextThread.ReactionRing;
-            // The badge pops as the flying emoji lands in it.
-            var pop = reaction is null ? 0
-                : frame.ReduceMotion ? (time < reaction.Start ? 0 : Easing.Smoothstep((time - reaction.Start) / 0.2))
-                : time < reaction.Start + TextThread.ReactionLand ? 0 : TextThread.Spring(time - reaction.Start - TextThread.ReactionLand, 0.4);
-            var badgeCentre = new Vector2(
-                (float)(left ? box.Left + (size * TextThread.ReactionWidth + ring * 2) / 2 + size * 0.35
-                             : box.Right - (size * TextThread.ReactionWidth + ring * 2) / 2 - size * 0.35),
-                (float)(box.Bottom - (badge + ring * 2) / 2 + badge * 0.74));
-
-            // The bubble, with the ring round its badge cut through it, so the ring is the wallpaper's own colour.
-            var shape = Bubble(box, placed.Corners, reaction is not null && pop > 0.001 ? (badgeCentre, pop, size) : null);
-            _dc.Transform = Matrix3x2.CreateTranslation(box.Left, box.Top) * world;
-            _brush.Color = new Color4(style.Fill);
-            _dc.FillGeometry(shape, _brush);
-            // Its faint edge, a point wide (the Mac's strokeBorder).
-            if (style.Stroke.W > 0.002f)
-            {
-                _brush.Color = new Color4(style.Stroke);
-                _dc.DrawGeometry(shape, _brush, frame.Scale);
-            }
-
-            DrawWords(message, bubble, box, time, style, world, frame);
-
-            if (reaction is not null && pop > 0.001)
-                DrawBadge(reaction, size, badgeCentre, pop, time, world, frame.ReduceMotion);
-            if (reaction is not null && !frame.ReduceMotion)
-                DrawFlight(reaction, size, box, left, time, world);
-            if (TextThread.Count(message, time) is { } count)
-                DrawCount(message, count, size, box, left, time, world, frame.ReduceMotion);
-            if (frame.Dock is { } dock && AvatarHere(placed.Element, placed.Side, message.Backing, elements, messages) is { } opacity)
-                DrawAvatar(dock, placed, opacity * pose.Opacity, size, world);
+            _brush.Color = new Color4(style.Stroke);
+            _dc.DrawGeometry(shape, _brush, frame.Scale);
         }
-        finally
-        {
-            End(layer);
-        }
+
+        DrawWords(message, bubble, box, time, style, world, frame);
+
+        if (reaction is not null && pop > 0.001)
+            DrawBadge(reaction, size, badgeCentre, pop, time, world, frame.ReduceMotion);
+        if (reaction is not null && !frame.ReduceMotion)
+            DrawFlight(reaction, size, box, left, time, world);
+        if (TextThread.Count(message, time) is { } count)
+            DrawCount(message, count, size, box, left, time, world, frame.ReduceMotion);
+        if (frame.Dock is { } dock && AvatarHere(placed.Element, placed.Side, message.Backing, elements, messages) is { } opacity)
+            DrawAvatar(dock, placed, opacity, size, world);
     }
+
+    /// <summary>
+    /// What a reply answers, over its bubble, as Instagram shows it (the Mac's <c>ReplyQuote</c>): a tiny label, then the
+    /// line small and faint in a box, with a bar down its outer edge.
+    /// </summary>
+    private void DrawQuote(in QuoteLayout quote, in Placed placed, double size, in Matrix3x2 world)
+    {
+        var left = placed.Side == 0;
+        double edge = left ? placed.X : placed.X + placed.Width, top = placed.Y;
+        var label = quote.Label;
+        var labelX = left ? edge + size * 0.42 : edge - size * 0.42 - label.Box.X;
+        label.Draw(_dc, Matrix3x2.CreateTranslation(new Vector2((float)labelX, (float)top) + label.Box / 2) * world,
+                   WorldScale(world), 0.55f, 0, GlowSpec.None, 1);
+        var rowTop = top + label.Box.Y + size * 0.16;
+        var barX = left ? edge : edge - quote.Bar;
+        var boxX = left ? edge + quote.Bar + size * 0.2 : edge - quote.Bar - size * 0.2 - quote.BoxWidth;
+        _dc.Transform = world;
+        Fill(new Vortice.RawRectF((float)boxX, (float)rowTop, (float)(boxX + quote.BoxWidth), (float)(rowTop + quote.BoxHeight)),
+             (float)(size * 0.42), new Vector4((float)TextThread.Glass, (float)TextThread.Glass, (float)TextThread.Glass, 0.5f));
+        Fill(new Vortice.RawRectF((float)barX, (float)rowTop, (float)(barX + quote.Bar), (float)(rowTop + quote.BoxHeight)),
+             (float)(quote.Bar / 2), new Vector4(1, 1, 1, 0.35f));
+        var text = quote.Text;
+        text.Draw(_dc, Matrix3x2.CreateTranslation(new Vector2((float)(boxX + size * 0.44), (float)(rowTop + size * 0.26)) + text.Box / 2) * world,
+                  WorldScale(world), 0.6f, 0, GlowSpec.None, 1);
+    }
+
+    private static float WorldScale(in Matrix3x2 world) => MathF.Sqrt(MathF.Abs(world.GetDeterminant()));
 
     /// <summary>
     /// The bubble's words: laid out whole from the start, each coming in as it is sung (a previewed next word joins
     /// faintly), swept from faint to white with a soft glow round what is sung; a line-timed or karaoke bubble shows
-    /// whole. Each word's reading sits under it; the translation shows with the first word.
+    /// whole. Each word's reading sits under it, swept with it; a translation's reply is its text.
     /// </summary>
     private void DrawWords(ThreadMessage message, BubbleLayout bubble, Vortice.RawRectF box, double time, ThreadBubbleStyle style,
                            in Matrix3x2 world, in ThreadFrame frame)
@@ -551,11 +706,12 @@ internal sealed class TextThreadPainter : IDisposable
         var size = bubble.Size;
         var origin = new Vector2((float)(box.Left + bubble.PadX + Math.Max(0, (bubble.Width - 2 * bubble.PadX - bubble.ContentWidth) / 2)),
                                  (float)(box.Top + bubble.PadY + Math.Max(0, (bubble.Height - 2 * bubble.PadY - bubble.ContentHeight) / 2)));
+        if (bubble.Translation is { } note)
+            note.Draw(_dc, Matrix3x2.CreateTranslation(origin + note.Box / 2) * world, WorldScale(world), style.Sung.W, 0, GlowSpec.None, 0);
         var glides = !message.Whole && frame.Glides;
         int? next = null;
         for (var i = 0; i < message.Words.Count; i++)
             if (message.Words[i].Start > time) { next = i; break; }
-        var anyShown = false;
         for (var i = 0; i < message.Words.Count; i++)
         {
             var word = message.Words[i];
@@ -573,7 +729,6 @@ internal sealed class TextThreadPainter : IDisposable
             }
             // A word still to come is laid out (the bubble is its whole size from the start) but not drawn.
             if (!(time >= word.Start || presentation.Opacity > 0.001)) continue;
-            anyShown = true;
             var fit = bubble.Fits[i];
             var reading = bubble.Readings[i];
             var wordWidth = Math.Max(ink.Box.X, reading?.Box.X ?? 0) * fit;
@@ -589,15 +744,17 @@ internal sealed class TextThreadPainter : IDisposable
             {
                 // Before its onset (Show next word): faintly where its glide starts, below its place and small, not where
                 // it will settle (owner, 1 Dec). From its onset that same copy glides up into place, no fainter than its
-                // preview was. It is already there to read, so it doesn't come out of a blur.
+                // preview was. It is already there to read, so it doesn't come out of a blur. A word with a reading under
+                // it rises from less far down: the whole drop put the reading over the bubble's foot.
                 var glide = TextThread.Glide(word, time);
                 var pose = TextThread.GlidePose(glide);
                 var previewed = frame.Reveal.PreviewsNextWord;
+                var dropShare = reading is null ? 1 : TextThread.ReadingDropShare;
                 opacity = glide <= 0 ? presentation.Opacity
                     : previewed ? Math.Max(pose.Opacity, Math.Min(presentation.Opacity, TextThread.PreviewGhost)) : pose.Opacity;
                 if (!frame.ReduceMotion)
                 {
-                    entrance = Matrix3x2.CreateScale((float)pose.Scale, foot) * Matrix3x2.CreateTranslation(0, (float)(pose.Drop * size));
+                    entrance = Matrix3x2.CreateScale((float)pose.Scale, foot) * Matrix3x2.CreateTranslation(0, (float)(pose.Drop * dropShare * size));
                     if (!previewed) blur = pose.Blur * size;
                 }
             }
@@ -622,7 +779,7 @@ internal sealed class TextThreadPainter : IDisposable
                 }
             }
             var placedWorld = entrance * world;
-            var worldScale = MathF.Sqrt(MathF.Abs(placedWorld.GetDeterminant()));
+            var worldScale = WorldScale(placedWorld);
             var wordWorld = Matrix3x2.CreateScale(fit) * Matrix3x2.CreateTranslation(wordCentre) * placedWorld;
             var progress = Math.Min(1, Math.Max(0, (time - word.Start) / Math.Max(0.12, word.End - word.Start)));
             var rightToLeft = bubble.RightToLeft[i];
@@ -644,13 +801,21 @@ internal sealed class TextThreadPainter : IDisposable
             {
                 var readingCentre = new Vector2(wordCentre.X, (float)(topLeft.Y + (ink.Box.Y + size * 0.02 + reading.Box.Y / 2) * fit));
                 var readingWorld = Matrix3x2.CreateScale(fit) * Matrix3x2.CreateTranslation(readingCentre) * placedWorld;
-                reading.Draw(_dc, readingWorld, worldScale * fit, (float)(opacity * style.Reading.W), (float)blur, GlowSpec.None, 0);
+                if (style.Sweeps)
+                {
+                    // Swept with its word: what is still to be sung waits as faint as the lyric over it, instead of
+                    // standing lit from the first character.
+                    var share = (float)ThreadBubbleStyle.ReadingShare;
+                    reading.Draw(_dc, readingWorld, worldScale * fit, (float)(opacity * style.Rest.W) * share, (float)blur, GlowSpec.None, 0);
+                    if (progress > 0)
+                        reading.Draw(_dc, readingWorld, worldScale * fit, (float)(opacity * style.Sung.W) * share, (float)blur, GlowSpec.None, 0,
+                                     clip: InkClip.Leading(progress, reading.Box.X, rightToLeft));
+                }
+                else
+                {
+                    reading.Draw(_dc, readingWorld, worldScale * fit, (float)(opacity * style.Reading.W), (float)blur, GlowSpec.None, 0);
+                }
             }
-        }
-        if (bubble.Translation is { } note && anyShown)
-        {
-            var centre = origin + bubble.TranslationOrigin + note.Box / 2;
-            note.Draw(_dc, Matrix3x2.CreateTranslation(centre) * world, 1, style.Sung.W * 0.7f, 0, GlowSpec.None, 0);
         }
     }
 
@@ -748,8 +913,8 @@ internal sealed class TextThreadPainter : IDisposable
         // Docked bubbles are the singer's size; a backing reply never carries the picture.
         var size = TextThread.DockAvatar * scale;
         var gap = TextThread.DockAvatarGap * scale;
-        var bottom = placed.Y + placed.BubbleHeight;
-        var rect = new Vortice.RawRectF((float)(placed.X - gap - size), (float)(bottom - size), (float)(placed.X - gap), (float)bottom);
+        var bottom = placed.Box.Bottom;
+        var rect = new Vortice.RawRectF(placed.Box.Left - (float)(gap + size), (float)(bottom - size), placed.Box.Left - (float)gap, bottom);
         var radius = (float)(size * 0.16);
         _dc.Transform = world;
         Fill(rect, radius, new Vector4(0.2f, 0.2f, 0.2f, (float)opacity));

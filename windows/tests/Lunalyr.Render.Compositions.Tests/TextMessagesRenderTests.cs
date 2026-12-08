@@ -58,7 +58,7 @@ public sealed class TextMessagesRenderTests : IDisposable
     /// <summary>The thread on a stage the size of the surface (the Mac's TextThreadView at baseSize 64), BGRA pixels.</summary>
     private byte[] Render(IReadOnlyList<ThreadMessage> messages, double time, int width = Width, int height = Height,
                           double? typeSize = null, ThreadBubbleStyle? reply = null, bool typing = true, bool songStart = false,
-                          ThreadDocking? dock = null)
+                          ThreadDocking? dock = null, bool karaoke = false)
     {
         var surface = Surface(width, height);
         using var probe = new ThreadProbe(messages, size => new ThreadFrame
@@ -66,7 +66,7 @@ public sealed class TextMessagesRenderTests : IDisposable
             Stage = new Vortice.RawRectF(0, 0, size.X, size.Y),
             Em = typeSize ?? TextThread.TypeSize(64, size.X, size.Y),
             Lead = ThreadBubbleStyle.Grey, Reply = reply ?? ThreadBubbleStyle.Violet(),
-            Typing = typing, SongStart = songStart, Dock = dock,
+            Typing = typing, SongStart = songStart, Dock = dock, Karaoke = karaoke,
         });
         surface.Render(probe, new SceneSnapshot(), time, 100 + time, 1, new Vector4(0, 0, 0, 1));
         return surface.Pixels();
@@ -97,6 +97,16 @@ public sealed class TextMessagesRenderTests : IDisposable
             for (var y = 0; y < height; y += 2)
                 if (match(Colour(pixels, width, x, y))) { columns.Add(x); break; }
         return columns;
+    }
+
+    /// <summary>The violet bubble's pixels.</summary>
+    private static int VioletPixels(byte[] pixels, int width = Width, int height = Height)
+    {
+        var count = 0;
+        for (var x = 0; x < width; x++)
+            for (var y = 0; y < height; y++)
+                if (IsViolet(Colour(pixels, width, x, y))) count++;
+        return count;
     }
 
     /// <summary>Light text pixels (every second row and column).</summary>
@@ -271,6 +281,38 @@ public sealed class TextMessagesRenderTests : IDisposable
         }
         var em = TextThread.TypeSize(64, Width, Height);
         Assert.True(Centre(early) > Centre(late) + 0.25 * em, $"the preview sits lower than the settled word: {Centre(early)} against {Centre(late)}");
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testALongTranslationWithoutSpacesWraps
+    // A translation with no spaces wraps into its bubble at the size of the rest.
+    [Fact]
+    public void ALongTranslationWithoutSpacesWraps()
+    {
+        var words = Words("hi", 1);
+        int Height(string translation) =>
+            VioletPixels(Render(TextThread.Messages(0, words, new bool[words.Count], wordTimed: true, liftsBacking: true, translation: translation), 5));
+        // An invented line.
+        Assert.True(Height("窓をあけて海の音を聞きながら朝まで君の手紙を読んでいた夏の夜") > Height("窓をあけて") * 3);
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testOnlyTheLyricLayoutClearsASection
+    // Karaoke and the chat screen keep the sections before.
+    [Fact]
+    public void OnlyTheLyricLayoutClearsASection()
+    {
+        List<ThreadMessage> At(string text, double start, int line, int chunk)
+        {
+            var words = Words(text, start);
+            return [.. TextThread.Messages(line, words, new bool[words.Count], wordTimed: true, liftsBacking: true)
+                .Select(message => message with { Chunk = chunk, Sent = chunk == 1 })];
+        }
+        List<ThreadMessage> messages = [.. At("one two three four", 1, 0, 0), .. At("five six", 4, 1, 1)];
+        int Grey(bool karaoke = false, bool docked = false) =>
+            SingerColumns(Render(messages, 6, typing: false, karaoke: karaoke,
+                                 dock: docked ? new ThreadDocking(new Vortice.RawRectF(0, 0, Width, Height)) : null)).Count;
+        Assert.True(Grey() < 5);
+        Assert.True(Grey(karaoke: true) > 100);
+        Assert.True(Grey(docked: true) > 100);
     }
 
     // Ported from TextMessagesLayoutTests.swift: testOwnColoursFillTheRepliesBubbleAsPicked (the layer takes the ink's

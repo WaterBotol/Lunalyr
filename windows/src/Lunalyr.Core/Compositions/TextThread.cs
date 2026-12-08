@@ -2,9 +2,11 @@
 // the thread's grouped corners): Lunalyr's own code (git blame -w -M -C finds no line from the Verso import), ported as
 // it is. The lyrics as a chat thread: each line a message bubble whose words come in as they are sung, earlier bubbles
 // scrolling up; the main voice changes side every verse or chorus (grey on the left, violet on the right), and bracketed
-// backing vocals reply at full size from across their line's bubble, as do the song's credits (smaller); a long gap shows
-// a typing bubble with three dots; a word symbol becomes one colour-emoji reaction on the bubble's corner, never the same
-// one twice in a row. Every motion is a function of song time.
+// backing vocals reply at full size from across their line's bubble, as do the song's credits (smaller) and a line's
+// translation (small, quoting the line it answers); a long gap shows a typing bubble with three dots; a word symbol
+// becomes one colour-emoji reaction on the bubble's corner, never the same one twice in a row. A bubble opens from a
+// tilted sliver under its place (a verse's or chorus's first flies in from outside), and at a new section the old one's
+// bubbles whip up and away together. Every motion is a function of song time.
 // Drawn by Lunalyr.Render's TextThreadPainter (the layout, Karaoke's Text messages look, and the chat screen's chat).
 
 using System.Globalization;
@@ -29,10 +31,18 @@ public sealed record ThreadWord(string Text, double Start, double End, LyricWord
 
 /// <summary>One bubble: a line's lead words, or one of its backing groups (or a credit).</summary>
 /// <param name="Line">The line's row in the song (credits from <see cref="TextThread.CreditLines"/>).</param>
-/// <param name="Part">0 for the lead words; 1, 2… for backing groups.</param>
+/// <param name="Part">0 for the lead words; 1, 2… for backing groups (<see cref="TextThread.TranslationPart"/> for a
+/// translation's reply).</param>
 public sealed record ThreadMessage(int Line, int Part, IReadOnlyList<ThreadWord> Words, bool Backing, bool WordTimed)
 {
+    /// <summary>A translation's own bubble (<see cref="Part"/> is <see cref="TextThread.TranslationPart"/>): what it says.
+    /// It replies from across its line's bubble, so it counts as <see cref="Backing"/>, has no words, and arrives at
+    /// <see cref="Arrive"/>.</summary>
     public string? Translation { get; init; }
+    /// <summary>When the line it translates is sung until.</summary>
+    public double? Translates { get; init; }
+    /// <summary>What that line says, shown faintly over its reply (a chat app's quoted reply).</summary>
+    public string? Quote { get; init; }
     /// <summary>Karaoke: when the whole bubble arrives, ahead of its singing; null arrives with its first word.</summary>
     public double? Arrive { get; init; }
     /// <summary>Karaoke: when the count of 3, 2, 1 into this line starts.</summary>
@@ -44,7 +54,7 @@ public sealed record ThreadMessage(int Line, int Part, IReadOnlyList<ThreadWord>
     /// within it.</summary>
     public int Chunk { get; init; }
 
-    public double Start => Words.Count > 0 ? Words[0].Start : 0;
+    public double Start => Words.Count > 0 ? Words[0].Start : Arrive ?? 0;
     /// <summary>Shown whole when it arrives (karaoke, or timed only by the line); otherwise it grows word by word.</summary>
     public bool Whole => Arrive is not null || !WordTimed;
     public double End
@@ -75,8 +85,50 @@ public readonly record struct ThreadElement(int Message, double From, double To,
     public static ThreadElement Typing(double from, double to) => new(-1, from, to, true);
 }
 
-/// <summary>A bubble's or typing bubble's pose: the room it takes in the thread, its opacity and scale, and whether it is drawn.</summary>
-public readonly record struct ThreadPose(double Room, double Opacity, double Scale, bool Shown);
+/// <summary>
+/// A bubble's or typing bubble's pose (<see cref="TextThread.Pose"/>): the room it takes in the thread, how it stands
+/// against its place, and whether it is drawn at all. The defaults are a settled bubble.
+/// </summary>
+public readonly record struct ThreadPose
+{
+    public double Room { get; init; } = 1;
+    public double Opacity { get; init; } = 1;
+    /// <summary>Its size across and up, from its side's bottom corner.</summary>
+    public double Width { get; init; } = 1;
+    public double Height { get; init; } = 1;
+    /// <summary>Degrees, its inner end swinging down.</summary>
+    public double Tilt { get; init; }
+    /// <summary>Ems towards its own edge of the stage.</summary>
+    public double Out { get; init; }
+    /// <summary>Below its place, in its own heights.</summary>
+    public double Drop { get; init; }
+    /// <summary>Below its place, in ems.</summary>
+    public double DropEms { get; init; }
+    /// <summary>Above its place, in stage heights.</summary>
+    public double Lift { get; init; }
+    /// <summary>Ems.</summary>
+    public double Blur { get; init; }
+    public bool Shown { get; init; } = true;
+
+    public ThreadPose() { }
+}
+
+/// <summary>
+/// Where a thread's sections (verses and choruses, <see cref="ThreadMessage.Chunk"/>) turn over
+/// (<see cref="TextThread.Sections"/>): the old section's bubbles whip up and away together, and the new one's first
+/// flies in.
+/// </summary>
+public sealed class ThreadSections
+{
+    /// <summary>When each message starts to leave; null stays.</summary>
+    public IReadOnlyList<double?> Leaves { get; init; } = [];
+    /// <summary>Messages that fly in.</summary>
+    public IReadOnlySet<int> Flies { get; init; } = new HashSet<int>();
+
+    public static ThreadSections None { get; } = new();
+
+    public double? Leave(int index) => index >= 0 && index < Leaves.Count ? Leaves[index] : null;
+}
 
 /// <summary>A word's glide into its bubble (<see cref="TextThread.GlidePose"/>): drop and blur in ems.</summary>
 public readonly record struct WordGlide(double Scale, double Drop, double Opacity, double Blur);
@@ -185,21 +237,57 @@ public static class TextThread
         {
             parts.Add((words, glue, false));
         }
-        var note = translation?.Trim();
-        var result = new List<ThreadMessage>(parts.Count);
+        var result = new List<ThreadMessage>(parts.Count + 1);
         for (var offset = 0; offset < parts.Count; offset++)
         {
             var part = parts[offset];
             var runs = Runs(part.Words, part.Glue, part.Backing ? null : accents, part.Backing ? null : readings);
             if (runs.Count == 0) continue;
-            result.Add(new ThreadMessage(line, offset, runs, part.Backing, wordTimed)
+            result.Add(new ThreadMessage(line, offset, runs, part.Backing, wordTimed) { Sent = part.Backing });
+        }
+        var lead = result.Find(message => !message.Backing);
+        var note = translation?.Trim();
+        if (lead is not null && !string.IsNullOrEmpty(note) && Normalised(note) != Normalised(string.Concat(words.Select(word => word.Text))))
+        {
+            var reply = new ThreadMessage(line, TranslationPart, [], Backing: true, WordTimed: false)
             {
-                Translation = part.Backing || string.IsNullOrEmpty(note) ? null : note,
-                Sent = part.Backing,
-            });
+                Translation = note, Translates = lead.End, Quote = Quoted(lead), Arrive = lead.Start + TranslationDelay, Sent = true,
+            };
+            var at = result.FindIndex(message => message.Backing && message.Start > Appear(reply));
+            result.Insert(at < 0 ? result.Count : at, reply);
         }
         return result;
     }
+
+    /// <summary>A bubble's words as one line of text: no spaces inside Japanese, Chinese or Thai.</summary>
+    public static string Quoted(ThreadMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var text = new StringBuilder();
+        foreach (var word in message.Words)
+        {
+            var joins = text.Length == 0
+                || (LyricRuns.WrittenWithoutSpaces(word.Text) && LyricRuns.WrittenWithoutSpaces(LastCharacter(text.ToString())));
+            if (!joins) text.Append(' ');
+            text.Append(word.Text);
+        }
+        return text.ToString();
+    }
+
+    /// <summary>The last user-perceived character of <paramref name="text"/> (Swift's <c>suffix(1)</c>).</summary>
+    private static string LastCharacter(string text)
+    {
+        if (text.Length == 0) return text;
+        var start = 0;
+        var enumerator = StringInfo.GetTextElementEnumerator(text);
+        while (enumerator.MoveNext()) start = enumerator.ElementIndex;
+        return text[start..];
+    }
+
+    /// <summary>A translation's reply comes this long after its line's first word.</summary>
+    public const double TranslationDelay = 0.3;
+    /// <summary>Its part in its line, past any backing group's.</summary>
+    public const int TranslationPart = 31;
 
     /// <summary>
     /// Glued tokens joined into one bubble word each (a syllable-timed "beau·ti·ful", a character-timed 夜空に); runs with
@@ -223,17 +311,20 @@ public static class TextThread
             var lead = first;
             for (var i = start; i < end; i++)
                 if (LyricRuns.IsVisible(words[i].Text)) { lead = words[i]; break; }
-            var reading = new List<string>();
+            // Each share already carries the space before it (LyricReadingPairs.Shares): joined with another, the
+            // romaji was set with double spaces.
+            var reading = new StringBuilder();
             if (readings is not null)
                 for (var i = start; i < end; i++)
-                    if (readings.TryGetValue(words[i], out var read)) reading.Add(read);
+                    if (readings.TryGetValue(words[i], out var read)) reading.Append(read);
+            var joinedReading = reading.ToString().Trim();
             var accent = default(RunAccent);
             if (accents is not null && !(accents.TryGetValue(lead, out accent) && !accent.IsEmpty))
                 accents.TryGetValue(first, out accent);
             result.Add(new ThreadWord(joined, first.Start, Math.Max(last.End, first.Start), lead)
             {
                 Accent = accent,
-                Reading = reading.Count == 0 ? null : string.Join(" ", reading),
+                Reading = joinedReading.Length == 0 ? null : joinedReading,
             });
         }
         return result;
@@ -524,7 +615,7 @@ public static class TextThread
             if (typing && !message.Backing && previousEnd is { } end && arrives - end >= TypingGap)
                 result.Add(ThreadElement.Typing(end + TypingDelay, arrives));
             result.Add(ThreadElement.Bubble(index));
-            previousEnd = Math.Max(previousEnd ?? message.End, message.End);
+            if (message.Translation is null) previousEnd = Math.Max(previousEnd ?? message.End, message.End);
         }
         return result;
     }
@@ -561,21 +652,152 @@ public static class TextThread
         return 1 - (1 - from) * Math.Exp(-9 * elapsed) * Math.Cos(13 * elapsed);
     }
 
-    /// <summary>An element's pose at <paramref name="time"/>.</summary>
-    public static ThreadPose Pose(ThreadElement element, IReadOnlyList<ThreadMessage> messages, double time, bool reduceMotion)
+    /// <summary>
+    /// How a bubble comes in (owner, 3 Dec: "i dont like how they come in n out"; 30 Nov: "not springy"). It opens from a
+    /// small, tilted, blurred sliver under its place while the thread glides up, and a section's first bubble flies in
+    /// from below and outside instead. It starts this long before its first word, so it has all but landed as that is
+    /// sung.
+    /// </summary>
+    public const double OpenLead = 0.16, OpenSpan = 0.36, FlySpan = 0.46;
+    /// <summary>One that flies in has further to go, so it sets off sooner.</summary>
+    public const double FlyLead = 0.3;
+
+    /// <summary>When a bubble starts to come in. Karaoke's and a translation's arrive on their own time, with nothing
+    /// sung as they land.</summary>
+    public static double Opens(ThreadMessage message, bool flies = false)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return message.Arrive ?? message.Start - (flies ? FlyLead : OpenLead);
+    }
+
+    /// <summary>The old section goes this long before the new one's first word (or once its own last word is sung, if
+    /// that is later), over this long.</summary>
+    public const double LeaveLead = 0.44, LeaveSpan = 0.36;
+
+    /// <summary>
+    /// Where <paramref name="messages"/>' sections turn over. <paramref name="songStart"/>: the first message is the
+    /// song's first, and flies in. <paramref name="clears"/>: the old section leaves; the chat screen keeps it, as a chat
+    /// keeps its history.
+    /// </summary>
+    public static ThreadSections Sections(IReadOnlyList<ThreadMessage> messages, bool songStart = false, bool clears = true)
     {
         ArgumentNullException.ThrowIfNull(messages);
+        var leaves = new double?[messages.Count];
+        var flies = new HashSet<int>();
+        // A credit has no chunk of its own: it goes with the bubbles it came among.
+        var chunk = 0;
+        foreach (var message in messages)
+            if (message.Line < CreditLines) { chunk = message.Chunk; break; }
+        var old = new List<int>();
+        if (songStart && messages.Count > 0) flies.Add(0);
+        for (var index = 0; index < messages.Count; index++)
+        {
+            var message = messages[index];
+            if (message.Line < CreditLines && message.Chunk != chunk)
+            {
+                chunk = message.Chunk;
+                var sung = double.NegativeInfinity;
+                foreach (var i in old)
+                    if (messages[i].Line < CreditLines) sung = Math.Max(sung, messages[i].Translates ?? messages[i].End);
+                var leave = Math.Max(Appear(message) - LeaveLead, sung + 0.04);
+                // A credit still being spelled out finishes first.
+                if (clears)
+                    foreach (var i in old)
+                        leaves[i] = messages[i].Line < CreditLines ? leave : Math.Max(leave, messages[i].End + 0.3);
+                old.Clear();
+                flies.Add(index);
+            }
+            old.Add(index);
+        }
+        return new ThreadSections { Leaves = leaves, Flies = flies };
+    }
+
+    /// <summary>Fast in, gliding to a stop: 1 − (1 − t)⁴.</summary>
+    public static double GlideOut(double t) => 1 - Math.Pow(1 - Math.Min(1, Math.Max(0, t)), 4);
+
+    /// <summary>An element's pose at <paramref name="time"/>.</summary>
+    public static ThreadPose Pose(ThreadElement element, IReadOnlyList<ThreadMessage> messages, double time, bool reduceMotion,
+                                  ThreadSections? sections = null)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        sections ??= ThreadSections.None;
         if (!element.IsTyping)
         {
-            var elapsed = time - Appear(messages[element.Message]);
-            var room = Easing.Smoothstep(elapsed / 0.14);
-            return new ThreadPose(room, Easing.Smoothstep(elapsed / (reduceMotion ? 0.25 : 0.1)),
-                                  reduceMotion ? 1 : Spring(elapsed, 0.8), elapsed >= 0);
+            var index = element.Message;
+            var message = messages[index];
+            var flies = sections.Flies.Contains(index);
+            var elapsed = time - Opens(message, flies);
+            if (!(elapsed >= 0)) return new ThreadPose { Room = 0, Opacity = 0, Shown = false };
+            var pose = new ThreadPose();
+            if (reduceMotion)
+            {
+                pose = pose with { Room = Easing.Smoothstep(elapsed / 0.14), Opacity = Easing.Smoothstep(elapsed / 0.25) };
+            }
+            else
+            {
+                var left = 1 - GlideOut(elapsed / (flies ? FlySpan : OpenSpan));
+                pose = pose with { Room = 1 - left, Opacity = Easing.Smoothstep(elapsed / 0.12) };
+                if (flies)
+                {
+                    pose = pose with
+                    {
+                        Width = 1 - 0.12 * left, Height = 1 - 0.12 * left, Tilt = 9 * left, Out = 4 * left, DropEms = 5 * left,
+                        Blur = 0.5 * left,
+                    };
+                }
+                else
+                {
+                    // Its top edge stays under the bubble above, which rises as it opens.
+                    pose = pose with
+                    {
+                        Width = 1 - 0.6 * left, Height = 1 - 0.45 * left, Tilt = 4 * left, Drop = 0.5 * left, DropEms = 0.5 * left,
+                        Blur = 0.3 * left,
+                    };
+                }
+            }
+            if (sections.Leave(index) is { } leave && time > leave)
+            {
+                var gone = (time - leave) / LeaveSpan;
+                if (!(gone < 1)) return new ThreadPose { Room = pose.Room, Opacity = 0, Shown = false };
+                pose = pose with
+                {
+                    Opacity = pose.Opacity * (1 - Easing.Smoothstep((gone - (reduceMotion ? 0 : 0.3)) / (reduceMotion ? 1 : 0.7))),
+                };
+                if (!reduceMotion)
+                {
+                    // Faster all the way, stretched and blurred by its speed.
+                    pose = pose with
+                    {
+                        Lift = 0.75 * Math.Pow(gone, 2.4), Height = pose.Height * (1 + 0.22 * gone * gone),
+                        Blur = pose.Blur + 0.45 * Math.Pow(gone, 1.4),
+                    };
+                }
+            }
+            return pose;
         }
-        var arrive = Easing.Smoothstep((time - element.From) / 0.3);
-        var leave = 1 - Easing.Smoothstep((time - element.To) / 0.18);
-        return new ThreadPose(arrive * leave, arrive * leave, reduceMotion ? 1 : 0.8 + 0.2 * arrive,
-                              time >= element.From && time < element.To + 0.18);
+        // It gives up its room exactly as its bubble takes it, so the thread above doesn't hop.
+        double from = element.From, to = element.To;
+        var next = -1;
+        for (var i = 0; i < messages.Count; i++)
+            if (!messages[i].Backing && Appear(messages[i]) == to) { next = i; break; }
+        var nextFlies = next >= 0 && sections.Flies.Contains(next);
+        var goes = next >= 0 ? Opens(messages[next], nextFlies) : to;
+        var span = reduceMotion ? 0.14 : nextFlies ? FlySpan : OpenSpan;
+        var arrive = reduceMotion ? Easing.Smoothstep((time - from) / 0.3) : GlideOut((time - from) / 0.4);
+        var taken = reduceMotion ? Easing.Smoothstep((time - goes) / span) : GlideOut((time - goes) / span);
+        var leaving = 1 - Easing.Smoothstep((time - goes) / 0.12);
+        var typing = new ThreadPose
+        {
+            Room = arrive * (1 - taken), Opacity = Easing.Smoothstep((time - from) / 0.2) * leaving,
+            Shown = time >= from && time < goes + span,
+        };
+        if (reduceMotion) return typing;
+        // Going, it stays where it was rather than riding up on its bubble into the one above.
+        return typing with
+        {
+            Width = 0.5 + 0.5 * arrive, Height = (0.6 + 0.4 * arrive) * (0.7 + 0.3 * leaving),
+            DropEms = 0.6 * (1 - arrive) + 2.5 * taken, Blur = 0.25 * (1 - arrive),
+        };
     }
 
     // ---- Look -------------------------------------------------------------------------------------------------------
@@ -605,11 +827,14 @@ public static class TextThread
     /// <summary>Credits against the singer's type. Backing replies are full size (owner, 2 Dec: "why cant it just be
     /// normal sized").</summary>
     public const double BackingShare = 0.78;
+    /// <summary>Translations against the line's type (owner, 3 Dec: "quite small compared to the normal lyric line").</summary>
+    public const double TranslationShare = 0.58;
 
     /// <summary>The type size of <paramref name="message"/>'s bubble.</summary>
     public static double Size(ThreadMessage message, double em)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (message.Translation is not null) return em * TranslationShare;
         return message.Line >= CreditLines ? em * BackingShare : em;
     }
     /// <summary>The widest bubble: at most this share of the stage, or this many ems.</summary>
@@ -652,6 +877,9 @@ public static class TextThread
     public const double PreviewGhost = 0.3;
     /// <summary>Where it starts: this far below its place (ems), at this size.</summary>
     public const double GlideDrop = 0.6, GlideFrom = 0.8;
+    /// <summary>How much of that drop a word with a reading under it takes: the whole drop put the reading over the
+    /// bubble's foot.</summary>
+    public const double ReadingDropShare = 0.45;
     /// <summary>It comes out of a blur this wide (in ems), sharpening as it glides.</summary>
     public const double GlideBlur = 0.12;
     /// <summary>How much of the span the fade takes.</summary>
