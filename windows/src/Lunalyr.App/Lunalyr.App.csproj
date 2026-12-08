@@ -52,6 +52,8 @@
     <!-- The welcome's recordings and posters, its glass logo (also the Settings loader's), the Discord status recording and
          Lunalyr's icon: the owner's own media, loaded by path next to Lunalyr.exe (docs/APP-SHELL.md, "Onboarding"). -->
     <Content Include="Assets\Onboarding\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The Lunalyr Guide's stills (Lunalyr.Shell.Guide.GuideStills): renders of the app with test data. -->
+    <Content Include="Assets\Guide\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- Karaoke's faces (KaraokeType): M PLUS Rounded 1c ExtraBold and Bold from Google Fonts, with their licence (SIL OFL
          1.1), loaded by path from Fonts next to Lunalyr.exe (Lunalyr.Render's KaraokeFonts). WinUI's own Assets item is
          taken out so they are copied once. -->
