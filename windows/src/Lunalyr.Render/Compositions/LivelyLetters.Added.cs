@@ -1,15 +1,14 @@
-// The per-letter parts of the seven action words added on 23 Nov 2026 (the Mac's WordActions/WordAction{Sunlight,Rush,
-// Glitch,Sparkle,Free,Stretch}.swift, 6679e45 and a247717, Lunalyr's own lines, ported): each letter is drawn through its
+// The per-letter parts of the seven action words added on 23 Nov 2026 (the Mac's WordActions/WordAction{Moonlight,Rush,
+// Glitch,Sparkle,Free,Stretch}.swift, 6679e45, a247717 and fbce9a6, Lunalyr's own lines, ported): each letter is drawn through its
 // own transform, as the eighteen before them are, and their particles are drawn with the word in its layout pixels.
 //
 // Windows differences, all in how a frame is drawn rather than what moves:
 // - SwiftUI's flat colour matrix (a glyph painted one colour at a share of its coverage) is the letter's region drawn in
 //   that colour alone (Flat).
-// - A gradient a letter is clipped to (Sunlight's sheen, Sparkle's light) is a layer with that gradient as its opacity.
-// - Sunlight's rays and Rush's speed lines are drawn without their soft blur.
+// - A gradient a letter is clipped to (Moonlight's sheen, Sparkle's light) is a layer with that gradient as its opacity.
+// - Rush's speed lines are drawn without their soft blur.
 
 using System.Numerics;
-using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Motion;
 using Vortice.Direct2D1;
 using Vortice.Mathematics;
@@ -56,32 +55,27 @@ internal sealed partial class LivelyLetters
         }
     }
 
-    // ---- Sunlight and Moonlight ----
+    // ---- Moonlight ----
 
-    private bool Cool => _s.Action == WordAction.Moonlight;
-
-    /// <summary>The tint the letters warm (or cool) to, and the sheen's brighter core.</summary>
-    private static (Vector4 Tint, Vector4 Sheen) SunInk(bool cool) => cool
-        ? (new Vector4(0.80f, 0.88f, 1.0f, 1), new Vector4(0.95f, 0.98f, 1.0f, 1))
-        : (new Vector4(1.0f, 0.84f, 0.5f, 1), new Vector4(1.0f, 0.97f, 0.86f, 1));
+    /// <summary>The tint the letters cool to, and the sheen's brighter core.</summary>
+    private static readonly Vector4 MoonTint = new(0.80f, 0.88f, 1.0f, 1), MoonSheen = new(0.95f, 0.98f, 1.0f, 1);
 
     /// <summary>
-    /// A letter: drawn, then washed in the warm (cool) tint where the sheen has passed, and lit by the sheen's band
-    /// itself, a slanted soft stripe across the whole word, so it crosses each letter smoothly.
+    /// A letter: drawn, then washed in the cool tint where the sheen has passed, and lit by the sheen's band itself, a
+    /// slanted soft stripe across the whole word, so it crosses each letter smoothly. No rays, no halo.
     /// </summary>
-    private void SunlightGlyph(ID2D1DeviceContext dc, in Glyph g, Rect word)
+    private void MoonlightGlyph(ID2D1DeviceContext dc, in Glyph g, Rect word)
     {
         var s = _s;
         double t = s.T, d = s.Duration, a = s.Intensity, size = s.Size;
         Slice(g, Matrix3x2.Identity);
-        var lit = LivelyAction.SunLit(t, d);
+        var lit = LivelyAction.MoonLit(t, d);
         if (!(lit > 0.002)) return;
-        var sweep = LivelyAction.SunSweep(t);
-        var (tint, sheen) = SunInk(Cool);
-        // Behind the sheen: the letter keeps a warm wash until the light fades.
+        var sweep = LivelyAction.MoonSweep(t);
+        // Behind the sheen: the letter keeps a cool wash until the light fades.
         var passed = LivelyAction.Ss((sweep - g.Along) / 0.3);
         var wash = Math.Min(0.65, 0.62 * passed * lit * a);
-        if (wash > 0.004) Flat(g, Matrix3x2.Identity, tint with { W = (float)wash });
+        if (wash > 0.004) Flat(g, Matrix3x2.Identity, MoonTint with { W = (float)wash });
         // The sheen: a soft slanted band, brightest at its centre.
         var x = word.Left + word.Width * (float)sweep;
         var band = (float)Math.Max(size * 0.45, word.Width * 0.16);
@@ -94,97 +88,7 @@ internal sealed partial class LivelyLetters
         var glyph = g;
         var bounds = new Rect(g.Left - (float)(size * 0.2), _letters.Top - (float)(size * 0.3),
                               g.Width + (float)(size * 0.4), _letters.Bottom - _letters.Top + (float)(size * 0.6));
-        Masked(dc, _sheen, Matrix3x2.Identity, bounds, () => Flat(glyph, Matrix3x2.Identity, sheen with { W = alpha }));
-    }
-
-    /// <summary>
-    /// Sunlight: soft warm rays fanning up from behind the word, each growing as the sheen passes its side and fading with
-    /// the light. Moonlight: none (a halo round the word read as the dropped glow).
-    /// </summary>
-    private void SunRays(ID2D1DeviceContext dc, Rect word)
-    {
-        var s = _s;
-        double t = s.T, d = s.Duration, a = s.Intensity, size = s.Size;
-        var seed = s.Seed;
-        var lit = LivelyAction.SunLit(t, d);
-        if (!(lit > 0.004) || Cool) return;
-        var centre = new Vector2(word.Left + word.Width / 2, word.Top + word.Height / 2 + word.Height * 0.2f);
-        var sweep = LivelyAction.SunSweep(t);
-        var gold = new Color4(1, 0.8f, 0.42f, 0);
-        double halfWidth = word.Width * 0.5, halfHeight = word.Height * 0.5;
-        dc.Transform = _world;
-        using var factory = dc.Factory;
-        const int count = 7;
-        for (var k = 0; k < count; k++)
-        {
-            var u = (k + 0.5) / count;
-            var grown = LivelyAction.Ss((sweep - u + 0.15) / 0.35);
-            var strength = grown * lit * a * (0.75 + 0.25 * LivelyAction.Rnd(seed, k, 1));
-            if (!(strength > 0.01)) continue;
-            // Up from the left to up from the right; swaying a touch.
-            var angle = -Math.PI * (0.9 - 0.8 * u) + 0.035 * Math.Sin(1.3 * t + k * 1.7);
-            var reach = 0.35 + 0.65 * LivelyAction.Ss5(grown);
-            var outX = (halfWidth + size * (1.1 + 0.55 * LivelyAction.Rnd(seed, k, 2))) * reach;
-            var outY = (halfHeight + size * (1.0 + 0.45 * LivelyAction.Rnd(seed, k, 3))) * reach;
-            double inX = halfWidth * 0.3, inY = halfHeight * 0.3;
-            Vector2 Point(double at, double rx, double ry) =>
-                new(centre.X + (float)(rx * Math.Cos(at)), centre.Y + (float)(ry * Math.Sin(at)));
-            const double baseWidth = 0.03;
-            var tip = 0.085 + 0.03 * LivelyAction.Rnd(seed, k, 4);
-            using var beam = factory.CreatePathGeometry();
-            using (var sink = beam.Open())
-            {
-                sink.BeginFigure(Point(angle - baseWidth, inX, inY), FigureBegin.Filled);
-                sink.AddLine(Point(angle - tip, outX, outY));
-                sink.AddLine(Point(angle + tip, outX, outY));
-                sink.AddLine(Point(angle + baseWidth, inX, inY));
-                sink.EndFigure(FigureEnd.Closed);
-                sink.Close();
-            }
-            // SwiftUI's radial gradient from the inner radius to the end: 0.75, 0.32, then clear.
-            var end = (float)Math.Max(outX, outY);
-            var start = (float)Math.Min(inX, inY) / Math.Max(1e-3f, end);
-            var o = (float)strength * _opacity;
-            var stops = new[]
-            {
-                new GradientStop { Position = 0, Color = new Color4(1, 0.8f, 0.42f, 0.75f * o) },
-                new GradientStop { Position = start, Color = new Color4(1, 0.8f, 0.42f, 0.75f * o) },
-                new GradientStop { Position = start + (1 - start) / 2, Color = new Color4(1, 0.8f, 0.42f, 0.32f * o) },
-                new GradientStop { Position = 1, Color = gold },
-            };
-            using var collection = dc.CreateGradientStopCollection(stops);
-            using var brush = dc.CreateRadialGradientBrush(new RadialGradientBrushProperties
-            {
-                Center = centre, GradientOriginOffset = Vector2.Zero, RadiusX = end, RadiusY = end,
-            }, collection);
-            dc.FillGeometry(beam, brush);
-        }
-    }
-
-    /// <summary>Sunlight: a few warm motes drifting up through the light.</summary>
-    private void SunMotes(ID2D1DeviceContext dc, Rect word)
-    {
-        if (Cool) return;
-        var s = _s;
-        double t = s.T, d = s.Duration, a = s.Intensity, size = s.Size;
-        var seed = s.Seed;
-        var lit = LivelyAction.SunLit(t, d);
-        if (!(lit > 0.01)) return;
-        dc.Transform = _world;
-        for (var k = 0; k < 8; k++)
-        {
-            var born = 0.25 + LivelyAction.Rnd(seed, k, 5) * Math.Max(0.2, d - 1.4);
-            var p = (t - born) / 1.1;
-            if (!(p > 0) || !(p < 1)) continue;
-            var x = word.Left + word.Width * (float)LivelyAction.Rnd(seed, k, 6) + (float)(size * 0.08 * Math.Sin(p * 4 + k));
-            var y = word.Top + word.Height * (float)(0.3 * LivelyAction.Rnd(seed, k, 7)) - (float)(size * 0.5 * p);
-            var r = (float)(size * (0.018 + 0.016 * LivelyAction.Rnd(seed, k, 8)));
-            var alpha = Math.Sin(Math.PI * p) * lit * a;
-            SetBrush(new Vector4(1, 0.85f, 0.5f, (float)(0.18 * alpha)));
-            dc.FillEllipse(new Ellipse(new Vector2(x, y), r * 2.5f, r * 2.5f), _brush!);
-            SetBrush(new Vector4(1, 0.95f, 0.8f, (float)(0.85 * alpha)));
-            dc.FillEllipse(new Ellipse(new Vector2(x, y), r, r), _brush!);
-        }
+        Masked(dc, _sheen, Matrix3x2.Identity, bounds, () => Flat(glyph, Matrix3x2.Identity, MoonSheen with { W = alpha }));
     }
 
     // ---- Rush ----

@@ -86,8 +86,8 @@ public static class Fixtures
     }
 
     /// <summary>
-    /// One line per action word (the Mac's 16 Nov 2026 eighteen, then the seven of 23 Nov 2026 with its preview's words,
-    /// then the candidate Hide), every 4 s from 10 s: two short words, then the action word at +0.8 s, held 1.2 s.
+    /// One line per action word (the Mac's 16 Nov 2026 eighteen, then the six of 23 Nov 2026 still offered with its preview's
+    /// words, then the candidate Hide), every 4 s from 10 s: two short words, then the action word at +0.8 s, held 1.2 s.
     /// Mid-action shots: <c>actions@&lt;10 + 4·k + 0.8 + t&gt;</c> for action k ("I break free" moves "free" as the phrase
     /// "break free"). The style's word lists take the candidates' words too (<see cref="WithCandidates"/>).
     /// </summary>
@@ -99,7 +99,7 @@ public static class Fixtures
             ("watch it", "grow"), ("I will", "shrink"), ("it will", "fade"), ("we will", "burn"), ("so very", "cold"),
             ("I will", "bleed"), ("into the", "dark"), ("it will", "break"), ("I will", "melt"), ("hear the", "echo"),
             ("feel my", "heartbeat"), ("ride the", "wave"), ("I will", "sink"),
-            ("into the", "sunshine"), ("at the", "moon"), ("we will", "chase"), ("lost in", "static"), ("watch the", "diamonds"),
+            ("at the", "moon"), ("we will", "chase"), ("lost in", "static"), ("watch the", "diamonds"),
             ("I break", "free"), ("across the", "distance"),
             ("want to", "hide"),
         ];

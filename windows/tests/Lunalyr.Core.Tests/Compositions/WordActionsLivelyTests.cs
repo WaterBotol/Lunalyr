@@ -49,7 +49,7 @@ public class WordActionsLivelyTests
         var listed = WordAccents.DefaultActions.Select(pair => pair.Value).ToHashSet();
         Assert.Equal(WordAccents.AllActions.ToHashSet(), listed.Union(WordAccents.Candidates).ToHashSet());
         Assert.False(WordAccents.Candidates.Overlaps(listed));
-        Assert.Equal(26, WordAccents.AllActions.Count);
+        Assert.Equal(25, WordAccents.AllActions.Count); // 26 until Sunlight went on 3 Dec 2026
         // No word in both lists, or twice.
         var all = keys.Concat(WordAccents.CandidateActions.Select(pair => pair.Key)).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
@@ -75,10 +75,9 @@ public class WordActionsLivelyTests
         Assert.Equal(WordAction.Hide, Assert.Single(WordAccents.Candidates));
     }
 
-    // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (the seven actions added on 23 Nov 2026,
-    // from their default words)
+    // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (the actions added on 23 Nov 2026, from
+    // their default words; Sunlight went on 3 Dec 2026, the Mac's fbce9a6)
     [Theory]
-    [InlineData("here comes the sun", WordAction.Sunlight)]
     [InlineData("under the moonlight", WordAction.Moonlight)]
     [InlineData("we chase the night", WordAction.Rush)]
     [InlineData("my heart is racing", WordAction.Rush)]
@@ -93,9 +92,7 @@ public class WordActionsLivelyTests
     [Fact]
     public void The_new_actions_read_their_titles_and_aliases()
     {
-        Assert.Equal(WordAction.Sunlight, WordAccents.ParseAction("Sunlight"));
         Assert.Equal(WordAction.Moonlight, WordAccents.ParseAction("moon"));
-        Assert.Equal(WordAction.Sunlight, WordAccents.ParseAction("sunshine"));
         Assert.Equal(WordAction.Rush, WordAccents.ParseAction("run"));
         Assert.Equal(WordAction.Rush, WordAccents.ParseAction("speed"));
         Assert.Equal(WordAction.Glitch, WordAccents.ParseAction("static"));
@@ -189,10 +186,10 @@ public class WordActionsLivelyTests
     public void Every_action_has_the_Macs_name_and_title()
     {
         string[] names = ["spin", "float", "dip", "shake", "hop", "grow", "shrink", "dissolve", "flicker", "frost", "bleed", "dark",
-                          "shatter", "melt", "echo", "pulse", "wave", "sink", "sunlight", "moonlight", "rush", "glitch", "sparkle",
+                          "shatter", "melt", "echo", "pulse", "wave", "sink", "moonlight", "rush", "glitch", "sparkle",
                           "free", "stretch", "hide"];
         string[] titles = ["Spin", "Float", "Dip", "Shake", "Hop", "Grow", "Shrink", "Dissolve", "Burn", "Freeze", "Bleed", "Dark",
-                           "Shatter", "Melt", "Echo", "Heartbeat", "Wave", "Sink", "Sunlight", "Moonlight", "Rush", "Glitch",
+                           "Shatter", "Melt", "Echo", "Heartbeat", "Wave", "Sink", "Moonlight", "Rush", "Glitch",
                            "Sparkle", "Free", "Stretch", "Hide"];
         Assert.Equal(names, WordAccents.AllActions.Select(a => a.Name()));
         Assert.Equal(titles, WordAccents.AllActions.Select(a => a.Title()));
@@ -341,8 +338,7 @@ public class WordActionsLivelyTests
     [InlineData("在黑暗中", WordAction.Dark)]
     [InlineData("心碎了", WordAction.Shatter)]
     [InlineData("我們一起飛", WordAction.Float)]
-    // The seven actions added on 23 Nov 2026.
-    [InlineData("bajo el sol", WordAction.Sunlight)]
+    // The actions added on 23 Nov 2026.
     [InlineData("la luna llena", WordAction.Moonlight)]
     [InlineData("corre sin mirar atrás", WordAction.Rush)]
     [InlineData("quiero ser libre", WordAction.Free)]
@@ -351,13 +347,10 @@ public class WordActionsLivelyTests
     [InlineData("une erreur de plus", WordAction.Glitch)]
     [InlineData("mein Herz ist frei, Freiheit", WordAction.Free)]
     [InlineData("unter dem Mond", WordAction.Moonlight)]
-    [InlineData("太陽の下で", WordAction.Sunlight)]
     [InlineData("自由になりたい", WordAction.Free)]
     [InlineData("遠くへ行こう", WordAction.Stretch)]
     [InlineData("キラキラ光る", WordAction.Sparkle)]
-    [InlineData("햇살 아래", WordAction.Sunlight)]
     [InlineData("멀리 떠나", WordAction.Stretch)]
-    [InlineData("阳光下的我", WordAction.Sunlight)]
     [InlineData("飞走了", WordAction.Free)]
     [InlineData("遥远的你", WordAction.Stretch)]
     [InlineData("闪闪发光", WordAction.Sparkle)]
@@ -669,5 +662,43 @@ public class WordActionsLivelyTests
         Assert.Equal(0.3994, LivelyAction.Rnd(11, 5, 1));
         Assert.Equal(0.7452, LivelyAction.Rnd(11, 1234, 4));
         Assert.Equal(0.3491, LivelyAction.Rnd(5, 3, 2));
+    }
+
+    // Ported from WordAccentsTests.swift: testTheNewActionsAreInTheDefaultList (fbce9a6: Sunlight dropped on 3 Dec 2026).
+    // A list that names it just doesn't move the word: its names read as nothing, so the list is not rewritten, and its
+    // words, in English and the other languages, no longer move.
+    [Fact]
+    public void Sunlight_is_no_longer_offered()
+    {
+        foreach (var name in new[] { "Sunlight", "sunlight", "sun", "sunshine" }) Assert.Null(WordAccents.ParseAction(name));
+        Assert.DoesNotContain(WordAccents.AllActions, action => action.Name() == "sunlight");
+        Assert.Null(ActionIn("here comes the sun"));
+        Assert.Null(ActionIn("bajo el sol"));
+        Assert.Null(ActionIn("太陽の下で"));
+        Assert.Null(ActionIn("햇살 아래"));
+        Assert.Null(ActionIn("阳光下的我"));
+        // A saved list that still pairs a word with it reads as before, minus that word (the stored list is left alone).
+        var stored = new Dictionary<string, string> { ["sunshine"] = "sunlight", ["dawn"] = "Sunlight", ["twirl"] = "spin" };
+        var actions = WordAccents.CleanActions(stored);
+        Assert.DoesNotContain(actions, pair => pair.Key is "sunshine" or "dawn");
+        Assert.Contains(actions, pair => pair.Key == "twirl" && pair.Value == WordAction.Spin);
+        Assert.Equal(3, stored.Count);
+    }
+
+    // Ported from WordAccentsTests.swift: testStretchOpensALongUnspacedRunNoFurtherThanAWord (c6345e2; owner, 3 Dec: a whole
+    // Japanese line, set as one run, was pulled wide past its bubble by the one word in it that stretches)
+    [Fact]
+    public void Stretch_opens_a_long_unspaced_run_no_further_than_a_word()
+    {
+        Assert.Equal(1, WordAccents.Share(WordAction.Stretch, "遠く"));
+        Assert.Equal(1, WordAccents.Share(WordAction.Stretch, "distance")); // a spaced script's word is a word
+        for (var length = 4; length <= 20; length++)
+            Assert.Equal(3, WordAccents.Share(WordAction.Stretch, new string('遠', length)) * length, 9);
+        Assert.Equal(1, WordAccents.Share(WordAction.Shake, "遠くの窓ひらく")); // other actions move in ems
+        // 遠く, の窓 and ひらく glued into one run.
+        var accent = WordAccents.Plan(["遠くの窓ひらく"], false, true, WordAccentLists.Defaults)[0];
+        Assert.Equal(WordAction.Stretch, accent.Action);
+        Assert.Equal(3.0 / 7, accent.Share, 9);
+        Assert.Equal(1, default(RunAccent).Share);
     }
 }

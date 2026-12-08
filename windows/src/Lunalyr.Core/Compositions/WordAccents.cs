@@ -12,9 +12,7 @@ namespace Lunalyr.Core.Compositions;
 public enum WordAction
 {
     Spin, Float, Dip, Shake, Hop, Grow, Shrink, Dissolve, Flicker, Frost, Bleed, Dark, Shatter, Melt, Echo, Pulse, Wave, Sink,
-    // Added 23 Nov 2026 (the Mac's 6679e45 and a247717).
-    /// <summary>A warm sheen sweeps across the letters and soft rays fan up from behind.</summary>
-    Sunlight,
+    // Added 23 Nov 2026 (the Mac's 6679e45 and a247717). Sunlight, the warm one with rays, went on 3 Dec 2026 (fbce9a6).
     /// <summary>A cool silver sheen sweeps across the letters; no rays.</summary>
     Moonlight,
     /// <summary>Darts forward with speed lines, the letters bunching as it brakes, then glides back.</summary>
@@ -39,6 +37,15 @@ public enum WordAction
 public readonly record struct RunAccent(string? Symbol, WordAction? Action, bool Gentle = false)
 {
     public bool IsEmpty => Symbol is null && Action is null;
+
+    /// <summary>
+    /// How much of the action's strength a long run takes (<see cref="WordAccents.Share"/>); 1 for a word, and for a
+    /// <c>default</c> accent. Kept as what it falls short of 1, so an accent with the whole strength equals one made
+    /// without it.
+    /// </summary>
+    public double Share { get => 1 - _shortOf; init => _shortOf = 1 - value; }
+
+    private readonly double _shortOf;
 }
 
 /// <summary>The two word lists, keyed by <see cref="WordAccents.EnglishKey"/>, in their display order.</summary>
@@ -160,11 +167,6 @@ public static class WordAccents
         ("deep", WordAction.Sink), ("deeper", WordAction.Sink), ("underwater", WordAction.Sink), ("abyss", WordAction.Sink),
         ("anchor", WordAction.Sink), ("quicksand", WordAction.Sink),
         // Added 23 Nov 2026 after the owner saw the renders (the Mac's a247717).
-        ("sun", WordAction.Sunlight), ("sunshine", WordAction.Sunlight), ("sunlight", WordAction.Sunlight),
-        ("sunrise", WordAction.Sunlight), ("sunset", WordAction.Sunlight), ("dawn", WordAction.Sunlight),
-        ("daybreak", WordAction.Sunlight), ("daylight", WordAction.Sunlight), ("sunbeam", WordAction.Sunlight),
-        ("golden hour", WordAction.Sunlight), ("light up", WordAction.Sunlight), ("lit up", WordAction.Sunlight),
-        ("into the light", WordAction.Sunlight), ("break of dawn", WordAction.Sunlight),
         ("moon", WordAction.Moonlight), ("moonlight", WordAction.Moonlight), ("moonlit", WordAction.Moonlight),
         ("moonbeam", WordAction.Moonlight), ("starlight", WordAction.Moonlight),
         // Not "run": measured on a library of 180 songs it was the most frequent trigger of all (46 lines).
@@ -200,7 +202,7 @@ public static class WordAccents
         WordAction.Hop => "hop", WordAction.Grow => "grow", WordAction.Shrink => "shrink", WordAction.Dissolve => "dissolve",
         WordAction.Flicker => "flicker", WordAction.Frost => "frost", WordAction.Bleed => "bleed", WordAction.Dark => "dark",
         WordAction.Shatter => "shatter", WordAction.Melt => "melt", WordAction.Echo => "echo", WordAction.Pulse => "pulse",
-        WordAction.Wave => "wave", WordAction.Sink => "sink", WordAction.Sunlight => "sunlight", WordAction.Moonlight => "moonlight",
+        WordAction.Wave => "wave", WordAction.Sink => "sink", WordAction.Moonlight => "moonlight",
         WordAction.Rush => "rush", WordAction.Glitch => "glitch", WordAction.Sparkle => "sparkle", WordAction.Free => "free",
         WordAction.Stretch => "stretch", WordAction.Hide => "hide",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
@@ -213,7 +215,7 @@ public static class WordAccents
         WordAction.Hop => "Hop", WordAction.Grow => "Grow", WordAction.Shrink => "Shrink", WordAction.Dissolve => "Dissolve",
         WordAction.Flicker => "Burn", WordAction.Frost => "Freeze", WordAction.Bleed => "Bleed", WordAction.Dark => "Dark",
         WordAction.Shatter => "Shatter", WordAction.Melt => "Melt", WordAction.Echo => "Echo", WordAction.Pulse => "Heartbeat",
-        WordAction.Wave => "Wave", WordAction.Sink => "Sink", WordAction.Sunlight => "Sunlight", WordAction.Moonlight => "Moonlight",
+        WordAction.Wave => "Wave", WordAction.Sink => "Sink", WordAction.Moonlight => "Moonlight",
         WordAction.Rush => "Rush", WordAction.Glitch => "Glitch", WordAction.Sparkle => "Sparkle", WordAction.Free => "Free",
         WordAction.Stretch => "Stretch", WordAction.Hide => "Hide",
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
@@ -224,7 +226,7 @@ public static class WordAccents
     /// <summary>
     /// An action as a word list stores it (the Mac's <c>WordAction(listValue:)</c>): its raw value, or, for a list saved by
     /// hand or by an older build, its title or a former name. Unknown names and actions no longer offered (explode,
-    /// scream, whisper, ghost, glow, electric) give null, so the word is skipped rather than the list rewritten.
+    /// scream, whisper, ghost, glow, electric, sunlight) give null, so the word is skipped rather than the list rewritten.
     /// </summary>
     public static WordAction? ParseAction(string? name)
     {
@@ -248,7 +250,6 @@ public static class WordAccents
             "fly" => WordAction.Float,
             "tremble" => WordAction.Shake,
             "ocean" => WordAction.Wave,
-            "sun" or "sunshine" => WordAction.Sunlight,
             "moon" => WordAction.Moonlight,
             "run" or "speed" => WordAction.Rush,
             "static" => WordAction.Glitch,
@@ -379,9 +380,25 @@ public static class WordAccents
                 shown.Add(WordSymbolGlyphs.Glyph(found) ?? found);
             }
             if (hit is { } moved && moved.Run == i) action = moved.Action;
-            plan[i] = new RunAccent(symbol, action, action is not null && gentle);
+            plan[i] = new RunAccent(symbol, action, action is not null && gentle) { Share = action is { } a ? Share(a, runs[i]) : 1 };
         }
         return plan;
+    }
+
+    /// <summary>
+    /// How much of <paramref name="action"/>'s strength the run <paramref name="text"/> takes (the Mac's
+    /// <c>WordAccent.share(of:in:)</c>, c6345e2). Stretch widens a word by a share of its own width, which is meant for a
+    /// word; a run of a script written without spaces can be a whole line (遠くへゆく was pulled out past its bubble), so
+    /// such a run is widened no further than a word of three characters is. Every other action moves in ems.
+    /// </summary>
+    public static double Share(WordAction action, string text)
+    {
+        if (action != WordAction.Stretch || !LyricRuns.WrittenWithoutSpaces(text)) return 1;
+        var count = 0;
+        var elements = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+        while (elements.MoveNext())
+            if (!string.IsNullOrWhiteSpace(elements.GetTextElement())) count++;
+        return Math.Min(1, 3.0 / Math.Max(1, count));
     }
 
     /// <summary>

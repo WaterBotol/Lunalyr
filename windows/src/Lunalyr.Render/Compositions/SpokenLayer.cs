@@ -46,6 +46,8 @@ internal sealed class SpokenUnit : IDisposable
     public WordAction? Action { get; init; }
     /// <summary>A chorus repeat of an action word already heard: it moves gently (the Mac's <c>WordAccent.gentle</c>).</summary>
     public bool Gentle { get; init; }
+    /// <summary>The share of the action's strength a long unspaced run takes (<see cref="RunAccent.Share"/>).</summary>
+    public double ActionShare { get; init; } = 1;
     public Vector4 RestColour { get; init; } = Vector4.One;
     public Vector4 SungColour { get; init; } = Vector4.One;
 
@@ -269,7 +271,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
             // An action word's motion (the Mac's lively pose, 16 Nov 2026), in the unit's own space about its centre,
             // travel in ems of the word; a spin's turn in perspective draws through Direct2D's perspective transform.
             var action = unit.Action is { } act
-                ? ActionPose(new RunAccent(null, act, unit.Gentle), token.Source.Start, token.Source.End, time)
+                ? ActionPose(new RunAccent(null, act, unit.Gentle) { Share = unit.ActionShare }, token.Source.Start, token.Source.End, time)
                 : LivelyPose.Identity;
             var restWorld = world;
             var unitBox = new Vector2((float)unit.Size.Width, (float)unit.Size.Height);
@@ -330,7 +332,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                 var spinLabel = onLabel ? unit.LabelOnTile! : unit.Label;
                 if (!(unit.Action is { } spinAction && Revealed(reveal) && !state.Presentation.Preview
                       && DrawLivelyProjected(dc, spinLabel, Matrix4x4.CreateTranslation(unit.LabelOffset.X, unit.LabelOffset.Y, 0) * depth,
-                                             new RunAccent(null, spinAction, unit.Gentle), token.Source.Start, token.Source.End, time,
+                                             new RunAccent(null, spinAction, unit.Gentle) { Share = unit.ActionShare }, token.Source.Start, token.Source.End, time,
                                              token.PointSize, unit.RestColour, unit.RestColour, action, (float)opacity, onLabel ? 0 : 1,
                                              GlowSpec.None, default)))
                     StageLayer.DrawInk(dc, spinLabel, depth, unit.LabelOffset, opacity, 0, 1,
@@ -371,7 +373,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
                         ? Vector4.Lerp(unit.RestColour, unit.SungColour, (float)Math.Clamp(SungSweep.Progress(token, time), 0, 1))
                         : unit.RestColour;
                     var cue = unit.Sung is not null || action.Tints ? LivelyWord.Tinted(action, basis with { W = 1 }, 1) : default;
-                    lettersDrawn = DrawLively(dc, unit.Label, labelWorld, scale, new RunAccent(null, livelyAction, unit.Gentle),
+                    lettersDrawn = DrawLively(dc, unit.Label, labelWorld, scale, new RunAccent(null, livelyAction, unit.Gentle) { Share = unit.ActionShare },
                                               token.Source.Start, token.Source.End, time, token.PointSize, basis, unit.RestColour,
                                               action, (float)opacity, 1, glowShown, cue);
                 }
@@ -472,7 +474,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
         // tile's edge, the particles drawn once.
         var lively = action is not null && unit.Action is not null && double.IsFinite(time)
                      && !state.Presentation.Preview && Revealed(reveal);
-        var livelyAccent = lively ? new RunAccent(null, unit.Action, unit.Gentle) : default;
+        var livelyAccent = lively ? new RunAccent(null, unit.Action, unit.Gentle) { Share = unit.ActionShare } : default;
         var livelyCue = lively && action!.Value.Tints ? LivelyWord.Tinted(action.Value, unit.RestColour with { W = 1 }, 1) : default;
         var letterWorld = labelWorld;
         bool Letters(Ink ink, float alpha, Vector4 cue, bool particles, float from, float to) =>
@@ -780,7 +782,7 @@ internal sealed class SpokenLayer(IWordBreaker breaker, Logger? logger, Composit
             Symbol = symbolInk,
             SymbolSung = symbolSung,
             SymbolOffset = symbolOffset,
-            Action = wordAccent.Action, Gentle = wordAccent.Gentle,
+            Action = wordAccent.Action, Gentle = wordAccent.Gentle, ActionShare = wordAccent.Share,
             RestColour = LyricInks.Vector(rest),
             SungColour = sungColour,
         };

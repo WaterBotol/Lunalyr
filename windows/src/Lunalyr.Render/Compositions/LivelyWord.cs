@@ -27,7 +27,7 @@ internal static class LivelyWord
         elapsed = Paced(action, elapsed, hold);
         if (!(elapsed > 0) || !(elapsed < duration)) return LivelyPose.Identity;
         if (reduceMotion) return LivelyAction.ReduceMotionCue(action, elapsed, duration, accent.Gentle);
-        var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * (accent.Gentle ? LivelyAction.GentleShare : 1);
+        var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * accent.Share * (accent.Gentle ? LivelyAction.GentleShare : 1);
         return LivelyPose.Make(action, elapsed, duration, LivelyAction.Intensity(amount, hold), hold);
     }
 

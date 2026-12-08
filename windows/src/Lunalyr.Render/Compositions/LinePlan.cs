@@ -37,6 +37,8 @@ internal sealed class RunInk : IDisposable
     public WordAction? Action { get; init; }
     /// <summary>A chorus repeat of an action word already heard: it moves gently (the Mac's <c>WordAccent.gentle</c>).</summary>
     public bool Gentle { get; init; }
+    /// <summary>The share of the action's strength a long unspaced run takes (<see cref="RunAccent.Share"/>).</summary>
+    public double ActionShare { get; init; } = 1;
     /// <summary>The colours the label was baked in (the action's colour cue multiplies them).</summary>
     public Vector4 RestColour { get; init; } = Vector4.One;
     public Vector4 SungColour { get; init; } = Vector4.One;
@@ -308,7 +310,7 @@ internal static class LinePlans
                     Symbol = symbolInk,
                     SymbolSung = symbolSung,
                     SymbolOffset = symbolOffset,
-                    Action = accents?[r].Action, Gentle = accents?[r].Gentle == true,
+                    Action = accents?[r].Action, Gentle = accents?[r].Gentle == true, ActionShare = accents?[r].Share ?? 1,
                     RestColour = colour,
                     SungColour = sungColour,
                 };

@@ -44,7 +44,7 @@ internal readonly record struct LivelyState(WordAction Action, double T, double 
         // The action's own time: elapsed × its pace (the Mac's Test Build 177), so its letters and particles keep up.
         elapsed = LivelyWord.Paced(action, elapsed, hold);
         if (!(elapsed > 0) || !(elapsed < duration)) return null;
-        var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * (accent.Gentle ? LivelyAction.GentleShare : 1);
+        var amount = (double.IsFinite(strength) ? strength : LivelyAction.DefaultAmount) * accent.Share * (accent.Gentle ? LivelyAction.GentleShare : 1);
         return new LivelyState(action, elapsed, duration, LivelyAction.Intensity(amount, hold), hold, size, glow, DefaultSeed, lift);
     }
 }
@@ -54,7 +54,7 @@ internal sealed partial class LivelyLetters : IDisposable
     private ID2D1DeviceContext? _dc;
     private ID2D1SolidColorBrush? _brush;
     private ID2D1StrokeStyle? _round;
-    /// <summary>Sunlight's sheen band and Sparkle's light, as opacity (their points are set for each letter).</summary>
+    /// <summary>Moonlight's sheen band and Sparkle's light, as opacity (their points are set for each letter).</summary>
     private ID2D1LinearGradientBrush? _sheen;
     private ID2D1RadialGradientBrush? _glint;
     private Glyph[] _glyphs = new Glyph[16];
@@ -475,8 +475,8 @@ internal sealed partial class LivelyLetters : IDisposable
             case WordAction.Sink:
                 SinkGlyph(g);
                 break;
-            case WordAction.Sunlight or WordAction.Moonlight:
-                SunlightGlyph(dc, g, word);
+            case WordAction.Moonlight:
+                MoonlightGlyph(dc, g, word);
                 break;
             case WordAction.Rush:
                 RushGlyph(g, word);
@@ -860,7 +860,6 @@ internal sealed partial class LivelyLetters : IDisposable
     private void Behind(ID2D1DeviceContext dc, Rect word)
     {
         var s = _s;
-        if (s.Action == WordAction.Sunlight) { SunRays(dc, word); return; }
         if (s.Action == WordAction.Rush) { SpeedLines(dc, word); return; }
         if (s.Action != WordAction.Dark) return;
         // Ink sweeping over the word and its label from the leading side: a smooth, softly rounded rectangle whose front
@@ -1058,9 +1057,6 @@ internal sealed partial class LivelyLetters : IDisposable
             }
             case WordAction.Frost:
                 Frost(dc, count, word);
-                break;
-            case WordAction.Sunlight:
-                SunMotes(dc, word);
                 break;
             case WordAction.Sparkle:
                 Twinkles(dc, count, word);

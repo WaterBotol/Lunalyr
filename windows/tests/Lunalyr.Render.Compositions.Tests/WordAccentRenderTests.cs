@@ -108,13 +108,13 @@ public sealed class WordAccentRenderTests : IDisposable
         return _stage.Pixels();
     }
 
-    /// <summary>The seven actions of 23 Nov 2026, each with a moment inside its motion (seconds after the word's onset).</summary>
+    /// <summary>The actions of 23 Nov 2026 (Sunlight went on 3 Dec), each with a moment inside its motion (seconds after the word's onset).</summary>
     public static readonly TheoryData<string, WordAction, double> Added = new()
     {
-        { "scattered", WordAction.Sunlight, 0.6 }, { "scattered", WordAction.Moonlight, 0.6 }, { "scattered", WordAction.Rush, 0.25 },
+        { "scattered", WordAction.Moonlight, 0.6 }, { "scattered", WordAction.Rush, 0.25 },
         { "scattered", WordAction.Glitch, 0.3 }, { "scattered", WordAction.Sparkle, 0.5 }, { "scattered", WordAction.Free, 0.8 },
         { "scattered", WordAction.Stretch, 0.8 },
-        { "hinge", WordAction.Sunlight, 0.6 }, { "hinge", WordAction.Glitch, 0.3 }, { "hinge", WordAction.Free, 0.8 },
+        { "hinge", WordAction.Moonlight, 0.6 }, { "hinge", WordAction.Glitch, 0.3 }, { "hinge", WordAction.Free, 0.8 },
         { "torque", WordAction.Rush, 0.25 }, { "torque", WordAction.Sparkle, 0.5 }, { "torque", WordAction.Stretch, 0.8 },
     };
 

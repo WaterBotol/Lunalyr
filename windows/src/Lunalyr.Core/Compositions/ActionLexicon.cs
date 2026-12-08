@@ -181,7 +181,7 @@ public static class ActionLexicon
         Hop = WordAction.Hop, Grow = WordAction.Grow, Shrink = WordAction.Shrink, Dissolve = WordAction.Dissolve,
         Flicker = WordAction.Flicker, Frost = WordAction.Frost, Bleed = WordAction.Bleed, Dark = WordAction.Dark,
         Shatter = WordAction.Shatter, Melt = WordAction.Melt, Echo = WordAction.Echo, Pulse = WordAction.Pulse,
-        Wave = WordAction.Wave, Sink = WordAction.Sink, Sunlight = WordAction.Sunlight, Moonlight = WordAction.Moonlight,
+        Wave = WordAction.Wave, Sink = WordAction.Sink, Moonlight = WordAction.Moonlight,
         Rush = WordAction.Rush, Glitch = WordAction.Glitch, Sparkle = WordAction.Sparkle, Free = WordAction.Free,
         Stretch = WordAction.Stretch;
 
@@ -203,7 +203,6 @@ public static class ActionLexicon
         W(Dissolve, "olvidar", "olvido", "olvida", "olvidame", "olvidarte"),
         W(Frost, "nieve"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "sol", "amanecer", "atardecer"),
         W(Moonlight, "luna"),
         W(Rush, "corre", "correr", "corriendo", "prisa", "deprisa", "escapar", "huir", "veloz"),
         W(Glitch, "fallo", "falla", "averia", "estatica", "interferencia", "maquina"),
@@ -235,7 +234,6 @@ public static class ActionLexicon
         W(Dissolve, "esquecer", "esqueci", "esquece", "sumir", "sumiu"),
         W(Frost, "neve"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "sol", "amanhecer"),
         W(Moonlight, "lua"),
         W(Rush, "correr", "corre", "correndo", "pressa", "depressa", "fugir"),
         W(Glitch, "falha", "falhou", "erro", "avaria", "defeito", "maquina"),
@@ -266,7 +264,6 @@ public static class ActionLexicon
         W(Wave, "mer", "houle"),
         W(Sink, "noie", "noyer", "noyee", "sombrer", "sombrent"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "soleil", "aube"),
         W(Moonlight, "lune"),
         W(Rush, "courir", "vite", "fuir", "vitesse"),
         W(Glitch, "panne", "erreur", "brouillage"),
@@ -296,7 +293,6 @@ public static class ActionLexicon
         W(Wave, "welle", "wellen", "meer", "ozean"),
         W(Sink, "sinken", "sinkt", "versinken", "versinkt", "versank"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "sonne", "sonnenschein", "morgenrot"),
         W(Moonlight, "mond", "mondlicht"),
         W(Rush, "rennen", "rennt", "renne", "schnell", "fliehen", "flieh", "flucht"),
         W(Glitch, "fehler", "storung", "rauschen", "absturz", "kaputt", "defekt", "maschine", "roboter"),
@@ -332,7 +328,6 @@ public static class ActionLexicon
         W(Frost, "neve"),
         W(Sink, "profondo", "profonda"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "tramonto"),
         W(Moonlight, "luna"),
         W(Rush, "correre", "corro", "fretta", "veloce", "fuggire", "scappa", "scappare"),
         W(Glitch, "guasto", "errore", "difetto", "interferenza", "statica", "macchina"),
@@ -364,7 +359,6 @@ public static class ActionLexicon
         W(Wave, "ombak", "lautan", "gelombang", "samudra"),
         W(Sink, "tenggelam"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "matahari", "fajar"),
         W(Rush, "berlari", "lari", "cepat", "kabur", "mengejar", "kejar"),
         W(Glitch, "galat", "eror", "gangguan", "mesin"),
         W(Sparkle, "berkilau", "kilauan", "gemerlap", "berlian", "keemasan"),
@@ -460,7 +454,6 @@ public static class ActionLexicon
         W(Frost, "雪"),
         W(Dissolve, "忘れ"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "太陽", "日差し", "朝日", "夕日"),
         W(Moonlight, "月光", "月明かり"),
         W(Rush, "走る", "走り", "走っ", "走れ", "駆け", "急げ", "逃げ", "追いかけ"),
         W(Glitch, "バグ", "ノイズ", "エラー", "故障", "誤作動", "砂嵐", "巻き戻"),
@@ -494,7 +487,6 @@ public static class ActionLexicon
         W(Dissolve, "忘记", "忘記"),
         W(Flicker, "火"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "阳光", "陽光", "太阳", "太陽", "日出", "夕阳", "夕陽"),
         W(Moonlight, "月光", "月亮"),
         W(Rush, "奔跑", "快跑", "逃跑", "追逐", "飞奔", "飛奔", "狂奔"),
         W(Glitch, "故障", "乱码", "亂碼", "杂讯", "雜訊", "错误", "錯誤", "噪音", "倒带", "倒帶", "机器人", "機器人"),
@@ -527,7 +519,6 @@ public static class ActionLexicon
         W(Dissolve, "잊어", "잊혀", "잊지"),
         W(Flicker, "뜨거운"),
         // The seven actions added on 23 Nov 2026 (the Mac's a247717).
-        W(Sunlight, "햇살", "햇빛", "태양"),
         W(Moonlight, "달빛"),
         W(Rush, "달려", "서둘러", "도망", "빨리", "쫓아"),
         W(Glitch, "오류", "에러", "버그", "노이즈", "잡음", "되감", "로봇"),

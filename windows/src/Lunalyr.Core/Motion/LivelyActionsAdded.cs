@@ -1,10 +1,10 @@
-// The seven action words added on 23 Nov 2026 (the Mac's Sources/UI/WordActions/WordAction{Sunlight,Rush,Glitch,Sparkle,
-// Free,Stretch}.swift, 6679e45 and a247717, Lunalyr's own lines, ported exactly): their curves, shared by the whole word
-// and its letters, and each one's whole-word pose. Every pose is identity before the onset and from its duration on, and
-// everything is scaled by the intensity. The per-letter parts are drawn by LivelyLetters (Lunalyr.Render).
+// The six action words left of the seven added on 23 Nov 2026 (the Mac's Sources/UI/WordActions/WordAction{Moonlight,Rush,
+// Glitch,Sparkle,Free,Stretch}.swift, 6679e45 and a247717, Lunalyr's own lines, ported exactly): their curves, shared by
+// the whole word and its letters, and each one's whole-word pose. Every pose is identity before the onset and from its
+// duration on, and everything is scaled by the intensity. The per-letter parts are drawn by LivelyLetters (Lunalyr.Render).
+// Sunlight, the warm one with rays, was dropped on 3 Dec 2026 (the Mac's fbce9a6: the owner found it looked generated).
 //
-// Sunlight: a warm sheen sweeps across the letters, the ink warms behind it, soft rays fan up from behind the word.
-// Moonlight: the same sweep in cool silver, with no rays and no motes.
+// Moonlight: a cool silver sheen sweeps across the letters and the ink cools behind it, then everything fades. No rays.
 // Rush: the word darts forward in reading direction (a tiny pull back, a quick dash, a brake that bunches the letters
 // toward the front, a short hold ahead with speed lines streaming off its tail), then glides back.
 // Glitch: in two or three short bursts some horizontal slices of the word jump sideways with a red and cyan split.
@@ -16,13 +16,13 @@ namespace Lunalyr.Core.Motion;
 
 public static partial class LivelyAction
 {
-    // ---- Sunlight and Moonlight ----
+    // ---- Moonlight ----
 
     /// <summary>Where the sheen's centre is across the word: 0 the leading edge, 1 the far one; it crosses once, in about a second.</summary>
-    public static double SunSweep(double t) => -0.35 + 1.75 * Ss5((t - 0.06) / 1.05);
+    public static double MoonSweep(double t) => -0.35 + 1.75 * Ss5((t - 0.06) / 1.05);
 
     /// <summary>How lit the word is: up over half a second, held, down over the last 0.75 s.</summary>
-    public static double SunLit(double t, double d)
+    public static double MoonLit(double t, double d)
     {
         if (!(t > 0) || !(t < d)) return 0;
         return Ss5(t / 0.5) * (1 - Ss5((t - (d - 0.8)) / 0.75));
@@ -314,13 +314,12 @@ public readonly record struct FreeFlight
 
 public readonly partial record struct LivelyPose
 {
-    /// <summary>Sunlight (Moonlight when <paramref name="cool"/>): the word warms (cools) and lifts a hair toward the light.</summary>
-    public static LivelyPose Sunlight(double t, double d, double a, bool cool)
+    /// <summary>Moonlight: the word cools and lifts a hair toward the light.</summary>
+    public static LivelyPose Moonlight(double t, double d, double a)
     {
-        var lit = LivelyAction.SunLit(t, d);
+        var lit = LivelyAction.MoonLit(t, d);
         var s = 0.025 * a * lit;
-        var pose = Identity with { Glow = 0.3 * lit * a, Dy = -0.03 * a * lit, Sx = 1 + s, Sy = 1 + s, AnchorY = 1 };
-        return cool ? pose with { Cool = 0.3 * a * lit } : pose with { Warm = 0.3 * a * lit };
+        return Identity with { Cool = 0.3 * a * lit, Glow = 0.3 * lit * a, Dy = -0.03 * a * lit, Sx = 1 + s, Sy = 1 + s, AnchorY = 1 };
     }
 
     /// <summary>Rush: the dash and glide home, stretched long and leaning forward while fast, a short squash as it brakes.</summary>

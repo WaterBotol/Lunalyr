@@ -49,7 +49,7 @@ public static partial class LivelyAction
             WordAction.Pulse => Math.Max(1.0, h + 0.5),
             WordAction.Wave => Math.Max(1.3, h + 0.6),
             WordAction.Sink => Math.Max(2.2, h + 1.1),
-            WordAction.Sunlight or WordAction.Moonlight => Math.Max(2.0, h + 1.0),
+            WordAction.Moonlight => Math.Max(2.0, h + 1.0),
             WordAction.Rush => Math.Max(1.3, h + 0.6),
             WordAction.Glitch => Math.Max(0.9, Math.Min(h, 1.0) + 0.45),
             WordAction.Sparkle => Math.Max(1.6, h + 0.8),
@@ -266,7 +266,6 @@ public static partial class LivelyAction
             WordAction.Frost => pose with { Cool = 0.5 * cue },
             WordAction.Bleed => pose with { Red = 0.4 * cue },
             WordAction.Dark => pose with { Dim = 0.25 * cue },
-            WordAction.Sunlight => pose with { Warm = 0.45 * cue },
             WordAction.Moonlight => pose with { Cool = 0.45 * cue },
             WordAction.Sparkle => pose with { Warm = 0.25 * cue },
             _ => pose,
@@ -574,8 +573,8 @@ public readonly partial record struct LivelyPose
                 var phase = 2 * Math.PI * (0.55 - 1.5 * t);
                 return Identity with { Dy = -0.07 * a * Math.Sin(phase) * e, Tilt = 4 * a * Math.Cos(phase) * e };
             }
-            case WordAction.Sunlight or WordAction.Moonlight:
-                return Sunlight(t, d, a, cool: action == WordAction.Moonlight);
+            case WordAction.Moonlight:
+                return Moonlight(t, d, a);
             case WordAction.Rush:
                 return Rush(t, d, a);
             case WordAction.Glitch:
@@ -704,9 +703,9 @@ public readonly record struct SymbolEntrancePose
                 p = Rest with { Sx = s, Sy = s };
                 break;
             }
-            case WordAction.Sunlight or WordAction.Moonlight:
+            case WordAction.Moonlight:
             {
-                // Rising like the sun (or moon) over the line, turning a little as it comes up.
+                // Rising like the moon over the line, turning a little as it comes up.
                 var rise = LivelyAction.Ss5(e / 0.85) + 0.06 * LivelyAction.Bump(e - 0.55, 0.8);
                 var s = 0.6 + 0.4 * LivelyAction.Ss5(e / 0.7);
                 p = Rest with { Dy = 0.75 * (1 - rise), Rotation = -40 * (1 - LivelyAction.Ss5(e / 1.0)), Sx = s, Sy = s };

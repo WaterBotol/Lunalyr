@@ -1367,7 +1367,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
             // An action word's motion (the Mac's lively pose, 16 Nov 2026), inside the word's slot so its anchor doesn't
             // drift: about the unit's centre, travel in ems. A spin's turn in depth is drawn in perspective below.
             var action = ink.Action is { } act
-                ? ActionPose(new RunAccent(null, act, ink.Gentle), tokens[run.TokenStart].Source.Start,
+                ? ActionPose(new RunAccent(null, act, ink.Gentle) { Share = ink.ActionShare }, tokens[run.TokenStart].Source.Start,
                              tokens[run.TokenStart + Math.Max(0, run.TokenCount - 1)].Source.End, time)
                 : LivelyPose.Identity;
             var lively = action.IsIdentity ? Matrix4x4.Identity : LivelyWord.Transform(action, size, Vector2.Zero, ink.Unit);
@@ -1406,7 +1406,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                 var spinShadow = (float)((0.28 + 0.24 * heat) / 0.52);
                 if (!(ink.Action is { } spinAction && Revealed(spinTokens)
                       && DrawLivelyProjected(dc, ink.Label, Matrix4x4.CreateTranslation(ink.LabelOffset.X, ink.LabelOffset.Y, 0) * depth,
-                                             new RunAccent(null, spinAction, ink.Gentle), onset,
+                                             new RunAccent(null, spinAction, ink.Gentle) { Share = ink.ActionShare }, onset,
                                              tokens[run.TokenStart + Math.Max(0, run.TokenCount - 1)].Source.End, time, size, ink.RestColour,
                                              glowInk, action, (float)visibility, spinShadow, spinGlow, default)))
                     StageLayer.DrawInk(dc, ink.Label, depth, ink.LabelOffset, visibility, 0, spinShadow, run.Boundaries, spinTokens,
@@ -1474,7 +1474,7 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
                     ? Vector4.Lerp(ink.RestColour, ink.SungColour, (float)Math.Clamp(SungSweep.Progress(run, tokens, time), 0, 1))
                     : ink.RestColour;
                 var cue = ink.Sung is not null || action.Tints ? LivelyWord.Tinted(action, basis with { W = 1 }, 1) : default;
-                lettersDrawn = DrawLively(dc, ink.Label, labelWorld, (float)scale, new RunAccent(null, livelyAction, ink.Gentle),
+                lettersDrawn = DrawLively(dc, ink.Label, labelWorld, (float)scale, new RunAccent(null, livelyAction, ink.Gentle) { Share = ink.ActionShare },
                                           tokens[run.TokenStart].Source.Start,
                                           tokens[run.TokenStart + Math.Max(0, run.TokenCount - 1)].Source.End, time, size, basis,
                                           new Vector4(ink.Glow.X, ink.Glow.Y, ink.Glow.Z, 1), action, (float)visibility, shadow, glow, cue);
