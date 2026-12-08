@@ -7,6 +7,7 @@ using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
+using Lunalyr.Core.Motion;
 using Lunalyr.Render.Compositions.Stage;
 using Lunalyr.Render.Scene;
 using Lunalyr.Tools.CompositionPreview;
@@ -217,6 +218,59 @@ public sealed class TextMessagesRenderTests : IDisposable
         Assert.Equal(earlyColumns.Min(), lateColumns.Min());
         Assert.InRange(earlyColumns.Max(), lateColumns.Max() - 2, lateColumns.Max() + 2);
         Assert.True(TextPixels(late) > TextPixels(early) * 3 + 50, $"{TextPixels(early)} then {TextPixels(late)}");
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testAPreviewedWordWaitsWhereItsGlideStarts
+    [Fact]
+    public void APreviewedWordWaitsWhereItsGlideStarts()
+    {
+        // Show next word is on (the default): a word not sung yet waits faintly where its glide starts, below its place,
+        // not settled in it (owner, 1 Dec).
+        Assert.True(new WordRevealOptions().PreviewsNextWord);
+        string[] tokens = ["Come", "back", "to", "me"];
+        var words = tokens.Select((t, i) => new LyricWord(t, 1 + i * 0.6, 1.5 + i * 0.6)).ToList();
+        var messages = TextThread.Messages(0, words, new bool[words.Count], wordTimed: true, liftsBacking: true);
+        var early = Render(messages, words[1].Start - 0.1);
+        var late = Render(messages, 6);
+        static double Luma(byte[] pixels, int x, int y)
+        {
+            var c = Colour(pixels, Width, x, y);
+            return 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
+        }
+        // "Come" is sung white: "back" starts just right of it.
+        var comeEnd = 0;
+        for (var x = 0; x < Width; x++)
+            for (var y = 0; y < Height; y++)
+                if (Luma(early, x, y) > 0.7) comeEnd = Math.Max(comeEnd, x);
+        Assert.True(comeEnd > 0);
+        int bandFrom = comeEnd + 10, bandTo = Math.Min(Width, comeEnd + 40);
+        // The text's centre, down the band: luma over the bubble's grey.
+        double Centre(byte[] pixels)
+        {
+            var buckets = new Dictionary<int, int>();
+            for (var x = bandFrom; x < bandTo; x++)
+                for (var y = 0; y < Height; y++)
+                {
+                    var l = Luma(pixels, x, y);
+                    if (l > 0.05) buckets[(int)(l * 100)] = buckets.GetValueOrDefault((int)(l * 100)) + 1;
+                }
+            var grey = (buckets.Count == 0 ? 0 : buckets.MaxBy(pair => pair.Value).Key) / 100.0;
+            double weight = 0, sum = 0;
+            for (var x = bandFrom; x < bandTo; x++)
+                for (var y = 0; y < Height; y++)
+                {
+                    var excess = Luma(pixels, x, y) - grey - 0.02;
+                    if (excess > 0)
+                    {
+                        weight += excess;
+                        sum += excess * y;
+                    }
+                }
+            Assert.True(weight > 0.5, "text in the band");
+            return sum / Math.Max(weight, 1e-9);
+        }
+        var em = TextThread.TypeSize(64, Width, Height);
+        Assert.True(Centre(early) > Centre(late) + 0.25 * em, $"the preview sits lower than the settled word: {Centre(early)} against {Centre(late)}");
     }
 
     // Ported from TextMessagesLayoutTests.swift: testOwnColoursFillTheRepliesBubbleAsPicked (the layer takes the ink's

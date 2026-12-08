@@ -1,9 +1,10 @@
-// Text messages (the Mac's TextMessagesLayout.swift, Test Builds 180–191: its TextThread model, ThreadFlow's rows and
+// Text messages (the Mac's TextMessagesLayout.swift, Test Builds 180–203: its TextThread model, ThreadFlow's rows and
 // the thread's grouped corners): Lunalyr's own code (git blame -w -M -C finds no line from the Verso import), ported as
 // it is. The lyrics as a chat thread: each line a message bubble whose words come in as they are sung, earlier bubbles
-// scrolling up; bracketed backing vocals (and the song's credits) reply from the other side as smaller violet bubbles; a
-// song without backing vocals goes back and forth by verse and chorus; a long gap shows a typing bubble with three dots;
-// a word symbol becomes one colour-emoji reaction on the bubble's corner. Every motion is a function of song time.
+// scrolling up; the main voice changes side every verse or chorus (grey on the left, violet on the right), and bracketed
+// backing vocals reply at full size from across their line's bubble, as do the song's credits (smaller); a long gap shows
+// a typing bubble with three dots; a word symbol becomes one colour-emoji reaction on the bubble's corner, never the same
+// one twice in a row. Every motion is a function of song time.
 // Drawn by Lunalyr.Render's TextThreadPainter (the layout, Karaoke's Text messages look, and the chat screen's chat).
 
 using System.Globalization;
@@ -36,9 +37,12 @@ public sealed record ThreadMessage(int Line, int Part, IReadOnlyList<ThreadWord>
     public double? Arrive { get; init; }
     /// <summary>Karaoke: when the count of 3, 2, 1 into this line starts.</summary>
     public double? Countdown { get; init; }
-    /// <summary>Lead words drawn on the sent side, full size: every other chunk of a song with no backing vocals
-    /// (<see cref="TextThread.AlternatingSides"/>).</summary>
+    /// <summary>On the sent side (the right, violet). The thread sets it from the song's <see cref="ThreadSides"/>; on its
+    /// own a lead bubble is received and a backing reply or credit sent.</summary>
     public bool Sent { get; init; }
+    /// <summary>The song's chunk (verse or chorus) it belongs to (<see cref="ThreadSides"/>): a reaction looks back only
+    /// within it.</summary>
+    public int Chunk { get; init; }
 
     public double Start => Words.Count > 0 ? Words[0].Start : 0;
     /// <summary>Shown whole when it arrives (karaoke, or timed only by the line); otherwise it grows word by word.</summary>
@@ -93,6 +97,67 @@ public readonly record struct ThreadCorners(double TopLeading, double BottomLead
 /// <param name="SungUntil">When its singing ends, backing words included.</param>
 public readonly record struct ThreadKaraokeEntry(int Line, double Appear, double? Countdown, double SungUntil);
 
+/// <summary>
+/// Which side each bubble of a song takes (<see cref="TextThread.Sides"/>; owner, 1 Dec: "always alternate every like
+/// verse", and "credits, backing, duet always the opposite side of the main"). The main voice goes back and forth by
+/// chunk (<see cref="MainSent"/>); a backing reply goes across from the lead bubble it answers, a credit across from the
+/// main voice, and a duet's second singer takes the other side.
+/// </summary>
+public sealed class ThreadSides
+{
+    /// <summary>Sung rows whose main voice is on the sent side.</summary>
+    public HashSet<int> MainSent { get; } = [];
+    /// <summary>Rows sung by a duet's second singer (<see cref="LyricPart.Duet"/>).</summary>
+    public HashSet<int> Duet { get; } = [];
+    /// <summary>Each sung row's chunk, counting from 0.</summary>
+    public Dictionary<int, int> Chunks { get; } = [];
+    /// <summary>The row whose lead bubble a row's backing vocals answer: its own, or, for a row that is all backing vocals,
+    /// the last one sung with lead words.</summary>
+    public Dictionary<int, int> Leads { get; } = [];
+    /// <summary>The sung rows and their starts, in order: a credit has no row, so it goes by the line being sung when it
+    /// comes.</summary>
+    public List<int> Rows { get; } = [];
+    public List<double> Starts { get; } = [];
+
+    /// <summary>Whether the main voice is on the sent side at <paramref name="time"/>: the last sung row begun by then (the
+    /// first, before the song starts).</summary>
+    public bool MainSentAt(double time)
+    {
+        if (Rows.Count == 0) return false;
+        var index = Starts.FindLastIndex(start => start <= time + 0.05);
+        return MainSent.Contains(index >= 0 ? Rows[index] : Rows[0]);
+    }
+
+    /// <summary><paramref name="message"/> with its side and chunk set.</summary>
+    public ThreadMessage Placed(ThreadMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return message with
+        {
+            Sent = Sent(message),
+            Chunk = message.Line >= TextThread.CreditLines ? 0 : Chunks.GetValueOrDefault(message.Line),
+        };
+    }
+
+    /// <summary>Whether <paramref name="message"/> sits on the sent side: a backing reply across from the lead bubble it
+    /// answers (owner, 2 Dec: "on the opposite side to the corresponding main line"), whoever sings that one.</summary>
+    public bool Sent(ThreadMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (message.Line >= TextThread.CreditLines) return !MainSentAt(message.Start);
+        if (message.Backing) return !LeadSent(Leads.TryGetValue(message.Line, out var lead) ? lead : message.Line);
+        return LeadSent(message.Line);
+    }
+
+    /// <summary>Whether <paramref name="row"/>'s lead bubble is sent: the main voice's side, or the other for a duet's
+    /// second singer.</summary>
+    public bool LeadSent(int row)
+    {
+        var main = MainSent.Contains(row);
+        return Duet.Contains(row) ? !main : main;
+    }
+}
+
 /// <summary>The Text messages layout's model: building the thread, its timing, its motion and its geometry.</summary>
 public static class TextThread
 {
@@ -130,6 +195,7 @@ public static class TextThread
             result.Add(new ThreadMessage(line, offset, runs, part.Backing, wordTimed)
             {
                 Translation = part.Backing || string.IsNullOrEmpty(note) ? null : note,
+                Sent = part.Backing,
             });
         }
         return result;
@@ -180,10 +246,10 @@ public static class TextThread
     /// among them.
     /// </summary>
     /// <param name="readings">Word-by-word readings per line (one per word of the line), where the scene has them.</param>
-    /// <param name="sent">Lines whose lead sits on the sent side (<see cref="AlternatingSides"/>).</param>
+    /// <param name="sides">The song's sides (<see cref="Sides"/>); without them a lead is received and a reply sent.</param>
     public static (List<ThreadMessage> Messages, bool SongStart) Karaoke(IReadOnlyList<LyricLine> lines,
         IReadOnlyDictionary<int, IReadOnlyList<LyricWord>>? readings, IReadOnlyList<ThreadKaraokeEntry> entries, double time,
-        int keep, IReadOnlySet<int>? sent = null)
+        int keep, ThreadSides? sides = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(entries);
@@ -204,12 +270,8 @@ public static class TextThread
             var pairs = LyricReadingPairs.Shares(read, line.Words, glue);
             foreach (var message in Messages(entry.Line, line.Words, glue, line.WordTimed, liftsBacking: true, readings: pairs))
             {
-                messages.Add(message with
-                {
-                    Arrive = entry.Appear,
-                    Countdown = message.Backing ? null : entry.Countdown,
-                    Sent = !message.Backing && sent?.Contains(entry.Line) == true,
-                });
+                var whole = message with { Arrive = entry.Appear, Countdown = message.Backing ? null : entry.Countdown };
+                messages.Add(sides is null ? whole : sides.Placed(whole));
             }
         }
         return (messages, low == 0);
@@ -219,54 +281,102 @@ public static class TextThread
     public static bool IsSung(LyricLine line) => !line.IsInstrumental && line.Credit != true && line.Words.Count > 0;
 
     /// <summary>
-    /// A song with no backing vocals or duet goes back and forth instead (owner, 30 Nov: "alternate every chorus/verse
-    /// chunk"): its sung lines fall into chunks, and every other chunk is sent. A chunk ends at an instrumental or blank
-    /// row, a gap of <see cref="TypingGap"/> or more, or where the lines turn from a chorus (lines the song sings more
-    /// than once) to a verse or back. Empty for a song with backing vocals: they reply.
+    /// The song's sides (owner, 1 Dec: "always alternate every like verse", and "credits, backing, duet always the
+    /// opposite side of the main"). Its sung lines fall into chunks, and every other chunk's main voice is sent. A chunk
+    /// ends at an instrumental or blank row, a gap of <see cref="TypingGap"/> or more, or where the lines turn from a
+    /// chorus (lines the song sings more than once) to a verse or back for at least two lines: a lone repeated line in a
+    /// verse (or a lone new one in a chorus) stays with its chunk, so the sides don't ping-pong. A duet's singers never
+    /// start a chunk: the second singer just takes the other side.
     /// </summary>
-    public static HashSet<int> AlternatingSides(IReadOnlyList<LyricLine> lines, bool liftsBacking)
+    public static ThreadSides Sides(IReadOnlyList<LyricLine> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
         var sung = new List<int>();
         for (var row = 0; row < lines.Count; row++)
             if (IsSung(lines[row])) sung.Add(row);
-        var result = new HashSet<int>();
-        if (liftsBacking)
-            foreach (var row in sung)
-            {
-                var words = lines[row].Words;
-                if (lines[row].WordTimed && BackingVocals.Split(words, LyricRuns.Glue(lines[row], words)).Backing.Count > 0) return result;
-            }
-        var keys = new Dictionary<int, string>(sung.Count);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var row in sung)
+        var keys = new string[sung.Count];
+        for (var i = 0; i < sung.Count; i++)
         {
-            var key = ChunkKey(lines[row].Text);
-            keys[row] = key;
-            counts[key] = counts.GetValueOrDefault(key) + 1;
+            keys[i] = Normalised(lines[sung[i]].Text);
+            counts[keys[i]] = counts.GetValueOrDefault(keys[i]) + 1;
         }
-        bool Chorus(int row) => counts.GetValueOrDefault(keys[row]) > 1;
-        var sent = false;
-        int? previous = null;
-        foreach (var row in sung)
+        var chorus = new bool[sung.Count];
+        for (var i = 0; i < sung.Count; i++) chorus[i] = counts.GetValueOrDefault(keys[i]) > 1;
+        // Where a block (between rests and long gaps) begins.
+        var startsBlock = new bool[sung.Count];
+        for (var i = 1; i < sung.Count; i++)
         {
-            if (previous is { } before)
+            int previous = sung[i - 1], row = sung[i];
+            var rest = false;
+            for (var between = previous + 1; between < row; between++)
+                if (lines[between].IsInstrumental || string.IsNullOrWhiteSpace(lines[between].Text)) rest = true;
+            startsBlock[i] = rest || lines[row].Start - lines[previous].End >= TypingGap;
+        }
+        // Whether line i and the next, in the same block, are alike.
+        bool Pairs(int i) => i + 1 < sung.Count && !startsBlock[i + 1] && chorus[i + 1] == chorus[i];
+        // A block's kind (chorus or verse): its first run of two or more alike, else its first line's.
+        bool Kind(int start)
+        {
+            var j = start;
+            while (j + 1 < sung.Count && !startsBlock[j + 1])
             {
-                var rest = false;
-                for (var between = before + 1; between < row; between++)
-                    if (lines[between].IsInstrumental || string.IsNullOrWhiteSpace(lines[between].Text)) rest = true;
-                var gap = lines[row].Start - lines[before].End >= TypingGap;
-                if (rest || gap || Chorus(row) != Chorus(before)) sent = !sent;
+                if (Pairs(j)) return chorus[j];
+                j++;
             }
-            if (sent) result.Add(row);
-            previous = row;
+            return chorus[start];
+        }
+        var result = new ThreadSides();
+        var sent = false;
+        var current = false;
+        var chunk = 0;
+        int? lastLead = null;
+        for (var i = 0; i < sung.Count; i++)
+        {
+            var row = sung[i];
+            if (i == 0)
+            {
+                current = Kind(0);
+            }
+            else if (startsBlock[i])
+            {
+                sent = !sent;
+                chunk++;
+                current = Kind(i);
+            }
+            else if (chorus[i] != current && Pairs(i))
+            {
+                sent = !sent;
+                chunk++;
+                current = chorus[i];
+            }
+            result.Chunks[row] = chunk;
+            if (sent) result.MainSent.Add(row);
+            if (lines[row].Part == LyricPart.Duet) result.Duet.Add(row);
+            var lead = HasLead(lines[row]);
+            if (lead) lastLead = row;
+            result.Leads[row] = lead ? row : lastLead ?? row;
+            result.Rows.Add(row);
+            result.Starts.Add(lines[row].Start);
         }
         return result;
     }
 
-    /// <summary>A line's text lowercased, letters, marks and numbers only: how a chorus line is recognised again.</summary>
-    private static string ChunkKey(string text)
+    /// <summary>Whether a line has words of its own outside its brackets (a line that is all backing vocals has none).</summary>
+    public static bool HasLead(LyricLine line)
     {
+        ArgumentNullException.ThrowIfNull(line);
+        if (!line.WordTimed) return true;
+        var split = BackingVocals.Split(line.Words, LyricRuns.Glue(line, line.Words));
+        foreach (var word in split.Main)
+            if (LyricRuns.IsVisible(word.Text)) return true;
+        return false;
+    }
+
+    /// <summary>Lower-case letters, marks and digits only: how lines are told apart.</summary>
+    public static string Normalised(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
         var kept = new StringBuilder(text.Length);
         foreach (var rune in text.ToLowerInvariant().EnumerateRunes())
         {
@@ -277,8 +387,8 @@ public static class TextThread
     }
 
     /// <summary>
-    /// The song's credits as replies (owner, 30 Nov: "the same as backing vocals"): each credit cue a small sent
-    /// bubble, its words arriving as the cue spells them.
+    /// The song's credits as replies (owner, 30 Nov: "the same as backing vocals"): each credit cue a small bubble
+    /// across from the main voice (<see cref="ThreadSides"/>), its words arriving as the cue spells them.
     /// </summary>
     public static List<ThreadMessage> Credits(IReadOnlyList<CreditCue> cues)
     {
@@ -288,7 +398,7 @@ public static class TextThread
         {
             var runs = Runs(cue.Words, new bool[cue.Words.Count]);
             if (runs.Count == 0) continue;
-            result.Add(new ThreadMessage(CreditLines + cue.Id, 0, runs, Backing: true, WordTimed: true));
+            result.Add(new ThreadMessage(CreditLines + cue.Id, 0, runs, Backing: true, WordTimed: true) { Sent = true });
         }
         return result;
     }
@@ -313,6 +423,54 @@ public static class TextThread
         }
         var chosen = strong ?? first;
         return chosen?.Accent.Symbol is { } symbol ? new ThreadReaction(symbol, chosen.Start, chosen.Accent.Action) : null;
+    }
+
+    /// <summary>How many lead bubbles back a reaction looks.</summary>
+    public const int ReactionRun = 4;
+
+    /// <summary>
+    /// The thread's reactions, by message id (owner, 1 Dec: the same ☎️ under eight "Send the call out" bubbles in a
+    /// row). A lead bubble that repeats, word for word, one of the <see cref="ReactionRun"/> lead bubbles before it in its
+    /// chunk wears none; any other wears its first strong word's emoji (else its first's) that none of those bubbles would
+    /// wear, or none. A new chunk starts afresh: a chorus coming back after a verse wears its emoji again. Each bubble is
+    /// judged by what the ones before it would wear on their own (<see cref="Reaction"/>), not by what they show, so a
+    /// bubble's reaction never changes as earlier lines scroll out of the thread: give it the <see cref="ReactionRun"/>
+    /// lead bubbles before the first drawn.
+    /// </summary>
+    public static Dictionary<int, ThreadReaction> Reactions(IEnumerable<ThreadMessage> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        var result = new Dictionary<int, ThreadReaction>();
+        var recent = new List<(string Text, string? Emoji)>();
+        int? chunk = null;
+        foreach (var message in messages)
+        {
+            if (message.Backing) continue;
+            if (message.Chunk != chunk) recent.Clear();
+            chunk = message.Chunk;
+            var text = Normalised(string.Join(" ", message.Words.Select(word => word.Text)));
+            if (!recent.Exists(seen => seen.Text == text))
+            {
+                var worn = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var seen in recent)
+                    if (seen.Emoji is { } emoji) worn.Add(emoji);
+                var marked = message.Words.Where(word => word.Accent.Symbol is not null).ToList();
+                var ordered = marked.Where(word => LyricWordIcons.Entry(word.Text) is { Strong: true })
+                    .Concat(marked.Where(word => LyricWordIcons.Entry(word.Text) is not { Strong: true }));
+                if (ordered.FirstOrDefault(word => !worn.Contains(ReactionKey(word.Accent.Symbol ?? ""))) is { Accent.Symbol: { } symbol } chosen)
+                    result[message.Id] = new ThreadReaction(symbol, chosen.Start, chosen.Accent.Action);
+            }
+            recent.Add((text, Reaction(message) is { } own ? ReactionKey(own.Symbol) : null));
+            if (recent.Count > ReactionRun) recent.RemoveAt(0);
+        }
+        return result;
+    }
+
+    /// <summary>What a reaction looks like: its emoji (moon and moon.stars are both 🌙), else its symbol without ".fill".</summary>
+    public static string ReactionKey(string symbol)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        return Emoji(symbol) ?? (symbol.EndsWith(".fill", StringComparison.Ordinal) ? symbol[..^5] : symbol);
     }
 
     // ---- Timing -----------------------------------------------------------------------------------------------------
@@ -444,14 +602,24 @@ public static class TextThread
     public static double TypeSize(double baseSize, double stageWidth, double stageHeight) =>
         Math.Min(baseSize * TypeShare, Math.Min(stageWidth / 18, stageHeight / 7));
 
-    /// <summary>Backing replies against the singer's type.</summary>
+    /// <summary>Credits against the singer's type. Backing replies are full size (owner, 2 Dec: "why cant it just be
+    /// normal sized").</summary>
     public const double BackingShare = 0.78;
+
+    /// <summary>The type size of <paramref name="message"/>'s bubble.</summary>
+    public static double Size(ThreadMessage message, double em)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        return message.Line >= CreditLines ? em * BackingShare : em;
+    }
     /// <summary>The widest bubble: at most this share of the stage, or this many ems.</summary>
     public const double BubbleStageShare = 0.62, BubbleEms = 17.3;
     /// <summary>The thread's column against the widest bubble: room on the left for backing replies.</summary>
     public const double ColumnShare = 1.3;
 
-    /// <summary>The singer's side: 0, the left, where a chat's received messages sit. Backing replies take the other.</summary>
+    /// <summary>The song's first side: 0, the left, where a chat's received messages sit (the song is sent to the
+    /// listener). The main voice changes side by chunk (<see cref="ThreadSides"/>); backing replies, credits and a duet's
+    /// second singer take whichever side it is not on.</summary>
     public const int SingerSide = 0;
 
     /// <summary>
@@ -479,7 +647,8 @@ public static class TextThread
     /// word's own length, 0.2 to 1.6 s.
     /// </summary>
     public const double GlideShortest = 0.2, GlideLongest = 1.6;
-    /// <summary>How faint a previewed word's copy is as the word glides in over it.</summary>
+    /// <summary>A previewed word glides in from its preview: at least this faint (and no more than its preview was) until
+    /// its fade passes it.</summary>
     public const double PreviewGhost = 0.3;
     /// <summary>Where it starts: this far below its place (ems), at this size.</summary>
     public const double GlideDrop = 0.6, GlideFrom = 0.8;
@@ -545,11 +714,11 @@ public static class TextThread
         return side == 0 ? new ThreadCorners(top, bottom, big, big) : new ThreadCorners(big, big, bottom, top);
     }
 
-    /// <summary>The singer on the received side (the left), backing replies and sent chunks on the other.</summary>
+    /// <summary>The received side (the left) or the sent one, as the song's sides have it (<see cref="ThreadSides"/>).</summary>
     public static int Side(ThreadMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        return message.Backing || message.Sent ? 1 - SingerSide : SingerSide;
+        return message.Sent ? 1 - SingerSide : SingerSide;
     }
 
     /// <summary>When the flying emoji reaches its badge, and when it is gone, in seconds after its word's onset.</summary>

@@ -282,9 +282,16 @@ public class TextMessagesLayoutTests
         Assert.Equal(1, TextThread.GlidePose(TextThread.GlideFade).Opacity, 9);
     }
 
-    // Ported from TextMessagesLayoutTests.swift: testASongWithoutRepliesAlternatesByChunk
+    /// <summary>The Mac's <c>songLine(_:_:part:)</c>.</summary>
+    private static LyricLine SongLine(string text, double start, LyricPart? part = null) => Line(text, start) with { Part = part };
+
+    /// <summary>The Mac's <c>LyricCreditCues.Cue</c> for "Written by Juniper Hale" at <paramref name="at"/>.</summary>
+    private static CreditCue Cue(int id, double at) =>
+        new(id, "Written by Juniper Hale", at, at + 2, EstimatedWords.Distribute("Written by Juniper Hale", at, at + 1.5));
+
+    // Ported from TextMessagesLayoutTests.swift: testTheMainVoiceAlternatesByChunkAlways
     [Fact]
-    public void ASongWithoutRepliesAlternatesByChunk()
+    public void TheMainVoiceAlternatesByChunkAlways()
     {
         var rest = new LyricLine { Start = 9, End = 11, Text = "", Words = [], IsInstrumental = true };
         LyricLine[] song =
@@ -295,32 +302,147 @@ public class TextMessagesLayoutTests
             rest,
             Line("this is the hook", 12), Line("sing it back", 13.5),      // chorus, after a rest
         ];
-        Assert.Equal([2, 3, 7, 8], TextThread.AlternatingSides(song, liftsBacking: true).Order());
+        // Verse, chorus, verse, then the chorus again after the break.
+        Assert.Equal([2, 3, 7, 8], TextThread.Sides(song).MainSent.Order());
+        Assert.Equal(new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 1, [3] = 1, [4] = 2, [5] = 2, [7] = 3, [8] = 3 },
+                     TextThread.Sides(song).Chunks);
         // A gap long enough for the typing bubble starts a chunk too.
         LyricLine[] gapped = [Line("one line here", 0), Line("another line", 1.5), Line("after a long wait", 8)];
-        Assert.Equal([2], TextThread.AlternatingSides(gapped, liftsBacking: true).Order());
-        // Backing vocals reply instead.
-        LyricLine[] backed = [Line("are you coming home (coming home)", 0), Line("this is the hook", 8)];
-        Assert.Empty(TextThread.AlternatingSides(backed, liftsBacking: true));
-        Assert.Equal([1], TextThread.AlternatingSides(backed, liftsBacking: false).Order());
+        Assert.Equal([2], TextThread.Sides(gapped).MainSent.Order());
+        // Backing vocals no longer hold the singer on one side.
+        LyricLine[] backed = [Line("are you coming home (coming home)", 0), Line("still out on the road", 1.5),
+                              Line("after a long wait (wait)", 8)];
+        Assert.Equal([2], TextThread.Sides(backed).MainSent.Order());
+        // One repeated line inside a verse (or a new one inside a chorus) stays with its chunk rather than flipping on its
+        // own: the verse holds through its lone hook; the chorus holds through its one new line.
+        LyricLine[] lone =
+        [
+            Line("walking down the street", 0), Line("this is the hook", 1.5), Line("a verse goes on", 3),
+            Line("and on it goes", 4.5), Line("this is the hook", 6), Line("this is the hook", 7.5),
+            Line("one new line here", 9), Line("this is the hook", 10.5),
+        ];
+        Assert.Equal([4, 5, 6, 7], TextThread.Sides(lone).MainSent.Order());
     }
 
-    // Ported from TextMessagesLayoutTests.swift: testSentChunksAndCreditsSitOnTheSentSide
+    // Ported from TextMessagesLayoutTests.swift: testBackingCreditsAndDuetSitAcrossFromTheMainVoice
     [Fact]
-    public void SentChunksAndCreditsSitOnTheSentSide()
+    public void BackingCreditsAndDuetSitAcrossFromTheMainVoice()
     {
-        var lead = Message("this is the hook", 1)[0];
-        Assert.Equal(TextThread.SingerSide, TextThread.Side(lead));
-        lead = lead with { Sent = true };
-        Assert.Equal(1 - TextThread.SingerSide, TextThread.Side(lead));
-        Assert.False(lead.Backing, "full size, with its reaction");
-        var cue = new CreditCue(0, "Written by Juniper Hale", 0.5, 9, EstimatedWords.Distribute("Written by Juniper Hale", 0.7, 2));
-        var credit = TextThread.Credits([cue]);
-        Assert.Single(credit);
-        Assert.True(credit[0].Backing);
-        Assert.Equal(["Written", "by", "Juniper", "Hale"], credit[0].Words.Select(word => word.Text));
-        Assert.Equal(1 - TextThread.SingerSide, TextThread.Side(credit[0]));
-        Assert.True(credit[0].Line >= TextThread.CreditLines);
+        LyricLine[] song =
+        [
+            SongLine("are you coming home (coming home)", 0),
+            SongLine("I hear you from the bay", 1.5, LyricPart.Duet),
+            SongLine("both of us together", 3, LyricPart.Both),
+            SongLine("after a long wait (wait)", 8),
+            SongLine("I am on my way", 9.5, LyricPart.Duet),
+        ];
+        var sides = TextThread.Sides(song);
+        // The duet's parts don't start a chunk.
+        Assert.Equal([3, 4], sides.MainSent.Order());
+        List<ThreadMessage> Messages(int row) =>
+        [
+            .. TextThread.Messages(row, song[row].Words, Flat(song[row].Words), wordTimed: true, liftsBacking: true)
+                .Select(message => message with { Sent = sides.Sent(message) }),
+        ];
+        // First chunk: main received, its backing reply and the duet sent; both sing on the main side.
+        Assert.Equal([0, 1], Messages(0).Select(TextThread.Side));
+        Assert.Equal([1], Messages(1).Select(TextThread.Side));
+        Assert.Equal([0], Messages(2).Select(TextThread.Side));
+        // Second chunk: everything flips.
+        Assert.Equal([1, 0], Messages(3).Select(TextThread.Side));
+        Assert.Equal([0], Messages(4).Select(TextThread.Side));
+        Assert.True(Messages(3)[1].Backing, "a reply on the left is still a backing bubble");
+        // A credit goes across from whoever is singing when it comes.
+        var credits = TextThread.Credits([Cue(0, 0.5), Cue(1, 8.6)]).Select(message => message with { Sent = sides.Sent(message) }).ToList();
+        Assert.Equal([1, 0], credits.Select(TextThread.Side));
+        Assert.All(credits, credit => Assert.True(credit.Backing));
+        Assert.Equal(["Written", "by", "Juniper", "Hale"], credits[0].Words.Select(word => word.Text));
+        Assert.True(credits[0].Line >= TextThread.CreditLines);
+        // On their own (a preview), the lead is received and replies sent.
+        var alone = Message("are you coming home (coming home)", 1);
+        Assert.Equal([0, 1], alone.Select(TextThread.Side));
+        Assert.Equal(1, TextThread.Side(TextThread.Credits([Cue(0, 0.5)])[0]));
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testBackingRepliesAcrossFromTheirOwnLineAtFullSize
+    [Fact]
+    public void BackingRepliesAcrossFromTheirOwnLineAtFullSize()
+    {
+        LyricLine[] song =
+        [
+            SongLine("hear my thoughts in every note (yeah yeah come on)", 0, LyricPart.Duet),
+            SongLine("(uh huh)", 2.6, LyricPart.Duet),
+            SongLine("make me your radio (turn it up)", 3.4),
+            SongLine("(turn it up)", 5.6),
+        ];
+        var sides = TextThread.Sides(song);
+        // A line of backing vocals answers the line before it.
+        Assert.Equal(new Dictionary<int, int> { [0] = 0, [1] = 0, [2] = 2, [3] = 2 }, sides.Leads);
+        List<int> Placed(int row) =>
+        [
+            .. TextThread.Messages(row, song[row].Words, Flat(song[row].Words), wordTimed: true, liftsBacking: true)
+                .Select(message => TextThread.Side(sides.Placed(message))),
+        ];
+        // The second singer's line on the right, its backing vocals on the left.
+        Assert.Equal([1, 0], Placed(0));
+        Assert.Equal([0], Placed(1)); // a line of backing vocals: across from the line it follows
+        // The main voice on the left, its backing vocals on the right.
+        Assert.Equal([0, 1], Placed(2));
+        Assert.Equal([1], Placed(3));
+        // Full size, like the line; a credit stays small.
+        const double em = 40;
+        var backing = TextThread.Messages(2, song[2].Words, Flat(song[2].Words), wordTimed: true, liftsBacking: true)[1];
+        Assert.True(backing.Backing);
+        Assert.Equal(em, TextThread.Size(backing, em));
+        var credit = TextThread.Credits([new CreditCue(0, "Written by Juniper Hale", 0, 2, EstimatedWords.Distribute("Written by Juniper Hale", 0, 1.5))])[0];
+        Assert.Equal(em * TextThread.BackingShare, TextThread.Size(credit, em));
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testReactionsDontRepeatBackToBack
+    [Fact]
+    public void ReactionsDontRepeatBackToBack()
+    {
+        var thread = new List<ThreadMessage>();
+        for (var i = 0; i < 8; i++) thread.AddRange(Message("send the call out, send the call out", i * 3, line: i));
+        Assert.NotNull(TextThread.Reaction(thread[1])); // each would wear the phone on its own
+        var reactions = TextThread.Reactions(thread);
+        Assert.Equal([thread[0].Id], reactions.Keys); // only the first of the run
+        Assert.Equal("☎️", reactions[thread[0].Id].Emoji);
+        // Different lines with the same emoji: once in a run of a few.
+        string[] texts = ["I call your name", "you call me back", "we call it off", "the call is lost",
+                          "nothing much here", "the night goes on", "a quiet street", "another long road", "call me again"];
+        var mixed = texts.SelectMany((text, i) => Message(text, i * 3, line: i)).ToList();
+        var worn = TextThread.Reactions(mixed);
+        Assert.True(worn.ContainsKey(mixed[0].Id));
+        Assert.False(worn.ContainsKey(mixed[1].Id));
+        Assert.False(worn.ContainsKey(mixed[2].Id));
+        Assert.False(worn.ContainsKey(mixed[3].Id));
+        Assert.Equal("☎️", worn[mixed[8].Id].Emoji); // four bubbles without it, and it can come back
+        // A bubble with another symbol wears that one instead of a repeat.
+        var two = Message("I call your name", 0, line: 0).Concat(Message("call me under the moon", 3, line: 1)).ToList();
+        Assert.Equal("🌙", TextThread.Reactions(two)[two[1].Id].Emoji);
+        // The same line after a verse in between wears it again.
+        var back = Message("send the call out", 0, line: 0)
+            .Concat(texts[4..8].SelectMany((text, i) => Message(text, (i + 1) * 3, line: i + 1)))
+            .Concat(Message("send the call out", 15, line: 5)).ToList();
+        Assert.True(TextThread.Reactions(back).ContainsKey(back[^1].Id));
+        // A chorus coming back after a short verse wears it again: the look-back starts afresh with each chunk.
+        ThreadMessage Chunked(string text, int line, int chunk) => Message(text, line * 3, line: line)[0] with { Chunk = chunk };
+        ThreadMessage[] returning =
+        [
+            Chunked("send the call out", 0, 0), Chunked("send the call out", 1, 0),
+            Chunked("nothing much here", 2, 1), Chunked("the night goes on", 3, 1),
+            Chunked("send the call out", 4, 2), Chunked("send the call out", 5, 2),
+        ];
+        var again = TextThread.Reactions(returning);
+        // Once per chorus, and the verse's moon.
+        Assert.Equal([0, 3, 4], returning.Where(message => again.ContainsKey(message.Id)).Select(message => message.Line));
+        // A bubble's reaction doesn't change as the lines before it leave the thread, as long as ReactionRun lead bubbles
+        // come before it.
+        var all = TextThread.Reactions(mixed);
+        var tail = TextThread.Reactions(mixed.Skip(4));
+        foreach (var message in mixed.Skip(4 + TextThread.ReactionRun))
+            Assert.Equal(all.GetValueOrDefault(message.Id), tail.GetValueOrDefault(message.Id));
     }
 
     // Ported from TextMessagesLayoutTests.swift: testWordsWrapIntoRowsWithinTheBubble

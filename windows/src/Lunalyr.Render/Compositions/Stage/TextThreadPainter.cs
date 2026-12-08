@@ -29,14 +29,14 @@ internal sealed record ThreadBubbleStyle(Vector4 Fill, Vector4 Stroke, Vector4 R
     public static Vector4 VioletFill => new((float)TextThread.VioletRed, (float)TextThread.VioletGreen, (float)TextThread.VioletBlue, 1);
 
     /// <summary>
-    /// Backing replies and sent chunks: violet, or with Custom gradient the user's own first colour (<paramref name="own"/>,
+    /// The sent side (the right): violet, or with Custom gradient the user's own first colour (<paramref name="own"/>,
     /// held, not drifting through the others). The type is white, as a chat app sets it, swept from faint to white as
     /// it is sung (owner, 30 Nov).
     /// </summary>
     public static ThreadBubbleStyle Violet(Vector4? own = null) =>
         new(own ?? VioletFill, default, White(LyricHighlight.UnsweptText), White(1), White(0.75), White(0.8), true);
 
-    /// <summary>The singer (the received side): dark glass with white type, whatever the lyric colours (owner, 30 Nov).</summary>
+    /// <summary>The received side (the left): dark glass with white type, whatever the lyric colours (owner, 30 Nov).</summary>
     public static ThreadBubbleStyle Grey { get; } =
         new(GlassFill, White(TextThread.GlassEdge), White(LyricHighlight.UnsweptText), White(1), White(0.7), White(0.55), true);
 
@@ -76,6 +76,9 @@ internal readonly record struct ThreadFrame
     public float Scale { get; init; } = 1;
     /// <summary>Docked into the chat screen's chat: laid out as a chat app's conversation, nothing faded.</summary>
     public ThreadDocking? Dock { get; init; }
+    /// <summary>The bubbles' reactions by message id, worked out with the bubbles before the thread's
+    /// (<see cref="TextThread.Reactions"/>); null works them out from the messages alone.</summary>
+    public IReadOnlyDictionary<int, ThreadReaction>? Reactions { get; init; }
 
     public ThreadFrame() { }
 }
@@ -95,6 +98,7 @@ internal sealed class TextThreadPainter : IDisposable
     private readonly List<int> _visible = [];
     private readonly List<ThreadPose> _poses = [];
     private readonly List<Placed> _placed = [];
+    private IReadOnlyDictionary<int, ThreadReaction> _reactions = new Dictionary<int, ThreadReaction>();
     private long _frame;
 
     private sealed class Entry<T>(T value)
@@ -271,6 +275,7 @@ internal sealed class TextThreadPainter : IDisposable
         try
         {
             var elements = TextThread.Elements(messages, frame.Typing, frame.SongStart);
+            _reactions = frame.Reactions ?? TextThread.Reactions(messages);
             _poses.Clear();
             foreach (var element in elements) _poses.Add(TextThread.Pose(element, messages, time, frame.ReduceMotion));
             _visible.Clear();
@@ -331,7 +336,7 @@ internal sealed class TextThreadPainter : IDisposable
                     var side = TextThread.Side(message);
                     var sameAbove = !isTop && SameSide(elements[index - 1], side, messages);
                     var below = index + 1 < elements.Count && SameSide(elements[index + 1], side, messages) ? _poses[index + 1].Room : 0;
-                    var size = message.Backing ? em * TextThread.BackingShare : em;
+                    var size = TextThread.Size(message, em);
                     var bubble = Layout(message, size, maxBubble);
                     var room = ReactionRoom(message, size, time, frame.ReduceMotion);
                     var height = bubble.Height + room;
@@ -409,9 +414,9 @@ internal sealed class TextThreadPainter : IDisposable
     // ---- Elements ---------------------------------------------------------------------------------------------------
 
     /// <summary>The room a reaction's badge takes under its bubble once it lands.</summary>
-    private static double ReactionRoom(ThreadMessage message, double size, double time, bool reduceMotion)
+    private double ReactionRoom(ThreadMessage message, double size, double time, bool reduceMotion)
     {
-        if (TextThread.Reaction(message) is not { } reaction) return 0;
+        if (_reactions.GetValueOrDefault(message.Id) is not { } reaction) return 0;
         var badge = size * TextThread.ReactionHeight;
         return badge * 0.6 * Easing.Smoothstep((time - reaction.Start - (reduceMotion ? 0 : TextThread.ReactionLand - 0.25)) / 0.2);
     }
@@ -490,10 +495,11 @@ internal sealed class TextThreadPainter : IDisposable
         {
             var size = placed.Size;
             var left = placed.Side == 0;
-            var style = message.Backing || message.Sent ? frame.Reply : frame.Lead;
+            // Received grey on the left, sent violet on the right.
+            var style = placed.Side == TextThread.SingerSide ? frame.Lead : frame.Reply;
             var bubble = _layouts[message].Value;
             var box = new Vortice.RawRectF((float)placed.X, (float)placed.Y, (float)(placed.X + bubble.Width), (float)(placed.Y + bubble.Height));
-            var reaction = TextThread.Reaction(message);
+            var reaction = _reactions.GetValueOrDefault(message.Id);
             var badge = size * TextThread.ReactionHeight;
             var ring = size * TextThread.ReactionRing;
             // The badge pops as the flying emoji lands in it.
@@ -579,26 +585,20 @@ internal sealed class TextThreadPainter : IDisposable
             var entrance = Matrix3x2.Identity;
             var opacity = 1.0;
             var blur = 0.0;
-            var ghost = 0.0;
             if (glides)
             {
+                // Before its onset (Show next word): faintly where its glide starts, below its place and small, not where
+                // it will settle (owner, 1 Dec). From its onset that same copy glides up into place, no fainter than its
+                // preview was. It is already there to read, so it doesn't come out of a blur.
                 var glide = TextThread.Glide(word, time);
-                if (glide <= 0)
+                var pose = TextThread.GlidePose(glide);
+                var previewed = frame.Reveal.PreviewsNextWord;
+                opacity = glide <= 0 ? presentation.Opacity
+                    : previewed ? Math.Max(pose.Opacity, Math.Min(presentation.Opacity, TextThread.PreviewGhost)) : pose.Opacity;
+                if (!frame.ReduceMotion)
                 {
-                    // Before its onset: in place, as faint as Show next word has it.
-                    opacity = presentation.Opacity;
-                }
-                else
-                {
-                    var pose = TextThread.GlidePose(glide);
-                    // A previewed word's faint copy gives way as it glides in.
-                    if (frame.Reveal.PreviewsNextWord) ghost = TextThread.PreviewGhost * (1 - pose.Opacity);
-                    if (!frame.ReduceMotion)
-                    {
-                        entrance = Matrix3x2.CreateScale((float)pose.Scale, foot) * Matrix3x2.CreateTranslation(0, (float)(pose.Drop * size));
-                        blur = pose.Blur * size;
-                    }
-                    opacity = pose.Opacity;
+                    entrance = Matrix3x2.CreateScale((float)pose.Scale, foot) * Matrix3x2.CreateTranslation(0, (float)(pose.Drop * size));
+                    if (!previewed) blur = pose.Blur * size;
                 }
             }
             else if (!message.Whole)
@@ -626,11 +626,6 @@ internal sealed class TextThreadPainter : IDisposable
             var wordWorld = Matrix3x2.CreateScale(fit) * Matrix3x2.CreateTranslation(wordCentre) * placedWorld;
             var progress = Math.Min(1, Math.Max(0, (time - word.Start) / Math.Max(0.12, word.End - word.Start)));
             var rightToLeft = bubble.RightToLeft[i];
-            if (ghost > 0.002)
-            {
-                var ghostWorld = Matrix3x2.CreateScale(fit) * Matrix3x2.CreateTranslation(wordCentre) * world;
-                ink.Draw(_dc, ghostWorld, fit, (float)(ghost * style.Sung.W), 0, GlowSpec.None, 0);
-            }
             if (style.Sweeps)
             {
                 ink.Draw(_dc, wordWorld, worldScale * fit, (float)(opacity * style.Rest.W), (float)blur, GlowSpec.None, 0);

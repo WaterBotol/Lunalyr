@@ -99,6 +99,7 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
         _messagesKey = default;
         _messages.Clear();
         _sides = null;
+        _reactions = [];
         _credits = null;
         _avatar?.Dispose();
         _avatar = null;
@@ -109,7 +110,8 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
 
     private readonly List<ThreadMessage> _messages = [];
     private (LyricSheet? Sheet, int Low, int High, int Credits, bool Docked, LyricStyle? Style) _messagesKey;
-    private HashSet<int>? _sides;
+    private ThreadSides? _sides;
+    private Dictionary<int, ThreadReaction> _reactions = [];
     private List<ThreadMessage>? _credits;
     private static readonly List<ThreadMessage> NoCredits = [];
 
@@ -168,7 +170,7 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
             Stage = stage, Em = em, Lead = ThreadBubbleStyle.Grey, Reply = ThreadBubbleStyle.Violet(own),
             Typing = style.Interludes, SongStart = songStart, FootInset = TitleFootInset, ReduceMotion = ReduceMotion,
             Glides = Choice.Selected == WordArrival.Automatic, Choice = Choice, Reveal = Options,
-            ActionStrength = style.ActionWords ? style.ActionStrength : 0, Scale = Scale, Dock = dock,
+            ActionStrength = style.ActionWords ? style.ActionStrength : 0, Scale = Scale, Dock = dock, Reactions = _reactions,
         });
     }
 
@@ -195,13 +197,22 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
     }
 
     /// <summary>The thread's bubbles from row <paramref name="low"/> to <paramref name="high"/>, with the credits among them.</summary>
-    private void Build(LyricSheet sheet, int low, int high, LyricStyle style, List<ThreadMessage> credits, double from, double time)
+    private void Build(LyricSheet sheet, int low, int high, LyricStyle style, List<ThreadMessage> credits, double creditsFrom, double time)
     {
         _messages.Clear();
         var lines = sheet.Lines;
-        // Every other verse or chorus is sent, in a song with no backing vocals.
-        _sides ??= TextThread.AlternatingSides(lines, style.BackingVocals);
-        for (var row = low; row <= Math.Max(low, high); row++)
+        // The main voice changes side every verse or chorus; backing replies, credits and a duet's second singer sit
+        // across from it.
+        var sides = _sides ??= TextThread.Sides(lines);
+        // The lead bubbles just before the thread's first: only for its reactions.
+        var context = new List<ThreadMessage>();
+        var from = low;
+        for (var back = 0; from > 0 && back < TextThread.ReactionRun;)
+        {
+            from--;
+            if (TextThread.IsSung(lines[from])) back++;
+        }
+        for (var row = from; row <= Math.Max(low, high); row++)
         {
             var line = lines[row];
             if (!TextThread.IsSung(line)) continue;
@@ -215,14 +226,16 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
                 ? LyricReadingPairs.Shares(list, line.Words, glue) : null;
             var translation = style.Translations ? LineTranslations.Of(line) : null;
             foreach (var message in TextThread.Messages(row, words, glue, line.WordTimed, style.BackingVocals, accents, pairs, translation))
-                _messages.Add(message with { Sent = !message.Backing && _sides.Contains(row) });
+                (row >= low ? _messages : context).Add(sides.Placed(message));
         }
+        context.AddRange(_messages);
+        _reactions = TextThread.Reactions(context);
         // The song's credits reply in the thread, among the lines they came with.
         var added = false;
         foreach (var credit in credits)
         {
-            if (!(credit.Start >= from - 30 && credit.Start <= time + 1)) continue;
-            _messages.Add(credit);
+            if (!(credit.Start >= creditsFrom - 30 && credit.Start <= time + 1)) continue;
+            _messages.Add(sides.Placed(credit));
             added = true;
         }
         if (added)
