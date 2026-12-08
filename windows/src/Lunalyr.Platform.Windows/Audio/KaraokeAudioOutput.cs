@@ -12,6 +12,13 @@
 // endpoint's mix format (AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | SRC_DEFAULT_QUALITY, from audioclient.h and
 // Audiosessiontypes.h of SDK 10.0.26100), so there is no resampler here. Hear mics opens its own capture of the mic in
 // shared mode beside scoring's (scoring's endpoint hands out analysed frames, not samples); Windows shares the device.
+//
+// Where a heard mic plays (the Mac's KaraokeMonitorRoute, 1ae7ae1, Test Build 192): through the PC's default output, not
+// into the mic. The Mac joins the mic and its default output into a private aggregate device, because an AVAudioEngine's
+// input and output are one device; WASAPI opens the capture and the render endpoints apart, so there is nothing to join
+// and only the behaviour is ported (KaraokeMonitorRoute below): the default render endpoint, a mic's own outputs (a
+// headphone jack on the same device container) only when they are the default (a headset, used as it is), and, when
+// the default output changes, the chain closes and the monitor opens it again on the new one (IMMNotificationClient).
 
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
@@ -42,15 +49,33 @@ internal static unsafe class KaraokeRender
     /// <summary>Whether sound may be made now: the host's gate and the process's playback guard.</summary>
     public static bool MayPlay(Func<bool> mayPlay) => mayPlay() && !PlaybackGuard.Process.IsBlocked;
 
+    /// <summary>The device container an endpoint belongs to (<c>PKEY_Device_ContainerId</c>, functiondiscoverykeys_devpkey.h).</summary>
+    public static readonly PropertyKey DeviceContainerId = new() { FormatId = new("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c"), PropertyId = 2 };
+    private const ushort VtClsid = 72;
+
     /// <summary>
     /// The default output (multimedia role), initialised for mono float at <paramref name="rate"/> with a buffer of
     /// <paramref name="bufferSeconds"/>, not yet started. On the calling thread, which has initialised COM.
     /// </summary>
     public static (IMMDevice Device, IAudioClient Client, IAudioRenderClient Render, uint Frames) Open(IMMDeviceEnumerator enumerator, double rate,
-                                                                                                       double bufferSeconds)
+                                                                                                       double bufferSeconds) =>
+        Open(Default(enumerator) ?? throw new KaraokeMicrophoneException("There is no sound output."), rate, bufferSeconds);
+
+    /// <summary>The default output (multimedia role), or null for none.</summary>
+    public static IMMDevice? Default(IMMDeviceEnumerator enumerator)
     {
-        WasapiNative.Check(enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole.Multimedia, out var device), "finding the output");
-        if (device is null) throw new KaraokeMicrophoneException("There is no sound output.");
+        var hr = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, DeviceRole.Multimedia, out var device);
+        if (hr == WasapiNative.ENotFound) return null;
+        WasapiNative.Check(hr, "finding the output");
+        return device;
+    }
+
+    /// <summary>
+    /// <paramref name="device"/> (an output, owned from here: released if this throws), initialised for mono float at
+    /// <paramref name="rate"/> with a buffer of <paramref name="bufferSeconds"/>, not yet started.
+    /// </summary>
+    public static (IMMDevice Device, IAudioClient Client, IAudioRenderClient Render, uint Frames) Open(IMMDevice device, double rate, double bufferSeconds)
+    {
         IAudioClient? client = null;
         try
         {
@@ -79,6 +104,33 @@ internal static unsafe class KaraokeRender
         }
     }
 
+    /// <summary><paramref name="device"/> as Hear mics chooses among outputs: its id and its device container.</summary>
+    public static KaraokeOutputEndpoint? Endpoint(IMMDevice device) =>
+        WasapiNative.Id(device) is { } id ? new KaraokeOutputEndpoint(id, ContainerOf(device)) : null;
+
+    /// <summary>The device container <paramref name="device"/> belongs to, or null when it doesn't say.</summary>
+    public static Guid? ContainerOf(IMMDevice device)
+    {
+        if (device.OpenPropertyStore(WasapiNative.StgmRead, out var storePointer) < 0 || storePointer == 0) return null;
+        var store = WasapiNative.Wrap<IPropertyStore>(storePointer);
+        try
+        {
+            if (store.GetValue(DeviceContainerId, out var value) < 0) return null;
+            try
+            {
+                return value.Type == VtClsid && value.First != 0 ? *(Guid*)value.First : null;
+            }
+            finally
+            {
+                WasapiNative.PropVariantClear(ref value);
+            }
+        }
+        finally
+        {
+            WasapiNative.Release(store);
+        }
+    }
+
     /// <summary>Writes as many of <paramref name="samples"/> as fit now; returns how many.</summary>
     public static int Write(IAudioClient client, IAudioRenderClient render, uint bufferFrames, ReadOnlySpan<float> samples)
     {
@@ -92,9 +144,83 @@ internal static unsafe class KaraokeRender
     }
 }
 
+/// <summary>An output as Hear mics chooses among them: its endpoint id and the device container it belongs to.</summary>
+internal readonly record struct KaraokeOutputEndpoint(string Id, Guid? Container);
+
+/// <summary>Where a heard mic plays: the output, and whether it is one of the mic's own (a headset that is the default).</summary>
+internal readonly record struct KaraokeMonitorRouteChoice(KaraokeOutputEndpoint Output, bool MicsOwn);
+
+/// <summary>
+/// Where a heard mic plays (the Mac's <c>KaraokeMonitorRoute</c>, 1ae7ae1): the behaviour of its aggregate device, which
+/// Windows doesn't need. Pure; the chain asks it with the endpoints it found.
+/// </summary>
+internal static class KaraokeMonitorRoute
+{
+    /// <summary>
+    /// The container every built-in device shares (<c>{00000000-0000-0000-FFFF-FFFFFFFFFFFF}</c>, the PC itself): a
+    /// built-in mic's container says nothing about which outputs are its own.
+    /// </summary>
+    public static readonly Guid ThisPc = new("00000000-0000-0000-ffff-ffffffffffff");
+
+    /// <summary>
+    /// The output a mic in <paramref name="micContainer"/> plays through: the PC's default output
+    /// (<paramref name="defaultOutput"/>, multimedia role), even when it is the mic's own (a headset, used as it is, as
+    /// the Mac uses a mic that is its default output); never another output, so never the mic's own outputs (a headphone
+    /// jack) when they aren't the default. Null with no default output.
+    /// </summary>
+    public static KaraokeMonitorRouteChoice? Output(KaraokeOutputEndpoint? defaultOutput, Guid? micContainer)
+    {
+        if (defaultOutput is not { } output || string.IsNullOrEmpty(output.Id)) return null;
+        var own = micContainer is { } container && container != Guid.Empty && container != ThisPc && output.Container == container;
+        return new KaraokeMonitorRouteChoice(output, own);
+    }
+
+    /// <summary>
+    /// Whether the default output moved away from <paramref name="playing"/> (an endpoint id): the chain closes, and the
+    /// monitor opens it again on the new one (the Mac's default-output listener). Only the multimedia role's render
+    /// default counts, the one the chain plays to.
+    /// </summary>
+    public static bool Moved(DataFlow flow, DeviceRole role, string? newDefault, string playing) =>
+        flow == DataFlow.Render && role == DeviceRole.Multimedia && newDefault != playing;
+}
+
+/// <summary>Hears the PC's default output change, or the output in use go away, and says so once.</summary>
+[GeneratedComClass]
+internal sealed partial class KaraokeOutputNotifications(string playing, Action moved) : IMMNotificationClient
+{
+    private int _said;
+
+    private void Say()
+    {
+        if (Interlocked.Exchange(ref _said, 1) == 0) moved();
+    }
+
+    public int OnDeviceStateChanged(nint id, uint state)
+    {
+        if (state != WasapiNative.DeviceStateActive && Marshal.PtrToStringUni(id) == playing) Say();
+        return 0;
+    }
+
+    public int OnDeviceAdded(nint id) => 0;
+
+    public int OnDeviceRemoved(nint id)
+    {
+        if (Marshal.PtrToStringUni(id) == playing) Say();
+        return 0;
+    }
+
+    public int OnDefaultDeviceChanged(DataFlow flow, DeviceRole role, nint id)
+    {
+        if (KaraokeMonitorRoute.Moved(flow, role, id == 0 ? null : Marshal.PtrToStringUni(id), playing)) Say();
+        return 0;
+    }
+
+    public int OnPropertyValueChanged(nint id, PropertyKey key) => 0;
+}
+
 /// <summary>
 /// Hear mics' chain for one pick: its input captured, run through its volume, echo and reverb, and played through the
-/// default output; its level reported for the meters. One thread per pick.
+/// PC's default output (<see cref="KaraokeMonitorRoute"/>); its level reported for the meters. One thread per pick.
 /// </summary>
 public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
 {
@@ -106,6 +232,8 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
     private Thread? _thread;
     private volatile bool _stopping;
     private volatile bool _running;
+    /// <summary>The default output changed under the chain: it closes, and the monitor opens it again there.</summary>
+    private volatile bool _moved;
     private KaraokeMonitorEffects? _effects;
 
     /// <param name="mayPlay">False while nothing may be opened or played (--demo, --no-playback).</param>
@@ -131,6 +259,7 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
         if (!KaraokeRender.MayPlay(_mayPlay)) throw new KaraokeMicrophoneException(WasapiMicrophones.ClosedMessage);
         Stop();
         _stopping = false;
+        _moved = false;
         var started = new Started();
         var thread = new Thread(() => Run(pick, parameters, level, stopped, started))
         {
@@ -178,6 +307,7 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
         IAudioClient? capture = null, playback = null;
         IAudioCaptureClient? captureClient = null;
         IAudioRenderClient? renderClient = null;
+        KaraokeOutputNotifications? notifications = null;
         nint wake = 0, mix = 0;
         var capturing = false;
         var playing = false;
@@ -204,10 +334,18 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
             WasapiNative.Check(capture.GetService(WasapiNative.IidAudioCaptureClient, out var captureInstance), "getting the capture client");
             captureClient = WasapiNative.Wrap<IAudioCaptureClient>(captureInstance);
 
+            // The PC's default output, never the mic's own outputs unless they are it (KaraokeMonitorRoute).
+            output = KaraokeRender.Default(enumerator);
+            var route = KaraokeMonitorRoute.Output(output is null ? null : KaraokeRender.Endpoint(output), KaraokeRender.ContainerOf(input))
+                        ?? throw new KaraokeMicrophoneException("No sound output is available.");
             IAudioClient client;
             uint frames;
-            (output, client, renderClient, frames) = KaraokeRender.Open(enumerator, format.SampleRate, 0.1);
+            var chosen = output!;
+            output = null; // owned by Open from here
+            (output, client, renderClient, frames) = KaraokeRender.Open(chosen, format.SampleRate, 0.1);
             playback = client;
+            notifications = new KaraokeOutputNotifications(route.Output.Id, () => _moved = true);
+            if (enumerator.RegisterEndpointNotificationCallback(notifications) < 0) notifications = null;
             _effects = new KaraokeMonitorEffects(format.SampleRate, parameters);
 
             WasapiNative.Check(playback.Start(), "starting the output");
@@ -215,9 +353,11 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
             WasapiNative.Check(capture.Start(), "starting the microphone");
             capturing = true;
             _running = true;
-            _log.Info($"Karaoke: Hear mics plays {name} through the PC ({(int)format.SampleRate} Hz). Nothing is recorded.");
+            _log.Info($"Karaoke: Hear mics plays {name} through the PC's default output{(route.MicsOwn ? ", the mic's own" : "")} "
+                      + $"({(int)format.SampleRate} Hz). Nothing is recorded.");
             started.Ready.Set();
             Loop(captureClient, playback, renderClient, frames, wake, format, pick.Channel, level);
+            if (_moved && !_stopping) _log.Info($"Karaoke: the PC's sound output changed; Hear mics opens {name} again there.");
         }
         catch (Exception ex) when (!started.Ready.IsSet)
         {
@@ -236,6 +376,7 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
             if (playing) playback?.Stop();
             if (mix != 0) WasapiNative.CoTaskMemFree(mix);
             if (wake != 0) WasapiNative.CloseHandle(wake);
+            if (notifications is not null) enumerator?.UnregisterEndpointNotificationCallback(notifications);
             WasapiNative.Release(captureClient);
             WasapiNative.Release(renderClient);
             WasapiNative.Release(capture);
@@ -254,10 +395,10 @@ public sealed unsafe class KaraokeMonitorOutput : IKaraokeMonitorChain
     {
         var interleaved = new float[format.Channels * 4_096];
         var most = (uint)(MostLatency * format.SampleRate);
-        while (!_stopping)
+        while (!_stopping && !_moved)
         {
             WasapiNative.WaitForSingleObject(wake, 20);
-            while (!_stopping)
+            while (!_stopping && !_moved)
             {
                 WasapiNative.Check(capture.GetNextPacketSize(out var next), "reading the next packet");
                 if (next == 0) break;
