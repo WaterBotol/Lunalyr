@@ -1,9 +1,10 @@
 // Karaoke scoring on screen: what outlives a frame. Ported from the Mac's KaraokeScoreView.swift (KaraokeScoreStage;
-// 0dfd93e, 76f2319; Test Builds 180–191, Lunalyr's own lines): the clock that keeps going while song time stands still
-// at the song's end, the last song's card and stats (so they can leave once the next song has begun), and the night
-// stats as last worked out. Fed once per drawn frame by the karaoke overlays with plain values (Facts), so tests drive it.
-// While singing: the live strip. After the last line has gone: the D3 end card. Between songs, once the card has gone,
-// when more than one song has been sung tonight: the night stats.
+// 0dfd93e, 76f2319; Test Builds 180–191; ebf6d5f, fbce9a6; Test Builds 192–203; Lunalyr's own lines): the clock that
+// keeps going while song time stands still at the song's end, the last song's card and stats (so they can leave once the
+// next song has begun, or stay over it while Karaoke holds it paused), and the night stats as last worked out. Fed once
+// per drawn frame by the karaoke overlays with plain values (Facts), so tests drive it. While singing: the live strip. At
+// the end pause (or as the last line goes, on a song Karaoke won't pause): the D3 end card. Between songs, once the card
+// has gone, when more than one song has been sung tonight: the night stats.
 
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Karaoke.Night;
@@ -64,6 +65,23 @@ public sealed class KaraokeScoreStage
     /// <summary>The last song's overlays leaving: when the song changed, the card clock it had reached, its card, and its stats if they were up.</summary>
     public sealed record Leaving(double At, double? Clock, KaraokeEndCard? Card, KaraokeNightStats? Stats);
 
+    /// <summary>
+    /// The last song's card, kept up over the next song while Karaoke holds that one paused at its start (its pause landed
+    /// after the track had moved on): from the card clock it had reached at the change (<paramref name="Clock"/>, at wall
+    /// <paramref name="At"/>), until the new song has played for <see cref="Grace"/> (<paramref name="Played"/>: since
+    /// when) or the card's own time is up. Ported from the Mac's KaraokeScoreStage.Carried (ebf6d5f).
+    /// </summary>
+    public sealed record Carried(KaraokeEndCard Card, double Clock, double At, double? Played = null)
+    {
+        /// <summary>The next song plays for a moment before Karaoke's pause reaches the player: only playing on past this lets the card go.</summary>
+        public const double Grace = 1.5;
+
+        /// <summary>When the card starts to leave for the next song playing, if it does.</summary>
+        public double? LeavesAt => Played is { } played ? played + Grace : null;
+
+        public double CardClock(double wall) => Clock + (Math.Min(wall, LeavesAt ?? wall) - At);
+    }
+
     /// <summary>Worked out again at most this often (wall s), or when the ranking changes.</summary>
     public const double StatsEvery = 1.0;
 
@@ -78,6 +96,8 @@ public sealed class KaraokeScoreStage
 
     public KaraokeInterludeClock Clock => _clock;
     public Leaving? LeavingNow { get; private set; }
+    /// <summary>The last song's card kept up over the next song (see <see cref="Carried"/>).</summary>
+    public Carried? CarriedNow { get; private set; }
     public KaraokeEndCard? Card { get; private set; }
     public KaraokeNightStats? Stats { get; private set; }
     public KaraokeNightStats? PreviousStats { get; private set; }
@@ -97,8 +117,13 @@ public sealed class KaraokeScoreStage
             {
                 var old = CardClock(wall);
                 var statsUp = KaraokeInterlude.StatsAge(old, AtEnd(wall)) is not null ? Stats : null;
-                var cardUp = old is { } o && o >= 0 && o < KaraokeCardTimeline.ExitAt + KaraokeExit.Clear;
-                LeavingNow = (cardUp && Card is not null) || statsUp is not null ? new Leaving(wall, old, cardUp ? Card : null, statsUp) : null;
+                var cardUp = old is { } o && o >= 0 && o < KaraokeCardTimeline.ExitAt;
+                // A card still up goes on over the next song while that one stands still at its start; a card already
+                // leaving leaves.
+                CarriedNow = cardUp && Card is { } up && old is { } reached ? new Carried(up, reached, wall) : null;
+                var leavingCard = CarriedNow is null && old is { } c && c >= 0 && c < KaraokeCardTimeline.ExitAt + KaraokeExit.Clear;
+                LeavingNow = (leavingCard && Card is not null) || statsUp is not null
+                    ? new Leaving(wall, old, leavingCard ? Card : null, statsUp) : null;
             }
             _clock.Update(facts.Song, true, wall);
             Card = null;
@@ -109,6 +134,15 @@ public sealed class KaraokeScoreStage
             night.BeginSong();
         }
         if (LeavingNow is { } leaving && (wall - leaving.At > KaraokeExit.Clear + 0.1 || wall < leaving.At)) LeavingNow = null;
+        if (CarriedNow is { } carried)
+        {
+            // Paused again within the grace (Karaoke's pause arriving): held.
+            if (facts.Playing) { if (carried.Played is null) carried = carried with { Played = wall }; }
+            else if (carried.LeavesAt is { } leaves && wall < leaves) carried = carried with { Played = null };
+            var gone = (carried.LeavesAt is { } leavesAt && wall - leavesAt > KaraokeExit.Clear + 0.1)
+                       || carried.CardClock(wall) > KaraokeCardTimeline.ExitAt + KaraokeExit.Clear + 0.1 || wall < carried.At;
+            CarriedNow = gone ? null : carried;
+        }
         // Lines: when the strip comes in and goes.
         var timing = KaraokeScoringModel.Timing(facts.Lines);
         if (!timing.AsSpan().SequenceEqual(_linesKey))
@@ -209,7 +243,16 @@ public sealed class KaraokeScoreStage
         var clock = CardClock(wall);
         KaraokeCardState? cardState = null;
         if (Card is { } shownCard && KaraokeInterlude.Card(clock, reduced) is { } phase)
+        {
             cardState = new KaraokeCardState(shownCard, phase.Motion, phase.Exit);
+        }
+        else if (live && CarriedNow is { } carried && KaraokeInterlude.Card(carried.CardClock(wall), reduced) is { } carriedPhase)
+        {
+            // The last song's card, until this one plays.
+            KaraokeExit? played = carried.LeavesAt is { } leaves && wall >= leaves ? new KaraokeExit(wall - leaves, reduced) : null;
+            var exit = played is { } byPlay && (byPlay.Age ?? -1) > (carriedPhase.Exit.Age ?? -1) ? byPlay : carriedPhase.Exit;
+            if (!exit.Done) cardState = new KaraokeCardState(carried.Card, carriedPhase.Motion, exit);
+        }
         KaraokeStatsState? statsState = null;
         if (Stats is { } shownStats && KaraokeInterlude.StatsAllowed(true, shownStats.SongsTonight)
             && KaraokeInterlude.StatsAge(clock, AtEnd(wall)) is { } statsAge)
@@ -229,6 +272,7 @@ public sealed class KaraokeScoreStage
     public bool Moves(double wall, bool listening)
     {
         if (listening) return true;
+        if (CarriedNow is not null) return true;
         if (LeavingNow is { } leaving && wall >= leaving.At && wall - leaving.At <= KaraokeExit.Clear + 0.1) return true;
         if (CardClock(wall) is not { } clock) return false;
         var statsDue = Stats is not null && AtEnd(wall);

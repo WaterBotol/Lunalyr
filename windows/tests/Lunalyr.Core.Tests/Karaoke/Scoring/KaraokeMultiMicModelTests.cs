@@ -10,8 +10,8 @@ namespace Lunalyr.Core.Tests.Karaoke.Scoring;
 /// </summary>
 public class KaraokeMultiMicModelTests
 {
-    /// <summary>Karaoke's pause before a song's end, and the shortest song it pauses (the Mac's KaraokeSongEndRule).</summary>
-    private const double EndLead = 0.75;
+    /// <summary>Karaoke's pause before a song's end (the Mac's KaraokeSongEndRule.lead).</summary>
+    private const double EndLead = KaraokeScoringModel.EndPauseLead;
 
     private double _host;
     private bool _enabled = true;
@@ -258,6 +258,77 @@ public class KaraokeMultiMicModelTests
 
     // ---- The song's end (Karaoke pauses before it; the track no longer changes) ----
 
+    // Ported from KaraokeMultiMicModelTests.swift: testTheCardComesInAtThePauseAndTheMicsCloseAfterTheLastLine
+    [Fact]
+    public void The_card_comes_in_at_the_pause_and_the_mics_close_after_the_last_line()
+    {
+        // The owner, 1 Dec 2026: the card comes in "at the pause", not as the last line goes. The mics still close and the song is scored then.
+        var duration = CardStart + 40;
+        _playing = new KaraokeNowPlaying("Long Outro", "Band", duration, 0);
+        _picks = [new KaraokeMicPick("usb")];
+        var model = Model();
+        Play(model, 0.5);
+        Sing(Input("usb"));
+        model.Drain();
+        // The last line gone: scored, ranked, mics closed, but no card in the outro.
+        Play(model, CardStart + 0.1);
+        Assert.NotNull(model.Result);
+        Assert.False(Input("usb").IsRunning); // the mics close after the last line
+        Assert.Single(_ranking.Entries);
+        Assert.Null(model.CardStart); // no card while the outro plays
+        Play(model, duration - 5);
+        Assert.Null(model.CardStart);
+        // Karaoke's pause at the end: the card is in.
+        var stop = duration - EndLead;
+        Play(model, stop, playing: false);
+        model.SongReachedEnd();
+        Assert.NotNull(model.CardStart);
+        var card = model.CardStart!.Value;
+        Assert.Equal(stop - KaraokeScoringModel.EndCardSettle, card, 1e-9);
+        Assert.Equal(1, Lunalyr.Core.Karaoke.ScoreScreen.KaraokeInterlude.CardOpacity(stop, card, true));
+        Assert.Single(_ranking.Entries); // still once
+    }
+
+    // Ported from KaraokeMultiMicModelTests.swift: testTheCardIsInByTheEndEvenWhenThePauseNeverComes
+    [Fact]
+    public void The_card_is_in_by_the_end_even_when_the_pause_never_comes()
+    {
+        // When the pause lands after the track has moved on, the card is still in by the song's last moments (the stage keeps it over the next song).
+        var duration = CardStart + 40;
+        _playing = new KaraokeNowPlaying("Long Outro", "Band", duration, 0);
+        _picks = [new KaraokeMicPick("usb")];
+        var model = Model();
+        Play(model, 0.5);
+        Sing(Input("usb"));
+        model.Drain();
+        Play(model, CardStart + 0.1);
+        Play(model, duration - 3);
+        Assert.Null(model.CardStart); // not yet
+        var due = duration - EndLead - KaraokeScoringModel.EndCardSettle + 0.05;
+        Play(model, due);
+        Assert.NotNull(model.CardStart);
+        Assert.Equal(due, model.CardStart!.Value, 1e-9); // in where the pause would have put it
+        Assert.Single(_ranking.Entries);
+    }
+
+    // Ported from KaraokeMultiMicModelTests.swift: testASongKaraokeWontPauseGetsItsCardAsTheLastLineGoes
+    [Fact]
+    public void A_song_karaoke_wont_pause_gets_its_card_as_the_last_line_goes()
+    {
+        foreach (var now in new KaraokeNowPlaying?[] { new("Radio", "", 0, 0, IsStream: true), new("Jingle", "", 20, 0), null })
+        {
+            _playing = now;
+            _picks = [new KaraokeMicPick("usb")];
+            var model = Model();
+            Play(model, 0.5);
+            Sing(Input("usb"));
+            model.Drain();
+            Play(model, CardStart + 0.1);
+            Assert.True(model.CardStart is not null, $"{now}");
+            Assert.Equal(CardStart, model.CardStart!.Value, 1e-9);
+        }
+    }
+
     // Ported from KaraokeMultiMicModelTests.swift: testASongThatStopsAtItsEndBeforeTheCardStillGetsItOnce
     [Fact]
     public void A_song_that_stops_at_its_end_before_the_card_still_gets_it_once()
@@ -282,6 +353,8 @@ public class KaraokeMultiMicModelTests
         Assert.NotNull(model.CardStart);
         var card = model.CardStart!.Value;
         Assert.Equal(stop - KaraokeScoringModel.EndCardSettle, card, 1e-9);
+        // The card is in while the song stands at its end.
+        Assert.Equal(1, Lunalyr.Core.Karaoke.ScoreScreen.KaraokeInterlude.CardOpacity(stop, card, true));
         Assert.Single(_ranking.Entries);
         // Still paused, the pause's own signal, then play goes on past the old card time: still one.
         Play(model, stop, playing: false);

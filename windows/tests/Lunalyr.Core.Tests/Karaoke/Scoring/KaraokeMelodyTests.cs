@@ -464,7 +464,7 @@ public class KaraokeMelodyModelTests
         foreach (var frame in frames.Skip(sung.Count))
             input.OnFrame?.Invoke(new KaraokeInputFrame(frame.Time + 1000, new KaraokePitchReading(frame.Hz, 1, frame.Rms)));
         model.Drain();
-        var card = model.CardStart!.Value;
+        var card = LastLineGone;
         _host = card + 1000.1;
         model.Update("a", Song, card + 0.1, true);
         var score = model.Result?.Mics[0].Score;

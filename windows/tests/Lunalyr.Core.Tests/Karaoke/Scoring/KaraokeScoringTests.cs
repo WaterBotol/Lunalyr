@@ -463,14 +463,14 @@ public class KaraokeScoringModelTests
         var model = Model();
         Play(model, 0.5);
         var input = Assert.Single(_inputs);
-        Assert.NotNull(model.CardStart);
-        var card = model.CardStart!.Value;
-        var last = Lunalyr.Core.Compositions.KaraokeSchedule.Build(Song).Lines[^1];
-        Assert.Equal(last.Leave + Lunalyr.Core.Compositions.KaraokeSchedule.LeaveSpan, card, 1e-9);
+        // No player to pause the song at its end: the card comes as the last line goes, and only then is its time set.
+        var card = LastLineGone;
+        Assert.Null(model.CardStart); // not set before the singing is over
         Sing(input);
         Play(model, card - 0.5);
         Assert.Null(model.Result);
         Play(model, card + 0.1);
+        Assert.Equal(card, model.CardStart!.Value, 1e-9);
         Assert.NotNull(model.Result);
         Assert.True(model.Result!.Total >= 85);
         Assert.False(input.IsRunning); // the mic closes once the singing is over
@@ -484,9 +484,8 @@ public class KaraokeScoringModelTests
     {
         var model = Model();
         Play(model, 0.5);
-        var card = model.CardStart!.Value;
-        Play(model, card + 0.1);
-        Assert.Null(model.Result);
+        Play(model, LastLineGone + 0.1);
+        Assert.Null(model.Result); // no result, so no card is drawn
     }
 
     // Ported from KaraokeScoringTests.swift: testARomanisationArrivingKeepsTheScore
@@ -514,8 +513,7 @@ public class KaraokeScoringModelTests
         var model = Model();
         Play(model, 0.5);
         Sing(Assert.Single(_inputs));
-        var card = model.CardStart!.Value;
-        Play(model, card + 0.1);
+        Play(model, LastLineGone + 0.1);
         Assert.NotNull(model.Result);
         Play(model, 0.2);
         Assert.Null(model.Result); // back at the start: a fresh score

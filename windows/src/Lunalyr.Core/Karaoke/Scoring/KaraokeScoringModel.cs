@@ -46,6 +46,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     public const double PublishInterval = 0.03;
     /// <summary>The shortest song Karaoke pauses at the end of (the Mac's <c>KaraokeSongEndRule.shortest</c>).</summary>
     public const double ShortestSong = 30.0;
+    /// <summary>How far (s) before a song's end Karaoke pauses it (the Mac's <c>KaraokeSongEndRule.lead</c>; Shell's KaraokeSongEndRule.Lead).</summary>
+    public const double EndPauseLead = 0.75;
 
     /// <summary>What the model is wired to.</summary>
     public sealed record Options
@@ -95,6 +97,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     private string? _songId;
     private int _generation;
     private bool _finished;
+    /// <summary>When the singing is over: the last line gone. The mics close and the song is scored and ranked here.</summary>
+    private double? _singingEnd;
     private double? _lastTime;
     private bool _lastPlaying;
     private bool? _musicPermitted;
@@ -131,6 +135,12 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     public KaraokeLiveBoard Live => _live;
     public KaraokeSongResult? Result => _shared.Result;
     public KaraokeRankingEntry? RankedEntry => _shared.RankedEntry;
+    /// <summary>
+    /// The song time the end card comes in at: when Karaoke pauses the song at its end, <see cref="EndCardSettle"/> before
+    /// that moment (song time stands still there, so the card is already in). The owner, 1 Dec 2026: "Yes, at the pause".
+    /// A song Karaoke won't pause (a stream, a short track, an unknown player) gets it as its last line goes. Null until
+    /// then: the score is made as the last line goes either way.
+    /// </summary>
     public double? CardStart => _shared.CardStart;
 
     public event EventHandler? Changed;
@@ -201,21 +211,40 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         _lastPlaying = playing;
         if (time is { } now) _clock.Set(now, _o.HostNow(), playing);
         else _clock.Set(0, _o.HostNow(), false);
-        if (time is { } at && !_finished)
+        if (time is { } at)
         {
-            if (_cardStart is { } card && at >= card) Finish();
-            else if (_o.NowPlaying() is { } player && AtEnd(player) && at >= player.Duration - EndLyricSlack) FinishAtEnd(at);
+            if (!_finished && _singingEnd is { } end && at >= end) Finish();
+            // At the end with no card yet: the pause (or its signal lost, the player's own end) brings it in.
+            if (_cardStart is null && _o.NowPlaying() is { } player && AtEnd(player) && at >= player.Duration - EndLyricSlack)
+            {
+                FinishAtEnd(at);
+            }
+            else if (_cardStart is null && _finished && _o.NowPlaying() is { } due && CardDue(due) && at >= due.Duration - EndLyricSlack)
+            {
+                // Where the pause would place it: in by the song's last moments even when the pause lands on the next
+                // song (the card then stays up over it, KaraokeScoreStage.CarriedNow).
+                _cardStart = at;
+                Announce();
+            }
         }
         Refresh();
     }
 
-    /// <summary>The song stopped at its end (Karaoke's pause before the next song): the singing is over. Once per play.</summary>
+    /// <summary>The song stopped at its end (Karaoke's pause before the next song): the singing is over, if it wasn't already. Once per play.</summary>
     public void SongReachedEnd()
     {
-        if (_songId is null || _lastTime is not { } time || _finished) return;
+        if (_songId is null || _lastTime is not { } time) return;
         FinishAtEnd(time);
         Refresh();
     }
+
+    /// <summary>
+    /// Whether the card is due by the player's position: as far from the end as Karaoke's pause would place it
+    /// (<see cref="EndPauseLead"/> and <see cref="EndCardSettle"/>), on a song Karaoke pauses.
+    /// </summary>
+    public static bool CardDue(KaraokeNowPlaying playing) =>
+        !playing.IsStream && playing.Duration >= ShortestSong && double.IsFinite(playing.Position)
+        && playing.Position >= playing.Duration - EndPauseLead - EndCardSettle;
 
     /// <summary>Whether the player is at the song's end: a song of known length (not a stream, at least <see cref="ShortestSong"/>) within <see cref="EndWithin"/> of its duration.</summary>
     public static bool AtEnd(KaraokeNowPlaying playing) =>
@@ -349,9 +378,13 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         if (_status.Kind is KaraokeScoringStatusKind.Listening or KaraokeScoringStatusKind.Asking || _status.IsFailure)
             _status = KaraokeScoringStatus.Waiting;
         var schedule = KaraokeSchedule.Build(lines);
-        _cardStart = schedule.Lines.Count > 0 ? schedule.Lines[^1].Leave + KaraokeSchedule.LeaveSpan : null;
+        _singingEnd = schedule.Lines.Count > 0 ? schedule.Lines[^1].Leave + KaraokeSchedule.LeaveSpan : null;
+        _cardStart = null;
         Announce();
     }
+
+    /// <summary>Whether Karaoke will pause this song at its end (KaraokeSongEndRule): a track of known length, not a stream, long enough.</summary>
+    private bool PausesAtEnd() => _o.NowPlaying() is { } playing && !playing.IsStream && playing.Duration >= ShortestSong;
 
     /// <summary>Checks access once (one permission covers every device), then opens the picks not open yet.</summary>
     private void Listen(IReadOnlyList<KaraokeMicPick> picks)
@@ -465,6 +498,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     {
         if (_finished) return;
         _finished = true;
+        // No pause to wait for: the card comes in now, as the singing ends.
+        if (_cardStart is null && !PausesAtEnd()) _cardStart = _singingEnd ?? _lastTime;
         ListenToMusic(false);
         // One harmony and one reference for every mic (neither: Pitch is left out).
         var track = _harmony?.Track();
@@ -510,11 +545,20 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         return $"voice separation ran; {share} % of its frames confident";
     }
 
-    /// <summary>The song reached its end before its card: the card is placed so it is already in at <paramref name="time"/>.</summary>
+    /// <summary>
+    /// The song reached its end (Karaoke's pause): the card is placed so it is already in at <paramref name="time"/> (song
+    /// time stops there), once per play of the song; the singing is scored now if it wasn't already.
+    /// </summary>
     private void FinishAtEnd(double time)
     {
-        if (_cardStart is not { } card || card > time - EndCardSettle) _cardStart = time - EndCardSettle;
-        Finish();
+        var moved = false;
+        if (_cardStart is not { } card || card > time - EndCardSettle)
+        {
+            _cardStart = time - EndCardSettle;
+            moved = true;
+        }
+        if (!_finished) Finish();
+        else if (moved) Announce();
     }
 
     // ---- Live ----

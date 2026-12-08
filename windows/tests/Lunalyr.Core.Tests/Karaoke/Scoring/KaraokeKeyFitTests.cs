@@ -513,7 +513,7 @@ public class KaraokeKeyFitModelTests
         Assert.Equal(0, _music.Starts);
         Sing(Assert.Single(_inputs));
         model.Drain();
-        Play(model, model.CardStart!.Value + 0.1);
+        Play(model, LastLineGone + 0.1);
         var score = model.Result?.Mics[0].Score;
         Assert.NotNull(score);
         Assert.Equal(KaraokePitchUnavailable.NoSystemAudio, score!.PitchDetail.Unavailable);
@@ -542,7 +542,7 @@ public class KaraokeKeyFitModelTests
         _music.Play(KaraokeKeyFitTests.Music([(KaraokeKeyFitTests.Chord("G"), seconds)]), KaraokeHarmony.AnalysisRate, 1000);
         Sing(Assert.Single(_inputs));
         model.Drain();
-        Play(model, model.CardStart!.Value + 0.1);
+        Play(model, LastLineGone + 0.1);
         Assert.False(_music.Listening); // the singing is over: no more listening
         var score = model.Result?.Mics[0].Score;
         Assert.NotNull(score);

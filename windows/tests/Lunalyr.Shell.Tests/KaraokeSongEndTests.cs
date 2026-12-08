@@ -7,6 +7,14 @@ namespace Lunalyr.Shell.Tests;
 
 public sealed class KaraokeSongEndTests
 {
+    // Windows' own: scoring places the end card by the pause's own lead and length (the Mac reads the rule itself).
+    [Fact]
+    public void ScoringKnowsThePausesLeadAndShortestSong()
+    {
+        Assert.Equal(KaraokeSongEndRule.Lead, Lunalyr.Core.Karaoke.Scoring.KaraokeScoringModel.EndPauseLead);
+        Assert.Equal(KaraokeSongEndRule.Shortest, Lunalyr.Core.Karaoke.Scoring.KaraokeScoringModel.ShortestSong);
+    }
+
     [Fact]
     public void ItPausesJustBeforeTheEndOnce()
     {

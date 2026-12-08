@@ -63,6 +63,13 @@ internal static class KaraokeScoringFixtures
     /// <summary>Eight word-timed lines: three short words then a held one (1.2 s), with a 6 s instrumental break after the fourth.</summary>
     public static readonly IReadOnlyList<LyricLine> Song = MakeSong();
 
+    /// <summary>
+    /// When the song's last line has gone: the singing is over, the mics close and the song is scored (with no end pause
+    /// to wait for, the card comes in then too). The Mac's KaraokeScoringTests.lastLineGone (7e19975).
+    /// </summary>
+    public static double LastLineGone =>
+        Lunalyr.Core.Compositions.KaraokeSchedule.Build(Song).Lines[^1].Leave + Lunalyr.Core.Compositions.KaraokeSchedule.LeaveSpan;
+
     private static List<LyricLine> MakeSong()
     {
         var lines = new List<LyricLine>();

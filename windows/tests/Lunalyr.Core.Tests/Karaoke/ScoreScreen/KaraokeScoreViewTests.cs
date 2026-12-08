@@ -431,6 +431,48 @@ public class KaraokeScoreViewTests
         Assert.NotNull(Frame(501, 32).Card);
     }
 
+    // Ported from KaraokeScoreViewTests.swift: testACardUpAsTheTrackMovesOnStaysWhileTheNextSongIsHeldPaused
+    [Fact]
+    public void ACardUpAsTheTrackMovesOnStaysWhileTheNextSongIsHeldPaused()
+    {
+        // The owner, 1 Dec 2026: "sometimes the pause happens on the next song ... does that still show the card". The
+        // card, up as the track moves on, stays over the next song while Karaoke holds that one paused.
+        var stage = new KaraokeScoreStage();
+        var night = new KaraokeNight();
+        var result = KaraokeSongResult.Of([new("0", 0, "Lead", F.Score(90))])!;
+        var entry = F.Entry(90, "City Lights", ["Lead"], F.Now);
+        void Feed(string song, double time, bool playing, double wall, bool sung = true) =>
+            stage.Feed(new KaraokeScoreStage.Facts
+            {
+                Song = song, Lines = F.Lines, Time = time, Playing = playing, Wall = wall, CardStart = sung ? 30 : null,
+                Result = sung ? result : null, Entry = sung ? entry : null, Entries = [entry], TonightSince = F.Tonight,
+                Now = F.Now, UpNext = null,
+            }, night);
+        KaraokeCardState? Card(double wall, double time) =>
+            stage.Frame(KaraokeLiveBoard.Empty, time, wall, listening: false, reduced: false).Card;
+
+        // The card came in 2 s before the track ended; the track moves on by itself.
+        Feed("a", 30, true, 100);
+        Feed("a", 32, true, 102);
+        Assert.NotNull(Card(102, 32));
+        // The next song plays a moment, then Karaoke's pause reaches it.
+        Feed("b", 0.1, true, 102.2, sung: false);
+        Feed("b", 0.4, false, 102.6, sung: false);
+        var held = Card(104, 0.4);
+        Assert.NotNull(held); // the last song's card stays over the paused next song
+        Assert.Null(held!.Exit.Age);
+        Assert.Equal(2 + (104 - 102.2), held.Motion.Age ?? -1, 9); // its clock runs on from where it was
+        Assert.True(stage.Moves(104, false));
+        // Play goes on: after the grace, it leaves.
+        Feed("b", 0.4, true, 106, sung: false);
+        Assert.Null(Card(107, 1.4)!.Exit.Age); // within the grace
+        var leaving = Card(106 + KaraokeScoreStage.Carried.Grace + 0.1, 2);
+        Assert.NotNull(leaving);
+        Assert.Equal(0.1, leaving!.Exit.Age ?? -1, 9);
+        Feed("b", 3, true, 106 + KaraokeScoreStage.Carried.Grace + KaraokeExit.Clear + 0.2, sung: false);
+        Assert.Null(stage.CarriedNow); // gone
+    }
+
     // Ported from KaraokeScoreViewTests.swift: testTheStripShowsOnlyWithScoringAndAMic
     [Fact]
     public void TheStripShowsOnlyWithScoringAndAMic()
