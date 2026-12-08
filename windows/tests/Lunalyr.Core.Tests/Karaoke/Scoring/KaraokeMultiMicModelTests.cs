@@ -441,7 +441,6 @@ public class KaraokeMultiMicModelTests
         var sample = KaraokeScoringModel.VoiceSample(board);
         Assert.NotNull(sample);
         Assert.Equal(0.2, sample!.Rms);
-        Assert.Equal([67.0], sample.Trail.Select(p => p.Midi));
         Assert.Equal(0.5, sample.Vibrato, 1e-9);
         Assert.Equal(6.0, sample.VibratoRate);
         // A vibrato 1.5 s old no longer counts; nobody heard yet is no sample.

@@ -172,7 +172,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         }
     }
 
-    /// <summary>The loudest mic's level, pitch trail and vibrato (the Mac's KaraokeVoiceMeter reading the board).</summary>
+    /// <summary>The loudest mic's level and vibrato (the Mac's KaraokeVoiceMeter reading the board).</summary>
     public static KaraokeVoiceSample? VoiceSample(KaraokeLiveBoard board)
     {
         if (board.Mics.Count == 0) return null;
@@ -180,8 +180,6 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         foreach (var mic in board.Mics) if (mic.State.Level > loudest.State.Level) loudest = mic;
         var state = loudest.State;
         if (state.Trail.Count == 0 && state.Time == 0) return null;
-        var trail = new List<KaraokeVoicePoint>(state.Trail.Count);
-        foreach (var point in state.Trail) if (point.Midi is { } midi) trail.Add(new KaraokeVoicePoint(point.Time, midi));
         double vibrato = 0, rate = 5.5;
         // Vibrato noticed on the note still being held.
         if (state.Voiced)
@@ -198,7 +196,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
                 break;
             }
         }
-        return new KaraokeVoiceSample(state.Time, state.Level, vibrato, rate, trail);
+        return new KaraokeVoiceSample(state.Time, state.Level, vibrato, rate);
     }
 
     // ---- Feeding ----

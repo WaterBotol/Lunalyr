@@ -4,9 +4,6 @@
 
 namespace Lunalyr.Core.Karaoke;
 
-/// <summary>One point of a singer's pitch: song seconds and fractional MIDI note.</summary>
-public readonly record struct KaraokeVoicePoint(double Time, double Midi);
-
 /// <summary>
 /// The loudest picked mic's voice as last heard (the Mac's <c>KaraokeLiveBoard</c> as voice-lit reads it).
 /// </summary>
@@ -14,8 +11,8 @@ public readonly record struct KaraokeVoicePoint(double Time, double Midi);
 /// <param name="Rms">That sample's RMS level, 0–1.</param>
 /// <param name="Vibrato">Vibrato depth, 0–1.</param>
 /// <param name="VibratoRate">Vibrato rate (Hz).</param>
-/// <param name="Trail">Recent pitch, oldest first (absolute fractional MIDI).</param>
-public sealed record KaraokeVoiceSample(double Time, double Rms, double Vibrato, double VibratoRate, IReadOnlyList<KaraokeVoicePoint> Trail);
+/// <remarks>The pitch trail it carried for bending the lit word went with the bend (the Mac's c34b460).</remarks>
+public sealed record KaraokeVoiceSample(double Time, double Rms, double Vibrato, double VibratoRate);
 
 /// <summary>Where the karaoke stage reads the singer's voice. Thread-safe; cheap to read every frame.</summary>
 public interface IKaraokeLiveVoice

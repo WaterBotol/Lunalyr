@@ -4,7 +4,6 @@
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
-using Lunalyr.Core.Karaoke;
 using Lunalyr.Core.Logging;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
@@ -50,7 +49,8 @@ public sealed class KaraokeLyricsRound3RenderTests : IDisposable
 
     /// <summary>The stage drawn by itself at <paramref name="time"/> over black: its pixels, BGRA.</summary>
     private byte[] Render(IReadOnlyList<LyricLine> lines, double time, KaraokeLook look = KaraokeLook.Stage, KaraokeVoiceLight? voice = null,
-                          KaraokeDuetParts parts = KaraokeDuetParts.Off, KaraokeReadingsMode readings = KaraokeReadingsMode.Off)
+                          KaraokeDuetParts parts = KaraokeDuetParts.Off, KaraokeReadingsMode readings = KaraokeReadingsMode.Off,
+                          Action<KaraokeStage>? drawn = null)
     {
         using var stage = new KaraokeStage();
         stage.Prepare(lines, row => KaraokeText.For(lines[row], null, null, RomanizationDisplay.Off)
@@ -63,6 +63,7 @@ public sealed class KaraokeLyricsRound3RenderTests : IDisposable
         dc.Clear(new Color4(0, 0, 0, 1));
         stage.Draw(dc, _kit, frame, time);
         dc.EndDraw().CheckError();
+        drawn?.Invoke(stage);
         dc.Target = null;
         return _stage.Pixels();
     }
@@ -127,16 +128,13 @@ public sealed class KaraokeLyricsRound3RenderTests : IDisposable
 
     // ---- Voice-lit ----
 
+    // Ported from KaraokeLyricsRound3Tests.swift: testWithReduceMotionTheGlowOnlyAddsLight
     [Fact]
     public void WithReduceMotionTheGlowOnlyAddsLight()
     {
         LyricLine[] lines = [Line("HHHH HHHH", 1, 3)];
         var plain = Render(lines, 2.5);
-        var voice = new KaraokeVoiceLight(0.9)
-        {
-            Vibrato = 0.8, Motion = false,
-            Trail = [.. Enumerable.Range(0, 20).Select(k => new KaraokeVoicePoint(1.5 + k * 0.05, 60 + k % 3))],
-        };
+        var voice = new KaraokeVoiceLight(0.9) { Vibrato = 0.8, Motion = false };
         var lit = Render(lines, 2.5, voice: voice);
         int brighter = 0, darker = 0;
         for (var i = 0; i < plain.Length; i += 4)
@@ -153,26 +151,37 @@ public sealed class KaraokeLyricsRound3RenderTests : IDisposable
         Assert.Equal(0, Differing(Render(lines, 6), Render(lines, 6, voice: voice)));
     }
 
+    // Ported from KaraokeLyricsRound3Tests.swift: testTheGlowNeverRunsAheadOfTheSweep
     [Fact]
-    public void TheSungWordSwellsAndBendsWithMotion()
+    public void TheGlowNeverRunsAheadOfTheSweep()
     {
-        LyricLine[] lines = [Line("HHHH", 1, 3)];
-        var voice = new KaraokeVoiceLight(1)
+        // The glow lights what the sweep has passed, never the letters ahead.
+        LyricLine[] lines = [Line("HHHHHHHHHHHH", 1, 3)];
+        var plain = Render(lines, 2);
+        double wipe = 0;
+        var lit = Render(lines, 2, voice: new KaraokeVoiceLight(1), drawn: stage =>
         {
-            Trail = [.. Enumerable.Range(0, 40).Select(k => new KaraokeVoicePoint(0.5 + k * 0.05, k < 30 ? 60 : 61))],
-        };
-        // The sung letters, filled in the karaoke blue over their glow.
-        static (int Left, int Right, int Top) Ink(byte[] pixels)
+            var piece = stage.LinePiece(0)!;
+            var margin = Width * KaraokeStage.MarginShare;
+            var fit = Math.Min(1, (Width - 2 * margin) / Math.Max(piece.Width, 1));
+            wipe = margin + piece.WipeAt(2) * fit;
+        });
+        int furthest = 0, columns = 0;
+        for (var x = 0; x < Width; x++)
         {
-            var blue = Matching(pixels, KaraokeStage.Sung, 6);
-            return (blue.Min(p => p.X), blue.Max(p => p.X), blue.Min(p => p.Y));
+            var changed = false;
+            for (var y = 0; y < Height && !changed; y++)
+            {
+                var i = (y * Width + x) * 4;
+                changed = lit[i] > plain[i] + 5 || lit[i + 1] > plain[i + 1] + 5 || lit[i + 2] > plain[i + 2] + 5;
+            }
+            if (!changed) continue;
+            furthest = x;
+            columns++;
         }
-        var moved = Ink(Render(lines, 2.4, voice: voice));
-        var still = Ink(Render(lines, 2.4, voice: voice with { Motion = false }));
-        // Swelled by up to 4 % (the sung side, up to the wipe, only grows); bent up with the pitch, by at most 6 px on 92.
-        Assert.True(moved.Left < still.Left, $"{moved} {still}");
-        Assert.True(moved.Top < still.Top, $"{moved} {still}");
-        Assert.True(still.Top - moved.Top <= Type * (0.04 + 0.065) + 2, $"{moved} {still}");
+        // Something lights; nothing past the sweep.
+        Assert.True(columns > 20, $"{columns}");
+        Assert.True(furthest <= wipe + 2, $"{furthest} past {wipe}");
     }
 
     // ---- Band's stack ----

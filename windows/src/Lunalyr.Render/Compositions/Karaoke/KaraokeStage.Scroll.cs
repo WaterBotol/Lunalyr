@@ -75,7 +75,7 @@ internal sealed partial class KaraokeStage
             // A duet line is sung in the duet colour.
             var partSung = SungFor(line.Row, lineSung);
             var sung = position < -0.5 ? partSung with { W = partSung.W * 0.55f } : partSung;
-            var shape = Math.Abs(position) < 0.5 ? VoiceLit(piece, At(margin, baseline), fit, presence, partSung, motion: true) : null;
+            DrawVoiceGlow(piece, At(margin, baseline), fit, presence * Math.Max(0, 1 - Math.Abs(position) * 2), partSung);
             double[]? lifts = null;
             if (!_f.ReduceMotion && wipes)
             {
@@ -83,7 +83,7 @@ internal sealed partial class KaraokeStage
                 for (var i = 0; i < lifts.Length; i++) lifts[i] = KaraokeLooks.Lift(piece.Spans[i].Start, piece.Spans[i].End, _time);
             }
             _paint.Paint(piece, At(margin, baseline), fit, presence, wipes ? piece.WipeAt(_time) : piece.Unwiped, rest, sung, ScrollShadow,
-                         weighted: false, lifts, shape);
+                         weighted: false, lifts);
             if (!(Math.Abs(position) < 0.6)) continue;
             var near = presence * (1 - Math.Abs(position) * 1.6);
             var hasReading = false;

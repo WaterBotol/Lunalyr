@@ -1,14 +1,17 @@
-// Voice-lit lyrics (the Mac's KaraokeVoiceLit.swift, Test Build 191's 063c541; Lunalyr's own lines), the maths: while
-// Scoring listens to a picked mic, the word being sung lights with the singer's voice: a glow in the line's own sung
-// colour that only adds light, swelling with the loudest mic's level, shimmering on vibrato, the word swelling up to
-// 4 % and its baseline bending up to 0.065 of the type size with the singer's own pitch shape. Letter colours are never
-// changed or darkened. Gaps light nothing. Reduce Motion: glow only.
+// Voice-lit lyrics (the Mac's KaraokeVoiceLit.swift, Test Build 191's 063c541 and 193's c34b460; Lunalyr's own lines),
+// the maths: while Scoring listens to a picked mic, the words light with the singer's voice as the sweep passes them: a
+// glow in the line's own sung colour that only adds light, swelling with the loudest mic's level and shimmering on
+// vibrato. It lights what has been swept, never ahead of it, comes in and goes out softly, and leaves the letters where
+// they are. (Until 3 Dec 2026 it lit the whole word at once, swelled it 4 %, bent it with the raw pitch and dropped it in
+// one frame at the next word; the owner found Karaoke's sweep "really buggy" with it.) Letter colours are never changed
+// or darkened. Gaps light nothing. Reduce Motion: no shimmer.
 //
 // Everything drawn is a pure function of song time and the voice's samples: the level's attack and release follow a
 // one-pole curve in closed form from the last sample, and the shimmer's phase is taken from time. The samples come
 // through IKaraokeLiveVoice (scoring's, never a microphone opened here).
 
 using Lunalyr.Core.Karaoke;
+using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions;
 
@@ -20,9 +23,7 @@ public sealed record KaraokeVoiceLight(double Level)
     public double Vibrato { get; init; }
     /// <summary>Vibrato rate (Hz).</summary>
     public double VibratoRate { get; init; } = 5.5;
-    /// <summary>The singer's recent pitch (absolute, fractional MIDI), oldest first.</summary>
-    public IReadOnlyList<KaraokeVoicePoint> Trail { get; init; } = [];
-    /// <summary>False with Reduce Motion: glow only, no swell, bend, ripple or shimmer.</summary>
+    /// <summary>False with Reduce Motion: no ripple or shimmer.</summary>
     public bool Motion { get; init; } = true;
 
     // ---- Constants (the features README §3) ----
@@ -37,16 +38,19 @@ public sealed record KaraokeVoiceLight(double Level)
     public const double GlowWidth = 0.34;
     /// <summary>Core: white at this times the level, this wide, this blurred (type sizes).</summary>
     public const double CoreOpacity = 0.35, CoreWidth = 0.12, CoreRadius = 0.035;
-    /// <summary>The word swells by up to this share about its centre on the baseline.</summary>
-    public const double SwellCap = 0.04;
-    /// <summary>Bend: this share of the size per 100 cents from the singer's median of the last <see cref="MedianWindow"/> s, at most <see cref="BendCap"/>.</summary>
-    public const double BendPer100 = 0.05, BendCap = 0.065, MedianWindow = 1.5;
+    /// <summary>A word's glow comes in over this long from its start...</summary>
+    public const double WordAttack = 0.12;
+    /// <summary>...and ends at the sweep over this much of the line (type sizes).</summary>
+    public const double SweepSoftness = 0.5;
     /// <summary>Vibrato: the glow's outline ripples this much (type sizes) at this wavelength, and dims by up to <see cref="ShimmerDepth"/> between crests.</summary>
     public const double RippleAmplitude = 0.035, RippleWavelength = 0.55, ShimmerDepth = 0.6;
-    /// <summary>Contour samples across a word.</summary>
-    public const int ContourSamples = 16;
-
     public static double GlowOpacity(double level) => 0.22 + 0.58 * level;
+
+    /// <summary>
+    /// A lit word's glow opacity at <paramref name="strength"/>: <see cref="GlowOpacity"/>, from nothing at no voice, so a
+    /// word's glow never starts or ends at a step.
+    /// </summary>
+    public static double SoftGlowOpacity(double strength) => GlowOpacity(strength) * Easing.Smoothstep(strength / 0.15);
     public static double GlowRadius(double level) => 0.07 + 0.09 * level;
 
     /// <summary>An RMS level (0–1) on the 0–1 scale.</summary>
@@ -57,41 +61,8 @@ public sealed record KaraokeVoiceLight(double Level)
         return Math.Clamp((db - FloorDb) / (CeilingDb - FloorDb), 0, 1);
     }
 
-    /// <summary>The bend (type sizes, + is up) for <paramref name="cents"/> from the median.</summary>
-    public static double Bend(double cents) => Math.Clamp(cents / 100 * BendPer100, -BendCap, BendCap);
-
     /// <summary>The shimmer's and ripple's phase at song time <paramref name="time"/>.</summary>
     public double Phase(double time) => 2 * Math.PI * VibratoRate * time;
-
-    /// <summary>
-    /// The pitch across a word sung from <paramref name="start"/> to <paramref name="end"/>, sampled evenly, in cents
-    /// from the singer's median of the last <see cref="MedianWindow"/> s; held at the latest value past
-    /// <paramref name="time"/>. Empty without pitch.
-    /// </summary>
-    public IReadOnlyList<double> Contour(double start, double end, double time)
-    {
-        var recent = Trail.Where(p => p.Time > time - MedianWindow && p.Time <= time + 1e-9).Select(p => p.Midi).Order().ToList();
-        if (recent.Count == 0 || !(end > start)) return [];
-        var median = recent[recent.Count / 2];
-        var contour = new double[ContourSamples];
-        var last = 0.0;
-        for (var k = 0; k < ContourSamples; k++)
-        {
-            var t = start + (end - start) * k / (ContourSamples - 1);
-            if (t <= time)
-            {
-                for (var i = Trail.Count - 1; i >= 0; i--)
-                {
-                    var p = Trail[i];
-                    if (!(p.Time <= t + 1e-6 && p.Time >= start - 0.05)) continue;
-                    last = (p.Midi - median) * 100;
-                    break;
-                }
-            }
-            contour[k] = last;
-        }
-        return contour;
-    }
 
     /// <summary>
     /// The vibrato noticed on the note still being held: an event at <paramref name="eventTime"/> counts from just
@@ -105,44 +76,26 @@ public sealed record KaraokeVoiceLight(double Level)
     }
 
     /// <summary>
-    /// The word lit at <paramref name="time"/> among <paramref name="words"/> (start and end, in singing order): the one
-    /// being sung or, after it ends and before the next begins, the one fading on the release; with its glow strength
-    /// (the level times that fade). Null for none.
+    /// The words lit at <paramref name="time"/> among <paramref name="words"/> (start and end, in singing order), each
+    /// with its glow's strength (the level times its rise and its fade): the one being sung, and those before it still
+    /// fading on the release. Each comes in over <see cref="WordAttack"/>, so none snaps on or off as the next begins.
     /// </summary>
-    public (int Index, double Strength)? LitWord(IReadOnlyList<(double Start, double End)> words, double time)
+    public IReadOnlyList<(int Index, double Strength)> LitWords(IReadOnlyList<(double Start, double End)> words, double time)
     {
         ArgumentNullException.ThrowIfNull(words);
-        var index = -1;
-        for (var i = 0; i < words.Count; i++)
-            if (words[i].Start <= time) index = i;
-        if (index < 0) return null;
-        var word = words[index];
-        var fade = time < word.End ? 1 : Math.Exp(-(time - word.End) / Afterglow);
-        var strength = Math.Clamp(Level, 0, 1) * fade;
-        return strength > 0.01 ? (index, strength) : null;
-    }
-
-    /// <summary>
-    /// How the lit word's shape follows the voice with motion: its swell (a scale about its centre on the baseline) and
-    /// its bend across it as a straight line, the least-squares fit of the contour (type sizes up at its left and right).
-    /// The Mac bends each point of the word's outline by the contour under it; Windows tilts the word along the fit.
-    /// </summary>
-    public (double Swell, double BendLeft, double BendRight) Shape(double strength, double start, double end, double time)
-    {
-        if (!Motion) return (1, 0, 0);
-        var swell = 1 + SwellCap * Math.Clamp(strength, 0, 1);
-        var contour = Contour(start, end, time);
-        if (contour.Count < 2) return (swell, 0, 0);
-        var n = contour.Count;
-        double meanU = (n - 1) / 2.0, meanB = contour.Average(Bend), num = 0, den = 0;
-        for (var k = 0; k < n; k++)
+        var level = Math.Clamp(Level, 0, 1);
+        if (!(level > 0.01)) return [];
+        var lit = new List<(int Index, double Strength)>();
+        for (var index = 0; index < words.Count; index++)
         {
-            num += (k - meanU) * (Bend(contour[k]) - meanB);
-            den += (k - meanU) * (k - meanU);
+            var word = words[index];
+            if (!(word.Start <= time)) continue;
+            var rise = Easing.Smoothstep((time - word.Start) / WordAttack);
+            var fade = time < word.End ? 1 : Math.Exp(-(time - word.End) / Afterglow);
+            var strength = level * rise * fade;
+            if (strength > 0.01) lit.Add((index, strength));
         }
-        var slope = den > 0 ? num / den : 0;
-        double At(double u) => Math.Clamp(meanB + slope * (u - meanU), -BendCap, BendCap);
-        return (swell, At(0), At(n - 1));
+        return lit;
     }
 }
 
@@ -179,7 +132,7 @@ public sealed class KaraokeLevelFollower
 
 /// <summary>
 /// Reads the singer's voice for the lyrics (the Mac's <c>KaraokeVoiceMeter</c>): the newest sample's level through the
-/// follower, its pitch trail and its vibrato. Held per layer; one thread.
+/// follower, and its vibrato. Held per layer; one thread.
 /// </summary>
 public sealed class KaraokeVoiceMeter
 {
@@ -206,7 +159,6 @@ public sealed class KaraokeVoiceMeter
         {
             Vibrato = Math.Clamp(sample.Vibrato, 0, 1),
             VibratoRate = sample.VibratoRate > 0 ? sample.VibratoRate : 5.5,
-            Trail = sample.Trail,
             Motion = motion,
         };
     }

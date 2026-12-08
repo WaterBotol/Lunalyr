@@ -29,8 +29,7 @@ internal sealed partial class KaraokeStage
             var x = piece is null ? Width / 2 : (Width - piece.Width * fit) / 2;
             if (piece is not null)
             {
-                // The voice's glow only: Neon's tubes are not swelled or bent.
-                VoiceLit(piece, At(x, baseline), fit, presence, glow, motion: false);
+                DrawVoiceGlow(piece, At(x, baseline), fit, presence, glow);
                 _paint.PaintNeon(piece, At(x, baseline), fit, presence, piece.WipeAt(_time), glow);
             }
             var stack = plan.StackOf(line.Row);

@@ -19,29 +19,6 @@ namespace Lunalyr.Render.Compositions.Karaoke;
 /// <summary>A baked alpha mask and where its top-left sits in its piece's units.</summary>
 internal readonly record struct KaraokeMask(ID2D1Bitmap1 Bitmap, Vector2 Origin);
 
-/// <summary>
-/// How the word lit by the singer's voice is painted (voice-lit): swelled by <paramref name="Swell"/> about its centre on
-/// the baseline, and bent up by <paramref name="BendLeft"/> at its left to <paramref name="BendRight"/> at its right (type
-/// sizes; the Mac bends each point of the outline by the pitch under it, Windows tilts the word along the pitch's line).
-/// </summary>
-/// <param name="Span">The word's index in its piece's spans.</param>
-internal readonly record struct KaraokeWordShape(int Span, double Swell, double BendLeft, double BendRight)
-{
-    /// <summary>The word moves at all (with Reduce Motion it never does).</summary>
-    public bool Moves => Swell != 1 || BendLeft != 0 || BendRight != 0;
-
-    /// <summary>The move in the piece's units (its left at 0, baseline at y 0; y grows down).</summary>
-    public Matrix3x2 In(KaraokePiece piece)
-    {
-        var span = piece.Spans[Span];
-        var width = Math.Max(1, span.Right - span.Left);
-        var centre = (span.Left + span.Right) / 2;
-        var slope = -piece.Size * (BendRight - BendLeft) / width;
-        var lift = -piece.Size * BendLeft - slope * span.Left;
-        return new Matrix3x2((float)Swell, (float)slope, 0, (float)Swell, (float)(centre - Swell * centre), (float)lift);
-    }
-}
-
 /// <summary>One text set for karaoke: its letters, words and baked masks (piece units: its left at 0, baseline at y 0).</summary>
 internal sealed class KaraokePiece : IDisposable
 {
@@ -265,29 +242,25 @@ internal sealed class KaraokePainter : IDisposable
     /// <paramref name="weighted"/>. <paramref name="lifts"/> (per word of its spans, Scroll) raise each word.
     /// </summary>
     public void Paint(KaraokePiece piece, Vector2 origin, double scale, double opacity, double wipe, Vector4 unsung, Vector4 sung,
-                      double shadow, bool weighted = true, IReadOnlyList<double>? lifts = null, KaraokeWordShape? shape = null)
+                      double shadow, bool weighted = true, IReadOnlyList<double>? lifts = null)
     {
         if (!(opacity > 0.002)) return;
         Layered(opacity, () =>
         {
             var lifted = lifts is not null && lifts.Count == piece.Spans.Length && piece.Spans.Length > 0;
-            var shaped = shape is { Moves: true } lit && lit.Span >= 0 && lit.Span < piece.Spans.Length;
-            if (!lifted && !shaped)
+            if (!lifted)
             {
                 PaintPart(piece, origin, scale, wipe, unsung, sung, shadow, weighted, float.NegativeInfinity, float.PositiveInfinity, Matrix3x2.Identity);
                 return;
             }
-            // Each word clipped to its own stretch (from its left to the next word's), raised by its lift; the word lit
-            // by the voice from the end of the one before, swelled and bent.
+            // Each word clipped to its own stretch (from its left to the next word's), raised by its lift.
             var order = Enumerable.Range(0, piece.Spans.Length).OrderBy(i => piece.Spans[i].Left).ToArray();
             for (var k = 0; k < order.Length; k++)
             {
                 var i = order[k];
-                var isShaped = shaped && i == shape!.Value.Span;
-                var from = k == 0 ? float.NegativeInfinity : (float)(isShaped ? piece.Spans[order[k - 1]].Right : piece.Spans[i].Left);
+                var from = k == 0 ? float.NegativeInfinity : (float)piece.Spans[i].Left;
                 var to = k + 1 < order.Length ? (float)piece.Spans[order[k + 1]].Left : float.PositiveInfinity;
-                var move = lifted ? Matrix3x2.CreateTranslation(0, -(float)(lifts![i] * KaraokeLooks.LiftHeight * piece.Size)) : Matrix3x2.Identity;
-                if (isShaped) move = shape!.Value.In(piece) * move;
+                var move = Matrix3x2.CreateTranslation(0, -(float)(lifts![i] * KaraokeLooks.LiftHeight * piece.Size));
                 PaintPart(piece, origin, scale, wipe, unsung, sung, shadow, weighted, from, to, move);
             }
         });
@@ -343,36 +316,115 @@ internal sealed class KaraokePainter : IDisposable
     }
 
     /// <summary>
-    /// Voice-lit's glow under the word <paramref name="shape"/> lights (the Mac's <c>drawVoiceGlow</c>): the word's outline
-    /// stroked <see cref="KaraokeVoiceLight.GlowWidth"/> wide and filled, blurred by the table's radius for
-    /// <paramref name="strength"/>, in <paramref name="colour"/> at the table's opacity; a white core over it. Added to
-    /// what is under it, so it only adds light; drawn before the letters, outside their layer. The blur steps through
-    /// four levels (each baked once per word); the vibrato's ripple and shimmer are not drawn.
+    /// Voice-lit's glow under <paramref name="piece"/>'s <paramref name="lit"/> words (the Mac's <c>drawVoiceGlow</c>, c34b460):
+    /// each word's outline stroked <see cref="KaraokeVoiceLight.GlowWidth"/> wide and filled, blurred by the table's radius
+    /// for its strength, in <paramref name="colour"/> at <see cref="KaraokeVoiceLight.SoftGlowOpacity"/>; a white core over
+    /// it. Everything swept, fading out over <see cref="KaraokeVoiceLight.SweepSoftness"/> type sizes up to the sweep at
+    /// <paramref name="wipe"/> (piece units), never ahead of it; past the line's end the wipe is a size on, so the last
+    /// letter keeps its halo. Added to what is under it, so it only adds light; drawn before the letters, outside their
+    /// layer. The letters are not touched. The blur steps through four levels (each baked once per word), each strength
+    /// a blend of the two either side; the vibrato's ripple and shimmer are not drawn.
     /// </summary>
-    public void PaintVoiceGlow(KaraokePiece piece, KaraokeWordShape shape, Vector2 origin, double scale, double opacity, double strength,
-                               Vector4 colour)
+    public void PaintVoiceGlow(KaraokePiece piece, IReadOnlyList<(int Index, double Strength)> lit, Vector2 origin, double scale, double opacity,
+                               double wipe, Vector4 colour)
     {
-        if (piece.Outline is null || shape.Span < 0 || shape.Span >= piece.Spans.Length || !(opacity > 0.002) || !(strength > 0.01)) return;
-        var step = Math.Clamp((int)(strength * 4), 0, 3);
-        if (!piece.VoiceMasks.TryGetValue((shape.Span, step), out var masks))
+        if (piece.Outline is null || lit.Count == 0 || !(opacity > 0.002)) return;
+        var size = piece.Size;
+        var soft = (float)(size * KaraokeVoiceLight.SweepSoftness);
+        // Left of the sweep is swept, or right of it for a right-to-left line.
+        float sweep, from;
+        if (piece.RightToLeft)
         {
-            masks = BakeWord(piece, shape.Span, (step + 0.5) / 4);
-            piece.VoiceMasks[(shape.Span, step)] = masks;
+            sweep = (float)Math.Max(wipe, piece.X0 - size);
+            if (!(sweep < piece.X1 + 2 * size)) return;
+            from = sweep + soft;
+        }
+        else
+        {
+            sweep = (float)Math.Min(wipe, piece.X1 + size);
+            if (!(sweep > piece.X0 - 2 * size)) return;
+            from = sweep - soft;
         }
         var dc = _dc!;
         var blend = dc.PrimitiveBlend;
         dc.PrimitiveBlend = PrimitiveBlend.Add;
         try
         {
-            dc.Transform = shape.In(piece) * Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation(origin);
-            var glow = (float)(KaraokeVoiceLight.GlowOpacity(strength) * opacity);
-            if (masks.Glow is { } outer) FillMask(outer, colour with { W = glow }, Vector2.Zero);
-            if (masks.Core is { } core) FillMask(core, new Vector4(1, 1, 1, (float)(KaraokeVoiceLight.CoreOpacity * strength * opacity)), Vector2.Zero);
+            dc.Transform = Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation(origin);
+            var glow = Fade(colour, from, sweep);
+            var core = Fade(Vector4.One, from, sweep);
+            foreach (var (span, strength) in lit)
+            {
+                if (span < 0 || span >= piece.Spans.Length || !(strength > 0.01)) continue;
+                // Between the baked blur steps either side of this strength.
+                var u = Math.Clamp(strength * 4 - 0.5, 0, 3);
+                var low = (int)Math.Floor(u);
+                var high = Math.Min(3, low + 1);
+                var share = u - low;
+                var alpha = KaraokeVoiceLight.SoftGlowOpacity(strength) * opacity;
+                var lower = WordMasks(piece, span, low);
+                if (lower.Glow is { } a) FillFaded(a, glow, alpha * (1 - share));
+                if (share > 0 && WordMasks(piece, span, high).Glow is { } b) FillFaded(b, glow, alpha * share);
+                if (lower.Core is { } c) FillFaded(c, core, KaraokeVoiceLight.CoreOpacity * strength * opacity);
+            }
         }
         finally
         {
             dc.PrimitiveBlend = blend;
         }
+    }
+
+    /// <summary>Word <paramref name="span"/>'s glow and core baked at blur step <paramref name="step"/> (0–3), once.</summary>
+    private (KaraokeMask? Glow, KaraokeMask? Core) WordMasks(KaraokePiece piece, int span, int step)
+    {
+        if (!piece.VoiceMasks.TryGetValue((span, step), out var masks))
+        {
+            masks = BakeWord(piece, span, (step + 0.5) / 4);
+            piece.VoiceMasks[(span, step)] = masks;
+        }
+        return masks;
+    }
+
+    private readonly Dictionary<Vector4, ID2D1LinearGradientBrush> _fades = [];
+
+    /// <summary><paramref name="colour"/> whole at <paramref name="from"/>, clear at <paramref name="to"/> (piece units, along x).</summary>
+    private ID2D1LinearGradientBrush Fade(Vector4 colour, float from, float to)
+    {
+        colour.W = 1;
+        if (!_fades.TryGetValue(colour, out var brush))
+        {
+            if (_fades.Count > 16) DropFades();
+            GradientStop[] stops =
+            [
+                new(0, new Color4(colour.X, colour.Y, colour.Z, 1)), new(1, new Color4(colour.X, colour.Y, colour.Z, 0)),
+            ];
+            using var collection = _dc!.CreateGradientStopCollection(stops, Gamma.StandardRgb, ExtendMode.Clamp);
+            brush = _dc.CreateLinearGradientBrush(new LinearGradientBrushProperties(Vector2.Zero, Vector2.UnitX), collection);
+            _fades[colour] = brush;
+        }
+        brush.StartPoint = new Vector2(from, 0);
+        brush.EndPoint = new Vector2(to, 0);
+        return brush;
+    }
+
+    private void DropFades()
+    {
+        foreach (var brush in _fades.Values) brush.Dispose();
+        _fades.Clear();
+    }
+
+    /// <summary>An alpha mask filled with <paramref name="brush"/> at <paramref name="opacity"/>.</summary>
+    private void FillFaded(KaraokeMask mask, ID2D1LinearGradientBrush brush, double opacity)
+    {
+        if (!(opacity > 0.001)) return;
+        var dc = _dc!;
+        var size = mask.Bitmap.PixelSize;
+        var at = mask.Origin;
+        var mode = dc.AntialiasMode;
+        dc.AntialiasMode = AntialiasMode.Aliased;
+        brush.Opacity = (float)Math.Clamp(opacity, 0, 1);
+        dc.FillOpacityMask(mask.Bitmap, brush, new Vortice.RawRectF(at.X, at.Y, at.X + size.Width, at.Y + size.Height), null);
+        dc.AntialiasMode = mode;
     }
 
     /// <summary>Word <paramref name="span"/>'s glow at <paramref name="level"/> and its core, baked from its letters alone.</summary>
@@ -512,6 +564,7 @@ internal sealed class KaraokePainter : IDisposable
     public void Dispose()
     {
         DropDiscs();
+        DropFades();
         _blurOut?.Dispose();
         _blurOut = null;
         _blur?.Dispose();

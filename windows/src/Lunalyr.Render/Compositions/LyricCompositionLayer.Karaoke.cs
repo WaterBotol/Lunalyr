@@ -66,7 +66,7 @@ internal abstract partial class LyricCompositionLayer : ISongPacedLayer
             rest = LyricInks.Vector(ink.Rest);
             sung = LyricInks.Vector(ink.Sung);
         }
-        // The voice lights the word being sung on the wallpaper only, while Scoring listens and voice-lit is on.
+        // The voice lights the words being sung on the wallpaper only, while Scoring listens and voice-lit is on.
         var voice = !floating && options is { Scoring: true, VoiceLit: true }
             ? (_karaokeVoice ??= new KaraokeVoiceMeter()).Light(scene.KaraokeVoice, time, motion: !ReduceMotion)
             : null;

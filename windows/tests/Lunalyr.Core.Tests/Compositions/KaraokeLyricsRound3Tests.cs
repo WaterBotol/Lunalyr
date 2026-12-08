@@ -211,10 +211,6 @@ public sealed class KaraokeLyricsRound3Tests
             Assert.Equal(opacity, KaraokeVoiceLight.GlowOpacity(level), 3);
             Assert.True(Math.Abs(KaraokeVoiceLight.GlowRadius(level) * 92 - blur) <= 0.1);
         }
-        Assert.Equal(0.05, KaraokeVoiceLight.Bend(100), 9);
-        // Capped at 6 px on 92 px type.
-        Assert.Equal(0.065, KaraokeVoiceLight.Bend(400), 9);
-        Assert.Equal(-0.065, KaraokeVoiceLight.Bend(-400), 9);
     }
 
     [Fact]
@@ -242,42 +238,73 @@ public sealed class KaraokeLyricsRound3Tests
         Assert.Equal(follower.LevelAt(2.6), twin.LevelAt(2.6));
     }
 
+    private static (double Start, double End)[] Words(LyricLine line) => [.. line.Words.Select(w => (w.Start, w.End))];
+
+    // Ported from KaraokeLyricsRound3Tests.swift: testTheWordBeingSungLightsAndItsGlowFades
     [Fact]
-    public void OnlyTheWordBeingSungLightsAndItsGlowFades()
+    public void TheWordBeingSungLightsAndItsGlowFades()
     {
-        var line = Line("one two three", 4, 7);
-        var words = line.Words.Select(w => (w.Start, w.End)).ToArray();
+        var words = Words(Line("one two three", 4, 7));
         var voice = new KaraokeVoiceLight(0.8);
         // Nothing before the first word.
-        Assert.Null(voice.LitWord(words, 3.9));
-        Assert.Equal(1, voice.LitWord(words, 5.5)?.Index);
-        Assert.Equal(0.8, voice.LitWord(words, 5.5)!.Value.Strength, 9);
+        Assert.Empty(voice.LitWords(words, 3.9));
+        var lit = voice.LitWords(words, 5.5);
+        Assert.Equal(1, lit[^1].Index);
+        Assert.Equal(0.8, lit[^1].Strength, 9);
         // The glow fades on the release.
-        Assert.Equal(0.8 * Math.Exp(-1), voice.LitWord(words, words[2].End + 0.25)!.Value.Strength, 6);
+        Assert.Equal(0.8 * Math.Exp(-1), voice.LitWords(words, words[2].End + 0.25)[^1].Strength, 6);
         // Gaps light nothing.
-        Assert.Null(voice.LitWord(words, words[2].End + 2));
-        Assert.Null(new KaraokeVoiceLight(0).LitWord(words, 5.5));
+        Assert.Empty(voice.LitWords(words, words[2].End + 2));
+        Assert.Empty(new KaraokeVoiceLight(0).LitWords(words, 5.5));
     }
 
+    // Ported from KaraokeLyricsRound3Tests.swift: testGlowsComeInAndGoWithoutAStep
     [Fact]
-    public void ThePitchShapeIsTheSingersOwnAroundTheirMedian()
+    public void GlowsComeInAndGoWithoutAStep()
     {
-        var voice = new KaraokeVoiceLight(0.5)
+        // No word's glow snaps on or off as the next begins.
+        var words = Words(Line("one two three", 4, 7));
+        var voice = new KaraokeVoiceLight(1);
+        var last = new Dictionary<int, double>();
+        var largest = 0.0;
+        for (var frame = 0; frame < 300; frame++)
         {
-            Trail = [.. Enumerable.Range(0, 31).Select(k => new KaraokeVoicePoint(9 + k * 0.05, k < 24 ? 60 : 61))],
-        };
-        var contour = voice.Contour(10, 11, 10.5);
-        Assert.Equal(KaraokeVoiceLight.ContourSamples, contour.Count);
-        // At the median; a semitone up; held at the latest after now.
-        Assert.Equal(0, contour[0], 9);
-        Assert.Equal(100, contour[4], 9);
-        Assert.Equal(100, contour[^1], 9);
-        Assert.Empty(new KaraokeVoiceLight(0.5).Contour(10, 11, 10.5));
-        // Windows tilts the word along the pitch's line: up towards its end, within the cap; none with Reduce Motion.
-        var (swell, left, right) = voice.Shape(1, 10, 11, 10.5);
-        Assert.Equal(1.04, swell, 9);
-        Assert.True(right > left && right > 0 && right <= KaraokeVoiceLight.BendCap);
-        Assert.Equal((1.0, 0.0, 0.0), (voice with { Motion = false }).Shape(1, 10, 11, 10.5));
+            var now = voice.LitWords(words, 3.9 + frame / 60.0).ToDictionary(l => l.Index, l => l.Strength);
+            for (var word = 0; word < 3; word++)
+                largest = Math.Max(largest, Math.Abs(now.GetValueOrDefault(word) - last.GetValueOrDefault(word)));
+            last = now;
+        }
+        // Over at least a few frames, each way.
+        Assert.True(largest < 0.25, $"{largest}");
+        // And its opacity comes from nothing (Windows' own: the Mac multiplies it in as it draws).
+        Assert.Equal(0, KaraokeVoiceLight.SoftGlowOpacity(0));
+        Assert.Equal(KaraokeVoiceLight.GlowOpacity(0.5), KaraokeVoiceLight.SoftGlowOpacity(0.5), 9);
+    }
+
+    // Ported from KaraokeLyricsRound3Tests.swift: testTheWipeRunsSmoothlyThroughOverlappingWords
+    [Fact]
+    public void TheWipeRunsSmoothlyThroughOverlappingWords()
+    {
+        // Words timed over each other: the wipe never leaps or goes back. The Mac sets "alpha bravo" in its font; here
+        // the two words' spans stand in for it: five letters 0.6 of the size wide each, a space of 0.25 between.
+        var line = Line("alpha bravo", 1, 3);
+        line = line with { Words = [line.Words[0] with { End = 2.6 }, line.Words[1] with { Start = 2.0, End = 3 }] };
+        const double size = 92, word = 5 * 0.6 * size, space = 0.25 * size;
+        KaraokeWordSpan[] spans =
+        [
+            new(line.Words[0].Start, line.Words[0].End, 0, word),
+            new(line.Words[1].Start, line.Words[1].End, word + space, 2 * word + space),
+        ];
+        var width = spans[1].Right;
+        double last = KaraokeWipe.X(spans, 1.001, size), largest = 0;
+        for (var frame = 1; frame < 119; frame++)
+        {
+            var now = KaraokeWipe.X(spans, 1.001 + frame / 60.0, size);
+            Assert.True(now >= last, $"{frame}: {now} < {last}");
+            largest = Math.Max(largest, now - last);
+            last = now;
+        }
+        Assert.True(largest < width * 0.1, $"{largest}");
     }
 
     [Fact]
@@ -291,7 +318,7 @@ public sealed class KaraokeLyricsRound3Tests
         Assert.Equal(0, KaraokeVoiceLight.HeldVibrato(false, 10, 30, 6, 10.4).Depth);
         // The meter reads scoring's sample through the follower.
         var meter = new KaraokeVoiceMeter();
-        var sample = new KaraokeVoiceSample(10, Math.Pow(10, -10.0 / 20), 0.5, 6, []);
+        var sample = new KaraokeVoiceSample(10, Math.Pow(10, -10.0 / 20), 0.5, 6);
         var light = meter.Light(new Voice(sample), 11, motion: true)!;
         Assert.Equal(1, light.Level, 6);
         Assert.Equal((0.5, 6.0), (light.Vibrato, light.VibratoRate));

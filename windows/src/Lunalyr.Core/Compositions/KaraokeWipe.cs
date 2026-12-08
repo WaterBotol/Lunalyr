@@ -57,9 +57,11 @@ public static class KaraokeWipe
 
     /// <summary>
     /// The wipe's x at <paramref name="time"/> over <paramref name="spans"/> (in singing order): linear across a word's
-    /// own letters from its start to its end, resting at its last letter until the next word starts. Before the first
-    /// word it stands <paramref name="typeSize"/> left of the first letter; after the last word, <paramref name="typeSize"/>
-    /// right of the last, so no edge is left on a letter. Negative infinity for a line with no words.
+    /// own letters from its start to its end, resting at its last letter until the next word starts. A word timed over
+    /// the next (a few sources) is through by the time the next begins, so the wipe never leaps into the middle of the
+    /// next (the Mac's c34b460). Before the first word it stands <paramref name="typeSize"/> left of the first letter;
+    /// after the last word, <paramref name="typeSize"/> right of the last, so no edge is left on a letter. Negative
+    /// infinity for a line with no words.
     /// </summary>
     /// <param name="rightToLeft">
     /// A line in a right-to-left script (Arabic, Hebrew; not in the Mac's notes): the wipe runs the other way, from each
@@ -79,8 +81,10 @@ public static class KaraokeWipe
         {
             var span = spans[i];
             if (time < span.Start) continue;
-            if (time >= span.End || !(span.End > span.Start)) return Trail(span);
-            return Lead(span) + (Trail(span) - Lead(span)) * ((time - span.Start) / (span.End - span.Start));
+            var end = span.End;
+            if (i + 1 < spans.Length && spans[i + 1].Start > span.Start) end = Math.Min(end, spans[i + 1].Start);
+            if (time >= end || !(end > span.Start)) return Trail(span);
+            return Lead(span) + (Trail(span) - Lead(span)) * ((time - span.Start) / (end - span.Start));
         }
         return Lead(spans[0]) - ahead;
     }

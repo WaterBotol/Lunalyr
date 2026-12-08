@@ -5,7 +5,8 @@
 // Neon (KaraokeStage.Neon.cs), Band (KaraokeStage.Band.cs) and Scroll (KaraokeStage.Scroll.cs). Letters are painted with
 // KaraokeType's finish (Karaoke/KaraokePainter.cs); the title card and corner title are in KaraokeStage.Title.cs.
 // Lyrics round 3 (063c541): a duet's lines are sung in the duet colour (KaraokeDuet), Stage and Neon set the translation
-// under the romanisation, never wiped, and the word being sung lights with the singer's voice (KaraokeVoiceLit).
+// under the romanisation, never wiped, and the words light with the singer's voice as the sweep passes them
+// (KaraokeVoiceLit; c34b460).
 
 using System.Numerics;
 using Lunalyr.Core.Compositions;
@@ -251,8 +252,8 @@ internal sealed partial class KaraokeStage : IDisposable
             var sung = SungFor(line.Row, Sung);
             if (piece is not null)
             {
-                var shape = VoiceLit(piece, At(x, baseline), fit, presence, sung, motion: true);
-                _paint.Paint(piece, At(x, baseline), fit, presence, piece.WipeAt(_time), Unsung, sung, KaraokeType.ShadowOpacity, shape: shape);
+                DrawVoiceGlow(piece, At(x, baseline), fit, presence, sung);
+                _paint.Paint(piece, At(x, baseline), fit, presence, piece.WipeAt(_time), Unsung, sung, KaraokeType.ShadowOpacity);
             }
             var stack = plan.StackOf(line.Row);
             if (piece is not null && ReadingOf(line) is var (readingText, readingWords))
@@ -297,21 +298,17 @@ internal sealed partial class KaraokeStage : IDisposable
     // ---- Voice-lit (the Mac's KaraokeVoiceLit.swift) ----
 
     /// <summary>
-    /// The word of <paramref name="piece"/> lit by the singer's voice, its glow drawn under the letters in
-    /// <paramref name="colour"/> (light only); and, with motion, how the word swells and bends as it is painted. Null when
-    /// no word is lit (no voice, a gap, or the letters fade out).
+    /// The glow under <paramref name="piece"/>'s words lit by the singer's voice, in <paramref name="colour"/>, up to the
+    /// sweep: light only, never a shade. The letters themselves are not touched (the Mac's c34b460).
     /// </summary>
-    private KaraokeWordShape? VoiceLit(KaraokePiece piece, Vector2 origin, double scale, double opacity, Vector4 colour, bool motion)
+    private void DrawVoiceGlow(KaraokePiece piece, Vector2 origin, double scale, double opacity, Vector4 colour)
     {
-        if (_f.Voice is not { } voice || piece.Spans.Length == 0 || !(opacity > 0.002)) return null;
+        if (_f.Voice is not { } voice || piece.Spans.Length == 0 || !(opacity > 0.002)) return;
         var words = new (double Start, double End)[piece.Spans.Length];
         for (var i = 0; i < words.Length; i++) words[i] = (piece.Spans[i].Start, piece.Spans[i].End);
-        if (voice.LitWord(words, _time) is not var (index, strength)) return null;
-        var span = piece.Spans[index];
-        var (swell, left, right) = motion ? voice.Shape(strength, span.Start, span.End, _time) : (1, 0, 0);
-        var shape = new KaraokeWordShape(index, swell, left, right);
-        _paint.PaintVoiceGlow(piece, shape, origin, scale, opacity, strength, colour);
-        return motion && shape.Moves ? shape : null;
+        var lit = voice.LitWords(words, _time);
+        if (lit.Count == 0) return;
+        _paint.PaintVoiceGlow(piece, lit, origin, scale, opacity, piece.WipeAt(_time), colour);
     }
 
     // ---- Backing words (the Mac's KaraokeBacking.swift drawBacking) ----
@@ -442,6 +439,14 @@ internal sealed partial class KaraokeStage : IDisposable
     }
 
     // ---- Setting text ----
+
+    /// <summary>Row <paramref name="row"/>'s lyric line as last set, or null (tests read where its wipe is).</summary>
+    internal KaraokePiece? LinePiece(int row)
+    {
+        foreach (var (key, piece) in _pieces)
+            if (key.Kind == PieceKind.Line && key.Row == row && piece is not null) return piece;
+        return null;
+    }
 
     /// <summary>A piece, set when first needed and kept while it is drawn.</summary>
     private KaraokePiece? Piece(PieceKind kind, int row, int part, string text, IReadOnlyList<LyricWord> words, double size,
