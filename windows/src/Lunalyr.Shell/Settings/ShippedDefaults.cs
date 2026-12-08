@@ -60,11 +60,12 @@ public static class ShippedDefaults
     public const string LyricCardComposition = "fable";
     public const int LyricCardLines = 1;
 
-    /// <summary>Songs in a row per layout in the rotation; a layout missing gets 1.</summary>
+    /// <summary>Songs in a row per layout in the rotation; a layout missing gets 1 (0 for the opt-in Road, Text messages and Book).</summary>
     public static IReadOnlyDictionary<string, int> RotateLayoutCounts { get; } = new Dictionary<string, int>
     {
         ["cutout"] = 1, ["spoken"] = 2, ["torque"] = 2, ["constellation"] = 1, ["portal"] = 0,
         ["hinge"] = 1, ["scattered"] = 1, ["cascade"] = 1, ["fable"] = 2, ["echo"] = 0,
+        ["road"] = 0, ["textMessages"] = 0, ["book"] = 0,
     };
 
     // ---- The lyric style (the Desktop style's values) ----

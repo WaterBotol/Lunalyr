@@ -129,7 +129,7 @@ public sealed class LunalyrExtrasTests
         extras.Perform(HotkeyAction.CycleLayout);
         Assert.Equal("spoken", _settings.LyricComposition);
         Assert.Equal("Layout: Spoken", _shown[^1]);
-        _settings = _settings with { LyricComposition = "textMessages" }; // the last layout listed
+        _settings = _settings with { LyricComposition = "book" }; // the last layout listed
         extras.Perform(HotkeyAction.CycleLayout);
         Assert.Equal("automatic", _settings.LyricComposition);
         Assert.Equal("Layout: Custom Mix", _shown[^1]);

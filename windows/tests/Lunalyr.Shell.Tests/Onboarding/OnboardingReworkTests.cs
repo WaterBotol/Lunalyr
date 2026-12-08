@@ -86,8 +86,8 @@ public sealed class OnboardingReworkTests
     public void TheLayoutsFeaturedAreRealAndTheRestAreCounted()
     {
         Assert.All(LayoutChoices.Featured, id => Assert.Contains(id, AppSettings.Compositions));
-        Assert.Equal(12, LayoutChoices.AllCount); // Text messages is the twelfth
-        Assert.Equal("8 more in Settings, with Custom Mix.", OnboardingCopy.MoreLayouts(LayoutChoices.AllCount - LayoutChoices.Featured.Count));
+        Assert.Equal(14, LayoutChoices.AllCount); // Road, Text messages and Book are the last three
+        Assert.Equal("10 more in Settings, with Custom Mix.", OnboardingCopy.MoreLayouts(LayoutChoices.AllCount - LayoutChoices.Featured.Count));
         Assert.Equal(LayoutChoices.Featured, LayoutChoices.Shown("no-such-layout")); // an unknown id leads nothing
     }
 

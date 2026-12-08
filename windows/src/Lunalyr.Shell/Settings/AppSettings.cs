@@ -270,11 +270,12 @@ public sealed partial record AppSettings
     /// The layouts offered. Editorial and Constellation + Editorial were cut on the Mac (next/tester-fixes, 14 Nov 2026)
     /// and here: their layers stay registered, but nothing offers or picks them, and saved values move on
     /// (<see cref="MigratedLayout"/>). "Add Editorial typography" stays. Broadside went the same way (the owner, 15 Nov
-    /// 2026: its little words sat above the big ones), to Hinge.
+    /// 2026: its little words sat above the big ones), to Hinge. Road, Text messages and Book close the list in the Mac's
+    /// order (LyricComposition.swift, Test Build 203); all three are opt-in in the rotation (count 0).
     /// </summary>
     public static IReadOnlyList<string> Compositions { get; } =
         ["automatic", "scattered", "constellation", "echo", "spoken", "cascade", "cutout", "hinge",
-         "portal", "mosaic", "torque", "fable", "textMessages"];
+         "portal", "mosaic", "torque", "fable", "road", "textMessages", "book"];
 
     /// <summary>A saved layout id as it is now: Editorial is Scattered, Constellation + Editorial is Constellation, Broadside is Hinge.</summary>
     public static string MigratedLayout(string? id) => id switch
