@@ -922,18 +922,8 @@ public static class TextThread
                                                 double eligibleSince)
     {
         ArgumentNullException.ThrowIfNull(word);
-        var source = word.Source;
-        if (!LyricRuns.WrittenWithoutSpaces(source.Text) || PreviewWords.IsPreviewWord(source.Text))
-            return WordPresentation.Make(source, index, nextIndex, time, options, eligibleSince: eligibleSince);
-        // Counted as one word: its own motion, under a one-word stand-in for the phrase test.
-        // (Hand-off: WordPresentation.Make(…, inRuns: true) once WordPresentation takes the Mac's inRuns.)
-        var motion = LyricMotion.ForWord(time, source.Start, source.End, source.End - source.Start, double.PositiveInfinity, 0,
-                                         TimedWordKey.SeedOf(source.Text, source.Start), 0, false);
-        return WordPresentation.Make(new LyricWord(OneWord, source.Start, source.End), index, nextIndex, time, options, motion, eligibleSince);
+        return WordPresentation.Make(word.Source, index, nextIndex, time, options, eligibleSince: eligibleSince, inRuns: true);
     }
-
-    /// <summary>A stand-in that reads as one word.</summary>
-    private const string OneWord = "a";
 
     /// <summary>The word's progress through its glide: 0 at its onset, 1 as it ends.</summary>
     public static double Glide(ThreadWord word, double time)
