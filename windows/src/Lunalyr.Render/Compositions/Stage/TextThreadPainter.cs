@@ -772,7 +772,7 @@ internal sealed class TextThreadPainter : IDisposable
             else
             {
                 var eligible = i > 0 ? message.Words[i - 1].Start : TextThread.Appear(message);
-                presentation = WordPresentation.Make(word.Source, i, next, time, frame.Reveal with { RevealsWords = true }, eligibleSince: eligible);
+                presentation = TextThread.Presentation(word, i, next, time, frame.Reveal with { RevealsWords = true }, eligible);
             }
             // A word still to come is laid out (the bubble is its whole size from the start) but not drawn.
             if (!(time >= word.Start || presentation.Opacity > 0.001)) continue;

@@ -4,6 +4,7 @@
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Timing;
+using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Tests.Compositions;
 
@@ -398,6 +399,34 @@ public class TextMessagesLayoutTests
         Assert.Equal(0, TextThread.GlidePose(1).Drop, 9);
         Assert.Equal(1, TextThread.GlidePose(1).Scale, 9);
         Assert.Equal(1, TextThread.GlidePose(TextThread.GlideFade).Opacity, 9);
+    }
+
+    // Windows' own, for the Text messages half of the Mac's 9f86259 (its tests are the rolling stages'): a bubble's run of
+    // a script written without spaces previews as one word does, with its own motion; on its own it is a phrase.
+    [Fact]
+    public void ARunOfUnspacedWordsPreviewsInItsBubble()
+    {
+        var phrase = new LyricWord("夕焼けの帰り道", 12, 13);
+        var word = new ThreadWord(phrase.Text, phrase.Start, phrase.End, phrase);
+        var options = new WordRevealOptions();
+        Assert.Equal(0, WordPresentation.Make(phrase, 1, 1, 11.95, options, eligibleSince: 10).Opacity);
+        Assert.Equal(0.25, TextThread.Presentation(word, 1, 1, 11.95, options, 10).Opacity, tolerance: 0.01);
+        Assert.Equal(0, TextThread.Presentation(word, 1, 1, 11.3, options, 10).Opacity, 6);
+        var last = TextThread.Presentation(word, 1, 1, 11.4, options, 10).Opacity;
+        for (var time = 11.4; time <= 13; time += 1 / 120.0)
+        {
+            var now = TextThread.Presentation(word, 1, time < 12 ? 1 : null, time, options, 10).Opacity;
+            Assert.True(now > last - 0.01, $"no dip at {time}");
+            Assert.True(now - last < 0.12, $"no step at {time}");
+            last = now;
+        }
+        // Its own motion, not its stand-in's.
+        Assert.Equal(WordPresentation.Make(phrase, 1, null, 12.4, options).Progress,
+                     TextThread.Presentation(word, 1, null, 12.4, options, 10).Progress);
+        // A word of a spaced script is as it was.
+        var english = new LyricWord("home", 12, 13);
+        Assert.Equal(WordPresentation.Make(english, 1, 1, 11.95, options, eligibleSince: 10),
+                     TextThread.Presentation(new ThreadWord("home", 12, 13, english), 1, 1, 11.95, options, 10));
     }
 
     /// <summary>The Mac's <c>songLine(_:_:part:)</c>.</summary>
