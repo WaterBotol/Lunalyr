@@ -33,8 +33,8 @@ mode off and the wallpaper not paused.
 - **Sidebar** (320 pt; folded to 76 pt of covers below 900 pt): the Mac's Up next becomes **Recently played**. The owner
   chose this on 7 Dec 2026, because Windows has no queue, search or Play next. It lists the song playing, with its line
   now, then the songs Lunalyr showed this session, newest first, up to 20. Each keeps its cover at 128 px. The rows
-  show songs; they don't play them. Its button hides it. The setting is kept for the session until the settings have
-  the Mac's `custom.chatScreen.sidebar`.
+  show songs; they don't play them. Its button hides it, and the choice is kept in the settings
+  (`chatScreenSidebar`, the Mac's `custom.chatScreen.sidebar`).
 - **Header** (96 pt): the song's cover, ringed, with its name, artist and seek bar. Previous, play/pause and next sit at
   the right. The buttons and the seek bar send commands through `PlayerCommands`. A drag moves the wallpaper with it,
   and the seek is sent once, on release.
@@ -112,5 +112,5 @@ Differences from the Mac's full screen:
   keyboard, so Esc doesn't work after it. On the Mac, the chrome's panels take Esc too.
 - Segoe's FullScreen and BackToWindow arrows stand in for SF's `arrow.up.left.and.arrow.down.right` and
   `arrow.down.right.and.arrow.up.left`. Segoe's arrows run along the other diagonal.
-- The choice is kept for the session until the settings have `custom.chatScreen.fullScreenLeft`.
+- The choice is kept in the settings (`chatScreenFullScreenLeft`, the Mac's `custom.chatScreen.fullScreenLeft`).
 - Not verified live.
