@@ -134,11 +134,12 @@ public sealed partial record AppSettings
     /// <summary>
     /// Why sung words must be revealed one by one in <paramref name="layout"/>, if they must (the Mac's
     /// <c>wordRevealLock(in:)</c>): with a layout chosen, only an entrance it shows on sung words locks it; Match the
-    /// music's choice is one for every layout it picks, so it locks wherever it unveils words.
+    /// music's choice is one for every layout it picks, so it locks wherever it unveils words. Text messages grows each
+    /// bubble from the sung words, as the rolling layouts build theirs (Mac Test Builds 180–191).
     /// </summary>
     public WordRevealLock? RevealLock(CompositionKind layout)
     {
-        if (layout.ArrivalOnly()) return WordRevealLock.ForLayout(layout);
+        if (layout.ArrivalOnly() || layout == CompositionKind.TextMessages) return WordRevealLock.ForLayout(layout);
         var selected = ArrivalIn(layout);
         var chosenLayout = LyricComposition != AllLayoutsKey;
         bool Unveils(Arrival arrival) =>
