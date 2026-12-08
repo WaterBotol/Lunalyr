@@ -20,7 +20,7 @@ gaps. It is opt-in in the layout rotation: Custom Mix leaves it out until its co
 ## The layer
 
 The shared lyric stage runs underneath for everything a layout shares: the scene, the opening title, plain lyrics,
-status text and Karaoke mode. It runs quieted: credits, the interlude orb and translations are off, since the thread
+status text and Karaoke mode. It runs quieted: credits, the interlude dots and translations are off, since the thread
 carries those itself. Text messages fills the stage (`StageGeometry.FillsStage`), so the stage sets no lines, and the
 thread is drawn over it. Karaoke mode's Text messages look is WP1's; it uses `TextThreadPainter` with
 `TextThread.Karaoke`.
