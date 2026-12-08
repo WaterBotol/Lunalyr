@@ -315,6 +315,64 @@ public sealed class TextMessagesRenderTests : IDisposable
         Assert.True(Grey(docked: true) > 100);
     }
 
+    /// <summary>Forty white and black stripes across the surface, drawn through a top edge.</summary>
+    private sealed class EdgeProbe(ThreadTopEdge edge, bool still) : IRenderLayer
+    {
+        public bool IsAnimating => false;
+        public void CreateResources(ID2D1DeviceContext dc, IDWriteFactory dwrite, Vector2 size, float scale) { }
+        public void Resize(Vector2 size, float scale) { }
+        public void ReleaseResources() { }
+        public void Dispose() { }
+        public void Render(in FrameContext context)
+        {
+            var dc = context.Dc;
+            using var brush = dc.CreateSolidColorBrush(new Vortice.Mathematics.Color4(1, 1, 1, 1));
+            using var stripes = dc.CreateCommandList();
+            var target = dc.Target;
+            dc.Target = stripes;
+            var width = context.Size.X / 40;
+            for (var i = 0; i < 40; i += 2)
+                dc.FillRectangle(new Vortice.RawRectF(i * width, 0, (i + 1) * width, context.Size.Y), brush);
+            dc.Target = target;
+            target?.Dispose();
+            stripes.Close();
+            using var drawer = new ThreadTopEdgeDrawer(dc);
+            drawer.Draw(stripes, Vector2.Zero, edge, 0, still, new Vortice.RawRectF(0, 0, context.Size.X, context.Size.Y));
+        }
+    }
+
+    // Ported from TextMessagesLayoutTests.swift: testTheThreadBlursMoreAndMoreTowardsItsTop
+    // The thread's top edge: sharp below the zone, then blurrier the higher it is, all the way up, and gone at the top.
+    // Reduce Motion only fades.
+    [Fact]
+    public void TheThreadBlursMoreAndMoreTowardsItsTop()
+    {
+        var edge = new ThreadTopEdge(200, 60, 12);
+        // How far one row swings between the stripes, 0 to 255.
+        Dictionary<int, int> Swings(bool still)
+        {
+            var surface = Surface(240, 300);
+            using var probe = new EdgeProbe(edge, still);
+            surface.Render(probe, new SceneSnapshot(), 0, 0, 1, new Vector4(0, 0, 0, 1));
+            var pixels = surface.Pixels();
+            var swings = new Dictionary<int, int>();
+            foreach (var y in new[] { 1, 80, 110, 140, 250 })
+            {
+                var row = Enumerable.Range(60, 120).Select(x => (int)pixels[(y * 240 + x) * 4 + 1]).ToList();
+                swings[y] = row.Max() - row.Min();
+            }
+            return swings;
+        }
+        var moving = Swings(still: false);
+        var still = Swings(still: true);
+        Assert.True(moving[250] > 250, $"{moving[250]}");
+        Assert.True(moving[140] > moving[110], $"{moving[140]} {moving[110]}");
+        Assert.True(moving[110] > moving[80] + 20, $"{moving[110]} {moving[80]}");
+        Assert.True(moving[1] < 8, $"{moving[1]}");
+        Assert.True(still[80] > 250, $"{still[80]}");
+        Assert.True(still[1] < 8, $"{still[1]}");
+    }
+
     // Ported from TextMessagesLayoutTests.swift: testOwnColoursFillTheRepliesBubbleAsPicked (the layer takes the ink's
     // first stop with Custom gradient: here the painter is handed the colour)
     [Fact]

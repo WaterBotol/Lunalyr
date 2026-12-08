@@ -133,6 +133,35 @@ public sealed class ThreadSections
 /// <summary>A word's glide into its bubble (<see cref="TextThread.GlidePose"/>): drop and blur in ems.</summary>
 public readonly record struct WordGlide(double Scale, double Drop, double Opacity, double Blur);
 
+/// <summary>
+/// The thread's top edge (the Mac's <c>TextThread.TopEdge</c>): going up through <see cref="Zone"/> the bubbles blur more
+/// and more, to a standard deviation of <see cref="Radius"/> at the top itself, and fade out over the last
+/// <see cref="Fade"/> of it. All in pixels.
+/// </summary>
+public readonly record struct ThreadTopEdge(double Zone, double Fade, double Radius)
+{
+    /// <summary>The chat screen: three or four bubbles under its header.</summary>
+    public static ThreadTopEdge Docked(double em, double height) =>
+        new(Math.Min(em * 12, height * 0.45), Math.Min(em * 3.6, height * 0.15), em * 0.5);
+
+    /// <summary>
+    /// On the wallpaper, over the top of the thread's own <paramref name="height"/>; a short thread keeps its newest
+    /// bubbles sharp. <paramref name="card"/>: how far its newest bubble is a picture card, which is taller.
+    /// </summary>
+    public static ThreadTopEdge Free(double em, double height, double card = 0)
+    {
+        var sharp = em * (8 + (CardSharpEms - 8) * card);
+        return new ThreadTopEdge(Math.Max(height * 0.2, Math.Min(height * 0.56, height - sharp)), height * 0.22, em * 0.4);
+    }
+
+    /// <summary>How much of a free thread stays sharp over a picture card, in ems (the Mac's <c>MessageCard.sharpEms</c>).</summary>
+    public const double CardSharpEms = 10.4;
+
+    /// <summary>The blur's standard deviation <paramref name="y"/> below the edge's top: none from <see cref="Zone"/>
+    /// down, <see cref="Radius"/> at the top itself.</summary>
+    public double Sigma(double y) => y >= Zone || !(Zone > 0) ? 0 : Radius * Math.Pow(Math.Clamp(1 - y / Zone, 0, 1), 1.5);
+}
+
 /// <summary>The reaction's emoji flying from over the bubble into its badge (<see cref="TextThread.Flight"/>).</summary>
 /// <param name="Scale">Against the emoji's size in its badge.</param>
 /// <param name="Travel">0 over the bubble, 1 in the badge.</param>

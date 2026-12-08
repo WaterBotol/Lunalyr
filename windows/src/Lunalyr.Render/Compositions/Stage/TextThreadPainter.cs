@@ -3,8 +3,9 @@
 // 180–203): Lunalyr's own code (git blame -w -M -C finds no line from the Verso import), ported as it is. The thread is
 // stacked up from the stage's foot in a column, each element taking room by its pose and drawn whole as its pose has it
 // (blurred, moved and faded together); a bubble is laid out whole from the start, its words wrapped into rows from its
-// leading edge, and its words come in as they are sung. Standalone (it reads no layer state), so the layout, Karaoke's
-// Text messages look and the chat screen all draw through it.
+// leading edge, and its words come in as they are sung. The whole thread then goes through its top edge
+// (ThreadTopEdgeDrawer). Standalone (it reads no layer state), so the layout, Karaoke's Text messages look and the chat
+// screen all draw through it.
 
 using System.Numerics;
 using Lunalyr.Core.Colour;
@@ -78,7 +79,7 @@ internal readonly record struct ThreadFrame
     public double ActionStrength { get; init; } = 1;
     /// <summary>The surface's DPI scale (for hairlines).</summary>
     public float Scale { get; init; } = 1;
-    /// <summary>Docked into the chat screen's chat: laid out as a chat app's conversation, nothing faded.</summary>
+    /// <summary>Docked into the chat screen's chat: laid out as a chat app's conversation, going back under its header.</summary>
     public ThreadDocking? Dock { get; init; }
     /// <summary>The bubbles' reactions by message id, worked out with the bubbles before the thread's
     /// (<see cref="TextThread.Reactions"/>); null works them out from the messages alone.</summary>
@@ -98,8 +99,11 @@ internal sealed class TextThreadPainter : IDisposable
     private readonly IDWriteFactory _dwrite;
     private readonly ID2D1SolidColorBrush _brush;
     private readonly ID2D1Factory _factory;
-    private ID2D1GradientStopCollection? _fadeStops;
-    private ID2D1LinearGradientBrush? _fade;
+    private ThreadTopEdgeDrawer? _edge;
+    private ID2D1Bitmap1? _zone;
+    private SizeI _zoneSize;
+    /// <summary>Where the elements are being drawn: the surface, or (moved up) the edge's picture.</summary>
+    private Matrix3x2 _offset = Matrix3x2.Identity;
     private Vortice.Direct2D1.Effects.GaussianBlur? _blur;
     private ID2D1Image? _blurOut;
     private readonly Dictionary<(string Text, float Size, Face Face, int Kind), Entry<Ink>> _inks = [];
@@ -139,10 +143,10 @@ internal sealed class TextThreadPainter : IDisposable
         foreach (var shape in _shapes.Values) shape.Value.Dispose();
         _shapes.Clear();
         _layouts.Clear();
-        _fade?.Dispose();
+        _edge?.Dispose();
+        _zone?.Dispose();
         _blurOut?.Dispose();
         _blur?.Dispose();
-        _fadeStops?.Dispose();
         _brush.Dispose();
         _factory.Dispose();
         _kit.Dispose();
@@ -333,7 +337,6 @@ internal sealed class TextThreadPainter : IDisposable
         _frame++;
         var dc = _dc;
         var saved = dc.Transform;
-        var layered = false;
         try
         {
             var elements = TextThread.Elements(messages, frame.Typing, frame.SongStart);
@@ -421,43 +424,102 @@ internal sealed class TextThreadPainter : IDisposable
                 }
             }
 
-            dc.Transform = Matrix3x2.Identity;
+            // The thread's top edge: blurrier and blurrier going up, fading out at the top. Below it the thread is drawn
+            // as it is; the edge's rows are drawn into a picture of their own first, which the edge then blurs band by
+            // band. (Not a command list: one plays its effects back as they last stood.)
+            var pixels = dc.PixelSize;
+            Vortice.RawRectF area;
+            ThreadTopEdge edge;
+            float top;
             if (frame.Dock is { } docked)
             {
-                // Clipped to the chat.
-                dc.PushAxisAlignedClip(docked.Chat, AntialiasMode.Aliased);
-                layered = true;
+                // Clipped to the chat, going back under its header.
+                area = docked.Chat;
+                edge = ThreadTopEdge.Docked(em, area.Bottom - area.Top);
+                top = area.Top;
             }
-            else if (FadeBrush(boxTop, boxHeight) is { } fade)
+            else
             {
-                // Fading out at the top of the column (clear at its top, whole from a third of the way down).
-                var parameters = new LayerParameters1
+                // Open below and to the sides: a bubble flying in comes from under the stage's edge.
+                area = new Vortice.RawRectF(0, 0, pixels.Width, pixels.Height);
+                edge = ThreadTopEdge.Free(em, boxHeight);
+                top = (float)boxTop;
+            }
+            var foot = top + (float)edge.Zone;
+            dc.Transform = Matrix3x2.Identity;
+            if (area.Bottom > foot)
+            {
+                dc.PushAxisAlignedClip(new Vortice.RawRectF(area.Left, MathF.Max(area.Top, foot), area.Right, area.Bottom), AntialiasMode.Aliased);
+                try
                 {
-                    // Open below and to the sides: a bubble flying in comes from under the stage's edge.
-                    ContentBounds = new Vortice.RawRectF(-1e6f, (float)boxTop, 1e6f, 1e6f),
-                    MaskTransform = Matrix3x2.Identity, Opacity = 1, OpacityBrush = fade, LayerOptions = LayerOptions1.None,
-                };
-                dc.PushLayer(ref parameters, null);
-                layered = true;
+                    DrawElements(elements, messages, time, frame, em, stageHeight);
+                }
+                finally
+                {
+                    dc.Transform = Matrix3x2.Identity;
+                    dc.PopAxisAlignedClip();
+                }
             }
-            // Oldest first, so a newer bubble sits over an older one's reaction.
-            for (var k = _placed.Count - 1; k >= 0; k--)
+            var from = MathF.Floor(MathF.Max(area.Top, top));
+            // A few rows past the foot, so its first bands have what lies under them to blur.
+            var to = MathF.Ceiling(MathF.Min(area.Bottom, foot) + EdgeSpill);
+            if (to - from >= 1 && Zone(pixels.Width, (int)(to - from)) is { } zone)
             {
-                var placed = _placed[k];
-                DrawElement(placed, elements, messages, time, _poses[placed.Element], frame, em, stageHeight);
+                var target = dc.Target;
+                dc.Target = zone;
+                try
+                {
+                    dc.Transform = Matrix3x2.Identity;
+                    dc.Clear(new Color4(0, 0, 0, 0));
+                    _offset = Matrix3x2.CreateTranslation(0, -from);
+                    DrawElements(elements, messages, time, frame, em, stageHeight);
+                }
+                finally
+                {
+                    _offset = Matrix3x2.Identity;
+                    dc.Target = target;
+                    target?.Dispose();
+                }
+                _edge ??= new ThreadTopEdgeDrawer(dc);
+                _edge.Draw(zone, new Vector2(0, from), edge, top, frame.ReduceMotion,
+                           new Vortice.RawRectF(area.Left, area.Top, area.Right, MathF.Min(area.Bottom, foot)));
             }
         }
         finally
         {
-            if (layered)
-            {
-                dc.Transform = Matrix3x2.Identity;
-                if (frame.Dock is not null) dc.PopAxisAlignedClip();
-                else dc.PopLayer();
-            }
             dc.Transform = saved;
             Trim();
         }
+    }
+
+    /// <summary>The placed elements, oldest first, so a newer bubble sits over an older one's reaction.</summary>
+    private void DrawElements(List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages, double time, in ThreadFrame frame,
+                              double em, double stageHeight)
+    {
+        for (var k = _placed.Count - 1; k >= 0; k--)
+        {
+            var placed = _placed[k];
+            DrawElement(placed, elements, messages, time, _poses[placed.Element], frame, em, stageHeight);
+        }
+    }
+
+    /// <summary>Rows drawn past the edge's foot into its picture.</summary>
+    private const float EdgeSpill = 24;
+
+    /// <summary>The picture the edge's rows are drawn into, at least <paramref name="width"/> by <paramref name="height"/>
+    /// pixels (kept, and grown when it must be).</summary>
+    private ID2D1Bitmap1? Zone(int width, int height)
+    {
+        if (width <= 0 || height <= 0 || width > 16384 || height > 16384) return null;
+        if (_zone is null || _zoneSize.Width < width || _zoneSize.Height < height)
+        {
+            _zone?.Dispose();
+            _zoneSize = new SizeI(Math.Max(width, _zone is null ? 0 : _zoneSize.Width), Math.Max(height, _zone is null ? 0 : _zoneSize.Height));
+            _zone = _dc.CreateBitmap(_zoneSize, IntPtr.Zero, 0,
+                new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                                      96, 96, BitmapOptions.Target));
+        }
+        return _zone;
     }
 
     /// <summary>The side of the bubble a typing bubble waits for.</summary>
@@ -484,21 +546,6 @@ internal sealed class TextThreadPainter : IDisposable
         ThreadElement below = elements[index + 1], here = elements[index];
         if (below.IsTyping || here.IsTyping) return true;
         return messages[below.Message].Quote is null && sections.Leave(below.Message) == sections.Leave(here.Message);
-    }
-
-    private ID2D1LinearGradientBrush? FadeBrush(double top, double height)
-    {
-        if (!(height > 1)) return null;
-        if (_fade is null)
-        {
-            _fadeStops = _dc.CreateGradientStopCollection(
-                [new GradientStop(0, new Color4(0, 0, 0, 0)), new GradientStop(0.32f, new Color4(0, 0, 0, 1)), new GradientStop(1, new Color4(0, 0, 0, 1))],
-                Gamma.StandardRgb, ExtendMode.Clamp);
-            _fade = _dc.CreateLinearGradientBrush(new LinearGradientBrushProperties(Vector2.Zero, Vector2.UnitY), _fadeStops);
-        }
-        _fade.StartPoint = new Vector2(0, (float)top);
-        _fade.EndPoint = new Vector2(0, (float)(top + height));
-        return _fade;
     }
 
     // ---- Elements ---------------------------------------------------------------------------------------------------
@@ -534,7 +581,7 @@ internal sealed class TextThreadPainter : IDisposable
                              in ThreadPose pose, in ThreadFrame frame, double em, double stageHeight)
     {
         if (!(pose.Opacity > 0.002)) return;
-        var motion = Motion(placed, pose, em, stageHeight);
+        var motion = Motion(placed, pose, em, stageHeight) * _offset;
         var element = elements[placed.Element];
         var layer = pose.Opacity < 0.999;
         if (layer)
