@@ -15,9 +15,11 @@ public sealed partial class SurfacesCopyTests
 {
     /// <summary>
     /// Two capitalised words in a row that aren't names (Lunalyr, Windows, Apple Music, YouTube, AirPlay as the Mac's own
-    /// sweep has it since TB179, so the Receive AirPlay switch too), and the Mac's "How to Sing Along…" row as it is.
+    /// sweep has it since TB179, so the Receive AirPlay switch too), and the Mac's "How to Sing Along…" row as it is. The
+    /// welcome's Stage lines (Mac TB203) as the Mac has them: Karaoke and Sung sweep are features' names, Karaoke Controls
+    /// a window's, and the languages and "AirPlayed" names too.
     /// </summary>
-    [GeneratedRegex(@"\b(?!Custom Mix\b|Sing Along\b|Lunalyr\b|Windows\b|Apple\b|Music\b|YouTube\b|Spotify\b|SoundCloud\b|Discord\b|Settings\b|LRCLIB\b|Match\b|Chinese\b|Japanese\b|Korean\b|Start\b|Explorer\b|GIF\b|PNG\b|MP4\b)[A-Z][a-z]+ (?!Lunalyr\b|Windows\b|Music\b|YouTube\b|Settings\b|Spotify\b|Discord\b|LRCLIB\b|AirPlay\b)[A-Z][a-z]+")]
+    [GeneratedRegex(@"\b(?!Custom Mix\b|Sing Along\b|Karaoke Controls\b|Lunalyr\b|Windows\b|Apple\b|Music\b|YouTube\b|Spotify\b|SoundCloud\b|Discord\b|Settings\b|LRCLIB\b|Match\b|Chinese\b|Japanese\b|Korean\b|Start\b|Explorer\b|GIF\b|PNG\b|MP4\b)[A-Z][a-z]+ (?!Lunalyr\b|Windows\b|Music\b|YouTube\b|Settings\b|Spotify\b|Discord\b|LRCLIB\b|AirPlay|Karaoke\b|Sung\b|Japanese\b|Korean\b|Chinese\b)[A-Z][a-z]+")]
     private static partial Regex TitleCase();
 
     public static TheoryData<string, string> Constants()

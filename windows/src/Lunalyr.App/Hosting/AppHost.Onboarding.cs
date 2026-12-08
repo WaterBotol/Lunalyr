@@ -45,7 +45,7 @@ internal sealed partial class AppHost
         if (_options.OnboardingCapturePath is { } capture)
         {
             var step = _options.OnboardingStep ?? OnboardingStep.Welcome;
-            var page = _options.OnboardingPage ?? new OnboardingCapturePage(step, OnboardingLookPart.Wallpaper, Opening: false);
+            var page = _options.OnboardingPage ?? new OnboardingCapturePage(step);
             _log.Info($"Welcome: opening at {step.Title()} ({page.Name}) for --onboarding-capture.");
             app.ShowOnboarding(firstRun: true, step, quiet: true, capturePath: capture, page);
             return;

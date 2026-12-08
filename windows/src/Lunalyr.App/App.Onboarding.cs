@@ -34,8 +34,7 @@ public partial class App
                 open.BringForward(quiet);
                 return;
             }
-            var window = new OnboardingWindow(_host, firstRun, step, capturePath is not null, _host.IsLaunchAtLoginOn, _host.SetLaunchAtLogin,
-                page?.LookPart ?? OnboardingLookPart.Wallpaper, page?.Opening ?? false);
+            var window = new OnboardingWindow(_host, firstRun, step, capturePath is not null, _host.IsLaunchAtLoginOn, _host.SetLaunchAtLogin, page);
             _onboarding = window;
             if (firstRun && capturePath is null) _host.FirstRunWelcomeOpen = true;
             window.Ended += ending =>

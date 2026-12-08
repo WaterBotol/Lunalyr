@@ -1,22 +1,22 @@
-// The nine steps (the Mac's OnboardingSteps.swift at Test Build 88, the typeface step from 2ed3445d, Lunalyr's own lines, in Windows' controls and words).
-// Each reads the settings through its own SettingsContext, so the choices made here are the real settings and the running
-// wallpaper follows them at once. A content step's title sits at the same height on every step with its line under it;
-// the welcome and the end are centred. The Mac's music-video framing menus belong to "Show the whole video", another
-// item of the port: they join the videos step once that setting is in (docs/APP-SHELL.md, "Onboarding").
+// The seven steps (the Mac's OnboardingSteps.swift at Test Build 203, "Stage": 7cf6149, e6d0cfb, 92d22c7; Lunalyr's own
+// lines apart from SwiftUI's reduce-motion declaration, a99fd65, not translated), in WinUI. Each opens on a picture of the
+// app with its page on the dark ground under it (OnboardingStage.cs). Each reads the settings through its own
+// SettingsContext, so the choices made here are the real settings and the running wallpaper follows them at once; a
+// control writes only when used, and only a change (OnboardingChoices).
 
 using Lunalyr.App.Settings;
-using Lunalyr.Core.NowPlaying;
+using Lunalyr.Core.Compositions;
+using Lunalyr.Core.MusicVideo;
 using Lunalyr.Platform.NowPlaying;
 using Lunalyr.Platform.Wallpaper;
-using Lunalyr.Shell.Flyout;
 using Lunalyr.Shell.Onboarding;
 using Lunalyr.Shell.Settings;
 using Lunalyr.Shell.Wallpaper;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using static Lunalyr.App.Settings.SettingsKit;
@@ -25,10 +25,11 @@ namespace Lunalyr.App.Onboarding;
 
 internal sealed partial class OnboardingWindow
 {
-    /// <summary>The look step's choices column, its live preview, and the extras' and readings' pictures (DIPs).</summary>
-    private const double LookColumn = 440, PreviewWidth = 280, ChoicesHeight = 176;
+    /// <summary>The look step's live preview (the shape of a 16:9 desktop, 224 high) and its tiles (the Mac's sizes).</summary>
+    private const double PreviewHeight = 224, PreviewWidth = PreviewHeight * 16 / 9;
 
-    private const double ExtraPictureWidth = 196, ExtraPictureHeight = 64, ReadingsClipWidth = 144, ReadingsClipHeight = 93;
+    private const double WallpaperTileWidth = 56, WallpaperTileHeight = 35, LayoutTileWidth = 80, LayoutTileHeight = 50,
+        FaceTileWidth = 76, FaceTileHeight = 48, PanelWidth = 138, PanelHeight = 230, TrayColumn = 176;
 
     private readonly List<OnboardingClipView> _clips = [];
     private BitmapImage? _discordRecording;
@@ -36,20 +37,15 @@ internal sealed partial class OnboardingWindow
     private IMediaSessionSource? _watchedSessions;
     private WallpaperImporter? _importer;
 
-    /// <summary>Whether a step's content starts at the shared title line (true) or is centred (the welcome and the end).</summary>
-    private static bool StartsAtTitleLine(OnboardingStep step) => step is not (OnboardingStep.Welcome or OnboardingStep.Done);
-
-    private UIElement BuildStep(OnboardingStep step, SettingsContext ctx) => step switch
+    private FrameworkElement BuildStep(OnboardingStep step, SettingsContext ctx) => step switch
     {
         OnboardingStep.Welcome => WelcomeStep(),
         OnboardingStep.Music => MusicStep(ctx),
+        OnboardingStep.Sound => SoundStep(ctx),
         OnboardingStep.Look => LookStep(ctx),
-        OnboardingStep.Typeface => TypefaceStep(ctx),
-        OnboardingStep.Videos => VideosStep(ctx),
         OnboardingStep.Lyrics => LyricsStep(ctx),
-        OnboardingStep.Extras => ExtrasStep(ctx),
-        OnboardingStep.Tray => TrayStep(ctx),
-        _ => DoneStep(ctx),
+        OnboardingStep.Karaoke => KaraokeStep(),
+        _ => ExtrasStep(ctx),
     };
 
     /// <summary>The pictures that move stop: the step is leaving (UI thread).</summary>
@@ -63,59 +59,105 @@ internal sealed partial class OnboardingWindow
         _thumbnails = null;
     }
 
-    // ---- 1. Welcome: the recording of the desktop it draws ----
-
-    private StackPanel WelcomeStep()
+    /// <summary>
+    /// A step (the Mac's OnstageSpread): its picture, edge to edge from the window's top, then its page on the dark ground,
+    /// 40 from the sides and 22 under the picture (44 with none). The page scrolls only if larger text makes it taller than
+    /// the window.
+    /// </summary>
+    private static Grid Spread(OnboardingStep step, UIElement? picture, IEnumerable<UIElement> page)
     {
-        var panel = new StackPanel();
-        var (hero, clip) = OnboardingArt.Hero(392);
-        hero.Margin = new Thickness(0, 0, 0, 24);
-        _clips.Add(clip);
-        panel.Children.Add(hero);
-        panel.Children.Add(Header(OnboardingStep.Welcome, OnboardingCopy.WelcomeTitle, OnboardingCopy.Welcome));
-        return panel;
+        var height = Onstage.Picture(step);
+        var grid = new Grid();
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        if (height > 0 && picture is not null)
+        {
+            var box = new Grid { Height = height };
+            box.Children.Add(picture);
+            AutomationProperties.SetAccessibilityView(box, AccessibilityView.Raw);
+            grid.Children.Add(box);
+        }
+        var column = new StackPanel { Padding = new Thickness(Onstage.Side, height > 0 ? Onstage.PageTop : Onstage.BareTop, Onstage.Side, 8) };
+        foreach (var element in page) column.Children.Add(element);
+        var scroller = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled };
+        Grid.SetRow(scroller, 1);
+        grid.Children.Add(scroller);
+        return grid;
     }
 
-    // ---- 2. Your music: the players Windows shares, and which one to follow ----
-
-    private StackPanel MusicStep(SettingsContext ctx)
+    /// <summary>A recording filling the step's picture, the full width of the window.</summary>
+    private FrameworkElement Clip(OnboardingStep step, OnboardingClip clip, UnitPoint? focus = null)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Music, OnboardingCopy.MusicTitle, OnboardingCopy.MusicNote, bottom: 20));
+        var view = new OnboardingClipView(clip, OnboardingCopy.WindowWidth, Onstage.Picture(step), cornerRadius: 0, focus);
+        _clips.Add(view);
+        return view.View;
+    }
 
-        var card = CardPanel();
-        card.Children.Add(PlayerList(ctx, OnboardingCopy.PlayersHeading));
-        card.Children.Add(Divider());
+    private static T Top<T>(T element, double top) where T : FrameworkElement
+    {
+        element.Margin = new Thickness(0, top, 0, 0);
+        return element;
+    }
+
+    // ---- 1. Welcome: what Lunalyr does, over a montage of it at work ----
+
+    private Grid WelcomeStep()
+    {
+        var kicker = new TextBlock
+        {
+            Text = OnboardingCopy.WelcomeKicker.ToUpperInvariant(), FontFamily = Onstage.Display, FontSize = Onstage.Kicker, FontWeight = FontWeights.SemiBold,
+            CharacterSpacing = Onstage.Tracking(2, Onstage.Kicker), Foreground = Onstage.Brush(Onstage.Accent),
+        };
+        AutomationProperties.SetAccessibilityView(kicker, AccessibilityView.Raw);
+        _stepTitle = Top(Onstage.Headline(OnboardingCopy.WelcomeHeadline, 26), 8);
+        var text = Top(Onstage.Paragraph(OnboardingCopy.Welcome), 8);
+        text.MaxWidth = 440;
+        text.HorizontalAlignment = HorizontalAlignment.Left;
+        return Spread(OnboardingStep.Welcome, Clip(OnboardingStep.Welcome, OnboardingClip.Welcome), [kicker, _stepTitle, text]);
+    }
+
+    // ---- 2. Your music: the players Windows shares, which one to follow, and what else is followed ----
+
+    private Grid MusicStep(SettingsContext ctx)
+    {
+        var head = Onstage.Head(OnboardingCopy.MusicHeadline, OnboardingCopy.MusicNote + " " + OnboardingCopy.MusicPromise, out var title);
+        _stepTitle = title;
+
+        var rows = new StackPanel();
+        rows.Children.Add(PlayerList(ctx));
+        rows.Children.Add(Onstage.Divider());
         var follow = new Grid { ColumnSpacing = 12 };
         follow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         follow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var followTexts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        followTexts.Children.Add(new TextBlock { Text = OnboardingCopy.Follow, Style = Resource<Style>("SettingsTitle") });
-        followTexts.Children.Add(Caption(OnboardingCopy.FollowCaption));
-        AutomationProperties.SetAccessibilityView(followTexts, AccessibilityView.Raw);
-        follow.Children.Add(followTexts);
+        var followTitle = Onstage.RowTitle(OnboardingCopy.Follow);
+        followTitle.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetAccessibilityView(followTitle, AccessibilityView.Raw);
+        follow.Children.Add(followTitle);
         // Settings › Music players' Player, the same setting: the list above marks the player it follows.
         var combo = PlayerChoiceCombo.Build(ctx, _host.SharingPlayers, width: 140);
         combo.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetName(combo, OnboardingCopy.Follow);
-        AutomationProperties.SetHelpText(combo, OnboardingCopy.FollowCaption);
+        AutomationProperties.SetHelpText(combo, OnboardingCopy.FollowHelp + " " + OnboardingCopy.FollowCaption);
+        ToolTipService.SetToolTip(combo, OnboardingCopy.FollowHelp);
         Grid.SetColumn(combo, 1);
         follow.Children.Add(combo);
-        card.Children.Add(follow);
-        panel.Children.Add(Wrap(card));
-        panel.Children.Add(Note(OnboardingCopy.MusicDetail));
-        return panel;
+        rows.Children.Add(follow);
+        rows.Children.Add(Top(Onstage.Paragraph(OnboardingCopy.FollowCaption, Onstage.Caption), 2));
+
+        var notes = new Grid { ColumnSpacing = 24 };
+        notes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        notes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        notes.Children.Add(Onstage.Note(OnboardingCopy.OtherPlayersTitle, OnboardingCopy.OtherPlayers));
+        var airPlay = Onstage.Note(OnboardingCopy.AirPlayTitle, OnboardingCopy.AirPlay);
+        Grid.SetColumn(airPlay, 1);
+        notes.Children.Add(airPlay);
+        return Spread(OnboardingStep.Music, null, [head, Top(Onstage.Group(rows), 14), Top(notes, 14)]);
     }
 
     /// <summary>The players sharing with Windows now (read only, never a command), refreshed as they come and go.</summary>
-    private StackPanel PlayerList(SettingsContext ctx, string heading)
+    private StackPanel PlayerList(SettingsContext ctx)
     {
-        var list = new StackPanel { Spacing = 10 };
-        var title = new TextBlock { Text = heading, Style = Resource<Style>("BodyStrongTextBlockStyle") };
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-        list.Children.Add(title);
         var rows = new StackPanel { Spacing = 8 };
-        list.Children.Add(rows);
         ctx.OnRefresh(s =>
         {
             WatchPlayers();
@@ -125,28 +167,26 @@ internal sealed partial class OnboardingWindow
             var found = OnboardingPlayers.Rows(sessions, s.Player, _host.Controller?.Monitor.Session);
             if (found.Count == 0)
             {
-                rows.Children.Add(Caption(sessions is null ? OnboardingCopy.StartingPlayers : OnboardingCopy.NoPlayers));
+                rows.Children.Add(Onstage.Paragraph(sessions is null ? OnboardingCopy.StartingPlayers : OnboardingCopy.NoPlayers, Onstage.Caption));
                 return;
             }
             foreach (var row in found) rows.Children.Add(PlayerRow(row));
         });
-        return list;
+        return rows;
     }
 
     private static Grid PlayerRow(OnboardingPlayerRow row)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = Icon(row.Followed ? "" : "", 15);
-        icon.Style = Resource<Style>(row.Followed ? "OnboardingSuccessIcon" : "SettingsNoteIcon");
+        var icon = Onstage.Glyph(row.Followed ? "" : "", 13, row.Followed ? Onstage.Success : null);
         icon.VerticalAlignment = VerticalAlignment.Top;
-        icon.Margin = new Thickness(0, 3, 0, 0);
-        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        icon.Margin = new Thickness(0, 2, 0, 0);
         grid.Children.Add(icon);
         var texts = new StackPanel { Spacing = 1 };
-        texts.Children.Add(new TextBlock { Text = row.Name, Style = Resource<Style>("SettingsTitle") });
-        texts.Children.Add(Caption(row.Status));
+        texts.Children.Add(Onstage.RowTitle(row.Name));
+        texts.Children.Add(Onstage.Paragraph(row.Status, Onstage.Caption));
         Grid.SetColumn(texts, 1);
         grid.Children.Add(texts);
         return grid;
@@ -173,165 +213,193 @@ internal sealed partial class OnboardingWindow
     // From any thread: the step follows on the UI thread.
     private void OnPlayersChanged(object? sender, EventArgs e) => _ctx?.QueueRefresh();
 
-    // ---- 3. Pick a look: the wallpaper, or the lyrics' layout, while watching the live preview ----
+    // ---- 3. Sound & microphone: what each is for and how it stands, over karaoke's pitch strip ----
 
-    private StackPanel LookStep(SettingsContext ctx)
+    private Grid SoundStep(SettingsContext ctx)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Look, OnboardingCopy.LookTitle, null, bottom: 12));
+        var head = Onstage.Head(OnboardingCopy.SoundHeadline, OnboardingCopy.Sound, out var title);
+        _stepTitle = title;
+        var rows = new StackPanel { Spacing = 12 };
+        // Reads the switches (the step appearing, the window active again); opens nothing.
+        _sound.Refresh();
+        ctx.OnRefresh(_ =>
+        {
+            rows.Children.Clear();
+            foreach (var row in _sound.Rows) rows.Children.Add(SoundRow(row));
+        });
+        var detail = Top(Onstage.Paragraph(OnboardingCopy.SoundDetail, Onstage.Caption), 12);
+        return Spread(OnboardingStep.Sound, Clip(OnboardingStep.Sound, OnboardingClip.KaraokeStage, OnboardingClips.PitchStrip),
+            [head, Top(Onstage.Group(rows), 14), detail]);
+    }
 
-        var column = new StackPanel { Spacing = 10, Width = LookColumn, HorizontalAlignment = HorizontalAlignment.Center };
-        _preview ??= SettingsPreview.TryCreate(_host, DispatcherQueue, () => AppWindow.IsVisible, width: PreviewWidth, titleHandles: false);
+    /// <summary>One permission: its name, what it's for, how it stands, and Open Privacy Settings while it's off.</summary>
+    private Grid SoundRow(OnboardingSoundRow row)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = Onstage.Glyph(row.Allowed ? "" : "", 13, row.Allowed ? Onstage.Success : Onstage.Warning);
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        icon.Margin = new Thickness(0, 2, 0, 0);
+        grid.Children.Add(icon);
+        var texts = new StackPanel { Spacing = 2 };
+        texts.Children.Add(Onstage.RowTitle(row.Title));
+        texts.Children.Add(Onstage.Paragraph(row.Purpose, Onstage.Caption));
+        var summary = Onstage.Paragraph(row.Summary, Onstage.Caption);
+        if (!row.Allowed) summary.Foreground = Onstage.Brush(Onstage.Warning);
+        texts.Children.Add(summary);
+        AutomationProperties.SetName(texts, $"{row.Title}, {row.Purpose} {row.Summary}");
+        AutomationProperties.SetAccessibilityView(texts, AccessibilityView.Content);
+        Grid.SetColumn(texts, 1);
+        grid.Children.Add(texts);
+        if (row.OpensSettings)
+        {
+            var open = new Button { Content = OnboardingCopy.OpenPrivacySettings, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(10, 4, 10, 5) };
+            ToolTipService.SetToolTip(open, OnboardingCopy.OpenPrivacySettingsHelp);
+            AutomationProperties.SetHelpText(open, OnboardingCopy.OpenPrivacySettingsHelp);
+            open.Click += (_, _) => _sound.OpenMicrophoneSettings();
+            Grid.SetColumn(open, 2);
+            grid.Children.Add(open);
+        }
+        return grid;
+    }
+
+    // ---- 4. Look: the wallpaper, the lyrics' layout, their typeface and music videos, over the live preview ----
+
+    private Grid LookStep(SettingsContext ctx)
+    {
+        var previewBox = new Grid { Height = PreviewHeight, Margin = new Thickness(0, -6, 0, 0) };
+        _preview ??= SettingsPreview.TryCreate(_host, DispatcherQueue, () => AppWindow.IsVisible, width: PreviewWidth, titleHandles: false, framed: false);
         if (_preview is { View: Border view })
         {
             view.Margin = new Thickness(0);
-            view.Padding = new Thickness(10);
+            view.Padding = new Thickness(0);
+            view.BorderThickness = new Thickness(0);
+            view.Background = null;
             view.HorizontalAlignment = HorizontalAlignment.Center;
-            column.Children.Add(view);
+            view.VerticalAlignment = VerticalAlignment.Center;
+            previewBox.Children.Add(view);
             _preview.UpdateVisibility();
             _preview.SetActive(true);
         }
-
-        // The Mac's segmented control: Wallpaper or Lyrics, kept in the flow so Back returns to it.
-        var bar = new SelectorBar { HorizontalAlignment = HorizontalAlignment.Center };
-        AutomationProperties.SetName(bar, "Show");
-        var parts = new Dictionary<SelectorBarItem, OnboardingLookPart>();
-        foreach (var part in new[] { OnboardingLookPart.Wallpaper, OnboardingLookPart.Lyrics })
+        else
         {
-            var item = new SelectorBarItem { Text = part.Title() };
-            parts[item] = part;
-            bar.Items.Add(item);
-            if (part == _flow.LookPart) bar.SelectedItem = item;
+            // No preview on this PC: the welcome's poster stands in for it (the Mac's LookPreview off-screen).
+            previewBox.Children.Add(new Border
+            {
+                Width = PreviewWidth, Height = PreviewHeight, CornerRadius = new CornerRadius(10), HorizontalAlignment = HorizontalAlignment.Center,
+                Child = new Image { Source = Poster(OnboardingClip.Welcome), Stretch = Stretch.UniformToFill },
+            });
         }
-        column.Children.Add(bar);
 
-        // The choices keep one height, so switching halves doesn't move the window's content.
-        var choices = new Grid { MinHeight = ChoicesHeight };
-        column.Children.Add(choices);
-        panel.Children.Add(column);
-
-        void ShowPart()
+        var header = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _stepTitle = Onstage.Headline(OnboardingCopy.LookHeadline, 20);
+        header.Children.Add(_stepTitle);
+        var part = new Grid { Margin = new Thickness(0, 14, 0, 0) };
+        Onstage.Tabs<OnboardingLookPart>? tabs = null;
+        tabs = Onstage.MakeTabs(OnboardingSteps.LookParts, p => p.Title(), _flow.LookPart, chosen =>
         {
-            choices.Children.Clear();
+            if (chosen == _flow.LookPart) return;
+            _flow.LookPart = chosen;
+            tabs?.Select(chosen);
+            ShowPart(fade: true);
+        }, underline: false);
+        tabs.View.VerticalAlignment = VerticalAlignment.Bottom;
+        AutomationProperties.SetName(tabs.View, "Look");
+        Grid.SetColumn(tabs.View, 1);
+        header.Children.Add(tabs.View);
+        ShowPart(fade: false);
+        return Spread(OnboardingStep.Look, null, [previewBox, header, part]);
+
+        void ShowPart(bool fade)
+        {
+            part.Children.Clear();
             _thumbnails?.Dispose();
             _thumbnails = null;
-            choices.Children.Add(_flow.LookPart == OnboardingLookPart.Wallpaper ? WallpaperChoices(ctx) : LayoutChoicesView(ctx));
-            ctx.Refresh();
+            FrameworkElement content = _flow.LookPart switch
+            {
+                OnboardingLookPart.Wallpaper => WallpaperPart(ctx),
+                OnboardingLookPart.Layout => LayoutPart(ctx),
+                OnboardingLookPart.Typeface => TypefacePart(ctx),
+                _ => VideoPart(ctx),
+            };
+            if (fade && AnimationsEnabled() && !_capture)
+            {
+                content.Opacity = 0;
+                content.OpacityTransition = new ScalarTransition { Duration = Onstage.Quick };
+                content.Loaded += (_, _) => content.Opacity = 1;
+            }
+            part.Children.Add(content);
         }
-        bar.SelectionChanged += (_, _) =>
-        {
-            if (bar.SelectedItem is not { } item || !parts.TryGetValue(item, out var part) || part == _flow.LookPart) return;
-            _flow.LookPart = part;
-            ShowPart();
-            UpdateMotion();
-        };
-        choices.Children.Add(_flow.LookPart == OnboardingLookPart.Wallpaper ? WallpaperChoices(ctx) : LayoutChoicesView(ctx));
-        return panel;
     }
 
-    /// <summary>The wallpaper half: every type as a tile, and what the chosen one draws (or the import's progress or failure).</summary>
-    private StackPanel WallpaperChoices(SettingsContext ctx)
+    private static BitmapImage? Poster(OnboardingClip clip)
     {
-        var half = new StackPanel { Spacing = 8 };
-        _importer ??= new WallpaperImporter(_host.DataRoot, () => _host.Settings.Current, change => _ctx?.Update(change));
-        half.Children.Add(new Border { Style = Resource<Style>("Card"), Padding = new Thickness(10), Child = WallpaperPage.TypeGrid(ctx, Import) });
+        try
+        {
+            return new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, clip.PosterPath())));
+        }
+        catch (Exception ex) when (ex is UriFormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
-        var status = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
-        var summary = new TextBlock { Style = Resource<Style>("SettingsCaption"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 2 };
-        var another = new HyperlinkButton { Content = OnboardingCopy.ChooseAnother, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
+    /// <summary>The wallpaper part: each type the desktop can draw as a tile, and what the chosen one draws (or the import's progress or failure).</summary>
+    private StackPanel WallpaperPart(SettingsContext ctx)
+    {
+        var half = new StackPanel { Spacing = 12 };
+        _importer ??= new WallpaperImporter(_host.DataRoot, () => _host.Settings.Current, change => _ctx?.Update(change));
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        AutomationProperties.SetName(row, OnboardingCopy.WallpaperGroup);
+        var tiles = new List<(Onstage.Tile Tile, string Value)>();
+        // Music video is the Video part's switch.
+        foreach (var type in SettingsCopy.WallpaperTypes.Where(t => t.Value != "musicVideo"))
+        {
+            var tile = new Onstage.Tile(type.ShortTitle, WallpaperTileWidth, WallpaperTileHeight, Onstage.Filled(Onstage.Glyph(type.Glyph, 15)), () =>
+            {
+                if (type.Value == "custom" && !CustomWallpaperStore.IsAvailable(ctx.Current.WallpaperPath))
+                {
+                    Import();
+                    return;
+                }
+                ctx.Update(s => s.BackgroundMode == type.Value ? s : s with { BackgroundMode = type.Value });
+            }, type.NotYet is null ? type.Summary : $"{type.Summary} {type.NotYet}");
+            tile.Button.IsEnabled = type.Available;
+            row.Children.Add(tile.Button);
+            tiles.Add((tile, type.Value));
+        }
+        half.Children.Add(row);
+
+        var summary = Onstage.Paragraph("", Onstage.Caption);
+        AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
+        var another = new Button { Style = Resource<Style>("OnstagePlain"), Content = Link(OnboardingCopy.ChooseAnother) };
         another.Click += (_, _) => Import();
+        var status = new StackPanel { Spacing = 2 };
         status.Children.Add(summary);
         status.Children.Add(another);
-        AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
+        half.Children.Add(status);
         ctx.OnRefresh(s =>
         {
+            foreach (var (tile, value) in tiles) tile.Chosen = s.BackgroundMode == value;
+            var custom = s.BackgroundMode == "custom";
             if (_importer is { ShowsProgress: true }) summary.Text = OnboardingCopy.Importing;
-            else if (_importer?.Message is { } message) summary.Text = $"{OnboardingCopy.ImportFailed}: {message}";
+            else if (_importer?.Message is { } message) summary.Text = $"{OnboardingCopy.ImportFailed} {message}";
             else summary.Text = OnboardingCopy.LookSummary(s);
-            another.Visibility = s.BackgroundMode == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            another.Visibility = custom && _importer is not { ShowsProgress: true } ? Visibility.Visible : Visibility.Collapsed;
         });
         var importer = _importer;
         void ImportChanged() => DispatcherQueue.TryEnqueue(() => ctx.QueueRefresh());
         importer.Changed += ImportChanged;
         ctx.Detached += () => importer.Changed -= ImportChanged;
-        half.Children.Add(status);
         return half;
     }
 
-    /// <summary>
-    /// The lyrics half (the Mac's <c>LayoutChoices</c>): a few layouts drawn by the wallpaper's own layers, the one in use
-    /// always among them; choosing one sets it. Its line under them, and how many more Settings has.
-    /// </summary>
-    private StackPanel LayoutChoicesView(SettingsContext ctx)
-    {
-        var half = new StackPanel { Spacing = 8 };
-        var tiles = new Grid { ColumnSpacing = 6 };
-        AutomationProperties.SetName(tiles, OnboardingCopy.LayoutGroup);
-        var caption = new TextBlock { Style = Resource<Style>("SettingsCaption"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 2 };
-        AutomationProperties.SetLiveSetting(caption, AutomationLiveSetting.Polite);
-        var more = new TextBlock { Style = Resource<Style>("SettingsCaption"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        half.Children.Add(tiles);
-        half.Children.Add(caption);
-        half.Children.Add(more);
-        _thumbnails ??= new LayoutThumbnails(_host, DispatcherQueue);
-        var thumbnails = _thumbnails;
-        string? shownFor = null;
-        var buttons = new List<(ToggleButton Tile, string Layout)>();
-
-        ctx.OnRefresh(s =>
-        {
-            var current = s.LyricComposition;
-            caption.Text = OnboardingCopy.LayoutCaption(current);
-            foreach (var (tile, layout) in buttons) tile.IsChecked = layout == current;
-            if (shownFor == current && buttons.Count > 0) return;
-            shownFor = current;
-            var layouts = LayoutChoices.Shown(current);
-            more.Text = OnboardingCopy.MoreLayouts(LayoutChoices.AllCount - layouts.Count);
-            tiles.Children.Clear();
-            tiles.ColumnDefinitions.Clear();
-            buttons.Clear();
-            for (var i = 0; i < layouts.Count; i++)
-            {
-                var layout = layouts[i];
-                var choice = SettingsCopy.Layouts.FirstOrDefault(l => l.Value == layout);
-                tiles.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var content = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
-                var picture = new Border
-                {
-                    Width = LayoutThumbnails.Width, Height = LayoutThumbnails.Height, CornerRadius = new CornerRadius(4),
-                    Child = new Image { Source = thumbnails.Bitmap(layout), Stretch = Stretch.Uniform },
-                };
-                AutomationProperties.SetAccessibilityView(picture, AccessibilityView.Raw);
-                content.Children.Add(picture);
-                content.Children.Add(new TextBlock
-                {
-                    Text = choice?.Title ?? layout, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                });
-                var tile = new ToggleButton
-                {
-                    Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(4, 6, 4, 6), IsChecked = layout == current,
-                };
-                AutomationProperties.SetName(tile, choice?.Title ?? layout);
-                if (choice?.Detail is { } detail)
-                {
-                    AutomationProperties.SetHelpText(tile, detail);
-                    ToolTipService.SetToolTip(tile, detail);
-                }
-                tile.Click += (_, _) =>
-                {
-                    // A click never unlights the chosen tile: the layout stays until another is chosen.
-                    tile.IsChecked = ctx.Current.LyricComposition == layout;
-                    if (ctx.Current.LyricComposition != layout) ctx.Update(s2 => s2 with { LyricComposition = layout });
-                };
-                Grid.SetColumn(tile, i);
-                tiles.Children.Add(tile);
-                buttons.Add((tile, layout));
-            }
-            thumbnails.Show(layouts, layouts.Contains(current) ? current : null, animate: MotionAllowed());
-        });
-        return half;
-    }
+    /// <summary>A link's words: peach, at caption size.</summary>
+    private static TextBlock Link(string text) => new() { Text = text, FontSize = Onstage.Caption, FontWeight = FontWeights.SemiBold, Foreground = Onstage.Brush(Onstage.Accent) };
 
     /// <summary>Image or video with nothing imported yet, or Choose Another…: Windows' file picker, then the import.</summary>
     private async void Import()
@@ -355,169 +423,310 @@ internal sealed partial class OnboardingWindow
         }
     }
 
-    // ---- 4. Music videos: on or off as the wallpaper, and whether YouTube may be searched ----
-
-    private StackPanel VideosStep(SettingsContext ctx)
+    /// <summary>
+    /// The layout part (the Mac's <c>LayoutChoices</c>): Custom Mix, a few layouts drawn by the wallpaper's own layers (the
+    /// one in use always among them), and how many more Settings has; the chosen one's line under them.
+    /// </summary>
+    private StackPanel LayoutPart(SettingsContext ctx)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Videos, OnboardingCopy.VideosTitle, OnboardingCopy.Videos, bottom: 20));
-        var card = CardPanel();
+        var half = new StackPanel { Spacing = 12 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        AutomationProperties.SetName(row, OnboardingCopy.LayoutGroup);
+        var caption = Onstage.Paragraph("", Onstage.Caption);
+        caption.MaxLines = 2;
+        AutomationProperties.SetLiveSetting(caption, AutomationLiveSetting.Polite);
+        half.Children.Add(row);
+        half.Children.Add(caption);
+        _thumbnails ??= new LayoutThumbnails(_host, DispatcherQueue);
+        var thumbnails = _thumbnails;
+        string? shownFor = null;
+        var tiles = new List<(Onstage.Tile Tile, string Layout)>();
+
+        ctx.OnRefresh(s =>
+        {
+            var current = s.LyricComposition;
+            caption.Text = OnboardingCopy.LayoutCaption(current);
+            foreach (var (tile, layout) in tiles) tile.Chosen = layout == current;
+            if (shownFor == current && tiles.Count > 0) return;
+            shownFor = current;
+            var shown = LayoutChoices.Shown(current);
+            row.Children.Clear();
+            tiles.Clear();
+            var mix = new Onstage.Tile(SettingsCopy.WallpaperTypeOf("auto").Title, LayoutTileWidth, LayoutTileHeight, Onstage.Filled(Onstage.Glyph("", 17)),
+                () => ctx.Update(s2 => OnboardingChoices.WithLayout(s2, AppSettings.AllLayoutsKey)), OnboardingCopy.LayoutCaption(null));
+            row.Children.Add(mix.Button);
+            tiles.Add((mix, AppSettings.AllLayoutsKey));
+            foreach (var layout in shown)
+            {
+                var choice = SettingsCopy.Layouts.FirstOrDefault(l => l.Value == layout);
+                var picture = new Image { Source = thumbnails.Bitmap(layout), Stretch = Stretch.UniformToFill };
+                var tile = new Onstage.Tile(choice?.Title ?? layout, LayoutTileWidth, LayoutTileHeight, picture,
+                    () => ctx.Update(s2 => OnboardingChoices.WithLayout(s2, layout)), choice?.Detail);
+                row.Children.Add(tile.Button);
+                tiles.Add((tile, layout));
+            }
+            var more = LayoutChoices.More(shown);
+            var count = new Border
+            {
+                Width = 48, Height = LayoutTileHeight, CornerRadius = new CornerRadius(6), Background = Onstage.Brush(Onstage.TileFill), VerticalAlignment = VerticalAlignment.Top,
+                Child = new TextBlock
+                {
+                    Text = $"+{more}", FontFamily = Onstage.Display, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Onstage.Brush(Onstage.Ink2),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            AutomationProperties.SetName(count, OnboardingCopy.MoreLayouts(more));
+            ToolTipService.SetToolTip(count, OnboardingCopy.MoreLayouts(more));
+            row.Children.Add(count);
+            foreach (var (tile, layout) in tiles) tile.Chosen = layout == current;
+            // Every tile holds its line, sung in full; none plays (the Mac's stills).
+            thumbnails.Show(shown, null, animate: false);
+        });
+        return half;
+    }
+
+    /// <summary>The typeface part: each face offered on this PC setting the sample line, and what the choice covers.</summary>
+    private StackPanel TypefacePart(SettingsContext ctx)
+    {
+        IReadOnlyList<OnboardingTypeface> faces;
+        try
+        {
+            faces = OnboardingTypefaces.Offered(InstalledFonts.Families());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _host.Log.App.Warn("Couldn't list the installed fonts for the welcome's typefaces; only the system face is offered.", ex);
+            faces = OnboardingTypefaces.Offered([]);
+        }
+        var half = new StackPanel { Spacing = 12 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        AutomationProperties.SetName(row, OnboardingCopy.TypefaceGroup);
+        var tiles = new List<(Onstage.Tile Tile, OnboardingTypeface Face)>();
+        foreach (var face in faces)
+        {
+            var sample = new TextBlock
+            {
+                Text = string.Join("\n", OnboardingCopy.TypefaceSample), FontSize = 14, LineHeight = 15, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                FontFamily = new FontFamily(face.FontChoice == "system" ? "Segoe UI Variable Display" : face.FontFamily), FontWeight = FontWeights.ExtraBold,
+                Foreground = Onstage.Brush(Onstage.Ink), TextAlignment = TextAlignment.Center,
+            };
+            // A wide face (Georgia, Rockwell) is set smaller to keep its whole line in the tile.
+            var fitted = new Viewbox { Child = sample, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(6, 4, 6, 4) };
+            var tile = new Onstage.Tile(face.Name, FaceTileWidth, FaceTileHeight, Onstage.Filled(fitted), () =>
+            {
+                var before = ctx.Current;
+                ctx.Update(s => OnboardingChoices.WithTypeface(s, face, faces));
+                if (!ReferenceEquals(before, ctx.Current)) _host.Log.App.Info($"Welcome: the lyrics' typeface is now {face.Name}.");
+            }, face.Help);
+            row.Children.Add(tile.Button);
+            tiles.Add((tile, face));
+        }
+        half.Children.Add(row);
+        half.Children.Add(Onstage.Paragraph(OnboardingCopy.Typeface + " " + OnboardingCopy.LookLater, Onstage.Caption));
+        ctx.OnRefresh(s =>
+        {
+            var chosen = OnboardingTypefaces.Chosen(s, faces);
+            foreach (var (tile, face) in tiles) tile.Chosen = face == chosen;
+        });
+        return half;
+    }
+
+    /// <summary>The video part: music videos as the wallpaper, their framing, and whether YouTube may be searched.</summary>
+    private static StackPanel VideoPart(SettingsContext ctx)
+    {
+        var half = new StackPanel { Spacing = 12 };
         // On: Music video. Off: back to the type it replaced (the Mac's musicVideoFallback).
-        card.Children.Add(SwitchRow(OnboardingCopy.VideoWallpaper, OnboardingCopy.VideoWallpaperCaption,
+        half.Children.Add(Onstage.SwitchRow(OnboardingCopy.VideoWallpaper, OnboardingCopy.VideoWallpaperCaption,
             Toggle(ctx, s => s.BackgroundMode == "musicVideo", OnboardingCopy.WithVideoWallpaper)));
-        card.Children.Add(Divider());
-        card.Children.Add(SwitchRow(OnboardingCopy.SearchYouTube, OnboardingCopy.YouTubePrivacy,
-            Toggle(ctx, s => s.MusicVideoOnline, (s, v) => s with { MusicVideoOnline = v })));
-        panel.Children.Add(Wrap(card));
-        return panel;
+        var framing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        var framingTitle = Onstage.RowTitle(OnboardingCopy.Framing);
+        AutomationProperties.SetAccessibilityView(framingTitle, AccessibilityView.Raw);
+        framing.Children.Add(framingTitle);
+        var tabs = Onstage.MakeTabs(MusicVideoFramings.All, f => f.Title(), ctx.Current.YouTubeFraming,
+            f => ctx.Update(s => s.YouTubeFraming == f ? s : s with { MusicVideoFraming = f.Value() }), underline: false, spacing: 14);
+        AutomationProperties.SetName(tabs.View, OnboardingCopy.Framing);
+        framing.Children.Add(tabs.View);
+        ctx.OnRefresh(s => tabs.Select(s.YouTubeFraming));
+        half.Children.Add(framing);
+        half.Children.Add(Onstage.SwitchRow(OnboardingCopy.SearchYouTube, OnboardingCopy.YouTubePrivacy,
+            Toggle(ctx, s => s.MusicVideoOnline, (s, v) => s.MusicVideoOnline == v ? s : s with { MusicVideoOnline = v })));
+        return half;
     }
 
-    // ---- 5. Lyrics & readings: where lyrics come from, their timing, readings ----
+    // ---- 5. Lyrics: where they come from, their timing, readings and translations, over a line with both ----
 
-    private StackPanel LyricsStep(SettingsContext ctx)
+    private Grid LyricsStep(SettingsContext ctx)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Lyrics, OnboardingCopy.LyricsTitle, null, bottom: 20));
+        var top = new Grid { ColumnSpacing = 20 };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _stepTitle = Onstage.Headline(OnboardingCopy.LyricsHeadline);
+        top.Children.Add(_stepTitle);
+        var line = Onstage.Paragraph(OnboardingCopy.Lyrics, Onstage.Small);
+        line.VerticalAlignment = VerticalAlignment.Bottom;
+        line.Margin = new Thickness(0, 0, 0, 4);
+        Grid.SetColumn(line, 1);
+        top.Children.Add(line);
 
-        var card = CardPanel();
-        card.Children.Add(FeatureRow(OnboardingCopy.SourcesTitle, OnboardingCopy.Sources));
-        card.Children.Add(Divider());
-        card.Children.Add(FeatureRow(OnboardingCopy.TimingTitle, OnboardingCopy.Timing));
-        card.Children.Add(Divider());
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 14, Margin = new Thickness(0, 16, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Place(Onstage.Note(OnboardingCopy.SourcesTitle, OnboardingCopy.Sources), 0, 0);
+        Place(Onstage.Note(OnboardingCopy.TimingTitle, OnboardingCopy.Timing), 0, 1);
+        var readings = new StackPanel { Spacing = 8 };
+        readings.Children.Add(Onstage.Note(OnboardingCopy.ReadingsTitle, OnboardingCopy.Readings));
+        var displays = SettingsCopy.ReadingDisplays;
+        var tabs = Onstage.MakeTabs(displays.Select(d => d.Value).ToList(), v => displays.First(d => d.Value == v).Title, ctx.Current.RomanizationDisplay,
+            v => ctx.Update(s => s.RomanizationDisplay == v ? s : s with { RomanizationDisplay = v }), underline: false, spacing: 14);
+        AutomationProperties.SetName(tabs.View, OnboardingCopy.ReadingsTitle);
+        ctx.OnRefresh(s => tabs.Select(s.RomanizationDisplay));
+        readings.Children.Add(tabs.View);
+        Place(readings, 1, 0);
+        // Settings › Readings' Show translations, the same setting.
+        Place(Onstage.SwitchRow(TranslationsCopy.Title, OnboardingCopy.Translations,
+            Toggle(ctx, s => s.ShowTranslations, (s, v) => s.ShowTranslations == v ? s : s with { ShowTranslations = v })), 1, 1);
+        return Spread(OnboardingStep.Lyrics, Clip(OnboardingStep.Lyrics, OnboardingClip.Readings), [top, grid]);
 
-        var menus = new Grid { ColumnSpacing = 8, RowSpacing = 8, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        menus.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        menus.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        menus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        menus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddLabelled(menus, 0, OnboardingCopy.ReadingsDisplay,
-            Combo(ctx, SettingsCopy.ReadingDisplays, s => s.RomanizationDisplay, (s, v) => s with { RomanizationDisplay = v }, width: 180));
-        AddLabelled(menus, 1, OnboardingCopy.ReadingsLanguage,
-            Combo(ctx, SettingsCopy.ReadingLanguages, s => s.RomanizationLanguage, (s, v) => s with { RomanizationLanguage = v }, width: 180));
-        var readings = new Grid { ColumnSpacing = 16 };
-        readings.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        readings.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        readings.Children.Add(FeatureRow(OnboardingCopy.ReadingsTitle, OnboardingCopy.Readings, menus));
-        var clip = new OnboardingClipView(OnboardingClip.Readings, ReadingsClipWidth, ReadingsClipHeight, cornerRadius: 6);
-        clip.View.VerticalAlignment = VerticalAlignment.Top;
-        _clips.Add(clip);
-        Grid.SetColumn(clip.View, 1);
-        readings.Children.Add(clip.View);
-        card.Children.Add(readings);
-        card.Children.Add(Divider());
-        // Settings › Readings' Show translations under lyrics, the same setting.
-        card.Children.Add(SwitchRow(TranslationsCopy.Title, OnboardingCopy.Translations,
-            Toggle(ctx, s => s.ShowTranslations, (s, v) => s with { ShowTranslations = v })));
-        panel.Children.Add(Wrap(card));
-        return panel;
+        void Place(FrameworkElement element, int row, int column)
+        {
+            element.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetRow(element, row);
+            Grid.SetColumn(element, column);
+            grid.Children.Add(element);
+        }
     }
 
-    private static void AddLabelled(Grid grid, int row, string label, ComboBox combo)
+    // ---- 6. Karaoke: what it is and how it goes, over a recording of a look (choosing only swaps the recording) ----
+
+    private Grid KaraokeStep()
     {
-        var text = new TextBlock { Text = label, Style = Resource<Style>("SettingsTitle"), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetAccessibilityView(text, AccessibilityView.Raw);
-        AutomationProperties.SetName(combo, label);
-        Grid.SetRow(text, row);
-        grid.Children.Add(text);
-        Grid.SetRow(combo, row);
-        Grid.SetColumn(combo, 1);
-        grid.Children.Add(combo);
+        var picture = new Grid();
+        void ShowLook()
+        {
+            foreach (var old in _clips) old.Stop();
+            _clips.Clear();
+            picture.Children.Clear();
+            picture.Children.Add(Clip(OnboardingStep.Karaoke, OnboardingClips.ForKaraoke(_flow.KaraokeLook)));
+            UpdateMotion();
+        }
+        ShowLook();
+
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _stepTitle = Onstage.Headline(OnboardingCopy.KaraokeHeadline);
+        header.Children.Add(_stepTitle);
+        Onstage.Tabs<KaraokeLook>? tabs = null;
+        tabs = Onstage.MakeTabs(OnboardingCopy.KaraokeRecorded, look => look.Title(), _flow.KaraokeLook, look =>
+        {
+            if (look == _flow.KaraokeLook) return;
+            _flow.KaraokeLook = look;
+            tabs?.Select(look);
+            ShowLook();
+        }, underline: false);
+        tabs.View.VerticalAlignment = VerticalAlignment.Bottom;
+        AutomationProperties.SetName(tabs.View, "Karaoke look");
+        Grid.SetColumn(tabs.View, 1);
+        header.Children.Add(tabs.View);
+
+        var airPlay = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 12, 0, 0) };
+        airPlay.Children.Add(Onstage.Glyph("", 12));
+        airPlay.Children.Add(Onstage.Paragraph(OnboardingCopy.KaraokeAirPlay, Onstage.Small));
+        return Spread(OnboardingStep.Karaoke, picture,
+            [header, Top(Onstage.Paragraph(OnboardingCopy.Karaoke), 10), Top(Onstage.Paragraph(OnboardingCopy.KaraokeOtherLooks, Onstage.Small), 6), airPlay]);
     }
 
-    // ---- 6. Extras: the desktop player, floating lyrics and the Discord status, each with a picture of itself ----
+    // ---- 7. Encore: the extras and the tray, with a picture of its panel; then Done ----
 
-    private StackPanel ExtrasStep(SettingsContext ctx)
+    private Grid ExtrasStep(SettingsContext ctx)
     {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Extras, OnboardingCopy.ExtrasTitle, OnboardingCopy.Extras, bottom: 20));
-        var card = CardPanel();
+        var head = Onstage.Head(OnboardingCopy.ExtrasHeadline, OnboardingCopy.TrayNote, out var title);
+        _stepTitle = title;
+
+        var columns = new Grid { ColumnSpacing = 24, Margin = new Thickness(0, 16, 0, 0) };
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(TrayColumn) });
+
+        var extras = new StackPanel { Spacing = 10 };
+        extras.Children.Add(Onstage.Label(OnboardingCopy.ExtrasLabel));
         // Settings › Performance's Show player on hover.
-        card.Children.Add(ExtraRow(OnboardingArt.MiniPlayer(ExtraPictureWidth, ExtraPictureHeight), OnboardingCopy.PlayerTitle, OnboardingCopy.Player,
-            Named(Toggle(ctx, s => s.ShowControlsOnHover, (s, v) => s with { ShowControlsOnHover = v }), OnboardingCopy.PlayerSwitch, OnboardingCopy.Player)));
-        card.Children.Add(Divider());
-        var floating = new OnboardingClipView(OnboardingClip.Floating, ExtraPictureWidth, ExtraPictureHeight, cornerRadius: 6);
-        _clips.Add(floating);
-        card.Children.Add(ExtraRow(floating.View, OnboardingCopy.FloatingTitle, OnboardingCopy.Floating, null));
-        card.Children.Add(Divider());
-        var (discord, recording) = OnboardingArt.DiscordStatus(ExtraPictureWidth, ExtraPictureHeight, animates: MotionAllowed());
+        extras.Children.Add(Onstage.SwitchRow(OnboardingCopy.PlayerTitle, OnboardingCopy.Player,
+            Toggle(ctx, s => s.ShowControlsOnHover, (s, v) => s.ShowControlsOnHover == v ? s : s with { ShowControlsOnHover = v })));
+        // Settings › Lyrics' surface: floating swaps the lyric style with it.
+        extras.Children.Add(Onstage.SwitchRow(OnboardingCopy.FloatingTitle, OnboardingCopy.Floating,
+            Toggle(ctx, s => s.IsFloating, OnboardingChoices.WithFloating)));
+        extras.Children.Add(Discord(ctx));
+        extras.Children.Add(Onstage.Note(OnboardingCopy.CardsTitle, OnboardingCopy.Cards));
+        columns.Children.Add(extras);
+
+        var tray = new StackPanel { Spacing = 10 };
+        tray.Children.Add(Onstage.Label(OnboardingCopy.TrayLabel));
+        tray.Children.Add(new Border
+        {
+            Width = PanelWidth, Height = PanelHeight, CornerRadius = new CornerRadius(9), BorderBrush = Onstage.Brush(Onstage.Rule), BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Left, Child = OnboardingArt.TrayPanel(PanelWidth, PanelHeight),
+        });
+        tray.Children.Add(Onstage.SwitchRow(OnboardingCopy.TrayLineTitle, null,
+            Toggle(ctx, s => s.TrayLyric, (s, v) => s.TrayLyric == v ? s : s with { TrayLyric = v })));
+        tray.Children.Add(LaunchAtLoginRow());
+        // The guide, for later: optional, never opened for them.
+        var guide = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
+        guide.Children.Add(Onstage.Paragraph(OnboardingCopy.GuideNote, Onstage.Caption));
+        var open = new Button { Style = Resource<Style>("OnstagePlain"), Content = Link(OnboardingCopy.GuideButton) };
+        ToolTipService.SetToolTip(open, OnboardingCopy.GuideHint);
+        AutomationProperties.SetHelpText(open, OnboardingCopy.GuideHint);
+        open.Click += (_, _) => App.GuideNavigation.Open();
+        guide.Children.Add(open);
+        tray.Children.Add(guide);
+        Grid.SetColumn(tray, 1);
+        columns.Children.Add(tray);
+        return Spread(OnboardingStep.Extras, null, [head, columns]);
+    }
+
+    /// <summary>The Discord status: the recording of it, and Off or what it shows (the Mac's one Status shows choice).</summary>
+    private StackPanel Discord(SettingsContext ctx)
+    {
+        var block = new StackPanel { Spacing = 6 };
+        var top = new Grid { ColumnSpacing = 12 };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = Onstage.RowTitle(OnboardingCopy.DiscordTitle);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetAccessibilityView(title, AccessibilityView.Raw);
+        top.Children.Add(title);
+        var (picture, recording) = OnboardingArt.DiscordStatus(168, 34, animates: MotionAllowed(), scale: 1.2, cornerRadius: 10);
         _discordRecording = recording;
         // Play and Stop only take once the GIF has been decoded.
         if (recording is not null) recording.ImageOpened += (_, _) => UpdateMotion();
-        card.Children.Add(ExtraRow(discord, OnboardingCopy.DiscordTitle, OnboardingCopy.Discord,
-            Named(Toggle(ctx, s => s.DiscordPresence, (s, v) => s with { DiscordPresence = v }), OnboardingCopy.DiscordSwitch, OnboardingCopy.Discord)));
-        var privacy = Caption(OnboardingCopy.DiscordPrivacy);
-        privacy.Margin = new Thickness(ExtraPictureWidth + 16, -6, 0, 0);
-        card.Children.Add(privacy);
-        panel.Children.Add(Wrap(card));
-        return panel;
+        Grid.SetColumn(picture, 1);
+        top.Children.Add(picture);
+        block.Children.Add(top);
+        var tabs = Onstage.MakeTabs(OnboardingChoices.DiscordChoices, c => c?.Title() ?? OnboardingCopy.DiscordOff, OnboardingChoices.Discord(ctx.Current),
+            c => ctx.Update(s => OnboardingChoices.WithDiscord(s, c)), underline: false, spacing: 12, hint: OnboardingCopy.DiscordPrivacy);
+        AutomationProperties.SetName(tabs.View, OnboardingCopy.DiscordTitle);
+        ctx.OnRefresh(s => tabs.Select(OnboardingChoices.Discord(s)));
+        block.Children.Add(tabs.View);
+        var privacy = Onstage.Paragraph(OnboardingCopy.DiscordPrivacyShort, Onstage.Caption);
+        ToolTipService.SetToolTip(privacy, OnboardingCopy.DiscordPrivacy);
+        block.Children.Add(privacy);
+        return block;
     }
 
-    private static ToggleSwitch Named(ToggleSwitch toggle, string name, string help)
+    /// <summary>Launch at login belongs to its own branch: the host hands over whether it is on and how to change it.</summary>
+    private StackPanel LaunchAtLoginRow()
     {
-        AutomationProperties.SetName(toggle, name);
-        AutomationProperties.SetHelpText(toggle, help);
-        return toggle;
-    }
-
-    /// <summary>A picture, the extra's name and line, and its switch at the trailing edge (the Mac's extras row).</summary>
-    private static Grid ExtraRow(FrameworkElement picture, string title, string text, ToggleSwitch? toggle)
-    {
-        var grid = new Grid { ColumnSpacing = 16 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        picture.VerticalAlignment = VerticalAlignment.Center;
-        grid.Children.Add(picture);
-        var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        texts.Children.Add(new TextBlock { Text = title, Style = Resource<Style>("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(Caption(text));
-        Grid.SetColumn(texts, 1);
-        grid.Children.Add(texts);
-        if (toggle is not null)
-        {
-            toggle.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetAccessibilityView(texts, AccessibilityView.Raw);
-            Grid.SetColumn(toggle, 2);
-            grid.Children.Add(toggle);
-        }
-        return grid;
-    }
-
-    // ---- 7. The tray: where Lunalyr lives, and two switches for living there ----
-
-    private StackPanel TrayStep(SettingsContext ctx)
-    {
-        var panel = new StackPanel();
-        panel.Children.Add(Header(OnboardingStep.Tray, OnboardingCopy.TrayTitle, OnboardingCopy.TrayNote, bottom: 20));
-        var (art, strip) = OnboardingArt.Taskbar(OnboardingCopy.WindowWidth - 96);
-        art.Margin = new Thickness(0, 0, 0, 20);
-        ctx.OnRefresh(s => strip.Visibility = s.TrayLyric ? Visibility.Visible : Visibility.Collapsed);
-        panel.Children.Add(art);
-
-        var card = CardPanel();
-        card.Children.Add(SwitchRow(OnboardingCopy.TrayLineTitle, OnboardingCopy.TrayLineCaption,
-            Toggle(ctx, s => s.TrayLyric, (s, v) => s with { TrayLyric = v })));
-        card.Children.Add(Divider());
-
-        // Launch at login belongs to its own branch: the host hands over whether it is on and how to change it.
-        var login = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0, IsOn = SafeLaunchAtLogin() };
-        var warning = new Grid { ColumnSpacing = 6, Visibility = Visibility.Collapsed };
-        warning.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        warning.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var warningIcon = Icon("", 12);
-        warningIcon.Style = Resource<Style>("OnboardingWarningIcon");
-        warningIcon.VerticalAlignment = VerticalAlignment.Top;
-        warningIcon.Margin = new Thickness(0, 2, 0, 0);
-        AutomationProperties.SetAccessibilityView(warningIcon, AccessibilityView.Raw);
-        warning.Children.Add(warningIcon);
-        var warningText = Caption("");
-        AutomationProperties.SetLiveSetting(warningText, AutomationLiveSetting.Assertive);
-        Grid.SetColumn(warningText, 1);
-        warning.Children.Add(warningText);
-        var settingLogin = false;
+        var stack = new StackPanel { Spacing = 4 };
+        var login = new ToggleSwitch { IsOn = SafeLaunchAtLogin() };
+        var warning = Onstage.Paragraph("", Onstage.Caption);
+        warning.Foreground = Onstage.Brush(Onstage.Warning);
+        warning.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Assertive);
+        var setting = false;
         login.Toggled += (_, _) =>
         {
-            if (settingLogin) return;
+            if (setting) return;
             string? error;
             try
             {
@@ -528,17 +737,16 @@ internal sealed partial class OnboardingWindow
                 _host.Log.App.Warn("Launch at login couldn't be changed from the welcome.", ex);
                 error = "Lunalyr couldn’t change this. Try again in Settings › General.";
             }
-            warningText.Text = error is null ? "" : $"Warning: {error}";
+            warning.Text = error is null ? "" : $"Warning: {error}";
             warning.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
             // Show what is true now, whatever was asked for.
-            settingLogin = true;
+            setting = true;
             login.IsOn = SafeLaunchAtLogin();
-            settingLogin = false;
+            setting = false;
         };
-        card.Children.Add(SwitchRow(OnboardingCopy.LaunchAtLogin, OnboardingCopy.LaunchAtLoginCaption, login));
-        card.Children.Add(warning);
-        panel.Children.Add(Wrap(card));
-        return panel;
+        stack.Children.Add(Onstage.SwitchRow(OnboardingCopy.LaunchAtLogin, null, login));
+        stack.Children.Add(warning);
+        return stack;
     }
 
     private bool SafeLaunchAtLogin()
@@ -552,131 +760,5 @@ internal sealed partial class OnboardingWindow
             _host.Log.App.Warn("Couldn't read whether Lunalyr launches at login.", ex);
             return false;
         }
-    }
-
-    // ---- 8. Done: what is set up, then Settings ----
-
-    private StackPanel DoneStep(SettingsContext ctx)
-    {
-        var panel = new StackPanel();
-        var check = Icon("", 34);
-        check.Style = Resource<Style>("OnboardingSuccessIcon");
-        check.Height = 40;
-        check.HorizontalAlignment = HorizontalAlignment.Center;
-        check.Margin = new Thickness(0, 0, 0, 12);
-        AutomationProperties.SetAccessibilityView(check, AccessibilityView.Raw);
-        panel.Children.Add(check);
-        var header = Header(OnboardingStep.Done, OnboardingCopy.DoneTitle, "", bottom: 20);
-        var message = header.Children.OfType<TextBlock>().Last();
-        ctx.OnRefresh(_ =>
-        {
-            var status = _host.Controller?.Status;
-            message.Text = OnboardingCopy.Done(status is { Playback: PlaybackStatus.Playing } ? status.Title : null, FlyoutText.IdlePrompt);
-        });
-        panel.Children.Add(header);
-
-        var card = CardPanel();
-        card.Children.Add(PlayerList(ctx, OnboardingCopy.PlayersHeading));
-        card.Children.Add(Divider());
-        var look = new Grid { ColumnSpacing = 12 };
-        look.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
-        look.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = Icon("", 15);
-        icon.Style = Resource<Style>("SettingsNoteIcon");
-        icon.VerticalAlignment = VerticalAlignment.Top;
-        icon.Margin = new Thickness(0, 3, 0, 0);
-        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
-        look.Children.Add(icon);
-        var texts = new StackPanel { Spacing = 1 };
-        var row = new TextBlock { Style = Resource<Style>("BodyStrongTextBlockStyle") };
-        var detail = Caption("");
-        texts.Children.Add(row);
-        texts.Children.Add(detail);
-        Grid.SetColumn(texts, 1);
-        look.Children.Add(texts);
-        ctx.OnRefresh(s =>
-        {
-            icon.Glyph = SettingsCopy.WallpaperTypeOf(s.BackgroundMode).Glyph;
-            row.Text = OnboardingCopy.WallpaperRow(s);
-            detail.Text = OnboardingCopy.WallpaperDetail(s);
-        });
-        card.Children.Add(look);
-        panel.Children.Add(Wrap(card));
-        var foot = new TextBlock
-        {
-            Text = _flow.FirstRun ? OnboardingCopy.DoneFirstRun : OnboardingCopy.DoneAgain, Style = Resource<Style>("SettingsCaption"),
-            TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0),
-        };
-        panel.Children.Add(foot);
-        return panel;
-    }
-
-    // ---- Shared step pieces ----
-
-    /// <summary>A step's title and the line under it, centred. The title is a heading, and Narrator hears it as the step appears.</summary>
-    private StackPanel Header(OnboardingStep step, string title, string? message, double bottom = 0)
-    {
-        var header = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, bottom) };
-        var heading = new TextBlock
-        {
-            Text = title, Style = Resource<Style>("TitleTextBlockStyle"), FontSize = 26, TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
-        AutomationProperties.SetHelpText(heading, step.Position());
-        header.Children.Add(heading);
-        _stepTitle = heading;
-        if (message is not null)
-        {
-            header.Children.Add(new TextBlock
-            {
-                Text = message, Style = Resource<Style>("OnboardingMessage"), MaxWidth = 500, HorizontalAlignment = HorizontalAlignment.Center,
-            });
-        }
-        return header;
-    }
-
-    /// <summary>A rounded group of rows, as a settings card draws them.</summary>
-    private static StackPanel CardPanel() => new() { Spacing = 14 };
-
-    private static Border Wrap(StackPanel rows) => new() { Style = Resource<Style>("Card"), Padding = new Thickness(18, 16, 18, 16), Child = rows };
-
-    private static Border Divider() => new() { Style = Resource<Style>("OnboardingDivider") };
-
-    /// <summary>A caption under a card, lined up with the card's rows.</summary>
-    private static TextBlock Note(string text)
-    {
-        var note = Caption(text);
-        note.Margin = new Thickness(18, 12, 18, 0);
-        return note;
-    }
-
-    /// <summary>A short title and its explanation, with whatever the row offers beneath: a row of a card.</summary>
-    private static StackPanel FeatureRow(string title, string text, UIElement? accessory = null)
-    {
-        var texts = new StackPanel { Spacing = 2 };
-        texts.Children.Add(new TextBlock { Text = title, Style = Resource<Style>("BodyStrongTextBlockStyle"), TextWrapping = TextWrapping.Wrap });
-        texts.Children.Add(Caption(text));
-        if (accessory is not null) texts.Children.Add(accessory);
-        return texts;
-    }
-
-    /// <summary>A switch at the trailing edge; to Narrator, the switch named by its title, with the caption as help text.</summary>
-    private static Grid SwitchRow(string title, string caption, ToggleSwitch toggle)
-    {
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        texts.Children.Add(new TextBlock { Text = title, Style = Resource<Style>("SettingsTitle") });
-        texts.Children.Add(Caption(caption));
-        AutomationProperties.SetAccessibilityView(texts, AccessibilityView.Raw);
-        grid.Children.Add(texts);
-        toggle.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetName(toggle, title);
-        AutomationProperties.SetHelpText(toggle, caption);
-        Grid.SetColumn(toggle, 1);
-        grid.Children.Add(toggle);
-        return grid;
     }
 }

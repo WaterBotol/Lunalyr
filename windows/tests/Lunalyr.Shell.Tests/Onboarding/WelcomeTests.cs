@@ -18,11 +18,13 @@ public sealed class WelcomeTests
 {
     // Ported from WelcomeTests.swift: testTheWelcomeExplainsThePromptAndTheWayBack
     // (Windows asks nothing about players, so the note says so instead of naming macOS's prompt; the tray's way back is
-    // the ^ overflow and opening Lunalyr again, as the Mac's is the notch and Applications.)
+    // the ^ overflow and opening Lunalyr again, as the Mac's is the notch and Applications. The Mac's player statuses,
+    // asksOnContinue and shortcut keys have no Windows counterpart; its AirPlay line names Player › Automatic, Windows'
+    // names Settings › General's Receive AirPlay, which is off by default.)
     [Fact]
     public void TheWelcomeExplainsThePromptAndTheWayBack()
     {
-        var note = OnboardingCopy.MusicNote + OnboardingCopy.MusicDetail;
+        var note = OnboardingCopy.MusicNote + " " + OnboardingCopy.MusicPromise;
         Assert.Contains("Windows asks you nothing", note);
         Assert.Contains("only reads the song and its position", note);
         foreach (var player in new[] { "Spotify", "Apple Music", "YouTube Music", "SoundCloud" }) Assert.Contains(player, note);
@@ -34,13 +36,13 @@ public sealed class WelcomeTests
         Assert.Contains("Lyrics are never sent anywhere to be translated", OnboardingCopy.Translations);
         // The owner removed global shortcuts and the desktop player's search (14 Nov 2026): the welcome offers neither.
         Assert.Equal("Nudge them from the tray panel. Each song keeps its timing.", OnboardingCopy.Timing);
-        foreach (var text in new[] { OnboardingCopy.Timing, OnboardingCopy.Player, OnboardingCopy.DoneFirstRun, OnboardingCopy.Extras })
+        foreach (var text in new[] { OnboardingCopy.Timing, OnboardingCopy.Player, OnboardingCopy.DoneFirstRun, OnboardingCopy.Floating, OnboardingCopy.Cards })
         {
             Assert.DoesNotContain("shortcut", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("search", text, StringComparison.OrdinalIgnoreCase);
         }
-        Assert.Equal("Play a song in Music and its lyrics appear on your desktop.",
-            OnboardingCopy.Done(null, idlePrompt: "Play a song in Music"));
+        Assert.StartsWith("Open Settings", OnboardingCopy.DoneFirstRun);
+        Assert.Contains("Receive AirPlay", OnboardingCopy.AirPlay);
     }
 
     // Ported from WelcomeTests.swift: testStepsRunInOrderWithNoWayBackFromTheFirst
@@ -59,18 +61,18 @@ public sealed class WelcomeTests
             visited.Add(flow.Step);
         }
         Assert.Equal(OnboardingSteps.All, visited);
-        Assert.Equal([OnboardingStep.Welcome, OnboardingStep.Music, OnboardingStep.Look, OnboardingStep.Typeface, OnboardingStep.Videos, OnboardingStep.Lyrics,
-                      OnboardingStep.Extras, OnboardingStep.Tray, OnboardingStep.Done], visited);
-        // The Mac's "The menu bar" is Windows' tray.
-        Assert.Equal(["Welcome", "Your music", "Pick a look", "Pick a typeface", "Music videos", "Lyrics & readings", "Extras", "The tray", "Done"],
+        Assert.Equal([OnboardingStep.Welcome, OnboardingStep.Music, OnboardingStep.Sound, OnboardingStep.Look, OnboardingStep.Lyrics,
+                      OnboardingStep.Karaoke, OnboardingStep.Extras], visited);
+        // The Mac's "Extras & menu bar" is Windows' tray.
+        Assert.Equal(["Welcome", "Your music", "Sound & microphone", "Look", "Lyrics", "Karaoke", "Extras & tray"],
                      visited.Select(s => s.Title()));
         flow.Advance();
-        Assert.Equal(OnboardingStep.Done, flow.Step); // Continue stops at the end
+        Assert.Equal(OnboardingStep.Extras, flow.Step); // Continue stops at the end
         flow.Back();
-        Assert.Equal(OnboardingStep.Tray, flow.Step);
+        Assert.Equal(OnboardingStep.Karaoke, flow.Step);
         Assert.True(flow.CanGoBack);
-        Assert.Equal("Step 2 of 9", OnboardingStep.Music.Position());
-        Assert.Equal("Step 9 of 9", OnboardingStep.Done.Position());
+        Assert.Equal("Step 2 of 7", OnboardingStep.Music.Position());
+        Assert.Equal("Step 7 of 7", OnboardingStep.Extras.Position());
     }
 
     // Ported from WelcomeTests.swift: testFinishingTheFirstRunCountsAndOnlyOpenSettingsOpensSettings
@@ -101,10 +103,10 @@ public sealed class WelcomeTests
     public void FinishingSaysHowItEndedAndShownAgainItJustCloses()
     {
         var endings = new List<OnboardingEnding>();
-        var firstRun = new OnboardingFlow(firstRun: true, OnboardingStep.Done, endings.Add);
+        var firstRun = new OnboardingFlow(firstRun: true, OnboardingStep.Extras, endings.Add);
         firstRun.Finish(OnboardingEnding.OpenSettings);
         firstRun.Finish(OnboardingEnding.Done);
-        var again = new OnboardingFlow(firstRun: false, OnboardingStep.Done, endings.Add);
+        var again = new OnboardingFlow(firstRun: false, OnboardingStep.Extras, endings.Add);
         again.Finish(OnboardingEnding.OpenSettings);
         again.Finish(OnboardingEnding.Done);
         Assert.Equal([OnboardingEnding.OpenSettings, OnboardingEnding.Done, OnboardingEnding.Done, OnboardingEnding.Done], endings);
@@ -117,6 +119,7 @@ public sealed class WelcomeTests
     public void TheWindowIsAFixedSizeWithASeeThroughTitleBarAndClosesWithCommandW()
     {
         Assert.Equal("Welcome to Lunalyr", OnboardingCopy.WindowTitle); // Narrator and Alt+Tab name it
+        Assert.Equal((640.0, 540.0), (OnboardingCopy.WindowWidth, OnboardingCopy.WindowHeight)); // title bar included: it is drawn over the step
         // Fits a 1366 × 768 display at 100% (minus the taskbar) with room to spare, as the Mac's fits a 13-inch Air.
         Assert.True(OnboardingCopy.WindowHeight < 768 - 48 - 66);
         Assert.True(OnboardingCopy.WindowWidth < 1366 / 1.5);
@@ -165,7 +168,7 @@ public sealed class WelcomeTests
         Assert.Equal([OnboardingButton.Back, OnboardingButton.Done, OnboardingButton.OpenSettings], flow.Buttons);
         Assert.Equal(OnboardingButton.OpenSettings, flow.DefaultButton);
 
-        var again = new OnboardingFlow(firstRun: false, OnboardingStep.Done);
+        var again = new OnboardingFlow(firstRun: false, OnboardingStep.Extras);
         Assert.Equal([OnboardingButton.Back, OnboardingButton.Done], again.Buttons);
         Assert.Equal(OnboardingButton.Done, again.DefaultButton);
     }
@@ -192,44 +195,41 @@ public sealed class WelcomeTests
     public void TheFooterSaysWhereEachButtonGoes()
     {
         var flow = new OnboardingFlow(firstRun: true, OnboardingStep.Look);
-        Assert.Equal("Back to Your music (Alt+Left)", OnboardingCopy.Help(OnboardingButton.Back, flow));
-        Assert.Equal("On to Pick a typeface (Enter)", OnboardingCopy.Help(OnboardingButton.Continue, flow));
-        Assert.Equal("Close and leave Lunalyr in the tray", OnboardingCopy.Help(OnboardingButton.Done, new OnboardingFlow(true, OnboardingStep.Done)));
-        Assert.Equal("Step 3 of 9, Pick a look", OnboardingCopy.Announcement(OnboardingStep.Look));
+        Assert.Equal("Back to Sound & microphone (Alt+Left)", OnboardingCopy.Help(OnboardingButton.Back, flow));
+        Assert.Equal("On to Lyrics (Enter)", OnboardingCopy.Help(OnboardingButton.Continue, flow));
+        Assert.Equal("Close and leave Lunalyr in the tray", OnboardingCopy.Help(OnboardingButton.Done, new OnboardingFlow(true, OnboardingStep.Extras)));
+        Assert.Equal("Step 4 of 7, Look", OnboardingCopy.Announcement(OnboardingStep.Look));
+        Assert.Equal("04 / 07", OnboardingStep.Look.Counter());
     }
 
     [Theory]
     [InlineData("music", OnboardingStep.Music)]
     [InlineData("LOOK", OnboardingStep.Look)]
-    [InlineData("Lyrics & readings", OnboardingStep.Lyrics)]
-    [InlineData("tray", OnboardingStep.Tray)]
-    [InlineData("menu-bar", OnboardingStep.Tray)]
-    [InlineData("videos", OnboardingStep.Videos)]
-    [InlineData("Music videos", OnboardingStep.Videos)]
-    [InlineData("extras", OnboardingStep.Extras)]
+    [InlineData("Lyrics", OnboardingStep.Lyrics)]
+    [InlineData("sound", OnboardingStep.Sound)]
+    [InlineData("Sound & microphone", OnboardingStep.Sound)]
+    [InlineData("3", OnboardingStep.Sound)]
+    [InlineData("karaoke", OnboardingStep.Karaoke)]
+    [InlineData("tray", OnboardingStep.Extras)]
+    [InlineData("menu-bar", OnboardingStep.Extras)]
+    [InlineData("Encore", OnboardingStep.Extras)]
+    [InlineData("Extras & tray", OnboardingStep.Extras)]
     [InlineData("7", OnboardingStep.Extras)]
-    [InlineData("9", OnboardingStep.Done)]
-    [InlineData("typeface", OnboardingStep.Typeface)]
-    [InlineData("4", OnboardingStep.Typeface)]
     [InlineData("1", OnboardingStep.Welcome)]
     public void StepsAreFoundByNameTitleOrNumber(string text, OnboardingStep step) => Assert.Equal(step, OnboardingSteps.Parse(text));
 
     [Theory]
     [InlineData("")]
     [InlineData("0")]
-    [InlineData("10")]
+    [InlineData("8")]
     [InlineData("settings")]
+    [InlineData("typeface")] // a part of the look step now: look-typeface
     [InlineData(null)]
     public void UnknownStepsAreNone(string? text) => Assert.Null(OnboardingSteps.Parse(text));
 
     [Fact]
-    public void TheDoneStepSaysWhatIsPlayingOrWhatToDo()
+    public void TheLookStepSaysWhatTheWallpaperDraws()
     {
-        Assert.Equal("“Neon Harbour” is playing, so its lyrics are on your desktop now.", OnboardingCopy.Done("Neon Harbour"));
-        Assert.Equal("Play a song in any music app and its lyrics appear on your desktop.", OnboardingCopy.Done(null));
-        Assert.Equal("Wallpaper: Custom Mix", OnboardingCopy.WallpaperRow(new AppSettings()));
-        Assert.Equal("Wallpaper: Imported image or video", OnboardingCopy.WallpaperRow(new AppSettings { BackgroundMode = "custom" }));
-        Assert.Equal("Beach.mp4", OnboardingCopy.WallpaperDetail(new AppSettings { BackgroundMode = "custom", WallpaperName = "Beach.mp4" }));
         Assert.StartsWith("Beach.mp4: ", OnboardingCopy.LookSummary(new AppSettings { BackgroundMode = "custom", WallpaperName = "Beach.mp4" }));
         Assert.Equal(SettingsCopy.WallpaperTypeOf("pattern").Summary, OnboardingCopy.LookSummary(new AppSettings { BackgroundMode = "pattern" }));
     }
@@ -267,7 +267,8 @@ public sealed class WelcomeTests
         Assert.Equal(0, edge.Reads);
         Assert.Equal(["Microsoft Edge"], OnboardingPlayers.Rows(sessions, "automatic").Where(r => r.Followed).Select(r => r.Name));
         Assert.DoesNotContain(OnboardingPlayers.Rows(sessions, "appleMusic"), r => r.Followed); // not sharing anything
-        Assert.Equal("Automatic follows whichever player is playing. Choosing one means Lunalyr never reads the others.", OnboardingCopy.FollowCaption);
+        Assert.Equal("Automatic follows whichever player is playing.", OnboardingCopy.FollowHelp);
+        Assert.Equal("Choosing one means Lunalyr never reads the others.", OnboardingCopy.FollowCaption);
         Assert.Empty(spotify.Commands);
     }
 
@@ -376,7 +377,7 @@ public sealed class WelcomeTests
     {
         var options = ShellOptions.Parse(["--onboarding-capture", "C:\\temp\\welcome.png", "--onboarding-step", "tray"]);
         Assert.Equal(Path.GetFullPath("C:\\temp\\welcome.png"), options.OnboardingCapturePath);
-        Assert.Equal(OnboardingStep.Tray, options.OnboardingStep);
+        Assert.Equal(OnboardingStep.Extras, options.OnboardingStep);
         Assert.Empty(options.Problems);
 
         var bad = ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "settings"]);
@@ -386,11 +387,19 @@ public sealed class WelcomeTests
         Assert.Contains(ShellOptions.Parse(["--onboarding-step", "look"]).Problems, p => p.Contains("goes with --onboarding-capture", StringComparison.Ordinal));
         Assert.Null(ShellOptions.Parse(["--onboarding-capture", "x.png"]).OnboardingStep); // the capture starts at Welcome
 
-        // The look step's Lyrics half, and the glass logo opening.
-        var lyrics = ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "look-lyrics"]);
-        Assert.Equal(OnboardingStep.Look, lyrics.OnboardingStep);
-        Assert.Equal(new OnboardingCapturePage(OnboardingStep.Look, OnboardingLookPart.Lyrics, Opening: false), lyrics.OnboardingPage);
-        Assert.Equal("look-lyrics", lyrics.OnboardingPage!.Name);
+        // The look step's parts (look-lyrics, the old name, is its layouts), karaoke's Neon, and the glass logo opening.
+        var layout = ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "look-layout"]);
+        Assert.Equal(OnboardingStep.Look, layout.OnboardingStep);
+        Assert.Equal(new OnboardingCapturePage(OnboardingStep.Look, OnboardingLookPart.Layout), layout.OnboardingPage);
+        Assert.Equal("look-layout", layout.OnboardingPage!.Name);
+        Assert.Equal("look-layout", ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "look-lyrics"]).OnboardingPage!.Name);
+        foreach (var part in new[] { "typeface", "video" })
+            Assert.Equal("look-" + part, ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "look-" + part]).OnboardingPage!.Name);
+        var neon = ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "karaoke-neon"]);
+        Assert.Equal(OnboardingStep.Karaoke, neon.OnboardingStep);
+        Assert.Equal(Lunalyr.Core.Compositions.KaraokeLook.Neon, neon.OnboardingPage!.KaraokeLook);
+        Assert.Equal("karaoke-neon", neon.OnboardingPage.Name);
+        Assert.Equal("karaoke", ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "karaoke-stage"]).OnboardingPage!.Name);
         var opening = ShellOptions.Parse(["--onboarding-capture", "x.png", "--onboarding-step", "opening"]);
         Assert.Equal(OnboardingStep.Welcome, opening.OnboardingStep);
         Assert.True(opening.OnboardingPage!.Opening);

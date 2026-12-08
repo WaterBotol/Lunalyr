@@ -1,9 +1,10 @@
-// The welcome's moving pictures and the Settings loader, as plain rules the window follows (the Mac's Test Build 88:
-// OnboardingClip.swift, WelcomeGlassIntro.swift, OnboardingLayoutChoices.swift and Settings/SettingsLoader.swift, all
+// The welcome's moving pictures and the Settings loader, as plain rules the window follows (the Mac's OnboardingClip.swift
+// and OnboardingLayoutChoices.swift at Test Build 203, WelcomeGlassIntro.swift and Settings/SettingsLoader.swift, all
 // Lunalyr's own lines apart from SwiftUI's reduce-motion declarations, which are not translated). Nothing here plays
 // anything: the window makes a muted player only where these say so, and tests check the rules and the files.
 
 using System.Numerics;
+using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Render.Scene;
 using Lunalyr.Shell.Demo;
@@ -12,21 +13,23 @@ using Lunalyr.Shell.Settings;
 namespace Lunalyr.Shell.Onboarding;
 
 /// <summary>
-/// A short screen recording of Lunalyr itself, shown in the welcome: the desktop with lyrics, readings, floating lyrics.
-/// Each is an H.264 file with no audio track (<c>Assets\Onboarding</c>), with its first frame beside it as a JPEG poster.
+/// A short recording of Lunalyr itself, shown in the welcome (the Mac's <c>OnboardingClip</c>, Test Build 203): the
+/// welcome's montage (Text messages, Fable, karaoke's Stage, Hinge), karaoke's Stage and Neon looks, and Japanese
+/// readings. Each is an H.264 file with no audio track (<c>Assets\Onboarding</c>), at most 8 s and 960 px wide, with a
+/// frame of it beside it as a JPEG poster (the first, or for Stage the countdown into its line). The welcome and karaoke
+/// recordings are Lunalyr's own offscreen renders (<c>tools/CompositionPreview -onboarding</c>); the readings one is the
+/// owner's recording, copied from the Mac.
+/// <para>
 /// It plays muted and looping only while its step is on screen and the window is active; with Windows' animation
 /// effects off, in a quiet window and in captures, only the poster shows and no player is made.
-/// <para>
-/// The Mac's <c>OnboardingHero.mp4</c> shows a real album's cover and another app, so Windows ships no hero recording:
-/// its poster is Lunalyr's own Broadside drawing of the invented demo song, held still (<see cref="OnboardingClips.HasVideo"/>). A
-/// re-recorded clip can take its place later.
 /// </para>
 /// </summary>
 public enum OnboardingClip
 {
-    Hero,
+    Welcome,
+    KaraokeStage,
+    KaraokeNeon,
     Readings,
-    Floating,
 }
 
 /// <summary>A point in a unit square (0…1 across and down), as SwiftUI's UnitPoint.</summary>
@@ -44,31 +47,39 @@ public static class OnboardingClips
 {
     public static IReadOnlyList<OnboardingClip> All { get; } = Enum.GetValues<OnboardingClip>();
 
-    /// <summary>The recordings are 960 × 620.</summary>
-    public const double Aspect = 960.0 / 620.0;
+    /// <summary>The recordings' shapes: 960 × 598, and the readings' 960 × 620.</summary>
+    public static double Aspect(this OnboardingClip clip) => clip == OnboardingClip.Readings ? 960.0 / 620.0 : 960.0 / 598.0;
 
-    /// <summary>Whether the clip has a recording to play (the hero is a still: see the type's summary).</summary>
-    public static bool HasVideo(this OnboardingClip clip) => clip != OnboardingClip.Hero;
-
-    /// <summary>The file's name without its extension: <c>OnboardingHero</c>, <c>OnboardingReadings</c>, <c>OnboardingFloating</c>.</summary>
+    /// <summary>The file's name without its extension: <c>OnboardingWelcome</c>, <c>OnboardingKaraokeStage</c> and so on.</summary>
     public static string Resource(this OnboardingClip clip) => "Onboarding" + clip;
 
     /// <summary>The recording, relative to the app's folder.</summary>
     public static string VideoPath(this OnboardingClip clip) => Path.Combine(OnboardingAssets.Folder, clip.Resource() + ".mp4");
 
-    /// <summary>Its first frame, relative to the app's folder.</summary>
+    /// <summary>Its poster, relative to the app's folder.</summary>
     public static string PosterPath(this OnboardingClip clip) => Path.Combine(OnboardingAssets.Folder, clip.Resource() + ".jpg");
 
-    /// <summary>Where in the frame to look when the picture is smaller than the recording's detail: the lyrics, not the margins.</summary>
+    /// <summary>
+    /// Where in the frame to look when the picture is a different shape: the lyrics, not the margins. The Mac's, except
+    /// Stage: Windows' recording sets its two lines lower in the frame, so it looks as low as Neon.
+    /// </summary>
     public static UnitPoint Focus(this OnboardingClip clip) => clip switch
     {
-        OnboardingClip.Readings => new(0.5, 0.53),
-        OnboardingClip.Floating => new(0.47, 0.62),
-        _ => new(0.5, 0.5),
+        // Low, so the chat screen's last bubble and the countdown show.
+        OnboardingClip.Welcome => new(0.5, 0.62),
+        OnboardingClip.KaraokeStage => new(0.5, 0.8),
+        OnboardingClip.KaraokeNeon => new(0.5, 0.8),
+        _ => new(0.5, 0.51),
     };
 
-    /// <summary>How far in.</summary>
-    public static double Zoom(this OnboardingClip clip) => clip == OnboardingClip.Readings ? 1.6 : 1;
+    /// <summary>How far in: the whole recording, filling its box (the Mac's zoom, 1 for every clip).</summary>
+    public const double Zoom = 1;
+
+    /// <summary>The karaoke step's recording for a look: Neon's, or Stage's for every other.</summary>
+    public static OnboardingClip ForKaraoke(KaraokeLook look) => look == KaraokeLook.Neon ? OnboardingClip.KaraokeNeon : OnboardingClip.KaraokeStage;
+
+    /// <summary>Karaoke's pitch strip in Stage's recording, which hears the song and the singer: where the Sound step looks.</summary>
+    public static UnitPoint PitchStrip { get; } = new(0.3, 0.3);
 
     /// <summary>
     /// Whether a clip plays now rather than holding its poster: live (not a capture or a quiet window), with animation
@@ -79,15 +90,17 @@ public static class OnboardingClips
 
     /// <summary>
     /// The recording's rectangle in a box of <paramref name="width"/> × <paramref name="height"/>: filling it,
-    /// <see cref="Zoom"/> times larger, moved so <see cref="Focus"/> sits as near the centre as the edges allow.
+    /// <see cref="Zoom"/> times larger, moved so <paramref name="focus"/> (else <see cref="Focus"/>) sits as near the
+    /// centre as the edges allow.
     /// </summary>
-    public static BoxRect Frame(this OnboardingClip clip, double width, double height)
+    public static BoxRect Frame(this OnboardingClip clip, double width, double height, UnitPoint? focus = null)
     {
-        var fill = Math.Max(width / Aspect, height) * clip.Zoom();
-        var contentWidth = fill * Aspect;
-        var focus = clip.Focus();
-        var x = Clamp(width / 2 - contentWidth * focus.X, width - contentWidth);
-        var y = Clamp(height / 2 - fill * focus.Y, height - fill);
+        var aspect = clip.Aspect();
+        var fill = Math.Max(width / aspect, height) * Zoom;
+        var contentWidth = fill * aspect;
+        var at = focus ?? clip.Focus();
+        var x = Clamp(width / 2 - contentWidth * at.X, width - contentWidth);
+        var y = Clamp(height / 2 - fill * at.Y, height - fill);
         return new BoxRect(x, y, contentWidth, fill);
 
         static double Clamp(double value, double lower) => Math.Min(0, Math.Max(lower, value));
@@ -105,7 +118,7 @@ public static class OnboardingAssets
     /// <summary>The Discord status recording (Discord's member list, the line changing as the song plays).</summary>
     public static readonly string DiscordStatus = Path.Combine(Folder, "DiscordStatus.gif");
 
-    /// <summary>Lunalyr's icon for the welcome's picture (from Assets\Lunalyr.ico, 256 px).</summary>
+    /// <summary>Lunalyr's icon (from Assets\Lunalyr.ico, 256 px), for the guide's pictures.</summary>
     public static readonly string Icon = Path.Combine(Folder, "LunalyrIcon.png");
 }
 
@@ -188,18 +201,30 @@ public static class SettingsLoader
 }
 
 /// <summary>
-/// The look step's lyric layouts (the Mac's <c>LayoutChoices</c>): a few of the reworked ones, the one in use always
-/// among them; clicking one chooses it. The chosen one plays the sample line a few times, the others hold mid-line.
+/// The layouts the look step shows after Custom Mix (the Mac's <c>LayoutChoices</c>, Test Build 203): a few of the
+/// reworked ones and Text messages, the one in use always among them; clicking one chooses it.
 /// </summary>
 public static class LayoutChoices
 {
-    /// <summary>A few of the reworked layouts; the one in use leads when it is another.</summary>
-    public static IReadOnlyList<string> Featured { get; } = ["hinge", "portal", "mosaic", "cascade"];
+    public static IReadOnlyList<string> Featured { get; } = ["portal", "mosaic", "torque", "textMessages"];
 
+    /// <summary>
+    /// The featured layouts, or, when another is in use, that one first in place of the last reworked one (Text messages
+    /// always stays). Custom Mix and an unknown id lead nothing.
+    /// </summary>
     public static IReadOnlyList<string> Shown(string? current)
     {
         if (current is null or AppSettings.AllLayoutsKey || Featured.Contains(current) || !AppSettings.Compositions.Contains(current)) return Featured;
-        return [current, .. Featured.Take(Featured.Count - 1)];
+        var rest = Featured.ToList();
+        rest.RemoveAt(rest.Count - 2);
+        return [current, .. rest];
+    }
+
+    /// <summary>How many more Settings offers than <paramref name="shown"/> (Custom Mix aside).</summary>
+    public static int More(IReadOnlyList<string> shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        return AppSettings.Compositions.Count(id => id != AppSettings.AllLayoutsKey && !shown.Contains(id));
     }
 
     /// <summary>How many layouts Settings has (Custom Mix aside).</summary>

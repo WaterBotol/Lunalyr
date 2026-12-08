@@ -236,7 +236,7 @@ internal sealed partial class GuideWindow : Window
                 return Tile(picture.Name!, 0);
             default:
                 if (Bitmap(picture.File!) is not { } bitmap) return null;
-                var aspect = picture.Kind == GuidePictureKind.Poster ? OnboardingClips.Aspect : LayoutAspect;
+                var aspect = picture.Kind == GuidePictureKind.Poster ? picture.Clip.Aspect() : LayoutAspect;
                 var box = new Border { Child = new Image { Source = bitmap, Stretch = Stretch.UniformToFill } };
                 void Fit() => box.Height = box.ActualWidth > 0 ? Math.Min(HeroMax, Math.Round(box.ActualWidth / aspect)) : double.NaN;
                 bitmap.ImageOpened += (_, _) =>

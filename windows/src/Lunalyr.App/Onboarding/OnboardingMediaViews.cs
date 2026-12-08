@@ -121,10 +121,11 @@ internal sealed class OnboardingClipView
     private readonly BoxRect _frame;
     private MutedVideo? _video;
 
-    public OnboardingClipView(OnboardingClip clip, double width, double height, double cornerRadius)
+    /// <param name="focus">Where to look instead of the clip's own focus (the Sound step's pitch strip).</param>
+    public OnboardingClipView(OnboardingClip clip, double width, double height, double cornerRadius, UnitPoint? focus = null)
     {
         _clip = clip;
-        _frame = clip.Frame(width, height);
+        _frame = clip.Frame(width, height, focus);
         var poster = new Image { Stretch = Stretch.Fill, Width = _frame.Width, Height = _frame.Height };
         try
         {
@@ -141,7 +142,9 @@ internal sealed class OnboardingClipView
         _canvas.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, height) };
         View = new Border
         {
-            Style = Settings.SettingsKit.Resource<Style>("OnboardingPicture"),
+            // Edge to edge on the welcome's dark ground, a picture has no edge drawn (the Mac's contrast border shows only
+            // with Increase Contrast).
+            Style = cornerRadius > 0 ? Settings.SettingsKit.Resource<Style>("OnboardingPicture") : null,
             Width = width, Height = height, CornerRadius = new CornerRadius(cornerRadius), Child = _canvas,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Black),
         };
@@ -161,7 +164,7 @@ internal sealed class OnboardingClipView
             Stop();
             return;
         }
-        if (!_clip.HasVideo() || !MutedVideo.Exists(_clip.VideoPath())) return;
+        if (!MutedVideo.Exists(_clip.VideoPath())) return;
         var video = new MutedVideo(_clip.VideoPath(), loop: true);
         video.Element.Width = _frame.Width;
         video.Element.Height = _frame.Height;

@@ -132,12 +132,13 @@ public sealed record ShellOptions
     public string? OnboardingCapturePath { get; init; }
 
     /// <summary>
-    /// <c>--onboarding-step &lt;name&gt;</c>: the step <c>--onboarding-capture</c> shows (welcome, music, look, videos, lyrics,
-    /// extras, tray, done; or 1–8), and <c>look-lyrics</c> or <c>opening</c> (<see cref="OnboardingPage"/>).
+    /// <c>--onboarding-step &lt;name&gt;</c>: the step <c>--onboarding-capture</c> shows (welcome, music, sound, look, lyrics,
+    /// karaoke, extras; or 1–7), and <c>look-layout</c>, <c>look-typeface</c>, <c>look-video</c>, <c>karaoke-neon</c> or
+    /// <c>opening</c> (<see cref="OnboardingPage"/>).
     /// </summary>
     public Onboarding.OnboardingStep? OnboardingStep { get; init; }
 
-    /// <summary>The page <c>--onboarding-step</c> named: the step, the look step's half, or the glass logo opening.</summary>
+    /// <summary>The page <c>--onboarding-step</c> named: the step, the look step's part, karaoke's look, or the glass logo opening.</summary>
     public Onboarding.OnboardingCapturePage? OnboardingPage { get; init; }
 
     /// <summary>
@@ -318,7 +319,7 @@ public sealed record ShellOptions
                     if (Value() is { } stepName)
                     {
                         if (Onboarding.OnboardingSteps.ParsePage(stepName) is { } welcomePage) options = options with { OnboardingStep = welcomePage.Step, OnboardingPage = welcomePage };
-                        else problems.Add($"--onboarding-step {stepName}: expected welcome, music, look, look-lyrics, videos, lyrics, extras, tray, done or opening (or 1–8).");
+                        else problems.Add($"--onboarding-step {stepName}: expected welcome, music, sound, look, look-layout, look-typeface, look-video, lyrics, karaoke, karaoke-neon, extras or opening (or 1–7).");
                     }
                     break;
                 case "--settings-loader-capture":

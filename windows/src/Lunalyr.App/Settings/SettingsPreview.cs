@@ -39,7 +39,7 @@ internal sealed class SettingsPreview : IDisposable
     private volatile bool _visible = true;
     private int _pending;
 
-    private SettingsPreview(AppHost host, DispatcherQueue dispatcher, Func<bool> windowVisible, double width, bool titleHandles)
+    private SettingsPreview(AppHost host, DispatcherQueue dispatcher, Func<bool> windowVisible, double width, bool titleHandles, bool framed)
     {
         _titleHandles = titleHandles;
         _host = host;
@@ -64,7 +64,9 @@ internal sealed class SettingsPreview : IDisposable
         if (titleHandles) picture.Children.Add(_titles.Overlay);
         var clip = new Border { CornerRadius = new CornerRadius(6), Child = picture, HorizontalAlignment = HorizontalAlignment.Center };
         stack.Children.Add(clip);
-        stack.Children.Add(_note);
+        // Unframed (the welcome's look step), the picture alone: no note under it, the frame's corners on the picture.
+        if (framed) stack.Children.Add(_note);
+        else clip.CornerRadius = new CornerRadius(10);
         View = new Border
         {
             Style = SettingsKit.Resource<Style>("SettingsPreviewFrame"),
@@ -81,13 +83,14 @@ internal sealed class SettingsPreview : IDisposable
     /// <summary>
     /// A preview, or null when this build can't draw one. <paramref name="width"/>: how wide it shows, in DIPs (the
     /// welcome's is smaller). <paramref name="titleHandles"/>: the song title's box can be dragged on it (Lyric style's).
+    /// <paramref name="framed"/>: with its note under it (Settings), or the picture alone (the welcome).
     /// </summary>
     public static SettingsPreview? TryCreate(AppHost host, DispatcherQueue dispatcher, Func<bool> windowVisible, double width = PixelWidth,
-                                             bool titleHandles = true)
+                                             bool titleHandles = true, bool framed = true)
     {
         try
         {
-            return new SettingsPreview(host, dispatcher, windowVisible, width, titleHandles);
+            return new SettingsPreview(host, dispatcher, windowVisible, width, titleHandles, framed);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

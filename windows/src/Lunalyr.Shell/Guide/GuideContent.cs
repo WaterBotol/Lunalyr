@@ -146,7 +146,7 @@ public enum GuidePictureKind
 }
 
 /// <summary>A picture of Lunalyr itself: a still, a recording's poster, a layout's tile, the app's icon or the Discord status recording. Never drawn mock-ups.</summary>
-public sealed record GuidePicture(GuidePictureKind Kind, string? Name = null, OnboardingClip Clip = OnboardingClip.Hero)
+public sealed record GuidePicture(GuidePictureKind Kind, string? Name = null, OnboardingClip Clip = OnboardingClip.Welcome)
 {
     public static GuidePicture Still(string name) => new(GuidePictureKind.Still, name);
     public static GuidePicture Poster(OnboardingClip clip) => new(GuidePictureKind.Poster, Clip: clip);
@@ -411,7 +411,7 @@ public static class GuideBook
 
     // ---- Start here ----
 
-    private static GuidePage Welcome() => new(GuideTopic.Welcome, GuidePicture.Poster(OnboardingClip.Hero),
+    private static GuidePage Welcome() => new(GuideTopic.Welcome, GuidePicture.Poster(OnboardingClip.Welcome),
         "Play a song and Lunalyr puts its lyrics on your desktop, lighting each word as it is sung. Turn on Karaoke and the same PC runs a sing-along on your TV.",
         [
             new GuideBlock.Notes([

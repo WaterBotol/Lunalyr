@@ -4,16 +4,32 @@ using Lunalyr.Shell.Settings;
 
 namespace Lunalyr.Shell.Tests.Onboarding;
 
-/// <summary>The welcome's typeface step (the Mac's 2ed3445d, WelcomeTests' typeface cases), in Windows' faces.</summary>
+/// <summary>
+/// The welcome's typefaces (the Mac's 2ed3445d, WelcomeTests' typeface cases), in Windows' faces: since the Mac's Stage
+/// (7cf6149) a part of the look step rather than a step of their own.
+/// </summary>
 public sealed class TypefaceStepTests
 {
+    // Ported from WelcomeTests.swift: testTheTypefaceStepOffersFacesThatNeedNoDownload (its last line: where it all stays.
+    // Windows' Settings has no Look page, so the line names Settings. The faces offered are Windows' own, below.)
     [Fact]
-    public void TheStepIsFourthOfNine()
+    public void TheTypefacesAreAPartOfTheLookStep()
     {
-        Assert.Equal("Step 4 of 9", OnboardingStep.Typeface.Position());
-        Assert.Equal("Pick a typeface", OnboardingStep.Typeface.Title());
-        Assert.Equal(OnboardingStep.Typeface, new OnboardingFlow(firstRun: true, OnboardingStep.Look).Next);
-        Assert.Equal("You can change this later in Settings › Lyrics › Text.", OnboardingCopy.TypefaceLater);
+        Assert.Contains(OnboardingLookPart.Typeface, OnboardingSteps.LookParts);
+        Assert.Equal("All of it stays in Settings.", OnboardingCopy.LookLater);
+        Assert.Equal("look-typeface", new OnboardingCapturePage(OnboardingStep.Look, OnboardingLookPart.Typeface).Name);
+    }
+
+    [Fact]
+    public void ChoosingTheFaceInUseWritesNothing()
+    {
+        var offered = OnboardingTypefaces.Offered(["Bahnschrift", "Georgia"]);
+        var settings = ShippedDefaults.ForNewInstall();
+        var system = OnboardingTypefaces.Chosen(settings, offered)!;
+        Assert.Same(settings, OnboardingChoices.WithTypeface(settings, system, offered));
+        var georgia = OnboardingChoices.WithTypeface(settings, offered.Single(f => f.Name == "Georgia"), offered);
+        Assert.Equal("Georgia", georgia.FontFamily);
+        Assert.Same(georgia, OnboardingChoices.WithTypeface(georgia, offered.Single(f => f.Name == "Georgia"), offered));
     }
 
     [Fact]
