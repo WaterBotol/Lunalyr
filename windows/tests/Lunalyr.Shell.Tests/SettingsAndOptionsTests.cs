@@ -63,6 +63,8 @@ public sealed class AppSettingsTests
             "lyricHighlightMode", "lyricHighlightCustom", "rotateLayouts", "rotateLayoutCounts", "rotateLayoutsCursor",
             "constellationSpread", "constellationLinkOpacity", "echoStrength", "wordEntranceMix", "wordArrivalByStyle", "appTheme",
             "showControlsOnHover", "desktopPlayerTimeMode", "player",
+            // The chat screen's sidebar and Road's hidden markings (the Mac's custom.chatScreen.sidebar, custom.roadMarkings)
+            "chatScreenSidebar", "roadMarkings",
             "noLyrics", "showTranslations",
             "albumGradientWallpaper", "shaderStyle", "patternStyle", "wallpaperPath", "wallpaperName", "wallpaperPlacement",
             "effectSpeed", "vividness", "scrimStrength", "patternOpacity", "motionBlur", "textBackingAutomatic", "textBacking",

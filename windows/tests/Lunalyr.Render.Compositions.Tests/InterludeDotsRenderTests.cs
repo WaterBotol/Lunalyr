@@ -24,7 +24,10 @@ public sealed class InterludeDotsRenderTests : IDisposable
         var data = new TheoryData<string>();
         foreach (var id in new[] { "scattered", "constellation", "constellationEditorial", "echo", "editorial", "spoken", "cascade", "cutout" })
             data.Add(id);
-        foreach (var factory in StageFactories.All(Breaker, Logger.Null)) data.Add(factory.Id);
+        // Text messages shows its typing bubble in the thread instead (TextMessagesLayoutTests); Book keeps its page in
+        // view (the Mac's list leaves both out).
+        foreach (var factory in StageFactories.All(Breaker, Logger.Null))
+            if (factory.Id != "textMessages") data.Add(factory.Id);
         return data;
     }
 

@@ -99,7 +99,7 @@ public class LyricStyleExtrasTests
                     // The rule as it stood before the lock was given reasons, less the entrances a chosen stage layout
                     // leaves out.
                     bool Unveils(WordArrival a) => a.RequiresReveal() && EntranceSupport.AppliesToSungWords(a, style);
-                    var required = style.ArrivalOnly() || Unveils(selected)
+                    var required = style.ArrivalOnly() || style == CompositionKind.TextMessages || Unveils(selected)
                         || (selected == WordArrival.Mix && mix.Any(m => Unveils(WordArrivals.Parse(m))));
                     Assert.True(settings.RequiresWordEntrances(style) == required, $"{id} {arrival} {string.Join(",", mix)}");
                     Assert.Equal(required, settings.RevealLock(style) is not null);
