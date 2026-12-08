@@ -11,12 +11,10 @@
 // sung. A held word creeps a little towards the viewer while it is held. A new line goes over a crest: the line before
 // runs away over it and fades. Every move is a pure function of playback time; every word is a flat billboard.
 
+using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Motion;
 
 namespace Lunalyr.Core.Compositions;
-
-/// <summary>A line's duet part as Road reads it (the Mac's <c>LyricsFetcher.Line.Part</c>): the main singer, the second, or both.</summary>
-public enum LyricLinePart { Main, Duet, Both }
 
 /// <summary>
 /// What Road draws under its words (the Mac's <c>RoadMarkings</c>, hidden key <c>custom.roadMarkings</c>): nothing (the
@@ -145,16 +143,16 @@ public static class RoadGeometry
         Math.Min(frame.Stage.Width * 0.86, frame.Stage.Width - 2 * Math.Abs(across) * frame.HalfRoad);
 
     /// <summary>A duet's lanes: the main singer left, the second right; a line with no part (no duet in the song) is centred.</summary>
-    public static double Lane(LyricLinePart? part) => part switch
+    public static double Lane(LyricPart? part) => part switch
     {
-        LyricLinePart.Main => -1,
-        LyricLinePart.Duet => 1,
+        LyricPart.Main => -1,
+        LyricPart.Duet => 1,
         _ => 0,
     };
 
     /// <summary>The second singer's colour: a soft peach, told apart by colour only.</summary>
-    public static Colour.SrgbColour? DuetTint(LyricLinePart? part) =>
-        part == LyricLinePart.Duet ? new Colour.SrgbColour(1.0, 0.80, 0.70) : null;
+    public static Colour.SrgbColour? DuetTint(LyricPart? part) =>
+        part == LyricPart.Duet ? new Colour.SrgbColour(1.0, 0.80, 0.70) : null;
 
     /// <summary>
     /// Each word's place across the road, in half road widths: a zig-zag of varied reach, so neighbouring words land apart

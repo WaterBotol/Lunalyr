@@ -92,11 +92,11 @@ public class RoadLayoutTests
     public void DuetLanes()
     {
         Assert.Equal(0, RoadGeometry.Lane(null));
-        Assert.Equal(0, RoadGeometry.Lane(LyricLinePart.Both));
-        Assert.Equal(-1, RoadGeometry.Lane(LyricLinePart.Main));
-        Assert.Equal(1, RoadGeometry.Lane(LyricLinePart.Duet));
-        Assert.Null(RoadGeometry.DuetTint(LyricLinePart.Main));
-        Assert.NotNull(RoadGeometry.DuetTint(LyricLinePart.Duet));
+        Assert.Equal(0, RoadGeometry.Lane(LyricPart.Both));
+        Assert.Equal(-1, RoadGeometry.Lane(LyricPart.Main));
+        Assert.Equal(1, RoadGeometry.Lane(LyricPart.Duet));
+        Assert.Null(RoadGeometry.DuetTint(LyricPart.Main));
+        Assert.NotNull(RoadGeometry.DuetTint(LyricPart.Duet));
         // A part's words stay on its side, however they vary.
         foreach (var lateral in new[] { -RoadGeometry.LateralMax, 0, RoadGeometry.LateralMax })
         {

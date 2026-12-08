@@ -82,8 +82,10 @@ internal sealed class RoadLayer : StageLayer, IRenderLayer
         var plan = RoadGeometry.Plan(runs);
         var line = new RoadLine(source) { Plan = plan };
         var frame = RoadGeometry.Frame.Of(Stage);
-        // Windows' lines name no singers yet: every line takes the middle of the road (the Mac's lane for no part).
-        var lane = RoadGeometry.Lane(null);
+        // A duet keeps to its part's side of the road (a line with no part takes the middle), and the second singer's
+        // words are the soft peach, resting at 0.8 (the Mac's roadWord: restColour and liveColour).
+        var lane = RoadGeometry.Lane(source.Line.Part);
+        var duet = RoadGeometry.DuetTint(source.Line.Part);
         var u = Unit;
         var words = new StageWord[runs.Count];
         for (var i = 0; i < words.Length; i++)
@@ -95,9 +97,12 @@ internal sealed class RoadLayer : StageLayer, IRenderLayer
             // Kept on the stage at the front, however far to one side it lands.
             var width = RoadGeometry.Widest(across, frame);
             var sample = Sample(line, run);
-            var sung = Colour(sample.Sung);
-            // Third, in Sung sweep: the settled colour of a word the sweep has crossed (the Mac's settled, at 0.86).
-            Vector4[] colours = sample.Sweeps ? [Colour(sample.Rest, 0.86), sung, Colour(sample.Sung, 0.86)] : [Colour(sample.Rest, 0.86), sung];
+            var sung = duet is { } peach ? Colour(peach) : Colour(sample.Sung);
+            var rest = duet is { } restPeach ? Colour(restPeach, 0.8) : Colour(sample.Rest, 0.86);
+            // Third, in Sung sweep: the settled colour of a word the sweep has crossed (the Mac's settled, at 0.86; a
+            // duet word rests in its peach either way).
+            var settled = duet is null ? Colour(sample.Sung, 0.86) : rest;
+            Vector4[] colours = sample.Sweeps ? [rest, sung, settled] : [rest, sung];
             var spec = WithReading(new WordSpec(size, colours)
             {
                 Accent = Accent(source, i),
