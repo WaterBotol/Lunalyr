@@ -899,9 +899,9 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     //
     // Direct2D sets glyphs again whenever they are drawn at a new scale, and the camera's zoom, its hand and the page's
     // lean give every line a new one every frame: a screen of prose set afresh each frame is tens of milliseconds. So a
-    // line's printed words are drawn once at the type's size, on whole pixels, into a bitmap of their own, and the bitmap
-    // is drawn through the line's lean and the camera's frame (as the Mac's lines are one picture each, scaled and moved
-    // whole). Lyric words, the highlighters and the pencil are drawn as they are, live.
+    // line's printed words are drawn once at the type's size, on whole pixels, into a mask of their own (coverage only, a
+    // byte a pixel), and the ink is filled through the mask under the line's lean and the camera's frame (as the Mac's lines
+    // are one picture each, scaled and moved whole). Lyric words, the highlighters and the pencil are drawn live.
 
     private sealed class Baked(ID2D1Bitmap1 bitmap, float left, float top) : IDisposable
     {
@@ -909,6 +909,7 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         /// <summary>The bitmap's top left from the line's left edge and baseline, in pixels.</summary>
         public float Left { get; } = left;
         public float Top { get; } = top;
+        public long Bytes { get; } = (long)bitmap.PixelSize.Width * bitmap.PixelSize.Height;
         public long Used { get; set; }
         public void Dispose() => Bitmap.Dispose();
     }
@@ -919,9 +920,10 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     private BookPage? _bakedPage;
     private long _bakeFrame;
     private ID2D1Image? _sheetTarget;
-    /// <summary>How many baked lines are kept; past it, lines not drawn for a while are let go.</summary>
-    private const int BakedKept = 160;
-    private const int BakedIdle = 90;
+    private long _bakedBytes;
+    /// <summary>Lines not drawn for this many frames are let go; past this many bytes, every line not drawn this frame.</summary>
+    private const int BakedIdle = 30;
+    private const long BakedBudget = 48L << 20;
 
     private void StartBaking(BookPage page)
     {
@@ -948,8 +950,11 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         dc.Transform = Leaning(shot, baseline);
         var size = baked.Bitmap.PixelSize;
         var at = new Vector2((float)(left + baked.Left), (float)(baseline + baked.Top));
-        dc.DrawBitmap(baked.Bitmap, new Vortice.RawRectF(at.X, at.Y, at.X + size.Width, at.Y + size.Height), 1,
-                      shot.Zoom < 0.8 ? InterpolationMode.MultiSampleLinear : InterpolationMode.Linear, null, null);
+        // An opacity mask is filled with aliased edges (its own edges are clear, the type's are in the mask).
+        var antialias = dc.AntialiasMode;
+        dc.AntialiasMode = AntialiasMode.Aliased;
+        dc.FillOpacityMask(baked.Bitmap, Ink(Strength), new Vortice.RawRectF(at.X, at.Y, at.X + size.Width, at.Y + size.Height), null);
+        dc.AntialiasMode = antialias;
     }
 
     /// <summary>Draws a line's printed words into a bitmap of their own (null when it has none), at the same fraction of a
@@ -969,15 +974,15 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
             any = true;
         }
         if (!any || _sheetTarget is null) return null;
-        // Room for overhangs past the layouts' boxes.
-        var pad = 2 + Math.Ceiling(em * 0.3);
+        // Room for overhangs past the layouts' boxes (upright type: a little).
+        var pad = 2 + Math.Ceiling(em * 0.08);
         var x0 = Math.Floor(left) - pad;
         var y0 = Math.Floor(baseline - above) - pad;
         var width = (int)Math.Min(16384, Math.Ceiling(left + right + pad - x0));
         var height = (int)Math.Min(16384, Math.Ceiling(baseline + below + pad - y0));
         if (width <= 0 || height <= 0) return null;
         var bitmap = dc.CreateBitmap(new SizeI(width, height), IntPtr.Zero, 0,
-            new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+            new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
                                   96, 96, BitmapOptions.Target));
         try
         {
@@ -985,28 +990,35 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
             dc.Transform = Matrix3x2.Identity;
             dc.Clear(new Color4(0, 0, 0, 0));
             foreach (var part in line.Parts)
-                if (part.Lyric is null) DrawPart(dc, part.Text, false, left - x0 + part.X * em, baseline - y0, Ink(Strength));
+                if (part.Lyric is null) DrawPart(dc, part.Text, false, left - x0 + part.X * em, baseline - y0, Ink(1));
         }
         finally
         {
             dc.Target = _sheetTarget;
         }
-        return new Baked(bitmap, (float)(x0 - left), (float)(y0 - baseline));
+        var baked = new Baked(bitmap, (float)(x0 - left), (float)(y0 - baseline));
+        _bakedBytes += baked.Bytes;
+        return baked;
     }
 
-    /// <summary>Lets go of baked lines not drawn for a while, once there are many.</summary>
+    /// <summary>Lets go of baked lines not drawn for a while, and of every line out of view once they take too much.</summary>
     private void EvictBaked()
     {
-        if (_baked.Count <= BakedKept) return;
+        var over = _bakedBytes > BakedBudget;
+        if (!over && _bakeFrame % 15 != 0) return;
         _stale.Clear();
         foreach (var (key, baked) in _baked)
-            if (baked is null || _bakeFrame - baked.Used > BakedIdle) _stale.Add(key);
-        if (_baked.Count - _stale.Count > BakedKept * 2)
-            foreach (var (key, baked) in _baked)
-                if (baked is not null && baked.Used != _bakeFrame && !_stale.Contains(key)) _stale.Add(key);
+        {
+            var idle = baked is null ? _baked.Count > 1024 : _bakeFrame - baked.Used > (over ? 0 : BakedIdle);
+            if (idle) _stale.Add(key);
+        }
         foreach (var key in _stale)
         {
-            _baked[key]?.Dispose();
+            if (_baked[key] is { } baked)
+            {
+                _bakedBytes -= baked.Bytes;
+                baked.Dispose();
+            }
             _baked.Remove(key);
         }
     }
@@ -1015,6 +1027,7 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     {
         foreach (var baked in _baked.Values) baked?.Dispose();
         _baked.Clear();
+        _bakedBytes = 0;
         _bakedPage = null;
     }
 
