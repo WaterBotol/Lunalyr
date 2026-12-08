@@ -8,6 +8,7 @@ Vortice.Direct2D1, Vortice.Direct3D11, Vortice.DXGI, Vortice.DirectX, Vortice.Ma
 SharpGen.Runtime, SharpGen.Runtime.COM — SharpGenTools contributors. MIT licence.
 EB Garamond and Noto Serif JP (the Book layout's type; Assets\Book\Fonts folder) — Copyright 2017 The EB Garamond Project Authors; Copyright 2012 Google Inc. SIL Open Font License 1.1; full texts in Assets\Book\Fonts\EBGaramond-OFL.txt and NotoSerifJP-OFL.txt.
 Paper001 (the Book layout's paper grain; Assets\Book\BookPaper.jpg) — ambientCG. CC0 1.0 Universal (public domain).
+Picture card photographs (Text messages; Assets\MessageCards folder) — Moon: "Moon Phase and Libration", NASA's Scientific Visualization Studio (svs.gsfc.nasa.gov/5587; NASA does not endorse Lunalyr). Snow: "Falling snow in a forest (Unsplash)", Fire: "Bonfire flames (Unsplash)" and Birthday: "Happy birthday candles (Unsplash)" by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
 Synesthia visualisers (analyser, Aurora scenes, resolution ladder) — Jon Jaques. MIT licence.
 Fosfora Aurora visualiser scene — Kevin Raymond. MIT licence.
 Wavefield visualiser scenes — Niko Dellic. MIT licence.

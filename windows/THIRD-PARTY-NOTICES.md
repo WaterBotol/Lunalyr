@@ -325,3 +325,17 @@ This Font Software is licensed under the SIL Open Font License, Version 1.1.
 - **Source:** ambientCG (<https://ambientcg.com/view?id=Paper001>).
 - **Licence:** Creative Commons CC0 1.0 Universal (public domain dedication, <https://docs.ambientcg.com/license/>); no
   notice is required. `BookPaper-LICENSE.txt` beside it says where it came from.
+
+## Picture card photographs (Text messages' picture cards)
+
+- **What:** one NASA image and three photographs, resized and recompressed (the Mac's files as they are), shown
+  on Text messages' picture cards (`src/Lunalyr.App/Assets/MessageCards`, copied to `Assets\MessageCards` beside the
+  app). The Mac's views from above (Apple Maps) are not part of the Windows app.
+- **Moon** (`CardMoon.jpg`): [Moon Phase and Libration](https://svs.gsfc.nasa.gov/5587), NASA's Scientific Visualization
+  Studio (data from Lunar Reconnaissance Orbiter). NASA does not endorse Lunalyr.
+- **Snow** (`CardSnow.jpg`): ["Falling snow in a forest (Unsplash)"](https://commons.wikimedia.org/wiki/File:Falling_snow_in_a_forest_(Unsplash).jpg),
+  Wikimedia Commons, Creative Commons 0.
+- **Fire** (`CardFire.jpg`): ["Bonfire flames (Unsplash)"](https://commons.wikimedia.org/wiki/File:Bonfire_flames_(Unsplash).jpg),
+  Wikimedia Commons, Creative Commons 0.
+- **Birthday** (`CardBirthday.jpg`): ["Happy birthday candles (Unsplash)"](https://commons.wikimedia.org/wiki/File:Happy_birthday_candles_(Unsplash).jpg),
+  by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
