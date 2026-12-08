@@ -83,6 +83,8 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     {
         public KaraokeScoringSession? Session;
         public bool Running;
+        /// <summary>Times its input was opened this song (for the log).</summary>
+        public int Opens;
         public int Restarts;
         public string? Failure;
         public KaraokeLiveState Live = KaraokeLiveState.Empty;
@@ -209,10 +211,17 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
     {
         var timing = ReferenceEquals(lines, _lines) || lines.SequenceEqual(_lines) ? _timing : Timing(lines);
         if (songId != _songId || !timing.AsSpan().SequenceEqual(_timing))
+        {
+            if (songId == _songId && songId is not null && _mics.Count > 0)
+                KaraokeLog.Event(_o.Log, "scoring started over: the song's lyric timing changed (a source swap or caption offset)");
             Begin(songId, lines, timing);
+        }
         else if (time is { } t && _firstStart is { } first && t < first - 1 && _lastTime is { } last && last >= first)
+        {
             // Back to the start (played again, or sought back): score afresh.
+            KaraokeLog.Event(_o.Log, "scoring started over: the song went back to its start");
             Begin(songId, lines, timing);
+        }
         else
         {
             _lines = lines;
@@ -471,7 +480,7 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
         mic.Session = new KaraokeScoringSession(_lines, _o.MakeInput(pick), _clock.SongTime, state => _o.Dispatcher.Post(() =>
         {
             if (_generation == generation) Received(state, id);
-        }));
+        }), _o.HostNow);
     }
 
     private void Open()
@@ -491,10 +500,12 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
                 {
                     session.Start(pick);
                     mic.Running = true;
+                    mic.Opens++;
                 }
                 catch (Exception e)
                 {
                     mic.Failure = $"{pick.DisplayName(index)}: {e.Message}";
+                    KaraokeLog.Event(_o.Log, $"scoring capture failed to open: {e.Message}");
                 }
             }
         }
@@ -568,7 +579,17 @@ public sealed class KaraokeScoringModel : IKaraokeScoring, IKaraokeLiveVoice
             }
             _rankedEntry = Ranking.Add(result.Total, playing?.Title ?? "", playing?.Artist ?? "", result.SingerNames);
         }
-        // The log: the first mic that sang (or listened), per line and in sum.
+        // The log: what each mic's input delivered, then the first mic that sang (or listened), per line and in sum.
+        var hearMics = _o.MicsAudible();
+        for (var index = 0; index < picks.Count; index++)
+        {
+            if (!_mics.TryGetValue(picks[index].Id, out var mic) || mic.Session is not { } session)
+            {
+                KaraokeLog.Event(_o.Log, $"mic {index + 1}: never opened this song (status {_status.Kind})");
+                continue;
+            }
+            KaraokeLog.Event(_o.Log, KaraokeLog.CaptureText(index + 1, session.CaptureStats, mic.Opens, mic.Restarts, mic.Failure, hearMics));
+        }
         var first = _result?.Singers.FirstOrDefault() ?? scored.FirstOrDefault();
         if (first is not null && _mics.TryGetValue(first.Id, out var logged) && logged.Session is { } loggedSession)
             KaraokeLog.Song(_o.Log, playing?.Title ?? "", _result?.Total ?? first.Score.Total, first.Score,

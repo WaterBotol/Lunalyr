@@ -18,14 +18,19 @@ public sealed class KaraokeScoringSession
     private readonly KaraokeWorkQueue _queue = new();
     private readonly KaraokeScorer _scorer;
     private readonly KaraokePitchSmoother _smoother = new();
+    private readonly Func<double> _hostNow;
     private int _sinceLive;
+    /// <summary>What the input delivered this song, for the log (touched on the queue).</summary>
+    private readonly KaraokeCaptureStats _heard = new();
 
     /// <param name="songTime">Song seconds at a host time, or null while the song is paused or unknown (such frames are dropped). Called on the session's queue.</param>
     /// <param name="onLive">The live state, on the session's queue.</param>
+    /// <param name="hostNow">The host clock (s), for how late frames arrive (the real one by default).</param>
     public KaraokeScoringSession(IReadOnlyList<LyricLine> lines, IKaraokeAudioInput input, KaraokeHarmonyFeed.SongClock songTime,
-                                 Action<KaraokeLiveState> onLive)
+                                 Action<KaraokeLiveState> onLive, Func<double>? hostNow = null)
     {
         Input = input;
+        _hostNow = hostNow ?? KaraokeSongClock.HostNow;
         _songTime = songTime;
         _onLive = onLive;
         _scorer = new KaraokeScorer(lines);
@@ -65,6 +70,9 @@ public sealed class KaraokeScoringSession
     /// <summary>The song as scored (for the per-line log).</summary>
     public KaraokeScoringSong Song => _scorer.Song;
 
+    /// <summary>What the input delivered this song (for the log).</summary>
+    public KaraokeCaptureStats CaptureStats => _queue.Sync(_heard.Copy);
+
     /// <summary>The live state now.</summary>
     public KaraokeLiveState Live => _queue.Sync(() => _scorer.Live);
 
@@ -74,7 +82,12 @@ public sealed class KaraokeScoringSession
     private void Receive(KaraokeInputFrame frame)
     {
         var reading = _smoother.Push(frame.Reading);
-        if (_songTime(frame.HostTime) is not { } time) return;
+        if (_songTime(frame.HostTime) is not { } time)
+        {
+            _heard.Dropped++;
+            return;
+        }
+        _heard.Add(frame.Reading, _hostNow() - frame.HostTime);
         _scorer.Add(new KaraokeFrame(time, reading.Hz, reading.Rms));
         if (++_sinceLive < LiveEvery) return;
         _sinceLive = 0;

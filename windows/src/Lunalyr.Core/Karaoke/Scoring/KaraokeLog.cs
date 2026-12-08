@@ -1,6 +1,7 @@
 // What the reference did, per line and per song, in Lunalyr's log on this PC only, so the first real nights tell how
 // well it works. Numbers only, plus the song's title. Ported from the Mac's KaraokeLog (KaraokeMelody.swift, ed1d155;
-// Test Builds 180–191, Lunalyr's own lines), which writes to the system log; here it goes to the App category.
+// Test Builds 180–191, Lunalyr's own lines), which writes to the system log; here it goes to the App category. Each mic's
+// capture over the song (KaraokeCaptureStats, CaptureText) from Mac 795eadf and fbce9a6 (Test Builds 192–203).
 
 using System.Globalization;
 using Lunalyr.Core.Logging;
@@ -54,6 +55,24 @@ public static class KaraokeLog
         return lines;
     }
 
+    /// <summary>
+    /// One mic's input over the song: how many frames reached the scorer, how many were voiced, their level, and how its
+    /// capture went. Numbers only. "0 voiced" with frames says the voice was never pitched (level or clarity); "0 frames"
+    /// says the input delivered nothing.
+    /// </summary>
+    public static string CaptureText(int mic, KaraokeCaptureStats stats, int opens, int restarts, string? failure, bool hearMics)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+        static string Db(double? rms) => rms is { } r && r > 0 ? Fixed0(20 * Math.Log10(r)) + " dBFS" : "-";
+        static string Ms(double? seconds) => seconds is { } s ? Fixed0(s * 1000) : "-";
+        var clarity = stats.MedianUnvoicedClarity is { } c ? Fixed(c, 2) : "-";
+        return $"mic {mic}: {stats.Frames} frames, {stats.Voiced} voiced, {stats.Dropped} while paused; "
+            + $"level median {Db(stats.MedianRms)}, loudest {Db(stats.MaxRms)}; unvoiced clarity median {clarity}; "
+            + $"{stats.Dropouts} short dropouts; {Ms(stats.MedianLateness)} ms late, slowest {Ms(stats.SlowLateness)}; "
+            + $"opened {opens}, restarts {restarts}, failure {(failure is null ? "none" : "yes")}; "
+            + $"Hear mics {(hearMics ? "on" : "off")}";
+    }
+
     /// <summary>A line of its own (capture events, per-mic figures, skips). Mac 795eadf.</summary>
     public static void Event(Logger log, string text) => log.App.Info("Karaoke " + text);
 
@@ -65,9 +84,77 @@ public static class KaraokeLog
         app.Info("Karaoke " + SummaryText(title, total, score, referenceNote));
     }
 
+    /// <summary>A whole number as the Mac's "%.0f" writes it (halfway to the even one).</summary>
+    private static string Fixed0(double value) => Math.Round(value, MidpointRounding.ToEven).ToString("0", CultureInfo.InvariantCulture);
+
     private static int Percent(double share) => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
 
     /// <summary>Fixed-point as the Mac's printf writes it: a value exactly halfway goes to the even digit (−4.25 → "-4.2").</summary>
     private static string Fixed(double value, int digits) =>
         Math.Round(value, digits, MidpointRounding.ToEven).ToString(digits == 1 ? "0.0" : "0.00", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// What one mic's input delivered over a song, for the log: frames, voiced frames, frames dropped while the song was
+/// paused, their levels, the clarity of the unvoiced ones, how late each reached the scorer, and the short dropouts
+/// inside notes. Numbers only; no audio. Touched on the session's queue. Ported from the Mac's KaraokeCaptureStats
+/// (KaraokeMelody.swift, 795eadf, fbce9a6).
+/// </summary>
+public sealed class KaraokeCaptureStats
+{
+    private readonly List<float> _levels = [];
+    private readonly List<float> _unvoicedClarity = [];
+    private readonly List<float> _lateness = [];
+    private int? _sinceVoiced;
+
+    public int Frames { get; private set; }
+    public int Voiced { get; private set; }
+    /// <summary>Frames that came while the song was paused or its time unknown.</summary>
+    public int Dropped { get; set; }
+    public IReadOnlyList<float> Levels => _levels;
+    public IReadOnlyList<float> UnvoicedClarity => _unvoicedClarity;
+    /// <summary>How long after it was sung each frame reached the scorer (s).</summary>
+    public IReadOnlyList<float> Lateness => _lateness;
+    /// <summary>Times the voice was lost and back within <see cref="KaraokeSteadyTrail.Bridge"/>.</summary>
+    public int Dropouts { get; private set; }
+
+    public void Add(KaraokePitchReading reading, double late = 0)
+    {
+        Frames++;
+        if (reading.Hz is not null)
+        {
+            if (_sinceVoiced is { } gap && gap > 0 && gap * KaraokePitch.HopSeconds <= KaraokeSteadyTrail.Bridge) Dropouts++;
+            _sinceVoiced = 0;
+            Voiced++;
+        }
+        else
+        {
+            if (_sinceVoiced is { } since) _sinceVoiced = since + 1;
+            _unvoicedClarity.Add((float)reading.Clarity);
+        }
+        _lateness.Add((float)late);
+        _levels.Add((float)reading.Rms);
+    }
+
+    public double? MedianRms => Median(_levels);
+    public double? MaxRms => _levels.Count == 0 ? null : _levels.Max();
+    public double? MedianUnvoicedClarity => Median(_unvoicedClarity);
+    public double? MedianLateness => Median(_lateness);
+    /// <summary>The lateness 1 frame in 20 is over.</summary>
+    public double? SlowLateness => _lateness.Count == 0 ? null : _lateness.Order().ElementAt(_lateness.Count * 19 / 20);
+
+    /// <summary>A copy, to hand off the session's queue.</summary>
+    public KaraokeCaptureStats Copy()
+    {
+        var copy = new KaraokeCaptureStats
+        {
+            Frames = Frames, Voiced = Voiced, Dropped = Dropped, Dropouts = Dropouts, _sinceVoiced = _sinceVoiced,
+        };
+        copy._levels.AddRange(_levels);
+        copy._unvoicedClarity.AddRange(_unvoicedClarity);
+        copy._lateness.AddRange(_lateness);
+        return copy;
+    }
+
+    private static double? Median(List<float> values) => values.Count == 0 ? null : values.Order().ElementAt(values.Count / 2);
 }
