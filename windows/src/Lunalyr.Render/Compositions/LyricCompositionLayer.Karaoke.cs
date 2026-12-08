@@ -93,7 +93,8 @@ internal abstract partial class LyricCompositionLayer : ISongPacedLayer
             moving = true;
             next = Math.Min(next, time);
         }
-        IsAnimating = frame.IsPlaying && moving;
+        // The overlays (the end card counting up, the night stats, a cheer) move on the wall clock, paused or playing.
+        IsAnimating = (frame.IsPlaying && moving) || KaraokeOverlaysAwake;
         NextMoveAt = next;
     }
 
