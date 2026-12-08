@@ -1,5 +1,6 @@
 using Lunalyr.Core.NowPlaying;
 using Lunalyr.Shell;
+using Lunalyr.Shell.Guide;
 using Lunalyr.Shell.LyricTools;
 using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
@@ -77,6 +78,10 @@ internal static class GeneralPage
         page.Children.Add(theme);
         PackagingRows.AddStartup(page, ctx, packaging);
         PackagingRows.AddUpdates(page, ctx, version, packaging);
+        // The Lunalyr Guide (the Mac's "Every feature, explained", Test Build 203): every feature, page by page.
+        var guide = Button(GuideCopy.SettingsButton, () => App.GuideNavigation.Open());
+        ToolTipService.SetToolTip(guide, GuideCopy.SettingsHelp);
+        page.Children.Add(Advanced(Card(GuideCopy.SettingsTitle, GuideCopy.SettingsCaption, "", guide)));
         // The first-run welcome again (docs/APP-SHELL.md, "Onboarding"): the same steps; finishing just closes.
         page.Children.Add(Advanced(Card("Show welcome again", "Music players, a look and the tray.", "",
             Button("Show welcome…", () => App.CurrentHost?.ShowWelcomeAgain()))));
