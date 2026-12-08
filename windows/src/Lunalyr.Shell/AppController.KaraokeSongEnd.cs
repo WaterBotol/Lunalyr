@@ -27,12 +27,6 @@ public sealed partial class AppController
 
     partial void KaraokeSongEndSongKnown(MediaTrackInfo track, double duration) => EnsureKaraokeSongEnd();
 
-    /// <summary>
-    /// Karaoke's pause reached a song's end (not the pause of a song that followed one which slipped past): scoring
-    /// takes it as the song's end. Implemented by the scoring part (WP4); declared here so this part builds without it.
-    /// </summary>
-    partial void KaraokeScoringSongReachedEnd();
-
     /// <summary>Karaoke was already on when the app started: the first track starts the checks.</summary>
     private void EnsureKaraokeSongEnd()
     {
@@ -87,7 +81,8 @@ public sealed partial class AppController
             if (_songEndTimer is not null) _songEnd?.Tick();
             reached = _songEndReached;
         }
-        // Outside the lock: scoring may take its time.
+        // Outside the lock: scoring may take its time. Karaoke's pause reached a song's end (not the pause of a song that
+        // followed one which slipped past): scoring takes it as the song's end (AppController.KaraokeScoring.cs).
         if (reached) KaraokeScoringSongReachedEnd();
     }
 
