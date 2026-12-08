@@ -14,7 +14,7 @@ public sealed partial class AppController
     /// <summary>The chat screen: whether it shows, its sidebar, and Recently played.</summary>
     public ChatScreenState Chat { get; } = new();
 
-    /// <summary>Works out again whether the chat screen shows (settings, Karaoke mode or the displays changed).</summary>
+    /// <summary>Works out again whether the chat screen shows (settings, Karaoke mode or the displays changed), and its sidebar.</summary>
     public void RefreshChatScreen()
     {
         AppSettings settings;
@@ -25,6 +25,7 @@ public sealed partial class AppController
             settings = _settings;
             main = _displays.Count > 0 ? _displays[0].Key : null;
         }
+        Chat.SidebarShown = settings.ChatScreenSidebar;
         Chat.Update(ChatScreenState.Shows(settings, main));
     }
 

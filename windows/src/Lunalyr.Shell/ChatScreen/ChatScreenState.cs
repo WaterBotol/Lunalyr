@@ -30,8 +30,8 @@ public sealed class ChatScreenState
     }
 
     /// <summary>
-    /// Whether the sidebar is shown (its hide button; the Mac's <c>custom.chatScreen.sidebar</c>, default on). Kept for
-    /// the session until the settings have the key.
+    /// Whether the sidebar is shown (its hide button; the Mac's <c>custom.chatScreen.sidebar</c>, default on): follows
+    /// <see cref="AppSettings.ChatScreenSidebar"/> (AppController.RefreshChatScreen); the chrome saves a choice there.
     /// </summary>
     public bool SidebarShown
     {

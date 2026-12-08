@@ -264,6 +264,9 @@ public sealed partial record AppSettings
     /// </summary>
     public string DesktopPlayerTimeMode { get; init; } = "remaining";
 
+    /// <summary>Whether the chat screen shows its Recently played sidebar (its hide and show buttons; Mac <c>custom.chatScreen.sidebar</c>).</summary>
+    public bool ChatScreenSidebar { get; init; } = true;
+
     // ---- Derived values ----
 
     /// <summary>

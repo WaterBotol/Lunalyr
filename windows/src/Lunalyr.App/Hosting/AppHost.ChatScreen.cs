@@ -25,6 +25,7 @@ internal sealed partial class AppHost
                 var chrome = new ChatChromeWindow(() => _controller ?? controller, commands, _tray.Post, Log)
                 {
                     OnError = ex => ReportCrash(ex, "chat screen window procedure", fatal: false),
+                    SidebarChosen = shown => _settings.Update(s => s with { ChatScreenSidebar = shown }),
                 };
                 controller.Chat.Changed += chrome.StateChanged;
                 controller.RefreshChatScreen();

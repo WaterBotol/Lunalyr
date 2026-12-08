@@ -73,6 +73,9 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
     /// <summary>Raised when the window procedure throws (it never lets an exception reach Windows).</summary>
     public Action<Exception>? OnError { get; init; }
 
+    /// <summary>The sidebar was hidden or shown with its button: the host saves the choice (<c>ChatScreenSidebar</c>).</summary>
+    public Action<bool>? SidebarChosen { get; init; }
+
     /// <summary>Creates the (hidden) windows and follows the chat screen's state. UI thread.</summary>
     public void Start()
     {
@@ -442,9 +445,11 @@ internal sealed unsafe partial class ChatChromeWindow : IDisposable
                 return;
             case ChatChromePart.HideSidebar when inside:
                 if (_controller()?.Chat is { } hide) hide.SidebarShown = false;
+                SidebarChosen?.Invoke(false);
                 break;
             case ChatChromePart.ShowSidebar when inside:
                 if (_controller()?.Chat is { } show) show.SidebarShown = true;
+                SidebarChosen?.Invoke(true);
                 break;
             case ChatChromePart.Previous when inside:
                 Run("previous", _commands.SkipAsync(forward: false));

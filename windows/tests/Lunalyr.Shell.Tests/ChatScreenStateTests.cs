@@ -44,4 +44,15 @@ public class ChatScreenStateTests
         Assert.True(state.Showing);
         Assert.False(state.SidebarShown);
     }
+
+    [Fact]
+    public void TheSidebarIsASavedSettingOnByDefault()
+    {
+        // Windows only: the Mac's custom.chatScreen.sidebar as settings.json's chatScreenSidebar.
+        Assert.True(new AppSettings().ChatScreenSidebar);
+        var hidden = new AppSettings { ChatScreenSidebar = false };
+        Assert.Equal(["chatScreenSidebar"], AppSettings.ChangedKeys(new AppSettings(), hidden));
+        var json = System.Text.Json.JsonSerializer.Serialize(hidden, AppSettingsJsonContext.Default.AppSettings);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize(json, AppSettingsJsonContext.Default.AppSettings)!.Normalized().ChatScreenSidebar);
+    }
 }
