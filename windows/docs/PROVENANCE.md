@@ -321,6 +321,20 @@ Blame (`-w -M -C`, `transfer/windows-port-14nov`) run on every file read; nothin
 | `WelcomeTests.swift`, `WelcomeGlassTests.swift`, `SettingsLoaderTests.swift` | 0 in the tests ported | `WelcomeTests.cs`, `OnboardingReworkTests.cs` | Ported tests keep the Mac's inputs |
 | `Sources/Resources/Onboarding/*`, `WelcomeGlass.mp4`, `DiscordStatus.gif` | — (media) | `App/Assets/Onboarding/` | The owner's own recordings, copied byte for byte; none is a Verso asset. `WelcomeGlass.mp4` was made with ReactDrops' Liquid Glass Logo from Lunalyr's own logo |
 
+## Onboarding "Stage" (Mac Test Build 203, 8 Dec 2026, `port/tb203-onboarding`)
+
+Blame (`-w -M -C`, `github/port/mac-tb203`) run on every Mac file read; nothing from an `a99fd65` line was translated.
+
+| Mac file | `a99fd65` lines | Windows | How |
+|---|---|---|---|
+| `Sources/UI/Onboarding/OnboardingRevision.swift` (f896955) | 0 | `Shell/Onboarding/OnboardingRevision.cs`, `OnboardingGate.cs` | Faithful port |
+| `OnboardingFlow.swift` (steps, copy), `OnboardingSoundAccess.swift` (92d22c7), `OnboardingLayoutChoices.swift`, `OnboardingPictures.swift`, `DiscordStatusPicture.swift`, `OnboardingTypefaces.swift` | 0 | `Shell/Onboarding/OnboardingFlow.cs`, `OnboardingCopy.cs`, `OnboardingSoundAccess.cs`, `OnboardingMedia.cs`, `OnboardingChoices.cs`, `App/Onboarding/OnboardingArt.cs` | Faithful port in Windows' terms (the Sound step reads Windows' microphone switches and asks nothing) |
+| `OnboardingStage.swift`, `OnboardingSteps.swift`, `OnboardingClip.swift`, `OnboardingView.swift` | 1, 1, 1, 3: each a SwiftUI `@Environment(\.accessibilityReduceMotion)` declaration | `App/Onboarding/OnboardingStage.cs`, `OnboardingWindow*.cs`, `OnboardingMediaViews.cs`, `Shell/Onboarding/OnboardingMedia.cs` | Rebuilt in WinUI from the sizes, colours, timings and strings; reduce motion is Windows' own Animation effects setting |
+| `OnboardingWindow.swift` | 9 (NSWindow plumbing) | — | Not translated: the window's showing and closing are Windows' own |
+| `Sources/Extras/DiscordPresence.swift` lines 20–58 (`DiscordStatusChoice`) | 0 (2addbe6, 6fac066) | `Shell/Onboarding/OnboardingChoices.cs` | Faithful port |
+| `OnboardingSoundTests.swift`, `OnboardingAgainKeepsSettingsTests.swift`, `WelcomeTests.swift` | 0 | `OnboardingSoundTests.cs`, `OnboardingAgainKeepsSettingsTests.cs`, `WelcomeTests.cs`, `OnboardingReworkTests.cs` | Ported tests keep the Mac's inputs where Windows has the same thing |
+| `OnboardingWelcome`, `OnboardingKaraokeStage`, `OnboardingKaraokeNeon` (`.mp4`, `.jpg`), the layout and menu-panel stills | — (media) | `App/Assets/Onboarding/` (the three recordings only) | Not copied: Lunalyr's own offscreen renders of invented songs made by `tools/CompositionPreview` (`OnboardingRecordings.cs`), no audio track. The stills are not shipped (Windows draws its tiles and tray panel) |
+
 ## Test Build 88: the desktop player's look and hover zones
 
 Blame (`-w -M -C`, `transfer/windows-port-14nov`) run on every Mac file read; nothing from an `a99fd65` line was

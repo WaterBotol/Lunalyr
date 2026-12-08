@@ -43,7 +43,7 @@ AOT, PerMonitorV2. The published folder is about 74 MB plus a 65 MB `Lunalyr.pdb
 | `--hud-capture <file>` | Each action HUD note's bitmap is also written as a PNG (`file`, then `file-2`, `file-3`…), with the window's styles, display affinity and whether it is the foreground window in the log. For checks: the window itself is left out of screen captures. With `--quiet-windows` the note is drawn and written but the window never shows. |
 | `--flyout-capture <file>` | Opens the tray flyout off screen, not topmost and never activated (no click on the icon, no focus), writes it as a PNG (PrintWindow) after `--flyout-capture-after <seconds>` (default 6; about 55 catches the demo's Japanese song), logs whether it was ever the foreground window, and quits. Added by the visual sweep (14 Nov 2026). Not forwarded to a running instance. |
 | `--onboarding-capture <file>` | Opens the first-run welcome (as a first run sees it) unactivated at the bottom of the z-order, at `--onboarding-step`; once it has settled (2 s after start-up, 4 s on the look step for the live preview), writes it as a PNG with PrintWindow, logs whether it was ever the foreground window, and quits. Records nothing (`onboardingDone` is left alone). See "Onboarding". Not forwarded to a running instance. |
-| `--onboarding-step <name>` | The page `--onboarding-capture` shows: `welcome`, `music`, `look`, `videos`, `lyrics`, `extras`, `tray`, `done` (or its title, or 1–8), `look-lyrics` (the look step's Lyrics half) or `opening` (the glass logo opening). Default `welcome`. |
+| `--onboarding-step <name>` | The page `--onboarding-capture` shows: `welcome`, `music`, `sound`, `look`, `lyrics`, `karaoke`, `extras` (or its title, or 1–7; `tray` is `extras`), `look-layout`, `look-typeface` or `look-video` (a part of the look step; `look-lyrics` is `look-layout`), `karaoke-neon` (the karaoke step on Neon) or `opening` (the glass logo opening). Default `welcome`. |
 | `--settings-loader-capture <file>` | Opens Settings quietly with its loader (the glass logo while the first page builds, which quiet windows otherwise skip, also with animation effects off), writes the window with the logo up as a PNG (PrintWindow) about 0.6 s in, logs the video's position and whether it was ever the foreground window, and quits. Implies `--settings` and `--quiet-windows`. Not forwarded to a running instance. |
 | `--settings-capture <file>` | Opens Settings quietly (at `--settings-page`), lets it settle for 2.5 s, then writes the whole page from its title to its last row as a PNG (drawn off the screen with `RenderTargetBitmap` over the theme's solid base colour, so a long page needs no scrolling), the window as `…-window.png` (PrintWindow) and, when the page has closed expanders, `…-expanded.png` with them opened; logs text cut short, menus whose longest choice doesn't fit and anything reaching past the page's edge; and quits. Nothing is activated or focused. Implies `--settings` and `--quiet-windows`. Not forwarded to a running instance. |
 | `--settings-capture-scale <percent>` | Dev only, with `--settings-capture`: the window opens at the size in DIPs it would have at that display scale (100–400), drawn at the display's own scale, so a capture shows another scale's layout without changing Windows' setting. |
@@ -553,44 +553,59 @@ DIPs (docs/sweep/settings.md).
 - **App theme** (General): follow Windows, light or dark, for Lunalyr's windows only (`Root.RequestedTheme` and the
   title bar's caption buttons). `--theme` overrides it for one run.
 
-## Onboarding (milestone 8; eight steps since the Mac's Test Build 88, nine with "Pick a typeface" since 17 Nov 2026)
+## Onboarding (milestone 8; the Mac's "Stage" since Test Build 203: seven dark steps)
 
-The Mac's first-run welcome (`Sources/UI/Onboarding/`), adapted; reworked on 14 Nov 2026 to the Mac's Test Build 88
-(eight steps, a glass logo opening, real recordings). The flow, its words and the rules for its moving pictures are in
-`src/Lunalyr.Shell/Onboarding/` (`OnboardingFlow`, `OnboardingCopy`, `OnboardingGate`, `OnboardingNavigation`,
-`OnboardingPlayers`, `OnboardingMedia`; tested without a window, `tests/Lunalyr.Shell.Tests/Onboarding/WelcomeTests.cs`
-and `OnboardingReworkTests.cs`); the window is `src/Lunalyr.App/Onboarding/` (`OnboardingWindow`, its steps and
-opening, `OnboardingArt`, `OnboardingMediaViews`, `LayoutThumbnails`, `WindowCapture`), shown by `App.Onboarding.cs`
-and `Hosting/AppHost.Onboarding.cs`. Previews: `docs/previews/onboarding/` (`onboarding-{page}-{light,dark}.png`, page
-being a step, `look-lyrics` or `opening`; `settings-loader-{light,dark}.png`).
+The Mac's first-run welcome (`Sources/UI/Onboarding/`), adapted; reworked on 14 Nov 2026 to the Mac's Test Build 88,
+then rebuilt on 8 Dec 2026 as the Mac's Test Build 203 "Stage" (7cf6149, e6d0cfb; the Sound step 92d22c7; shown once
+after an update, f896955; shown again it changes no setting, 09aa341). The flow, its words and the rules for its moving
+pictures are in `src/Lunalyr.Shell/Onboarding/` (`OnboardingFlow`, `OnboardingCopy`, `OnboardingChoices`,
+`OnboardingSoundAccess`, `OnboardingRevision`, `OnboardingGate`, `OnboardingNavigation`, `OnboardingPlayers`,
+`OnboardingTypefaces`, `OnboardingMedia`; tested without a window, `tests/Lunalyr.Shell.Tests/Onboarding/`:
+`WelcomeTests`, `OnboardingReworkTests`, `OnboardingSoundTests`, `OnboardingRevisionTests`,
+`OnboardingAgainKeepsSettingsTests`, `TypefaceStepTests`); the window is `src/Lunalyr.App/Onboarding/`
+(`OnboardingWindow` with its steps and opening, `OnboardingStage` for the Stage's sizes, colours and controls,
+`OnboardingArt`, `OnboardingMediaViews`, `LayoutThumbnails`, `WindowCapture`), shown by `App.Onboarding.cs` and
+`Hosting/AppHost.Onboarding.cs`. The previews in `docs/previews/onboarding/` are of the eight-step welcome and wait to be
+retaken.
 
-**Media** (`src/Lunalyr.App/Assets/Onboarding/`, copied to the app's folder): the owner's recordings
-`OnboardingReadings.mp4` and `OnboardingFloating.mp4` (960 × 620, H.264, no audio track, 8 s at most) with their first
-frames as `.jpg` posters; the hero is a still only, `OnboardingHero.jpg` (Lunalyr's own Broadside drawing of the
-invented demo song, rendered with `CompositionPreview`), because the Mac's hero recording shows a real album's cover
-and another app; `WelcomeGlass.mp4` (the glass logo, 1080 × 1080, 3.25 s, no audio
-track), `DiscordStatus.gif` (a recording of a Discord member list) and `LunalyrIcon.png` (the 256 px frame of
-`Assets\Lunalyr.ico`), the others byte for byte the Mac's. A re-recorded hero clip can replace the still later.
+**Media** (`src/Lunalyr.App/Assets/Onboarding/`, copied to the app's folder):
+
+- `OnboardingWelcome.mp4`, `OnboardingKaraokeStage.mp4`, `OnboardingKaraokeNeon.mp4` (960 × 598, 30 fps, 8 s, H.264,
+  no audio track, about 0.6 MB each) with their posters (`.jpg`): Lunalyr's own offscreen renders of invented songs,
+  made by `tools/CompositionPreview` (`-onboarding <folder>`, `OnboardingRecordings.cs`): the album gradient wallpaper
+  with the lyric layers over it, as the desktop draws them. Nothing is captured from a screen and nothing plays. The
+  welcome is the Mac's montage in Windows' layouts (Text messages, Fable, karaoke's Stage, Hinge, two seconds each,
+  cross-fading); the karaoke ones are karaoke's Stage and Neon with the score strip and an invented singer.
+- `OnboardingReadings.mp4` (960 × 620), the owner's recording, unchanged.
+- `WelcomeGlass.mp4` (the glass logo opening), `DiscordStatus.gif` (a recording of a Discord member list) and
+  `LunalyrIcon.png` (the guide's).
+- The Mac's layout stills and menu-bar panel still are not shipped: the layout tiles are drawn by the wallpaper's own
+  layers (`LayoutThumbnails`, held still) and the tray panel is drawn in XAML (`OnboardingArt.TrayPanel`, the song with
+  its cover, the line being sung and its rows). A picture of the real panel can replace it later.
+- All of it together stays under 6 MB (`OnboardingReworkTests`).
 
 **Playback:** each video is a `MediaPlayer` shown by a `MediaPlayerElement` (`MutedVideo`), muted with its volume at 0
 before a source is set, with its command manager and transport controls off, so it never becomes a media session in
-Windows' media controls (checked: the GSMTC session list doesn't change while one plays). A player exists only while it
-may play and is disposed when it may not: the recordings loop only while their step is on screen in the active window,
-with Windows' animation effects on, outside quiet windows and captures (`OnboardingClips.Plays`); otherwise the
-poster shows. A recording fills its box around its focus (`OnboardingClips.Frame`: the readings one zoomed 1.6×).
+Windows' media controls. A player exists only while it may play and is disposed when it may not: the recordings loop
+only while their step is on screen in the active window, with Windows' animation effects on, outside quiet windows and
+captures (`OnboardingClips.Plays`); otherwise the poster shows. A recording fills its step's picture around its focus
+(`OnboardingClips.Frame`; karaoke's at 0.8 of the height rather than the Mac's 0.6, because Windows' karaoke lines sit
+lower; the Sound step shows karaoke's pitch strip).
 
 ### When it shows
 
-- **By itself, on a true first run only:** the settings store found neither `settings.json` nor its backup in the data
-  folder at launch, and nothing went wrong reading them (`OnboardingGate.IsFirstRun`). Someone upgrading from a test
-  build has a `settings.json`, so they never see it unasked; a damaged or unreadable file counts as an existing user too.
+- **By itself, on a true first run:** the settings store found neither `settings.json` nor its backup in the data
+  folder at launch, and nothing went wrong reading them (`OnboardingGate.IsFirstRun`).
+- **Once after an update that changed it** (`OnboardingRevision`, the Mac's f896955): `onboardingRevision` in
+  `settings.json` records the revision last seen; when it is lower than `OnboardingRevision.Current` (3, the Stage) the
+  next launch shows the welcome once, as "shown again" (Done only at the end), and finishing records the revision.
 - **Never** with `--demo`, a capture flag (`--onboarding-capture`, `--floating-capture`, `--ticker-capture`,
   `--hud-capture`, `--settings-loader-capture`), `--stats`, `--seconds`, `--settings`, `--settings-page` or `--lyric-card`: a check, or a launch that
   asked for another window. `--quiet-windows`, `--no-playback`, `--data` and links don't stop it; with
   `--quiet-windows` it opens unactivated at the bottom of the z-order like every other window. Nor does a launch-at-login
-  start (`--login`): Windows started Lunalyr at sign-in, quietly.
+  start (`--login`), which holds the update's showing back for a later launch.
 - **When:** as soon as WinUI is up (`AppHost.ShowPendingUi`), before the players and the wallpaper have started; the
-  music and last steps say "Looking for players…" until they have, and follow from then on.
+  music step says "Looking for players…" until they have, and follows from then on.
 - **Again:** Settings › General › Welcome › Show welcome… shows it from the first step (one already up comes forward).
   Shown again, finishing just closes: the last step has Done only.
 - **While it is up**, Settings asked for from the tray or a second launch brings the welcome forward instead (the Mac's
@@ -598,53 +613,68 @@ poster shows. A recording fills its box around its focus (`OnboardingClips.Frame
 
 ### How it ends: `onboardingDone`
 
-However it ends, it counts as seen and `onboardingDone` is saved at once (`OnboardingGate.Complete`): **Done**, **Open
-Settings** (which also opens Settings), or **closing it early** (the close button, Esc or Alt+F4): the welcome doesn't
-nag. **Quitting Lunalyr with it open also counts** (recorded at shutdown). That differs from the Mac, which shows it
-again at the next launch if the app quit with it open: on Windows whether that would happen would depend on whether
-anything had written `settings.json` meanwhile, so it is one rule instead. `onboardingDone` is only ever set.
+However it ends, it counts as seen and `onboardingDone` and `onboardingRevision` are saved at once
+(`OnboardingGate.Complete`): **Done**, **Open Settings** (which also opens Settings), or **closing it early** (the close
+button, Esc or Alt+F4): the welcome doesn't nag. **Quitting Lunalyr with a first run's welcome open also counts**
+(recorded at shutdown). That differs from the Mac, which shows it again at the next launch if the app quit with it open:
+on Windows whether that would happen would depend on whether anything had written `settings.json` meanwhile, so it is
+one rule instead. Quitting with an after-update welcome open records nothing, so it shows again at the next launch, as
+on the Mac. `onboardingDone` is only ever set.
+
+**Shown again, it changes nothing by itself** (the Mac's 09aa341): every control writes only when used, through a pure
+function that returns the same settings when the choice is the one already made (`OnboardingChoices`,
+`OnboardingCopy.WithVideoWallpaper`), and a switch refreshing from the settings doesn't write (the settings context
+ignores changes while it loads). `OnboardingAgainKeepsSettingsTests` walks every step and Done against a temp store and
+compares `settings.json` (all but `onboardingRevision`); the captures below compare a seeded `settings.json` too.
 
 ### The window
 
-A fixed-size Mica window, 680 × 640 DIPs (the Mac's is 640 × 540 points), centred on the main display's work area,
-with a see-through title bar and only a close button; in the taskbar and Alt+Tab while it is up, titled "Welcome to
-Lunalyr". A step's title sits at the same height on every step with its line under it and its content below (the
-welcome and the end are centred), above a footer with the step dots, Back, and Continue (Done and Open Settings on the
-last step of a first run). No symbols over the titles but the end's check mark, as on the Mac. Light, dark and high contrast come from theme resources in `App.xaml`'s styles; the App
-theme setting and `--theme` apply as in Settings.
+A fixed 640 × 540 DIP window (the Mac's size, its title bar included), centred on the main display's work area, with a
+see-through title bar and only a close button; in the taskbar and Alt+Tab while it is up, titled "Welcome to Lunalyr".
+**Always dark** (the Mac's Stage), whatever Windows' theme, the App theme setting or `--theme`: the ground is #09090B,
+text white (62% for body text, 78% with high contrast on), rules white at 12%, the accent peach #FFB89E (Continue, the
+lit progress, chosen tiles and tabs, switches on).
 
+- **A step** is a picture from the very top of the window, under the title bar (a recording, or the look step's live
+  preview), with its page on the dark ground below: 40 from the sides, 22 under the picture (44 with none). Picture
+  heights: welcome 340, sound 112, lyrics 170, karaoke 280 (the Mac's Test Build 203 has 214, which made room for its
+  Learn tunes switch; Windows learns no tunes). Titles 24 (the welcome's 26, the look's 20) in Segoe UI Variable Display
+  Semibold standing in for the Mac's SF Pro Expanded; body 13, small 12, captions 11.5. The page scrolls only if larger
+  text makes it taller than the window.
+- **Progress:** a 22 × 3 segment per step along the top, 4 apart, those reached lit (over 0.28 s); one element to
+  Narrator, "Step 2 of 7", with the step's name.
+- **The foot:** Back as a plain text button and Continue as a peach pill at the trailing edge (Done and Open Settings on
+  a first run's last step), fading in with the step.
+- **Motion:** the new step moves in from the trailing edge (the leading one going back) and fades in as the old one moves
+  out the other way, 0.28 s (an exponential ease out standing in for the Mac's spring); parts and tabs fade in 0.16 s;
+  with animation effects off, a 0.18 s cross-fade.
 - **The opening:** the first time the welcome opens in a launch, on its first step, a black overlay covers the whole
   window with `WelcomeGlass.mp4` playing muted in the middle, sized so the logo's glass tile is half the window's
-  height (`WelcomeGlass.VideoSide`); the footer is hidden and does nothing, and the close button is drawn light. When
-  the video ends its last frame holds 0.35 s, then the overlay cross-fades (0.6 s) into the welcome; a click, Enter or
-  Space skips it (the same fade), and it gives up after 8 s whatever the player says. Never under animation effects off
-  (`WelcomeGlass.OpensOnIntro`), in a quiet window, Back to the first step, or the welcome shown again in the same
-  launch.
+  height (`WelcomeGlass.VideoSide`); the foot is hidden and does nothing. When the video ends its last frame holds
+  0.35 s, then the overlay cross-fades (0.6 s) into the welcome; a click, Enter or Space skips it (the same fade), and it
+  gives up after 8 s whatever the player says. Never under animation effects off (`WelcomeGlass.OpensOnIntro`), in a
+  quiet window, Back to the first step, or the welcome shown again in the same launch.
 - **Keys:** Enter presses the primary button (Continue, Open Settings, Done) unless the focused control takes Enter
-  itself (a focused button presses itself); Alt+Left is Back; Esc closes it early. On each step the primary button
-  gets the keyboard focus, but only while the window is active, so a quiet window never takes it.
-- **Narrator:** each step's title is a level-1 heading; a new step is announced ("Step 2 of 8, Your music") with a UI
-  Automation notification, as VoiceOver moves to the Mac's new title, and the title's help text is its position; the
-  dots' panel is named "Step 2 of 8" with the step's name as help text (whether a panel surfaces that to Narrator was
-  not checked); every control is named after its row, with its caption as help text; the pictures are skipped.
-  A held Enter doesn't repeat through the steps: only a fresh press moves on.
-- **Animation effects:** steps slide in from the side they came from (an entrance transition), the opening plays, the
-  recordings and the Discord recording move and the chosen layout tile plays its line, only while Windows' Animation
-  effects are on (read each time, never changed); otherwise a step just appears and the pictures hold still, as they do
-  in a quiet window and in captures.
+  itself; Alt+Left is Back; Esc closes it early. On each step the primary button gets the keyboard focus, but only while
+  the window is active, so a quiet window never takes it. A held Enter doesn't repeat through the steps.
+- **Narrator:** each step's title is a level-1 heading; a new step is announced ("Step 2 of 7, Your music") with a UI
+  Automation notification; every control is named after its row, with its caption as help text; the pictures are
+  skipped.
+- **Animation effects:** the steps' movement, the opening, the recordings and the Discord recording only while Windows'
+  Animation effects are on (read each time, never changed); otherwise steps cross-fade and the pictures hold still, as
+  they do in a quiet window and in captures.
 
 ### The steps
 
 | Step | What it shows and does |
 |---|---|
-| Welcome | The hero recording (the desktop with Lunalyr's lyrics, 392 wide) with Lunalyr's icon resting on its lower edge, "Welcome to Lunalyr" and the Mac's sentence ("Your desktop sings along: …"). |
-| Your music | Windows' counterpart of the Mac's permission step: Lunalyr follows any app that shares what it plays with Windows (the media controls by the volume flyout), **Windows asks nothing and Lunalyr needs no permission**, and it only reads the song and its position (that last sentence under the card, as the Mac's `permissionDetail`). "Sharing with Windows now" lists the players GSMTC has sessions for, each Playing/Paused, the one followed marked (`OnboardingPlayers`, read only, never a command). Follow is Settings › Music players' Player, the same setting (`player`, `PlayerChoiceCombo`): Automatic, Apple Music, Spotify, each player sharing now and the current choice; with one player chosen the others are listed as "Not followed: Lunalyr follows … only" and what they play isn't read. Continue asks nothing of anyone. |
-| Pick a look | The Mac's look step: the live preview (Settings' `SettingsPreview`, 280 wide, drawn only on this step and while the window is visible), then a `SelectorBar` (the Mac's segmented control) with two halves, kept in the flow so Back returns to the one showing (`OnboardingFlow.LookPart`). **Wallpaper:** every type as a tile (`backgroundMode`; Settings' own tile grid, so Image or video with nothing imported opens the file picker and imports) and a line on what the type draws (or the import's progress or failure). **Lyrics:** four layout tiles (Broadside, Portal, Mosaic, Cascade; the layout in use leads when it is another, `LayoutChoices.Shown`) drawn by the wallpaper's own composition layers with the sample line "Static on the radio, gold across the bay" (`LayoutThumbnails`: one 192 × 112 WARP surface laid out as a 210-line stage, released with the tiles); every tile holds the line just sung, and the chosen one plays it three times at 20 fps first; then what the chosen layout does ("Match the music picks a layout to suit each song." for Match the music) and "10 more in Settings, with Match the music." The wallpaper follows at once. |
-| Music videos | The Mac's line, with Windows' video file chosen for a song in place of the Music library's videos; "Play music videos as the wallpaper" (on: `backgroundMode` `musicVideo`, remembering the type it replaced; off: back to that type, `OnboardingCopy.WithVideoWallpaper`) and "Search YouTube for videos" (`musicVideoOnline`, off by default) with Settings' own caption on what YouTube receives. The Mac's two framing pictures and menus (YouTube and library videos: Fill the screen or Show the whole video) belong to "Show the whole video", another item of the port: they join this step once that setting is merged. Nothing here loads a video or a player. |
-| Lyrics & readings | Where lyrics come from (lyric services such as LRCLIB, sent only the song's title, artist, album and length; Windows has no Apple Music lyrics of its own), nudging the timing from the tray panel (only: the owner removed global shortcuts on 14 Nov 2026, so the welcome doesn't offer them), readings Display and Language (`romanizationDisplay`, `romanizationLanguage`) beside the readings recording (144 × 93), and the Mac's "Show translations under lyrics" switch (`showTranslations`) with its caption: translations that come with the lyrics, never sent anywhere to be translated. |
-| Extras | Each with a picture (196 × 64), its name and line, and a switch: the desktop player drawn in miniature (its line says what the card shows, without the search the owner removed on 14 Nov 2026) with "Show player on hover" (`showControlsOnHover`); the floating lyrics recording, with no switch ("Turn them on in Settings › Lyric style."); the Discord status recording (`DiscordStatus.gif` on Discord's dark list) with Discord status (`discordPresence`, off by default) and what it talks to: only the Discord app on this PC, covers from Apple's search, cleared when playback stops. |
-| The tray | The Mac's menu-bar step: its title and note, then a picture of the taskbar's corner (the overflow ^, Lunalyr's icon lit, the clock, and the tray lyric strip while it is on); Lunalyr lives in the notification area with no taskbar button once Settings is closed, may be under ^ and can be dragged onto the taskbar to stay pinned, and opening it again brings back Settings. Switches: Lyric by the tray (`trayLyric`) and Launch at login. |
-| Done | The Mac's words: "“Title” is playing, so its lyrics are on your desktop now." or "Play a song in any music app and its lyrics appear on your desktop."; the players again and "Wallpaper: …" with what it draws; "Settings has the rest: lyric style, timing, readings and more." (first run) or "You can change all of this in Settings." (again). |
+| Welcome | The welcome recording (340 high); "LUNALYR" in peach, "Every word, right on time." and the Mac's sentence. |
+| Your music | "Let it see what's playing": Lunalyr follows any app that shares what it plays with Windows, **Windows asks nothing**, and it only reads the song and its position. A group lists the players GSMTC has sessions for, each Playing/Paused, the one followed marked (`OnboardingPlayers`, read only, never a command), then Follow, Settings › Music players' Player, the same setting (`PlayerChoiceCombo`); with one player chosen the others read "Not followed: Lunalyr follows … only". Under it, other players (browsers count) and AirPlay (Settings › General's Receive AirPlay). |
+| Sound & microphone | The Mac's Sound step (92d22c7) over karaoke's pitch strip: system audio (always allowed on Windows: any app may hear what the PC plays, no prompt, no switch) and the microphone (no prompt for a desktop app either; Windows' privacy switches decide). The microphone's row reads them with `MicrophoneAccess.Allowed` (the registry, never the device) when the step appears and when the window is active again; while they keep it from desktop apps, the row says so and offers **Open privacy settings**, which opens `ms-settings:privacy-microphone` and nothing else. Nothing on the step opens a microphone or an audio device, and Continue asks nothing (`OnboardingSoundAccess`). |
+| Look | The live preview (Settings' `SettingsPreview`, 398 × 224, unframed; drawn only while the window is visible), "Your look" and four tabs kept in the flow so Back returns to the one showing (`OnboardingFlow.LookPart`). **Wallpaper:** seven tiles (every type but Music video, the Video tab's switch) with their glyphs, Image or video with nothing imported opening the file picker and importing, and a line on what the type draws. **Layout:** Custom Mix, four layouts drawn by the wallpaper's own layers with the sample line, held still (Portal, Mosaic, Torque, Text messages; the one in use leads when it is another, Road and Book included, `LayoutChoices.Shown`), "+10" for the rest, and what the chosen one does. **Typeface:** the faces installed on this PC that need no download (`OnboardingTypefaces`), each setting the sample in its face; a choice goes to every lyric style. **Video:** "Play music videos as the wallpaper" (`OnboardingCopy.WithVideoWallpaper`), Framing (`musicVideoFraming`) and "Search YouTube for videos" (`musicVideoOnline`, off by default) with Settings' caption on what YouTube receives. The wallpaper follows at once. |
+| Lyrics | "Read along" over the readings recording (170 high): where lyrics come from (sent only the song's title, artist, album and length), nudging the timing from the tray panel, readings with Settings' display choice (`romanizationDisplay`), and Show translations (`showTranslations`): translations that come with the lyrics, never sent anywhere to be translated. |
+| Karaoke | "Karaoke night" over a recording of a look (280 high), with Stage and Neon as tabs that only swap the recording; turned on in the tray panel, the mics and Karaoke Controls; the other looks named; singing from an iPhone over AirPlay. No Learn tunes switch: Windows learns no tunes. |
+| Extras & tray | "Encore": where Lunalyr lives and the way back (under ^, open Lunalyr again). **Extras:** Desktop player (`showControlsOnHover`), Floating lyrics (the lyric surface, which swaps the lyric style with it), Discord status (the recording of it, then Off or what it shows: Lyric line, Song and lyric, Song, Artist, the Mac's one Status shows choice over `discordPresence`, `discordStatusText` and `discordLyric`; it talks only to the Discord app on this PC), lyric cards. **Tray:** the tray panel drawn in miniature (138 × 230), Lyric by the tray (`trayLyric`), Launch at login, and "Every feature: Lunalyr Guide", which opens the guide (it never opens by itself). No global shortcuts row: the owner removed them. |
 
 **Launch at login** is the same switch as Settings › General's (see "Startup, updates and packaging"). The window takes
 two delegates from its host, `AppHost.IsLaunchAtLoginOn` (`Func<bool>`) and `AppHost.SetLaunchAtLogin`
@@ -654,18 +684,19 @@ Windows' entry now says, and an error shows under it (in `--demo`/`--data` runs:
 ### Checks: `--onboarding-capture`
 
 ```powershell
-Lunalyr.exe --demo --data $env:TEMP\lunalyr-welcome --quiet-windows --seconds 30 --theme dark `
-  --onboarding-capture $env:TEMP\welcome-look-dark.png --onboarding-step look
+Lunalyr.exe --demo --data $env:TEMP\lunalyr-welcome --quiet-windows --seconds 30 `
+  --onboarding-capture $env:TEMP\welcome-look.png --onboarding-step look
 ```
 
-`--onboarding-step` takes a step (name, title or 1–8), `look-lyrics` (the look step on its Lyrics half) or `opening`
-(the glass logo opening, played muted in the quiet window for the capture and caught about 1.2 s in, with the glass
-formed; the log gives the video's position). Captures show the recordings' posters.
+`--onboarding-step` takes a step (name, title or 1–7; `tray` is the last), a part of the look step (`look-layout`,
+`look-typeface`, `look-video`; `look-lyrics` is the old name of `look-layout`), `karaoke-neon` (the karaoke step on
+Neon's recording) or `opening` (the glass logo opening, played muted in the quiet window for the capture and caught
+about 1.2 s in, with the glass formed; the log gives the video's position). Captures show the recordings' posters.
 
 The data folder's `settings.json` needs `"wallpaperPaused": true` (else the demo draws over the desktop). The window
 opens unactivated at the bottom, is drawn with `PrintWindow(PW_RENDERFULLCONTENT)` into a bitmap, cropped to its
-visible frame and written as an opaque PNG; the log says "Welcome capture (look) written to … (834×792); foreground:
-False." and Lunalyr quits. The capture shows a first run's footer and records nothing.
+visible frame and written as an opaque PNG; the log says "Welcome capture (look) written to …; foreground: False." and
+Lunalyr quits. The capture shows a first run's foot and records nothing.
 
 ## Floating lyrics (milestone 7)
 

@@ -79,7 +79,8 @@ leftovers); no mention of global shortcuts, the player's search or queue, or Spo
 
 ## For the owner to look at by hand
 
-- The welcome's Discord recording (`DiscordStatus.gif`) shows what looks like a real Discord account name and avatar,
-  and `OnboardingHero.mp4` a real album cover (already noted in APP-SHELL.md): re-record both before a public release.
+- The welcome's Discord recording (`DiscordStatus.gif`) shows what looks like a real Discord account name and avatar:
+  re-record it before a public release. (The hero, which showed a real album cover, went with the Mac's Test Build 203
+  welcome on 8 Dec 2026; its recordings are Lunalyr's own renders of invented songs.)
 - The tray's right-click menu and the flyout at 200 % on a real display (captured here at 125 % only).
 - Finding 19 (the HUD in a light contrast theme such as Desert).
