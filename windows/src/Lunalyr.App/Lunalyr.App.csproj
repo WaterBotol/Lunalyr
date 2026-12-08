@@ -57,5 +57,7 @@
          taken out so they are copied once. -->
     <Content Remove="Assets\Fonts\**" />
     <Content Include="Assets\Fonts\*.*" Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Book's paper grain (ambientCG Paper001, CC0; BookPaper-LICENSE.txt), read by the Book layout next to Lunalyr.exe. -->
+    <Content Include="Assets\Book\*.*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

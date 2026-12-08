@@ -1,0 +1,6 @@
+BookPaper.jpg (the Book layout's paper grain) is made from "Paper001" by
+ambientCG (https://ambientcg.com/view?id=Paper001): the 2K colour map,
+cropped, turned to grey and its contrast stretched about its mean.
+
+ambientCG releases its assets under Creative Commons CC0 1.0 Universal
+(public domain dedication): https://docs.ambientcg.com/license/
