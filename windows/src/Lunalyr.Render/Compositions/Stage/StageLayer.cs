@@ -48,6 +48,8 @@ internal sealed class StageWord : IDisposable
     public WordAction? Action { get; init; }
     /// <summary>A chorus repeat of an action word already heard: it moves gently (the Mac's <c>WordAccent.gentle</c>).</summary>
     public bool Gentle { get; init; }
+    /// <summary>The share of the action's strength a long unspaced run takes (<see cref="RunAccent.Share"/>).</summary>
+    public double ActionShare { get; init; } = 1;
     public Vector4[] Colours { get; init; } = [];
     /// <summary>The centre of the word and its symbol together: an action turns and scales about it.</summary>
     public Vector2 Pivot { get; init; }
@@ -762,7 +764,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
                 SymbolOffset = symbols.Length == 0 ? default
                     : new Vector2(Aligned(wordWidth) + wordShift + side * (float)(w / 2 + symbolGap + symbolWidth / 2),
                                   (float)(-unitHeight / 2 + h / 2 + symbolDy)),
-                Action = spec.Accent.Action, Gentle = spec.Accent.Gentle,
+                Action = spec.Accent.Action, Gentle = spec.Accent.Gentle, ActionShare = spec.Accent.Share,
                 Pivot = new Vector2(Aligned(wordWidth), (float)(-unitHeight / 2 + h / 2)),
                 FontSize = size,
                 Colours = spec.Colours,
@@ -989,7 +991,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
             var flat = Homography.Flat(labelWorld);
             var worldScale = MathF.Sqrt(MathF.Abs(flat.GetDeterminant()));
             var cue = pose.Tints ? LivelyWord.Tinted(pose, tone with { W = 1 }, 1) : default;
-            lettersDrawn = DrawLively(dc, word.Labels[colour], flat, worldScale, new RunAccent(null, livelyAction, word.Gentle),
+            lettersDrawn = DrawLively(dc, word.Labels[colour], flat, worldScale, new RunAccent(null, livelyAction, word.Gentle) { Share = word.ActionShare },
                                       run.Start, run.End, time, word.FontSize, tone, tone, pose, (float)shown, shadow,
                                       glow.Visible ? glow with { Radius = glow.Radius * worldScale } : GlowSpec.None, cue, particleLayer);
         }
@@ -1000,7 +1002,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
             var aroundInImage = !around && particleLayer
                 ? LivelyAround(dc, word.LabelOffset + nudge, wordCentre, wordBox, pose, actionElapsed, word.FontSize, tone)
                 : null;
-            lettersDrawn = DrawLivelyProjected(dc, word.Labels[colour], labelWorld, new RunAccent(null, turnedAction, word.Gentle),
+            lettersDrawn = DrawLivelyProjected(dc, word.Labels[colour], labelWorld, new RunAccent(null, turnedAction, word.Gentle) { Share = word.ActionShare },
                                                run.Start, run.End, time, word.FontSize, tone, tone, pose, (float)shown, shadow, glow,
                                                cue, particleLayer, aroundInImage);
         }
@@ -1040,7 +1042,7 @@ internal abstract class StageLayer(CompositionKind kind, IWordBreaker breaker, L
     private Matrix4x4 Acting(StageWord word, StageRun run, double time, in Matrix4x4 unit, Vector2 nudge, out LivelyPose pose,
                              out Matrix4x4 rest, bool poseInUnit = false)
     {
-        pose = word.Action is { } action ? ActionPose(new RunAccent(null, action, word.Gentle), run.Start, run.End, time) : LivelyPose.Identity;
+        pose = word.Action is { } action ? ActionPose(new RunAccent(null, action, word.Gentle) { Share = word.ActionShare }, run.Start, run.End, time) : LivelyPose.Identity;
         var lifted = Lifted(word, run, time, unit);
         rest = lifted;
         // A layout that moves the word's whole piece itself (Portal's pill) has the pose in the unit already.

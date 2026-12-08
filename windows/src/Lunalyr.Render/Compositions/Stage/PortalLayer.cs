@@ -319,7 +319,7 @@ internal sealed class PortalLayer(IWordBreaker breaker, Logger? logger) : StageL
             * Matrix3x2.CreateTranslation((float)centre.X, (float)centre.Y) * group;
         // An action word moves its whole pill, icon and word together (the Mac's wordAction on the pill, 16 Nov 2026);
         // a pill drawn flat narrows with a spin's turn rather than turning in depth.
-        var acting = word.Action is { } act ? ActionPose(new RunAccent(null, act, word.Gentle), run.Start, run.End, time) : LivelyPose.Identity;
+        var acting = word.Action is { } act ? ActionPose(new RunAccent(null, act, word.Gentle) { Share = word.ActionShare }, run.Start, run.End, time) : LivelyPose.Identity;
         if (!acting.IsIdentity)
             pill = Homography.Flat(LivelyWord.Transform(acting, size, Vector2.Zero, new SizeD(w, h), flat: true)) * pill;
         // The slant: a capsule leaned by a sixth of its height.

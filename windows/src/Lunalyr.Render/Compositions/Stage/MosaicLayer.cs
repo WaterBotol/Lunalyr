@@ -233,7 +233,7 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                     // The word's action moves the whole stack, sized as the big word is set (the Mac's wordAction round
                     // it), and each letter moves as that letter of the word (the Mac's LivelyLetterSlot, a161036).
                     var stackPose = word.Action is { } stackAction
-                        ? ActionPose(new RunAccent(null, stackAction, word.Gentle), run.Start, run.End, time)
+                        ? ActionPose(new RunAccent(null, stackAction, word.Gentle) { Share = word.ActionShare }, run.Start, run.End, time)
                         : LivelyPose.Identity;
                     var acted = stackPose.IsIdentity ? big
                         : Homography.Flat(LivelyWord.Transform(stackPose, size, Vector2.Zero, new SizeD(word.Size.Width, word.Size.Height), flat: true)) * big;
@@ -251,7 +251,7 @@ internal sealed class MosaicLayer(IWordBreaker breaker, Logger? logger) : StageL
                             * Matrix3x2.CreateTranslation((float)letter.X, (float)(letter.Y + (reduce ? 0 : (1 - reveal) * size * 0.3))) * lettersAt;
                         if (!(word.Action is { } letterAction
                               && DrawLively(dc, letter.Ink, local, MathF.Sqrt(MathF.Abs(local.GetDeterminant())),
-                                            new RunAccent(null, letterAction, word.Gentle), run.Start, run.End, time, letterSize, tone, tone,
+                                            new RunAccent(null, letterAction, word.Gentle) { Share = word.ActionShare }, run.Start, run.End, time, letterSize, tone, tone,
                                             stackPose, (float)(reveal * bigOpacity), 1, GlowSpec.None, stackCue, true,
                                             slotIndex: k, slotCount: letters.Length)))
                             DrawInk(dc, letter.Ink, Homography.Of(local), Vector2.Zero, reveal * bigOpacity, blur);
