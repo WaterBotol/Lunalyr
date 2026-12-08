@@ -14,7 +14,8 @@
 //    Direct2D sets glyphs afresh at every new scale, which the camera gives every line every frame.
 //  * The highlighters of one line are drawn in a group under its type (the Mac's are multiplied over it): the type is
 //    the same dark ink either way.
-//  * Action words are drawn still in their places (the Mac animates them at 60% of their strength).
+//  * Action words move by their whole-word pose at 60% of their strength (BookPageView.actionShare), as Text messages'
+//    words do: travel, tilt, scale and fade, a turn drawn flat (its width narrowed), and no tint or glow on the dark ink.
 //  * The song title over the page (the opening title) and the wallpaper paused under it are not drawn here: the shared
 //    stage and the wallpaper have no hook for them yet.
 
@@ -24,6 +25,7 @@ using Lunalyr.Core.Colour;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Compositions.Book;
 using Lunalyr.Core.Logging;
+using Lunalyr.Core.Motion;
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Readings;
 using Lunalyr.Core.Lyrics.Timing;
@@ -71,6 +73,10 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
     private Vortice.Direct2D1.Effects.ColorMatrix? _flat;
     private Vector2 _size;
     private float _scale = 1;
+    /// <summary>Action words move at this share of their strength on the page (the Mac's BookPageView.actionShare): the
+    /// type is set close, and a word at full size runs into its neighbours.</summary>
+    internal const double ActionShare = 0.6;
+
     private bool _shown;
     private bool _animating;
     private bool _logged;
@@ -313,6 +319,9 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         var stage = new Vector2(Math.Max(1, _size.X), Math.Max(1, _size.Y));
         var framing = BookCamera.Automatic(new SizeD(stage.X / _scale, stage.Y / _scale));
         var page = PageFor(scene, lines, framing == BookCamera.Framing.CloseUp);
+        PlanActions(scene, lines);
+        _actionStrength = scene.Style.ActionWords ? scene.Style.ActionStrength : 0;
+        _reduceMotion = reduce;
         var look = new BookLook { Pastels = Pastels(scene.Palette) };
         // The user's lyric size (the Mac's lyricScale, 0.7–1.5).
         var user = Math.Clamp(scene.Style.SizeFraction / ViewportMetrics.NeutralSizeFraction, 0.7, 1.5);
@@ -520,7 +529,9 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
             if (inked <= 0) continue;
             if (inked >= 1)
             {
-                DrawPart(dc, part.Text, backing, x, baseline, Ink(strength));
+                var pose = backing ? LivelyPose.Identity : ActionPoseOf(lyric, shot.Time);
+                if (pose.IsIdentity) DrawPart(dc, part.Text, backing, x, baseline, Ink(strength));
+                else DrawActing(dc, shot, part, x, baseline, strength, pose);
                 continue;
             }
             DrawInking(dc, part.Text, backing, x, baseline, strength, inked, BookInk.FadeOf(lyric.Row, lyric.Index));
@@ -532,6 +543,96 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         if (text.Length == 0) return;
         var (layout, top) = PartLayout(text, italic);
         dc.DrawTextLayout(new Vector2((float)x, (float)(baseline - top)), layout, brush, DrawTextOptions.None);
+    }
+
+    // ---- Action words (BookSheet's acting words, LyricLayerView's bookPage actions) -----------------------------------
+
+    private Dictionary<int, Dictionary<int, RunAccent>> _actions = [];
+    private (IReadOnlyList<LyricLine>? Lines, WordAccentLists? Lists, bool Actions, bool Symbols, bool Instead, object? Readings) _actionsKey;
+    private double _actionStrength;
+    private bool _reduceMotion;
+
+    /// <summary>The song's action words as Book numbers them, worked out again only when the song or the lists change.</summary>
+    private void PlanActions(SceneSnapshot scene, IReadOnlyList<LyricLine> lines)
+    {
+        var style = scene.Style;
+        var instead = style.Readings == ReadingPlacement.Instead;
+        var readings = instead ? scene.WordReadings : null;
+        var (seen, lists, actions, symbols, wasInstead, seenReadings) = _actionsKey;
+        if (ReferenceEquals(seen, lines) && Equals(lists, style.WordLists) && actions == style.ActionWords && symbols == style.WordSymbols
+            && wasInstead == instead && ReferenceEquals(seenReadings, readings))
+            return;
+        _actionsKey = (lines, style.WordLists, style.ActionWords, style.WordSymbols, instead, readings);
+        _actions = style.ActionWords
+            ? ActionsOf(lines, style.WordLists, style.WordSymbols, ActionRepeats.Of(lines, style.WordLists, Breaker, style.BackingVocals),
+                        instead ? scene.WordReadings : null)
+            : [];
+    }
+
+    /// <summary>
+    /// Each word-timed line's action words, by line and by word as Book numbers a line's words (its words with text,
+    /// <see cref="BookPage.TimedWords"/>): a run's action goes to its first drawn word, at <see cref="ActionShare"/> of
+    /// its share. None for a line whose readings are set in its place (a romanisation is not English).
+    /// </summary>
+    internal static Dictionary<int, Dictionary<int, RunAccent>> ActionsOf(IReadOnlyList<LyricLine> lines, WordAccentLists lists,
+                                                                         bool symbols, IReadOnlySet<int> gentle,
+                                                                         IReadOnlyDictionary<int, IReadOnlyList<LyricWord>>? replaced)
+    {
+        var actions = new Dictionary<int, Dictionary<int, RunAccent>>();
+        for (var row = 0; row < lines.Count; row++)
+        {
+            var line = lines[row];
+            if (!line.WordTimed || line.Words.Count == 0 || replaced?.ContainsKey(row) == true) continue;
+            // Planned on the words Book sets, with the glue it sets them by, so a word's index is Book's number for it.
+            var words = BookPage.TimedWords(line);
+            var glue = KeptGlue(line);
+            if (glue.Count != words.Count) continue;
+            var ranges = LyricRuns.Ranges(glue, words.Count);
+            var texts = LyricRuns.Labels(words, glue);
+            if (texts.Count != ranges.Count) continue;
+            var plan = WordAccents.Plan(texts, symbols, true, lists, gentle.Contains(row));
+            Dictionary<int, RunAccent>? byWord = null;
+            for (var run = 0; run < ranges.Count; run++)
+            {
+                if (plan[run].Action is null) continue;
+                // The run's first drawn word takes it (as WordAccentPlan keys a run's accent).
+                var (start, end) = ranges[run];
+                var lead = start;
+                for (var i = start; i < end; i++)
+                {
+                    if (!LyricRuns.IsVisible(words[i].Text)) continue;
+                    lead = i;
+                    break;
+                }
+                (byWord ??= [])[lead] = plan[run] with { Share = plan[run].Share * ActionShare };
+            }
+            if (byWord is not null) actions[row] = byWord;
+        }
+        return actions;
+    }
+
+    /// <summary>The whole-word pose of <paramref name="lyric"/>'s action at <paramref name="time"/> (identity for none).</summary>
+    private LivelyPose ActionPoseOf(BookPage.Lyric lyric, double time) =>
+        _actionStrength > 0 && _actions.TryGetValue(lyric.Row, out var row) && row.TryGetValue(lyric.Index, out var accent)
+            ? LivelyWord.Pose(accent, time - lyric.Start, lyric.End - lyric.Start, _actionStrength, _reduceMotion)
+            : LivelyPose.Identity;
+
+    /// <summary>An action word in motion, drawn on its own over its place through the line's lean (the context's
+    /// transform): its scale about its anchor, a turn drawn flat, then its tilt and travel in ems of the type.</summary>
+    private void DrawActing(ID2D1DeviceContext dc, in Shot shot, BookPage.Part part, double x, double baseline, double strength,
+                            in LivelyPose pose)
+    {
+        var (layout, top) = PartLayout(part.Text, false);
+        var height = layout.Metrics.Height;
+        var boxTop = baseline - top;
+        var centre = new Vector2((float)(x + part.Width * shot.Em / 2), (float)(boxTop + height / 2));
+        var anchor = new Vector2(centre.X, (float)(boxTop + height * pose.AnchorY));
+        var turn = Math.Max(0.02, Math.Abs(Math.Cos(pose.ShownTurn * Math.PI / 180)));
+        var leaning = dc.Transform;
+        dc.Transform = Matrix3x2.CreateTranslation(-anchor) * Matrix3x2.CreateScale((float)(pose.Sx * turn), (float)pose.Sy)
+            * Matrix3x2.CreateTranslation(anchor) * LivelyWord.Frame(pose, shot.Em, centre) * leaning;
+        DrawPart(dc, part.Text, false, x, baseline, Ink(strength * pose.Opacity));
+        dc.Transform = leaning;
     }
 
     /// <summary>A word inking in: a letter at a time, each in its own strength, the way <paramref name="fade"/> has it, and

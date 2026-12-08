@@ -147,6 +147,38 @@ public sealed class BookRenderTests : IDisposable
     }
 
     [Fact]
+    public void AnActionWordMovesOnThePageAndStillsWithActionWordsOff()
+    {
+        // "spin" is sung at 3.5–3.95 s; a little after its start it is mid-turn.
+        var scene = Synced() with
+        {
+            Lyrics = new LyricResult.Synced([Line(3, "we", "spin", "around", "tonight"), Line(10, "the", "lamp", "is", "low")],
+                                            new LyricProvenance("Word-by-word", "Test")),
+        };
+        byte[] Frame(SceneSnapshot shown, double time)
+        {
+            using var layer = Layer();
+            _stage.Settle(layer, shown, time, 1, Fixtures.Night.Base);
+            _stage.Render(layer, shown, time, 100 + time, 1, Fixtures.Night.Base);
+            return _stage.Pixels();
+        }
+        var still = scene with { Style = scene.Style with { ActionWords = false } };
+        static int Differing(byte[] a, byte[] b)
+        {
+            var count = 0;
+            for (var i = 0; i < a.Length; i += 4)
+                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 60) count++;
+            return count;
+        }
+        var moving = Differing(Frame(scene, 3.7), Frame(still, 3.7));
+        Assert.True(moving > 150, $"the action word moved only {moving} pixels mid-action");
+        // Long after it was sung the word is back in its place: the page is the same with action words on or off.
+        var settled = Differing(Frame(scene, 9), Frame(still, 9));
+        Assert.True(settled < 30, $"{settled} pixels still differ once the action is over");
+        Assert.Empty(_sink.Entries);
+    }
+
+    [Fact]
     public void TheBundledFacesSetLatinAndJapaneseBooksWithTheirLicences()
     {
         var folder = FontFolder();
