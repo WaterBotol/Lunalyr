@@ -3,8 +3,9 @@
 // 180–203): Lunalyr's own code (git blame -w -M -C finds no line from the Verso import), ported as it is. The thread is
 // stacked up from the stage's foot in a column, each element taking room by its pose and drawn whole as its pose has it
 // (blurred, moved and faded together); a bubble is laid out whole from the start, its words wrapped into rows from its
-// leading edge, and its words come in as they are sung. The whole thread then goes through its top edge
-// (ThreadTopEdgeDrawer). Standalone (it reads no layer state), so the layout, Karaoke's Text messages look and the chat
+// leading edge, and its words come in as they are sung. A line that pictures something arrives as a card: its picture
+// over its words and a caption under them (MessageCard, drawn by MessageCardScene). The whole thread then goes through
+// its top edge (ThreadTopEdgeDrawer). Standalone (it reads no layer state), so the layout, Karaoke's Text messages look and the chat
 // screen all draw through it.
 
 using System.Numerics;
@@ -88,7 +89,20 @@ internal readonly record struct ThreadFrame
     /// <summary>Karaoke's Text messages look: the thread keeps still around the singer (no section leaves).</summary>
     public bool Karaoke { get; init; }
 
+    /// <summary>Picture cards by message id (<see cref="MessageCardShow"/>); null or empty for none.</summary>
+    public IReadOnlyDictionary<int, MessageCard>? Cards { get; init; }
+    /// <summary>Who the call card names: the song's cover and artist.</summary>
+    public ThreadCaller Caller { get; init; } = ThreadCaller.Unknown;
+    /// <summary>The cards' photographs.</summary>
+    public MessageCardPictures? Pictures { get; init; }
+
     public ThreadFrame() { }
+}
+
+/// <summary>Who the call card says is calling (the Mac's <c>MessageCard.Caller</c>): the song's artist, with its cover.</summary>
+internal sealed record ThreadCaller(ID2D1Bitmap? Cover, string Artist)
+{
+    public static ThreadCaller Unknown { get; } = new(null, "Unknown");
 }
 
 /// <summary>Draws a Text messages thread (see the file's header). One per surface; all calls on the render thread.</summary>
@@ -113,6 +127,12 @@ internal sealed class TextThreadPainter : IDisposable
     private readonly List<ThreadPose> _poses = [];
     private readonly List<Placed> _placed = [];
     private IReadOnlyDictionary<int, ThreadReaction> _reactions = new Dictionary<int, ThreadReaction>();
+    private static readonly Dictionary<int, MessageCard> NoCards = [];
+    /// <summary>This frame's cards by message id: none where the stage is too small for them.</summary>
+    private IReadOnlyDictionary<int, MessageCard> _cards = NoCards;
+    private MessageCardScene? _scene;
+    private readonly Dictionary<int, Entry<CardArt>> _cardArt = [];
+    private readonly Dictionary<CoverArt, Entry<ID2D1Bitmap1>> _photos = new(ReferenceEqualityComparer.Instance);
     private long _frame;
 
     private sealed class Entry<T>(T value)
@@ -143,6 +163,11 @@ internal sealed class TextThreadPainter : IDisposable
         foreach (var shape in _shapes.Values) shape.Value.Dispose();
         _shapes.Clear();
         _layouts.Clear();
+        foreach (var art in _cardArt.Values) art.Value.Bitmap.Dispose();
+        _cardArt.Clear();
+        foreach (var photo in _photos.Values) photo.Value.Dispose();
+        _photos.Clear();
+        _scene?.Dispose();
         _edge?.Dispose();
         _zone?.Dispose();
         _blurOut?.Dispose();
@@ -169,29 +194,48 @@ internal sealed class TextThreadPainter : IDisposable
         public double ContentWidth, ContentHeight;
         public double Width, Height;
         public double PadX, PadY;
+        /// <summary>The words' size: smaller and heavier on a card.</summary>
+        public double WordSize;
+        /// <summary>A card's width (0: a plain bubble), its picture's height over the words, the room under them, and its
+        /// caption (symbol, text, and the row's height).</summary>
+        public double CardWidth, Art, PadBottom;
+        public Ink? CaptionSymbol, CaptionText;
+        public float CaptionFit = 1;
+        public double CaptionHeight;
     }
 
-    private BubbleLayout Layout(ThreadMessage message, double size, double maxBubble)
+    /// <summary>A card's picture as last drawn: its bitmap, at its clock and width.</summary>
+    private sealed record CardArt(ID2D1Bitmap1 Bitmap, MessageCardKind Kind, double T, int Width, int Height, object? Picture, object? Cover);
+
+    private BubbleLayout Layout(ThreadMessage message, double size, double maxBubble, MessageCard? card = null, double em = 0)
     {
-        if (_layouts.TryGetValue(message, out var found) && found.Value.Size == size && found.Value.MaxBubble == maxBubble)
+        var cardWidth = card is null ? 0 : Math.Min(em * MessageCard.WidthEms, maxBubble);
+        if (_layouts.TryGetValue(message, out var found) && found.Value.Size == size && found.Value.MaxBubble == maxBubble
+            && found.Value.CardWidth == cardWidth)
         {
             found.Used = _frame;
             return found.Value;
         }
-        var layout = new BubbleLayout { Size = size, MaxBubble = maxBubble, PadX = size * 0.66, PadY = size * 0.4 };
+        // A card's words: smaller and semibold, under its picture, set from its leading edge.
+        var wordSize = card is null ? size : size * MessageCard.WordShare;
+        var layout = new BubbleLayout
+        {
+            Size = size, MaxBubble = maxBubble, PadX = size * 0.66, PadY = size * 0.4, WordSize = wordSize, CardWidth = cardWidth,
+            PadBottom = size * (card is null ? 0.4 : 0.16), Art = cardWidth * MessageCardScene.H / MessageCardScene.W,
+        };
         var count = message.Words.Count;
         layout.Words = new Ink?[count];
         layout.Readings = new Ink?[count];
         layout.Origins = new Vector2[count];
         layout.Fits = new float[count];
         layout.RightToLeft = new bool[count];
-        var available = Math.Max(1, maxBubble - 2 * layout.PadX);
+        var available = Math.Max(1, (card is null ? maxBubble : cardWidth) - 2 * layout.PadX);
         var widths = new double[count];
         var heights = new double[count];
         for (var i = 0; i < count; i++)
         {
             var word = message.Words[i];
-            var ink = layout.Words[i] = Text(word.Text, size);
+            var ink = layout.Words[i] = Text(word.Text, wordSize, bold: card is not null);
             var reading = word.Reading is { } read ? layout.Readings[i] = Text(read, size * 0.46) : null;
             // FitWord: one line at its own width, shrunk (never wrapped) when it is wider than the bubble.
             var natural = Math.Max(ink.Box.X, reading?.Box.X ?? 0);
@@ -199,7 +243,7 @@ internal sealed class TextThreadPainter : IDisposable
             layout.Fits[i] = fit;
             widths[i] = natural * fit;
             layout.RightToLeft[i] = ScriptDirection.IsRightToLeft(word.Text);
-            heights[i] = (ink.Box.Y + (reading is null ? 0 : size * 0.02 + reading.Box.Y)) * fit;
+            heights[i] = (ink.Box.Y + (reading is null ? 0 : wordSize * 0.02 + reading.Box.Y)) * fit;
         }
         double spacing = size * 0.27, rowSpacing = size * 0.04;
         var rows = TextThread.Rows(widths, available, spacing);
@@ -230,8 +274,23 @@ internal sealed class TextThreadPainter : IDisposable
         }
         layout.ContentWidth = contentWidth;
         layout.ContentHeight = contentHeight;
-        layout.Width = Math.Max(size * 1.6, contentWidth + 2 * layout.PadX);
-        layout.Height = Math.Max(size * 2.04, contentHeight + 2 * layout.PadY);
+        if (card is not null)
+        {
+            // The caption under the words: its symbol and a line, shrunk to seven tenths before it is cut.
+            var (symbol, text) = card.Caption;
+            layout.CaptionSymbol = MessageCardScene.SymbolGlyph(symbol) is { } glyph ? Glyph(glyph, size * 0.46) : null;
+            var caption = layout.CaptionText = Text(text, size * 0.52, face: Face.Regular);
+            var room = available - (layout.CaptionSymbol is { } mark ? mark.Box.X + size * 0.18 : 0);
+            layout.CaptionFit = caption.Box.X > room ? (float)Math.Max(0.7, room / Math.Max(1, caption.Box.X)) : 1;
+            layout.CaptionHeight = Math.Max(layout.CaptionSymbol?.Box.Y ?? 0, caption.Box.Y * layout.CaptionFit);
+            layout.Width = cardWidth;
+            layout.Height = layout.Art + layout.PadY + contentHeight + layout.PadBottom + layout.CaptionHeight + size * 0.5;
+        }
+        else
+        {
+            layout.Width = Math.Max(size * 1.6, contentWidth + 2 * layout.PadX);
+            layout.Height = Math.Max(size * 2.04, contentHeight + 2 * layout.PadY);
+        }
         _layouts[message] = new Entry<BubbleLayout>(layout) { Used = _frame };
         return layout;
     }
@@ -240,10 +299,11 @@ internal sealed class TextThreadPainter : IDisposable
     /// A word, reading or note in the thread's face, white (drawn at its colour's alpha), cached by text and size. With
     /// <paramref name="shadow"/>, its soft shadow too (the flying emoji's).
     /// </summary>
-    private Ink Text(string text, double size, float wrap = 0, Face face = Face.Quiet, bool shadow = false)
+    private Ink Text(string text, double size, float wrap = 0, Face face = Face.Quiet, bool shadow = false, bool bold = false)
     {
         var pixels = MathF.Max(1, MathF.Round((float)size * 4) / 4);
-        var key = (wrap > 0 ? text + "\u0001" + wrap.ToString(System.Globalization.CultureInfo.InvariantCulture) : text, pixels, face, shadow ? 1 : 0);
+        var key = (wrap > 0 ? text + "\u0001" + wrap.ToString(System.Globalization.CultureInfo.InvariantCulture) : text, pixels, face,
+                   shadow ? 1 : bold ? 4 : 0);
         if (_inks.TryGetValue(key, out var found))
         {
             found.Used = _frame;
@@ -252,6 +312,14 @@ internal sealed class TextThreadPainter : IDisposable
         var rightToLeft = ScriptDirection.IsRightToLeft(text);
         using var layout = _kit.Layout(text, face, pixels, TextKit.LocaleFor(text), rightToLeft, wrap);
         if (wrap > 0) layout.TextAlignment = rightToLeft ? TextAlignment.Trailing : TextAlignment.Leading;
+        if (bold)
+        {
+            // A card's words (the Mac's cardFont): semibold, measured again at that weight.
+            layout.MaxWidth = 100_000;
+            layout.SetFontWeight(FontWeight.SemiBold, new TextRange(0, (uint)text.Length));
+            layout.MaxWidth = MathF.Ceiling(layout.Metrics.WidthIncludingTrailingWhitespace + 1);
+            layout.MaxHeight = MathF.Ceiling(layout.Metrics.Height + 1);
+        }
         // The flying emoji casts a soft shadow (the Mac's .shadow(black 0.25, radius 0.12 em, y 0.05 em)).
         var ink = _kit.Bake(layout, Vector4.One, 1, shadow ? new ShadowSpec(0.25f, pixels * 0.12f, pixels * 0.05f) : ShadowSpec.None);
         _inks[key] = new Entry<Ink>(ink) { Used = _frame };
@@ -271,6 +339,22 @@ internal sealed class TextThreadPainter : IDisposable
         }
         using var layout = _kit.SymbolLayout(glyph, pixels);
         var ink = _kit.Bake(layout, Vector4.One, 1, new ShadowSpec(0.25f, pixels * 0.12f, pixels * 0.05f));
+        _inks[key] = new Entry<Ink>(ink) { Used = _frame };
+        return ink;
+    }
+
+    /// <summary>A card caption's symbol: a Segoe Fluent Icons glyph, white, cached by size.</summary>
+    private Ink Glyph(string glyph, double size)
+    {
+        var pixels = MathF.Max(1, MathF.Round((float)size * 4) / 4);
+        var key = (glyph, pixels, Face.Quiet, 5);
+        if (_inks.TryGetValue(key, out var found))
+        {
+            found.Used = _frame;
+            return found.Value;
+        }
+        using var layout = _kit.SymbolLayout(glyph, pixels);
+        var ink = _kit.Bake(layout, Vector4.One, 1, ShadowSpec.None);
         _inks[key] = new Entry<Ink>(ink) { Used = _frame };
         return ink;
     }
@@ -355,6 +439,9 @@ internal sealed class TextThreadPainter : IDisposable
             var stage = frame.Stage;
             double stageWidth = stage.Right - stage.Left, stageHeight = stage.Bottom - stage.Top;
             var em = frame.Em;
+            // A small floating panel has no room for pictures.
+            _cards = frame.Cards is { Count: > 0 } cards && (frame.Dock is not null || stageHeight - frame.FootInset >= em * MessageCard.StageEms)
+                ? cards : NoCards;
             double maxBubble, columnLeft, columnWidth, boxTop, boxHeight, bottom;
             if (frame.Dock is { } dock)
             {
@@ -408,8 +495,10 @@ internal sealed class TextThreadPainter : IDisposable
                     var below = JoinsBelow(index, elements, messages, sections) && SameSide(elements[index + 1], side, messages)
                         ? _poses[index + 1].Room : 0;
                     var size = TextThread.Size(message, em);
-                    var bubble = Layout(message, size, maxBubble);
-                    var room = ReactionRoom(message, size, time, frame.ReduceMotion);
+                    var card = _cards.GetValueOrDefault(message.Id);
+                    var bubble = Layout(message, size, maxBubble, card, em);
+                    // A card has no reaction.
+                    var room = card is null ? ReactionRoom(message, size, time, frame.ReduceMotion) : 0;
                     QuoteLayout? quote = message.Quote is { } said ? Quote(said, size, side, maxBubble, frame.Scale) : null;
                     var over = quote?.Height ?? 0;
                     var height = over + bubble.Height + room;
@@ -442,10 +531,11 @@ internal sealed class TextThreadPainter : IDisposable
             {
                 // Open below and to the sides: a bubble flying in comes from under the stage's edge.
                 area = new Vortice.RawRectF(0, 0, pixels.Width, pixels.Height);
-                edge = ThreadTopEdge.Free(em, boxHeight);
+                edge = ThreadTopEdge.Free(em, boxHeight, NewestCard(elements, messages));
                 top = (float)boxTop;
             }
             var foot = top + (float)edge.Zone;
+            Pictures(elements, messages, time, frame, sections);
             dc.Transform = Matrix3x2.Identity;
             if (area.Bottom > foot)
             {
@@ -501,6 +591,107 @@ internal sealed class TextThreadPainter : IDisposable
             var placed = _placed[k];
             DrawElement(placed, elements, messages, time, _poses[placed.Element], frame, em, stageHeight);
         }
+    }
+
+    /// <summary>
+    /// How far the newest drawn element is a picture card (0…1), following its room and the one before's, so the top edge
+    /// glides (the Mac's <c>TextThread.newestCard</c>).
+    /// </summary>
+    private double NewestCard(List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages)
+    {
+        if (_visible.Count == 0 || _cards.Count == 0) return 0;
+        bool Card(int place) => place >= 0 && elements[_visible[place]] is { IsTyping: false } element
+            && _cards.ContainsKey(messages[element.Message].Id);
+        var last = _visible.Count - 1;
+        var room = Math.Clamp(_poses[_visible[last]].Room, 0, 1);
+        return (Card(last) ? room : 0) + (Card(last - 1) ? 1 - room : 0);
+    }
+
+    /// <summary>
+    /// The placed cards' pictures, each drawn into a bitmap of its own at its clock before the thread is drawn (twice: its
+    /// sharp rows and its top edge's), and again only when its clock or size has moved: a settled card costs nothing.
+    /// </summary>
+    private void Pictures(List<ThreadElement> elements, IReadOnlyList<ThreadMessage> messages, double time, in ThreadFrame frame,
+                          ThreadSections sections)
+    {
+        if (_cards.Count == 0) return;
+        foreach (var placed in _placed)
+        {
+            var element = elements[placed.Element];
+            if (element.IsTyping) continue;
+            var message = messages[element.Message];
+            if (_cards.GetValueOrDefault(message.Id) is not { } card) continue;
+            var opened = TextThread.Opens(message, sections.Flies.Contains(element.Message));
+            var t = MessageCard.Clock(time - opened, frame.ReduceMotion);
+            var bubble = _layouts[message].Value;
+            int width = Math.Max(1, (int)Math.Ceiling(bubble.CardWidth)), height = Math.Max(1, (int)Math.Ceiling(bubble.Art));
+            var picture = MessageCardPictures.Picture(card.Kind) is { } name ? frame.Pictures?.Image(name) : null;
+            var photo = picture is null ? null : Photo(picture);
+            var cover = card.Kind.Subject == MessageCardSubject.Call ? frame.Caller.Cover : null;
+            var found = _cardArt.GetValueOrDefault(message.Id);
+            if (found is not null)
+            {
+                var art = found.Value;
+                found.Used = _frame;
+                if (art.Kind == card.Kind && art.T == t && art.Width == width && art.Height == height
+                    && ReferenceEquals(art.Picture, photo) && ReferenceEquals(art.Cover, cover)) continue;
+                if (art.Width != width || art.Height != height)
+                {
+                    art.Bitmap.Dispose();
+                    _cardArt.Remove(message.Id);
+                    found = null;
+                }
+                else
+                {
+                    found.Value = art with { Kind = card.Kind, T = t, Picture = photo, Cover = cover };
+                }
+            }
+            if (found is null)
+            {
+                if (width > 16384 || height > 16384) continue;
+                var bitmap = _dc.CreateBitmap(new SizeI(width, height), IntPtr.Zero, 0,
+                    new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                                          96, 96, BitmapOptions.Target));
+                found = new Entry<CardArt>(new CardArt(bitmap, card.Kind, t, width, height, photo, cover)) { Used = _frame };
+                _cardArt[message.Id] = found;
+            }
+            var target = _dc.Target;
+            _dc.Target = found.Value.Bitmap;
+            try
+            {
+                _dc.Transform = Matrix3x2.Identity;
+                _dc.Clear(new Color4(0, 0, 0, 0));
+                _scene ??= new MessageCardScene(_dc, _dwrite);
+                _scene.Draw(card.Kind, photo, cover, frame.Caller.Artist, t, (float)(bubble.CardWidth / MessageCardScene.W));
+            }
+            finally
+            {
+                _dc.Target = target;
+                target?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>A card's photograph on this device, made once.</summary>
+    private ID2D1Bitmap1 Photo(CoverArt picture)
+    {
+        if (_photos.TryGetValue(picture, out var found))
+        {
+            found.Used = _frame;
+            return found.Value;
+        }
+        ID2D1Bitmap1 bitmap;
+        unsafe
+        {
+            fixed (byte* pixels = picture.Pixels)
+            {
+                bitmap = _dc.CreateBitmap(new SizeI(picture.Width, picture.Height), (IntPtr)pixels, (uint)(picture.Width * 4),
+                    new BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+                                          96, 96, BitmapOptions.None));
+            }
+        }
+        _photos[picture] = new Entry<ID2D1Bitmap1>(bitmap) { Used = _frame };
+        return bitmap;
     }
 
     /// <summary>Rows drawn past the edge's foot into its picture.</summary>
@@ -679,6 +870,15 @@ internal sealed class TextThreadPainter : IDisposable
         var bubble = _layouts[message].Value;
         var box = placed.Box;
         if (placed.Quote is { } quote) DrawQuote(quote, placed, size, world);
+        if (bubble.CardWidth > 0 && _cardArt.GetValueOrDefault(message.Id)?.Value is { } art)
+        {
+            DrawCard(placed, message, bubble, art, time, style, frame, world);
+            if (TextThread.Count(message, time) is { } counted)
+                DrawCount(message, counted, size, box, left, time, world, frame.ReduceMotion);
+            if (frame.Dock is { } docked && AvatarHere(placed.Element, placed.Side, message.Backing, elements, messages) is { } shown)
+                DrawAvatar(docked, placed, shown, size, world);
+            return;
+        }
         var reaction = _reactions.GetValueOrDefault(message.Id);
         var badge = size * TextThread.ReactionHeight;
         var ring = size * TextThread.ReactionRing;
@@ -716,6 +916,59 @@ internal sealed class TextThreadPainter : IDisposable
     }
 
     /// <summary>
+    /// A picture card (the Mac's <c>MessageBubble</c> with a card): its picture over its words, clipped to the bubble's top
+    /// corners, the words on the card's dark fill, the caption under them as the picture settles, and a faint edge over
+    /// the whole, so a dark picture has one too.
+    /// </summary>
+    private void DrawCard(in Placed placed, ThreadMessage message, BubbleLayout bubble, CardArt art, double time, ThreadBubbleStyle style,
+                          in ThreadFrame frame, in Matrix3x2 world)
+    {
+        var box = placed.Box;
+        var size = bubble.Size;
+        var shape = Bubble(box, placed.Corners, null);
+        var origin = Matrix3x2.CreateTranslation(box.Left, box.Top) * world;
+        _dc.Transform = origin;
+        _brush.Color = new Color4((float)MessageCard.FillRed, (float)MessageCard.FillGreen, (float)MessageCard.FillBlue, 1);
+        _dc.FillGeometry(shape, _brush);
+        var top = Bubble(new Vortice.RawRectF(0, 0, (float)bubble.Width, (float)bubble.Art),
+                         placed.Corners with { BottomLeading = 0, BottomTrailing = 0 }, null);
+        var parameters = new LayerParameters1
+        {
+            ContentBounds = new Vortice.RawRectF(0, 0, (float)bubble.Width, (float)bubble.Art), GeometricMask = top,
+            MaskAntialiasMode = AntialiasMode.PerPrimitive, MaskTransform = Matrix3x2.Identity, Opacity = 1, LayerOptions = LayerOptions1.None,
+        };
+        _dc.PushLayer(ref parameters, null);
+        _dc.DrawBitmap(art.Bitmap, new Vortice.RawRectF(0, 0, art.Width, art.Height), 1, InterpolationMode.Linear, null, null);
+        _dc.PopLayer();
+
+        DrawWords(message, bubble, box, time, style, world, frame);
+
+        // The caption: its symbol and a line, faint, coming in as the picture settles.
+        var opacity = (float)(0.62 * Easing.Smoothstep((art.T - 0.35) / 0.35));
+        if (opacity > 0.002f && bubble.CaptionText is { } text)
+        {
+            var rowTop = box.Top + bubble.Art + bubble.PadY + bubble.ContentHeight + bubble.PadBottom;
+            var middle = (float)(rowTop + bubble.CaptionHeight / 2);
+            var x = (float)(box.Left + bubble.PadX);
+            var scale = WorldScale(world);
+            if (bubble.CaptionSymbol is { } symbol)
+            {
+                symbol.Draw(_dc, Matrix3x2.CreateTranslation(x + symbol.Box.X / 2, middle) * world, scale, opacity, 0, GlowSpec.None, 0);
+                x += symbol.Box.X + (float)(size * 0.18);
+            }
+            var fit = bubble.CaptionFit;
+            var room = (float)(box.Right - bubble.PadX - x);
+            var clip = text.Box.X * fit > room + 0.5f ? InkClip.Leading(room / (text.Box.X * fit), text.Box.X, false) : InkClip.None;
+            text.Draw(_dc, Matrix3x2.CreateScale(fit) * Matrix3x2.CreateTranslation(x + text.Box.X * fit / 2, middle) * world, scale * fit,
+                      opacity, 0, GlowSpec.None, 0, clip: clip);
+        }
+
+        _dc.Transform = origin;
+        _brush.Color = new Color4(1, 1, 1, 0.1f);
+        _dc.DrawGeometry(shape, _brush, frame.Scale);
+    }
+
+    /// <summary>
     /// What a reply answers, over its bubble, as Instagram shows it (the Mac's <c>ReplyQuote</c>): a tiny label, then the
     /// line small and faint in a box, with a bar down its outer edge.
     /// </summary>
@@ -750,9 +1003,13 @@ internal sealed class TextThreadPainter : IDisposable
     private void DrawWords(ThreadMessage message, BubbleLayout bubble, Vortice.RawRectF box, double time, ThreadBubbleStyle style,
                            in Matrix3x2 world, in ThreadFrame frame)
     {
-        var size = bubble.Size;
-        var origin = new Vector2((float)(box.Left + bubble.PadX + Math.Max(0, (bubble.Width - 2 * bubble.PadX - bubble.ContentWidth) / 2)),
-                                 (float)(box.Top + bubble.PadY + Math.Max(0, (bubble.Height - 2 * bubble.PadY - bubble.ContentHeight) / 2)));
+        var size = bubble.WordSize;
+        var onCard = bubble.CardWidth > 0;
+        // A card's words from its leading edge, under its picture.
+        var origin = onCard
+            ? new Vector2((float)(box.Left + bubble.PadX), (float)(box.Top + bubble.Art + bubble.PadY))
+            : new Vector2((float)(box.Left + bubble.PadX + Math.Max(0, (bubble.Width - 2 * bubble.PadX - bubble.ContentWidth) / 2)),
+                          (float)(box.Top + bubble.PadY + Math.Max(0, (bubble.Height - 2 * bubble.PadY - bubble.ContentHeight) / 2)));
         if (bubble.Translation is { } note)
             note.Draw(_dc, Matrix3x2.CreateTranslation(origin + note.Box / 2) * world, WorldScale(world), style.Sung.W, 0, GlowSpec.None, 0);
         var glides = !message.Whole && frame.Glides;
@@ -792,11 +1049,12 @@ internal sealed class TextThreadPainter : IDisposable
                 // Before its onset (Show next word): faintly where its glide starts, below its place and small, not where
                 // it will settle (owner, 1 Dec). From its onset that same copy glides up into place, no fainter than its
                 // preview was. It is already there to read, so it doesn't come out of a blur. A word with a reading under
-                // it rises from less far down: the whole drop put the reading over the bubble's foot.
+                // it rises from less far down: the whole drop put the reading over the bubble's foot (on a card, over its
+                // caption).
                 var glide = TextThread.Glide(word, time);
                 var pose = TextThread.GlidePose(glide);
                 var previewed = frame.Reveal.PreviewsNextWord;
-                var dropShare = reading is null ? 1 : TextThread.ReadingDropShare;
+                var dropShare = reading is null && !onCard ? 1 : TextThread.ReadingDropShare;
                 opacity = glide <= 0 ? presentation.Opacity
                     : previewed ? Math.Max(pose.Opacity, Math.Min(presentation.Opacity, TextThread.PreviewGhost)) : pose.Opacity;
                 if (!frame.ReduceMotion)
@@ -1100,5 +1358,9 @@ internal sealed class TextThreadPainter : IDisposable
             if (entry.Used < stale) { entry.Value.Dispose(); _shapes.Remove(key); }
         foreach (var (key, entry) in _layouts.ToArray())
             if (entry.Used < stale) _layouts.Remove(key);
+        foreach (var (key, entry) in _cardArt.ToArray())
+            if (entry.Used < stale) { entry.Value.Bitmap.Dispose(); _cardArt.Remove(key); }
+        foreach (var (key, entry) in _photos.ToArray())
+            if (entry.Used < stale) { entry.Value.Dispose(); _photos.Remove(key); }
     }
 }

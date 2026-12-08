@@ -150,12 +150,9 @@ public readonly record struct ThreadTopEdge(double Zone, double Fade, double Rad
     /// </summary>
     public static ThreadTopEdge Free(double em, double height, double card = 0)
     {
-        var sharp = em * (8 + (CardSharpEms - 8) * card);
+        var sharp = em * (8 + (MessageCard.SharpEms - 8) * card);
         return new ThreadTopEdge(Math.Max(height * 0.2, Math.Min(height * 0.56, height - sharp)), height * 0.22, em * 0.4);
     }
-
-    /// <summary>How much of a free thread stays sharp over a picture card, in ems (the Mac's <c>MessageCard.sharpEms</c>).</summary>
-    public const double CardSharpEms = 10.4;
 
     /// <summary>The blur's standard deviation <paramref name="y"/> below the edge's top: none from <see cref="Zone"/>
     /// down, <see cref="Radius"/> at the top itself.</summary>

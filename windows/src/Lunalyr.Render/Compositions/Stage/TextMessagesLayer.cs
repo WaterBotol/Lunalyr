@@ -1,7 +1,8 @@
 // Text messages, the lyric layout (the Mac's LyricLayer.textThread in LyricLayerView.swift, Test Builds 180–191): Lunalyr's
 // own code, ported as it is. The lines up to the one after the current, as bubbles with their backing replies,
 // reactions, readings and translations; the song's credits reply among them; the typing bubble takes the interlude
-// dots' place. Drawn by TextThreadPainter.
+// dots' place; a line that pictures something arrives as a picture card when its picture is here in time (Test Build
+// 199's MessageCard, without the views from above). Drawn by TextThreadPainter.
 
 using System.Numerics;
 using Lunalyr.Core.Colour;
@@ -25,15 +26,23 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
 {
     private readonly CategoryLogger _log;
     private readonly Func<ChatDock?> _dock;
+    private readonly Func<bool> _messageCards;
+    private readonly MessageCardPictures _pictures;
     private TextThreadPainter? _painter;
     private bool _logged;
 
     /// <param name="dock">The chat screen, read each frame on the main display (null: not docked).</param>
-    public TextMessagesLayer(IWordBreaker breaker, Logger? logger, Func<ChatDock?>? dock = null)
+    /// <param name="messageCards">The "Picture cards" setting (<see cref="MessageCard.SettingKey"/>), read each frame
+    /// (null: on).</param>
+    /// <param name="pictures">The cards' photographs (null: the bundled ones, <see cref="MessageCardPhotos.Shared"/>).</param>
+    public TextMessagesLayer(IWordBreaker breaker, Logger? logger, Func<ChatDock?>? dock = null, Func<bool>? messageCards = null,
+                             MessageCardPictures? pictures = null)
         : base(CompositionKind.TextMessages, breaker, logger)
     {
         _log = (logger ?? Logger.Null).Render;
         _dock = dock ?? (static () => null);
+        _messageCards = messageCards ?? (static () => true);
+        _pictures = pictures ?? MessageCardPhotos.Shared;
     }
 
     // ---- The shared stage, quieted ------------------------------------------------------------------------------------
@@ -104,6 +113,7 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
         _avatar?.Dispose();
         _avatar = null;
         _avatarFor = null;
+        _songCards.Clear();
     }
 
     // ---- The thread -----------------------------------------------------------------------------------------------
@@ -165,13 +175,44 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
         var em = dock is null
             ? TextThread.TypeSize(BaseSize * Metrics.UserScale, Stage.Width, Stage.Height)
             : TextThread.DockType * Scale * Metrics.UserScale;
+        // The lines that arrive with a picture, if it is here in time; the call card names the song's artist, with its cover.
+        var cards = _messageCards() ? ShownCards(lines, low, style.BackingVocals, time) : null;
+        var caller = cards is { Count: > 0 }
+            ? new ThreadCaller(Avatar(frame.Dc, frame.Scene.Cover), frame.Scene.Artist is { Length: > 0 } artist ? artist : "Unknown")
+            : ThreadCaller.Unknown;
         _painter.Draw(_messages, time, new ThreadFrame
         {
             Stage = stage, Em = em, Lead = ThreadBubbleStyle.Grey, Reply = ThreadBubbleStyle.Violet(own),
             Typing = style.Interludes, SongStart = songStart, FootInset = TitleFootInset, ReduceMotion = ReduceMotion,
             Glides = Choice.Selected == WordArrival.Automatic, Choice = Choice, Reveal = Options,
             ActionStrength = style.ActionWords ? style.ActionStrength : 0, Scale = Scale, Dock = dock, Reactions = _reactions,
+            Cards = cards, Caller = caller, Pictures = _pictures,
         });
+    }
+
+    // ---- Picture cards --------------------------------------------------------------------------------------------
+
+    /// <summary>A song's cards, worked out once, and which came in with their picture (<see cref="MessageCardShow"/>).
+    /// Two songs', for while one scene gives way to the next.</summary>
+    private sealed record SongCards(IReadOnlyList<LyricLine> Lines, bool Lifts, Dictionary<int, MessageCard> Cards, MessageCardShow Show);
+    private readonly List<SongCards> _songCards = [];
+
+    /// <summary>The cards to draw among the rows from <paramref name="low"/>, by message id.</summary>
+    private Dictionary<int, MessageCard>? ShownCards(IReadOnlyList<LyricLine> lines, int low, bool lifts, double time)
+    {
+        var song = _songCards.FirstOrDefault(known => ReferenceEquals(known.Lines, lines) && known.Lifts == lifts);
+        if (song is null)
+        {
+            var chunks = (_sides ??= TextThread.Sides(lines)).Chunks;
+            song = new SongCards(lines, lifts, MessageCard.Cards(MessageCard.Leads(lines, lifts, chunks)), new MessageCardShow());
+            _songCards.Insert(0, song);
+            if (_songCards.Count > 2) _songCards.RemoveAt(2);
+        }
+        if (song.Cards.Count == 0) return null;
+        var rows = new Dictionary<int, MessageCard>();
+        foreach (var (row, card) in song.Cards)
+            if (row >= low) rows[row] = card;
+        return song.Show.Shown(rows, row => lines[row].Start, time, _pictures);
     }
 
     // ---- Docked: the singer's picture ----------------------------------------------------------------------------
@@ -277,9 +318,13 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
 }
 
 /// <summary>Creates Text messages layers ("textMessages"): the lyrics as a chat thread.</summary>
-public sealed class TextMessagesFactory(IWordBreaker? breaker = null, Logger? logger = null) : IRenderLayerFactory
+/// <param name="messageCards">The "Picture cards" setting (<see cref="MessageCard.SettingKey"/>), read each frame (null: on).</param>
+/// <param name="pictures">The cards' photographs (null: the bundled ones).</param>
+public sealed class TextMessagesFactory(IWordBreaker? breaker = null, Logger? logger = null, Func<bool>? messageCards = null,
+                                        MessageCardPictures? pictures = null) : IRenderLayerFactory
 {
     public const string FactoryId = "textMessages";
     public string Id => FactoryId;
-    public IRenderLayer Create() => new TextMessagesLayer(breaker ?? SimpleWordBreaker.Instance, logger, TextThreadDock.Current);
+    public IRenderLayer Create() =>
+        new TextMessagesLayer(breaker ?? SimpleWordBreaker.Instance, logger, TextThreadDock.Current, messageCards, pictures);
 }
