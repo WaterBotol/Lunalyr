@@ -505,7 +505,7 @@ public static class GuideBook
                 new("Under the line or in place of it", "Show the reading under the original, syllable by syllable as it’s sung, or instead of it."),
                 new("Tone marks and accents", "Keep them, or leave them out for a plainer reading."),
                 new("Translations", "From the lyric source when it has one, under or over its line, or at the top or bottom of the screen."),
-                new("Worked out on this PC", "Readings are made on this PC; lyrics are never sent anywhere for them."),
+                new("Worked out on this PC", "Readings are worked out on this PC."),
             ]),
             Settings("Readings & translations", "Readings & translations"),
         ]);
@@ -657,7 +657,8 @@ public static class GuideBook
         [
             new GuideBlock.Notes([
                 new("No music account", "Lunalyr only reads what your players share with Windows and never asks for a music account."),
-                new("To find lyrics", "The lyric services you switch on receive the song’s title, artist and length."),
+                new("To find lyrics", "The lyric services you switch on receive the song’s title, artist and length. To search under an artist’s other names, MusicBrainz receives the artist’s name."),
+                new("Discord’s cover", "With the album cover on, Discord status looks the cover up by song and artist."),
                 new("Sound stays on this PC", "System audio is analysed as it plays and never recorded."),
                 new("Readings", "Readings are worked out on this PC."),
                 new("Off until you turn them on", "Discord status and Receive AirPlay."),

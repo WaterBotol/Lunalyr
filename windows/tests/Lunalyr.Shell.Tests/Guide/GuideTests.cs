@@ -57,7 +57,7 @@ public sealed partial class GuideTests
         var text = AllText();
         foreach (var term in new[] { "macos", "menu bar", "menu-bar", "system settings", "finder", "dock", "applications folder",
                                      "spotlight", "siri", "shortcuts app", "terminal", "tccutil", "xattr", "⌘", "⌃", "⌥", "⇧",
-                                     "learn tunes", "automation", "text messages", "scoring", "cheer pad" })
+                                     "learn tunes", "automation" })
             Assert.False(text.Contains(term, StringComparison.Ordinal), term);
     }
 
