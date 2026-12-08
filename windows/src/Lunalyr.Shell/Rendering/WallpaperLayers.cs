@@ -16,8 +16,29 @@ public static partial class WallpaperLayers
 {
     /// <summary>Every layer: <see cref="Backgrounds"/> then <see cref="Compositions"/>.</summary>
     public static IReadOnlyList<IRenderLayerFactory> Factories(IWordBreaker breaker, Logger? logger = null,
-        BackgroundOptions? options = null) =>
-        [.. Backgrounds(options ?? BackgroundOptions.Default, logger), .. Compositions(breaker, logger)];
+        BackgroundOptions? options = null, Func<Core.Compositions.RoadMarkings>? roadMarkings = null) =>
+        [.. Backgrounds(options ?? BackgroundOptions.Default, logger), .. Compositions(breaker, logger, roadMarkings)];
+
+    /// <summary>
+    /// Road's markings as the hidden <c>roadMarkings</c> setting names them, read each frame on the render thread: parsed
+    /// again only when the setting's value changes.
+    /// </summary>
+    public static Func<Core.Compositions.RoadMarkings> RoadMarkingsFrom(Func<string?> setting)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        string? id = null;
+        var markings = Core.Compositions.RoadMarkings.None;
+        return () =>
+        {
+            var now = setting();
+            if (!ReferenceEquals(now, id))
+            {
+                markings = Core.Compositions.RoadGeometry.ParseMarkings(now);
+                id = now;
+            }
+            return markings;
+        };
+    }
 
     /// <summary>
     /// The backgrounds, by layer id: <c>gradient</c> (the album colour field), <c>colour</c> (the album gradient of
@@ -41,14 +62,15 @@ public static partial class WallpaperLayers
         return list;
     }
 
-    /// <summary>Every lyric composition.</summary>
-    public static IReadOnlyList<IRenderLayerFactory> Compositions(IWordBreaker breaker, Logger? logger = null) =>
+    /// <summary>Every lyric composition. <paramref name="roadMarkings"/>: what Road draws under its words (none when null).</summary>
+    public static IReadOnlyList<IRenderLayerFactory> Compositions(IWordBreaker breaker, Logger? logger = null,
+        Func<Core.Compositions.RoadMarkings>? roadMarkings = null) =>
     [
         new EditorialFactory(breaker, logger),
         new SpokenFactory(breaker, logger),
         new CascadeFactory(breaker, logger),
         new CutoutFactory(breaker, logger),
-        .. Lunalyr.Render.Compositions.Stage.StageFactories.All(breaker, logger),
+        .. Lunalyr.Render.Compositions.Stage.StageFactories.All(breaker, logger, roadMarkings),
         new ScatteredFactory(breaker, logger),
         new ConstellationFactory(breaker, logger),
         new ConstellationEditorialFactory(breaker, logger),

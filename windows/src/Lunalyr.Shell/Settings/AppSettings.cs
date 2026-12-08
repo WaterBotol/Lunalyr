@@ -267,6 +267,12 @@ public sealed partial record AppSettings
     /// <summary>Whether the chat screen shows its Recently played sidebar (its hide and show buttons; Mac <c>custom.chatScreen.sidebar</c>).</summary>
     public bool ChatScreenSidebar { get; init; } = true;
 
+    /// <summary>
+    /// What Road draws under its words: "none" (the default), "stars" or "lanes"; anything else reads as none. Hidden: no
+    /// control sets it (Mac <c>custom.roadMarkings</c>, read by <c>RoadGeometry.ParseMarkings</c>).
+    /// </summary>
+    public string RoadMarkings { get; init; } = "none";
+
     // ---- Derived values ----
 
     /// <summary>

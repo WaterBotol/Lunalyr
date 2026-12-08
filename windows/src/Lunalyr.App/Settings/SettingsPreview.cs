@@ -139,7 +139,8 @@ internal sealed class SettingsPreview : IDisposable
                     var readings = _host.Readings;
                     if (controller is not null && readings is not null)
                     {
-                        renderer ??= new SettingsPreviewRenderer(PixelWidth, PixelHeight, WallpaperLayers.Factories(readings.WordBreaker, _host.Log));
+                        renderer ??= new SettingsPreviewRenderer(PixelWidth, PixelHeight, WallpaperLayers.Factories(readings.WordBreaker, _host.Log,
+                            roadMarkings: WallpaperLayers.RoadMarkingsFrom(() => _host.Settings.Current.RoadMarkings)));
                         var settings = _host.Settings.Current;
                         // As the wallpaper draws it: a layout remembered for the music playing wins.
                         var composition = controller.ShownComposition;
