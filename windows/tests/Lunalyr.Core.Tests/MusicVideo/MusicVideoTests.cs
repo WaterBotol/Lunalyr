@@ -158,6 +158,65 @@ public sealed class MusicVideoTests
         Assert.Empty(http.Urls);
     }
 
+    // ---- YouTube refusing this network (its "not a bot" check; the Mac's 6f05c0b) ----
+
+    // Ported from MusicVideoTests.swift: testRefusalsForSeveralSongsAreABlockNotTheSongs (Windows has no look-ahead
+    // lookup, so the Mac's lookAhead check has nothing to call)
+    [Fact]
+    public async Task RefusalsForSeveralSongsAreABlockNotTheSongs()
+    {
+        var http = new FakeHttp();
+        var resolver = _world.Resolver(http: http);
+        // The first is the song the fake results page has a video for.
+        MusicVideoSong[] songs = [Song, .. Enumerable.Range(2, 2).Select(n => new MusicVideoSong($"Song {n}", "Band", null, 200))];
+        var ct = TestContext.Current.CancellationToken;
+        resolver.MarkNotEmbeddable(songs[0]);
+        _world.Time += 60;
+        resolver.MarkNotEmbeddable(songs[1]);
+        Assert.False(resolver.IsYouTubeBlocked); // two songs can each be unembeddable
+        Assert.Equal(Missing(MusicVideoMiss.NotEmbeddable), await resolver.ResolveAsync(songs[0], online: true, ct)); // remembered until it reads as a block
+        _world.Time += 60;
+        Assert.False(resolver.MarkNotEmbeddable(songs[2], "4NRXx6U8ABQ")); // nothing tried next in a block
+        Assert.True(resolver.IsYouTubeBlocked);
+        MusicVideoWorld.ServeOfficialPage(http);
+        foreach (var song in songs)
+            Assert.Equal(Missing(MusicVideoMiss.YouTubeBlocked), await resolver.ResolveAsync(song, online: true, ct)); // YouTube is left alone
+        Assert.Empty(http.Urls); // nothing is sent during a block
+        Assert.False(MusicVideoResolution.Of(MusicVideoMiss.YouTubeBlocked).IsCacheable);
+        _world.Time += MusicVideoResolver.BlockPause + 1;
+        Assert.False(resolver.IsYouTubeBlocked);
+        // The block's refusals were not kept as the song's.
+        Assert.Equal(Found(YouTube("4NRXx6U8ABQ")), await resolver.ResolveAsync(songs[0], online: true, ct));
+    }
+
+    // Ported from MusicVideoTests.swift: testRefusalsSpreadOutAreNotABlock
+    [Fact]
+    public void RefusalsSpreadOutAreNotABlock()
+    {
+        var resolver = _world.Resolver();
+        for (var index = 1; index <= 3; index++)
+        {
+            resolver.MarkNotEmbeddable(new MusicVideoSong($"Song {index}", "Band", null, 200));
+            _world.Time += MusicVideoResolver.BlockWindow;
+        }
+        Assert.False(resolver.IsYouTubeBlocked);
+    }
+
+    // Ported from MusicVideoTests.swift: testCantBeEmbeddedStoredBeforeTheBlockFixIsLookedUpAgain
+    [Fact]
+    public void CantBeEmbeddedStoredBeforeTheBlockFixIsLookedUpAgain()
+    {
+        var start = MusicVideoWorld.Start;
+        _world.Storage.Set(MusicVideoCache.Key, "{\"old\":{\"at\":" + start.ToUnixTimeSeconds() + ",\"miss\":\"embed\",\"v\":8},"
+            + "\"none\":{\"at\":" + start.ToUnixTimeSeconds() + ",\"miss\":\"none\",\"v\":8}}");
+        var cache = new MusicVideoCache(_world.Storage);
+        Assert.Null(cache.Lookup("old", start)); // 1 Dec's block may be behind it
+        Assert.Equal(Missing(MusicVideoMiss.NotFound), cache.Lookup("none", start)); // nothing official stays as it was
+        cache.Store(Missing(MusicVideoMiss.NotEmbeddable), "new", start);
+        Assert.Equal(Missing(MusicVideoMiss.NotEmbeddable), cache.Lookup("new", start));
+        Assert.Equal(9, MusicVideoCache.EmbedVersion);
+    }
+
     // ---- Failures and rate limits ----
 
     // Ported from MusicVideoTests.swift: testAVersionWithNoVideoOfItsOwnSearchesItsPlainTitle (the owner, 20 Nov 2026)

@@ -183,6 +183,13 @@ public sealed class MusicVideoCache
     /// </summary>
     public const int MissVersion = 8;
 
+    /// <summary>
+    /// "Can't be embedded" stored before 9 is looked up again (the Mac's 6f05c0b): on 1 Dec 2026 YouTube's bot check
+    /// ("Sign in to confirm you're not a bot") made its player refuse nearly every video, and those refusals were stored
+    /// as the songs' own (<see cref="MusicVideoResolver.IsYouTubeBlocked"/> now tells them apart).
+    /// </summary>
+    public const int EmbedVersion = 9;
+
     private readonly IMusicVideoStorage _storage;
     private readonly Dictionary<string, MusicVideoCacheEntry> _entries;
     private readonly Lock _gate = new();
@@ -211,8 +218,9 @@ public sealed class MusicVideoCache
                 var checkedPick = (entry.Version ?? 1) >= Version;
                 return checkedPick && age < FoundLifetime ? MusicVideoResolution.Of(new MusicVideoSource.YouTube(id)) : null;
             }
-            if (age >= MissingLifetime || (entry.Version ?? 1) < MissVersion) return null;
-            return MusicVideoResolution.Of(entry.Miss == "embed" ? MusicVideoMiss.NotEmbeddable : MusicVideoMiss.NotFound);
+            var embed = entry.Miss == "embed";
+            if (age >= MissingLifetime || (entry.Version ?? 1) < (embed ? EmbedVersion : MissVersion)) return null;
+            return MusicVideoResolution.Of(embed ? MusicVideoMiss.NotEmbeddable : MusicVideoMiss.NotFound);
         }
     }
 
@@ -230,7 +238,7 @@ public sealed class MusicVideoCache
                     break;
                 case MusicVideoResolution.Missing { Miss: MusicVideoMiss.NotEmbeddable }:
                     entry.Miss = "embed";
-                    entry.Version = MissVersion;
+                    entry.Version = EmbedVersion;
                     break;
                 default:
                     entry.Miss = "none";
@@ -245,6 +253,12 @@ public sealed class MusicVideoCache
             }
             Save();
         }
+    }
+
+    /// <summary>Whether the song's stored answer is "can't be embedded".</summary>
+    public bool IsNotEmbeddable(string songKey)
+    {
+        lock (_gate) return _entries.TryGetValue(songKey, out var entry) && entry.Miss == "embed";
     }
 
     public void Remove(string songKey)

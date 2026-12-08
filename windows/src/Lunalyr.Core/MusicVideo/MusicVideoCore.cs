@@ -282,6 +282,11 @@ public enum MusicVideoMiss
     NotEmbeddable,
     /// <summary>Too many lookups for now; tried again later.</summary>
     RateLimited,
+    /// <summary>
+    /// YouTube is refusing this network for now (its "not a bot" check): nothing is looked up or remembered until it has
+    /// been left alone a while (<see cref="MusicVideoResolver.BlockPause"/>; the Mac's 6f05c0b). Never cached.
+    /// </summary>
+    YouTubeBlocked,
     /// <summary>The lookup failed (offline, or a service did not answer).</summary>
     LookupFailed,
     /// <summary>YouTube's player did not load or stopped. Passing: never cached, tried again later.</summary>

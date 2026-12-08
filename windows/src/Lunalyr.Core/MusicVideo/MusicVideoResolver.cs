@@ -172,6 +172,8 @@ public sealed class MusicVideoResolver
         var key = song.Key;
         if (Links.VideoId(key) is { } pasted) return MusicVideoResolution.Of(new MusicVideoSource.YouTube(pasted));
         if (!online) return MusicVideoResolution.Of(libraryMiss);
+        // YouTube is refusing this network: leave it alone for now.
+        if (IsYouTubeBlocked) return MusicVideoResolution.Of(MusicVideoMiss.YouTubeBlocked);
         if (Cache.Lookup(key, _now()) is { } cached) return cached;
         if (!CanSearch) return MusicVideoResolution.Of(MusicVideoMiss.NoApiKey);
         // Skipped past while the file was checked: nothing is sent.
@@ -189,6 +191,8 @@ public sealed class MusicVideoResolver
     public bool MarkNotEmbeddable(MusicVideoSong song, string? videoId = null)
     {
         var key = song.Key;
+        // A block, not the song: nothing remembered, nothing tried next.
+        if (NoteRefusal(key)) return false;
         if (videoId is not null)
         {
             lock (_gate)
@@ -205,6 +209,56 @@ public sealed class MusicVideoResolver
         }
         Cache.Store(MusicVideoResolution.Of(MusicVideoMiss.NotEmbeddable), key, _now());
         return false;
+    }
+
+    // ---- YouTube refusing this network ----
+
+    /// <summary>
+    /// YouTube sometimes stops serving a network it takes for a bot ("Sign in to confirm you're not a bot"). Its embedded
+    /// player then refuses nearly every video with error 150, which reads like "can't be embedded". Refusals for
+    /// <see cref="BlockSongs"/> different songs within <see cref="BlockWindow"/> seconds are taken as that block, not as
+    /// the songs' own: their stored "can't be embedded" answers are taken back, and YouTube is left alone (no search, no
+    /// video) for <see cref="BlockPause"/> seconds. A video that really can't be embedded is rare, so three songs in a
+    /// few minutes is not one. (The Mac's 6f05c0b. A wall is "unavailable": nothing here works around it.)
+    /// </summary>
+    public const int BlockSongs = 3;
+
+    /// <inheritdoc cref="BlockSongs"/>
+    public const double BlockWindow = 10 * 60;
+
+    /// <inheritdoc cref="BlockSongs"/>
+    public const double BlockPause = 30 * 60;
+
+    private readonly List<(string Key, double At)> _refusals = [];
+    private double _blockedUntil = double.NegativeInfinity;
+
+    /// <summary>Whether YouTube is taken to be refusing this network right now (<see cref="BlockSongs"/>).</summary>
+    public bool IsYouTubeBlocked
+    {
+        get
+        {
+            lock (_gate) return _uptime() < _blockedUntil;
+        }
+    }
+
+    /// <summary>Notes a refusal for <paramref name="key"/>; true when YouTube is (now) taken to be blocking.</summary>
+    private bool NoteRefusal(string key)
+    {
+        lock (_gate)
+        {
+            var time = _uptime();
+            if (time < _blockedUntil) return true;
+            _refusals.RemoveAll(refusal => !(time - refusal.At < BlockWindow));
+            _refusals.Add((key, time));
+            var songs = _refusals.Select(refusal => refusal.Key).ToHashSet(StringComparer.Ordinal);
+            if (songs.Count < BlockSongs) return false;
+            _blockedUntil = time + BlockPause;
+            foreach (var song in songs)
+                if (Cache.IsNotEmbeddable(song)) Cache.Remove(song);
+            _refusals.Clear();
+            _refused.Clear();
+            return true;
+        }
     }
 
     /// <summary>Throttled: Lunalyr's own spacing held the page back (no server back-off), which reports as RateLimited.</summary>
