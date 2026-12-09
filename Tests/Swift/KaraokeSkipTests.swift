@@ -43,6 +43,13 @@ final class KaraokeSkipTests: XCTestCase {
 
     func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
 
+    /// Runs the main loop until `done`, up to `limit` seconds: a slow CI
+    /// runner can take longer than `settle` to deliver the strip.
+    func settle(until done: () -> Bool, limit: TimeInterval = 3) {
+        let end = Date().addingTimeInterval(limit)
+        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+
     // MARK: Skipping back
 
     func testASkipBackAfterTheLastLineOpensTheMicsAgainAndReplacesTheScore() throws {
@@ -64,7 +71,7 @@ final class KaraokeSkipTests: XCTestCase {
         XCTAssertNil(model.cardStart)
         sing(from: back, to: end)
         model.drain()
-        settle()
+        settle(until: { model.live.time > back && model.live.first.trail.contains { $0.midi != nil } })
         XCTAssertGreaterThan(model.live.time, back, "the strip moves again")
         XCTAssertTrue(model.live.first.trail.contains { $0.midi != nil })
         play(model, at: end + 0.1)
