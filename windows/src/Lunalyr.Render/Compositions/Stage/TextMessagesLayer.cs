@@ -123,6 +123,7 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
     private ThreadSides? _sides;
     private Dictionary<int, ThreadReaction> _reactions = [];
     private List<ThreadMessage>? _credits;
+    private double _creditsWait = double.NaN;
     private static readonly List<ThreadMessage> NoCredits = [];
 
     private void DrawThread(in FrameContext frame, ChatDock? chat)
@@ -313,7 +314,12 @@ internal sealed class TextMessagesLayer : LyricCompositionLayer, IRenderLayer
     private List<ThreadMessage> CreditReplies(LyricStyle style, IReadOnlyList<LyricLine> lines, SceneSnapshot scene)
     {
         if (!style.Credits) return NoCredits;
-        return _credits ??= TextThread.Credits(CreditCues.Cues(lines, scene.Title, scene.Artist, EstimatedWords.Distributor(Breaker), 0));
+        // They wait for the opening title to leave, as the stage's own credits do (the Mac's notBefore, 338853e).
+        if (_credits is not null && CreditsWait == _creditsWait) return _credits;
+        _creditsWait = CreditsWait;
+        _messagesKey = default;
+        return _credits = TextThread.Credits(CreditCues.Cues(lines, scene.Title, scene.Artist, EstimatedWords.Distributor(Breaker),
+                                                             CreditsWait));
     }
 }
 

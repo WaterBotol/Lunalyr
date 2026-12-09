@@ -53,6 +53,9 @@ internal abstract partial class LyricCompositionLayer
     private IReadOnlyList<LyricLine>? _cueLines;
     private double _cuesNotBefore;
 
+    /// <summary>When the song's credits may first arrive: once the opening title has left (the Mac's notBefore).</summary>
+    protected double CreditsWait => _cuesNotBefore;
+
     /// <summary>Credits wait for the opening title to leave: none arrives before <paramref name="notBefore"/>.</summary>
     private void CreditsNotBefore(double notBefore)
     {

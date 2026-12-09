@@ -118,6 +118,28 @@ public sealed class OpeningTitleRenderTests : IDisposable
         Assert.True(Lit(Frame(layer, scene, 11), 0, Height / 4) > 150);
     }
 
+    /// <summary>The reply bubbles' violet (Text messages' sent side), over black.</summary>
+    private static int Violet(byte[] pixels)
+    {
+        var count = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (Math.Abs(pixels[i + 2] - 0x74) < 16 && Math.Abs(pixels[i + 1] - 0x7A) < 16 && Math.Abs(pixels[i] - 0xF2) < 16) count++;
+        return count;
+    }
+
+    /// <summary>Text messages' credit replies wait for the card to leave too, as the Mac's thread is handed the same cues.</summary>
+    [Fact]
+    public void TextMessagesCreditRepliesWaitForTheCardToLeave()
+    {
+        var scene = OpeningFixtures.HumanNature(credits: true);
+        using var off = Layer("textMessages");
+        using var on = Layer("textMessages");
+        // With the card off the credit's reply bubble is in by 4 s; with it on, not until the card has left.
+        Assert.True(Violet(Frame(off, Off(scene), 4)) > 300, $"{Violet(Frame(off, Off(scene), 4))}");
+        Assert.Equal(0, Violet(Frame(on, scene, 4)));
+        Assert.True(Violet(Frame(on, scene, 10.5)) > 300, $"{Violet(Frame(on, scene, 10.5))}");
+    }
+
     [Fact]
     public void ASongJoinedPartWayGetsOnlyABriefCardFromWhereItWasJoined()
     {
