@@ -58,6 +58,10 @@ public static class LyricStyleCopy
         "With the floating lyrics, the song title floats on a small card of its own just above them. Move or resize it in Edit Position.";
 
     /// <summary>Under "Title strength" (the Mac's help text, e30fbb2).</summary>
+    /// <summary>"Use my own title colours" (the Mac's help, 43ce914).</summary>
+    public const string TitleColours =
+        "The song title is white and glows white. Turn this on to pick a colour for the title, the artist and the album; each line glows in its own colour. The lyrics’ colour never changes it.";
+
     public const string TitleStrength = "How strong the song title stays once the singing has started. 100% keeps it fully solid.";
 
     /// <summary>Under "Reset Title Position" on the desktop and in the floating lyrics (the Mac's help texts, 3276613 and dece022).</summary>

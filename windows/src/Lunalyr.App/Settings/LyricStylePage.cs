@@ -89,6 +89,12 @@ internal static class LyricStylePage
             .ShowWhen(ctx, s => s.LyricComposition == Automatic && s.RotateLayouts)));
         page.Children.Add(Advanced(Card("Album cover with the title", "The cover beside the song’s title at the start.", "",
             Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        // The Mac's 43ce914: the title card is white with a white glow, or each line in a colour of your own, glowing in
+        // it. Kept app-wide, like the card's place. Under the album cover, as on the Mac.
+        page.Children.Add(Advanced(Card("Use my own title colours", LyricStyleCopy.TitleColours, "",
+            Toggle(ctx, s => s.OpeningTitleCustomColours, (s, v) => s with { OpeningTitleCustomColours = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        page.Children.Add(Advanced(Indented(Card("Title, artist and album colours", null, null, TitleColourWells(ctx))
+            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleCustomColours))));
         // How strong the kept title stays once it rests (the Mac's e30fbb2): fine-tuning, here since the Mac's 20ceaec
         // moved it under More options. Only while the title is kept for the whole song.
         page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
@@ -535,6 +541,51 @@ internal static class LyricStylePage
         }
         list.Children.Add(Caption("With none ticked, each layout uses its own entrance."));
         return list;
+    }
+
+    /// <summary>The title card's three colour wells, Title, Artist and Album, side by side (the Mac's titleColourWell).</summary>
+    private static StackPanel TitleColourWells(SettingsContext ctx)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        row.Children.Add(TitleColourWell(ctx, "Title", s => s.OpeningTitleTitleColour, (s, v) => s with { OpeningTitleTitleColour = v }));
+        row.Children.Add(TitleColourWell(ctx, "Artist", s => s.OpeningTitleArtistColour, (s, v) => s with { OpeningTitleArtistColour = v }));
+        row.Children.Add(TitleColourWell(ctx, "Album", s => s.OpeningTitleAlbumColour, (s, v) => s with { OpeningTitleAlbumColour = v }));
+        return row;
+    }
+
+    /// <summary>One line's colour: its label, then a swatch that opens Windows' colour picker (no opacity), kept as <c>#RRGGBB</c>.</summary>
+    private static StackPanel TitleColourWell(SettingsContext ctx, string label, Func<AppSettings, string> get, Func<AppSettings, string, AppSettings> set)
+    {
+        var swatch = new Border { Width = 40, Height = 20, Style = Resource<Style>("SettingsSwatch") };
+        var button = new Button { Content = swatch };
+        var picker = new ColorPicker
+        {
+            IsAlphaEnabled = false, IsMoreButtonVisible = false, IsColorSliderVisible = true, IsColorChannelTextInputVisible = true,
+            IsHexInputVisible = true, ColorSpectrumShape = ColorSpectrumShape.Ring,
+        };
+        AutomationProperties.SetName(button, $"{label} colour");
+        AutomationProperties.SetName(picker, $"{label} colour");
+        var flyout = new Flyout { Content = picker, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        button.Flyout = flyout;
+        ctx.OnRefresh(s =>
+        {
+            var hex = get(s);
+            var colour = Parse(hex);
+            swatch.Background = new SolidColorBrush(colour);
+            AutomationProperties.SetItemStatus(button, hex);
+            ToolTipService.SetToolTip(button, hex);
+            picker.Color = colour;
+        });
+        // Saved when the picker closes, so dragging across the spectrum doesn't write a file per step.
+        flyout.Closed += (_, _) =>
+        {
+            var c = picker.Color;
+            ctx.Update(s => set(s, $"#{c.R:X2}{c.G:X2}{c.B:X2}"));
+        };
+        var well = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        well.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        well.Children.Add(button);
+        return well;
     }
 
     /// <summary>A swatch button that opens Windows' colour picker for the custom highlight.</summary>
