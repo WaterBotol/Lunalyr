@@ -51,3 +51,7 @@ Text messages' picture cards use one NASA image and three photographs, resized a
 - Birthday: ["Happy birthday candles (Unsplash)"](https://commons.wikimedia.org/wiki/File:Happy_birthday_candles_(Unsplash).jpg), by Stephanie McCabe, Wikimedia Commons, Creative Commons 0.
 
 Views from above are loaded from Apple Maps while a song plays and are not part of the app.
+
+## Book paper
+
+The Book layout's paper grain is made from ["Paper001"](https://ambientcg.com/view?id=Paper001) by [ambientCG](https://ambientcg.com), released under [Creative Commons CC0 1.0](https://docs.ambientcg.com/license/) (public domain; credited here as thanks): the 2K colour map, cropped, turned to grey and its contrast stretched. The notice is bundled as Sources/Resources/Book/BookPaper-LICENSE.txt.

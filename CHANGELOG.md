@@ -12,7 +12,14 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+## [2.4.0] - 2026-12-09
+
 ### Added
+
+- New layout **Road**: the lyrics drive into the screen. Each word rushes up from below the stage trailing two to four headlight streaks and lands big at the front, and the words before it slide back towards the horizon a little above the middle, so the last few stay in view. Every word lands at a place of its own across the road, a held word creeps forward while it's held, and a duet's second singer keeps to their own side in soft peach. Find it under Bold in the layout menu; it joins the Custom Mix rotation only if you add it.
+- New layout **Book**: a close-up of a book page, an endless wall of prose written for Lunalyr with each sung line set into it. The camera swings from line to line with a hand-held drift and a lens's depth of field, so only the sung line is sharp. Each word inks in from its own direction and is highlighted in time with it, by highlighters in pastels of the wallpaper's own colours. Lines that come quickly after each other are set close together and seen together; in an instrumental break the camera drifts on over the prose. Japanese, Chinese, Korean, Spanish, French, German and Portuguese songs get prose and type in their own language, and translations are pencilled above their line. A small stage shows the verse as a paragraph, and Reduce Motion holds the camera still. Find it under Calm in the layout menu; it joins the Custom Mix rotation only if you add it.
+- **Lunalyr Guide**: an optional in-app guide, 23 searchable pages covering every feature, pictured with the app itself. Open it with **Lunalyr Guide** (⌘?) in the menu-bar panel, **Help › Lunalyr Guide**, **Settings › General › More options**, or the link on the welcome's last step. It never opens by itself.
+- **Karaoke: backing vocals on their own lane.** In Stage, Neon and Band, the backing words a line carries in brackets leave it for a lane above, a little smaller, with their own 3, 2, 1 countdown into their first word.
 
 - **Text messages, picture cards**: a line that plainly names one of 14 things arrives as a card with a moving picture over its words: a place, rain, a time, a weekday, a call (with the song's cover and artist), the sea, a drive, a flight, a heartbeat, money, the moon, snow, fire or a birthday, in English, Japanese, Korean and a few words of other languages. Cards are rare on purpose: never for a line already sung, and several lines apart. Views from above are real ones from Apple Maps; if one can't be loaded in time, the line is an ordinary bubble. Turn them off in **Settings › Look › Animation › Picture cards** (with Text messages or Custom Mix chosen).
 - **Karaoke: the notes ahead.** For a song whose tune Lunalyr knows, the pitch strip shows the notes coming, as pale bars you sing along, and Pitch is judged by them. It learns a song's tune when you sing it with the song's own vocal audible, and knows it the next time, even with the vocal turned down. Only notes are saved, never sound, on this Mac.
@@ -23,6 +30,11 @@ When merging, keep every entry and combine duplicate headings.
 - **Hide the menu bar when no windows are open** (Settings › General › On screen › More options, off by default): on each display with no app windows over the desktop, the wallpaper runs to the top edge and covers the menu bar. Move the pointer there and it makes way; it comes back shortly after the pointer leaves and any menu closes. Over music videos, Wavefield Original, Wavecore, Light 3D and Karaoke's backgrounds the top is black instead, fading into the picture. Your wallpaper keeps the menu bar. The microphone, camera and screen recording dots are hidden with it.
 
 ### Changed
+
+- **Cheer pad**: the four tiles play real crowd recordings (applause, a cheer, laughter and an "aah"), instead of synthesised sounds.
+- **Karaoke score card**: it now comes in when Karaoke pauses the song at its end, not as the last line leaves. If the pause lands on the next song, the card stays over it until that song has played a moment.
+- **Karaoke keeps its lyrics on**: while Karaoke is on, Hide lyrics can't hide the karaoke screen's lyrics (a note says so, and the switch is greyed); your choice holds again once Karaoke is off. A mirrored display no longer hides karaoke lyrics, and the karaoke screen draws them whatever its display is set to.
+- **Karaoke title card**: no dark shade in the corner behind it.
 
 - **Instrumental breaks** are now three large typing dots, as in Text messages, that light in turn and move with the music. They replace the glowing orb for everyone. The orbs and their **Orb style** picker are gone; **Settings › Look › Animation** still turns the dots on or off.
 - **Text messages**: the singer now changes sides at every verse or chorus, in every song, not only songs without backing vocals. A duet's second singer and credits always reply from the other side, and switch with the singer. Backing vocals are now full-size bubbles, always across from the line they belong to, whoever sings it; a line made only of backing vocals answers the line before it. Bubbles on the right are violet and bubbles on the left are grey.
@@ -36,6 +48,12 @@ When merging, keep every entry and combine duplicate headings.
 - **Action words**: Sunlight (the warm sheen and rays on *sun*, *sunrise*, *light up* and the like) is gone. Those words stay still; Moonlight is unchanged.
 
 ### Fixed
+
+- **Memory while learning tunes**: Learn tunes held about 900 MB of graphics memory for the whole of a listen. It now loads its model for each piece of the song and lets it go after, keeping well under 250 MB.
+- **Hear mics**: it plays through this Mac's output instead of back into the mic, so most USB and wireless mics, which failed to open before, now work.
+- **Karaoke scoring scored nothing** on some mics: a notice macOS sends as a mic settles closed it right after it opened. The mic now stays open.
+- **Japanese karaoke type**: dense kanji no longer clog into blobs at karaoke sizes.
+- **Music videos after a YouTube block**: when YouTube asked to confirm you're not a bot, every video it refused was remembered as "can't be embedded", so videos stayed off long after the block lifted. Three refusals within ten minutes are now taken as a block: nothing is remembered and YouTube is left alone for half an hour, with a note in Settings.
 
 - **No lyrics on the wallpaper for some songs**: a song Lyrics+ / KPoe had timed only by line showed its lyrics in the menu, but the wallpaper showed an instrumental break all the way through. Its lines now show, with estimated word timing as other line-synced songs have.
 - **Credits on Japanese songs**: a song with many kanji was taken for a Chinese one, and showed credits such as "词： …" in Chinese. Any song sung with kana now shows them in English ("Lyrics by: …"), as other songs do.
@@ -950,7 +968,8 @@ Development build 4; not published. Date not recorded.
 
 Earlier history belongs to upstream Verso; see [docs/upstream](docs/upstream/README.md).
 
-[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/WaterBotol/Lunalyr/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/WaterBotol/Lunalyr/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/WaterBotol/Lunalyr/releases/tag/v2.1.0
