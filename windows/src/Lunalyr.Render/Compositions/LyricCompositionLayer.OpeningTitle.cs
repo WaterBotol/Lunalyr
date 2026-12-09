@@ -1,7 +1,7 @@
 // The song's opening title on the wallpaper (the Mac's OpeningTitleCard in OpeningTitle.swift, Lunalyr's own, ported;
 // the one Verso-attributed line of that file, its Settings.shared property, has no counterpart): the title in the lyric
 // typeface, the artist in its own case, the album, the title's reading and the album cover, low on the left with a
-// soft corner shade, the type and the cover glowing in the album's colour. Its timing is
+// soft corner shade, each line glowing in its own colour (white, or the user's own: the Mac's 43ce914). Its timing is
 // Lunalyr.Core.Compositions.OpeningTitle's.
 
 using System.Numerics;
@@ -34,7 +34,6 @@ internal abstract partial class LyricCompositionLayer
     private ID2D1BitmapBrush1? _coverBrush;
     private ID2D1GradientStopCollection? _shadeStops;
     private ID2D1RadialGradientBrush? _shade;
-    private bool _shadeDark;
     private LyricSheet? _firstSungSheet;
     private double? _firstSung;
     private (string? Album, string? Title, string? Line) _albumOf;
@@ -326,7 +325,7 @@ internal abstract partial class LyricCompositionLayer
             var world = Matrix3x2.CreateTranslation(0, -side) * Matrix3x2.CreateScale(grow)
                 * Matrix3x2.CreateTranslation(card.Left, card.Top + (float)card.CoverTop + side + lift);
             var alpha = (float)(reveal.Cover * opacity * coverFade);
-            // The album-colour glow round the cover, then its shadow.
+            // The glow round the cover, in the title's colour, then its shadow.
             card.CoverGlow?.DrawShadow(dc, Matrix3x2.CreateTranslation(side / 2, side / 2) * world, alpha, 1);
             card.CoverShadow?.DrawShadow(dc, Matrix3x2.CreateTranslation(side / 2, side / 2) * world, alpha, 1);
             // Fill the square from the middle of the cover (a wide or tall cover is cropped, not squeezed).
@@ -445,11 +444,12 @@ internal abstract partial class LyricCompositionLayer
         // In the title card's own window the row fills its box (TitleUnit); in the lyrics' it follows the lyric size.
         var size = key.TitleUnit > 0 ? key.TitleUnit : BaseSize * OpeningTitle.RowScale(key.RowPlace.Scale);
         var side = size * OpeningTitle.RowCover;
-        var type = key.Dark ? new Vector3(0.08f, 0.08f, 0.08f) : Vector3.One;
-        var glow = OpeningTitle.GlowStrength(key.Dark);
-        var shadow = new ShadowSpec(0.5f, (float)(size * 0.1 * 0.5), (float)(size * 0.015), key.Dark ? Vector3.One : default);
-        var accent = new Vector3(key.Accent.X, key.Accent.Y, key.Accent.Z);
-        ShadowSpec[] glows = [new((float)(0.45 * glow * key.Accent.W), (float)(size * 0.3 * 0.5), 0, accent)];
+        // A dark shadow for legibility, then one soft glow in each line's own colour (the Mac's row OpeningTitleTypeShadow).
+        var shadow = new ShadowSpec(0.5f, (float)(size * 0.1 * 0.5), (float)(size * 0.015));
+        var titleColour = Rgb(key.Colours.Title);
+        var artistColour = Rgb(key.Colours.Artist);
+        ShadowSpec[] titleRowGlows = [new(0.45f, (float)(size * 0.3 * 0.5), 0, titleColour)];
+        ShadowSpec[] artistRowGlows = [new(0.45f, (float)(size * 0.3 * 0.5), 0, artistColour)];
         var gap = size * 0.2;
         var wordsGap = size * 0.16;
         var room = BoxSize.X * 0.9 - (key.Cover ? side + gap : 0);
@@ -467,8 +467,8 @@ internal abstract partial class LyricCompositionLayer
             // The title comes first (the Mac's layoutPriority): the artist takes what is left.
             kit.Truncate(titleLayout, (float)room);
             titleBaseline = FirstBaseline(titleLayout);
-            titleGlows = GlowInks(kit, titleLayout, glows);
-            titleInk = kit.Bake(titleLayout, new Vector4(type, 1), 1, shadow);
+            titleGlows = GlowInks(kit, titleLayout, titleRowGlows);
+            titleInk = kit.Bake(titleLayout, new Vector4(titleColour, 1), 1, shadow);
         }
         finally
         {
@@ -489,8 +489,8 @@ internal abstract partial class LyricCompositionLayer
             {
                 kit.Truncate(layout, (float)artistRoom);
                 artistBaseline = FirstBaseline(layout);
-                artistGlows = GlowInks(kit, layout, glows);
-                artistInk = kit.Bake(layout, new Vector4(type, 0.78f), 1, shadow);
+                artistGlows = GlowInks(kit, layout, artistRowGlows);
+                artistInk = kit.Bake(layout, new Vector4(artistColour, 0.78f), 1, shadow);
             }
             finally
             {
@@ -696,21 +696,20 @@ internal abstract partial class LyricCompositionLayer
         // comes), none when the song has none (the Mac's 297b2f2).
         var slot = (art is not null && _coverBrush is not null)
                    || (scene.Style.OpeningTitleCover && scene.CoverPending && OpeningTitle.ReservesCover(age));
-        var dark = IsDarkInk(SettledInk.Base.Rest);
         // The album line is worked out once per song, not every frame (it normalises both names).
         if (!ReferenceEquals(scene.Album, _albumOf.Album) || !ReferenceEquals(scene.Title, _albumOf.Title))
             _albumOf = (scene.Album, scene.Title, OpeningTitle.AlbumLine(scene.Album, scene.Title));
         var key = new CardKey(scene.Title ?? "", scene.Artist ?? "", _albumOf.Line,
                               string.IsNullOrWhiteSpace(scene.TitleReading) ? null : scene.TitleReading.Trim(), compact,
-                              slot, FloatingStage, scene.Style.FontFamily, SurfaceSize, Scale, BaseSize, dark,
-                              SettledInk.Dot is { } dot ? LyricInks.Vector(dot) : TextColour, row,
+                              slot, FloatingStage, scene.Style.FontFamily, SurfaceSize, Scale, BaseSize,
+                              scene.Style.OpeningTitleColours, row,
                               scene.Style.OpeningTitlePlacement, scene.Style.OpeningTitleRow, TitleUnit(compact, row, scene));
         // Only the title card's window keeps a row beside its card; elsewhere one card at a time.
         ref var held = ref (row && scene.Style.FloatingTitleOnly ? ref _rowCard : ref _card);
         if (held is { } current && current.Key == key) return current;
         held?.Dispose();
         held = null;
-        SyncShade(dc, dark);
+        SyncShade(dc);
         Meter.Enter();
         try
         {
@@ -723,8 +722,8 @@ internal abstract partial class LyricCompositionLayer
         return held;
     }
 
-    /// <summary>Dark type, for a lyric ink chosen against a light backdrop (the Mac's <c>OpeningTitleCard.isDark</c>).</summary>
-    internal static bool IsDarkInk(SrgbColour colour) => 0.2126 * colour.R + 0.7152 * colour.G + 0.0722 * colour.B < 0.4;
+    /// <summary>A line's colour as the baker takes it.</summary>
+    private static Vector3 Rgb(SrgbColour colour) => new((float)colour.R, (float)colour.G, (float)colour.B);
 
     /// <summary>
     /// Glows of a laid-out line, baked once with the card: each only a soft image of the text in the glow's colour (the
@@ -764,13 +763,12 @@ internal abstract partial class LyricCompositionLayer
             new BrushProperties(1, Matrix3x2.Identity));
     }
 
-    /// <summary>The corner shade's brush, in black (or white behind dark type).</summary>
-    private void SyncShade(ID2D1DeviceContext dc, bool dark)
+    /// <summary>The corner shade's brush, in black (the card's type is never dark, 43ce914).</summary>
+    private void SyncShade(ID2D1DeviceContext dc)
     {
-        if (_shade is not null && dark == _shadeDark) return;
+        if (_shade is not null) return;
         DropShade();
-        _shadeDark = dark;
-        var c = dark ? 1f : 0f;
+        const float c = 0f;
         _shadeStops = dc.CreateGradientStopCollection(
         [
             new GradientStop(0, new Color4(c, c, c, 0.4f)),
@@ -811,7 +809,7 @@ internal abstract partial class LyricCompositionLayer
     }
 
     private readonly record struct CardKey(string Title, string Artist, string? Album, string? Reading, bool Compact, bool Cover,
-                                           bool Floating, string Family, Vector2 Surface, float Scale, double BaseSize, bool Dark, Vector4 Accent,
+                                           bool Floating, string Family, Vector2 Surface, float Scale, double BaseSize, OpeningTitleColours Colours,
                                            bool Row, OpeningTitlePlacement Placement, OpeningTitleRow RowPlace, double TitleUnit = 0);
 
     /// <summary>

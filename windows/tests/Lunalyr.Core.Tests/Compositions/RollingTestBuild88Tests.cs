@@ -118,11 +118,4 @@ public class RollingTestBuild88Tests
         Assert.Equal(1, WordStageFit.Scale(new SizeD(100, 40), new SizeD(1000, 600), new PointD(500, 60), 1, 0, 10));
         Assert.True(WordStageFit.Scale(new SizeD(100, 40), new SizeD(1000, 600), new PointD(500, 60), 1, 0, 10, 50) < 1);
     }
-
-    [Fact]
-    public void TheTitleCardGlowsFullyOverADarkPictureAndGentlyUnderDarkType()
-    {
-        Assert.Equal(1, OpeningTitle.GlowStrength(dark: false));
-        Assert.Equal(0.35, OpeningTitle.GlowStrength(dark: true));
-    }
 }

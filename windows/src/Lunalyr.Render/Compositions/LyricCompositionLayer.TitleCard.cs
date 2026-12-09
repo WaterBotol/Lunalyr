@@ -5,6 +5,7 @@
 // LyricCompositionLayer.OpeningTitle.cs.
 
 using System.Numerics;
+using Lunalyr.Core.Colour;
 using Lunalyr.Core.Compositions;
 using Lunalyr.Core.Motion;
 using Vortice.DirectWrite;
@@ -36,17 +37,17 @@ internal abstract partial class LyricCompositionLayer
         // size and nearly the window's width, in its middle.
         var unit = key.TitleUnit > 0 ? key.TitleUnit
             : floating ? BaseSize * 0.95 : (compact ? BaseSize * 0.8 : BaseSize) * OpeningTitle.CardScale(place.Scale);
-        var type = key.Dark ? new Vector3(0.08f, 0.08f, 0.08f) : Vector3.One;
-        var shadow = new ShadowSpec(0.45f, (float)(unit * 0.12 * 0.5), (float)(unit * 0.015), key.Dark ? Vector3.One : default);
-        // The card glows in the album's own colour: a tight halo and a wide, soft bloom on the type, and one round the
-        // cover, arriving and leaving with them (radii as the Mac's shadows', sigma half the radius).
-        var glow = OpeningTitle.GlowStrength(key.Dark);
-        var accent = new Vector3(key.Accent.X, key.Accent.Y, key.Accent.Z);
-        ShadowSpec[] typeGlows =
+        // A dark shadow under the type for legibility, then each line glows in its own colour (white, or the user's own:
+        // the Mac's 43ce914): a tight halo and a wide, soft bloom, and one round the cover in the title's colour, arriving
+        // and leaving with them (radii as the Mac's shadows', sigma half the radius).
+        var shadow = new ShadowSpec(0.45f, (float)(unit * 0.12 * 0.5), (float)(unit * 0.015));
+        var titleColour = Rgb(key.Colours.Title);
+        ShadowSpec[] Glows(Vector3 colour) =>
         [
-            new((float)(0.45 * glow * key.Accent.W), (float)(unit * 0.6 * 0.5), 0, accent),
-            new((float)(0.7 * glow * key.Accent.W), (float)(unit * 0.18 * 0.5), 0, accent),
+            new(0.45f, (float)(unit * 0.6 * 0.5), 0, colour),
+            new(0.7f, (float)(unit * 0.18 * 0.5), 0, colour),
         ];
+        var titleGlowSpecs = Glows(titleColour);
 
         // The title's size; the lines under it take shares of it. A long title is set smaller, but they are not. Each
         // line is sized in its own face so its letters stand as tall as the card's own face would set them.
@@ -62,17 +63,19 @@ internal abstract partial class LyricCompositionLayer
         var gap = step.Group;
         var column = key.Cover ? Math.Max(width * 0.4, width - side - gap) : width;
 
-        CardLine? Detail(string text, double share, double tracking, float alpha)
+        CardLine? Detail(string text, double share, double tracking, float alpha, SrgbColour colour)
         {
             var metrics = FaceMetrics(kit, text, Face.Quiet);
             var size = nominal * share * metrics.Scale;
-            return BakeCardLine(kit, text, size, column, tracking, new Vector4(type, alpha), shadow, typeGlows, metrics);
+            var rgb = Rgb(colour);
+            return BakeCardLine(kit, text, size, column, tracking, new Vector4(rgb, alpha), shadow, Glows(rgb), metrics);
         }
 
-        var reading = showsReading ? Detail(key.Reading!, OpeningTitle.ReadingShare, 0, 0.78f) : null;
+        // The reading goes with its title, in the title's colour.
+        var reading = showsReading ? Detail(key.Reading!, OpeningTitle.ReadingShare, 0, 0.78f, key.Colours.Title) : null;
         // In the artist's own case, as the player shows it: no tracked capitals.
-        var artist = artistText.Length > 0 ? Detail(artistText, OpeningTitle.ArtistShare, 0, 0.92f) : null;
-        var album = key.Album is { } albumText && !compact ? Detail(albumText, OpeningTitle.AlbumShare, 0.02, 0.7f) : null;
+        var artist = artistText.Length > 0 ? Detail(artistText, OpeningTitle.ArtistShare, 0, 0.92f, key.Colours.Artist) : null;
+        var album = key.Album is { } albumText && !compact ? Detail(albumText, OpeningTitle.AlbumShare, 0.02, 0.7f, key.Colours.Album) : null;
 
         // The details as one block: the artist, then the album tight under it.
         var albumTop = artist is null ? 0 : artist.Height + (album is null ? 0 : step.Line);
@@ -119,8 +122,8 @@ internal abstract partial class LyricCompositionLayer
                 ? OpeningTitle.BesideCover(side, gap, column, side * OpeningTitle.BlockGap, blocks, details)
                 : OpeningTitle.Stacked(blocks, details, artist is null ? step.Line : step.Group);
             var chosen = layouts[grid.Title];
-            var titleGlows = GlowInks(kit, chosen, typeGlows);
-            var titleInk = kit.Bake(chosen, new Vector4(type, 1), 1, shadow);
+            var titleGlows = GlowInks(kit, chosen, titleGlowSpecs);
+            var titleInk = kit.Bake(chosen, new Vector4(titleColour, 1), 1, shadow);
             var titlePad = pads[grid.Title];
 
             var height = grid.Height;
@@ -147,7 +150,7 @@ internal abstract partial class LyricCompositionLayer
                                            new ShadowSpec(0.45f, (float)(nominal * 0.12 * 0.5), (float)(nominal * 0.04)));
                 // Only its glow is drawn: the tile itself is clear.
                 coverGlow = kit.BakeTile(new Vector2((float)side, (float)side), radius, Vector4.Zero, 0.5f,
-                                         new ShadowSpec((float)(0.55 * glow * key.Accent.W), (float)(nominal * 0.32 * 0.5), 0, accent));
+                                         new ShadowSpec(0.55f, (float)(nominal * 0.32 * 0.5), 0, titleColour));
             }
             var readingTop = grid.TitleTop + titlePad.Top + titleInk.Box.Y + titlePad.Bottom + step.Reading;
             return new OpeningCard(key)

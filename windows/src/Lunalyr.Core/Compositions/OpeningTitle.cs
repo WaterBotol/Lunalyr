@@ -22,12 +22,6 @@ public static class OpeningTitle
     public const double ArtistShare = 0.32;
 
     /// <summary>
-    /// How strongly the card glows in the album's colour: fully over a dark picture, gently when the type is dark on a
-    /// light one (<paramref name="dark"/>), where a glow would only muddy the words.
-    /// </summary>
-    public static double GlowStrength(bool dark) => dark ? 0.35 : 1;
-
-    /// <summary>
     /// Whether the title card darkens the corner it sits in. Not in Karaoke: over its video or scene the shade read as a
     /// black smudge at the bottom (the owner, 1 Dec 2026: "the black shade at the bottom is not useful"); the card's own
     /// words keep their shadow. The Mac's 0e46822.
