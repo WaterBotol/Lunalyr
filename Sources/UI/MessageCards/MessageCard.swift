@@ -191,8 +191,13 @@ struct MessageCard: Equatable {
         func after(_ phrase: String) -> [String?] {
             let parts = phrase.split(separator: " ").map(String.init)
             guard parts.count <= words.count else { return [] }
-            return (0...(words.count - parts.count)).filter { Array(words[$0..<($0 + parts.count)]) == parts }
-                .map { $0 + parts.count < words.count ? words[$0 + parts.count] : nil }
+            let n = parts.count, last = words.count - n
+            var found: [String?] = []
+            for start in 0...last where Array(words[start..<(start + n)]) == parts {
+                let next: Int = start + n
+                found.append(next < words.count ? words[next] : nil)
+            }
+            return found
         }
     }
 

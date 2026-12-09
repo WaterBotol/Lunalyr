@@ -167,7 +167,7 @@ private struct DriveArt: View {
                     for (extra, color) in [(2.4, Color(red: 0.03, green: 0.30, blue: 0.78)), (0, Color(red: 0.16, green: 0.56, blue: 1))] {
                         c.drawLayer { l in
                             for i in 0...900 { let u = Double(i) / 900; if u < here || u > shown { continue }
-                                let g = Self.at(u), w = (5 + 10 * max(0, g.y) / 486) + extra
+                                let g = Self.at(u), lift: CGFloat = max(0, g.y) / 486, w: CGFloat = 5 + 10 * lift + CGFloat(extra)
                                 l.fill(Path(ellipseIn: CGRect(x: g.x * k - w / 2 * k, y: g.y * k - w / 2 * k, width: w * k, height: w * k)), with: .color(color)) }
                         }
                     }
