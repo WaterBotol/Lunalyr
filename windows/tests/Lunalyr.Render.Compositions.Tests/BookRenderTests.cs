@@ -216,4 +216,133 @@ public sealed class BookRenderTests : IDisposable
             empty.Delete(true);
         }
     }
+
+    /// <summary>A song whose first line comes late enough for the opening title to hold before it (from 2.1 s).</summary>
+    private static SceneSnapshot LateStart() => Synced() with
+    {
+        Lyrics = new LyricResult.Synced(
+            [
+                Line(11, "turn", "the", "page", "slowly"),
+                Line(15, "the", "lamp", "is", "low", "tonight"),
+                Line(19, "and", "every", "word", "is", "read"),
+            ],
+            new LyricProvenance("Word-by-word", "Test")),
+        Style = LyricStyle.Default with { OpeningTitle = true },
+    };
+
+    private static int Differing(byte[] a, byte[] b, int fromX, int toX, int fromY, int toY)
+    {
+        var count = 0;
+        for (var y = fromY; y < toY; y++)
+        for (var x = fromX; x < toX; x++)
+        {
+            var i = (y * Width + x) * 4;
+            if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 24) count++;
+        }
+        return count;
+    }
+
+    [Fact]
+    public void TheOpeningTitleIsDrawnOverThePageAndGoneByTheFirstLine()
+    {
+        using var layer = Layer();
+        var scene = LateStart();
+        var off = scene with { Style = scene.Style with { OpeningTitle = false } };
+        byte[] Frame(SceneSnapshot shown, double time)
+        {
+            _stage.Settle([layer], shown, time, 100 + time, 1);
+            _stage.Render([layer], shown, time, 100 + time, 1);
+            return _stage.Pixels();
+        }
+        var on = Frame(scene, 5);
+        var plain = Frame(off, 5);
+        // The card, low on the left, over the paper (the page under it is the same page).
+        var card = Differing(on, plain, 0, Width / 2, Height / 2, Height);
+        Assert.True(card > 2000, $"the opening title changed only {card} pixels of the page's lower left");
+        Assert.Equal(0, Differing(on, plain, Width * 3 / 4, Width, 0, Height));
+        var page = Count(on);
+        Assert.True(page.Light > Width * Height / 2, "the page is still drawn under the title");
+        var saved = Environment.GetEnvironmentVariable("LUNALYR_BOOK_TITLE_PNG");
+        if (!string.IsNullOrEmpty(saved))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+            Png.Save(saved, on, Width, Height);
+        }
+        // Gone once the first line can show.
+        Assert.Equal(0, Differing(Frame(scene, 11.6), Frame(off, 11.6), 0, Width, 0, Height));
+        Assert.Empty(_sink.Entries);
+    }
+
+    /// <summary>A background that counts the frames it is drawn in.</summary>
+    private sealed class Counting : IRenderLayer
+    {
+        public int Drawn { get; private set; }
+        public void CreateResources(Vortice.Direct2D1.ID2D1DeviceContext dc, Vortice.DirectWrite.IDWriteFactory dwrite, Vector2 size, float scale) { }
+        public void Resize(Vector2 size, float scale) { }
+        public void Render(in FrameContext frame)
+        {
+            Drawn++;
+            frame.Dc.Clear(new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.6f, 1));
+        }
+        public void ReleaseResources() { }
+        public bool IsAnimating => true;
+        public void Dispose() { }
+    }
+
+    // Ported from d149288 (NowPlayingView's bookCovers): the wallpaper under Book's page is paused and hidden until Book
+    // leaves.
+    [Fact]
+    public void TheWallpaperIsPausedUnderThePageUntilBookLeaves()
+    {
+        using var surface = new Lunalyr.Render.Diagnostics.OffscreenSurface(Width, Height);
+        var background = new Counting();
+        var factory = new BookFactory(SimpleWordBreaker.Instance, new Logger(LogLevel.Warn, _sink), fontFolder: FontFolder());
+        using var book = factory.Create();
+        surface.Prepare(book);
+        IRenderLayer[] layers = [background, book];
+        var scene = Synced();
+        var wall = 100.0;
+        void Draw(SceneSnapshot shown, IRenderLayer[] drawn, int frames)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                wall += 0.1;
+                surface.Draw(drawn, shown, 4.9, true, wall, 0.1, measureStage: true);
+            }
+        }
+        // The page comes in: the wallpaper fades out under the paper over 0.6 s, then is not drawn at all.
+        Draw(scene, layers, 3);
+        Assert.Equal(3, background.Drawn);
+        Assert.InRange(surface.CoverLevel, 0.45, 0.55);
+        Draw(scene, layers, 10);
+        Assert.Equal(1, surface.CoverLevel);
+        var paused = background.Drawn;
+        Assert.InRange(paused, 5, 6);
+        Draw(scene, layers, 20);
+        Assert.Equal(paused, background.Drawn);
+        // What shows is the page, on the paper's colour: nothing of the wallpaper's blue.
+        var pixels = surface.ReadPixels();
+        var (light, _, _) = Count(pixels);
+        Assert.True(light > Width * Height / 2, $"the page is light in only {light} pixels");
+        // Plain lyrics: Book stops drawing its page, and the wallpaper comes back at once (drawn as the cover fades).
+        var plain = scene with { Lyrics = new LyricResult.Plain(["turn the page slowly"], new LyricProvenance("Plain", "Test")) };
+        Draw(plain, layers, 1);
+        Assert.Equal(paused + 1, background.Drawn);
+        Draw(plain, layers, 10);
+        Assert.Equal(0, surface.CoverLevel);
+        Assert.Equal(paused + 11, background.Drawn);
+        // Back to the page: paused again; then another layout on top never covers it.
+        Draw(scene, layers, 10);
+        Assert.Equal(1, surface.CoverLevel);
+        var editorial = new EditorialFactory(SimpleWordBreaker.Instance, Logger.Null).Create();
+        using (editorial)
+        {
+            surface.Prepare(editorial);
+            var before = background.Drawn;
+            Draw(scene, [background, editorial], 10);
+            Assert.Equal(0, surface.CoverLevel);
+            Assert.Equal(before + 10, background.Drawn);
+        }
+        Assert.Empty(_sink.Entries);
+    }
 }

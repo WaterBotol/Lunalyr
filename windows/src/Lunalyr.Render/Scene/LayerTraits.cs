@@ -31,3 +31,14 @@ public interface ISongPacedLayer
     /// <summary>The song time from which the layer moves again; infinity when nothing will (or the clock does not pace it).</summary>
     double NextMoveAt { get; }
 }
+
+/// <summary>
+/// A lyric layer that can cover the whole surface (Book's page): while it does, the wallpaper beneath can't be seen, so
+/// the surface pauses it and leaves it undrawn, a plain colour in its place, until the layer stops covering (the Mac's
+/// <c>BookCoversWallpaper</c>, d149288). Asked on the render thread before the backgrounds are drawn.
+/// </summary>
+public interface IWallpaperCover
+{
+    /// <summary>The colour (straight RGBA) in the wallpaper's place while the layer covers it in this frame; null when it doesn't.</summary>
+    System.Numerics.Vector4? Covers(in FrameContext frame);
+}

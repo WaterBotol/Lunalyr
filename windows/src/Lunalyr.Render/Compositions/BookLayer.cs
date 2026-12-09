@@ -16,8 +16,11 @@
 //    the same dark ink either way.
 //  * Action words move by their whole-word pose at 60% of their strength (BookPageView.actionShare), as Text messages'
 //    words do: travel, tilt, scale and fade, a turn drawn flat (its width narrowed), and no tint or glow on the dark ink.
-//  * The song title over the page (the opening title) and the wallpaper paused under it are not drawn here: the shared
-//    stage and the wallpaper have no hook for them yet.
+//  * The song's opening title is drawn over the page by the shared stage's own card (LyricCompositionLayer.RenderOpening),
+//    as the Mac draws it over every scene; the chapter heading (BookTitle) is the page's.
+//  * While the page is drawn the layer covers the wallpaper (IWallpaperCover, the Mac's BookCoversWallpaper of d149288):
+//    each surface, and the Settings picture, fades its background out under the paper's colour over 0.6 s, then leaves
+//    it undrawn (paused) until Book stops drawing its page (plain lyrics, another layout, Karaoke, hidden lyrics).
 
 using System.Globalization;
 using System.Numerics;
@@ -42,7 +45,7 @@ namespace Lunalyr.Render.Compositions;
 /// Karaoke mode, the floating title card's own window) is drawn by the shared stage underneath, as the Mac draws Book
 /// only for a scene of synced lines.
 /// </summary>
-internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
+internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer, IWallpaperCover
 {
     /// <summary>The paper's colour (BookPaper.colour), the ink's (BookSheet.ink) and the pencil's (PencilNote.pencil).</summary>
     private static readonly Vector3 PaperColour = new(0.957f, 0.932f, 0.874f);
@@ -200,7 +203,17 @@ internal sealed class BookLayer : LyricCompositionLayer, IRenderLayer
         {
             dc.Transform = saved;
         }
+        // The song's opening title over the page, as over every other layout (the Mac draws it over the scene, Book's
+        // page or not).
+        if (RenderOpening(frame)) _animating = true;
     }
+
+    /// <summary>
+    /// The page covers the whole surface while Book draws it: the wallpaper under it is paused and hidden, the paper's
+    /// colour in its place (the Mac's BookCoversWallpaper, d149288).
+    /// </summary>
+    Vector4? IWallpaperCover.Covers(in FrameContext frame) =>
+        Shown(frame) is null ? null : new Vector4(PaperColour, 1);
 
     /// <summary>The synced lines Book draws as its page, or null when the shared stage draws the scene.</summary>
     private IReadOnlyList<LyricLine>? Shown(in FrameContext frame)

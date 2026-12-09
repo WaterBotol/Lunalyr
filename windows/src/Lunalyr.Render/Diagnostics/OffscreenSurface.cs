@@ -102,10 +102,17 @@ public sealed class OffscreenSurface : IDisposable
             Dc = Context, DWrite = DWrite, D2DFactory = Factory, Size = Size, Scale = Scale, WallSeconds = wallSeconds,
             SongSeconds = songSeconds, IsPlaying = playing, Scene = scene, DeltaSeconds = deltaSeconds, SongJoined = songJoined,
         };
+        // The top layer covering the whole picture (Book's page) pauses what is under it, as on the wallpaper
+        // (Engine.WallpaperCover): it fades under the cover's colour, then is left undrawn.
+        _cover.Step(layers.Count > 1 ? Engine.WallpaperCover.Asked(layers[^1], frame) : null, deltaSeconds, false);
+        var covered = _cover.Covered;
+        if (covered) _cover.Clear(Context);
         for (var i = 0; i < layers.Count; i++)
         {
             Context.Transform = Matrix3x2.Identity;
-            if (measureStage && i == layers.Count - 1 && i > 0)
+            if (covered && i < layers.Count - 1) continue;
+            if (i == layers.Count - 1 && i > 0) _cover.Fill(Context, Size);
+            if (measureStage && !covered && i == layers.Count - 1 && i > 0)
             {
                 var measured = layers[0] is IMeasuredStage stage ? stage.StageUnbacked : null;
                 if (!ReferenceEquals(layers[0], _stageFor))
@@ -130,6 +137,10 @@ public sealed class OffscreenSurface : IDisposable
     private readonly Engine.StageMeter _stage = new();
     private object? _stageFor;
     private readonly Engine.StageLimitShade _limit = new();
+    private readonly Engine.WallpaperCover _cover = new();
+
+    /// <summary>How far the top layer's cover over the layers beneath has come in (0-1; 1: they are paused).</summary>
+    public double CoverLevel => _cover.Level;
 
     private ID2D1Bitmap1? _inset;
 
@@ -225,6 +236,7 @@ public sealed class OffscreenSurface : IDisposable
         Context.Target = null;
         _stage.Dispose();
         _limit.Dispose();
+        _cover.Dispose();
         _inset?.Dispose();
         _readback.Dispose();
         _target.Dispose();

@@ -313,8 +313,8 @@ public sealed partial class RenderEngine
             case SurfaceState.Frozen:
                 return s.NeedsFrame; // one still frame for whatever changed, then nothing
             default:
-                // The dimming behind the lyrics is easing: frames until it settles.
-                if (s.NeedsFrame || s.LimitMoving) return true;
+                // The dimming behind the lyrics, or the cover over the wallpaper, is easing: frames until it settles.
+                if (s.NeedsFrame || s.LimitMoving || s.Cover.Moving) return true;
                 if (IsIdle(s, now, song, playing))
                 {
                     s.Idle = true;
@@ -356,6 +356,9 @@ public sealed partial class RenderEngine
         if (s.Backgrounds is not null)
             foreach (var e in s.Backgrounds.Entries)
                 backgroundAnimates |= !e.Layer.Broken && e.Layer.Layer.IsAnimating;
+        // Under a whole cover (Book's page) the wallpaper is paused: it asks for no frames. The cover coming or going does.
+        if (s.Cover.Covered) backgroundAnimates = false;
+        backgroundAnimates |= s.Cover.Moving;
         // A layer still between song-timed moves (karaoke) advances again once the song reaches its next one.
         bool lyricsAdvance = s.Lyric is { Broken: false } lyric && (lyric.Layer.IsAnimating || s.SceneFader.Fading
             || (lyric.Layer is Scene.ISongPacedLayer paced && FrameClockPolicy.SongMoves(paced.NextMoveAt, song, playing)));
@@ -391,13 +394,30 @@ public sealed partial class RenderEngine
         {
             // Opaque black beneath, as the Mac's window is, unless a see-through background is on screen.
             bool seeThrough = s.SeeThrough && ShowsSeeThrough(s);
-            dc.Clear(seeThrough ? new Color4(0, 0, 0, 0) : new Color4(0, 0, 0, 1));
-            s.Backgrounds?.Layers(now, _options.BackgroundFadeSeconds, s.Drawn, IsOpaque);
-            foreach (var d in s.Drawn)
-                // A background still loading is drawn unseen, so it can load (a video starts decoding when first drawn).
-                if (d.Opacity > 0) DrawLayer(s, d.Layer, frame, d.Opacity);
-                else if (d.Layer.Layer is IFirstFrameLayer { HasFirstFrame: false }) DrawLayer(s, d.Layer, frame, 0.001);
             var lyricOpacity = LyricFocusOpacity * LyricsShownPresence(now);
+            // A lyric layer drawing over the whole surface (Book's page) covers the wallpaper: it fades out under the
+            // cover's colour and, once covered, is paused and left undrawn until the layer stops covering.
+            var cover = lyricOpacity > 0.001 && s.Lyric is { Broken: false, HasResources: true } covering
+                ? WallpaperCover.Asked(covering.Layer, frame) : null;
+            if (s.Cover.Step(cover, frame.DeltaSeconds, double.IsNaN(s.LastFrameWall)))
+                _log.Info(s.Cover.Covered
+                    ? $"Surface {s.Index}: the lyric layer covers the wallpaper; the wallpaper is paused under it"
+                    : $"Surface {s.Index}: the lyric layer no longer covers the wallpaper; the wallpaper resumes");
+            var covered = s.Cover.Covered;
+            s.Backgrounds?.Layers(now, _options.BackgroundFadeSeconds, s.Drawn, IsOpaque);
+            if (covered)
+            {
+                s.Cover.Clear(dc);
+            }
+            else
+            {
+                dc.Clear(seeThrough ? new Color4(0, 0, 0, 0) : new Color4(0, 0, 0, 1));
+                foreach (var d in s.Drawn)
+                    // A background still loading is drawn unseen, so it can load (a video starts decoding when first drawn).
+                    if (d.Opacity > 0) DrawLayer(s, d.Layer, frame, d.Opacity);
+                    else if (d.Layer.Layer is IFirstFrameLayer { HasFirstFrame: false }) DrawLayer(s, d.Layer, frame, 0.001);
+                s.Cover.Fill(dc, frame.Size);
+            }
             // How bright the wallpaper is behind the lyrics: the background in front (the one fading in, or the only one)
             // says how bright it measured.
             double? measured = null;
@@ -409,17 +429,27 @@ public sealed partial class RenderEngine
                 s.StageFor = front.Current;
                 s.Stage.Restart();
             }
-            if (measured is null && !seeThrough && s.Target is not null && s.Lyric is not null && lyricOpacity > 0.001)
+            if (measured is null && !covered && !seeThrough && s.Target is not null && s.Lyric is not null && lyricOpacity > 0.001)
             {
                 s.Stage.Tick(dc, s.Target, (int)s.Target.PixelSize.Width, (int)s.Target.PixelSize.Height, now);
                 measured = s.Stage.Value;
             }
             // Lyrics are always light: a wallpaper too bright for them is dimmed behind them (StageLimitShade).
             var lyricsShown = s.Lyric is not null && lyricOpacity > 0.001;
-            measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown && StageLimitShade.Wanted(frame), frame.DeltaSeconds,
-                double.IsNaN(s.LastFrameWall), out var dimming);
-            s.LimitMoving = dimming;
-            NoteStage(s);
+            if (covered)
+            {
+                // Nothing of the wallpaper shows to measure or dim; the dimming is gone when it comes back.
+                measured = null;
+                s.Limit.Apply(dc, frame.Size, null, false, frame.DeltaSeconds, true, out _);
+                s.LimitMoving = false;
+            }
+            else
+            {
+                measured = s.Limit.Apply(dc, frame.Size, measured, lyricsShown && StageLimitShade.Wanted(frame), frame.DeltaSeconds,
+                    double.IsNaN(s.LastFrameWall), out var dimming);
+                s.LimitMoving = dimming;
+                NoteStage(s);
+            }
             if (lyricsShown && s.Lyric is { } lyric)
             {
                 var lyricFrame = measured is null ? frame : frame with { StageUnbacked = measured };
@@ -762,6 +792,7 @@ public sealed partial class RenderEngine
         s.Stage.Release();
         s.SceneFader.Release();
         s.Limit.Release();
+        s.Cover.Release();
         foreach (var slot in s.AllLayers()) ReleaseSlotResources(slot);
         s.FloatingDrawer?.ReleaseResources();
         if (s.Gpu is { } gpu) gpu.Dc.Target = null;
