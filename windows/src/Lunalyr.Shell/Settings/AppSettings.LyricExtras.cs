@@ -97,7 +97,7 @@ public sealed partial record AppSettings
     /// <summary>The custom gradient's two to four colours, <c>#RRGGBB</c> (Mac <c>custom.lyricColourCustom</c>).</summary>
     public IReadOnlyList<string> LyricColourCustom { get; init; } = [.. LyricColourOptions.DefaultCustom];
 
-    /// <summary>"Make the colours pastel" (Mac <c>custom.lyricColourPastel</c>, on by default): only the custom gradient offers it.</summary>
+    /// <summary>"Make the colours pastel" (Mac <c>custom.lyricColourPastel</c>, on by default): every colour mode on Windows.</summary>
     public bool LyricColourPastel { get; init; } = true;
 
     // ---- Word entrances ----

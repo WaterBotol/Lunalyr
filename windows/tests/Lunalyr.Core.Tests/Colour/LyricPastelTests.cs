@@ -4,8 +4,9 @@ using Lunalyr.Core.Colour;
 namespace Lunalyr.Core.Tests.Colour;
 
 /// <summary>
-/// "Make the colours pastel", for the custom gradient: off keeps the picked colours (lightened only as contrast needs);
-/// the contrast floors hold either way; other modes always ease to pastel. Ported from the Mac's LyricPastelTests.swift
+/// "Make the colours pastel", for every colour mode (a Windows divergence: the Mac offers it only for the custom
+/// gradient): off keeps the picked or cover colours (lightened only as contrast and Windows' light ink need); the
+/// contrast floors hold either way. Ported from the Mac's LyricPastelTests.swift
 /// (cab0212, 7957a6e, 1763cce) and its SungSweepPaletteTests change (939fd78). The stored-setting half is in the Shell
 /// tests.
 /// </summary>
@@ -60,16 +61,68 @@ public sealed class LyricPastelTests
         }
     }
 
-    // Ported from LyricPastelTests.swift: testOnlyTheCustomGradientCanTurnPastelOff
+    // Windows divergence (the owner, 10 Dec 2026): replaces the Mac's testOnlyTheCustomGradientCanTurnPastelOff.
+    // "Make the colours pastel" applies to every mode.
     [Fact]
-    public void OnlyTheCustomGradientCanTurnPastelOff()
+    public void EveryModeCanTurnPastelOff()
     {
-        Assert.False(LyricColourOptions.PastelApplies(false, LyricColourMode.CustomGradient));
-        foreach (var mode in Enum.GetValues<LyricColourMode>().Where(m => m != LyricColourMode.CustomGradient))
+        Assert.False(LyricColourOptions.PastelApplies(false));
+        Assert.True(LyricColourOptions.PastelApplies(true));
+        foreach (var mode in new[] { LyricColourMode.AlbumDrift, LyricColourMode.SungSweep, LyricColourMode.CustomGradient })
         {
-            Assert.True(LyricColourOptions.PastelApplies(false, mode), mode.ToString());
+            var on = Settled(new LyricInkInputs(mode) { Custom = Deep, Album = Vivid, Backdrop = 0.03, Pastel = true });
+            var off = Settled(new LyricInkInputs(mode) { Custom = Deep, Album = Vivid, Backdrop = 0.03, Pastel = false });
+            Assert.True(Math.Abs(on.Stops.S0.Chroma - off.Stops.S0.Chroma) > 0.01, mode.ToString());
         }
-        Assert.True(LyricColourOptions.PastelApplies(true, LyricColourMode.CustomGradient));
+    }
+
+    private static readonly Vector3[] Vivid = [new(0.92f, 0.12f, 0.10f), new(0.95f, 0.30f, 0.08f)];
+    private static readonly Vector3[] Murky = [new(0.20f, 0.08f, 0.06f), new(0.10f, 0.14f, 0.30f), new(0.05f, 0.25f, 0.10f)];
+
+    [Theory]
+    [InlineData(LyricColourMode.AlbumDrift)]
+    [InlineData(LyricColourMode.SungSweep)]
+    public void OffKeepsTheCoversOwnColours(LyricColourMode mode)
+    {
+        LyricInk Of(bool pastel) => Settled(new LyricInkInputs(mode) { Album = Vivid, Backdrop = 0.03, Pastel = pastel });
+        var off = Of(false);
+        var on = Of(true);
+        // The cover's saturated reds and oranges keep their chroma rather than being softened.
+        Assert.True(off.Stops.S0.Chroma > on.Stops.S0.Chroma + 0.05, $"{mode}: off {off.Stops.S0.Chroma}, on {on.Stops.S0.Chroma}");
+    }
+
+    [Theory]
+    [InlineData(LyricColourMode.AlbumDrift)]
+    [InlineData(LyricColourMode.SungSweep)]
+    public void OffStaysLightAndReadableOnADarkCover(LyricColourMode mode)
+    {
+        foreach (var backdrop in new[] { 0.02, 0.1, 0.2 })
+        {
+            foreach (var cover in new[] { Murky, Vivid, Album })
+            {
+                var ink = Settled(new LyricInkInputs(mode) { Album = cover, Backdrop = backdrop, Pastel = false });
+                for (var i = 0; i < 4; i++)
+                    Assert.True(ink.Stops[i].L >= LyricInk.RawCoverLightness - 0.02, $"{mode} {backdrop} stop {i}: L {ink.Stops[i].L}");
+                for (var step = 0; step <= 12; step++)
+                {
+                    var colour = Perceptual.Readable(ink.Gradient(step / 12.0), backdrop, ink.Contrast, keepingColour: true);
+                    var ratio = (Perceptual.Luminance(colour) + 0.05) / (backdrop + 0.05);
+                    Assert.True(ratio >= LyricInk.MinimumContrast - 0.05, $"{mode} {backdrop} slot {step}: {ratio}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void LightRawLiftsOnlyLightnessOfDarkColours()
+    {
+        var dark = OkLab.FromLch(0.35, 0.12, 1.0);
+        var lifted = LyricInk.LightRaw(dark);
+        Assert.Equal(LyricInk.RawCoverLightness, lifted.L, 6);
+        Assert.Equal(0.12, lifted.Chroma, 6);
+        Assert.Equal(1.0, lifted.Hue, 6);
+        var light = OkLab.FromLch(0.85, 0.1, 2.0);
+        Assert.Equal(light, LyricInk.LightRaw(light));
     }
 
     // Ported from LyricPastelTests.swift: testAPickedRedStaysRedWithPastelOff

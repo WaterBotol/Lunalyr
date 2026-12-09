@@ -210,4 +210,27 @@ public sealed class LyricStyleExtrasRenderTests : IDisposable
         Assert.Equal(LyricInks.DriftPhase(20), LyricInks.DriftPhase(10, speed: 2));
         Assert.Equal(LyricInks.DriftPhase(10, speed: 2), LyricInks.DriftPhase(10, speed: 9)); // clamped to 2
     }
+
+    /// <summary>
+    /// Windows' own (the owner, 10 Dec 2026): "Make the colours pastel" off reaches the settled ink for every cover mode,
+    /// not only the custom gradient, and a change of it re-settles the ink.
+    /// </summary>
+    [Fact]
+    public void PastelOffReachesEveryColourMode()
+    {
+        // A deep, saturated cover: its own colours are far from their pastels.
+        var palette = Fixtures.Night with { ArtworkStops = [new(0.55f, 0.06f, 0.05f), new(0.08f, 0.12f, 0.45f), new(0.05f, 0.35f, 0.12f)] };
+        foreach (var mode in new[] { LyricColourMode.AlbumDrift, LyricColourMode.SungSweep, LyricColourMode.CustomGradient })
+        {
+            var on = LyricStyle.Default with { ColourMode = mode, ColourCustom = new ValueList(["#B91C1C", "#1E3A8A"]) };
+            var off = on with { ColourPastel = false };
+            Assert.False(LyricInks.SameInk(on, off), mode.ToString());
+            var a = LyricInks.Settled(palette, on);
+            var b = LyricInks.Settled(palette, off);
+            Assert.NotEqual(a.Stops, b.Stops);
+            // Cover colours stay light ink; the custom gradient keeps its own gentler floor (LyricPastelTests).
+            if (mode == LyricColourMode.CustomGradient) continue;
+            for (var i = 0; i < b.StopCount; i++) Assert.True(b.Stops[i].L >= 0.6, $"{mode} stop {i}: L {b.Stops[i].L}");
+        }
+    }
 }

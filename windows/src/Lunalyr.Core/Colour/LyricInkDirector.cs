@@ -436,7 +436,8 @@ public sealed class LyricInkDirector
         {
             _sweepStops = new InkStops(LyricInk.SweepPastel(pair.Main), LyricInk.SweepPastel(pair.Partner),
                                        LyricInk.SweepPastel(pair.Main), LyricInk.SweepPastel(pair.Partner));
-            _sweepRawStops = new InkStops(pair.Main, pair.Partner, pair.Main, pair.Partner);
+            _sweepRawStops = new InkStops(LyricInk.LightRaw(pair.Main), LyricInk.LightRaw(pair.Partner),
+                                          LyricInk.LightRaw(pair.Main), LyricInk.LightRaw(pair.Partner));
         }
         else
         {
@@ -494,7 +495,7 @@ public sealed class LyricInkDirector
         OkLab At(int index) => lyric.Count == 0 ? OkLab.White : lyric[index % lyric.Count];
         _albumStops = new InkStops(At(0), At(1), At(2), At(3));
         var raw = picks.OrderBy(c => c.Hue).ToList();
-        OkLab Raw(int index) => raw.Count == 0 ? OkLab.White : raw[index % raw.Count];
+        OkLab Raw(int index) => raw.Count == 0 ? OkLab.White : LyricInk.LightRaw(raw[index % raw.Count]);
         _albumRawStops = new InkStops(Raw(0), Raw(1), Raw(2), Raw(3));
     }
 

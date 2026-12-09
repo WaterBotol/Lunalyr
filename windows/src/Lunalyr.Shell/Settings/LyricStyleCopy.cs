@@ -102,9 +102,19 @@ public static class LyricStyleCopy
         _ => "Colours from the cover drift slowly through the words.",
     };
 
-    /// <summary>The Mac's help for "Make the colours pastel" (cab0212).</summary>
+    /// <summary>The Mac's help for "Make the colours pastel" (cab0212), for the custom gradient.</summary>
     public const string Pastel =
         "Eases your colours to soft pastels. Off keeps them as you picked them, lightened only as far as they need to stay readable.";
+
+    /// <summary>"Make the colours pastel"'s help for <paramref name="mode"/>: it applies to every mode on Windows.</summary>
+    public static string PastelDetail(LyricColourMode mode) => mode switch
+    {
+        LyricColourMode.CustomGradient => Pastel,
+        LyricColourMode.Standard => "White type has nothing to soften. With another colour mode, eases its colours to soft pastels.",
+        LyricColourMode.MusicReactive =>
+            "Music reactive makes its own light colours from the cover's hues, so this changes nothing here. Other modes use it.",
+        _ => "Eases the cover's colours to soft pastels. Off keeps them as they come from the cover, only lightened so the lyrics stay light and readable.",
+    };
 
     public const string ColourBacking =
         "Automatic text backing helps the pastels stay visible on bright wallpapers. Colours fade between shades and hold almost still while Windows’ animation effects are off.";

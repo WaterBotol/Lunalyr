@@ -356,8 +356,9 @@ public sealed record LyricStyle
     public ValueList ColourCustom { get; init; } = new(Lunalyr.Core.Colour.LyricColourOptions.DefaultCustom);
 
     /// <summary>
-    /// The custom gradient's colours eased to pastel (on by default; the Mac's <c>custom.lyricColourPastel</c>). Off keeps
-    /// them as picked, lightened only as far as the contrast floor needs.
+    /// Every colour mode's colours eased to pastel (on by default; the Mac's <c>custom.lyricColourPastel</c>, which there
+    /// covers only the custom gradient). Off keeps them as picked or as the cover gives them, lightened only as far as
+    /// Windows' light ink and the contrast floor need.
     /// </summary>
     public bool ColourPastel { get; init; } = true;
 

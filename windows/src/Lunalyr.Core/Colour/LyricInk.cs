@@ -78,11 +78,13 @@ public static class LyricColourOptions
         double.IsFinite(value) ? Math.Min(StrengthMax, Math.Max(StrengthMin, value)) : 1;
 
     /// <summary>
-    /// Whether <paramref name="mode"/>'s colours are eased to pastel (<see cref="LyricInkInputs.Pastel"/>): always, but
-    /// for a custom gradient with "Make the colours pastel" off (the Mac's cab0212). Only the custom gradient offers
-    /// it: the cover's own colours, unpastelled, came out muddy on dark wallpapers and grey for muted covers.
+    /// Whether the colours are eased to pastel (<see cref="LyricInkInputs.Pastel"/>): exactly when
+    /// "Make the colours pastel" is on, for every mode. The Mac offers it only for the custom gradient (cab0212); on
+    /// Windows the owner asked for it everywhere (10 Dec 2026). Off, cover colours come as they are, lifted only to
+    /// <see cref="LyricInk.RawCoverLightness"/> so the lyrics stay light; the contrast floors hold either way.
+    /// Music reactive builds its own colours from the cover's hues and Standard is white, so neither changes.
     /// </summary>
-    public static bool PastelApplies(bool pastel, LyricColourMode mode) => pastel || mode != LyricColourMode.CustomGradient;
+    public static bool PastelApplies(bool pastel) => pastel;
 
     /// <summary>Two to four valid colours, upper-cased; missing ones come from the defaults.</summary>
     public static List<string> Sanitised(IEnumerable<string> values)
@@ -172,6 +174,17 @@ public record struct LyricInk
     // ---- The Mac's f4bad58 (the owner, 29 Nov 2026: "make it pick like 2 similarish colours from an album for sung
     // sweep / if album is mostly black n white then use a very faint blue"; "pastel colours are preferred and its
     // preferred not to be tooo strong") ----
+
+    /// <summary>
+    /// The least OKLab lightness a cover colour keeps with "Make the colours pastel" off. Windows' lyrics are always
+    /// light ink, so a dark or muddy cover colour is lifted to here; hue and chroma stay the cover's own (no pastel
+    /// softening), and the contrast floors still apply on top.
+    /// </summary>
+    public const double RawCoverLightness = 0.72;
+
+    /// <summary>A cover colour as it comes, lifted only to <see cref="RawCoverLightness"/>: pastel off for cover modes.</summary>
+    public static OkLab LightRaw(OkLab colour) =>
+        colour.L >= RawCoverLightness ? colour : OkLab.FromLch(RawCoverLightness, colour.Chroma, colour.Hue);
 
     /// <summary>The most chroma Sung sweep's pastel has: softer than Album drift's.</summary>
     public const double SweepPastelChroma = 0.065;

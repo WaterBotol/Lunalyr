@@ -34,7 +34,7 @@ internal static class LyricInks
             Speed = style.ColourSpeed,
             Strength = style.ColourStrength,
             Custom = CustomColours(style),
-            Pastel = LyricColourOptions.PastelApplies(style.ColourPastel, style.ColourMode),
+            Pastel = LyricColourOptions.PastelApplies(style.ColourPastel),
             Album = palette.ArtworkStops,
             Backdrop = palette.TextBackdrop,
             Unbacked = palette.TextUnbacked,
@@ -72,6 +72,7 @@ internal static class LyricInks
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
         return a.ColourMode == b.ColourMode && a.ColourStrength.Equals(b.ColourStrength) && Equals(a.ColourCustom, b.ColourCustom)
+            && a.ColourPastel == b.ColourPastel
             && a.HighlightMode == b.HighlightMode && a.HighlightCustom == b.HighlightCustom;
     }
 
