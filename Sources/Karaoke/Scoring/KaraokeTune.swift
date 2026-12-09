@@ -579,11 +579,16 @@ final class KaraokeTuneStore: ObservableObject {
             for url in files(.chart) { read[url] = self.read(url) }
             charts = read
         }
-        return (charts ?? [:]).values
-            .map { (guide: $0, title: LyricQuery.similarity($0.title, title), artist: LyricQuery.similarity($0.artist, artist)) }
-            .filter { $0.title >= 0.95 && $0.artist >= 0.85 }
-            .sorted { ($0.title + $0.artist, $0.guide.seconds) > ($1.title + $1.artist, $1.guide.seconds) }
-            .map(\.guide)
+        struct Match { let guide: KaraokeTune; let score: Double; let seconds: Double }
+        var matches: [Match] = []
+        for guide in (charts ?? [:]).values {
+            let byTitle: Double = LyricQuery.similarity(guide.title, title)
+            let byArtist: Double = LyricQuery.similarity(guide.artist, artist)
+            guard byTitle >= 0.95, byArtist >= 0.85 else { continue }
+            matches.append(Match(guide: guide, score: byTitle + byArtist, seconds: guide.seconds))
+        }
+        matches.sort { ($0.score, $0.seconds) > ($1.score, $1.seconds) }
+        return matches.map(\.guide)
     }
 
     // MARK: Keeping
