@@ -65,7 +65,7 @@ public sealed class ShippedDefaultsTests
         Assert.Equal("sungSweep", s.LyricColourMode);
         Assert.Equal(0.826, s.LyricColourSpeed, 3);
         Assert.Equal(2, s.LyricColourStrength);
-        Assert.False(s.LyricColourPastel);
+        Assert.True(s.LyricColourPastel);
         Assert.Equal("album", s.LyricHighlightMode);
         // Stored in the mix's own order.
         Assert.Equal(["cutoutHighlight", "fade", "lift", "orbit"], s.WordEntranceMix.Order());

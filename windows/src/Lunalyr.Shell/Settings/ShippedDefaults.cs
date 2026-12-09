@@ -80,7 +80,7 @@ public static class ShippedDefaults
     public const string LyricColourMode = "sungSweep";
     public const double LyricColourSpeed = 0.8259117625584113;
     public const double LyricColourStrength = 2;
-    public const bool LyricColourPastel = false;
+    public const bool LyricColourPastel = true;
     public const string LyricHighlightMode = "album";
     public static IReadOnlyList<string> WordEntranceMix { get; } = ["cutoutHighlight", "orbit", "lift", "fade"];
 
