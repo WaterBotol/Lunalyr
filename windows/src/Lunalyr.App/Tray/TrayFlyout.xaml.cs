@@ -8,6 +8,7 @@ using Lunalyr.Shell.Extras;
 using Lunalyr.Shell.Flyout;
 using Lunalyr.Shell.LyricTools;
 using Lunalyr.Shell.Settings;
+using Lunalyr.Shell.Updates;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
@@ -436,6 +437,7 @@ public sealed partial class TrayFlyout : Window
             SingAlongButton.Visibility = state.ShowsSingAlong ? Visibility.Visible : Visibility.Collapsed;
             RefreshKaraokePanel(settings);
             ShowLyricsControl(settings);
+            ShowUpdatesAndFooter();
             var floats = _host.FloatsAnywhere(settings);
             FloatingToggle.IsChecked = floats;
             EditPositionToggle.IsChecked = floats && _host.FloatingEditing;
@@ -941,6 +943,59 @@ public sealed partial class TrayFlyout : Window
         if (_updating) return;
         var on = CreditsToggle.IsChecked == true;
         _host.Settings.Update(s => s with { CreditsLayer = on });
+        Refresh();
+    }
+
+    /// <summary>The update banner and the footer's Guide and Check for Updates… rows (TrayFooter, TrayUpdateBanner).</summary>
+    private void ShowUpdatesAndFooter()
+    {
+        GuideText.Text = TrayFooter.Guide;
+        AutomationProperties.SetName(GuideButton, TrayFooter.Guide);
+        ToolTipService.SetToolTip(GuideButton, TrayFooter.GuideHelp);
+
+        var updates = _host.Updates;
+        CheckUpdatesText.Text = TrayFooter.CheckForUpdates;
+        AutomationProperties.SetName(CheckUpdatesButton, TrayFooter.CheckForUpdates);
+        CheckUpdatesButton.Visibility = updates is not null && TrayFooter.ShowsCheckRow(updates) ? Visibility.Visible : Visibility.Collapsed;
+        var enabled = updates is not null && TrayFooter.CheckEnabled(updates);
+        CheckUpdatesButton.IsEnabled = enabled;
+        ToolTipService.SetToolTip(CheckUpdatesButton, enabled ? null : updates?.Phase == UpdatePhase.Off ? updates.Status : TrayFooter.CheckDisabledHelp);
+
+        if (updates is not null && TrayUpdateBanner.Shows(updates, _host.UpdateBannerDismissed))
+        {
+            UpdateBanner.Title = TrayUpdateBanner.Headline(updates.NewVersion);
+            UpdateBanner.Message = TrayUpdateBanner.Message;
+            UpdateNowButton.Content = TrayUpdateBanner.Update;
+            ToolTipService.SetToolTip(UpdateNowButton, TrayUpdateBanner.UpdateHelp);
+            UpdateNowButton.IsEnabled = updates.Phase != UpdatePhase.Downloading;
+            UpdateLaterButton.Content = TrayUpdateBanner.Later;
+            ToolTipService.SetToolTip(UpdateLaterButton, TrayUpdateBanner.LaterHelp);
+            UpdateBanner.IsOpen = true;
+        }
+        else UpdateBanner.IsOpen = false;
+    }
+
+    private void GuideButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        App.GuideNavigation.Open();
+    }
+
+    private void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _host.CheckForUpdatesFromTray();
+    }
+
+    private void UpdateNowButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _host.UpdateFromTray();
+    }
+
+    private void UpdateLaterButton_Click(object sender, RoutedEventArgs e)
+    {
+        _host.DismissUpdateBanner();
         Refresh();
     }
 

@@ -1,7 +1,7 @@
 // The Lunalyr Guide's pages (the Mac's GuideContent.swift, Test Build 203; Lunalyr's own lines, blame-checked against
 // a99fd65: none), with Windows' content. Every feature, page by page, in the app instead of the README. It never opens
-// by itself: Settings › General's Lunalyr Guide… opens it (GuideNavigation), and later the tray panel and the welcome's
-// last step (hand-offs).
+// by itself: Settings › General's Lunalyr Guide…, the tray panel's Lunalyr Guide row and the welcome's last step open it
+// (GuideNavigation).
 //
 // Pages are data: a picture, a lede and blocks. Wherever the app already knows the answer (the layouts, the lyric
 // sources, the typefaces, the karaoke looks, the wallpaper types, the reading languages, the Discord status choices),

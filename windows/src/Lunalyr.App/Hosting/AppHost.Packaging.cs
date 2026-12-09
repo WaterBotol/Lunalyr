@@ -18,6 +18,7 @@ internal sealed partial class AppHost
     private LaunchAtLoginSwitch? _launchAtLogin;
     private Timer? _updateTimer;
     private bool _updateNoticeShown;
+    private volatile string? _updateBannerDismissed;
 
     public PackagingHooks? Packaging => _updates is null || _launchAtLogin is null
         ? null
@@ -79,6 +80,7 @@ internal sealed partial class AppHost
 
     private void OnUpdateChanged(UpdateState state)
     {
+        if (state.Phase == UpdatePhase.Checking) _updateBannerDismissed = null; // Later lasts until the next check
         // Once a run: a downloaded update says so where the user will see it, then waits in the tray menu and settings.
         if (state.Phase == UpdatePhase.Ready && !_updateNoticeShown)
         {
@@ -86,6 +88,34 @@ internal sealed partial class AppHost
             _tray.Post(() => ShowHud($"Lunalyr {state.NewVersion} is ready to install", "arrow.down.circle"));
         }
     }
+
+    /// <summary>Where updates stand, for the tray panel's footer and banner; null before start-up has set them up.</summary>
+    internal UpdateState? Updates => _updates?.State;
+
+    /// <summary>The version whose tray banner Later hid, until the next check.</summary>
+    internal string? UpdateBannerDismissed => _updateBannerDismissed;
+
+    /// <summary>
+    /// The tray's Check for Updates…: opens Settings › General, where the check's progress and result show, and checks
+    /// (the Mac's <c>updates.check()</c> shows Sparkle's window). A found update is offered there, not downloaded.
+    /// </summary>
+    internal void CheckForUpdatesFromTray()
+    {
+        if (_updates is null) return;
+        OpenSettingsPage("General");
+        if (_updates.State.Phase is not (UpdatePhase.Available or UpdatePhase.Ready)) UpdateAction();
+    }
+
+    /// <summary>The tray banner's Update…: opens Settings › General and downloads, or installs a downloaded update.</summary>
+    internal void UpdateFromTray()
+    {
+        if (_updates is null) return;
+        if (_updates.State.Phase != UpdatePhase.Ready) OpenSettingsPage("General");
+        UpdateAction();
+    }
+
+    /// <summary>The tray banner's Later: hides it for this version until the next check.</summary>
+    internal void DismissUpdateBanner() => _updateBannerDismissed = _updates?.State.NewVersion;
 
     /// <summary>The update button: check, download, or install, depending on where things stand.</summary>
     private void UpdateAction()

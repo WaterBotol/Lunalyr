@@ -294,7 +294,7 @@ public static class OnboardingCopy
 
     public const string GuideButton = "Lunalyr Guide";
 
-    public const string GuideHint = "Opens the guide beside the welcome. It’s in Settings › General any time.";
+    public const string GuideHint = "Opens the guide beside the welcome. It’s in the tray panel any time.";
 
     public const string DoneFirstRun = "Open Settings for the rest: lyric style, timing, readings and more.";
 
