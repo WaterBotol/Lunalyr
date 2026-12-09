@@ -456,6 +456,40 @@ internal abstract partial class LyricCompositionLayer : IRenderLayer
         }
     }
 
+    /// <summary>
+    /// The song's opening title alone, for a layout that draws the rest of the scene itself over the whole layer (Book's
+    /// page): the scene is taken in as <see cref="Render"/> takes it, and the card is drawn over what is there. True while
+    /// the card moves or is about to (the frame clock runs).
+    /// </summary>
+    protected bool RenderOpening(in FrameContext frame)
+    {
+        if (Kit is null) return false;
+        var scene = PlainLetters(frame.Scene);
+        var shown = ReferenceEquals(scene, frame.Scene) ? frame : frame with { Scene = scene };
+        Frame++;
+        var dc = shown.Dc;
+        var saved = dc.Transform;
+        try
+        {
+            Sync(Measured(shown.Scene, shown.StageUnbacked));
+            IsAnimating = false;
+            NextMoveAt = double.PositiveInfinity;
+            TitlePresence = 0;
+            DrawOpening(dc, PrepareOpening(shown), shown);
+            Trim();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (!_logged) _log.Error($"The {Kind} lyric layer could not draw its opening title", exception);
+            _logged = true;
+        }
+        finally
+        {
+            dc.Transform = saved;
+        }
+        return IsAnimating;
+    }
+
     private (Palette Source, double Step, SceneSnapshot Scene, SceneSnapshot Measured)? _measured;
 
     /// <summary>
