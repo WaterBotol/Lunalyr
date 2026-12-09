@@ -27,7 +27,8 @@ public static class ShippedDefaults
     public const string MotionPlacement = "fit";
     public const bool UseMotionArtwork = false;
     public const string WavefieldColours = "original";
-    public const double VisualizerPunch = 2;
+    /// <summary>1.0 (the Mac's, 61f7bda); 2.0, the top, before 27 Nov 2026.</summary>
+    public const double VisualizerPunch = 1.0;
     /// <summary>Windows' loopback capture reads only what is already playing; it starts once the welcome is done.</summary>
     public const bool AudioReactiveEnabled = true;
     public const double AudioSensitivity = 3;
@@ -75,7 +76,8 @@ public static class ShippedDefaults
     public const double LyricScale = 1.5;
     public const double ConstellationSpread = 0.7000000000000001;
     public const double ConstellationLinkOpacity = 0;
-    public const double EchoStrength = 1.8;
+    /// <summary>1.2 (the Mac's 44ac857, "Echo: repeat strength ships at 1.2 instead of 1.8").</summary>
+    public const double EchoStrength = 1.2;
     public const string BackingVocalStyle = "scattered";
     public const string LyricColourMode = "sungSweep";
     public const double LyricColourSpeed = 0.8259117625584113;
@@ -117,7 +119,7 @@ public static class ShippedDefaults
         EditorialAmount = 1.0,
         RomanizationDisplay = "below",
         ConstellationLinkOpacity = 0.6,
-        EchoStrength = 1.8,
+        EchoStrength = 1.2,
         WordArrivalByStyle = new Dictionary<string, string>
         {
             ["cutout"] = "cutoutSlide", ["editorial"] = "unfold", ["scattered"] = "mix", ["spoken"] = "mix",

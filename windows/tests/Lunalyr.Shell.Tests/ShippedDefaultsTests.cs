@@ -26,7 +26,7 @@ public sealed class ShippedDefaultsTests
         Assert.Equal("fit", s.MotionPlacement);
         Assert.False(s.UseMotionArtwork);
         Assert.Equal("original", s.WavefieldColours);
-        Assert.Equal(2, s.VisualizerPunch);
+        Assert.Equal(1.0, s.VisualizerPunch); // the Mac's since 27 Nov 2026 (2.0 before)
         Assert.True(s.AudioReactiveEnabled);
         Assert.Equal(3, s.AudioSensitivity);
         Assert.Equal("trackName", s.NoLyrics);
@@ -60,7 +60,7 @@ public sealed class ShippedDefaultsTests
         Assert.Equal(1.5, s.LyricScale);
         Assert.Equal(0.7, s.ConstellationSpread, 6);
         Assert.Equal(0, s.ConstellationLinkOpacity);
-        Assert.Equal(1.8, s.EchoStrength);
+        Assert.Equal(1.2, s.EchoStrength); // the Mac's 44ac857 (1.8 before)
         Assert.Equal("scattered", s.BackingVocalStyle);
         Assert.Equal("sungSweep", s.LyricColourMode);
         Assert.Equal(0.826, s.LyricColourSpeed, 3);
@@ -84,6 +84,7 @@ public sealed class ShippedDefaultsTests
         Assert.True(floating.LyricColourPastel);
         Assert.True(floating.EditorialTypography);
         Assert.Equal(0.6, floating.ConstellationLinkOpacity);
+        Assert.Equal(1.2, floating.EchoStrength);
         Assert.Equal("mix", floating.WordArrivalByStyle["spoken"]);
         // Once displays are known and floating lyrics are first used, the main display's Floating style is the owner's Hinge.
         var keys = new[] { "a", "b" };
@@ -117,6 +118,18 @@ public sealed class ShippedDefaultsTests
         Assert.Equal(44, s.FloatingTextSize);
         Assert.Equal("albumDrift", s.LyricColourMode);
         Assert.Null(s.LyricStyleFloating);
+    }
+
+    [Fact]
+    public async Task AnExistingInstallKeepsTheEchoAndPunchItSaved()
+    {
+        using var temp = new TempFolder();
+        // Saved while 1.8 and 2.0 were what Lunalyr shipped: the new 1.2 and 1.0 are for new installs only.
+        await File.WriteAllTextAsync(Path.Combine(temp.Path, "settings.json"),
+            """{ "schemaVersion": 1, "echoStrength": 1.8, "visualizerPunch": 2.0, "onboardingDone": true }""",
+            TestContext.Current.CancellationToken);
+        await using var store = AppSettingsStore.Open(temp.Path, Logger.Null);
+        Assert.Equal((1.8, 2.0), (store.Current.EchoStrength, store.Current.VisualizerPunch));
     }
 
     [Fact]
