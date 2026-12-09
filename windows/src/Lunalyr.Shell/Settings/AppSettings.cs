@@ -64,6 +64,27 @@ public sealed partial record AppSettings
     public bool OpeningTitleCover { get; init; } = true;
 
     /// <summary>
+    /// "Use my own title colours" (Mac <c>custom.openingTitleCustomColours</c>, 43ce914): off, the title card is white with
+    /// a white glow; on, the title, artist and album each take <see cref="OpeningTitleTitleColour"/>,
+    /// <see cref="OpeningTitleArtistColour"/> and <see cref="OpeningTitleAlbumColour"/> and glow in it. Kept app-wide,
+    /// like the card's place (not in a lyric style or a monitor's look).
+    /// </summary>
+    public bool OpeningTitleCustomColours { get; init; }
+
+    /// <summary>The title's own colour, <c>#RRGGBB</c> (Mac <c>custom.openingTitleTitleColour</c>).</summary>
+    public string OpeningTitleTitleColour { get; init; } = Core.Compositions.OpeningTitleColours.WhiteHex;
+
+    /// <summary>The artist's own colour, <c>#RRGGBB</c> (Mac <c>custom.openingTitleArtistColour</c>).</summary>
+    public string OpeningTitleArtistColour { get; init; } = Core.Compositions.OpeningTitleColours.WhiteHex;
+
+    /// <summary>The album's own colour, <c>#RRGGBB</c> (Mac <c>custom.openingTitleAlbumColour</c>).</summary>
+    public string OpeningTitleAlbumColour { get; init; } = Core.Compositions.OpeningTitleColours.WhiteHex;
+
+    /// <summary>The title card's colours as drawn: white unless "Use my own title colours" is on.</summary>
+    public Core.Compositions.OpeningTitleColours TitleColours() =>
+        Core.Compositions.OpeningTitleColours.Resolved(OpeningTitleCustomColours, OpeningTitleTitleColour, OpeningTitleArtistColour, OpeningTitleAlbumColour);
+
+    /// <summary>
     /// Song title › Whole song (until the Mac's 20ceaec, "Keep the song title on screen"): the opening title stays for the
     /// whole song, quieter once the singing starts (Mac <c>custom.openingTitleAlways</c>, d849c49). Shared by both
     /// surfaces, as on the Mac.
@@ -346,6 +367,9 @@ public sealed partial record AppSettings
             Player = Core.NowPlaying.PlayerChoice.Normalize(Player),
             KaraokePlayerBefore = KaraokePlayerBefore is null ? null : Core.NowPlaying.PlayerChoice.Normalize(KaraokePlayerBefore),
             OpeningTitleStrength = Core.Compositions.OpeningTitle.KeptStrength(OpeningTitleStrength),
+            OpeningTitleTitleColour = Core.Compositions.OpeningTitleColours.Normalised(OpeningTitleTitleColour),
+            OpeningTitleArtistColour = Core.Compositions.OpeningTitleColours.Normalised(OpeningTitleArtistColour),
+            OpeningTitleAlbumColour = Core.Compositions.OpeningTitleColours.Normalised(OpeningTitleAlbumColour),
         }).WithTitlePlacement(TitlePlacement()).WithTitleRow(TitleRow()).WithTitleRowCarriedOver().WithAddedSources().NormalizedWindowSettings().NormalizedLyricTools().NormalizedWallpaper().NormalizedFloating()
             .NormalizedDiscord().NormalizedLyricExtras().NormalizedKaraoke();
     }
@@ -390,6 +414,7 @@ public sealed partial record AppSettings
         OpeningTitleStrength = Core.Compositions.OpeningTitle.KeptStrength(OpeningTitleStrength),
         OpeningTitlePlacement = TitlePlacement(),
         OpeningTitleRow = TitleRow(),
+        OpeningTitleColours = TitleColours(),
         Interludes = ShowInterludes,
         HighlightMode = LyricHighlightMode,
         HighlightCustom = LyricHighlightCustom,

@@ -283,6 +283,9 @@ public sealed record LyricStyle
     /// <summary>Where the floating window's title row sits (the Mac's <c>custom.floatingTitleCentre/Edge/Scale</c>).</summary>
     public Lunalyr.Core.Compositions.OpeningTitleRow OpeningTitleRow { get; init; } = Lunalyr.Core.Compositions.OpeningTitleRow.Standard;
 
+    /// <summary>The title card's colours: white, or the user's own per line (the Mac's <c>OpeningTitle.Colours</c>, 43ce914).</summary>
+    public Lunalyr.Core.Compositions.OpeningTitleColours OpeningTitleColours { get; init; } = Lunalyr.Core.Compositions.OpeningTitleColours.White;
+
     // ---- Milestone 5: the Scattered family's own settings, the custom mix and an entrance per layout ----
 
     /// <summary>How far the constellations throw their words apart, 0.4–1.8 (the Mac's "Spread", <c>constellationSpread</c>).</summary>
