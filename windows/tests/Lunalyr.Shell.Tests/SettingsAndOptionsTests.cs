@@ -58,6 +58,8 @@ public sealed class AppSettingsTests
             "romanizationLanguage", "romanizationTones", "romanizationSaved", "backgroundMode", "wallpaperPaused", "animationRate",
             "pauseWhenCovered", "pauseOnBatterySaver", "pauseWhenFullScreen", "lyricOffset", "repairQQGaps", "songOffsets",
             "lyricSourceOrder", "lyricSources", "lyricMatchMode", "lyrimuseFolder", "artistAliases", "creditsLayer", "openingTitle", "openingTitleCover", "openingTitleAlways", "openingTitleStrength",
+            // The title card's own colours (the Mac's 43ce914)
+            "openingTitleCustomColours", "openingTitleTitleColour", "openingTitleArtistColour", "openingTitleAlbumColour",
             // The title's place (openingTitleLeft/Lift and floatingTitleEdge are written only once it is moved)
             "openingTitleScale", "floatingTitleCard", "floatingTitleCentre", "floatingTitleFrames", "floatingTitleScale", "showInterludes",
             "lyricHighlightMode", "lyricHighlightCustom", "rotateLayouts", "rotateLayoutCounts", "rotateLayoutsCursor",

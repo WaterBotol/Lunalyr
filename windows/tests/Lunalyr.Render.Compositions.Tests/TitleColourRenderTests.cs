@@ -97,6 +97,13 @@ public sealed class TitleColourRenderTests : IDisposable
         var green = FirstRow(pixels, (r, g, b) => g > 90 && g > r * 2 && g > b * 2);
         var blue = FirstRow(pixels, (r, g, b) => b > 90 && b > r * 2 && b > g);
         Assert.True(red < green && green < blue, $"{red} {green} {blue}");
+        // Kept as picked: the title's solid type is #FF3030 itself, neither lifted nor muted.
+        var (br, bg, bb) = (0, 0, 0);
+        for (var i = 0; i < pixels.Length; i += 4)
+            if (pixels[i + 2] > br && pixels[i + 2] > pixels[i + 1] * 2) (br, bg, bb) = (pixels[i + 2], pixels[i + 1], pixels[i]);
+        Assert.InRange(br, 245, 255);
+        Assert.InRange(bg, 38, 60);
+        Assert.InRange(bb, 38, 60);
     }
 
     [Fact]

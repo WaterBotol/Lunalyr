@@ -386,6 +386,8 @@ counterpart of the Mac's `ownerDefaults2026` migration).
 | `creditsLayer` | `true` | the song's production credits on the wallpaper | `custom.creditsLayer` |
 | `openingTitle` | `true` | Song title › At the start or Whole song (until the Mac's 20ceaec, "Show the song title at the start"): the opening title card | `custom.openingTitle` |
 | `openingTitleCover` | `true` | "Show the album cover" beside the opening title | `custom.openingTitleCover` |
+| `openingTitleCustomColours` | `false` | "Use my own title colours" (Lyric style › Advanced layout): off, the title card is white with a white glow; on, each line takes its own colour and glows in it; app-wide | `custom.openingTitleCustomColours` |
+| `openingTitleTitleColour`, `openingTitleArtistColour`, `openingTitleAlbumColour` | `#FFFFFF` | "Title, artist and album colours": `#RRGGBB`, kept as picked (an unreadable one is white); app-wide | `custom.openingTitleTitleColour` / `ArtistColour` / `AlbumColour` |
 | `openingTitleAlways` | `false` | Song title › Whole song (until the Mac's 20ceaec, "Keep the song title on screen"; Off leaves it as it was): the card stays for the whole song (a row above the floating lyrics); shared by both surfaces | `custom.openingTitleAlways` |
 | `openingTitleStrength` | `0.55` | "Title strength" (Lyric style › Advanced layout): how strong the kept title stays once it rests, 0.3–1 | `custom.openingTitleStrength` |
 | `openingTitleLeft`, `openingTitleLift` | unset | the title card's lower-left corner as shares of the screen, dragged on the Settings picture (unset: low on the left; written only once moved) | `custom.openingTitleLeft`, `custom.openingTitleLift` |
