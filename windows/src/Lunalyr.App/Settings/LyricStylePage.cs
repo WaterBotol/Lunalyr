@@ -219,9 +219,12 @@ internal static class LyricStylePage
         FloatingLyricsSection.AddSurface(page, ctx, floating);
 
         // ---- Word entrances ----
-        Section(page, "Word entrances");
+        var entrances = Section(page, "Word entrances");
+        // More options is named for what it holds (the Mac's AnimationPage.tuningTitle).
+        TitleMoreOptions(entrances, ctx, s => SettingsRows.Animation.TuningTitle(s.PreviewsNextWordForControls(),
+            s.LyricComposition is Automatic or "echo" or "constellation"));
         var entrance = new ComboBox { MinWidth = 260 };
-        var entranceCard = Card("Entrance", null, "", entrance);
+        var entranceCard = Row(SettingsRows.Animation.Entrance, entrance, "\uE8B3");
         string[] shownFor = [""];
         ctx.OnRefresh(s =>
         {
@@ -246,83 +249,79 @@ internal static class LyricStylePage
             if (entrance.SelectedItem is ComboBoxItem { Tag: string value }) ctx.Update(s => s.WithEntranceForControls(value));
         };
         page.Children.Add(entranceCard);
-        page.Children.Add(Expander("Mixed entrances", "Each word takes one of the entrances ticked here.", "", MixList(ctx), expanded: true)
+        page.Children.Add(Expander(SettingsRows.Animation.Mixed.Label, "Each word takes one of the entrances ticked here.", "", MixList(ctx), expanded: true)
             .ShowWhen(ctx, s => s.EntranceForControls() == "mix"));
         var revealToggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
-        var reveal = Card("Reveal sung words", LyricStyleCopy.RevealSungWords, "", revealToggle);
+        var reveal = Row(SettingsRows.Animation.Reveal, revealToggle, "\uE7B3", help: LyricStyleCopy.RevealSungWords);
         ctx.OnRefresh(s =>
         {
             revealToggle.IsOn = s.RevealsWordsForControls();
             var reason = LyricStyleCopy.RevealLockReason(s.RevealLockForControls());
             revealToggle.IsEnabled = reason is null;
-            reveal.Description = reason is null ? LyricStyleCopy.RevealSungWords : $"{LyricStyleCopy.RevealSungWords} {reason}";
-            AutomationProperties.SetHelpText(revealToggle, reveal.Description);
+            reveal.Description = reason ?? "";
+            AutomationProperties.SetHelpText(revealToggle, reason is null ? LyricStyleCopy.RevealSungWords : $"{LyricStyleCopy.RevealSungWords} {reason}");
         });
         revealToggle.Toggled += (_, _) =>
         {
             if (revealToggle.IsEnabled) ctx.Update(s => s.WithRevealsWordsForControls(revealToggle.IsOn));
         };
         page.Children.Add(reveal);
-        page.Children.Add(Card("Faint next-word preview", LyricStyleCopy.NextWordPreview, "",
-            Toggle(ctx, s => s.PreviewsNextWordForControls(), (s, v) => s.WithPreviewsNextWordForControls(v))));
-        var applies = Caption("");
-        ctx.OnRefresh(s => applies.Text = s.LyricComposition == Automatic
+        // The Mac's preview caption says where reveal and preview apply; the longer word is the tooltip.
+        var preview = Row(SettingsRows.Animation.Preview,
+            Toggle(ctx, s => s.PreviewsNextWordForControls(), (s, v) => s.WithPreviewsNextWordForControls(v)), "\uE890", help: LyricStyleCopy.NextWordPreview);
+        ctx.OnRefresh(s => preview.Description = s.LyricComposition == Automatic
             ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
             : "Reveal and preview apply to this layout only; each layout keeps its own.");
-        page.Children.Add(applies);
+        page.Children.Add(preview);
         // More options (the Mac's "Preview and layout fine-tuning"): the preview's lead and the layouts' own sliders.
-        page.Children.Add(Advanced(Card("Preview lead", "How long before each word its faint preview appears.", null,
+        page.Children.Add(Row(SettingsRows.Animation.PreviewLead,
                 Slider(ctx, AppSettings.PreviewLeadMin, AppSettings.PreviewLeadMax, 0.05, LyricStyleCopy.Seconds,
                     s => s.NextWordPreviewLead, (s, v) => s with { NextWordPreviewLead = Math.Round(v / 0.05) * 0.05 },
-                    spoken: LyricStyleCopy.SpokenPreviewLead))
-            .ShowWhen(ctx, s => s.PreviewsNextWordForControls())));
-        var echo = Card("Repeats", null, "",
+                    spoken: LyricStyleCopy.SpokenPreviewLead), null, help: "How long before each word its faint preview appears.")
+            .ShowWhen(ctx, s => s.PreviewsNextWordForControls()));
+        var echo = Row(SettingsRows.Animation.Repeats,
             Slider(ctx, AppSettings.RepeatsMin, AppSettings.RepeatsMax, 0.01, SettingsCopy.Percent, s => s.EchoStrength,
-                (s, v) => s with { EchoStrength = Math.Round(v, 2) }));
-        ctx.OnRefresh(s => echo.Description = s.LyricComposition == Automatic ? "Echo uses this when Custom Mix picks it." : "Echo’s repeats.");
+                (s, v) => s with { EchoStrength = Math.Round(v, 2) }), "");
         AutomationProperties.SetName(echo, "Echo repeats");
-        page.Children.Add(Advanced(echo.ShowWhen(ctx, s => s.LyricComposition is Automatic or "echo")));
+        page.Children.Add(echo.ShowWhen(ctx, s => s.LyricComposition is Automatic or "echo"));
+        page.Children.Add(Note(SettingsRows.Animation.EchoNote).ShowWhen(ctx, s => s.LyricComposition == Automatic));
         // Windows still offers Constellation (the Mac retired it into Scattered): its sliders sit with Echo's.
-        page.Children.Add(Advanced(Card("Constellation spread", null, "",
+        page.Children.Add(Row(SettingsRows.Animation.Spread,
                 Slider(ctx, AppSettings.SpreadMin, AppSettings.SpreadMax, 0.01, SettingsCopy.Percent, s => s.ConstellationSpread,
-                    (s, v) => s with { ConstellationSpread = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
-        page.Children.Add(Advanced(Card("Constellation links", null, "",
+                    (s, v) => s with { ConstellationSpread = Math.Round(v, 2) }), "\uE9A6")
+            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation"));
+        page.Children.Add(Row(SettingsRows.Animation.Links,
                 Slider(ctx, AppSettings.LinksMin, AppSettings.LinksMax, 0.01, SettingsCopy.Percent, s => s.ConstellationLinkOpacity,
-                    (s, v) => s with { ConstellationLinkOpacity = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
+                    (s, v) => s with { ConstellationLinkOpacity = Math.Round(v, 2) }), "\uE71B")
+            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation"));
 
         // ---- Instrumental breaks ----
         Section(page, "Instrumental breaks");
         // The typing dots are the only break cue (the Mac's fbce9a6 and d41c2ee: the orbs, their style picker and preview
         // are gone).
-        page.Children.Add(Card("Show typing dots during instrumental breaks", null, "",
-            Toggle(ctx, s => s.ShowInterludes, (s, v) => s with { ShowInterludes = v })));
+        page.Children.Add(Row(SettingsRows.Animation.Dots, Toggle(ctx, s => s.ShowInterludes, (s, v) => s with { ShowInterludes = v }), ""));
 
         // ---- Word symbols and actions (the Mac's WordAccentsSection: ad5a6a6, cba108f) ----
         Section(page, "Word symbols and actions");
-        page.Children.Add(Card("Show symbols beside listed words",
-            "When a listed word is sung, a small symbol appears beside it in the word’s colour. English lyrics only.", "",
-            Toggle(ctx, s => s.WordSymbolsEnabled, (s, v) => s with { WordSymbolsEnabled = v })));
-        page.Children.Add(Card("Animate listed action words",
-            "When a listed action word is sung, it moves once: spin whirls round, fall dips, burn glows like embers. A song's repeats of the same word move more gently every other time. With Animation effects off it only glows.", "",
-            Toggle(ctx, s => s.ActionWordsEnabled, (s, v) => s with { ActionWordsEnabled = v })));
+        page.Children.Add(Row(SettingsRows.Animation.Symbols, Toggle(ctx, s => s.WordSymbolsEnabled, (s, v) => s with { WordSymbolsEnabled = v }), "\uE76E",
+            help: "When a listed word is sung, a small symbol appears beside it in the word’s colour. English lyrics only."));
+        page.Children.Add(Row(SettingsRows.Animation.Actions, Toggle(ctx, s => s.ActionWordsEnabled, (s, v) => s with { ActionWordsEnabled = v }), "\uE768",
+            help: "When a listed action word is sung, it moves once: spin whirls round, fall dips, burn glows like embers. A song's repeats of the same word move more gently every other time. With Animation effects off it only glows."));
         // The Mac's "Action word strength" (16 Nov 2026), under its switch and hidden while it is off.
         SettingsChoice[] actionStrengths =
             [.. Enum.GetValues<ActionWordStrength>().Select(strength => new SettingsChoice(strength.RawValue(), strength.Title()))];
-        page.Children.Add(Indented(Card("Action word strength", "How big the action words' motions are. Wild is the boldest.", "",
+        page.Children.Add(Indented(Row(SettingsRows.Animation.Strength,
                 Combo(ctx, actionStrengths, s => ActionWordStrengths.Parse(s.ActionWordsStrength).RawValue(),
-                    (s, v) => s with { ActionWordsStrength = v }, width: 180)))
+                    (s, v) => s with { ActionWordsStrength = v }, width: 180), "", help: "How big the action words' motions are. Wild is the boldest."))
             .ShowWhen(ctx, s => s.ActionWordsEnabled));
         // More options: the two lists.
-        page.Children.Add(Advanced(SettingsKit.Expander("Word symbol list", "At most two symbols a line, each shown once.", "",
+        page.Children.Add(Advanced(SettingsKit.Expander(SettingsRows.Animation.SymbolList.Label, SettingsRows.Animation.SymbolList.Caption, "",
             WordListEditor.Build(ctx, "word symbol list", s => s.WordSymbolsWords, (s, v) => s with { WordSymbolsWords = v },
                 WordAccents.DefaultSymbols, WordListEditor.SymbolChoices, "star",
                 WordAccents.EnglishKey, value => value.Trim(), "Only English words (letters a–z and digits) can take a symbol."))
             .ShowWhen(ctx, s => s.WordSymbolsEnabled)));
         // A phrase of two or three words moves its last word, and comes before its words on their own (the Mac's 6679e45).
-        page.Children.Add(Advanced(SettingsKit.Expander("Action word list",
-            "One action word a line. A phrase of two or three words (let go, fall apart) moves its last word.", "",
+        page.Children.Add(Advanced(SettingsKit.Expander(SettingsRows.Animation.ActionList.Label, SettingsRows.Animation.ActionList.Caption, "",
             WordListEditor.Build(ctx, "action word list", s => s.ActionWordsWords, (s, v) => s with { ActionWordsWords = v },
                 WordAccents.DefaultActions.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Name())).ToList(),
                 WordListEditor.ActionChoices, "spin",

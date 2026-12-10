@@ -126,11 +126,10 @@ public sealed class SettingsNavTests
         {
             "Animation", "Settings/LyricStylePage.cs", "public static StackPanel BuildAnimation(",
             [
-                "Section(page, \"Word entrances\")", "\"Entrance\"", "\"Mixed entrances\"", "\"Reveal sung words\"",
-                "\"Faint next-word preview\"", "\"Preview lead\"", "\"Repeats\"",
-                "Section(page, \"Instrumental breaks\")", "\"Show typing dots during instrumental breaks\"",
-                "Section(page, \"Word symbols and actions\")", "\"Show symbols beside listed words\"", "\"Animate listed action words\"",
-                "\"Action word strength\"", "\"Word symbol list\"", "\"Action word list\"",
+                "Section(page, \"Word entrances\")", "Animation.Entrance", "Animation.Mixed", "Animation.Reveal", "Animation.Preview",
+                "Animation.PreviewLead", "Animation.Repeats", "Animation.EchoNote", "Animation.Spread", "Animation.Links",
+                "Section(page, \"Instrumental breaks\")", "Animation.Dots",
+                "Section(page, \"Word symbols and actions\")", "Animation.Symbols", "Animation.Actions", "Animation.Strength", "Animation.SymbolList", "Animation.ActionList",
             ]
         },
         {
