@@ -188,6 +188,54 @@ internal static class SettingsKit
         return card;
     }
 
+    /// <summary>
+    /// The card for <paramref name="row"/> (Lunalyr.Shell's SettingsRows: the Mac's label and caption), put under its
+    /// section's More options when the Mac has it there. <paramref name="title"/> stands in for a label that changes
+    /// ("Lunalyr 1.2.0"); <paramref name="help"/> is the tooltip, where Windows keeps words the Mac's row doesn't show.
+    /// </summary>
+    public static Card Row(SettingsRow row, FrameworkElement? control = null, string? glyph = "", bool stacked = false,
+                           string? notYet = null, string? title = null, string? help = null)
+    {
+        var card = Card(title ?? row.Label, row.FixedCaption, glyph, control, stacked, notYet);
+        if (help is not null)
+        {
+            ToolTipService.SetToolTip(card, help);
+            if (Named(control) is { } named) AutomationProperties.SetHelpText(named, row.FixedCaption is { } caption ? $"{caption} {help}" : help);
+        }
+        return row.More ? SettingsGroups.Advanced(card) : card;
+    }
+
+    /// <summary>A caption on its own (a Note row), under More options when the Mac has it there.</summary>
+    public static TextBlock Note(SettingsRow row, string? text = null)
+    {
+        var caption = Caption(text ?? row.Label);
+        return row.More ? SettingsGroups.Advanced(caption) : caption;
+    }
+
+    /// <summary>
+    /// A button on its own, as the Mac draws an action with no label ("How to Sing Along…", "Reset Adjustments"): titled
+    /// as the row, with the row's caption under it.
+    /// </summary>
+    public static StackPanel BareButton(SettingsRow row, Action click, string? name = null, string? help = null)
+    {
+        var button = Button(row.Button ?? row.Label, click, name);
+        if (help is not null)
+        {
+            ToolTipService.SetToolTip(button, help);
+            AutomationProperties.SetHelpText(button, help);
+        }
+        var panel = new StackPanel { Spacing = 4, Margin = new Thickness(1, 2, 0, 8), HorizontalAlignment = HorizontalAlignment.Left, Tag = BareTag };
+        panel.Children.Add(button);
+        if (row.FixedCaption is { } caption) panel.Children.Add(new TextBlock { Text = caption, Style = Resource<Style>("SettingsCaption") });
+        return row.More ? SettingsGroups.Advanced(panel) : panel;
+    }
+
+    /// <summary>Marks a <see cref="BareButton"/> row (one setting, for More options' count).</summary>
+    internal static readonly object BareTag = new();
+
+    /// <summary>The button in a <see cref="BareButton"/> row.</summary>
+    public static Button ButtonOf(StackPanel bare) => (Button)bare.Children[0];
+
     /// <summary>The control a row's title names: the control itself, or the slider in a slider row.</summary>
     private static FrameworkElement? Named(FrameworkElement? control) => control switch
     {

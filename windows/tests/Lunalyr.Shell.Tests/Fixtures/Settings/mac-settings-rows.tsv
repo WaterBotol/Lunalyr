@@ -1,0 +1,205 @@
+# The Mac's Settings rows, page by page in the order its pages show them.
+# Source: lunalyr-mac-ref github/port/mac-tb203 at f0c7d9590f31437f72e78037e972e4830b12bff0 (2026-12-07):
+# Sources/Settings/Pages/*.swift, LyricExtrasInspector.swift, FloatingLyricsSection.swift, MusicVideoSettings.swift,
+# WordAccentsSection.swift, Desktop/DesktopOptions.swift, UI/LyricHighlightColourControls.swift,
+# Visualizers/VisualizerSceneControls.swift, SettingsCatalogue.swift; docs/windows-port/FEATURES.md section 1.
+# Columns (tab-separated): page, section, label, kind, more, caption, button.
+#   kind: toggle (switch or checkbox), slider, menu (pop-up), segments, tiles (a grid of choices), action (a button),
+#         field (text entry), list, colour, info (read-only), note (a caption on its own, label = its text).
+#   more: 1 when the row is under its section's More options.
+#   caption: the InspectorCaption that follows the row (its short text; the "More" text is not compared).
+#            "*" = it changes with the state (a style's detail, a status). Empty = none.
+#   button: an action row's button title, when the label is something else.
+# A section of "-" is a row above the first section (the page's own title area).
+# The default state is listed (nothing playing, each type's own section), plus the rows the Floating style adds on Text.
+Wallpaper	Monitor	Monitor	menu	0
+Wallpaper	Monitor	This monitor shows	menu	0
+Wallpaper	Monitor	Copy to All Monitors…	action	0
+Wallpaper	Monitor	Same on every monitor	toggle	0
+Wallpaper	Picture	Wallpaper type	tiles	0
+Wallpaper	Custom Mix	GPU effect	menu	0
+Wallpaper	Custom Mix	Pattern	menu	0	Custom Mix picks one of each per song; choose one to pin it.
+Wallpaper	Custom Mix	Darkening	slider	0
+Wallpaper	Custom Mix	Motion speed	slider	1
+Wallpaper	Custom Mix	Colour richness	slider	1
+Wallpaper	Custom Mix	Reset Adjustments	action	1
+Wallpaper	GPU effects	GPU effect	menu	0
+Wallpaper	GPU effects	Darkening	slider	0
+Wallpaper	GPU effects	Motion speed	slider	1
+Wallpaper	GPU effects	Colour richness	slider	1
+Wallpaper	GPU effects	Reset Adjustments	action	1
+Wallpaper	Line patterns	Pattern	menu	0
+Wallpaper	Line patterns	Darkening	slider	0
+Wallpaper	Line patterns	Motion speed	slider	1
+Wallpaper	Line patterns	Colour richness	slider	1
+Wallpaper	Line patterns	Pattern visibility	slider	1
+Wallpaper	Line patterns	Reset Adjustments	action	1
+Wallpaper	Visualiser	Scene	menu	0	*
+Wallpaper	Visualiser	Colours	menu	0
+Wallpaper	Visualiser	Beat punch	slider	0	*
+Wallpaper	Visualiser	Darkening	slider	0
+Wallpaper	Visualiser	Wavefield preset	menu	1
+Wallpaper	Visualiser	Projection	segments	1
+Wallpaper	Visualiser	Heavy scenes on main display only	toggle	1	*
+Wallpaper	Visualiser	Motion speed	slider	1
+Wallpaper	Visualiser	Colour richness	slider	1
+Wallpaper	Visualiser	Reset Adjustments	action	1
+Wallpaper	Your wallpaper	Only lyrics are drawn over your desktop. Keep using your current macOS wallpaper or wallpaper app; Lunalyr leaves it in place.	info	0	Shows your macOS desktop picture behind the lyrics.
+Wallpaper	Image or video	File	action	0	*	Choose…
+Wallpaper	Image or video	Placement	menu	0	*
+Wallpaper	Image or video	Darkening	slider	0
+Wallpaper	Image or video	Reset Adjustments	action	1
+Wallpaper	Music video	Search YouTube for videos	toggle	0	Off by default. When on, the song’s title and artist are sent to YouTube to find its official video, which then streams from YouTube.
+Wallpaper	Music video	Show the video on	menu	0	*
+Wallpaper	Music video	Darkening	slider	0
+Wallpaper	Music video	YouTube link	field	1
+Wallpaper	Music video	Video timing	action	1	For this song: how far into the video the song begins. Set it with Tap to sync or the nudges.
+Wallpaper	Music video	Without a video	menu	1
+Wallpaper	Music video	Video dimming	slider	1
+Wallpaper	Music video	Video blur	slider	1
+Wallpaper	Music video	Framing	menu	1	Fill the screen crops the video’s edges. Show the whole video fits it inside the screen, with a blurred copy of the cover in the space around it.
+Wallpaper	Music video	Reset Adjustments	action	1
+Wallpaper	Colour only	Album gradient	toggle	0	Blends the cover’s colours into a moving gradient.
+Wallpaper	Colour only	Darkening	slider	0
+Wallpaper	Colour only	Motion speed	slider	1
+Wallpaper	Colour only	Colour richness	slider	1
+Wallpaper	Colour only	Reset Adjustments	action	1
+Wallpaper	Music response	System audio	toggle	0	*
+Wallpaper	Music response	Sensitivity	slider	1
+Wallpaper	Music response	Capture method	menu	1	Levels and diagnostics are in Performance › Troubleshooting.
+Text	Picture	Editing	menu	0
+Text	Picture	Layout	tiles	0
+Text	Picture	Change layout every song	toggle	0
+Text	Displays	This display	menu	0	Each monitor has its own look: pick one at the top of the picture. Its desktop lyrics use its Desktop style and its floating lyrics its Floating style.
+Text	Style	Remembered styles	menu	0	*
+Text	Style	Layouts in the rotation	list	1	Songs in a row per layout. 0 leaves one out.
+Text	Size and place	Lyric size	slider	0
+Text	Size and place	Size	segments	0		
+Text	Size and place	Place	tiles	0	Clicks pass through the lyrics. Edit position lets you drag them; Done locks them again.	
+Text	Size and place	Text size	slider	1		
+Text	Size and place	Edit position…	action	1		
+Text	Size and place	Reset size	action	1		
+Text	Typeface	Typeface	tiles	0
+Text	Typeface	Font variety	menu	0	*
+Text	Typeface	Google Fonts family	menu	0
+Text	Typeface	Any family	field	0	Type a Google Fonts or installed family.
+Text	Typeface	Installed family	list	0
+Text	Colour	Colour	menu	0	*
+Text	Colour	Highlight colour	menu	0	*
+Text	Colour	Colour strength	slider	1
+Text	Colour	Colour speed	slider	1
+Text	Colour	Your colours	colour	1
+Text	Colour	Make the colours pastel	toggle	1
+Text	Colour	Text backing keeps pastels readable on bright wallpapers.	note	1
+Text	Colour	Your highlight colour	colour	1
+Text	Colour	Used for Cutout labels and tiles.	note	1
+Text	Readability	Automatic text backing	toggle	0	*
+Text	Readability	Shade under the menu bar	toggle	0	Stops bright wallpapers washing the menu bar out.
+Text	Readability	Text backing	slider	1
+Text	Readability	Shade behind lyrics	slider	1		
+Text	Readability	Fade when the pointer is over them	toggle	1		
+Text	Shown with the lyrics	Song title	menu	0
+Text	Shown with the lyrics	Show the album cover	toggle	0
+Text	Shown with the lyrics	Use my own title colours	toggle	0
+Text	Shown with the lyrics	Title, artist and album colours	colour	0
+Text	Shown with the lyrics	Show the song title card	toggle	0		
+Text	Shown with the lyrics	Reset title position	action	0
+Text	Shown with the lyrics	Show credits in the background	toggle	0
+Text	Shown with the lyrics	Backing vocals in the background	toggle	0
+Text	Shown with the lyrics	Title strength	slider	1
+Text	Shown with the lyrics	Backing vocals animate like	menu	1
+Animation	Word entrances	Entrance	menu	0	*
+Animation	Word entrances	Mixed entrances	list	0
+Animation	Word entrances	Reveal sung words	toggle	0
+Animation	Word entrances	Faint next-word preview	toggle	0	*
+Animation	Word entrances	Preview lead	slider	1
+Animation	Word entrances	Repeats	slider	1
+Animation	Word entrances	Echo uses this when Custom Mix picks it.	note	1
+Animation	Instrumental breaks	Show typing dots during instrumental breaks	toggle	0
+Animation	Text messages	Picture cards	toggle	0	A line about a place, the rain, a call and so on arrives with a picture. Views from above come from Apple Maps, which is sent only the spot to show.
+Animation	Word symbols and actions	Show symbols beside listed words	toggle	0
+Animation	Word symbols and actions	Animate listed action words	toggle	0
+Animation	Word symbols and actions	Action word strength	menu	0
+Animation	Word symbols and actions	Word symbol list	list	1	At most two symbols a line, each shown once.
+Animation	Word symbols and actions	Action word list	list	1	One action word a line, in English and other common languages.
+Animated covers	-	Use animated covers	toggle	0	Apple Music’s motion artwork, behind Custom Mix.
+Animated covers	Picture	Placement	menu	0
+Animated covers	Framing	Exclude this album	toggle	0	*
+Animated covers	Framing	Softening	slider	1
+Animated covers	Framing	Excluded albums	list	1
+Timing & sources	Lyric timing	Tap to sync lyrics…	action	0
+Timing & sources	Lyric timing	Song offset	slider	0	Positive offsets bring lyrics in earlier.
+Timing & sources	Lyrics	Back to automatic	action	1
+Timing & sources	Find lyrics	Song title	field	0
+Timing & sources	Find lyrics	Artist	field	0
+Timing & sources	Find lyrics	Search	action	0
+Timing & sources	Find lyrics	Use playing song	action	0
+Timing & sources	Find lyrics	Import LRC or TTML…	action	1
+Timing & sources	Sources	Choose by	menu	0	*
+Timing & sources	Sources	Word-by-word timing wins over line timing. Within each, Music’s own lyrics and LRCLIB come first.	note	0
+Timing & sources	Sources	Sources in priority order	list	0
+Timing & sources	Sources	Restore recommended order	action	0	Online sources receive song metadata.
+Timing & sources	Sources	Search under other names	toggle	1	Asks again as “米津玄師” when “Kenshi Yonezu” finds nothing.
+Timing & sources	Sources	When none are found	menu	1	What shows for a song without synced lyrics.
+Timing & sources	Sources	Lyrimuse lyrics folder	info	1	*
+Timing & sources	Advanced timing	Global offset	slider	1	Moves every song’s lyrics; the song offset adds to it.
+Timing & sources	Advanced timing	Treat long pauses as instrumental	toggle	1	A long gap after a line shows as a break, not a held line.
+Romanisation & translation	Romanisation	*	note	0
+Romanisation & translation	Romanisation	Display	segments	0
+Romanisation & translation	Romanisation	Language	menu	0
+Romanisation & translation	Romanisation	Readings follow the original timing.	note	0
+Romanisation & translation	Romanisation	Cantonese shows only readings from the source.	note	0
+Romanisation & translation	Romanisation	Keep tone marks and accents	toggle	1
+Romanisation & translation	Romanisation	Prefer saved readings	toggle	1
+Romanisation & translation	Romanisation	Import Readings from LRC…	action	1
+Romanisation & translation	Romanisation	Saved readings are pronunciation guides.	note	1
+Romanisation & translation	Romanisation	Japanese readings are matched to the lyric’s kana.	note	1
+Romanisation & translation	Translation	Show translations	toggle	0
+Romanisation & translation	Translation	Translation sits	menu	0
+Romanisation & translation	Translation	From the lyric source, or translated on this Mac.	note	0
+Romanisation & translation	Translation	Translate lyrics on this Mac	toggle	0
+Romanisation & translation	Translation	Translate into	menu	0
+General	Music players	Player	segments	0	Automatic follows whichever player is playing.
+General	Music players	Follow web players in browsers	toggle	0	YouTube Music, SoundCloud and Amazon Music in Safari, Chrome, Arc, Brave or Edge.
+General	Music players	Follow AirPlay and other apps	toggle	0	Songs AirPlayed to this Mac from an iPhone or iPad, and apps that show what they play in Control Center.
+General	Music players	Player access	list	1
+General	Music players	Lunalyr only reads the song and its position.	note	1
+General	Music players	Look ahead in the queue	toggle	1	Lyrics and videos for the next songs in Music are ready when they start.
+General	On screen	Hide lyrics	toggle	0
+General	On screen	Karaoke	toggle	0	Lyrics as karaoke rooms show them, over any wallpaper. Player switches to AirPlay while it’s on.
+General	On screen	How to Sing Along…	action	0
+General	On screen	Pause wallpaper	toggle	0	Freezes every wallpaper until you resume.
+General	On screen	Show the current line in the menu bar	toggle	0
+General	On screen	Hide lyrics while a display is mirrored	toggle	1	*
+General	On screen	Longest line	slider	1	Follows Hide lyrics and Pause.
+General	On screen	Show player on hover	toggle	1	*
+General	On screen	Hide the menu bar when no windows are open	toggle	1	Move the pointer to the top edge to bring it back.
+General	Shortcuts	Use global shortcuts	toggle	0
+General	Shortcuts	Keys	menu	1
+General	Shortcuts	Global shortcuts	list	1	They work from any app; switch off any you need elsewhere.
+General	App	Launch at login	toggle	0
+General	App	Check for updates automatically	toggle	0	Once a day. It never installs one without asking.
+General	App	Window style	segments	0	Bold adds thick outlines and hard shadows to Lunalyr’s own windows.
+General	App	Lunalyr version	action	1	*	Check for Updates…
+General	App	Every feature, explained	action	1		Lunalyr Guide…
+General	App	Music access, a look and the menu bar	action	1		Show Welcome Again…
+General	App	Version, credits and licences	action	1		About Lunalyr…
+Discord & sharing	Discord	Show what I'm listening to on Discord	toggle	0	Needs the Discord desktop app. Shows the line being sung.
+Discord & sharing	Discord	Connection	info	0	*
+Discord & sharing	Discord	Status shows	menu	0
+Discord & sharing	Discord	Show the album cover	toggle	1	Looks the cover up by song and artist.
+Discord & sharing	Discord	Show the progress bar	toggle	1
+Discord & sharing	Discord	Show a Play this song button	toggle	1	Opens the song on Spotify, Apple Music, YouTube Music and more.
+Discord & sharing	Discord	Show a Get Lunalyr button	toggle	1
+Discord & sharing	Discord	Keep showing while paused	toggle	1
+Discord & sharing	Discord	Lyric lead	slider	1	How far ahead of the music Discord shows the line.
+Discord & sharing	Listen along	Let friends listen along	toggle	0	*
+Discord & sharing	Listen along	Relay	field	1	Listen along needs a relay you run. Leave it empty to turn listen-along off.
+Discord & sharing	Lyric card	Card layout	menu	0
+Discord & sharing	Lyric card	Lyric card	action	0	Pick lines, a shape and a format for a shareable card.	Open Lyric Card…
+Performance	Power	Frame rate	segments	0
+Performance	Power	On battery	menu	0
+Performance	Power	Follow macOS Low Power Mode	toggle	0
+Performance	Power	Pause fully covered wallpapers	toggle	1	*
+Performance	Troubleshooting	System audio for the visualisers: its levels, fixes and a report for bug reports.	note	0
+Performance	Troubleshooting	Audio diagnostics	action	1		Copy Audio Diagnostics

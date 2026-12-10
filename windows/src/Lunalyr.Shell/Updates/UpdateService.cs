@@ -433,9 +433,11 @@ public static class UpdateCopy
     /// <summary>The button beside the status.</summary>
     public static string Button(UpdateState state) => state.Phase switch
     {
-        UpdatePhase.Available => "Download and install",
+        // The Mac's GeneralPage: Update… while one waits, Check for Updates… otherwise. Windows downloads first, so a
+        // downloaded one is installed with Restart and update.
+        UpdatePhase.Available => "Update…",
         UpdatePhase.Ready => "Restart and update",
-        _ => "Check for updates",
+        _ => "Check for Updates…",
     };
 
     public static bool ButtonEnabled(UpdateState state) =>

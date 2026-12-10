@@ -157,10 +157,12 @@ public sealed class SettingsNavTests
         {
             "General", "Settings/SettingsPages.cs", "internal static class GeneralPage",
             [
-                "Section(page, \"Music players\")", "\"Player\"",
-                "Section(page, \"On screen\")", "LyricsOnScreenSection.Add", "ExtrasSections.AddTrayLyric", "\"Show player on hover\"",
-                "Section(page, \"App\")", "PackagingRows.AddStartup", "PackagingRows.AddUpdates", "GuideCopy.SettingsTitle",
-                "\"Show welcome again\"", "AboutTitle",
+                "Section(page, \"Music players\")", "SettingsRows.General.Player", "SettingsRows.General.ReceiveAirPlay",
+                "SettingsRows.General.ReadsOnly",
+                "Section(page, \"On screen\")", "LyricsOnScreenSection.Add", "SettingsRows.General.PauseWallpaper",
+                "ExtrasSections.AddTrayLyric", "SettingsRows.General.PlayerOnHover",
+                "Section(page, \"App\")", "PackagingRows.AddStartup", "PackagingRows.AddUpdates", "SettingsRows.General.AppTheme",
+                "SettingsRows.General.Guide", "SettingsRows.General.Welcome", "SettingsRows.General.About",
             ]
         },
         {

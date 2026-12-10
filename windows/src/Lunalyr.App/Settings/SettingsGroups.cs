@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -90,7 +91,7 @@ internal static class SettingsGroups
         // A section that is all More options (the Mac's Advanced timing) keeps its heading over the expander.
         panel.Children.Add(heading);
         foreach (var row in section.Rows) panel.Children.Add(row);
-        var extras = section.Extra.Count > 0 ? Extras(section.Extra) : null;
+        var extras = section.Extra.Count > 0 ? Extras(section.Extra, heading) : null;
         if (extras is not null) panel.Children.Add(extras);
         void Follow()
         {
@@ -112,16 +113,45 @@ internal static class SettingsGroups
     /// <summary>Marks a More options expander, so Find a setting lists the rows in it, not the expander itself.</summary>
     public static readonly object MoreOptionsTag = new();
 
+    private sealed class Titled(Func<string?> title)
+    {
+        public Func<string?> Title { get; } = title;
+        public Action? Apply { get; set; }
+    }
+
+    private static readonly ConditionalWeakTable<TextBlock, Titled> Titles = new();
+
+    /// <summary>
+    /// Names the More options of the section under <paramref name="heading"/> for what it holds, in place of "More
+    /// options" and "Fewer options" (the Mac's <c>MoreOptions(label)</c>: Word entrances' "Layout fine-tuning"); a null
+    /// title means the plain names. Followed as the settings change.
+    /// </summary>
+    public static void TitleMoreOptions(TextBlock heading, SettingsContext ctx, Func<AppSettings, string?> title)
+    {
+        var titled = new Titled(() => title(ctx.Current));
+        Titles.AddOrUpdate(heading, titled);
+        ctx.OnRefresh(_ => titled.Apply?.Invoke());
+    }
+
     /// <summary>A section's More options expander: closed, hidden while none of its rows shows.</summary>
-    private static Expander Extras(List<UIElement> rows)
+    private static Expander Extras(List<UIElement> rows, TextBlock? heading = null)
     {
         var content = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var row in rows) content.Children.Add(row);
         var expander = SettingsKit.Expander(MoreOptions, null, null, content, expanded: false);
         expander.Tag = MoreOptionsTag;
         var header = (Card)expander.Header;
-        expander.Expanding += (_, _) => header.Title = FewerOptions;
-        expander.Collapsed += (_, _) => header.Title = MoreOptions;
+        Titled? titled = heading is not null && Titles.TryGetValue(heading, out var found) ? found : null;
+        void Name()
+        {
+            var label = titled?.Title();
+            header.Title = label ?? (expander.IsExpanded ? FewerOptions : MoreOptions);
+            AutomationProperties.SetName(expander, label ?? MoreOptions);
+        }
+        if (titled is not null) titled.Apply = Name;
+        expander.Expanding += (_, _) => { header.Title = titled?.Title() ?? FewerOptions; };
+        expander.Collapsed += (_, _) => Name();
+        Name();
         void Follow()
         {
             var shown = rows.Where(Shown).Sum(Settings);
@@ -140,6 +170,7 @@ internal static class SettingsGroups
     private static int Settings(UIElement row) => row switch
     {
         Card or Expander or Border or Grid => 1,
+        StackPanel { Tag: var tag } when ReferenceEquals(tag, SettingsKit.BareTag) => 1,
         StackPanel { Orientation: Orientation.Vertical } panel => panel.Children.Where(Shown).Sum(Settings),
         StackPanel => 1,
         _ => 0,

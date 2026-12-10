@@ -113,7 +113,7 @@ public sealed class UpdateServiceTests : IDisposable
         using var service = Service();
         await service.CheckAsync(download: false, TestContext.Current.CancellationToken);
         Assert.Equal(UpdatePhase.Available, service.State.Phase);
-        Assert.Equal("Download and install", UpdateCopy.Button(service.State));
+        Assert.Equal("Update…", UpdateCopy.Button(service.State));
         Assert.DoesNotContain(InstallerUrl, _server.Requests);
 
         await service.DownloadAsync(TestContext.Current.CancellationToken);

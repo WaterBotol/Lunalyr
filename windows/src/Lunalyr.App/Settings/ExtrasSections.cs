@@ -18,12 +18,13 @@ internal static class ExtrasSections
     /// <summary>"Lyric by the tray" and its longest line (the Mac's "Show the current line in the menu bar").</summary>
     public static void AddTrayLyric(StackPanel page, SettingsContext ctx)
     {
-        page.Children.Add(Card(ExtrasCopy.TrayTitle, ExtrasCopy.TrayCaption, "",
-            Toggle(ctx, s => s.TrayLyric, (s, v) => s with { TrayLyric = v })));
-        page.Children.Add(SettingsGroups.Advanced(Indented(Card(ExtrasCopy.LongestLine, ExtrasCopy.TrayFollows, "",
+        page.Children.Add(Row(SettingsRows.General.TrayLyric,
+            Toggle(ctx, s => s.TrayLyric, (s, v) => s with { TrayLyric = v }), help: ExtrasCopy.TrayCaption));
+        page.Children.Add(Row(SettingsRows.General.LongestLine,
             Slider(ctx, TrayLyricTicker.LengthMin, TrayLyricTicker.LengthMax, 1, ExtrasCopy.Characters,
-                s => s.TrayLyricLength, (s, v) => s with { TrayLyricLength = Math.Round(v) }, minimumLabel: "Short", maximumLabel: "Long")))
-            .ShowWhen(ctx, s => s.TrayLyric)));
+                s => s.TrayLyricLength, (s, v) => s with { TrayLyricLength = Math.Round(v) }, minimumLabel: "Short", maximumLabel: "Long"),
+            help: ExtrasCopy.TrayFollows)
+            .ShowWhen(ctx, s => s.TrayLyric));
     }
 
     /// <summary>Discord status: the switch, then (while it is on) the connection and what is shared.</summary>

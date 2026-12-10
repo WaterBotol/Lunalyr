@@ -30,16 +30,17 @@ internal static class GeneralPage
 
         // ---- Music players: which player is followed (the Mac's custom.player; a chosen player's session is the only one read) ----
         Section(page, "Music players");
-        var player = Card("Player", null, "", PlayerChoiceCombo.Build(ctx, sharing));
+        var player = Row(SettingsRows.General.Player, PlayerChoiceCombo.Build(ctx, sharing));
+        // What is followed now, as Windows reads it, in the tooltip (the Mac's caption is the rule above it).
         ctx.OnRefresh(s =>
         {
             var status = controller()?.Status;
-            player.Description = MusicPlayersCopy.PlayerDescription(status?.Player, status?.Title, s.Player, s.AirPlayReceiver);
+            ToolTipService.SetToolTip(player, MusicPlayersCopy.PlayerDescription(status?.Player, status?.Title, s.Player, s.AirPlayReceiver));
         });
         page.Children.Add(player);
         // Receive AirPlay (Windows only): Lunalyr's own receiver, switched by the controller off the UI thread. A short
         // note under it says why it isn't receiving (a port in use, or off for this run).
-        page.Children.Add(Card(MusicPlayersCopy.ReceiveAirPlay, MusicPlayersCopy.ReceiveAirPlayDescription, "",
+        page.Children.Add(Row(SettingsRows.General.ReceiveAirPlay,
             Toggle(ctx, s => s.AirPlayReceiver, (s, v) => s.WithAirPlayReceiver(v))));
         var airPlayNote = Caption("");
         airPlayNote.Visibility = Visibility.Collapsed;
@@ -51,45 +52,50 @@ internal static class GeneralPage
             airPlayNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
         });
         page.Children.Add(Indented(airPlayNote));
-        page.Children.Add(Caption("Lunalyr only reads the song and its position. It controls playback only when you use its own buttons."));
+        var readsOnly = Note(SettingsRows.General.ReadsOnly);
+        ToolTipService.SetToolTip(readsOnly, "Lunalyr reads the song and its position, and controls playback only when you use its own buttons.");
+        page.Children.Add(readsOnly);
 
-        // ---- On screen: Hide lyrics, Karaoke, the tray line; mirroring, the line's length and the desktop player under More options ----
+        // ---- On screen: Hide lyrics, Karaoke, Pause wallpaper, the tray line; mirroring, the line's length and the desktop player under More options ----
         Section(page, "On screen");
         LyricsOnScreenSection.Add(page, ctx, mirroring);
+        // The Mac's "Pause wallpaper" (the tray's Pause, here too).
+        page.Children.Add(Row(SettingsRows.General.PauseWallpaper,
+            Toggle(ctx, s => s.WallpaperPaused, (s, v) => s with { WallpaperPaused = v }),
+            help: "Freezes every desktop wallpaper, lyrics included, until you resume it or Lunalyr next starts. The preview here keeps moving, so changes can still be judged."));
         ExtrasSections.AddTrayLyric(page, ctx);
         // The desktop player (the Mac's DesktopInteractionRows, under On screen's More options).
-        var hover = Card("Show player on hover", null, "",
+        var hover = Row(SettingsRows.General.PlayerOnHover,
             Toggle(ctx, s => s.ShowControlsOnHover, (s, v) => s with { ShowControlsOnHover = v }));
         ctx.OnRefresh(s => hover.Description = DesktopPlayerCopy.HoverCaption(s.ShowControlsOnHover));
-        page.Children.Add(Advanced(hover));
+        page.Children.Add(hover);
         // Windows only: it governs every animation, not a layout.
-        page.Children.Add(Advanced(Card("Follow Windows’ Animation effects",
-            "On: with Animation effects off in Windows, lyrics keep still and the music video shows a still. Off: Lunalyr animates anyway. Visualiser beat flashes always follow Windows.", "", Toggle(ctx, s => s.MotionFollowsWindows, (s, v) => s with { MotionFollowsWindows = v, MotionNoticeShown = true }))));
+        page.Children.Add(Row(SettingsRows.General.FollowAnimationEffects,
+            Toggle(ctx, s => s.MotionFollowsWindows, (s, v) => s with { MotionFollowsWindows = v, MotionNoticeShown = true })));
 
         // ---- App ----
         Section(page, "App");
         PackagingRows.AddStartup(page, ctx, packaging);
         PackagingRows.AddUpdates(page, ctx, version, packaging);
         // Windows' App theme, where the Mac has Window style.
-        var theme = Card("App theme", "How Lunalyr’s own windows look.", "",
+        var theme = Row(SettingsRows.General.AppTheme,
             Combo(ctx, SettingsCopy.AppThemes, s => s.AppTheme, (s, v) => s with { AppTheme = v }, width: 200));
-        ctx.OnRefresh(_ =>
-        {
-            if (themeOverride() is { } forced)
-                theme.Description = $"How Lunalyr’s own windows look. This run shows them {forced} (--theme); your choice applies next time.";
-        });
+        ctx.OnRefresh(_ => theme.Description = themeOverride() is { } forced
+            ? $"How Lunalyr’s own windows look. This run shows them {forced} (--theme); your choice applies next time."
+            : "How Lunalyr’s own windows look.");
         page.Children.Add(theme);
         // More options: the Lunalyr Guide (the Mac's "Every feature, explained", Test Build 203), the welcome again and About.
-        var guide = Button(GuideCopy.SettingsButton, () => App.GuideNavigation.Open());
+        var guide = Button(SettingsRows.General.Guide.Button!, () => App.GuideNavigation.Open());
         ToolTipService.SetToolTip(guide, GuideCopy.SettingsHelp);
-        page.Children.Add(Advanced(Card(GuideCopy.SettingsTitle, GuideCopy.SettingsCaption, "", guide)));
+        page.Children.Add(Row(SettingsRows.General.Guide, guide));
         // The first-run welcome again (docs/APP-SHELL.md, "Onboarding"): the same steps; finishing just closes.
-        page.Children.Add(Advanced(Card("Show welcome again", "Music players, a look and the tray.", "",
-            Button("Show welcome…", () => App.CurrentHost?.ShowWelcomeAgain()))));
+        var welcome = Button(SettingsRows.General.Welcome.Button!, () => App.CurrentHost?.ShowWelcomeAgain());
+        ToolTipService.SetToolTip(welcome, "Go through Lunalyr’s welcome again");
+        page.Children.Add(Row(SettingsRows.General.Welcome, welcome));
         // About (the Mac's About sheet): version, credits, licences and diagnostics, shown in this window.
         var about = Button(AboutTitle, () => showAbout?.Invoke());
-        ToolTipService.SetToolTip(about, "What Lunalyr is built on and what stays on this PC");
-        page.Children.Add(Advanced(Card("Version, credits and licences", null, "\uE946", about)));
+        ToolTipService.SetToolTip(about, "What Lunalyr is built on, its project page and what stays on this PC");
+        page.Children.Add(Row(SettingsRows.General.About, about));
         return page;
     }
 

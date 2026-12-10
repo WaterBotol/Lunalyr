@@ -1,4 +1,5 @@
 using Lunalyr.App.Hosting;
+using Lunalyr.Shell.Settings;
 using Lunalyr.Shell.Updates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -56,24 +57,50 @@ internal static class PackagingRows
         page.Children.Add(warning);
     }
 
+    /// <summary>
+    /// Check for updates automatically, then the version with Check for Updates…: under More options (the Mac's
+    /// GeneralPage), and above it while an update waits or downloads, so the one found isn't tucked away. Two copies of the
+    /// row, as More options gathers its rows once when the page is built.
+    /// </summary>
     public static void AddUpdates(StackPanel page, SettingsContext ctx, string version, PackagingHooks? hooks)
     {
         var shortVersion = version.Split('+')[0];
+        var row = SettingsRows.General.Version;
         if (hooks is null)
         {
-            page.Children.Add(Card($"Lunalyr {shortVersion}", UpdateCopy.Unconfigured, "", Button("Check for updates", () => { }, name: "Check for updates")));
+            page.Children.Add(Row(SettingsRows.General.AutomaticUpdates, FixedToggle(false)));
+            var fixedCard = Row(row, Button(row.Button!, () => { }, name: row.Button), title: $"Lunalyr {shortVersion}");
+            fixedCard.Description = UpdateCopy.Unconfigured;
+            page.Children.Add(fixedCard);
             return;
         }
+        page.Children.Add(Row(SettingsRows.General.AutomaticUpdates,
+            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v })));
+        var waiting = VersionRow(ctx, shortVersion, hooks, pending: true);
+        page.Children.Add(waiting);
+        // The everyday copy, under More options.
+        page.Children.Add(SettingsGroups.Advanced(VersionRow(ctx, shortVersion, hooks, pending: false)));
+    }
+
+    /// <summary>The version, its status and the update button, shown only while an update waits (<paramref name="pending"/>) or only while none does.</summary>
+    private static StackPanel VersionRow(SettingsContext ctx, string shortVersion, PackagingHooks hooks, bool pending)
+    {
+        var row = SettingsRows.General.Version;
         // Named for what it does (the card would otherwise name it "Lunalyr 0.8.0"); the status is its help text.
-        var button = Button("Check for updates", hooks.UpdateAction, name: "Check for updates");
-        var card = Card($"Lunalyr {shortVersion}", "", "", button);
+        var button = Button(row.Button!, hooks.UpdateAction, name: row.Button);
+        var card = Card($"Lunalyr {shortVersion}", "", "", button);
         var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsIndeterminate = false, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 4) };
         AutomationProperties.SetName(progress, "Update download");
+        var panel = new StackPanel { Spacing = 4 };
+        panel.Children.Add(card);
+        panel.Children.Add(progress);
         UpdatePhase? said = null;
 
         void Show()
         {
             var state = hooks.Updates.State;
+            var waits = state.Phase is UpdatePhase.Available or UpdatePhase.Downloading or UpdatePhase.Ready;
+            panel.Visibility = waits == pending ? Visibility.Visible : Visibility.Collapsed;
             card.Description = state.Status;
             button.Content = UpdateCopy.Button(state);
             AutomationProperties.SetName(button, UpdateCopy.Button(state));
@@ -81,10 +108,10 @@ internal static class PackagingRows
             progress.Visibility = state.Phase is UpdatePhase.Downloading or UpdatePhase.Checking ? Visibility.Visible : Visibility.Collapsed;
             progress.IsIndeterminate = state.Phase == UpdatePhase.Checking;
             progress.Value = state.Progress;
-            // Narrator hears where an update got to (not every percent).
+            // Narrator hears where an update got to (not every percent), from the copy showing.
             if (said != state.Phase && state.Phase is not (UpdatePhase.Downloading or UpdatePhase.Idle))
             {
-                if (said is not null) Announce(button, state.Status);
+                if (said is not null && panel.Visibility == Visibility.Visible) Announce(button, state.Status);
                 said = state.Phase;
             }
         }
@@ -93,13 +120,7 @@ internal static class PackagingRows
         hooks.Updates.Changed += Changed;
         ctx.Detached += () => hooks.Updates.Changed -= Changed;
         ctx.OnRefresh(_ => Show());
-        // The Mac's order (GeneralPage): the switch, then the version with Check for Updates…. The Mac tucks the version
-        // under More options until an update waits; here it always shows, as it reports the download's progress.
-        page.Children.Add(Card("Check for updates automatically",
-            "Once a day. A new version downloads in the background and installs only when you choose Restart and update.", "",
-            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v })));
-        page.Children.Add(card);
-        page.Children.Add(progress);
+        return panel;
     }
 
     private static void Announce(UIElement source, string text)
