@@ -19,11 +19,13 @@ internal static class PackagingRows
     {
         if (hooks is null)
         {
-            page.Children.Add(Card("Launch at login", "Start Lunalyr in the tray when you sign in to Windows.", "", FixedToggle(false)));
+            var fixedCard = Row(SettingsRows.General.LaunchAtLogin, FixedToggle(false), "");
+            fixedCard.Description = "Start Lunalyr in the tray when you sign in to Windows.";
+            page.Children.Add(fixedCard);
             return;
         }
         var toggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
-        var card = Card("Launch at login", "", "", toggle);
+        var card = Row(SettingsRows.General.LaunchAtLogin, toggle, "");
         var warning = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, IsOpen = false };
         var openStartup = Button("Open Startup apps", hooks.OpenStartupApps);
         AutomationProperties.SetHelpText(openStartup, "Opens Windows Settings › Apps › Startup, where Windows' own switch for Lunalyr is.");
@@ -68,14 +70,14 @@ internal static class PackagingRows
         var row = SettingsRows.General.Version;
         if (hooks is null)
         {
-            page.Children.Add(Row(SettingsRows.General.AutomaticUpdates, FixedToggle(false)));
-            var fixedCard = Row(row, Button(row.Button!, () => { }, name: row.Button), title: $"Lunalyr {shortVersion}");
+            page.Children.Add(Row(SettingsRows.General.AutomaticUpdates, FixedToggle(false), ""));
+            var fixedCard = Row(row, Button(row.Button!, () => { }, name: row.Button), glyph: "", title: $"Lunalyr {shortVersion}");
             fixedCard.Description = UpdateCopy.Unconfigured;
             page.Children.Add(fixedCard);
             return;
         }
         page.Children.Add(Row(SettingsRows.General.AutomaticUpdates,
-            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v })));
+            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v }), ""));
         var waiting = VersionRow(ctx, shortVersion, hooks, pending: true);
         page.Children.Add(waiting);
         // The everyday copy, under More options.
@@ -88,7 +90,7 @@ internal static class PackagingRows
         var row = SettingsRows.General.Version;
         // Named for what it does (the card would otherwise name it "Lunalyr 0.8.0"); the status is its help text.
         var button = Button(row.Button!, hooks.UpdateAction, name: row.Button);
-        var card = Card($"Lunalyr {shortVersion}", "", "", button);
+        var card = Card($"Lunalyr {shortVersion}", "", "", button);
         var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsIndeterminate = false, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 4) };
         AutomationProperties.SetName(progress, "Update download");
         var panel = new StackPanel { Spacing = 4 };

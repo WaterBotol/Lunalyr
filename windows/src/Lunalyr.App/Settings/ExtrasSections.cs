@@ -4,6 +4,7 @@
 
 using Lunalyr.Core.Extras;
 using Lunalyr.Shell.Settings;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using static Lunalyr.App.Settings.SettingsKit;
 
@@ -19,7 +20,7 @@ internal static class ExtrasSections
     public static void AddTrayLyric(StackPanel page, SettingsContext ctx)
     {
         page.Children.Add(Row(SettingsRows.General.TrayLyric,
-            Toggle(ctx, s => s.TrayLyric, (s, v) => s with { TrayLyric = v }), help: ExtrasCopy.TrayCaption));
+            Toggle(ctx, s => s.TrayLyric, (s, v) => s with { TrayLyric = v }), "", help: ExtrasCopy.TrayCaption));
         page.Children.Add(Row(SettingsRows.General.LongestLine,
             Slider(ctx, TrayLyricTicker.LengthMin, TrayLyricTicker.LengthMax, 1, ExtrasCopy.Characters,
                 s => s.TrayLyricLength, (s, v) => s with { TrayLyricLength = Math.Round(v) }, minimumLabel: "Short", maximumLabel: "Long"),
@@ -32,16 +33,15 @@ internal static class ExtrasSections
     {
         var offReason = hooks?.DiscordOffReason();
         var toggle = Toggle(ctx, s => s.DiscordPresence, (s, v) => s with { DiscordPresence = v });
-        var main = Card(ExtrasCopy.DiscordTitle, ExtrasCopy.DiscordCaption, "", toggle,
+        var main = Row(SettingsRows.Share.Discord, toggle, "\uE8F2",
             notYet: offReason is null ? null : ExtrasCopy.OffForRun(offReason));
         ToolTipService.SetToolTip(main, ExtrasCopy.DiscordMore);
         page.Children.Add(main);
 
-        var options = Page();
-        options.Spacing = 4;
+        // While it is on: the connection and what the status shows; the rest under More options (the Mac's ShareInspector).
         if (hooks is not null && offReason is null)
         {
-            var connection = Card(ExtrasCopy.Connection, null, "");
+            var connection = Row(SettingsRows.Share.Connection, null, "");
             void ShowConnection()
             {
                 var (text, connected) = ExtrasCopy.ConnectionRow(hooks.DiscordStatus());
@@ -51,27 +51,21 @@ internal static class ExtrasSections
             Action changed = ctx.QueueRefresh;
             hooks.SubscribeDiscord(changed);
             ctx.Detached += () => hooks.UnsubscribeDiscord(changed);
-            options.Children.Add(connection);
+            page.Children.Add(connection.ShowWhen(ctx, s => s.DiscordPresence));
         }
-
-        options.Children.Add(Card(ExtrasCopy.StatusShows, null, "",
-            Combo(ctx, ExtrasCopy.StatusTexts, s => s.DiscordStatusText, (s, v) => s with { DiscordStatusText = v }, width: 200)));
-        options.Children.Add(Card(ExtrasCopy.ShowLyric, null, "", Toggle(ctx, s => s.DiscordLyric, (s, v) => s with { DiscordLyric = v })));
-        var cover = Card(ExtrasCopy.ShowCover, ExtrasCopy.CoverCaption, "", Toggle(ctx, s => s.DiscordCover, (s, v) => s with { DiscordCover = v }));
-        ToolTipService.SetToolTip(cover, ExtrasCopy.CoverMore);
-        options.Children.Add(cover);
-        options.Children.Add(Card(ExtrasCopy.ShowProgress, null, "", Toggle(ctx, s => s.DiscordProgress, (s, v) => s with { DiscordProgress = v })));
-        var song = Card(ExtrasCopy.ShowSongButton, ExtrasCopy.SongButtonCaption, "",
-            Toggle(ctx, s => s.DiscordShowsSongButton, (s, v) => s with { DiscordSongButton = v }));
-        ToolTipService.SetToolTip(song, ExtrasCopy.SongButtonMore);
-        options.Children.Add(song);
-        options.Children.Add(Card(ExtrasCopy.ShowGetButton, null, "", Toggle(ctx, s => s.DiscordButton, (s, v) => s with { DiscordButton = v })));
-        options.Children.Add(Card(ExtrasCopy.KeepWhilePaused, null, "", Toggle(ctx, s => s.DiscordPaused, (s, v) => s with { DiscordPaused = v })));
-        options.Children.Add(Card(ExtrasCopy.LyricLead, ExtrasCopy.LyricLeadCaption, "",
+        page.Children.Add(Row(SettingsRows.Share.StatusShows,
+            Combo(ctx, ExtrasCopy.StatusTexts, s => s.DiscordStatusText, (s, v) => s with { DiscordStatusText = v }, width: 200), "")
+            .ShowWhen(ctx, s => s.DiscordPresence));
+        void More(SettingsRow row, FrameworkElement control, string? help = null) =>
+            page.Children.Add(Row(row, control, "", help: help).ShowWhen(ctx, s => s.DiscordPresence));
+        More(SettingsRows.Share.ShowLyric, Toggle(ctx, s => s.DiscordLyric, (s, v) => s with { DiscordLyric = v }));
+        More(SettingsRows.Share.Cover, Toggle(ctx, s => s.DiscordCover, (s, v) => s with { DiscordCover = v }), ExtrasCopy.CoverMore);
+        More(SettingsRows.Share.Progress, Toggle(ctx, s => s.DiscordProgress, (s, v) => s with { DiscordProgress = v }));
+        More(SettingsRows.Share.SongButton, Toggle(ctx, s => s.DiscordShowsSongButton, (s, v) => s with { DiscordSongButton = v }), ExtrasCopy.SongButtonMore);
+        More(SettingsRows.Share.GetButton, Toggle(ctx, s => s.DiscordButton, (s, v) => s with { DiscordButton = v }));
+        More(SettingsRows.Share.Paused, Toggle(ctx, s => s.DiscordPaused, (s, v) => s with { DiscordPaused = v }));
+        More(SettingsRows.Share.Lead,
             Slider(ctx, 0, DiscordPresence.LeadMax, 0.5, ExtrasCopy.Lead, s => s.DiscordLyricLead, (s, v) => s with { DiscordLyricLead = Math.Round(v * 2) / 2 },
-                minimumLabel: "With the music", maximumLabel: "Earlier")));
-        // Set in under the switch they belong to, as Lyric style's dependent rows are.
-        // In Advanced Discord, which already sets them apart.
-        page.Children.Add(SettingsGroups.Advanced(options.ShowWhen(ctx, s => s.DiscordPresence)));
+                minimumLabel: "With the music", maximumLabel: "Earlier"));
     }
 }

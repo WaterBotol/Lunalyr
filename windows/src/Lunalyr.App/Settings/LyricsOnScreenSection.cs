@@ -24,7 +24,7 @@ internal static class LyricsOnScreenSection
             hide.IsEnabled = !s.Karaoke;
             ToolTipService.SetToolTip(hide, s.Karaoke ? LunalyrExtras.KaraokeKeepsLyrics : null);
         });
-        page.Children.Add(Row(SettingsRows.General.HideLyrics, hide, help: LyricsOnScreenCopy.HideLyricsDescription));
+        page.Children.Add(Row(SettingsRows.General.HideLyrics, hide, "", help: LyricsOnScreenCopy.HideLyricsDescription));
         // Karaoke, then its how-to as a button of its own under the caption (the Mac's "How to Sing Along…"); the caption
         // mentions AirPlay only while Karaoke switches Player to it (Receive AirPlay on).
         var karaoke = Row(SettingsRows.General.Karaoke, Toggle(ctx, s => s.Karaoke, (s, v) => s with { Karaoke = v }));
@@ -42,7 +42,7 @@ internal static class LyricsOnScreenSection
     private static void AddMirroring(StackPanel page, SettingsContext ctx, MirroringHooks? hooks)
     {
         var card = Row(SettingsRows.General.HideWhileMirroring,
-            Toggle(ctx, s => s.HidesWhileMirroring, (s, v) => s with { HideLyricsWhileMirroring = v }));
+            Toggle(ctx, s => s.HidesWhileMirroring, (s, v) => s with { HideLyricsWhileMirroring = v }), "");
         page.Children.Add(card);
         var anyway = Button(LunalyrExtras.ShowLyricsAnywayTitle, () => hooks?.OnExtrasThread(e => e.ShowLyrics()));
         ToolTipService.SetToolTip(anyway, "Shows the lyrics on every display until mirroring ends");

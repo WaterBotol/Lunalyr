@@ -135,7 +135,9 @@ public sealed class SettingsNavTests
         },
         {
             "Animated covers", "Settings/CoversPage.cs", "internal static class CoversPage",
-            ["\"Use animated covers\"", "\"Placement\"", "Section(section, \"Framing\")", "\"Exclude this album\"", "\"Softening\"", "\"Excluded albums\""]
+            [
+                "Covers.BannerTitle", "Covers.Use", "Covers.Placement", "Section(section, \"Framing\")", "Covers.Exclude", "Covers.Softening", "Covers.Excluded",
+            ]
         },
         {
             "Timing & sources", "Settings/TimingPage.cs", "public static StackPanel Build(",
@@ -149,9 +151,9 @@ public sealed class SettingsNavTests
         {
             "Romanisation & translation", "Settings/SettingsPages.cs", "internal static class ReadingsPage",
             [
-                "Section(page, \"Romanisation\")", "\"Display\"", "\"Language\"", "\"Keep tone marks and accents\"",
-                "\"Prefer saved readings\"", "\"Import readings from LRC\"",
-                "Section(page, \"Translation\")", "TranslationsCopy.Title", "TranslationsCopy.PlacementTitle",
+                "Section(page, \"Romanisation\")", "Readings.StyleNote", "Readings.Display", "Readings.Language", "Readings.TimingNote",
+                "Readings.CantoneseNote", "Readings.Tones", "Readings.Saved", "Readings.Import", "Readings.GuidesNote", "Readings.KanaNote",
+                "Section(page, \"Translation\")", "Readings.Show", "Readings.Placement", "Readings.SourceNote",
             ]
         },
         {
@@ -171,7 +173,10 @@ public sealed class SettingsNavTests
         },
         {
             "Performance", "Settings/SettingsPages.cs", "internal static class PerformancePage",
-            ["Section(page, \"Power\")", "\"Frame rate\"", "\"On battery\"", "\"Pause fully covered wallpapers\"", "Section(page, \"Troubleshooting\")"]
+            [
+                "Section(page, \"Power\")", "Performance.FrameRate", "Performance.OnBattery", "Performance.Lighter", "Performance.PauseCovered",
+                "Section(page, \"Troubleshooting\")", "Performance.Diagnostics", "Performance.SimplerDrawing",
+            ]
         },
     };
 

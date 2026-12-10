@@ -1,4 +1,5 @@
 using Lunalyr.Shell.Cards;
+using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using static Lunalyr.App.Settings.SettingsKit;
@@ -14,11 +15,12 @@ internal static class LyricCardRows
     public static void Add(StackPanel page, SettingsContext ctx)
     {
         // Card layout leads the section, as on the Mac (ShareInspector).
-        page.Children.Add(Card(LyricCardCopy.LayoutTitle, "The layout a card is drawn in; it can also be changed in the card window.", "\uF0E2",
-            Combo(ctx, LyricCardCopy.Layouts, s => s.CardComposition ?? "", (s, v) => s with { LyricCardComposition = v }, width: 220)));
-        var open = Button(LyricCardCopy.OpenTitle, () => App.CurrentHost?.OpenLyricCard());
+        page.Children.Add(Row(SettingsRows.Share.CardLayout,
+            Combo(ctx, LyricCardCopy.Layouts, s => s.CardComposition ?? "", (s, v) => s with { LyricCardComposition = v }, width: 220), "\uF0E2",
+            help: "The layout a card is drawn in; it can also be changed in the card window."));
+        var open = Button(SettingsRows.Share.Card.Button!, () => App.CurrentHost?.OpenLyricCard());
         // One line under the title; the longer help is the row's tooltip (the caption repeated it).
-        var card = Card(LyricCardCopy.RowTitle, LyricCardCopy.RowCaption, "\uE91B", open);
+        var card = Row(SettingsRows.Share.Card, open, "\uE91B");
         ToolTipService.SetToolTip(card, LyricCardCopy.RowMore);
         page.Children.Add(card);
         var reason = Caption(LyricCardCopy.NeedsSong);

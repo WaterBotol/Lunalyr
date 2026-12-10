@@ -30,7 +30,7 @@ internal static class GeneralPage
 
         // ---- Music players: which player is followed (the Mac's custom.player; a chosen player's session is the only one read) ----
         Section(page, "Music players");
-        var player = Row(SettingsRows.General.Player, PlayerChoiceCombo.Build(ctx, sharing));
+        var player = Row(SettingsRows.General.Player, PlayerChoiceCombo.Build(ctx, sharing), "");
         // What is followed now, as Windows reads it, in the tooltip (the Mac's caption is the rule above it).
         ctx.OnRefresh(s =>
         {
@@ -41,7 +41,7 @@ internal static class GeneralPage
         // Receive AirPlay (Windows only): Lunalyr's own receiver, switched by the controller off the UI thread. A short
         // note under it says why it isn't receiving (a port in use, or off for this run).
         page.Children.Add(Row(SettingsRows.General.ReceiveAirPlay,
-            Toggle(ctx, s => s.AirPlayReceiver, (s, v) => s.WithAirPlayReceiver(v))));
+            Toggle(ctx, s => s.AirPlayReceiver, (s, v) => s.WithAirPlayReceiver(v)), ""));
         var airPlayNote = Caption("");
         airPlayNote.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(airPlayNote, AutomationLiveSetting.Polite);
@@ -66,12 +66,12 @@ internal static class GeneralPage
         ExtrasSections.AddTrayLyric(page, ctx);
         // The desktop player (the Mac's DesktopInteractionRows, under On screen's More options).
         var hover = Row(SettingsRows.General.PlayerOnHover,
-            Toggle(ctx, s => s.ShowControlsOnHover, (s, v) => s with { ShowControlsOnHover = v }));
+            Toggle(ctx, s => s.ShowControlsOnHover, (s, v) => s with { ShowControlsOnHover = v }), "");
         ctx.OnRefresh(s => hover.Description = DesktopPlayerCopy.HoverCaption(s.ShowControlsOnHover));
         page.Children.Add(hover);
         // Windows only: it governs every animation, not a layout.
         page.Children.Add(Row(SettingsRows.General.FollowAnimationEffects,
-            Toggle(ctx, s => s.MotionFollowsWindows, (s, v) => s with { MotionFollowsWindows = v, MotionNoticeShown = true })));
+            Toggle(ctx, s => s.MotionFollowsWindows, (s, v) => s with { MotionFollowsWindows = v, MotionNoticeShown = true }), ""));
 
         // ---- App ----
         Section(page, "App");
@@ -79,7 +79,7 @@ internal static class GeneralPage
         PackagingRows.AddUpdates(page, ctx, version, packaging);
         // Windows' App theme, where the Mac has Window style.
         var theme = Row(SettingsRows.General.AppTheme,
-            Combo(ctx, SettingsCopy.AppThemes, s => s.AppTheme, (s, v) => s with { AppTheme = v }, width: 200));
+            Combo(ctx, SettingsCopy.AppThemes, s => s.AppTheme, (s, v) => s with { AppTheme = v }, width: 200), "");
         ctx.OnRefresh(_ => theme.Description = themeOverride() is { } forced
             ? $"How Lunalyr’s own windows look. This run shows them {forced} (--theme); your choice applies next time."
             : "How Lunalyr’s own windows look.");
@@ -91,11 +91,11 @@ internal static class GeneralPage
         // The first-run welcome again (docs/APP-SHELL.md, "Onboarding"): the same steps; finishing just closes.
         var welcome = Button(SettingsRows.General.Welcome.Button!, () => App.CurrentHost?.ShowWelcomeAgain());
         ToolTipService.SetToolTip(welcome, "Go through Lunalyr’s welcome again");
-        page.Children.Add(Row(SettingsRows.General.Welcome, welcome));
+        page.Children.Add(Row(SettingsRows.General.Welcome, welcome, ""));
         // About (the Mac's About sheet): version, credits, licences and diagnostics, shown in this window.
         var about = Button(AboutTitle, () => showAbout?.Invoke());
         ToolTipService.SetToolTip(about, "What Lunalyr is built on, its project page and what stays on this PC");
-        page.Children.Add(Row(SettingsRows.General.About, about));
+        page.Children.Add(Row(SettingsRows.General.About, about, ""));
         return page;
     }
 
@@ -111,6 +111,7 @@ internal static class SharingPage
         var page = Page();
         Section(page, "Discord");
         ExtrasSections.AddDiscord(page, ctx, discord);
+        // The Mac's Listen along is not on Windows.
         Section(page, "Lyric card");
         LyricCardRows.Add(page, ctx);
         return page;
@@ -124,26 +125,32 @@ internal static class ReadingsPage
     {
         var page = Page();
         Section(page, "Romanisation");
-        // Display belongs to a lyric style (LyricStyleProfiles): say which one while the lyrics float.
-        var styleNote = Caption("");
-        ctx.OnRefresh(s => styleNote.Text = FloatingCopy.EditingNote(s.Surface) ?? "");
-        page.Children.Add(styleNote.ShowWhen(ctx, s => s.IsFloating));
-        page.Children.Add(Card("Display", "Pronunciation in Latin letters, under the lyrics or instead of them.", "",
-            Combo(ctx, SettingsCopy.ReadingDisplays, s => s.RomanizationDisplay, (s, v) => s with { RomanizationDisplay = v }, width: 200)));
-
-        page.Children.Add(Card("Language",
-            "Lunalyr can’t generate Jyutping on this PC: lyrics written in Cantonese show only readings from the lyric source. Cantonese songs in standard written Chinese look like Mandarin, so choose Cantonese for them. Language applies to every song: set it back to Detect automatically afterwards, or later Mandarin songs get no pinyin.",
-            "", Combo(ctx, SettingsCopy.ReadingLanguages, s => s.RomanizationLanguage, (s, v) => s with { RomanizationLanguage = v })));
+        // Display belongs to a lyric style (LyricStyleProfiles): which one, and that the rest applies to both (the Mac's
+        // ReadingsPage.styleNote).
+        var styleNote = Note(SettingsRows.Readings.StyleNote, "");
+        ctx.OnRefresh(s => styleNote.Text = SettingsRows.Readings.StyleNoteText(s.IsFloating));
+        page.Children.Add(styleNote);
+        page.Children.Add(Row(SettingsRows.Readings.Display,
+            Combo(ctx, SettingsCopy.ReadingDisplays, s => s.RomanizationDisplay, (s, v) => s with { RomanizationDisplay = v }, width: 200),
+            "\uE8D2", help: "Pronunciation in Latin letters, under the lyrics or instead of them."));
+        page.Children.Add(Row(SettingsRows.Readings.Language,
+            Combo(ctx, SettingsCopy.ReadingLanguages, s => s.RomanizationLanguage, (s, v) => s with { RomanizationLanguage = v }), "\uF2B7"));
+        var timingNote = Note(SettingsRows.Readings.TimingNote);
+        ToolTipService.SetToolTip(timingNote, "Readings follow the original timing. Local transliteration can miss names and unusual pronunciations.");
+        page.Children.Add(timingNote);
+        var cantonese = Note(SettingsRows.Readings.CantoneseNote);
+        ToolTipService.SetToolTip(cantonese, "Lunalyr can’t generate Jyutping on this PC. Lyrics written in Cantonese show only readings from the lyric source or an imported reading LRC, never Mandarin pinyin. Cantonese songs in standard written Chinese look like Mandarin, so choose Cantonese for them. Language applies to every song: set it back to Detect automatically afterwards, or later Mandarin songs get no pinyin.");
+        page.Children.Add(cantonese);
         // More options: tone marks, saved readings and importing them.
         var advancedStart = page.Children.Count;
-        page.Children.Add(Card("Keep tone marks and accents", "Off, readings drop every accent: tone marks (nǚ nu), long vowels (Kyō Kyo) and the rest.", "",
-            Toggle(ctx, s => s.RomanizationTones, (s, v) => s with { RomanizationTones = v })));
-        page.Children.Add(Card("Prefer saved readings", "Use readings that came with the lyrics before Lunalyr’s own.", "",
-            Toggle(ctx, s => s.RomanizationSaved, (s, v) => s with { RomanizationSaved = v })));
+        page.Children.Add(Row(SettingsRows.Readings.Tones, Toggle(ctx, s => s.RomanizationTones, (s, v) => s with { RomanizationTones = v }), "\uE8E9",
+            help: "Off, readings drop every accent: tone marks (nǚ nu), long vowels (Kyō Kyo) and the rest."));
+        page.Children.Add(Row(SettingsRows.Readings.Saved, Toggle(ctx, s => s.RomanizationSaved, (s, v) => s with { RomanizationSaved = v }), "\uE8F1",
+            help: "Use readings that came with the lyrics before Lunalyr’s own."));
         // The Mac's Import Readings from LRC…: readings matched to the lines showing by time, then saved with the recording.
-        var import = new Button { Content = "Import…" };
-        AutomationProperties.SetName(import, "Import readings from LRC");
-        page.Children.Add(Card("Import readings from LRC", "Use readings from an LRC file for the lyrics showing.", "", import));
+        var importRow = BareButton(SettingsRows.Readings.Import, () => { }, help: "Use readings from an LRC file for the lyrics showing");
+        var import = ButtonOf(importRow);
+        page.Children.Add(importRow);
         var needsLyrics = Caption(LyricToolsText.ReadingsNeedLyrics);
         page.Children.Add(needsLyrics);
         var warning = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, IsOpen = false };
@@ -170,21 +177,29 @@ internal static class ReadingsPage
             import.IsEnabled = showing && chooseReadingFile is not null;
             needsLyrics.Visibility = showing ? Visibility.Collapsed : Visibility.Visible;
         });
-        page.Children.Add(Caption("Saved readings are pronunciation guides. Japanese readings are matched to the lyric’s kana, however they’re spaced; a reading written for other words isn’t shown, and Lunalyr’s own reading is used for that line."));
+        var guides = Note(SettingsRows.Readings.GuidesNote);
+        ToolTipService.SetToolTip(guides, "Saved readings are pronunciation guides. Translations are set under Translation below.");
+        page.Children.Add(guides);
+        var kana = Note(SettingsRows.Readings.KanaNote);
+        ToolTipService.SetToolTip(kana, "Japanese readings are matched to the lyric’s kana, however they’re spaced. A reading written for other words isn’t shown; Lunalyr’s own reading is used for that line.");
+        page.Children.Add(kana);
         AdvancedFrom(page, advancedStart);
 
         Section(page, "Translation");
         // The Mac's TranslationSection: translations that came with the lyrics. Windows has no on-device translator, so the
         // Mac's controls for translating on the Mac have no counterpart (docs/READINGS-WINDOWS.md).
-        page.Children.Add(Card(TranslationsCopy.Title, TranslationsCopy.Description, "",
-            Toggle(ctx, s => s.ShowTranslations, (s, v) => s with { ShowTranslations = v })));
+        page.Children.Add(Row(SettingsRows.Readings.Show,
+            Toggle(ctx, s => s.ShowTranslations, (s, v) => s with { ShowTranslations = v }), "\uE8C1", help: TranslationsCopy.Description));
         // Where they sit (the Mac's 5783d638): part of the lyric style, so each style and monitor keeps its own.
         var placements = Core.Compositions.TranslationPlacements.All
             .Select(p => new SettingsChoice(Core.Compositions.TranslationPlacements.Raw(p), Core.Compositions.TranslationPlacements.Title(p))).ToList();
         var placement = Combo(ctx, placements, s => s.TranslationPlacement, (s, v) => s with { TranslationPlacement = v });
         ToolTipService.SetToolTip(placement, TranslationsCopy.PlacementHelp);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(placement, TranslationsCopy.PlacementHelp);
-        page.Children.Add(Indented(Card(TranslationsCopy.PlacementTitle, null, null, placement)).ShowWhen(ctx, s => s.ShowTranslations));
+        page.Children.Add(Indented(Row(SettingsRows.Readings.Placement, placement, glyph: null)).ShowWhen(ctx, s => s.ShowTranslations));
+        var fromSource = Note(SettingsRows.Readings.SourceNote);
+        ToolTipService.SetToolTip(fromSource, "A line’s own translation from the lyric source, such as a bilingual LRC file. Lyrics are never sent anywhere to be translated.");
+        page.Children.Add(fromSource);
         return page;
     }
 }
@@ -214,15 +229,15 @@ internal static class PerformancePage
     {
         var page = Page();
         Section(page, "Power");
-        page.Children.Add(Card("Frame rate", "How smoothly the wallpaper moves. Lower rates use less power.", "",
+        page.Children.Add(Row(SettingsRows.Performance.FrameRate,
             Combo(ctx, SettingsCopy.FrameRates, s => s.AnimationRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                (s, v) => s with { AnimationRate = int.Parse(v, System.Globalization.CultureInfo.InvariantCulture) }, width: 200)));
+                (s, v) => s with { AnimationRate = int.Parse(v, System.Globalization.CultureInfo.InvariantCulture) }, width: 200),
+            "\uEC4A", help: "How smoothly the wallpaper moves. Lower rates use less power."));
         // The Mac's "On battery" menu (custom.onBattery), with Windows' own wording.
-        page.Children.Add(Card("On battery", PowerCopy.OnBatteryCaption, "",
-            Combo(ctx, PowerCopy.OnBatteryChoices, s => s.OnBattery, (s, v) => s with { OnBattery = v }, width: 220)));
+        page.Children.Add(Row(SettingsRows.Performance.OnBattery,
+            Combo(ctx, PowerCopy.OnBatteryChoices, s => s.OnBattery, (s, v) => s with { OnBattery = v }, width: 220), "\uE83F", help: PowerCopy.OnBatteryCaption));
         // Windows' stand-in for the Mac's "Follow macOS Low Power Mode": Low power visuals and Follow energy saver as one menu.
-        page.Children.Add(Card("Lighter wallpaper", "Line patterns at no more than 30 fps, to save power.", "",
-            Combo(ctx, LighterChoices, Lighter, WithLighter, width: 220)));
+        page.Children.Add(Row(SettingsRows.Performance.Lighter, Combo(ctx, LighterChoices, Lighter, WithLighter, width: 220), "\uE83E"));
         // What power saving is doing now (the Mac's leaf captions): only while it changes something.
         var power = Caption("");
         page.Children.Add(power);
@@ -239,12 +254,13 @@ internal static class PerformancePage
         });
 
         // More options: pausing covered wallpapers.
-        var covered = Card("Pause fully covered wallpapers", null, "",
-            Toggle(ctx, s => s.PauseWhenCovered, (s, v) => s with { PauseWhenCovered = v }));
+        var covered = Row(SettingsRows.Performance.PauseCovered,
+            Toggle(ctx, s => s.PauseWhenCovered, (s, v) => s with { PauseWhenCovered = v }), "\uE7C4");
         ctx.OnRefresh(s => covered.Description = s.PauseWhenCovered
-            ? "A wallpaper pauses while app windows cover its display. If one you can see through a window holds still, switch this off."
-            : "The wallpaper keeps moving behind your windows.");
-        page.Children.Add(Advanced(covered));
+            ? "Goes by where windows are."
+            : "");
+        ToolTipService.SetToolTip(covered, "Pause fully covered wallpapers goes by where windows are: a wallpaper pauses while app windows cover its display. If one you can see through a window holds still, switch the pause off.");
+        page.Children.Add(covered);
         // A game or full-screen app always pauses the wallpaper on its display; its fixed switch was cut (15 Nov 2026).
 
         // Tester feedback on 0.9.0: a log can be weeks away, a paste isn't.
@@ -252,7 +268,7 @@ internal static class PerformancePage
         const string diagnosticsText =
             "Your graphics card, displays, HDR and refresh rate, what each display's wallpaper is doing and the last problems, ready to paste into a message. Nothing is sent anywhere.";
         Card? diagnostics = null;
-        diagnostics = Card("Copy diagnostics", diagnosticsText, "", Button("Copy diagnostics", async () =>
+        diagnostics = Row(SettingsRows.Performance.Diagnostics, Button(SettingsRows.Performance.Diagnostics.Button!, async () =>
         {
             if (App.CurrentHost is not { } host) return;
             // The result shows in the row itself (a caption under it left a gap while it was empty).
@@ -260,11 +276,10 @@ internal static class PerformancePage
             diagnostics.Description = await host.CopyDiagnosticsAsync()
                 ? "Copied. Paste it into your message."
                 : "Couldn't copy to the clipboard. " + diagnosticsText;
-        }));
+        }), "\uE8C8");
+        diagnostics.Description = diagnosticsText;
         page.Children.Add(diagnostics);
-        page.Children.Add(Advanced(Card("Simpler drawing (if it flickers)",
-            "Draws the wallpaper a simpler way; takes effect when Lunalyr next starts. “Your wallpaper” and YouTube music videos need it off and show the album colours instead.",
-            "", Toggle(ctx, s => s.ReduceFlicker, (s, v) => s with { ReduceFlicker = v }))));
+        page.Children.Add(Row(SettingsRows.Performance.SimplerDrawing, Toggle(ctx, s => s.ReduceFlicker, (s, v) => s with { ReduceFlicker = v }), "\uE7F4"));
         return page;
     }
 }
