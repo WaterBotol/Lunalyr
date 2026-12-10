@@ -59,6 +59,13 @@ internal static class SettingsGroups
         var sections = new List<Section>();
         foreach (var child in children)
         {
+            if (child is TextBlock { Tag: var tag } column && ReferenceEquals(tag, SettingsKit.ColumnTag))
+            {
+                // A column title stands between sections, belonging to none.
+                current = new Section(null) { Column = column };
+                sections.Add(current);
+                continue;
+            }
             if (child is TextBlock heading && IsHeading(heading))
             {
                 current = new Section(heading);
@@ -70,12 +77,15 @@ internal static class SettingsGroups
         // What comes before the first heading (the preview, Show lyrics, the wallpaper type) stays loose and open.
         foreach (var row in loose.Rows) panel.Children.Add(row);
         if (loose.Extra.Count > 0) panel.Children.Add(Extras(loose.Extra));
-        foreach (var section in sections) panel.Children.Add(Gather(section));
+        foreach (var section in sections)
+            if (section.Column is { } column) panel.Children.Add(column);
+            else panel.Children.Add(Gather(section));
     }
 
     private sealed class Section(TextBlock? heading)
     {
         public TextBlock? Heading { get; } = heading;
+        public TextBlock? Column { get; init; }
         public List<UIElement> Rows { get; } = [];
         public List<UIElement> Extra { get; } = [];
     }

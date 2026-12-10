@@ -142,10 +142,9 @@ public sealed class SettingsNavTests
         {
             "Timing & sources", "Settings/TimingPage.cs", "public static StackPanel Build(",
             [
-                "Section(page, \"Lyric timing\")", "\"Song offset\"", "LyricToolsRows.AddThisSong", "LyricToolsRows.AddFindLyrics",
-                "Section(page, \"Sources\")", "\"Choose by\"", "SourceList(ctx)", "\"Restore recommended order\"",
-                "\"Search under other names\"", "LyricToolsRows.AddWithoutSyncedLyrics", "\"Lyrimuse lyrics folder\"",
-                "Section(page, \"Advanced timing\")", "\"Global offset\"", "\"Treat long pauses as instrumental\"",
+                "Timing.ThisSong", "Section(page, \"Lyric timing\")", "LyricToolsRows.AddTapToSync", "Timing.SongOffset", "LyricToolsRows.AddThisSong",
+                "LyricToolsRows.AddFindLyrics", "Timing.EverySong", "Section(page, \"Sources\")", "Timing.ChooseBy", "Timing.Ranking", "Timing.Restore",
+                "Timing.Aliases", "LyricToolsRows.AddWithoutSyncedLyrics", "Timing.Folder", "Section(page, \"Advanced timing\")", "Timing.GlobalOffset", "Timing.Pauses",
             ]
         },
         {

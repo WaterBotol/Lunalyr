@@ -140,6 +140,27 @@ internal static class SettingsKit
     }
 
     /// <summary>
+    /// A title over a group of sections (the Mac's ThemedPageTitle on Timing &amp; sources: "This song", "Every song"), a
+    /// level-1 heading for Narrator. It always shows.
+    /// </summary>
+    public static TextBlock ColumnTitle(StackPanel page, string title)
+    {
+        var heading = new TextBlock
+        {
+            Text = title,
+            Style = Resource<Style>("SubtitleTextBlockStyle"),
+            Margin = new Thickness(1, page.Children.Count == 0 && Equals(page.Tag, PageRoot) ? 0 : 30, 0, -10),
+            Tag = ColumnTag,
+        };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        page.Children.Add(heading);
+        return heading;
+    }
+
+    /// <summary>Marks a <see cref="ColumnTitle"/>.</summary>
+    internal static readonly object ColumnTag = new();
+
+    /// <summary>
     /// A caption under a section or row, in the secondary text colour. On the page it sits on the headings' edge and
     /// keeps a gap after it, so it reads with the row above rather than floating between two rows.
     /// </summary>

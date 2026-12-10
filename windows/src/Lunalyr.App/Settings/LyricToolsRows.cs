@@ -1,8 +1,8 @@
 using Lunalyr.Core.Lyrics;
 using Lunalyr.Core.Lyrics.Ranking;
-using Lunalyr.Core.Lyrics.Timing;
 using Lunalyr.Shell;
 using Lunalyr.Shell.LyricTools;
+using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -25,9 +25,10 @@ internal sealed record TimingTools(Action ToggleTapSync, Func<Task<string?>> Cho
 /// </summary>
 internal static class LyricToolsRows
 {
-    /// <summary>"This song": the lyrics' source and timing, a saved choice, and Tap to sync.</summary>
-    public static void AddThisSong(StackPanel page, SettingsContext ctx, Func<AppController?> controller, TimingTools tools)
+    /// <summary>The Mac's "Lyrics" section: mixed timing explained, a better match on its way, and a saved choice with Back to automatic under More options.</summary>
+    public static void AddThisSong(StackPanel page, SettingsContext ctx, Func<AppController?> controller)
     {
+        Section(page, "Lyrics");
         // The song card above names the source and its timing; what the Mac adds under them: mixed timing explained, and
         // that a better match may still replace the one showing.
         var more = Caption("");
@@ -45,15 +46,21 @@ internal static class LyricToolsRows
         page.Children.Add(more);
 
         // The user's own choice for this recording, and the way back.
-        var automatic = Button(LyricToolsText.ReturnToAutomatic, () => controller()?.ReturnToAutomatic(), LyricToolsText.ReturnToAutomaticName);
-        AutomationProperties.SetHelpText(automatic, LyricToolsText.ReturnToAutomaticHelp);
-        ToolTipService.SetToolTip(automatic, LyricToolsText.ReturnToAutomaticHelp);
-        var pinned = Card(LyricToolsText.UsingSavedChoice, "Lunalyr shows these lyrics for this recording, whatever the sources say.", "", automatic);
+        var pinned = Caption(LyricToolsText.UsingSavedChoice);
+        ToolTipService.SetToolTip(pinned, "Lunalyr shows these lyrics for this recording, whatever the sources say.");
         pinned.ShowWhen(ctx, _ => controller()?.LyricTools.Pinned == true);
         page.Children.Add(pinned);
+        page.Children.Add(BareButton(SettingsRows.Timing.BackToAutomatic, () => controller()?.ReturnToAutomatic(), LyricToolsText.ReturnToAutomaticName,
+                LyricToolsText.ReturnToAutomaticHelp)
+            .ShowWhen(ctx, _ => controller()?.LyricTools.Pinned == true));
+    }
 
+    /// <summary>Tap to sync lyrics…, as in the tray flyout, with Undo tap to sync beside it while there is a tap to undo.</summary>
+    public static void AddTapToSync(StackPanel page, SettingsContext ctx, Func<AppController?> controller, TimingTools tools)
+    {
         // Tap to sync, as in the tray flyout, with its Undo.
-        var tap = new Button { Content = LyricTapSyncController.MenuTitle };
+        var tapRow = BareButton(SettingsRows.Timing.TapToSync, () => { });
+        var tap = ButtonOf(tapRow);
         AutomationProperties.SetHelpText(tap, LyricToolsText.TapToSyncHelp);
         ToolTipService.SetToolTip(tap, LyricToolsText.TapToSyncHelp);
         tap.Click += (_, _) =>
@@ -83,7 +90,9 @@ internal static class LyricToolsRows
             var canUndo = c?.TapSync.CanUndo == true;
             undo.Visibility = canUndo ? Visibility.Visible : Visibility.Collapsed;
         });
-        page.Children.Add(Card("Tap to sync", LyricToolsText.TapToSyncHelp + ".", "", buttons));
+        tapRow.Children.RemoveAt(0);
+        tapRow.Children.Insert(0, buttons);
+        page.Children.Add(tapRow);
     }
 
     /// <summary>"Find lyrics": search, import, and the matches found.</summary>
@@ -118,7 +127,7 @@ internal static class LyricToolsRows
         form.Children.Add(fields);
         form.Children.Add(row);
         form.Children.Add(reason);
-        page.Children.Add(Card("Search for other lyrics", "Ask every enabled source with your own title and artist.", "", form, stacked: true));
+        page.Children.Add(Row(SettingsRows.Timing.SearchForm, form, "\uE721", stacked: true));
 
         // The search fields follow the song playing; pausing, or the track briefly going, never wipes what was typed.
         string? filledFor = null;
@@ -149,17 +158,15 @@ internal static class LyricToolsRows
 
         // Importing a file of your own.
         // "Import…" beside the row's title, as Readings' Import readings from LRC row has (the button repeated the title).
-        var import = new Button { Content = "Import…" };
-        AutomationProperties.SetName(import, LyricToolsText.ImportLyrics);
-        AutomationProperties.SetHelpText(import, LyricToolsText.ImportHelp);
-        ToolTipService.SetToolTip(import, LyricToolsText.ImportHelp);
+        var importRow = BareButton(SettingsRows.Timing.Import, () => { }, LyricToolsText.ImportLyrics, LyricToolsText.ImportHelp);
+        var import = ButtonOf(importRow);
         import.Click += async (_, _) =>
         {
             if (await tools.ChooseLyricsFile() is not { Length: > 0 } path) return;
             controller()?.ImportLyricsFile(path);
             ctx.QueueRefresh();
         };
-        page.Children.Add(Card("Import LRC or TTML", LyricToolsText.ImportHelp + ".", "", import));
+        page.Children.Add(importRow);
 
         // What the last action said: a file that couldn't be used warns; notes are captions.
         var warning = new InfoBar { Severity = InfoBarSeverity.Warning, IsClosable = false, IsOpen = false };
@@ -232,9 +239,9 @@ internal static class LyricToolsRows
     /// <summary>"When none are found": what the wallpaper shows when a song has no synced lyrics (Timing &amp; sources › Sources, under More options, as on the Mac).</summary>
     public static void AddWithoutSyncedLyrics(StackPanel page, SettingsContext ctx)
     {
-        var card = Card(LyricToolsText.WhenNoneFound, null, "",
-            Combo(ctx, LyricToolsText.NoLyricsChoices, s => s.NoLyrics, (s, v) => s with { NoLyrics = v }, width: 220));
-        ctx.OnRefresh(s => card.Description = LyricToolsText.NoLyricsChoices.FirstOrDefault(c => c.Value == s.NoLyrics)?.Detail ?? "");
+        var card = Row(SettingsRows.Timing.WhenNone,
+            Combo(ctx, LyricToolsText.NoLyricsChoices, s => s.NoLyrics, (s, v) => s with { NoLyrics = v }, width: 220), "\uE8BD");
+        ctx.OnRefresh(s => ToolTipService.SetToolTip(card, LyricToolsText.NoLyricsChoices.FirstOrDefault(c => c.Value == s.NoLyrics)?.Detail));
         page.Children.Add(card);
     }
 

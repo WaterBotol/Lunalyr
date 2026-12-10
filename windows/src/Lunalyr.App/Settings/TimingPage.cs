@@ -5,7 +5,6 @@ using Lunalyr.Shell.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using static Lunalyr.App.Settings.SettingsGroups;
 using static Lunalyr.App.Settings.SettingsKit;
 
 namespace Lunalyr.App.Settings;
@@ -22,7 +21,8 @@ internal static class TimingPage
     {
         var page = Page();
 
-        // ---- This song: Lyric timing ----
+        // ---- This song (the Mac's ThemedSplitForm: "This song", then "Every song") ----
+        ColumnTitle(page, SettingsRows.Timing.ThisSong);
         Section(page, "Lyric timing");
         var song = Card("Nothing playing", "Play a song to adjust its timing.", "");
         ctx.OnRefresh(_ =>
@@ -40,6 +40,7 @@ internal static class TimingPage
             }
         });
         page.Children.Add(song);
+        LyricToolsRows.AddTapToSync(page, ctx, controller, tools);
 
         var offset = new Slider { StepFrequency = 0.05, SmallChange = 0.05, LargeChange = 0.5, Width = 220, IsThumbToolTipEnabled = false };
         var reset = new Button { Content = new FontIcon { Glyph = "", FontSize = 14 } };
@@ -73,46 +74,46 @@ internal static class TimingPage
         var offsetControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         offsetControls.Children.Add(offsetRow);
         offsetControls.Children.Add(reset);
-        page.Children.Add(Card("Song offset", "Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier.",
-            "", offsetControls));
+        page.Children.Add(Row(SettingsRows.Timing.SongOffset, offsetControls, "\uE916",
+            help: "Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier."));
         AutomationProperties.SetName(offset, "Song offset");
-        // Where the lyrics came from, a saved choice, and Tap to sync.
-        LyricToolsRows.AddThisSong(page, ctx, controller, tools);
+        // Lyrics: mixed timing, a better match on its way, and a saved choice with the way back.
+        LyricToolsRows.AddThisSong(page, ctx, controller);
 
         // ---- Find lyrics ----
         LyricToolsRows.AddFindLyrics(page, ctx, controller, tools);
 
         // ---- Every song: Sources (which services are asked, in what order, how the match is chosen) ----
+        ColumnTitle(page, SettingsRows.Timing.EverySong);
         Section(page, "Sources");
-        var mode = Card("Choose by", null, "",
-            Combo(ctx, SettingsCopy.MatchModes, s => s.LyricMatchMode, (s, v) => s with { LyricMatchMode = v }, width: 200));
+        var mode = Row(SettingsRows.Timing.ChooseBy,
+            Combo(ctx, SettingsCopy.MatchModes, s => s.LyricMatchMode, (s, v) => s with { LyricMatchMode = v }, width: 200), "\uE8CB");
         ctx.OnRefresh(s => mode.Description = SettingsCopy.MatchModes.FirstOrDefault(c => c.Value == s.LyricMatchMode)?.Detail ?? "");
         page.Children.Add(mode);
+        var ranking = Note(SettingsRows.Timing.Ranking);
+        ToolTipService.SetToolTip(ranking, LyricSourceSnapshot.RankingText);
+        page.Children.Add(ranking);
         page.Children.Add(SourceList(ctx));
-        page.Children.Add(Card("Restore recommended order", LyricSourceSnapshot.RankingText, "",
-            Button("Restore recommended order", () => ctx.Update(SettingsCopy.RestoreRecommendedOrder), "Restore recommended source order")));
-        // Who receives what stays in view.
-        page.Children.Add(Caption("Online services receive song metadata. Apple Music’s lyrics on this PC stay on this PC. New sources are available to enable here; existing choices are preserved."));
+        page.Children.Add(BareButton(SettingsRows.Timing.Restore, () => ctx.Update(SettingsCopy.RestoreRecommendedOrder), "Restore recommended source order",
+            "Put the sources back in the order Lunalyr recommends. Online services receive song metadata. Apple Music’s lyrics on this PC stay on this PC. New sources are available to enable here; existing choices are preserved."));
         // More options: other names, what shows without lyrics, the local folder.
-        page.Children.Add(Advanced(Card("Search under other names", SettingsCopy.ArtistAliasesCaption, "",
-            Toggle(ctx, s => s.ArtistAliases, (s, v) => s with { ArtistAliases = v }))));
-        var withoutStart = page.Children.Count;
+        page.Children.Add(Row(SettingsRows.Timing.Aliases,
+            Toggle(ctx, s => s.ArtistAliases, (s, v) => s with { ArtistAliases = v }), "\uE8D4", help: SettingsCopy.ArtistAliasesCaption));
         LyricToolsRows.AddWithoutSyncedLyrics(page, ctx);
-        AdvancedFrom(page, withoutStart);
-        var folderCard = Card("Lyrimuse lyrics folder", null, "", FolderButtons(ctx, chooseFolder));
+        var folderCard = Row(SettingsRows.Timing.Folder, FolderButtons(ctx, chooseFolder), "\uE8B7");
         ctx.OnRefresh(s => folderCard.Description = string.IsNullOrEmpty(s.LyrimuseFolder) ? "None chosen" : s.LyrimuseFolder);
-        page.Children.Add(Advanced(folderCard));
+        page.Children.Add(folderCard);
 
         // ---- Advanced timing: everything under More options ----
         Section(page, "Advanced timing");
-        page.Children.Add(Advanced(Card("Global offset", "Moves every song’s lyrics; the song offset adds to it.", "",
+        page.Children.Add(Row(SettingsRows.Timing.GlobalOffset,
             Slider(ctx, -3, 3, 0.05, SettingsCopy.FormatOffset, s => s.LyricOffset, (s, v) => s with { LyricOffset = Math.Round(v / 0.05) * 0.05 },
-                "Later", "Earlier", SettingsCopy.SpokenOffset))));
+                "Later", "Earlier", SettingsCopy.SpokenOffset), "\uE823"));
         // Back from Animation (Dec 2026), where Windows had moved it: the Mac keeps it here.
-        var pauses = Card("Treat long pauses as instrumental", null, "",
-            Toggle(ctx, s => s.RepairQQGaps, (s, v) => s with { RepairQQGaps = v }));
-        ctx.OnRefresh(s => pauses.Description = SettingsCopy.PauseCaption(s.ShowInterludes));
-        page.Children.Add(Advanced(pauses));
+        var pauses = Row(SettingsRows.Timing.Pauses,
+            Toggle(ctx, s => s.RepairQQGaps, (s, v) => s with { RepairQQGaps = v }), "\uE769");
+        ctx.OnRefresh(s => ToolTipService.SetToolTip(pauses, SettingsCopy.PauseCaption(s.ShowInterludes)));
+        page.Children.Add(pauses);
         return page;
     }
 
