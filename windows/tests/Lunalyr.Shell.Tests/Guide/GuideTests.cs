@@ -222,8 +222,10 @@ public sealed partial class GuideTests
         var end = general.IndexOf("internal static class SharingPage", StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         var page = general[start..end];
-        Assert.Contains("Card(GuideCopy.SettingsTitle, GuideCopy.SettingsCaption", page, StringComparison.Ordinal);
-        Assert.Contains("Button(GuideCopy.SettingsButton", page, StringComparison.Ordinal);
+        // The row and its button come from SettingsRows.General.Guide (the Mac's "Every feature, explained").
+        Assert.Contains("Row(SettingsRows.General.Guide", page, StringComparison.Ordinal);
+        Assert.Contains("Button(SettingsRows.General.Guide.Button!", page, StringComparison.Ordinal);
+        Assert.Equal(GuideCopy.SettingsButton, Lunalyr.Shell.Settings.SettingsRows.General.Guide.Button);
         Assert.Equal("Lunalyr Guide…", GuideCopy.SettingsButton);
         Assert.Contains("Guide", GuideCopy.SettingsTitle, StringComparison.Ordinal);
     }

@@ -422,7 +422,7 @@ public static class GuideBook
             ]),
             new GuideBlock.Label("Using this guide"),
             new GuideBlock.Text("Pick a page on the left or search for a word. The guide never opens by itself: open it again from Settings › General › Lunalyr Guide."),
-            new GuideBlock.Tip("Want the short tour instead? Settings › General › Show welcome again walks you through the basics in a few steps."),
+            new GuideBlock.Tip("Want the short tour instead? Settings › General › Show Welcome Again… walks you through the basics in a few steps."),
         ]);
 
     private static GuidePage Install() => new(GuideTopic.Install, GuidePicture.AppIcon,
@@ -437,7 +437,7 @@ public static class GuideBook
             new GuideBlock.Place("github.com/WaterBotol/Lunalyr/releases", GuideLink.Releases),
             new GuideBlock.Label("Getting started"),
             new GuideBlock.Text("The first time, a short welcome walks you through your music players, a look and the tray."),
-            Settings("General › Show welcome again", "General"),
+            Settings("General › Show Welcome Again…", "General"),
         ]);
 
     // ---- On your desktop ----

@@ -70,6 +70,8 @@ public sealed class SettingsSweepTests
     [MemberData(nameof(Buttons))]
     public void ButtonsAreInSentenceCase(string text)
     {
+        // The Mac's own button titles (SettingsRows) keep the Mac's case, as the owner asked.
+        if (Lunalyr.Shell.Settings.SettingsRows.All.Any(r => r.Button == text)) return;
         string[] names = ["Lunalyr", "YouTube", "Discord", "Windows", "Spotify", "Apple", "Music", "LRC", "TTML"];
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         foreach (var word in words.Skip(1))
