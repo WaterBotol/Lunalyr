@@ -31,7 +31,7 @@ internal static class CoversPage
         section.Children.Add(status);
         var still = Caption(SettingsCopy.ReduceMotionCovers);
         section.Children.Add(still);
-        var placement = Card("Placement", null, "",
+        var placement = Card("Placement", null, "",
             Combo(ctx, SettingsCopy.Placements, s => s.MotionPlacement, (s, v) => s with { MotionPlacement = v }, width: 200));
         section.Children.Add(placement);
 

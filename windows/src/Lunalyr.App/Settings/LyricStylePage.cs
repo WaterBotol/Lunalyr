@@ -91,7 +91,7 @@ internal static class LyricStylePage
 
         // ---- Size and place: Lyric size on the desktop; the floating windows' size and place ----
         Section(page, "Size and place");
-        page.Children.Add(Card("Lyric size", "Drag a corner of the line on the picture to change it there too.", "",
+        page.Children.Add(Card("Lyric size", null, "",
             Slider(ctx, 0.7, 1.5, 0.01, SettingsCopy.Percent, s => s.LyricScale, (s, v) => s with { LyricScale = Math.Round(v, 2) }))
             .ShowWhen(ctx, s => !s.IsFloating));
         FloatingLyricsSection.AddSizeAndPlace(page, ctx, floating);
@@ -152,7 +152,7 @@ internal static class LyricStylePage
 
         // ---- Readability: automatic text backing; the backing's strength and the floating windows' shade in More options ----
         Section(page, "Readability");
-        var backing = Card("Automatic text backing", null, "",
+        var backing = Card("Automatic text backing", null, "",
             Toggle(ctx, s => s.TextBackingAutomatic, (s, v) => s with { TextBackingAutomatic = v }));
         ctx.OnRefresh(s => backing.Description = SettingsCopy.BackingCaption(s.BackgroundMode == "desktop", s.TextBackingAutomatic));
         page.Children.Add(backing);
