@@ -122,6 +122,7 @@ internal static class TimingPage
     {
         var list = new StackPanel { Spacing = 2 };
         var card = new Border { Style = Resource<Style>("Card"), Padding = new Thickness(16, 8, 12, 8), Child = list };
+        AutomationProperties.SetName(card, SettingsRows.Timing.SourceList.Label);
         string[] shown = [""];
         ctx.OnRefresh(s =>
         {

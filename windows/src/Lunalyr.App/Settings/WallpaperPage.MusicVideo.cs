@@ -311,7 +311,7 @@ internal static partial class WallpaperPage
         };
         Show();
         ctx.OnRefresh(_ => Show());
-        return Expander("YouTube Data API key", "Optional: your own key, for “Use my API key”, or when YouTube’s site can’t be searched.", "", content,
+        return Expander(SettingsRows.Wallpaper.ApiKey.Label, "Optional: your own key, for “Use my API key”, or when YouTube’s site can’t be searched.", "", content,
             expanded: keys is not null && !keys.HasKey && ctx.Current.MusicVideoSearch == "apiKey");
     }
 

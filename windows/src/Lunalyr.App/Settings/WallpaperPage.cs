@@ -92,7 +92,7 @@ internal static partial class WallpaperPage
     internal static StackPanel TypeGrid(SettingsContext ctx, Action import)
     {
         var grid = new StackPanel { Spacing = 6 };
-        AutomationProperties.SetName(grid, "Wallpaper type");
+        AutomationProperties.SetName(grid, SettingsRows.Wallpaper.Type.Label);
         var tiles = new List<(ToggleButton Tile, string Value)>();
         foreach (var row in new[] { SettingsCopy.WallpaperTypes.Take(5).ToArray(), SettingsCopy.WallpaperTypes.Skip(5).ToArray() })
         {
@@ -151,9 +151,9 @@ internal static partial class WallpaperPage
         var section = new StackPanel { Spacing = 4 };
         Section(section, "Custom Mix");
         // The menus show, as on the Mac (they were under More options).
-        section.Children.Add(EffectMenu(ctx));
+        section.Children.Add(EffectMenu(ctx, SettingsRows.Wallpaper.MixEffect));
         AddEffectOptions(section, ctx);
-        section.Children.Add(PatternMenu(ctx));
+        section.Children.Add(PatternMenu(ctx, SettingsRows.Wallpaper.MixPattern));
         AddPatternOptions(section, ctx);
         section.Children.Add(Caption(SettingsCopy.MatchTheMusicPicks));
         AddAdjustments(section, ctx, SettingsRows.Wallpaper.MixAdjustments);
@@ -164,7 +164,7 @@ internal static partial class WallpaperPage
     {
         var section = new StackPanel { Spacing = 4 };
         Section(section, title);
-        section.Children.Add(EffectMenu(ctx));
+        section.Children.Add(EffectMenu(ctx, SettingsRows.Wallpaper.Effect));
         AddEffectOptions(section, ctx);
         AddAdjustments(section, ctx, SettingsRows.Wallpaper.EffectAdjustments);
         return section;
@@ -174,7 +174,7 @@ internal static partial class WallpaperPage
     {
         var section = new StackPanel { Spacing = 4 };
         Section(section, title);
-        section.Children.Add(PatternMenu(ctx));
+        section.Children.Add(PatternMenu(ctx, SettingsRows.Wallpaper.Pattern));
         AddPatternOptions(section, ctx);
         AddAdjustments(section, ctx, SettingsRows.Wallpaper.PatternAdjustments);
         return section;
@@ -206,20 +206,20 @@ internal static partial class WallpaperPage
         section.Children.Add(reset);
     }
 
-    private static Card EffectMenu(SettingsContext ctx) => StyleMenu(ctx, "GPU effect", "", WallpaperCatalog.Effects,
+    private static Card EffectMenu(SettingsContext ctx, SettingsRow row) => StyleMenu(ctx, row, "\uE706", WallpaperCatalog.Effects,
         s => s.ShaderStyle, (s, v) => s with { ShaderStyle = v }, SettingsCopy.EffectsNotYet);
 
-    private static Card PatternMenu(SettingsContext ctx) => StyleMenu(ctx, "Pattern", "", WallpaperCatalog.Patterns,
+    private static Card PatternMenu(SettingsContext ctx, SettingsRow row) => StyleMenu(ctx, row, "\uE76D", WallpaperCatalog.Patterns,
         s => s.PatternStyle, (s, v) => s with { PatternStyle = v }, SettingsCopy.PatternsNotYet);
 
     /// <summary>"Custom Mix" and every style the catalogue has; disabled, with why, while it has none.</summary>
-    private static Card StyleMenu(SettingsContext ctx, string title, string glyph, IReadOnlyList<WallpaperStyle> styles,
+    private static Card StyleMenu(SettingsContext ctx, SettingsRow row, string glyph, IReadOnlyList<WallpaperStyle> styles,
         Func<AppSettings, string> get, Func<AppSettings, string, AppSettings> set, string notYet)
     {
-        if (styles.Count == 0) return Card(title, null, glyph, FixedCombo("Custom Mix"), notYet: notYet);
+        if (styles.Count == 0) return Row(row, FixedCombo("Custom Mix"), glyph, notYet: notYet);
         var choices = SettingsCopy.StyleChoices(styles.Select(s => (s.Id, s.Title, s.Detail)));
         // A pinned style this build doesn't have shows as Custom Mix (which is what draws).
-        return Card(title, null, glyph, Combo(ctx, choices, s => choices.Any(c => c.Value == get(s)) ? get(s) : "", set));
+        return Row(row, Combo(ctx, choices, s => choices.Any(c => c.Value == get(s)) ? get(s) : "", set), glyph);
     }
 
     private static StackPanel DesktopSection()

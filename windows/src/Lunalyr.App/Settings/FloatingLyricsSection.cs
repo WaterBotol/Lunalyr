@@ -45,7 +45,7 @@ internal static class FloatingLyricsSection
         };
         ToolTipService.SetToolTip(choice, FloatingCopy.SurfaceHelp);
         AutomationProperties.SetHelpText(choice, FloatingCopy.SurfaceHelp);
-        var card = Card("Editing", null, "", choice);
+        var card = Row(SettingsRows.Text.Editing, choice, "\uE7F4");
         ctx.OnRefresh(s => card.Description = FloatingCopy.SurfaceCaption(s.Surface));
         page.Children.Add(card.ShowWhen(ctx, ShowsBoth));
     }
@@ -90,7 +90,7 @@ internal static class FloatingLyricsSection
                             if (filling || menu.SelectedItem is not ComboBoxItem { Tag: string raw } || DisplayLyricsChoices.Parse(raw) is not { } picked) return;
                             if (ctx.Current.DisplayChoice(key) != picked) ctx.Update(c => c.WithDisplayShows(key, picked, main));
                         };
-                        rows.Children.Add(Card(title, null, null, menu));
+                        rows.Children.Add(Row(SettingsRows.Text.ThisDisplay, menu, null, title: title));
                         menus.Add((key, menu));
                     }
                 }
@@ -118,42 +118,43 @@ internal static class FloatingLyricsSection
     public static void AddSizeAndPlace(StackPanel page, SettingsContext ctx, FloatingHooks hooks)
     {
         // Place: the little screen with its taskbar. Tagged, so `--settings-page floating` can bring it into view.
-        var place = Card("Place", null, "", LocationPicker(ctx), stacked: true);
+        var place = Row(SettingsRows.Text.Place, LocationPicker(ctx), "\uE81E", stacked: true);
         place.Tag = SectionTag;
         ctx.OnRefresh(s => place.Description = s.Placement.Title());
         page.Children.Add(place.ShowWhen(ctx, s => s.IsFloating));
 
-        page.Children.Add(SettingsGroups.Advanced(Card("Text size", null, "", Slider(ctx, AppSettings.FloatingTextSizeMin, AppSettings.FloatingTextSizeMax, 1,
-            FloatingCopy.Points, s => s.FloatingTextSize, (s, v) => s.WithFloatingTextSize(Math.Round(v)))).ShowWhen(ctx, s => s.IsFloating)));
+        page.Children.Add(Row(SettingsRows.Text.TextSize, Slider(ctx, AppSettings.FloatingTextSizeMin, AppSettings.FloatingTextSizeMax, 1,
+            FloatingCopy.Points, s => s.FloatingTextSize, (s, v) => s.WithFloatingTextSize(Math.Round(v)))).ShowWhen(ctx, s => s.IsFloating));
 
         // Edit position and Reset size.
-        var edit = Button(FloatingCopy.EditPosition, () => hooks.SetEditing(!hooks.Editing()));
-        var reset = Button(FloatingCopy.ResetSize, () => ctx.Update(s => s.WithFloatingFramesReset()));
+        // Edit position… and Reset size as buttons of their own, as on the Mac.
+        var editRow = BareButton(SettingsRows.Text.EditPosition, () => hooks.SetEditing(!hooks.Editing()));
+        var edit = ButtonOf(editRow);
+        var resetRow = BareButton(SettingsRows.Text.ResetSize, () => ctx.Update(s => s.WithFloatingFramesReset()));
+        var reset = ButtonOf(resetRow);
         AutomationProperties.SetHelpText(reset, FloatingCopy.ResetHelp);
         ToolTipService.SetToolTip(reset, FloatingCopy.ResetHelp);
         ctx.OnRefresh(_ =>
         {
             var editing = hooks.Editing();
-            edit.Content = editing ? FloatingCopy.Done : FloatingCopy.EditPosition;
+            edit.Content = editing ? FloatingCopy.Done : SettingsRows.Text.EditPosition.Label;
             AutomationProperties.SetName(edit, editing ? "Done placing the floating lyrics" : "Edit position");
             var help = editing ? FloatingCopy.DoneHelp : FloatingCopy.EditHelp;
             AutomationProperties.SetHelpText(edit, help);
             ToolTipService.SetToolTip(edit, help);
         });
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        buttons.Children.Add(edit);
-        buttons.Children.Add(reset);
-        page.Children.Add(SettingsGroups.Advanced(Card("Position", FloatingCopy.LockedCaption + " " + FloatingCopy.PauseNote, "", buttons)
-            .ShowWhen(ctx, s => s.IsFloating)));
+        ToolTipService.SetToolTip(editRow, FloatingCopy.LockedCaption + " " + FloatingCopy.PauseNote);
+        page.Children.Add(editRow.ShowWhen(ctx, s => s.IsFloating));
+        page.Children.Add(resetRow.ShowWhen(ctx, s => s.IsFloating));
     }
 
     /// <summary>Text › Readability's floating rows (the Mac's ReadabilitySection, under its More options): the shade and the fade.</summary>
     public static void AddReadability(StackPanel page, SettingsContext ctx)
     {
-        page.Children.Add(SettingsGroups.Advanced(Card("Shade behind lyrics", FloatingCopy.ShadeCaption, "", Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent,
-            s => s.FloatingBackdrop, (s, v) => s with { FloatingBackdrop = Math.Round(v, 2) })).ShowWhen(ctx, s => s.IsFloating)));
-        page.Children.Add(SettingsGroups.Advanced(Card("Fade when the pointer is over them", null, "",
-            Toggle(ctx, s => s.FloatingFadeUnderPointer, (s, v) => s with { FloatingFadeUnderPointer = v })).ShowWhen(ctx, s => s.IsFloating)));
+        page.Children.Add(Row(SettingsRows.Text.Shade, Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent,
+            s => s.FloatingBackdrop, (s, v) => s with { FloatingBackdrop = Math.Round(v, 2) }), help: FloatingCopy.ShadeCaption).ShowWhen(ctx, s => s.IsFloating));
+        page.Children.Add(Row(SettingsRows.Text.Fade,
+            Toggle(ctx, s => s.FloatingFadeUnderPointer, (s, v) => s with { FloatingFadeUnderPointer = v })).ShowWhen(ctx, s => s.IsFloating));
     }
 
     /// <summary>A small screen with its taskbar, and a spot for each preset: click one to put the lyrics there. Custom is the place set by dragging.</summary>

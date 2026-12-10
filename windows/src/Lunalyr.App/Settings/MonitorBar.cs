@@ -18,9 +18,9 @@ internal static class MonitorBar
     public static void Add(StackPanel page, SettingsContext ctx, FloatingHooks hooks)
     {
         var monitors = new ComboBox { MinWidth = 200, MaxWidth = 320 };
-        AutomationProperties.SetName(monitors, FloatingCopy.Monitor);
+        AutomationProperties.SetName(monitors, SettingsRows.Wallpaper.Monitor.Label);
         var shows = new ComboBox { MinWidth = 200 };
-        AutomationProperties.SetName(shows, "This monitor shows");
+        AutomationProperties.SetName(shows, SettingsRows.Wallpaper.Shows.Label);
         foreach (var choice in DisplayLyricsChoices.All) shows.Items.Add(new ComboBoxItem { Content = choice.Title(), Tag = choice.Raw() });
 
         var copy = Button(FloatingCopy.CopyToAll, () => { }, "Copy to all monitors");

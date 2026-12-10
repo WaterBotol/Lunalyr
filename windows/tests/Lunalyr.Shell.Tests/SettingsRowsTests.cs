@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Lunalyr.Shell.Settings;
 
 namespace Lunalyr.Shell.Tests;
@@ -22,6 +23,8 @@ public sealed partial class SettingsRowsTests
     /// <summary>The Mac's rows Windows doesn't have, and why.</summary>
     private static readonly Dictionary<string, string> MacOnly = new()
     {
+        // Windows cut the Floating style's Small / Medium / Large buttons (15 Nov 2026): Text size sets the same value.
+        ["Text|Size and place|Size"] = "Floating size presets: Windows has Text size, which sets the same value.",
         // Features not yet ported (the owner's list).
         ["Text|Typeface|Font variety"] = "Font variety is not ported yet: Windows has its three settings as rows (Randomise, Mix in a second typeface, How much).",
         ["Text|Typeface|Google Fonts family"] = "Google Fonts is not ported.",
@@ -110,6 +113,24 @@ public sealed partial class SettingsRowsTests
     };
 
     // ---- The comparison ----
+
+    [Fact]
+    public void EveryRowIsUniqueAndBuiltByAPage()
+    {
+        var rows = SettingsRows.All;
+        Assert.Equal(rows.Count, rows.Select(r => r.Id).Distinct().Count());
+        Assert.Equal(rows.Count, rows.Select(Key).Distinct().Count());
+        foreach (var row in rows) Assert.NotNull(SettingsNav.Resolve(row.Page));
+        var source = string.Join("\n", Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src", "Lunalyr.App"), "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText));
+        var missing = rows.Where(r =>
+        {
+            var parts = r.Id.Split('.');
+            var reference = "SettingsRows." + (parts.Length > 2 ? $"{parts[0]}.{parts[1]}" : r.Id);
+            return !Regex.IsMatch(source, Regex.Escape(reference) + @"\b");
+        }).Select(r => r.Id).ToList();
+        Assert.True(missing.Count == 0, "Rows no page builds: " + string.Join(", ", missing));
+    }
 
     [Fact]
     public void WindowsRowsMatchTheMacs()

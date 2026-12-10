@@ -111,7 +111,7 @@ public sealed class SettingsNavTests
             "Text", "Settings/LyricStylePage.cs", "public static StackPanel BuildText(",
             [
                 "Text.Layout", "Text.RotateLayouts", "FloatingLyricsSection.AddDisplays",
-                "Section(page, \"Style\")", "Text.UseRemembered", "\"Layouts in the rotation\"",
+                "Section(page, \"Style\")", "Text.UseRemembered", "Text.Rotation",
                 "Section(page, \"Size and place\")", "Text.LyricSize", "FloatingLyricsSection.AddSizeAndPlace",
                 "Section(page, \"Typeface\")", "Text.Typeface", "Text.InstalledFamily",
                 "Section(page, \"Colour\")", "Text.Colour", "Text.Highlight", "Text.ColourStrength", "Text.ColourSpeed",

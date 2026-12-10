@@ -88,7 +88,7 @@ internal static class LyricStylePage
             help: "A layout and colour kept for a song or artist wins while it plays."));
         AddMemory(page, ctx, Playing);
         // More options: the rotation's counts.
-        page.Children.Add(Advanced(Expander("Layouts in the rotation",
+        page.Children.Add(Advanced(Expander(SettingsRows.Text.Rotation.Label,
                 "Songs in a row per layout. 0 leaves one out.", "", RotationList(ctx))
             .ShowWhen(ctx, s => s.LyricComposition == Automatic && s.RotateLayouts)));
 
@@ -157,10 +157,12 @@ internal static class LyricStylePage
             help: LyricStyleCopy.Pastel);
         ctx.OnRefresh(s => pastel.Description = LyricStyleCopy.PastelDetail(s.ColourMode));
         page.Children.Add(Advanced(pastel));
+        page.Children.Add(Note(SettingsRows.Text.PastelNote));
         page.Children.Add(Advanced(Row(SettingsRows.Text.YourHighlight, HighlightPicker(ctx),
             null,
             help: "Text on a tile always keeps 4.5:1 contrast.")
             .ShowWhen(ctx, s => s.LyricHighlightMode == "custom")));
+        page.Children.Add(Note(SettingsRows.Text.HighlightNote).ShowWhen(ctx, s => s.LyricHighlightMode == "custom"));
 
         // ---- Readability: automatic text backing; the backing's strength and the floating windows' shade in More options ----
         Section(page, "Readability");

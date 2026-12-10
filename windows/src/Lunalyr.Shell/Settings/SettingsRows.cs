@@ -116,7 +116,6 @@ public static class SettingsRows
         public static readonly SettingsRow Rotation = new("Text.Rotation", P, "Style", "Layouts in the rotation", K.List,
             "Songs in a row per layout. 0 leaves one out.", More: true);
         public static readonly SettingsRow LyricSize = new("Text.LyricSize", P, "Size and place", "Lyric size", K.Slider);
-        public static readonly SettingsRow FloatingSize = new("Text.FloatingSize", P, "Size and place", "Size", K.Menu);
         public static readonly SettingsRow Place = new("Text.Place", P, "Size and place", "Place", K.Tiles,
             "Clicks pass through the lyrics. Edit position lets you drag them; Done locks them again.");
         public static readonly SettingsRow TextSize = new("Text.TextSize", P, "Size and place", "Text size", K.Slider, More: true);
@@ -153,7 +152,7 @@ public static class SettingsRows
 
         internal static SettingsRow[] All =>
         [
-            Editing, Layout, RotateLayouts, ThisDisplay, UseRemembered, Remembered, Rotation, LyricSize, FloatingSize, Place,
+            Editing, Layout, RotateLayouts, ThisDisplay, UseRemembered, Remembered, Rotation, LyricSize, Place,
             TextSize, EditPosition, ResetSize, Typeface, InstalledFamily, Randomise, Editorial, EditorialAmount, Colour,
             Highlight, ColourStrength, ColourSpeed, YourColours, Pastel, PastelNote, YourHighlight, HighlightNote,
             AutomaticBacking, TextBacking, Shade, Fade, SongTitle, AlbumCover, OwnTitleColours, TitleColours, TitleCard,
