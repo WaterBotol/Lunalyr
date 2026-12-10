@@ -290,7 +290,85 @@ public sealed class OriginalTitleTests : IDisposable
         // Stored under the current rule: not asked again, also after a restart.
         Assert.Equal("夜に駆ける", (await Titles("au").OriginalAsync(playing, Ct))?.Title);
         Assert.Equal(2, _catalogue.Requests.Count);
-        Assert.Contains("\"rule\":2", File.ReadAllText(Path.Combine(_folder.Path, "OriginalTitles.json")), StringComparison.Ordinal);
+        Assert.Contains($"\"rule\":{OriginalTitles.CurrentRule}", File.ReadAllText(Path.Combine(_folder.Path, "OriginalTitles.json")), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Recorded 10 Dec 2026 (iTunes Search API, the generic agent; the owner's "Comet" by YOASOBI, 9 Dec): Australia
+    /// lists THE BOOK 2's "Comet" (213.24 s) as 1593439935, but Japan lists that album as 1593438803 and answers the
+    /// lookup of Australia's id with nothing. That said nothing about the song, yet was stored as "no other title", so
+    /// every source showed the English version's lyrics. Japan's title search now finds 優しい彗星. The English
+    /// version ("Comet (English Version)", E-SIDE) is a separate entry and not matched.
+    /// </summary>
+    [Fact]
+    public async Task RecordedCometIsFoundWhenJapanListsTheAlbumUnderAnotherId()
+    {
+        _catalogue.Responder = request => request.RequestUri!.AbsolutePath == "/lookup"
+            ? Reply.Fixture($"itunes/lookup-jp-{FixtureHandler.QueryOf(request.RequestUri, "id")}.json")
+            : Reply.Fixture(FixtureHandler.QueryOf(request.RequestUri, "country") == "jp"
+                ? "itunes/search-jp-comet.json"
+                : "itunes/search-au-yoasobi-comet.json");
+        var playing = new LyricQuery("Comet", "YOASOBI", "THE BOOK 2", 213.24) { Genre = "J-Pop" };
+        var found = await Titles("au").OriginalAsync(playing, Ct);
+        Assert.Equal(new OriginalTitle("優しい彗星", "THE BOOK 2"), found);
+        Assert.Equal(["itunes.apple.com/search", "itunes.apple.com/lookup", "itunes.apple.com/search"], _catalogue.Addresses);
+        Assert.Equal("1593439935", _catalogue.Query(1, "id"));
+        Assert.Equal(("jp", "Comet"), (_catalogue.Query(2, "country"), _catalogue.Query(2, "term")));
+        // Stored: not asked again.
+        Assert.Equal(found, await Titles("au").OriginalAsync(playing, Ct));
+        Assert.Equal(3, _catalogue.Requests.Count);
+        // The English version keeps its own entry: its tag doesn't match the Japanese entries.
+        var listed = ItunesCatalogue.Parse(Fixtures.Bytes("itunes/search-au-yoasobi-comet.json"))!;
+        var english = new LyricQuery("Comet (English Version)", "YOASOBI", "E-SIDE", 213.693);
+        Assert.Equal(1590853173, OriginalTitles.Match(listed, english)?.TrackId);
+        Assert.Null(OriginalTitles.NativeEntry(ItunesCatalogue.Parse(Fixtures.Bytes("itunes/search-jp-comet.json"))!, english));
+    }
+
+    /// <summary>A "none" stored by rule 2 (when a missing id was final) is asked again under the current rule.</summary>
+    [Fact]
+    public async Task ANoneFromRuleTwoIsAskedAgain()
+    {
+        _catalogue.Responder = request => request.RequestUri!.AbsolutePath == "/lookup"
+            ? Reply.Fixture($"itunes/lookup-jp-{FixtureHandler.QueryOf(request.RequestUri, "id")}.json")
+            : Reply.Fixture(FixtureHandler.QueryOf(request.RequestUri, "country") == "jp"
+                ? "itunes/search-jp-comet.json"
+                : "itunes/search-au-yoasobi-comet.json");
+        var playing = new LyricQuery("Comet", "YOASOBI", null, 213.24);
+        File.WriteAllText(Path.Combine(_folder.Path, "OriginalTitles.json"), $$$"""
+            {"{{{OriginalTitles.Key(playing)}}}":{"storedAt":"{{{DateTimeOffset.UtcNow.AddDays(-1):O}}}","rule":2}}
+            """);
+        Assert.Equal("優しい彗星", (await Titles("au").OriginalAsync(playing, Ct))?.Title);
+        Assert.Equal(3, _catalogue.Requests.Count);
+    }
+
+    /// <summary>
+    /// With the original title found, LRCLIB, whose "Comet" is the English version's lyrics, is searched again under
+    /// 優しい彗星, and the English lyrics rank as another version wherever they stay (Musixmatch on 9 Dec).
+    /// </summary>
+    [Fact]
+    public async Task CometShowsTheJapaneseLyricsOverTheEnglishVersions()
+    {
+        _catalogue.Responder = request => request.RequestUri!.AbsolutePath == "/lookup"
+            ? Reply.Fixture($"itunes/lookup-jp-{FixtureHandler.QueryOf(request.RequestUri, "id")}.json")
+            : Reply.Fixture(FixtureHandler.QueryOf(request.RequestUri, "country") == "jp"
+                ? "itunes/search-jp-comet.json"
+                : "itunes/search-au-yoasobi-comet.json");
+        string[] japaneseText = ["夜を越えて 闇を抜けて", "迎えにゆこう", "光る星を 探して", "君と見る景色", "優しい彗星"];
+        // Made-up lines in each script (no real lyrics in the repo).
+        string[] englishText = ["Driving out across the sleeping town tonight", "Every window shining like a little star",
+            "Turning to the seat beside me where you are", "Moonlight falling softly on your face again", "Holding on to every word we never said"];
+        var playing = new LyricQuery("Comet", "YOASOBI", null, 213.24) { Genre = "J-Pop" };
+        var titles = Titles("au");
+        var japanese = Candidate(Lrclib, japaneseText, "優しい彗星", words: true, duration: 213.24);
+        var english = Candidate(Lrclib, englishText, "Comet", words: true, duration: 213.24);
+        var found = await OriginalTitles.WithOriginalTitleAsync(Lrclib, playing, titles, enabled: true,
+            (q, _) => Answer(q.Title == "優しい彗星" ? japanese : english), Ct);
+        Assert.True(found?.ViaOriginalTitle);
+        Assert.Equal("Comet", found!.Title);
+        // Musixmatch isn't searched again under the original title: its English lyrics stay, as another version.
+        var weighed = LyricLanguage.Weigh([english with { Source = Musixmatch }, found], playing);
+        Assert.True(weighed[0].LanguageMismatch);
+        Assert.False(weighed[1].LanguageMismatch);
     }
 
     /// <summary>

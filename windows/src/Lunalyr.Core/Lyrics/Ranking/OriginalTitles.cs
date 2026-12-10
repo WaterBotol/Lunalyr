@@ -60,8 +60,11 @@ public sealed partial class OriginalTitles
     /// <summary>
     /// The lookup rule answers are stored under. 2 (13 Nov 2026) adds the artist's native-script entry and Japan's
     /// title search; a "none" stored by rule 1 (no "rule" field) is asked again, a title found by it still stands.
+    /// 3 (10 Dec 2026) goes on to (b) and (c) when Japan doesn't list this storefront's entry under its id (an album
+    /// can have another id in each storefront: YOASOBI's "Comet" on THE BOOK 2 in Australia), so a "none" stored by
+    /// rule 2 is asked again.
     /// </summary>
-    public const int CurrentRule = 2;
+    public const int CurrentRule = 3;
 
     /// <summary>MusicBrainz countries whose artists mostly sing in Chinese, Japanese or Korean.</summary>
     public static IReadOnlySet<string> EastAsianCountries { get; } =
@@ -164,7 +167,8 @@ public sealed partial class OriginalTitles
     /// <summary>
     /// Not answered when a request failed; answered with null when the song has no other title. The Mac's order
     /// (next/integration 1cdde21, ported from the Mac session's description): (a) this storefront's entry with the listed
-    /// title, read again from the Japanese storefront by id, is final; (b) else the artist's first entry in that same
+    /// title, read again from the Japanese storefront by id, is final when Japan lists that id (an album can have
+    /// another id there, and then nothing is known yet); (b) else the artist's first entry in that same
     /// reply that is native-script and of the playing length (<see cref="NativeEntry"/>); (c) else the Japanese
     /// storefront searched by the title alone, with the same rule. A Japanese storefront goes straight to (c).
     /// </summary>
@@ -184,7 +188,11 @@ public sealed partial class OriginalTitles
                     return (false, null);
                 }
                 // The same catalogue entry decides: an English recording that Japan also lists in English has no other title.
-                return (true, OriginalName(local.FirstOrDefault(song => song.TrackId == id), query));
+                if (local.FirstOrDefault(song => song.TrackId == id) is { } same)
+                {
+                    return (true, OriginalName(same, query));
+                }
+                // Japan lists the album under another id: its entry says nothing, so (b) and (c) still look.
             }
             if (NativeEntry(listed, query) is { } native)
             {
