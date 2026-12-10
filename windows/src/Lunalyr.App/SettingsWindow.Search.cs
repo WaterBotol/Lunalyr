@@ -8,7 +8,7 @@ namespace Lunalyr.App;
 
 // "Find a setting" (the owner's Settings reorganisation, 15 Nov 2026): a search box at the top of the pane. Typing lists
 // the settings whose names match, as plain text ("Video blur · Wallpaper"); choosing one opens its page, opens the
-// Advanced expander it sits in and brings it into view. The pages are built the first time something is typed, not
+// More options expander it sits in and brings it into view. The pages are built the first time something is typed, not
 // when the window opens, so the loader and the live preview start as before. Only settings showing for the current
 // choices are offered (a Music video row while Music video is the wallpaper type).
 public sealed partial class SettingsWindow
@@ -87,7 +87,8 @@ public sealed partial class SettingsWindow
                 if (card.Title.Length > 0) index.Add(new SearchHit(card.Title, page, card, here, expanders));
                 break;
             case Expander expander:
-                if (expander.Header is Card header && header.Title.Length > 0)
+                // A section's More options isn't a setting: the rows in it are listed instead.
+                if (expander.Header is Card header && header.Title.Length > 0 && !ReferenceEquals(expander.Tag, SettingsGroups.MoreOptionsTag))
                     index.Add(new SearchHit(header.Title, page, expander, here, expanders));
                 if (expander.Content is UIElement content) Walk(content, page, here, [.. expanders, expander], index);
                 break;

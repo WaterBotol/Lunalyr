@@ -7,12 +7,12 @@ using Microsoft.UI.Xaml.Controls;
 namespace Lunalyr.App.Settings;
 
 /// <summary>
-/// The owner's Settings reorganisation (15 Nov 2026): every section stays open and shows the settings most people change;
-/// the rest of a section sit in one closed "Advanced …" expander at its end ("Advanced layout" under Layout). Pages mark
-/// those rows with <see cref="Advanced{T}"/> as they are built; once a page is built, each top-level section heading
-/// (<see cref="SettingsKit.Section"/>), its rows up to the next heading and that expander are gathered into one panel,
-/// which hides while its heading is hidden or none of its rows shows. This replaced 0.9.1's groups that all started
-/// collapsed (tester feedback item 11), which made every page a column of closed headings.
+/// Every section stays open and shows the settings most people change; the rest of a section sit in one closed "More
+/// options" expander at its end, as on the Mac (MoreOptions.swift: "Fewer options" while open; it opens closed each time
+/// the page is built). Pages mark those rows with <see cref="Advanced{T}"/> as they are built; once a page is built, each
+/// top-level section heading (<see cref="SettingsKit.Section"/>), its rows up to the next heading and that expander are
+/// gathered into one panel, which hides while its heading is hidden or none of its rows shows. (Windows' reorganisation
+/// of 15 Nov 2026 named these expanders "Advanced …"; they follow the Mac's name since Dec 2026.)
 /// </summary>
 internal static class SettingsGroups
 {
@@ -68,7 +68,7 @@ internal static class SettingsGroups
         }
         // What comes before the first heading (the preview, Show lyrics, the wallpaper type) stays loose and open.
         foreach (var row in loose.Rows) panel.Children.Add(row);
-        if (loose.Extra.Count > 0) panel.Children.Add(Extras(null, loose.Extra));
+        if (loose.Extra.Count > 0) panel.Children.Add(Extras(loose.Extra));
         foreach (var section in sections) panel.Children.Add(Gather(section));
     }
 
@@ -87,17 +87,11 @@ internal static class SettingsGroups
     {
         var heading = section.Heading!;
         var panel = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
-        // A section that is all Advanced is one expander under the section's own name ("Sources", 5 settings) rather
-        // than a heading over "Advanced sources"; its heading still decides whether it shows.
-        var whole = section.Rows.Count == 0 && section.Extra.Count > 0;
-        if (!whole) panel.Children.Add(heading);
+        // A section that is all More options (the Mac's Advanced timing) keeps its heading over the expander.
+        panel.Children.Add(heading);
         foreach (var row in section.Rows) panel.Children.Add(row);
-        var extras = section.Extra.Count > 0 ? Extras(heading.Text, section.Extra, whole) : null;
-        if (extras is not null)
-        {
-            if (whole) extras.Margin = new Thickness(0, heading.Margin.Top, 0, 0);
-            panel.Children.Add(extras);
-        }
+        var extras = section.Extra.Count > 0 ? Extras(section.Extra) : null;
+        if (extras is not null) panel.Children.Add(extras);
         void Follow()
         {
             var anyRow = section.Rows.Any(Shown) || (extras?.Visibility == Visibility.Visible);
@@ -111,40 +105,33 @@ internal static class SettingsGroups
         return panel;
     }
 
-    /// <summary>A section's Advanced expander: closed, hidden while none of its rows shows, and saying how many it holds.</summary>
-    private static Expander Extras(string? sectionTitle, List<UIElement> rows, bool whole = false)
+    /// <summary>The Mac's More options title, and its title while open.</summary>
+    public const string MoreOptions = "More options";
+    public const string FewerOptions = "Fewer options";
+
+    /// <summary>Marks a More options expander, so Find a setting lists the rows in it, not the expander itself.</summary>
+    public static readonly object MoreOptionsTag = new();
+
+    /// <summary>A section's More options expander: closed, hidden while none of its rows shows.</summary>
+    private static Expander Extras(List<UIElement> rows)
     {
         var content = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var row in rows) content.Children.Add(row);
-        var title = whole ? sectionTitle! : AdvancedTitle(sectionTitle);
-        var more = whole ? "" : " more";
-        var expander = SettingsKit.Expander(title, null, null, content, expanded: false);
+        var expander = SettingsKit.Expander(MoreOptions, null, null, content, expanded: false);
+        expander.Tag = MoreOptionsTag;
         var header = (Card)expander.Header;
+        expander.Expanding += (_, _) => header.Title = FewerOptions;
+        expander.Collapsed += (_, _) => header.Title = MoreOptions;
         void Follow()
         {
             var shown = rows.Where(Shown).Sum(Settings);
-            var any = rows.Any(Shown);
-            expander.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-            header.Description = shown == 1 ? $"1{more} setting" : shown > 1 ? $"{shown}{more} settings" : "";
-            AutomationProperties.SetHelpText(expander, header.Description);
+            expander.Visibility = rows.Any(Shown) ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetHelpText(expander, shown == 1 ? "1 more setting" : $"{shown} more settings");
         }
         foreach (var row in rows) row.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Follow());
         Follow();
         return expander;
     }
-
-    /// <summary>"Advanced layout", "Advanced sources"; a name stays capitalised ("Advanced Discord"); "This …" sections get "More for this …".</summary>
-    internal static string AdvancedTitle(string? sectionTitle)
-    {
-        if (string.IsNullOrWhiteSpace(sectionTitle)) return "Advanced";
-        var first = sectionTitle.Split(' ')[0];
-        // "This song’s video" reads badly after "Advanced": "More for this song’s video".
-        if (first == "This") return "More for t" + sectionTitle[1..];
-        var keep = first.Length > 1 && (char.IsUpper(first[1]) || Names.Contains(first));
-        return "Advanced " + (keep ? sectionTitle : char.ToLowerInvariant(sectionTitle[0]) + sectionTitle[1..]);
-    }
-
-    private static readonly HashSet<string> Names = ["Discord", "Custom", "YouTube", "Constellation", "Echo", "Apple", "Windows"];
 
     private static bool Shown(UIElement row) => row.Visibility == Visibility.Visible;
 
