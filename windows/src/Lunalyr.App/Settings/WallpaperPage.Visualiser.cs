@@ -30,8 +30,9 @@ internal static partial class WallpaperPage
     {
         Section(page, "Visualiser");
         var scenes = VisualizerStyles.All.Select(s => new SettingsChoice(s.RawValue(), s.Title(), s.Detail())).ToList();
-        var scene = Card("Scene", VisualizerStyles.Default.Detail(), "",
-            Combo(ctx, scenes, s => s.Visualizer().RawValue(), (s, v) => s with { VisualizerStyle = v }, width: 220));
+        var scene = Row(SettingsRows.Wallpaper.Scene, Combo(ctx, scenes, s => s.Visualizer().RawValue(), (s, v) => s with { VisualizerStyle = v }, width: 220),
+            "\uE9D9",
+            help: VisualizerStyles.Default.Detail());
         ctx.OnRefresh(s => scene.Description = s.Visualizer().Detail());
         page.Children.Add(scene);
 
@@ -47,8 +48,9 @@ internal static partial class WallpaperPage
         var punch = Slider(ctx, VisualizerPreferences.PunchMinimum, VisualizerPreferences.PunchMaximum, 0.05,
             v => Calm() ? "Off" : Percent(v), s => s.VisualizerPunch, (s, v) => s with { VisualizerPunch = v }, "Off", "Strong",
             v => Calm() ? "Off while Animation effects are off" : Percent(v));
-        var punchCard = Card("Beat punch", null, "", punch);
-        page.Children.Add(Advanced(punchCard));
+        var punchCard = Row(SettingsRows.Wallpaper.BeatPunch, punch,
+            "\uE945");
+        page.Children.Add(punchCard);
         var safety = Caption("");
         page.Children.Add(safety);
         ctx.OnRefresh(_ =>
@@ -67,8 +69,9 @@ internal static partial class WallpaperPage
         Section(page, "Music response");
         var toggle = Toggle(ctx, s => s.AudioReactiveEnabled, (s, v) => s with { AudioReactiveEnabled = v });
         AutomationProperties.SetName(toggle, "System audio");
-        var systemAudio = Card("System audio", "Scenes follow the sound playing on this PC. It is analysed as it plays and never recorded.",
-            "", toggle);
+        var systemAudio = Row(SettingsRows.Wallpaper.SystemAudio, toggle,
+            "\uE767",
+            help: "Scenes follow the sound playing on this PC. It is analysed as it plays and never recorded.");
         page.Children.Add(systemAudio);
         var waits = Caption("");
         page.Children.Add(waits);
@@ -76,7 +79,8 @@ internal static partial class WallpaperPage
         var sensitivity = Slider(ctx, AppSettings.SensitivityMin, AppSettings.SensitivityMax, 0.05,
             v => v.ToString("0.0#", CultureInfo.CurrentCulture) + "×", s => s.AudioSensitivity, (s, v) => s with { AudioSensitivity = v },
             "Low", "High");
-        page.Children.Add(Advanced(Card("Sensitivity", null, "", sensitivity)));
+        page.Children.Add(Advanced(Row(SettingsRows.Wallpaper.Sensitivity, sensitivity,
+            "\uE9E9")));
         var sensitivityReason = Caption("Switch on System audio to set how strongly scenes respond.");
         page.Children.Add(Advanced(sensitivityReason));
 
@@ -112,7 +116,7 @@ internal static partial class WallpaperPage
         }, "Copy a report of how audio capture is set up");
         ToolTipService.SetToolTip(copy, "Copies a report of how audio capture is set up, to paste into a bug report");
         meters.Children.Add(copy);
-        var diagnostics = Expander("Audio setup and diagnostics", "Live levels from the analysis; nothing is recorded.", "", meters);
+        var diagnostics = Expander(SettingsRows.Wallpaper.AudioSetup.Label, "Live levels from the analysis; nothing is recorded.", "", meters);
         page.Children.Add(Advanced(diagnostics));
 
         void Follow(object? sender, EventArgs e) => ctx.QueueRefresh();
@@ -158,8 +162,9 @@ internal static partial class WallpaperPage
     /// <summary>A scene's "Colours" menu, shown while that scene is chosen.</summary>
     private static void AddColours(StackPanel page, SettingsContext ctx, string description, string original,
         Func<AppSettings, string> get, Func<AppSettings, string, AppSettings> set, Func<AppSettings, bool> shown) =>
-        page.Children.Add(Advanced(Card("Colours", description, "",
-                Combo(ctx, [new SettingsChoice("album", "Album cover"), new SettingsChoice("original", original)], get, set, width: 220))
+        page.Children.Add(Advanced(Row(SettingsRows.Wallpaper.SceneColours, Combo(ctx, [new SettingsChoice("album", "Album cover"), new SettingsChoice("original", original)], get, set, width: 220),
+            "\uE790",
+            help: description)
             .ShowWhen(ctx, shown)));
 
     private static (StackPanel Panel, ProgressBar Bar) Meter(string name)

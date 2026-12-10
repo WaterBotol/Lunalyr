@@ -63,6 +63,8 @@ internal static partial class WallpaperPage
             return;
         }
 
+        // One "Music video" section, as on the Mac (Windows had "This song’s video", "Look" and "Finding videos").
+        Section(sections, "Music video");
         var note = Caption("");
         AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
         sections.Children.Add(note);
@@ -75,14 +77,15 @@ internal static partial class WallpaperPage
         sections.Children.Add(open);
 
         // ---- This song's video: a file, a link, or a pick from YouTube's results ----
-        Section(sections, "This song’s video");
         var fileName = Caption("");
         var choose = Button("Choose…", () => _ = ChooseFileAsync(sections, video), name: "Choose a video file for this song");
         var clearFile = Button("Clear", video.ClearVideoFile, name: "Stop using the video file for this song");
         var fileButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         fileButtons.Children.Add(choose);
         fileButtons.Children.Add(clearFile);
-        var fileCard = Card("Video file", "A music video on this PC for the playing song; tried first, and nothing is sent anywhere.", "\uE91B", fileButtons);
+        var fileCard = Row(SettingsRows.Wallpaper.VideoFile, fileButtons,
+            "\uE91B",
+            help: "A music video on this PC for the playing song; tried first, and nothing is sent anywhere.");
         sections.Children.Add(Advanced(fileCard));
         sections.Children.Add(Advanced(fileName));
 
@@ -118,7 +121,8 @@ internal static partial class WallpaperPage
         linkRow.Children.Add(use);
         linkRow.Children.Add(searchVideo);
         linkRow.Children.Add(clearLink);
-        sections.Children.Add(Card("YouTube link", null, "\uE71B", linkRow));
+        sections.Children.Add(Row(SettingsRows.Wallpaper.YouTubeLink, linkRow,
+            "\uE71B"));
         sections.Children.Add(linkNote);
 
         // ---- Video timing ----
@@ -146,7 +150,9 @@ internal static partial class WallpaperPage
         var timing = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
         timing.Children.Add(nudges);
         timing.Children.Add(originRow);
-        sections.Children.Add(Advanced(Card("Video timing", "For this song: how far into the video the song begins. Set it with Tap to sync or the nudges.", "\uE916", timing)));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.VideoTiming, timing,
+            "\uE916",
+            help: "For this song: how far into the video the song begins. Set it with Tap to sync or the nudges.")));
         var tapNote = Caption("");
         AutomationProperties.SetLiveSetting(tapNote, AutomationLiveSetting.Polite);
         sections.Children.Add(Advanced(tapNote));
@@ -156,30 +162,30 @@ internal static partial class WallpaperPage
         // Video dimming joined the rest in Advanced with the Mac's 20ceaec (under its More options): Darkening, shown for
         // every wallpaper type, darkens the video too, and this adds to it. With no row left out, "Look" is one closed
         // expander of its own (SettingsGroups).
-        Section(sections, "Look");
         var framings = MusicVideoFramings.All.Select(f => new SettingsChoice(f.Value(), f.Title())).ToList();
-        sections.Children.Add(Advanced(Card("Video dimming", null, "\uE793",
-            Slider(ctx, 0, AppSettings.MusicVideoDimMax, 0.01, SettingsCopy.Percent, s => s.MusicVideoDim, (s, v) => s with { MusicVideoDim = v }))));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.VideoDimming, Slider(ctx, 0, AppSettings.MusicVideoDimMax, 0.01, SettingsCopy.Percent, s => s.MusicVideoDim, (s, v) => s with { MusicVideoDim = v }),
+            "\uE793")));
         // One menu for both sources (the Settings reorganisation): it shows the YouTube setting and sets both. Nothing is
         // written until it is changed, so different values kept from before stay as they are.
-        sections.Children.Add(Advanced(Card("Video framing", "YouTube videos and your own video files.", "\uE740",
-            Combo(ctx, framings, s => s.MusicVideoFraming, (s, v) => s with { MusicVideoFraming = v, LibraryVideoFraming = v }, width: 220))));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.Framing, Combo(ctx, framings, s => s.MusicVideoFraming, (s, v) => s with { MusicVideoFraming = v, LibraryVideoFraming = v }, width: 220),
+            "\uE740",
+            help: "YouTube videos and your own video files.")));
         sections.Children.Add(Advanced(Caption(FramingCaption)));
         sections.Children.Add(Advanced(Caption(FramingDetail)));
-        sections.Children.Add(Advanced(Card("Video blur", null, "\uE7B3",
-            Slider(ctx, 0, AppSettings.MusicVideoBlurMax, 0.5, v => v.ToString("0", CultureInfo.InvariantCulture) + " pt",
-                s => s.MusicVideoBlur, (s, v) => s with { MusicVideoBlur = v }))));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.VideoBlur, Slider(ctx, 0, AppSettings.MusicVideoBlurMax, 0.5, v => v.ToString("0", CultureInfo.InvariantCulture) + " pt",
+                s => s.MusicVideoBlur, (s, v) => s with { MusicVideoBlur = v }),
+            "\uE7B3")));
         sections.Children.Add(Advanced(Caption("Video files play on every display; a YouTube video on the main display only, the others show the album’s colours.")));
 
         // ---- Finding videos: Search YouTube, its key, and what shows without a video ----
-        Section(sections, "Finding videos");
-        var online = Card("Search YouTube for videos", PrivacyCaption, "\uE721",
-            Toggle(ctx, s => s.MusicVideoOnline, (s, v) => s with { MusicVideoOnline = v }));
+        var online = Row(SettingsRows.Wallpaper.SearchYouTube, Toggle(ctx, s => s.MusicVideoOnline, (s, v) => s with { MusicVideoOnline = v }),
+            "\uE721",
+            help: PrivacyCaption);
         sections.Children.Add(online);
         sections.Children.Add(Advanced(Caption(PrivacyDetail)));
-        sections.Children.Add(Advanced(Card("Search YouTube with", null, "\uE8CB",
-            Combo(ctx, [new SettingsChoice("site", SiteChoice), new SettingsChoice("apiKey", KeyChoice)],
-                s => s.MusicVideoSearch, (s, v) => s with { MusicVideoSearch = v }, width: 240))));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.SearchWith, Combo(ctx, [new SettingsChoice("site", SiteChoice), new SettingsChoice("apiKey", KeyChoice)],
+                s => s.MusicVideoSearch, (s, v) => s with { MusicVideoSearch = v }, width: 240),
+            "\uE8CB")));
         sections.Children.Add(Advanced(Caption(SearchWithDetail)));
         sections.Children.Add(Advanced(KeyRow(ctx)));
         if (MusicVideoUi.YouTubeOffReason is { } off)
@@ -188,8 +194,9 @@ internal static partial class WallpaperPage
         // ---- Without a video ----
         var fallbacks = AppSettings.MusicVideoFallbacks
             .Select(v => new SettingsChoice(v, SettingsCopy.WallpaperTypes.First(t => t.Value == v).Title)).ToList();
-        sections.Children.Add(Advanced(Card("Without a video", "What the wallpaper shows while the song has no video.", "\uE7F4",
-            Combo(ctx, fallbacks, s => s.MusicVideoFallback, (s, v) => s with { MusicVideoFallback = v }, width: 220))));
+        sections.Children.Add(Advanced(Row(SettingsRows.Wallpaper.WithoutVideo, Combo(ctx, fallbacks, s => s.MusicVideoFallback, (s, v) => s with { MusicVideoFallback = v }, width: 220),
+            "\uE7F4",
+            help: "What the wallpaper shows while the song has no video.")));
 
         Button Nudge(string text, double delta, string name, string help)
         {

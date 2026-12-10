@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using static Lunalyr.App.Settings.SettingsGroups;
 using static Lunalyr.App.Settings.SettingsKit;
 
 namespace Lunalyr.App.Settings;
@@ -48,6 +47,7 @@ internal static partial class WallpaperPage
         var visualiser = new StackPanel { Spacing = 4 }.ShowWhen(ctx, s => s.BackgroundMode == "visualizer");
         var added = false;
         AddVisualiserSections(visualiser, ctx, ref added);
+        AddAdjustments(visualiser, ctx, SettingsRows.Wallpaper.VisualiserAdjustments);
         if (!added)
         {
             Section(visualiser, "Visualiser");
@@ -64,6 +64,7 @@ internal static partial class WallpaperPage
         var musicVideo = new StackPanel { Spacing = 4 }.ShowWhen(ctx, s => s.BackgroundMode == "musicVideo");
         var musicVideoAdded = false;
         AddMusicVideoSections(musicVideo, ctx, ref musicVideoAdded);
+        AddAdjustments(musicVideo, ctx, SettingsRows.Wallpaper.VideoAdjustments);
         page.Children.Add(musicVideo);
         page.Children.Add(DesktopSection().ShowWhen(ctx, s => s.BackgroundMode == "desktop"));
         page.Children.Add(ImportedSection(ctx, importer, Import, reduceMotion).ShowWhen(ctx, s => s.BackgroundMode == "custom"));
@@ -80,27 +81,7 @@ internal static partial class WallpaperPage
         ctx.Detached += () => importer.Changed -= ShowImport;
         ctx.OnRefresh(_ => ShowImport());
 
-        // ---- The adjustments every drawn type shares, at the foot of its section (the Mac's): Darkening shown, the rest
-        // under More options. Text backing moved to Text › Readability, as on the Mac.
-        // Not for Your wallpaper: nothing of Lunalyr's is drawn to adjust.
-        page.Children.Add(Card("Darkening", SettingsCopy.DarkeningCaption, "",
-            Slider(ctx, AppSettings.ScrimMin, AppSettings.ScrimMax, 0.01, SettingsCopy.Percent, s => s.ScrimStrength, (s, v) => s with { ScrimStrength = v }))
-            .ShowWhen(ctx, s => s.BackgroundMode != "desktop"));
-        page.Children.Add(Advanced(Card("Motion speed", null, "\uEC4A",
-            Slider(ctx, AppSettings.SpeedMin, AppSettings.SpeedMax, 0.05, SettingsCopy.Multiplier, s => s.EffectSpeed, (s, v) => s with { EffectSpeed = v }))
-            .ShowWhen(ctx, s => s.BackgroundMode is not ("custom" or "musicVideo" or "desktop"))));
-        page.Children.Add(Advanced(Card("Colour richness", null, "\uE790",
-            Slider(ctx, AppSettings.VividnessMin, AppSettings.VividnessMax, 0.01, SettingsCopy.Percent, s => s.Vividness, (s, v) => s with { Vividness = v }))
-            .ShowWhen(ctx, s => s.BackgroundMode is not ("custom" or "musicVideo" or "desktop"))));
-        page.Children.Add(Advanced(Card("Pattern visibility", null, "\uE76D",
-            Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent, s => s.PatternOpacity, (s, v) => s with { PatternOpacity = v }))
-            .ShowWhen(ctx, s => s.BackgroundMode == "pattern")));
-        var reset = Button("Reset", () => ctx.Update(s => s.WithDefaultAdjustments()), "Reset Adjustments");
-        ToolTipService.SetToolTip(reset, SettingsCopy.ResetAdjustmentsHelp);
-        AutomationProperties.SetHelpText(reset, SettingsCopy.ResetAdjustmentsHelp);
-        ctx.OnRefresh(s => reset.IsEnabled = !s.AdjustmentsAreDefault);
-        page.Children.Add(Advanced(Card("Reset Adjustments", SettingsCopy.ResetAdjustmentsHelp, "", reset)
-            .ShowWhen(ctx, s => s.BackgroundMode != "desktop")));
+        // The adjustments are in each type's own section (the Mac's): see AddAdjustments.
         return page;
     }
 
@@ -169,13 +150,13 @@ internal static partial class WallpaperPage
     {
         var section = new StackPanel { Spacing = 4 };
         Section(section, "Custom Mix");
-        var start = section.Children.Count;
+        // The menus show, as on the Mac (they were under More options).
         section.Children.Add(EffectMenu(ctx));
         AddEffectOptions(section, ctx);
         section.Children.Add(PatternMenu(ctx));
         AddPatternOptions(section, ctx);
         section.Children.Add(Caption(SettingsCopy.MatchTheMusicPicks));
-        AdvancedFrom(section, start);
+        AddAdjustments(section, ctx, SettingsRows.Wallpaper.MixAdjustments);
         return section;
     }
 
@@ -185,6 +166,7 @@ internal static partial class WallpaperPage
         Section(section, title);
         section.Children.Add(EffectMenu(ctx));
         AddEffectOptions(section, ctx);
+        AddAdjustments(section, ctx, SettingsRows.Wallpaper.EffectAdjustments);
         return section;
     }
 
@@ -194,7 +176,34 @@ internal static partial class WallpaperPage
         Section(section, title);
         section.Children.Add(PatternMenu(ctx));
         AddPatternOptions(section, ctx);
+        AddAdjustments(section, ctx, SettingsRows.Wallpaper.PatternAdjustments);
         return section;
+    }
+
+    /// <summary>
+    /// A type's adjustments at the foot of its own section, as on the Mac: Darkening shown; motion speed, colour richness,
+    /// pattern visibility (what the type has of them) and Reset Adjustments under More options. Your wallpaper has none.
+    /// </summary>
+    private static void AddAdjustments(StackPanel section, SettingsContext ctx, SettingsRows.Wallpaper.Adjustments rows)
+    {
+        section.Children.Add(Row(rows.Darkening,
+            Slider(ctx, AppSettings.ScrimMin, AppSettings.ScrimMax, 0.01, SettingsCopy.Percent, s => s.ScrimStrength, (s, v) => s with { ScrimStrength = v }),
+            "", help: SettingsCopy.DarkeningCaption));
+        if (rows.MotionSpeed is { } speed)
+            section.Children.Add(Row(speed,
+                Slider(ctx, AppSettings.SpeedMin, AppSettings.SpeedMax, 0.05, SettingsCopy.Multiplier, s => s.EffectSpeed, (s, v) => s with { EffectSpeed = v }),
+                ""));
+        if (rows.ColourRichness is { } richness)
+            section.Children.Add(Row(richness,
+                Slider(ctx, AppSettings.VividnessMin, AppSettings.VividnessMax, 0.01, SettingsCopy.Percent, s => s.Vividness, (s, v) => s with { Vividness = v }),
+                ""));
+        if (rows.PatternVisibility is { } visibility)
+            section.Children.Add(Row(visibility,
+                Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent, s => s.PatternOpacity, (s, v) => s with { PatternOpacity = v }), ""));
+        var reset = BareButton(rows.Reset, () => ctx.Update(s => s.WithDefaultAdjustments()), "Reset Adjustments", SettingsCopy.ResetAdjustmentsHelp);
+        var button = ButtonOf(reset);
+        ctx.OnRefresh(s => button.IsEnabled = !s.AdjustmentsAreDefault);
+        section.Children.Add(reset);
     }
 
     private static Card EffectMenu(SettingsContext ctx) => StyleMenu(ctx, "GPU effect", "", WallpaperCatalog.Effects,
@@ -217,7 +226,7 @@ internal static partial class WallpaperPage
     {
         var section = new StackPanel { Spacing = 4 };
         Section(section, "Your wallpaper");
-        section.Children.Add(Card("Lyrics over your own wallpaper", SettingsCopy.YourWallpaper, ""));
+        section.Children.Add(Row(SettingsRows.Wallpaper.YourWallpaper, null, ""));
         section.Children.Add(Caption(SettingsCopy.YourWallpaperPreview));
         return section;
     }
@@ -233,11 +242,12 @@ internal static partial class WallpaperPage
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         controls.Children.Add(progress);
         controls.Children.Add(choose);
-        var file = Card("File", null, "", controls);
+        var file = Row(SettingsRows.Wallpaper.File, controls,
+            "\uE91B");
         ctx.OnRefresh(s => file.Description = WallpaperImporter.FileLabel(s.WallpaperName, s.WallpaperPath));
         section.Children.Add(file);
-        var placement = Card("Placement", null, "",
-            Combo(ctx, SettingsCopy.Placements, s => s.WallpaperPlacement, (s, v) => s with { WallpaperPlacement = v }, width: 200));
+        var placement = Row(SettingsRows.Wallpaper.Placement, Combo(ctx, SettingsCopy.Placements, s => s.WallpaperPlacement, (s, v) => s with { WallpaperPlacement = v }, width: 200),
+            "\uE740");
         ctx.OnRefresh(s => placement.Description = SettingsCopy.Placements.FirstOrDefault(p => p.Value == s.WallpaperPlacement)?.Detail ?? "");
         section.Children.Add(placement);
         var detail = Caption("");
@@ -258,6 +268,7 @@ internal static partial class WallpaperPage
         importer.Changed += Show;
         ctx.Detached += () => importer.Changed -= Show;
         Show();
+        AddAdjustments(section, ctx, SettingsRows.Wallpaper.ImportedAdjustments);
         return section;
     }
 
@@ -265,10 +276,12 @@ internal static partial class WallpaperPage
     {
         var section = new StackPanel { Spacing = 4 };
         Section(section, "Colour only");
-        var gradient = Card("Album gradient", SettingsCopy.AlbumGradientCaption, "",
-            Toggle(ctx, s => s.AlbumGradientWallpaper, (s, v) => s with { AlbumGradientWallpaper = v }));
+        var gradient = Row(SettingsRows.Wallpaper.AlbumGradient, Toggle(ctx, s => s.AlbumGradientWallpaper, (s, v) => s with { AlbumGradientWallpaper = v }),
+            "\uE790",
+            help: SettingsCopy.AlbumGradientCaption);
         ctx.OnRefresh(s => gradient.Description = s.AlbumGradientWallpaper ? SettingsCopy.AlbumGradientCaption : SettingsCopy.AlbumGradientOff);
         section.Children.Add(gradient);
+        AddAdjustments(section, ctx, SettingsRows.Wallpaper.ColourOnlyAdjustments);
         return section;
     }
 

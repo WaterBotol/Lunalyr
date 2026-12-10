@@ -33,7 +33,10 @@ internal static class MonitorBar
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         options.Children.Add(copy);
         options.Children.Add(same);
-        var optionsCard = Card("Every monitor", FloatingCopy.CopyToAllMessage, null, options, stacked: true);
+        var optionsCard = Row(SettingsRows.Wallpaper.EveryMonitor, options,
+            null,
+            stacked: true,
+            help: FloatingCopy.CopyToAllMessage);
 
         var bar = new StackPanel { Spacing = 4 };
         bar.Children.Add(monitorCard);
