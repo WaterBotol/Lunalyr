@@ -110,17 +110,15 @@ public sealed class SettingsNavTests
         {
             "Text", "Settings/LyricStylePage.cs", "public static StackPanel BuildText(",
             [
-                "\"Layout\"", "\"Change layout every song\"", "FloatingLyricsSection.AddDisplays",
-                "Section(page, \"Style\")", "\"Use remembered styles\"", "\"Layouts in the rotation\"",
-                "Section(page, \"Size and place\")", "\"Lyric size\"", "FloatingLyricsSection.AddSizeAndPlace",
-                "Section(page, \"Typeface\")", "\"Typeface\"", "\"Installed family\"",
-                "Section(page, \"Colour\")", "\"Colour\"", "\"Highlight colour\"", "\"Colour strength\"", "\"Colour speed\"",
-                "\"Your colours\"", "\"Make the colours pastel\"", "\"Your highlight colour\"",
-                "Section(page, \"Readability\")", "\"Automatic text backing\"", "\"Text backing\"", "FloatingLyricsSection.AddReadability",
-                "Section(page, \"Shown with the lyrics\")", "\"Song title\"", "\"Show the album cover\"", "\"Use my own title colours\"",
-                "\"Title, artist and album colours\"", "\"Show the song title card\"", "\"Reset title position\"",
-                "\"Show credits in the background\"", "\"Backing vocals in the background\"", "\"Title strength\"",
-                "\"Backing vocals animate like\"",
+                "Text.Layout", "Text.RotateLayouts", "FloatingLyricsSection.AddDisplays",
+                "Section(page, \"Style\")", "Text.UseRemembered", "\"Layouts in the rotation\"",
+                "Section(page, \"Size and place\")", "Text.LyricSize", "FloatingLyricsSection.AddSizeAndPlace",
+                "Section(page, \"Typeface\")", "Text.Typeface", "Text.InstalledFamily",
+                "Section(page, \"Colour\")", "Text.Colour", "Text.Highlight", "Text.ColourStrength", "Text.ColourSpeed",
+                "Text.YourColours", "Text.Pastel", "Text.YourHighlight",
+                "Section(page, \"Readability\")", "Text.AutomaticBacking", "Text.TextBacking", "FloatingLyricsSection.AddReadability",
+                "Section(page, \"Shown with the lyrics\")", "Text.SongTitle", "Text.AlbumCover", "Text.OwnTitleColours",
+                "Text.TitleColours", "Text.TitleCard", "Text.ResetTitle", "Text.Credits", "Text.BackingVocals", "Text.TitleStrength", "Text.BackingStyle",
             ]
         },
         {

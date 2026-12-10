@@ -51,11 +51,13 @@ internal static class LyricStylePage
         MonitorBar.Add(page, ctx, floating);
         FloatingLyricsSection.AddSurface(page, ctx, floating);
         // The layout picker (the Mac's tiles on the canvas; its Calm/Bold/Playful groups are a later task).
-        var layoutCard = Card("Layout", null, "",
-            Combo(ctx, SettingsCopy.Layouts, s => s.LyricComposition, (s, v) => s with { LyricComposition = v }));
+        var layoutCard = Row(SettingsRows.Text.Layout, Combo(ctx, SettingsCopy.Layouts, s => s.LyricComposition, (s, v) => s with { LyricComposition = v }),
+            "\uE8A1");
         AutomationProperties.SetName(layoutCard, "Layout");
         page.Children.Add(layoutCard);
-        page.Children.Add(Card("Change layout every song", "Custom Mix takes the next layout for each new song.", "", Toggle(ctx, s => s.RotateLayouts, (s, v) => s with { RotateLayouts = v }))
+        page.Children.Add(Row(SettingsRows.Text.RotateLayouts, Toggle(ctx, s => s.RotateLayouts, (s, v) => s with { RotateLayouts = v }),
+            "\uE8B1",
+            help: "Custom Mix takes the next layout for each new song.")
             .ShowWhen(ctx, s => s.LyricComposition == Automatic));
 
         // ---- Displays ----
@@ -81,8 +83,9 @@ internal static class LyricStylePage
         }
         page.Children.Add(layoutNote);
         page.Children.Add(RememberedNote(ctx, Playing, StyleAspect.Layout));
-        page.Children.Add(Card("Use remembered styles", "A layout and colour kept for a song or artist wins while it plays.", "",
-            Toggle(ctx, s => s.StyleMemoryEnabled, (s, v) => s with { StyleMemoryEnabled = v })));
+        page.Children.Add(Row(SettingsRows.Text.UseRemembered, Toggle(ctx, s => s.StyleMemoryEnabled, (s, v) => s with { StyleMemoryEnabled = v }),
+            "\uE734",
+            help: "A layout and colour kept for a song or artist wins while it plays."));
         AddMemory(page, ctx, Playing);
         // More options: the rotation's counts.
         page.Children.Add(Advanced(Expander("Layouts in the rotation",
@@ -91,15 +94,15 @@ internal static class LyricStylePage
 
         // ---- Size and place: Lyric size on the desktop; the floating windows' size and place ----
         Section(page, "Size and place");
-        page.Children.Add(Card("Lyric size", null, "",
-            Slider(ctx, 0.7, 1.5, 0.01, SettingsCopy.Percent, s => s.LyricScale, (s, v) => s with { LyricScale = Math.Round(v, 2) }))
+        page.Children.Add(Row(SettingsRows.Text.LyricSize, Slider(ctx, 0.7, 1.5, 0.01, SettingsCopy.Percent, s => s.LyricScale, (s, v) => s with { LyricScale = Math.Round(v, 2) }),
+            "\uE8E9")
             .ShowWhen(ctx, s => !s.IsFloating));
         FloatingLyricsSection.AddSizeAndPlace(page, ctx, floating);
 
         // ---- Typeface ----
         Section(page, "Typeface");
-        var typeface = Card("Typeface", null, "",
-            Combo(ctx, SettingsCopy.FontChoices, s => s.FontChoice, (s, v) => s with { FontChoice = v }));
+        var typeface = Row(SettingsRows.Text.Typeface, Combo(ctx, SettingsCopy.FontChoices, s => s.FontChoice, (s, v) => s with { FontChoice = v }),
+            "\uE8D2");
         ctx.OnRefresh(s =>
         {
             var detail = SettingsCopy.FontChoices.FirstOrDefault(c => c.Value == s.FontChoice)?.Detail ?? "";
@@ -107,57 +110,66 @@ internal static class LyricStylePage
         });
         page.Children.Add(typeface);
         // The Mac's InstalledFontPicker (7fa2f68): a searchable list of the families on this PC, each in its own face.
-        page.Children.Add(Indented(Card("Installed family", null, null, InstalledFontPicker.Build(ctx, InstalledFontLibrary.Shared), stacked: true))
+        page.Children.Add(Indented(Row(SettingsRows.Text.InstalledFamily, InstalledFontPicker.Build(ctx, InstalledFontLibrary.Shared),
+            null,
+            stacked: true))
             .ShowWhen(ctx, s => s.FontChoice == "installed"));
         // Windows' rows for what the Mac's one Font variety menu writes (that menu is a later task).
-        page.Children.Add(Card("Randomise lyric fonts", LyricStyleCopy.Randomise, "",
-            Toggle(ctx, s => s.RandomizeLyricFonts, (s, v) => s with { RandomizeLyricFonts = v })));
-        var editorial = Card("Mix in a second typeface", LyricStyleCopy.EditorialTypography, "",
-            Toggle(ctx, s => s.EditorialTypography, (s, v) => s with { EditorialTypography = v }));
+        page.Children.Add(Row(SettingsRows.Text.Randomise, Toggle(ctx, s => s.RandomizeLyricFonts, (s, v) => s with { RandomizeLyricFonts = v }),
+            "\uE8D3",
+            help: LyricStyleCopy.Randomise));
+        var editorial = Row(SettingsRows.Text.Editorial, Toggle(ctx, s => s.EditorialTypography, (s, v) => s with { EditorialTypography = v }),
+            "\uE8D2",
+            help: LyricStyleCopy.EditorialTypography);
         ctx.OnRefresh(s => editorial.Description = LyricStyleCopy.EditorialNote(SettingsCopy.Kind(s.LyricComposition)) is { } note
             ? $"{LyricStyleCopy.EditorialTypography} {note}" : LyricStyleCopy.EditorialTypography);
         page.Children.Add(editorial);
-        page.Children.Add(Indented(Card("How much", null, null,
-                Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent, s => s.EditorialAmount, (s, v) => s with { EditorialAmount = Math.Round(v, 2) })))
+        page.Children.Add(Indented(Row(SettingsRows.Text.EditorialAmount, Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent, s => s.EditorialAmount, (s, v) => s with { EditorialAmount = Math.Round(v, 2) }),
+            null))
             .ShowWhen(ctx, s => s.EditorialTypography));
 
         // ---- Colour: the colour and its note, the highlight colour; strength, speed, your colours and pastel in More options ----
         Section(page, "Colour");
-        var colour = Card("Colour", null, "",
-            Combo(ctx, LyricStyleCopy.ColourChoices, s => s.ColourMode.RawValue(), (s, v) => s with { LyricColourMode = v }));
+        var colour = Row(SettingsRows.Text.Colour, Combo(ctx, LyricStyleCopy.ColourChoices, s => s.ColourMode.RawValue(), (s, v) => s with { LyricColourMode = v }),
+            "\uE790");
         ctx.OnRefresh(s => colour.Description = LyricStyleCopy.ColourDetail(s.ColourMode));
         page.Children.Add(colour);
         page.Children.Add(RememberedNote(ctx, Playing, StyleAspect.Colour));
-        var highlight = Card("Highlight colour", null, "",
-            Combo(ctx, SettingsCopy.HighlightModes, s => s.LyricHighlightMode, (s, v) => s with { LyricHighlightMode = v }));
+        var highlight = Row(SettingsRows.Text.Highlight, Combo(ctx, SettingsCopy.HighlightModes, s => s.LyricHighlightMode, (s, v) => s with { LyricHighlightMode = v }),
+            "\uE7E6");
         ctx.OnRefresh(s => highlight.Description = (SettingsCopy.HighlightModes.FirstOrDefault(c => c.Value == s.LyricHighlightMode)?.Detail ?? "")
             + " For Cutout labels, tiles and Cascade’s held words.");
         page.Children.Add(highlight);
-        page.Children.Add(Advanced(Card("Colour strength", LyricStyleCopy.ColourBacking, "",
-            Slider(ctx, LyricColourOptions.StrengthMin, LyricColourOptions.StrengthMax, 0.01, SettingsCopy.Percent,
-                s => s.LyricColourStrength, (s, v) => s with { LyricColourStrength = Math.Round(v, 2) }, "Neutral", "Vivid"))));
-        page.Children.Add(Advanced(Card("Colour speed", null, "",
-                Slider(ctx, LyricColourOptions.SpeedMin, LyricColourOptions.SpeedMax, 0.01, SettingsCopy.Percent,
-                    s => s.LyricColourSpeed, (s, v) => s with { LyricColourSpeed = Math.Round(v, 2) }, "Slow", "Lively"))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.ColourStrength, Slider(ctx, LyricColourOptions.StrengthMin, LyricColourOptions.StrengthMax, 0.01, SettingsCopy.Percent,
+                s => s.LyricColourStrength, (s, v) => s with { LyricColourStrength = Math.Round(v, 2) }, "Neutral", "Vivid"),
+            "\uE793",
+            help: LyricStyleCopy.ColourBacking)));
+        page.Children.Add(Advanced(Row(SettingsRows.Text.ColourSpeed, Slider(ctx, LyricColourOptions.SpeedMin, LyricColourOptions.SpeedMax, 0.01, SettingsCopy.Percent,
+                    s => s.LyricColourSpeed, (s, v) => s with { LyricColourSpeed = Math.Round(v, 2) }, "Slow", "Lively"),
+            "\uE8B1")
             .ShowWhen(ctx, s => s.ColourMode.Drifts())));
-        page.Children.Add(Advanced(Card("Your colours", null, null, CustomColours(ctx))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.YourColours, CustomColours(ctx),
+            null)
             .ShowWhen(ctx, s => s.ColourMode == LyricColourMode.CustomGradient)));
         // Every colour mode (the owner, 10 Dec 2026; the Mac shows it for the custom gradient only).
-        var pastel = Card("Make the colours pastel", LyricStyleCopy.Pastel, "",
-            Toggle(ctx, s => s.LyricColourPastel, (s, v) => s with { LyricColourPastel = v }));
+        var pastel = Row(SettingsRows.Text.Pastel, Toggle(ctx, s => s.LyricColourPastel, (s, v) => s with { LyricColourPastel = v }),
+            "",
+            help: LyricStyleCopy.Pastel);
         ctx.OnRefresh(s => pastel.Description = LyricStyleCopy.PastelDetail(s.ColourMode));
         page.Children.Add(Advanced(pastel));
-        page.Children.Add(Advanced(Card("Your highlight colour", "Text on a tile always keeps 4.5:1 contrast.", null, HighlightPicker(ctx))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.YourHighlight, HighlightPicker(ctx),
+            null,
+            help: "Text on a tile always keeps 4.5:1 contrast.")
             .ShowWhen(ctx, s => s.LyricHighlightMode == "custom")));
 
         // ---- Readability: automatic text backing; the backing's strength and the floating windows' shade in More options ----
         Section(page, "Readability");
-        var backing = Card("Automatic text backing", null, "",
-            Toggle(ctx, s => s.TextBackingAutomatic, (s, v) => s with { TextBackingAutomatic = v }));
+        var backing = Row(SettingsRows.Text.AutomaticBacking, Toggle(ctx, s => s.TextBackingAutomatic, (s, v) => s with { TextBackingAutomatic = v }),
+            "\uE7B3");
         ctx.OnRefresh(s => backing.Description = SettingsCopy.BackingCaption(s.BackgroundMode == "desktop", s.TextBackingAutomatic));
         page.Children.Add(backing);
-        page.Children.Add(Advanced(Card("Text backing", null, null,
-            Slider(ctx, 0, 1, 0.01, SettingsCopy.PercentOrNone, s => s.TextBacking, (s, v) => s with { TextBacking = v }))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.TextBacking, Slider(ctx, 0, 1, 0.01, SettingsCopy.PercentOrNone, s => s.TextBacking, (s, v) => s with { TextBacking = v }),
+            null)
             .ShowWhen(ctx, s => !s.TextBackingAutomatic)));
         FloatingLyricsSection.AddReadability(page, ctx);
 
@@ -165,25 +177,30 @@ internal static class LyricStylePage
         Section(page, "Shown with the lyrics");
         // The Mac's 20ceaec: the song title's two switches (at the start, and d849c49's kept for the whole song) as one
         // choice. Off leaves "whole song" as it was, so the menu's own refresh never changes what it read.
-        page.Children.Add(Card("Song title", LyricStyleCopy.SongTitle, "",
-            Combo(ctx, LyricStyleCopy.SongTitleChoices, s => s.SongTitle.Value(), (s, v) => s.WithSongTitle(SongTitleShowings.Parse(v)))));
-        page.Children.Add(Indented(Card("Show the album cover", null, null,
-            Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        page.Children.Add(Row(SettingsRows.Text.SongTitle, Combo(ctx, LyricStyleCopy.SongTitleChoices, s => s.SongTitle.Value(), (s, v) => s.WithSongTitle(SongTitleShowings.Parse(v))),
+            "\uE8C1",
+            help: LyricStyleCopy.SongTitle));
+        page.Children.Add(Indented(Row(SettingsRows.Text.AlbumCover, Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle),
+            null)));
         // The Mac's 43ce914: the title card is white with a white glow, or each line in a colour of your own, glowing in
         // it. Kept app-wide, like the card's place. Under the album cover, as on the Mac.
-        page.Children.Add(Indented(Card("Use my own title colours", LyricStyleCopy.TitleColours, null,
-            Toggle(ctx, s => s.OpeningTitleCustomColours, (s, v) => s with { OpeningTitleCustomColours = v }).EnableWhen(ctx, s => s.OpeningTitle))));
-        page.Children.Add(Indented(Card("Title, artist and album colours", null, null, TitleColourWells(ctx))
+        page.Children.Add(Indented(Row(SettingsRows.Text.OwnTitleColours, Toggle(ctx, s => s.OpeningTitleCustomColours, (s, v) => s with { OpeningTitleCustomColours = v }).EnableWhen(ctx, s => s.OpeningTitle),
+            null,
+            help: LyricStyleCopy.TitleColours)));
+        page.Children.Add(Indented(Row(SettingsRows.Text.TitleColours, TitleColourWells(ctx),
+            null)
             .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleCustomColours)));
         // The Mac's b11a1ab3: the floating lyrics' title floats in a small window of its own beside them.
-        page.Children.Add(Indented(Card("Show the song title card", LyricStyleCopy.TitleCard, null,
-                Toggle(ctx, s => s.FloatingTitleCard, (s, v) => s with { FloatingTitleCard = v }).EnableWhen(ctx, s => s.OpeningTitle))
+        page.Children.Add(Indented(Row(SettingsRows.Text.TitleCard, Toggle(ctx, s => s.FloatingTitleCard, (s, v) => s with { FloatingTitleCard = v }).EnableWhen(ctx, s => s.OpeningTitle),
+            null,
+            help: LyricStyleCopy.TitleCard)
             .ShowWhen(ctx, s => controller()?.FloatsAnywhere(s) ?? s.IsFloating)));
         // The Mac's 3276613 and dece022: the title is dragged on the picture above; this puts it back, on the surface shown.
         var resetTitle = Button("Reset title position", () => ctx.Update(s => s.IsFloating
             ? s.WithTitleFramesReset()
             : s.WithTitlePlacementReset()));
-        var resetTitleCard = Indented(Card("Reset title position", null, null, resetTitle));
+        var resetTitleCard = Indented(Row(SettingsRows.Text.ResetTitle, resetTitle,
+            null));
         ctx.OnRefresh(s =>
         {
             var help = s.IsFloating ? LyricStyleCopy.ResetTitleFloating : LyricStyleCopy.ResetTitleDesktop;
@@ -192,17 +209,21 @@ internal static class LyricStylePage
             resetTitle.IsEnabled = s.OpeningTitle && (s.IsFloating ? s.TitleIsPlacedByHand : !s.TitleAtShippedPlace);
         });
         page.Children.Add(resetTitleCard);
-        page.Children.Add(Card("Show credits in the background", "Lines like “Produced by: …” appear one at a time behind the lyrics.", "", Toggle(ctx, s => s.CreditsLayer, (s, v) => s with { CreditsLayer = v })));
-        page.Children.Add(Card("Backing vocals in the background", LyricStyleCopy.BackingVocals, "",
-            Toggle(ctx, s => s.BackingVocalsLayer, (s, v) => s with { BackingVocalsLayer = v })));
+        page.Children.Add(Row(SettingsRows.Text.Credits, Toggle(ctx, s => s.CreditsLayer, (s, v) => s with { CreditsLayer = v }),
+            "\uE77B",
+            help: "Lines like “Produced by: …” appear one at a time behind the lyrics."));
+        page.Children.Add(Row(SettingsRows.Text.BackingVocals, Toggle(ctx, s => s.BackingVocalsLayer, (s, v) => s with { BackingVocalsLayer = v }),
+            "\uE720",
+            help: LyricStyleCopy.BackingVocals));
         // More options: how strong the kept title stays (the Mac's e30fbb2, only while it is kept for the whole song) and
         // how backing vocals move.
-        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
-                Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
-                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.TitleStrength, Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
+                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }),
+            "\uE706",
+            help: LyricStyleCopy.TitleStrength)
             .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
-        page.Children.Add(Advanced(Card("Backing vocals animate like", null, null,
-                Combo(ctx, LyricStyleCopy.BackingChoices, s => s.BackingVocalStyle, (s, v) => s with { BackingVocalStyle = v }))
+        page.Children.Add(Advanced(Row(SettingsRows.Text.BackingStyle, Combo(ctx, LyricStyleCopy.BackingChoices, s => s.BackingVocalStyle, (s, v) => s with { BackingVocalStyle = v }),
+            null)
             .ShowWhen(ctx, s => s.BackingVocalsLayer)));
         return page;
     }
@@ -430,7 +451,8 @@ internal static class LyricStylePage
         }, "Forget every remembered style"));
         var forgetAll = new Button { Content = "Forget all", Flyout = flyout };
         AutomationProperties.SetName(forgetAll, "Forget every remembered style");
-        var countCard = Card("Remembered styles", null, null, forgetAll);
+        var countCard = Row(SettingsRows.Text.Remembered, forgetAll,
+            null);
         page.Children.Add(countCard);
 
         ctx.OnRefresh(s =>
