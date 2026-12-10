@@ -161,6 +161,33 @@ struct BookMetrics: Equatable {
     nonisolated(unsafe) private static var ascents: [String: CGFloat] = [:]
     private static let ascentLock = NSLock()
 
+    /// Where the face's letters' ink reaches, in ems about the baseline (up
+    /// negative): the tallest letters' tops and the descenders' feet,
+    /// measured on letters of its own script. Han, kana and hangul stand
+    /// taller than Latin capitals and barely go below the line.
+    var ink: (top: Double, bottom: Double) {
+        BookMetrics.ascentLock.lock(); defer { BookMetrics.ascentLock.unlock() }
+        if let known = BookMetrics.inks[face] { return known }
+        let sample = language == .korean ? "바다가보이는마을" : language.spaced ? "Hdlkfbgjpqy" : "夜明東国永歩我海"
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: sample, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font(size: 100)]))
+        let bounds = CTLineGetImageBounds(line, nil)
+        let measured = bounds.isEmpty || bounds.height < 30 ? (top: -0.76, bottom: 0.26)
+            : (top: -Double(bounds.maxY) / 100, bottom: -Double(bounds.minY) / 100)
+        BookMetrics.inks[face] = measured
+        return measured
+    }
+    nonisolated(unsafe) private static var inks: [String: (top: Double, bottom: Double)] = [:]
+
+    /// A highlighter's band over the face's letters, in ems about the
+    /// baseline: a little over their tops, and down through a Latin
+    /// descender's stem or a little under a Han character's foot, with room
+    /// for the hand's wobble (`HighlighterStroke.path`).
+    var band: (top: Double, bottom: Double) {
+        let ink = self.ink
+        return (ink.top - 0.06, max(ink.bottom - 0.03, min(ink.bottom + 0.07, 0.2)))
+    }
+
     func font(size: CGFloat, italic: Bool = false) -> CTFont {
         let font = CTFontCreateWithName((italic ? self.italic : face) as CFString, size, nil)
         let name = CTFontCopyPostScriptName(font) as String
@@ -1005,8 +1032,6 @@ enum BookHighlight {
         enum Kind: Equatable {
             /// Over the whole height of the type.
             case band
-            /// Over the lower half, as a quick swipe catches it.
-            case low
             /// A pen line under the words.
             case underline
         }
@@ -1052,8 +1077,8 @@ enum BookHighlight {
 
     /// Each sung line's mark: a highlighter from the set, the same for a
     /// line each time it comes back (a chorus keeps its colour), never the
-    /// same as the line before; mostly a band, now and then a low swipe, a
-    /// pen underline, or a band gone over twice.
+    /// same as the line before; mostly a band over the whole height of the
+    /// type, now and then a pen underline, or a band gone over twice.
     static func marks(_ page: BookPage, seed: Int, voices: [Int: LyricsFetcher.Line.Part] = [:]) -> [Int: Mark] {
         var marks: [Int: Mark] = [:]
         var last: Int?
@@ -1073,7 +1098,9 @@ enum BookHighlight {
             if colour == last { colour = (colour + 1 + random.int(slots - 1)) % slots }
             last = colour
             let roll = random.unit()
-            let kind: Mark.Kind = roll < 0.62 ? .band : roll < 0.84 ? .low : .underline
+            // (What was a swipe over the lower half is a band: a stripe
+            // partway up read as the pen missing the words.)
+            let kind: Mark.Kind = roll < 0.84 ? .band : .underline
             marks[place.row] = Mark(colour: colour, kind: kind, double: kind == .band && random.unit() < 0.25)
         }
         return marks
@@ -1708,6 +1735,10 @@ struct BookCamera: Equatable {
     static let quick = BookWall.follow
     static let quickest = 0.45
     static let landing = 0.12
+    /// How long the camera stays on a line once its highlighter has
+    /// finished, and the quickest a long move may be made to wait for it.
+    static let hold = 0.15
+    static let shortest = 1.0
     /// How close (ems) a line must be for the quickened move.
     static let near = 16.0
 
@@ -1722,10 +1753,18 @@ struct BookCamera: Equatable {
             // dash across the wall.
             if let previous, place.start - previous.start < quick,
                let from = stopCamera, hypot(Double(camera.centre.x - from.centre.x), Double(camera.centre.y - from.centre.y)) < near {
-                // Not off the line before until it is sung, where there is time.
-                let span = max(quickest, min(move, (place.start - previous.start) * 0.5, place.start + landing - previous.end))
+                let span = max(quickest, min(move, (place.start - previous.start) * 0.5))
                 stop.span = span
                 stop.set = place.start + landing - span
+            }
+            // Never off a line before its highlighter has reached the end of
+            // it: the move waits, and is quickened by as much as it waited
+            // (down to `shortest`) so it still lands about as the line goes on.
+            // (Lines sung over each other: no later than just after it starts.)
+            if let previous, stop.set < previous.end + hold {
+                let late = min(previous.end + hold, max(stop.set, place.start + 0.3)) - stop.set
+                stop.set += late
+                stop.span = max(stop.span < move ? quickest : shortest, stop.span - late)
             }
             previous = place
             stopCamera = camera
@@ -2063,6 +2102,7 @@ private struct BookSheet: View {
         let mode: BookHighlight.Mode = framing == .paragraph ? .word : .line
         let rows = Set(visible.flatMap { page.lines[$0].parts.compactMap(\.lyric?.row) })
         let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
+        let band = page.metrics.band
         let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
         ZStack(alignment: .topLeading) {
             if paper {
@@ -2143,6 +2183,7 @@ private struct BookSheet: View {
                         let second = mark.voice == .both ? Perceptual.color(pastels[duet.second % pastels.count]) : nil
                         HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin,
                                           colour: Perceptual.color(BookHighlight.ink(pen, kind: mode == .word ? .band : mark.kind)),
+                                          band: band,
                                           kind: mode == .word ? .band : mark.kind, double: mark.double && (mode == .line || second != nil),
                                           second: second)
                     }
@@ -2339,6 +2380,8 @@ private struct HighlighterStroke: View {
     let scale: CGFloat
     let origin: CGPoint
     let colour: Color
+    /// The band over the face's letters (`BookMetrics.band`).
+    var band: (top: Double, bottom: Double) = (-0.8, 0.22)
     var kind: BookHighlight.Mark.Kind = .band
     var double = false
     /// The second pass's colour, when it is another pen's.
@@ -2352,22 +2395,23 @@ private struct HighlighterStroke: View {
                     .fill(colour)
                     .opacity(0.85)
             } else {
-                let top = kind == .low ? -0.4 : -0.8
+                let top = band.top
                 // Sung together: the top half in one singer's pen, the
                 // bottom in the other's, meeting along the middle.
-                let path = Self.path(stroke, scale: scale, origin: origin, top: top, bottom: second == nil ? 0.22 : -0.27)
+                let middle = (band.top + band.bottom) / 2
+                let path = Self.path(stroke, scale: scale, origin: origin, top: top, bottom: second == nil ? band.bottom : middle + 0.02)
                 path.fill(colour)
                 // The edges carry a little more ink.
                 path.stroke(colour.opacity(0.55), lineWidth: max(1, scale * 0.045))
                     .blur(radius: scale * 0.012)
                 if let second {
-                    let lower = Self.path(Self.again(stroke, from: stroke.from), scale: scale, origin: origin, top: -0.29, bottom: 0.22)
+                    let lower = Self.path(Self.again(stroke, from: stroke.from), scale: scale, origin: origin, top: middle, bottom: band.bottom)
                     lower.fill(second)
                     lower.stroke(second.opacity(0.55), lineWidth: max(1, scale * 0.045))
                         .blur(radius: scale * 0.012)
                 } else if double {
                     // The second pass, a touch lower and starting later.
-                    Self.path(Self.again(stroke), scale: scale, origin: origin, top: top + 0.14, bottom: 0.3)
+                    Self.path(Self.again(stroke), scale: scale, origin: origin, top: top + 0.14, bottom: band.bottom + 0.08)
                         .fill(colour).opacity(0.5)
                 }
             }

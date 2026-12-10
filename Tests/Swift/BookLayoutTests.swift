@@ -388,7 +388,9 @@ final class BookLayoutTests: XCTestCase {
             let leaves = stops.first { $0.set > place.start }?.set ?? .infinity
             // From just after the line starts to its end: the whole line in
             // frame, with room, and the camera all but still.
-            var times = stride(from: place.start + 0.15, through: place.end, by: 0.05).map { $0 }
+            // (Once it has landed: the first comes from across the wall.)
+            let onto = stops.first { $0.focus == place.start }.map { max(place.start + 0.15, $0.set + $0.span) }
+            var times = stride(from: onto ?? place.start + 0.15, through: place.end, by: 0.05).map { $0 }
             if times.isEmpty { times = [place.end] }
             for time in times {
                 let camera = BookCamera.at(time, page: page, view: view, drift: false)
@@ -444,6 +446,33 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    /// The owner's "the screen moves away before highlighting is done":
+    /// the camera stays on each line until its highlighter has reached the
+    /// end of it, slow lines, fast ones and lines straight after another.
+    func testTheCameraStaysOnALineUntilItsHighlightIsDone() throws {
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        // Lines that end just before the next begins, at a slow and a quick pace.
+        let close = [line("the kettle hums at half past nine", 1), line("I kept your jacket by the door", 3.4),
+                     line("all the streetlights know my name", 5.6, step: 0.4), line("so I walk a little more", 8.5)]
+        for song in [song, close, fast] {
+            let page = page(song)
+            let stops = BookCamera.stops(page, view: view, framing: .closeUp)
+            for (a, b) in zip(page.places, page.places.dropFirst()) where b.start > a.end {
+                // The move to the next line, or a break's drift, sets off
+                // only once the stroke has finished.
+                let leaves = try XCTUnwrap(stops.first { $0.focus == b.start || ($0.roam != nil && $0.set > a.start) })
+                XCTAssertGreaterThanOrEqual(leaves.set, a.end + BookCamera.hold - 1e-9, "line \(a.row) left before its highlight was done")
+                XCTAssertTrue(BookHighlight.strokes(page, row: a.row, at: a.end).last?.finished ?? false)
+                // And it still gets onto the next line soon after it starts.
+                XCTAssertLessThanOrEqual(leaves.set + leaves.span, max(b.start, a.end + BookCamera.hold) + BookCamera.shortest + 1e-9,
+                                         "line \(b.row)")
+                XCTAssertLessThanOrEqual(leaves.set + leaves.span, b.start + 1.1, "line \(b.row) landed on soon after it starts")
+            }
+        }
+    }
+
     func testTheCameraDrawsBackALittleOnTheWayAcross() throws {
         let page = page()
         let stage = CGSize(width: 1728, height: 1117)
@@ -451,8 +480,8 @@ final class BookLayoutTests: XCTestCase {
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let second = try XCTUnwrap(page.place(row: 1))
         let arrived = BookCamera.target(second, page: page, view: view, framing: .closeUp)
-        let set = second.start - BookCamera.lead
-        let zooms = (0...160).map { BookCamera.at(set + Double($0) / 100, page: page, view: view, drift: false).zoom }
+        let stop = try XCTUnwrap(BookCamera.stops(page, view: view, framing: .closeUp).first { $0.roam == nil && $0.focus == second.start })
+        let zooms = (0...Int(stop.span * 100)).map { BookCamera.at(stop.set + Double($0) / 100, page: page, view: view, drift: false).zoom }
         XCTAssertLessThan(zooms.min()!, arrived.zoom * 0.85, "it draws back on the way")
         XCTAssertGreaterThan(zooms.min()!, arrived.zoom * 0.6, "but not far")
         XCTAssertGreaterThan(zooms.max()!, arrived.zoom * 1.005, "and punches in a little as it lands")
@@ -567,7 +596,9 @@ final class BookLayoutTests: XCTestCase {
         let view = CGSize(width: stage.width / em, height: stage.height / em)
         let second = try XCTUnwrap(page.place(row: 1)), third = try XCTUnwrap(page.place(row: 2))
         let still = BookCamera.target(second, page: page, view: view, framing: .closeUp)
-        let held = stride(from: second.start - BookCamera.lead + BookCamera.move, to: third.start - BookCamera.lead, by: 0.02)
+        let stops = BookCamera.stops(page, view: view, framing: .closeUp)
+        let onto = try XCTUnwrap(stops.first { $0.focus == second.start }), off = try XCTUnwrap(stops.first { $0.focus == third.start })
+        let held = stride(from: onto.set + onto.span, to: off.set, by: 0.02)
             .map { BookCamera.at($0, page: page, view: view).centre }
         let xs = held.map { $0.x - still.centre.x }, ys = held.map { $0.y - still.centre.y }
         XCTAssertGreaterThan(max(xs.max()! - xs.min()!, ys.max()! - ys.min()!), 0.1, "it moves about while on the line")
@@ -614,6 +645,26 @@ final class BookLayoutTests: XCTestCase {
 
     // MARK: Highlighters and prose
 
+    /// The owner's "sometimes doesnt do the full height": the band is
+    /// measured on each face's letters, so it covers Latin, Han, kana and
+    /// hangul alike, whatever their size.
+    func testTheHighlighterCoversTheFullHeightOfEachFace() {
+        for language in [BookLanguage.english, .japanese, .simplifiedChinese, .korean] {
+            let metrics = BookMetrics.book.written(in: language)
+            let ink = metrics.ink, band = metrics.band
+            XCTAssertLessThan(band.top, ink.top, "\(language): over the tallest letters")
+            XCTAssertGreaterThan(ink.top - band.top, 0.02)
+            XCTAssertLessThan(ink.top - band.top, 0.08, "\(language): not far over them")
+            XCTAssertGreaterThan(band.bottom, 0.1, "\(language): down to the baseline and a little under")
+            XCTAssertGreaterThan(band.bottom - band.top, 0.9, "\(language): the type's whole height")
+        }
+        // Han, kana and hangul stand taller than Latin: their band goes higher.
+        XCTAssertLessThan(BookMetrics.book.written(in: .japanese).band.top, BookMetrics.book.band.top - 0.04)
+        // Latin as it was.
+        XCTAssertEqual(BookMetrics.book.band.top, -0.8, accuracy: 0.03)
+        XCTAssertEqual(BookMetrics.book.band.bottom, 0.22, accuracy: 0.03)
+    }
+
     func testHighlightsVaryFromLineToLineAndAChorusKeepsItsOwn() {
         let words = ["paper boats along the kerb", "every one a thing you said", "I kept your jacket by the door",
                      "all the streetlights know my name", "lights on the river", "half past nine and counting"]
@@ -627,7 +678,7 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(marks.count, 24)
         for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertNotEqual(a.colour, b.colour, "no two lines running in one colour") }
         XCTAssertGreaterThanOrEqual(Set(marks.map { "\($0.colour)" }).count, 4, "a set of colours")
-        XCTAssertEqual(Set(marks.map(\.kind)).count, 3, "bands, low swipes and underlines")
+        XCTAssertEqual(Set(marks.map(\.kind)), [.band, .underline], "full-height bands and underlines, never a stripe partway up")
         XCTAssertTrue(marks.contains { $0.double }, "now and then a band gone over twice")
         // The chorus line keeps its mark wherever the line before allows it.
         let chorus = page.places.filter { song[$0.row].text.hasPrefix("and still") }.map { page.marks[$0.row]! }
