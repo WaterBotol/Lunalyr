@@ -229,10 +229,9 @@ internal static class LyricToolsRows
         static string? SourceState(LyricCandidate candidate, LyricToolsState state) => LyricToolsText.SourceState(candidate, state.States);
     }
 
-    /// <summary>"Without synced lyrics": what the wallpaper shows when a song has none.</summary>
+    /// <summary>"When none are found": what the wallpaper shows when a song has no synced lyrics (Timing &amp; sources › Sources, under More options, as on the Mac).</summary>
     public static void AddWithoutSyncedLyrics(StackPanel page, SettingsContext ctx)
     {
-        Section(page, LyricToolsText.WithoutSyncedLyrics);
         var card = Card(LyricToolsText.WhenNoneFound, null, "",
             Combo(ctx, LyricToolsText.NoLyricsChoices, s => s.NoLyrics, (s, v) => s with { NoLyrics = v }, width: 220));
         ctx.OnRefresh(s => card.Description = LyricToolsText.NoLyricsChoices.FirstOrDefault(c => c.Value == s.NoLyrics)?.Detail ?? "");

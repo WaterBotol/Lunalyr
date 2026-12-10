@@ -11,125 +11,93 @@ using static Lunalyr.App.Settings.SettingsKit;
 
 namespace Lunalyr.App.Settings;
 
+/// <summary>Settings › Text (the Mac's LyricStylePage).</summary>
+internal static class TextPage
+{
+    public static StackPanel Build(SettingsContext ctx, FloatingHooks floating, Func<AppController?> controller) =>
+        LyricStylePage.BuildText(ctx, floating, controller);
+}
+
+/// <summary>Settings › Animation (the Mac's AnimationPage).</summary>
+internal static class AnimationPage
+{
+    public static StackPanel Build(SettingsContext ctx, Func<bool> reduceMotion, FloatingHooks floating) =>
+        LyricStylePage.BuildAnimation(ctx, reduceMotion, floating);
+}
+
 /// <summary>
-/// Lyric style (the Mac's LyricStylePage): where lyrics show, the layout and Custom Mix's rotation, the opening
-/// title, credits and backing vocals, Editorial typography, size, typeface and mixed fonts, text and highlight colours,
-/// word entrances, the reveal and the next-word preview, the constellations' and Echo's own sliders, instrumental breaks
-/// and remembered styles.
+/// The lyric style's two pages, Text and Animation (the Mac split Lyric style into them): where lyrics show, the layout
+/// and Custom Mix's rotation, remembered styles, size, typeface and mixed fonts, text and highlight colours, readability,
+/// the song title, credits and backing vocals; word entrances, the reveal and the next-word preview, Echo's and the
+/// constellations' own sliders, instrumental breaks, and word symbols and actions.
 /// </summary>
 internal static class LyricStylePage
 {
     private const string Automatic = AppSettings.AllLayoutsKey;
 
-    public static StackPanel Build(SettingsContext ctx, Func<bool> reduceMotion,
-                                   UIElement? preview, FloatingHooks floating, Func<AppController?> controller)
+    /// <summary>
+    /// Text (the Mac's LyricStylePage, Lunalyr's own lines): on the picture, the monitor, the style being edited, the
+    /// layout and Change layout every song; then Displays, Style, Size and place, Typeface, Colour, Readability and
+    /// Shown with the lyrics, in the Mac's order.
+    /// </summary>
+    public static StackPanel BuildText(SettingsContext ctx, FloatingHooks floating, Func<AppController?> controller)
     {
         // The song playing, for remembered styles: its query (once its length is known) and artist.
         PlayingSong Playing() => new(controller()?.CurrentQuery, controller()?.Status.Artist);
 
         var page = Page();
-        if (preview is not null) page.Children.Add(preview);
 
-        // ---- Show lyrics: on the desktop or floating, and which one's style the rest edits ----
-        // ---- The monitor these settings edit, what it shows, and which of its styles ----
+        // ---- The picture (the Mac's canvas): the monitor, Editing, the layout and Change layout every song ----
         MonitorBar.Add(page, ctx, floating);
         FloatingLyricsSection.AddSurface(page, ctx, floating);
-        FloatingLyricsSection.AddDisplays(page, ctx, floating);
-        FloatingLyricsSection.AddFloating(page, ctx, floating);
-
-        // ---- Layout ----
-        Section(page, "Layout");
+        // The layout picker (the Mac's tiles on the canvas; its Calm/Bold/Playful groups are a later task).
         var layoutCard = Card("Layout", null, "",
             Combo(ctx, SettingsCopy.Layouts, s => s.LyricComposition, (s, v) => s with { LyricComposition = v }));
+        AutomationProperties.SetName(layoutCard, "Layout");
+        page.Children.Add(layoutCard);
+        page.Children.Add(Card("Change layout every song", "Custom Mix takes the next layout for each new song.", "", Toggle(ctx, s => s.RotateLayouts, (s, v) => s with { RotateLayouts = v }))
+            .ShowWhen(ctx, s => s.LyricComposition == Automatic));
+
+        // ---- Displays ----
+        FloatingLyricsSection.AddDisplays(page, ctx, floating);
+
+        // ---- Style: what the layout does, a style remembered for this song, and remembered styles ----
+        Section(page, "Style");
         // Under Custom Mix, which layout the song playing took (the Mac's 68bac63: "Custom Mix · Hinge"), before what it does.
+        var layoutNote = Caption("");
         void ShowLayout(AppSettings s)
         {
             var detail = SettingsCopy.Layouts.FirstOrDefault(c => c.Value == s.LyricComposition)?.Detail ?? "";
             // The layout drawn (a remembered one wins over Custom Mix's pick), as the Mac's lyric layer reports it.
             var showing = s.LyricComposition == Automatic && controller()?.Status.Title is not null ? controller()?.ShownComposition : null;
-            layoutCard.Description = showing is null ? detail : $"Now {SettingsCopy.ShowingLayoutTitle(Automatic, showing)}. {detail}";
+            layoutNote.Text = showing is null ? detail : $"Now {SettingsCopy.ShowingLayoutTitle(Automatic, showing)}. {detail}";
         }
         ctx.OnRefresh(ShowLayout);
         if (controller() is { } playingController)
         {
-            void Changed(object? sender, EventArgs e) => layoutCard.DispatcherQueue?.TryEnqueue(() => ShowLayout(ctx.Current));
+            void Changed(object? sender, EventArgs e) => layoutNote.DispatcherQueue?.TryEnqueue(() => ShowLayout(ctx.Current));
             playingController.StatusChanged += Changed;
             ctx.Detached += () => playingController.StatusChanged -= Changed;
         }
-        page.Children.Add(layoutCard);
+        page.Children.Add(layoutNote);
         page.Children.Add(RememberedNote(ctx, Playing, StyleAspect.Layout));
-        page.Children.Add(Card("Change layout every song", "Custom Mix takes the next layout for each new song.",
-                "", Toggle(ctx, s => s.RotateLayouts, (s, v) => s with { RotateLayouts = v }))
-            .ShowWhen(ctx, s => s.LyricComposition == Automatic));
-        // The Mac's 20ceaec: the song title's two switches (at the start, and d849c49's kept for the whole song) as one
-        // choice. Off leaves "whole song" as it was, so the menu's own refresh never changes what it read.
-        page.Children.Add(Card("Song title", LyricStyleCopy.SongTitle, "",
-            Combo(ctx, LyricStyleCopy.SongTitleChoices, s => s.SongTitle.Value(), (s, v) => s.WithSongTitle(SongTitleShowings.Parse(v)))));
-        // The Mac's b11a1ab3: the floating lyrics' title floats in a small window of its own beside them.
-        page.Children.Add(Indented(Card("Show the song title card", LyricStyleCopy.TitleCard, null,
-                Toggle(ctx, s => s.FloatingTitleCard, (s, v) => s with { FloatingTitleCard = v }).EnableWhen(ctx, s => s.OpeningTitle))
-            .ShowWhen(ctx, s => controller()?.FloatsAnywhere(s) ?? s.IsFloating)));
-        // The Mac's 3276613 and dece022: the title is dragged on the picture above; this puts it back, on the surface shown.
-        var resetTitle = Button("Reset Title Position", () => ctx.Update(s => s.IsFloating
-            ? s.WithTitleFramesReset()
-            : s.WithTitlePlacementReset()));
-        var resetTitleCard = Indented(Card("Song title position", null, null, resetTitle));
-        ctx.OnRefresh(s =>
-        {
-            var help = s.IsFloating ? LyricStyleCopy.ResetTitleFloating : LyricStyleCopy.ResetTitleDesktop;
-            resetTitleCard.Description = help;
-            AutomationProperties.SetHelpText(resetTitle, help);
-            resetTitle.IsEnabled = s.OpeningTitle && (s.IsFloating ? s.TitleIsPlacedByHand : !s.TitleAtShippedPlace);
-        });
-        page.Children.Add(resetTitleCard);
-
-        // Advanced layout
-        page.Children.Add(Advanced(Expander("Layouts in the rotation",
-                "How many songs in a row each layout gets. 0 leaves a layout out.", "", RotationList(ctx))
-            .ShowWhen(ctx, s => s.LyricComposition == Automatic && s.RotateLayouts)));
-        page.Children.Add(Advanced(Card("Album cover with the title", "The cover beside the song’s title at the start.", "",
-            Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
-        // The Mac's 43ce914: the title card is white with a white glow, or each line in a colour of your own, glowing in
-        // it. Kept app-wide, like the card's place. Under the album cover, as on the Mac.
-        page.Children.Add(Advanced(Card("Use my own title colours", LyricStyleCopy.TitleColours, "",
-            Toggle(ctx, s => s.OpeningTitleCustomColours, (s, v) => s with { OpeningTitleCustomColours = v }).EnableWhen(ctx, s => s.OpeningTitle))));
-        page.Children.Add(Advanced(Indented(Card("Title, artist and album colours", null, null, TitleColourWells(ctx))
-            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleCustomColours))));
-        // How strong the kept title stays once it rests (the Mac's e30fbb2): fine-tuning, here since the Mac's 20ceaec
-        // moved it under More options. Only while the title is kept for the whole song.
-        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
-                Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
-                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
-        page.Children.Add(Advanced(Card("Credits in the background", "Lines like “Produced by: …” behind the lyrics, one at a time.",
-            "", Toggle(ctx, s => s.CreditsLayer, (s, v) => s with { CreditsLayer = v }))));
-        page.Children.Add(Advanced(Card("Backing vocals in the background", LyricStyleCopy.BackingVocals, "",
-            Toggle(ctx, s => s.BackingVocalsLayer, (s, v) => s with { BackingVocalsLayer = v }))));
-        page.Children.Add(Advanced(Indented(Card("Backing vocals move like", null, null,
-                Combo(ctx, LyricStyleCopy.BackingChoices, s => s.BackingVocalStyle, (s, v) => s with { BackingVocalStyle = v })))
-            .ShowWhen(ctx, s => s.BackingVocalsLayer)));
-        // The layouts' own sliders, only while the layout can use them.
-        page.Children.Add(Advanced(Card("Constellation spread", null, "",
-                Slider(ctx, AppSettings.SpreadMin, AppSettings.SpreadMax, 0.01, SettingsCopy.Percent, s => s.ConstellationSpread,
-                    (s, v) => s with { ConstellationSpread = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
-        page.Children.Add(Advanced(Card("Constellation links", null, "",
-                Slider(ctx, AppSettings.LinksMin, AppSettings.LinksMax, 0.01, SettingsCopy.Percent, s => s.ConstellationLinkOpacity,
-                    (s, v) => s with { ConstellationLinkOpacity = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
-        page.Children.Add(Advanced(Card("Echo repeats", null, "",
-                Slider(ctx, AppSettings.RepeatsMin, AppSettings.RepeatsMax, 0.01, SettingsCopy.Percent, s => s.EchoStrength,
-                    (s, v) => s with { EchoStrength = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "echo")));
-        // Remembered styles: a layout and colour kept for a song or an artist.
-        var memoryStart = page.Children.Count;
         page.Children.Add(Card("Use remembered styles", "A layout and colour kept for a song or artist wins while it plays.", "",
             Toggle(ctx, s => s.StyleMemoryEnabled, (s, v) => s with { StyleMemoryEnabled = v })));
         AddMemory(page, ctx, Playing);
-        AdvancedFrom(page, memoryStart);
+        // More options: the rotation's counts.
+        page.Children.Add(Advanced(Expander("Layouts in the rotation",
+                "Songs in a row per layout. 0 leaves one out.", "", RotationList(ctx))
+            .ShowWhen(ctx, s => s.LyricComposition == Automatic && s.RotateLayouts)));
 
-        // ---- Text ----
-        Section(page, "Text");
+        // ---- Size and place: Lyric size on the desktop; the floating windows' size and place ----
+        Section(page, "Size and place");
+        page.Children.Add(Card("Lyric size", "Drag a corner of the line on the picture to change it there too.", "",
+            Slider(ctx, 0.7, 1.5, 0.01, SettingsCopy.Percent, s => s.LyricScale, (s, v) => s with { LyricScale = Math.Round(v, 2) }))
+            .ShowWhen(ctx, s => !s.IsFloating));
+        FloatingLyricsSection.AddSizeAndPlace(page, ctx, floating);
+
+        // ---- Typeface ----
+        Section(page, "Typeface");
         var typeface = Card("Typeface", null, "",
             Combo(ctx, SettingsCopy.FontChoices, s => s.FontChoice, (s, v) => s with { FontChoice = v }));
         ctx.OnRefresh(s =>
@@ -139,41 +107,32 @@ internal static class LyricStylePage
         });
         page.Children.Add(typeface);
         // The Mac's InstalledFontPicker (7fa2f68): a searchable list of the families on this PC, each in its own face.
-        page.Children.Add(Indented(Card("Font family", null, null, InstalledFontPicker.Build(ctx, InstalledFontLibrary.Shared), stacked: true))
+        page.Children.Add(Indented(Card("Installed family", null, null, InstalledFontPicker.Build(ctx, InstalledFontLibrary.Shared), stacked: true))
             .ShowWhen(ctx, s => s.FontChoice == "installed"));
-        // Floating has its own size (Floating lyrics, above).
-        page.Children.Add(Card("Lyric size", null, "",
-            Slider(ctx, 0.7, 1.5, 0.01, SettingsCopy.Percent, s => s.LyricScale, (s, v) => s with { LyricScale = Math.Round(v, 2) }))
-            .ShowWhen(ctx, s => !s.IsFloating));
-
-        // Advanced text
-        page.Children.Add(Advanced(Card("Randomise lyric fonts", LyricStyleCopy.Randomise, "",
-            Toggle(ctx, s => s.RandomizeLyricFonts, (s, v) => s with { RandomizeLyricFonts = v }))));
+        // Windows' rows for what the Mac's one Font variety menu writes (that menu is a later task).
+        page.Children.Add(Card("Randomise lyric fonts", LyricStyleCopy.Randomise, "",
+            Toggle(ctx, s => s.RandomizeLyricFonts, (s, v) => s with { RandomizeLyricFonts = v })));
         var editorial = Card("Mix in a second typeface", LyricStyleCopy.EditorialTypography, "",
             Toggle(ctx, s => s.EditorialTypography, (s, v) => s with { EditorialTypography = v }));
         ctx.OnRefresh(s => editorial.Description = LyricStyleCopy.EditorialNote(SettingsCopy.Kind(s.LyricComposition)) is { } note
             ? $"{LyricStyleCopy.EditorialTypography} {note}" : LyricStyleCopy.EditorialTypography);
-        page.Children.Add(Advanced(editorial));
-        page.Children.Add(Advanced(Indented(Card("How much", null, null,
+        page.Children.Add(editorial);
+        page.Children.Add(Indented(Card("How much", null, null,
                 Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent, s => s.EditorialAmount, (s, v) => s with { EditorialAmount = Math.Round(v, 2) })))
-            .ShowWhen(ctx, s => s.EditorialTypography)));
+            .ShowWhen(ctx, s => s.EditorialTypography));
 
-        // ---- Colour ----
+        // ---- Colour: the colour and its note, the highlight colour; strength, speed, your colours and pastel in More options ----
         Section(page, "Colour");
         var colour = Card("Colour", null, "",
             Combo(ctx, LyricStyleCopy.ColourChoices, s => s.ColourMode.RawValue(), (s, v) => s with { LyricColourMode = v }));
         ctx.OnRefresh(s => colour.Description = LyricStyleCopy.ColourDetail(s.ColourMode));
         page.Children.Add(colour);
         page.Children.Add(RememberedNote(ctx, Playing, StyleAspect.Colour));
-        page.Children.Add(Indented(Card("Your colours", null, null, CustomColours(ctx)))
-            .ShowWhen(ctx, s => s.ColourMode == LyricColourMode.CustomGradient));
-        // Every colour mode (the owner, 10 Dec 2026; the Mac shows it for the custom gradient only).
-        var pastel = Card("Make the colours pastel", LyricStyleCopy.Pastel, "",
-            Toggle(ctx, s => s.LyricColourPastel, (s, v) => s with { LyricColourPastel = v }));
-        ctx.OnRefresh(s => pastel.Description = LyricStyleCopy.PastelDetail(s.ColourMode));
-        page.Children.Add(pastel);
-
-        // Advanced colour
+        var highlight = Card("Highlight colour", null, "",
+            Combo(ctx, SettingsCopy.HighlightModes, s => s.LyricHighlightMode, (s, v) => s with { LyricHighlightMode = v }));
+        ctx.OnRefresh(s => highlight.Description = (SettingsCopy.HighlightModes.FirstOrDefault(c => c.Value == s.LyricHighlightMode)?.Detail ?? "")
+            + " For Cutout labels, tiles and Cascade’s held words.");
+        page.Children.Add(highlight);
         page.Children.Add(Advanced(Card("Colour strength", LyricStyleCopy.ColourBacking, "",
             Slider(ctx, LyricColourOptions.StrengthMin, LyricColourOptions.StrengthMax, 0.01, SettingsCopy.Percent,
                 s => s.LyricColourStrength, (s, v) => s with { LyricColourStrength = Math.Round(v, 2) }, "Neutral", "Vivid"))));
@@ -181,31 +140,86 @@ internal static class LyricStylePage
                 Slider(ctx, LyricColourOptions.SpeedMin, LyricColourOptions.SpeedMax, 0.01, SettingsCopy.Percent,
                     s => s.LyricColourSpeed, (s, v) => s with { LyricColourSpeed = Math.Round(v, 2) }, "Slow", "Lively"))
             .ShowWhen(ctx, s => s.ColourMode.Drifts())));
-        var highlight = Card("Highlight colour", null, "",
-            Combo(ctx, SettingsCopy.HighlightModes, s => s.LyricHighlightMode, (s, v) => s with { LyricHighlightMode = v }));
-        ctx.OnRefresh(s => highlight.Description = (SettingsCopy.HighlightModes.FirstOrDefault(c => c.Value == s.LyricHighlightMode)?.Detail ?? "")
-            + " For Cutout labels, tiles and Cascade’s held words.");
-        page.Children.Add(Advanced(highlight));
-        page.Children.Add(Advanced(Indented(Card("Your highlight colour", "Text on a tile always keeps 4.5:1 contrast.", null, HighlightPicker(ctx)))
+        page.Children.Add(Advanced(Card("Your colours", null, null, CustomColours(ctx))
+            .ShowWhen(ctx, s => s.ColourMode == LyricColourMode.CustomGradient)));
+        // Every colour mode (the owner, 10 Dec 2026; the Mac shows it for the custom gradient only).
+        var pastel = Card("Make the colours pastel", LyricStyleCopy.Pastel, "",
+            Toggle(ctx, s => s.LyricColourPastel, (s, v) => s with { LyricColourPastel = v }));
+        ctx.OnRefresh(s => pastel.Description = LyricStyleCopy.PastelDetail(s.ColourMode));
+        page.Children.Add(Advanced(pastel));
+        page.Children.Add(Advanced(Card("Your highlight colour", "Text on a tile always keeps 4.5:1 contrast.", null, HighlightPicker(ctx))
             .ShowWhen(ctx, s => s.LyricHighlightMode == "custom")));
 
-        // ---- Word motion ----
-        Section(page, "Word motion");
-        var revealToggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
-        var reveal = Card("Reveal sung words", LyricStyleCopy.RevealSungWords, "", revealToggle);
+        // ---- Readability: automatic text backing; the backing's strength and the floating windows' shade in More options ----
+        Section(page, "Readability");
+        var backing = Card("Automatic text backing", null, "",
+            Toggle(ctx, s => s.TextBackingAutomatic, (s, v) => s with { TextBackingAutomatic = v }));
+        ctx.OnRefresh(s => backing.Description = SettingsCopy.BackingCaption(s.BackgroundMode == "desktop", s.TextBackingAutomatic));
+        page.Children.Add(backing);
+        page.Children.Add(Advanced(Card("Text backing", null, null,
+            Slider(ctx, 0, 1, 0.01, SettingsCopy.PercentOrNone, s => s.TextBacking, (s, v) => s with { TextBacking = v }))
+            .ShowWhen(ctx, s => !s.TextBackingAutomatic)));
+        FloatingLyricsSection.AddReadability(page, ctx);
+
+        // ---- Shown with the lyrics: the song title, credits and backing vocals ----
+        Section(page, "Shown with the lyrics");
+        // The Mac's 20ceaec: the song title's two switches (at the start, and d849c49's kept for the whole song) as one
+        // choice. Off leaves "whole song" as it was, so the menu's own refresh never changes what it read.
+        page.Children.Add(Card("Song title", LyricStyleCopy.SongTitle, "",
+            Combo(ctx, LyricStyleCopy.SongTitleChoices, s => s.SongTitle.Value(), (s, v) => s.WithSongTitle(SongTitleShowings.Parse(v)))));
+        page.Children.Add(Indented(Card("Show the album cover", null, null,
+            Toggle(ctx, s => s.OpeningTitleCover, (s, v) => s with { OpeningTitleCover = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        // The Mac's 43ce914: the title card is white with a white glow, or each line in a colour of your own, glowing in
+        // it. Kept app-wide, like the card's place. Under the album cover, as on the Mac.
+        page.Children.Add(Indented(Card("Use my own title colours", LyricStyleCopy.TitleColours, null,
+            Toggle(ctx, s => s.OpeningTitleCustomColours, (s, v) => s with { OpeningTitleCustomColours = v }).EnableWhen(ctx, s => s.OpeningTitle))));
+        page.Children.Add(Indented(Card("Title, artist and album colours", null, null, TitleColourWells(ctx))
+            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleCustomColours)));
+        // The Mac's b11a1ab3: the floating lyrics' title floats in a small window of its own beside them.
+        page.Children.Add(Indented(Card("Show the song title card", LyricStyleCopy.TitleCard, null,
+                Toggle(ctx, s => s.FloatingTitleCard, (s, v) => s with { FloatingTitleCard = v }).EnableWhen(ctx, s => s.OpeningTitle))
+            .ShowWhen(ctx, s => controller()?.FloatsAnywhere(s) ?? s.IsFloating)));
+        // The Mac's 3276613 and dece022: the title is dragged on the picture above; this puts it back, on the surface shown.
+        var resetTitle = Button("Reset title position", () => ctx.Update(s => s.IsFloating
+            ? s.WithTitleFramesReset()
+            : s.WithTitlePlacementReset()));
+        var resetTitleCard = Indented(Card("Reset title position", null, null, resetTitle));
         ctx.OnRefresh(s =>
         {
-            revealToggle.IsOn = s.RevealsWordsForControls();
-            var reason = LyricStyleCopy.RevealLockReason(s.RevealLockForControls());
-            revealToggle.IsEnabled = reason is null;
-            reveal.Description = reason is null ? LyricStyleCopy.RevealSungWords : $"{LyricStyleCopy.RevealSungWords} {reason}";
-            AutomationProperties.SetHelpText(revealToggle, reveal.Description);
+            var help = s.IsFloating ? LyricStyleCopy.ResetTitleFloating : LyricStyleCopy.ResetTitleDesktop;
+            resetTitleCard.Description = help;
+            AutomationProperties.SetHelpText(resetTitle, help);
+            resetTitle.IsEnabled = s.OpeningTitle && (s.IsFloating ? s.TitleIsPlacedByHand : !s.TitleAtShippedPlace);
         });
-        revealToggle.Toggled += (_, _) =>
-        {
-            if (revealToggle.IsEnabled) ctx.Update(s => s.WithRevealsWordsForControls(revealToggle.IsOn));
-        };
-        page.Children.Add(reveal);
+        page.Children.Add(resetTitleCard);
+        page.Children.Add(Card("Show credits in the background", "Lines like “Produced by: …” appear one at a time behind the lyrics.", "", Toggle(ctx, s => s.CreditsLayer, (s, v) => s with { CreditsLayer = v })));
+        page.Children.Add(Card("Backing vocals in the background", LyricStyleCopy.BackingVocals, "",
+            Toggle(ctx, s => s.BackingVocalsLayer, (s, v) => s with { BackingVocalsLayer = v })));
+        // More options: how strong the kept title stays (the Mac's e30fbb2, only while it is kept for the whole song) and
+        // how backing vocals move.
+        page.Children.Add(Advanced(Card("Title strength", LyricStyleCopy.TitleStrength, "",
+                Slider(ctx, Core.Compositions.OpeningTitle.StrengthMin, Core.Compositions.OpeningTitle.StrengthMax, 0.01, SettingsCopy.Percent,
+                    s => s.OpeningTitleStrength, (s, v) => s with { OpeningTitleStrength = Math.Round(v, 2) }))
+            .ShowWhen(ctx, s => s.OpeningTitle && s.OpeningTitleAlways)));
+        page.Children.Add(Advanced(Card("Backing vocals animate like", null, null,
+                Combo(ctx, LyricStyleCopy.BackingChoices, s => s.BackingVocalStyle, (s, v) => s with { BackingVocalStyle = v }))
+            .ShowWhen(ctx, s => s.BackingVocalsLayer)));
+        return page;
+    }
+
+    /// <summary>
+    /// Animation (the Mac's AnimationPage, Lunalyr's own lines; its one Verso-attributed line is a declaration): Word
+    /// entrances (with the layouts' own sliders under its More options), Instrumental breaks, and Word symbols and actions.
+    /// </summary>
+    public static StackPanel BuildAnimation(SettingsContext ctx, Func<bool> reduceMotion, FloatingHooks floating)
+    {
+        var page = Page();
+        // The picture's monitor and Editing, as on Text: entrances belong to the style being edited.
+        MonitorBar.Add(page, ctx, floating);
+        FloatingLyricsSection.AddSurface(page, ctx, floating);
+
+        // ---- Word entrances ----
+        Section(page, "Word entrances");
         var entrance = new ComboBox { MinWidth = 260 };
         var entranceCard = Card("Entrance", null, "", entrance);
         string[] shownFor = [""];
@@ -221,10 +235,7 @@ internal static class LyricStylePage
             }
             var current = s.EntranceForControls();
             entrance.SelectedIndex = AppSettings.WordArrivals.ToList().IndexOf(current);
-            var parts = new List<string>
-            {
-                s.LyricComposition == Automatic ? "For the layouts Custom Mix picks." : "For the layout chosen above.",
-            };
+            var parts = new List<string>();
             if (EntranceSupport.Note(WordArrivals.Parse(current), SettingsCopy.Kind(s.LyricComposition), s.MixEntrances()) is { } note) parts.Add(note);
             if (reduceMotion()) parts.Add(SettingsCopy.ReduceMotionEntrances);
             entranceCard.Description = string.Join(" ", parts);
@@ -237,39 +248,49 @@ internal static class LyricStylePage
         page.Children.Add(entranceCard);
         page.Children.Add(Expander("Mixed entrances", "Each word takes one of the entrances ticked here.", "", MixList(ctx), expanded: true)
             .ShowWhen(ctx, s => s.EntranceForControls() == "mix"));
-        // Word symbols and action words (the Mac's ad5a6a6 and cba108f).
-        page.Children.Add(Card("Symbols beside listed words", "Love, fire, home… in English lines timed by word.", "",
-            Toggle(ctx, s => s.WordSymbolsEnabled, (s, v) => s with { WordSymbolsEnabled = v })));
-        page.Children.Add(Card("Animate action words", "Spin, fall, freeze… move as they are sung.", "",
-            Toggle(ctx, s => s.ActionWordsEnabled, (s, v) => s with { ActionWordsEnabled = v })));
-        // The Mac's "Action word strength" (16 Nov 2026), under its switch and hidden while it is off.
-        SettingsChoice[] actionStrengths =
-            [.. Enum.GetValues<ActionWordStrength>().Select(strength => new SettingsChoice(strength.RawValue(), strength.Title()))];
-        page.Children.Add(Indented(Card("Action word strength", "How big their motion is.", "",
-                Combo(ctx, actionStrengths, s => ActionWordStrengths.Parse(s.ActionWordsStrength).RawValue(),
-                    (s, v) => s with { ActionWordsStrength = v }, width: 180)))
-            .ShowWhen(ctx, s => s.ActionWordsEnabled));
-
-        // Advanced word motion
-        page.Children.Add(Advanced(Card("Faint next-word preview", LyricStyleCopy.NextWordPreview, "",
-            Toggle(ctx, s => s.PreviewsNextWordForControls(), (s, v) => s.WithPreviewsNextWordForControls(v)))));
-        page.Children.Add(Advanced(Indented(Card("Preview lead", "How long before each word its preview appears.", null,
+        var revealToggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
+        var reveal = Card("Reveal sung words", LyricStyleCopy.RevealSungWords, "", revealToggle);
+        ctx.OnRefresh(s =>
+        {
+            revealToggle.IsOn = s.RevealsWordsForControls();
+            var reason = LyricStyleCopy.RevealLockReason(s.RevealLockForControls());
+            revealToggle.IsEnabled = reason is null;
+            reveal.Description = reason is null ? LyricStyleCopy.RevealSungWords : $"{LyricStyleCopy.RevealSungWords} {reason}";
+            AutomationProperties.SetHelpText(revealToggle, reveal.Description);
+        });
+        revealToggle.Toggled += (_, _) =>
+        {
+            if (revealToggle.IsEnabled) ctx.Update(s => s.WithRevealsWordsForControls(revealToggle.IsOn));
+        };
+        page.Children.Add(reveal);
+        page.Children.Add(Card("Faint next-word preview", LyricStyleCopy.NextWordPreview, "",
+            Toggle(ctx, s => s.PreviewsNextWordForControls(), (s, v) => s.WithPreviewsNextWordForControls(v))));
+        var applies = Caption("");
+        ctx.OnRefresh(s => applies.Text = s.LyricComposition == Automatic
+            ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
+            : "Reveal and preview apply to this layout only; each layout keeps its own.");
+        page.Children.Add(applies);
+        // More options (the Mac's "Preview and layout fine-tuning"): the preview's lead and the layouts' own sliders.
+        page.Children.Add(Advanced(Card("Preview lead", "How long before each word its faint preview appears.", null,
                 Slider(ctx, AppSettings.PreviewLeadMin, AppSettings.PreviewLeadMax, 0.05, LyricStyleCopy.Seconds,
                     s => s.NextWordPreviewLead, (s, v) => s with { NextWordPreviewLead = Math.Round(v / 0.05) * 0.05 },
-                    spoken: LyricStyleCopy.SpokenPreviewLead)))
+                    spoken: LyricStyleCopy.SpokenPreviewLead))
             .ShowWhen(ctx, s => s.PreviewsNextWordForControls())));
-        page.Children.Add(Advanced(SettingsKit.Expander("Symbol words", "The words that take a symbol, and which.", "",
-            WordListEditor.Build(ctx, "word symbol list", s => s.WordSymbolsWords, (s, v) => s with { WordSymbolsWords = v },
-                WordAccents.DefaultSymbols, WordListEditor.SymbolChoices, "star",
-                WordAccents.EnglishKey, value => value.Trim(), "Only English words (letters a–z and digits) can take a symbol."))));
-        // A phrase of two or three words moves its last word, and comes before its words on their own (the Mac's 6679e45).
-        page.Children.Add(Advanced(SettingsKit.Expander("Action words",
-            "The words that move, and how. A phrase of two or three words (let go, fall apart) moves its last word.", "",
-            WordListEditor.Build(ctx, "action word list", s => s.ActionWordsWords, (s, v) => s with { ActionWordsWords = v },
-                WordAccents.DefaultActions.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Name())).ToList(),
-                WordListEditor.ActionChoices, "spin",
-                WordAccents.ActionKey, value => WordAccents.ParseAction(value)?.Name(),
-                "Type a word, or a phrase of a few words, made of letters or digits."))));
+        var echo = Card("Repeats", null, "",
+            Slider(ctx, AppSettings.RepeatsMin, AppSettings.RepeatsMax, 0.01, SettingsCopy.Percent, s => s.EchoStrength,
+                (s, v) => s with { EchoStrength = Math.Round(v, 2) }));
+        ctx.OnRefresh(s => echo.Description = s.LyricComposition == Automatic ? "Echo uses this when Custom Mix picks it." : "Echo’s repeats.");
+        AutomationProperties.SetName(echo, "Echo repeats");
+        page.Children.Add(Advanced(echo.ShowWhen(ctx, s => s.LyricComposition is Automatic or "echo")));
+        // Windows still offers Constellation (the Mac retired it into Scattered): its sliders sit with Echo's.
+        page.Children.Add(Advanced(Card("Constellation spread", null, "",
+                Slider(ctx, AppSettings.SpreadMin, AppSettings.SpreadMax, 0.01, SettingsCopy.Percent, s => s.ConstellationSpread,
+                    (s, v) => s with { ConstellationSpread = Math.Round(v, 2) }))
+            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
+        page.Children.Add(Advanced(Card("Constellation links", null, "",
+                Slider(ctx, AppSettings.LinksMin, AppSettings.LinksMax, 0.01, SettingsCopy.Percent, s => s.ConstellationLinkOpacity,
+                    (s, v) => s with { ConstellationLinkOpacity = Math.Round(v, 2) }))
+            .ShowWhen(ctx, s => s.LyricComposition is Automatic or "constellation")));
 
         // ---- Instrumental breaks ----
         Section(page, "Instrumental breaks");
@@ -278,11 +299,36 @@ internal static class LyricStylePage
         page.Children.Add(Card("Show typing dots during instrumental breaks", null, "",
             Toggle(ctx, s => s.ShowInterludes, (s, v) => s with { ShowInterludes = v })));
 
-        // Advanced instrumental breaks (moved from Timing: it decides when a break is shown).
-        var pauses = Card("Treat long pauses as breaks", null, "",
-            Toggle(ctx, s => s.RepairQQGaps, (s, v) => s with { RepairQQGaps = v }));
-        ctx.OnRefresh(s => pauses.Description = SettingsCopy.PauseCaption(s.ShowInterludes));
-        page.Children.Add(Advanced(pauses));
+        // ---- Word symbols and actions (the Mac's WordAccentsSection: ad5a6a6, cba108f) ----
+        Section(page, "Word symbols and actions");
+        page.Children.Add(Card("Show symbols beside listed words",
+            "When a listed word is sung, a small symbol appears beside it in the word’s colour. English lyrics only.", "",
+            Toggle(ctx, s => s.WordSymbolsEnabled, (s, v) => s with { WordSymbolsEnabled = v })));
+        page.Children.Add(Card("Animate listed action words",
+            "When a listed action word is sung, it moves once: spin whirls round, fall dips, burn glows like embers. A song's repeats of the same word move more gently every other time. With Animation effects off it only glows.", "",
+            Toggle(ctx, s => s.ActionWordsEnabled, (s, v) => s with { ActionWordsEnabled = v })));
+        // The Mac's "Action word strength" (16 Nov 2026), under its switch and hidden while it is off.
+        SettingsChoice[] actionStrengths =
+            [.. Enum.GetValues<ActionWordStrength>().Select(strength => new SettingsChoice(strength.RawValue(), strength.Title()))];
+        page.Children.Add(Indented(Card("Action word strength", "How big the action words' motions are. Wild is the boldest.", "",
+                Combo(ctx, actionStrengths, s => ActionWordStrengths.Parse(s.ActionWordsStrength).RawValue(),
+                    (s, v) => s with { ActionWordsStrength = v }, width: 180)))
+            .ShowWhen(ctx, s => s.ActionWordsEnabled));
+        // More options: the two lists.
+        page.Children.Add(Advanced(SettingsKit.Expander("Word symbol list", "At most two symbols a line, each shown once.", "",
+            WordListEditor.Build(ctx, "word symbol list", s => s.WordSymbolsWords, (s, v) => s with { WordSymbolsWords = v },
+                WordAccents.DefaultSymbols, WordListEditor.SymbolChoices, "star",
+                WordAccents.EnglishKey, value => value.Trim(), "Only English words (letters a–z and digits) can take a symbol."))
+            .ShowWhen(ctx, s => s.WordSymbolsEnabled)));
+        // A phrase of two or three words moves its last word, and comes before its words on their own (the Mac's 6679e45).
+        page.Children.Add(Advanced(SettingsKit.Expander("Action word list",
+            "One action word a line. A phrase of two or three words (let go, fall apart) moves its last word.", "",
+            WordListEditor.Build(ctx, "action word list", s => s.ActionWordsWords, (s, v) => s with { ActionWordsWords = v },
+                WordAccents.DefaultActions.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value.Name())).ToList(),
+                WordListEditor.ActionChoices, "spin",
+                WordAccents.ActionKey, value => WordAccents.ParseAction(value)?.Name(),
+                "Type a word, or a phrase of a few words, made of letters or digits."))
+            .ShowWhen(ctx, s => s.ActionWordsEnabled)));
         return page;
     }
 

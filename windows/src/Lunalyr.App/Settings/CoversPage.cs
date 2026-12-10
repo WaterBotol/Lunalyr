@@ -8,36 +8,42 @@ using static Lunalyr.App.Settings.SettingsKit;
 namespace Lunalyr.App.Settings;
 
 /// <summary>
-/// Animated covers (the Mac's CoversPage.swift, Lunalyr's own lines; its one Verso-attributed line is a declaration):
-/// Apple Music's animated covers behind the lyrics in Custom Mix, what they are doing for the playing song, how they are
-/// framed and softened, and the albums left out. Once a page of its own; since the Settings reorganisation (15 Nov 2026)
-/// a section of Wallpaper › Custom Mix, the only wallpaper type that plays them, so the "covers play with Custom Mix"
-/// banner went. Edit › Undo for "Allow" has no Windows counterpart.
+/// Animated covers (the Mac's CoversPage.swift, Lunalyr's own lines; its one Verso-attributed line is a declaration), a
+/// page of its own again as on the Mac: Use animated covers and what they are doing for the playing song, Placement (on
+/// the Mac's picture), then Framing: Exclude this album, with Softening and the albums left out under More options. Edit ›
+/// Undo for "Allow" has no Windows counterpart.
 /// </summary>
-internal static class CoversRows
+internal static class CoversPage
 {
-    public static void Add(StackPanel section, SettingsContext ctx, Func<AppController?> controller, Func<bool> reduceMotion)
+    public static StackPanel Build(SettingsContext ctx, Func<AppController?> controller, Func<bool> reduceMotion)
     {
-        Section(section, "Animated covers");
-        section.Children.Add(Card("Animated covers", SettingsCopy.UseAnimatedCovers, "",
+        var page = Page();
+        Add(page, ctx, controller, reduceMotion);
+        return page;
+    }
+
+    private static void Add(StackPanel section, SettingsContext ctx, Func<AppController?> controller, Func<bool> reduceMotion)
+    {
+        section.Children.Add(Card("Use animated covers", SettingsCopy.UseAnimatedCovers, "",
             Toggle(ctx, s => s.UseMotionArtwork, (s, v) => s with { UseMotionArtwork = v })));
         // What covers are doing now.
         var status = Caption("");
         section.Children.Add(status);
         var still = Caption(SettingsCopy.ReduceMotionCovers);
         section.Children.Add(still);
-
-        // Advanced animated covers: framing, softening and the albums left out.
-        var placement = Card("Placement", null, "",
+        var placement = Card("Placement", null, "",
             Combo(ctx, SettingsCopy.Placements, s => s.MotionPlacement, (s, v) => s with { MotionPlacement = v }, width: 200));
-        section.Children.Add(Advanced(placement));
+        section.Children.Add(placement);
+
+        // Framing: the album playing left out; Softening and the albums left out under More options.
+        Section(section, "Framing");
+        var excludeToggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
+        var exclude = Card("Exclude this album", null, "", excludeToggle);
+        section.Children.Add(exclude);
         section.Children.Add(Advanced(Card("Softening", SettingsCopy.SofteningHelp, "",
             Slider(ctx, 0, AppSettings.MotionBlurMax, 0.5, v => v <= 0 ? "None" : SettingsCopy.Percent(v / AppSettings.MotionBlurMax),
                 s => s.MotionBlur, (s, v) => s with { MotionBlur = v }))));
-        // Only for a song whose cover is looked up: only then is there an album to exclude.
-        var excludeToggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0 };
-        var exclude = Card("Exclude this album", null, "", excludeToggle);
-        section.Children.Add(Advanced(exclude));
+        // Exclude this album shows only for a song whose cover is looked up: only then is there an album to exclude.
         (string? Artist, string? Album) looked = default;
         excludeToggle.Toggled += (_, _) =>
         {

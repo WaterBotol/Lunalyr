@@ -20,22 +20,14 @@
         </Grid>
         <NavigationView Grid.Row="1" x:Name="Nav" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
                         PaneDisplayMode="Left" OpenPaneLength="280" SelectionChanged="Nav_SelectionChanged">
-            <NavigationView.MenuItems>
-                <NavigationViewItem Content="Lyrics" Tag="Lyrics" AutomationProperties.AutomationId="Lyrics"><NavigationViewItem.Icon><FontIcon Glyph="&#xE8D2;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="Wallpaper" Tag="Wallpaper" AutomationProperties.AutomationId="Wallpaper"><NavigationViewItem.Icon><FontIcon Glyph="&#xE771;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="Lyrics &amp; timing" Tag="Lyrics &amp; timing" AutomationProperties.AutomationId="LyricsTiming"><NavigationViewItem.Icon><FontIcon Glyph="&#xE916;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="Readings &amp; translations" Tag="Readings &amp; translations" AutomationProperties.AutomationId="ReadingsTranslations"><NavigationViewItem.Icon><FontIcon Glyph="&#xF2B7;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="Sharing" Tag="Sharing" AutomationProperties.AutomationId="Sharing"><NavigationViewItem.Icon><FontIcon Glyph="&#xE72D;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="General" Tag="General" AutomationProperties.AutomationId="General"><NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon></NavigationViewItem>
-                <NavigationViewItem Content="Performance" Tag="Performance" AutomationProperties.AutomationId="Performance"><NavigationViewItem.Icon><FontIcon Glyph="&#xEC4A;" /></NavigationViewItem.Icon></NavigationViewItem>
-            </NavigationView.MenuItems>
-            <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="AboutItem" Content="About" Tag="About" AutomationProperties.AutomationId="About"><NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon></NavigationViewItem>
-            </NavigationView.FooterMenuItems>
+            <!-- The Mac's three groups and nine pages (SettingsNav), added in code. About is General's About Lunalyr…. -->
             <ScrollViewer x:Name="Scroller" Padding="36,8,36,36">
                 <StackPanel x:Name="PageStack" Spacing="4" MaxWidth="1000" HorizontalAlignment="Stretch">
                     <TextBlock x:Name="PageTitle" Text="About" Style="{StaticResource TitleTextBlockStyle}" Margin="0,4,0,20"
                                AutomationProperties.HeadingLevel="Level1" />
+
+                    <!-- The live preview, one for the window: shown on Text and Animation. -->
+                    <ContentControl x:Name="PreviewHost" HorizontalContentAlignment="Stretch" IsTabStop="False" Visibility="Collapsed" />
 
                     <!-- Every page but About, built in code (Settings\*.cs). -->
                     <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" IsTabStop="False" />

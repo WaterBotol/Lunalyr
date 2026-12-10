@@ -7,6 +7,7 @@
 using System.Diagnostics;
 using Lunalyr.App.Onboarding;
 using Lunalyr.Shell.Onboarding;
+using Lunalyr.Shell.Settings;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -74,7 +75,7 @@ public sealed partial class SettingsWindow
         // Once the logo has been drawn, Settings is built under it, then the logo fades.
         loader.Loaded += (_, _) => After(TimeSpan.FromMilliseconds(50), () =>
         {
-            ShowPage(page ?? "Lyrics");
+            ShowPage(page ?? SettingsNav.Default.Title);
             RefreshStatus();
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {

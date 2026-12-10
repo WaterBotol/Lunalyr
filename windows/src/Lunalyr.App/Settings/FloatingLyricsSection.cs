@@ -1,4 +1,4 @@
-// The Lyric style page's "Editing", "Displays" and "Floating lyrics" sections, ported from the Mac's
+// Text's "Editing", "Displays" and floating rows (Size and place, Readability), ported from the Mac's
 // FloatingLyricsSection.swift (LyricSurfaceSection, DisplayLyricsSection, FloatingLyricsSection, FloatingLocationPicker;
 // Lunalyr's own lines): which style the page edits, what each display shows, and the floating windows' own size,
 // shade and place.
@@ -21,7 +21,7 @@ internal sealed record FloatingHooks(Func<IReadOnlyList<DisplayChoice>> Displays
 
 internal static class FloatingLyricsSection
 {
-    /// <summary>The section's tag, so `--settings-page floating` can bring it into view.</summary>
+    /// <summary>The Place row's tag, so `--settings-page floating` can bring it into view.</summary>
     public const string SectionTag = "floating-lyrics";
 
     /// <summary>"Editing": the Desktop style or the Floating style; the style controls below edit the chosen one (the Mac's 4f9b1454).</summary>
@@ -110,28 +110,21 @@ internal static class FloatingLyricsSection
         page.Children.Add(section);
     }
 
-    /// <summary>The floating windows' own settings: size, shade and place, and edit position.</summary>
-    public static void AddFloating(StackPanel page, SettingsContext ctx, FloatingHooks hooks)
+    /// <summary>
+    /// Text › Size and place while the Floating style shows (the Mac's FloatingSizeAndPlace): Place, then the exact text
+    /// size, Edit position and Reset size under More options. The Mac's Small / Medium / Large buttons set the same value
+    /// as Text size and were cut in Windows' Settings reorganisation (15 Nov 2026).
+    /// </summary>
+    public static void AddSizeAndPlace(StackPanel page, SettingsContext ctx, FloatingHooks hooks)
     {
-        var section = Page();
-        section.Tag = SectionTag;
-        section.Margin = new Thickness(0, 18, 0, 0);
-        Section(section, "Floating lyrics");
-
-        // Size: the text size itself. The Small / Medium / Large buttons set the same value and were cut in the
-        // Settings reorganisation (15 Nov 2026).
-        section.Children.Add(Card("Text size", null, "", Slider(ctx, AppSettings.FloatingTextSizeMin, AppSettings.FloatingTextSizeMax, 1,
-            FloatingCopy.Points, s => s.FloatingTextSize, (s, v) => s.WithFloatingTextSize(Math.Round(v)))));
-        section.Children.Add(Card("Shade behind lyrics", FloatingCopy.ShadeCaption, "", Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent,
-            s => s.FloatingBackdrop, (s, v) => s with { FloatingBackdrop = Math.Round(v, 2) })));
-        section.Children.Add(Card("Fade when the pointer is over them", null, "",
-            Toggle(ctx, s => s.FloatingFadeUnderPointer, (s, v) => s with { FloatingFadeUnderPointer = v })));
-
-        // Place: the little screen with its taskbar.
+        // Place: the little screen with its taskbar. Tagged, so `--settings-page floating` can bring it into view.
         var place = Card("Place", null, "", LocationPicker(ctx), stacked: true);
+        place.Tag = SectionTag;
         ctx.OnRefresh(s => place.Description = s.Placement.Title());
-        section.Children.Add(place);
+        page.Children.Add(place.ShowWhen(ctx, s => s.IsFloating));
 
+        page.Children.Add(SettingsGroups.Advanced(Card("Text size", null, "", Slider(ctx, AppSettings.FloatingTextSizeMin, AppSettings.FloatingTextSizeMax, 1,
+            FloatingCopy.Points, s => s.FloatingTextSize, (s, v) => s.WithFloatingTextSize(Math.Round(v)))).ShowWhen(ctx, s => s.IsFloating)));
 
         // Edit position and Reset size.
         var edit = Button(FloatingCopy.EditPosition, () => hooks.SetEditing(!hooks.Editing()));
@@ -150,9 +143,17 @@ internal static class FloatingLyricsSection
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(edit);
         buttons.Children.Add(reset);
-        section.Children.Add(Card("Position", FloatingCopy.LockedCaption + " " + FloatingCopy.PauseNote, "", buttons));
+        page.Children.Add(SettingsGroups.Advanced(Card("Position", FloatingCopy.LockedCaption + " " + FloatingCopy.PauseNote, "", buttons)
+            .ShowWhen(ctx, s => s.IsFloating)));
+    }
 
-        page.Children.Add(section.ShowWhen(ctx, s => s.IsFloating));
+    /// <summary>Text › Readability's floating rows (the Mac's ReadabilitySection, under its More options): the shade and the fade.</summary>
+    public static void AddReadability(StackPanel page, SettingsContext ctx)
+    {
+        page.Children.Add(SettingsGroups.Advanced(Card("Shade behind lyrics", FloatingCopy.ShadeCaption, "", Slider(ctx, 0, 1, 0.01, SettingsCopy.Percent,
+            s => s.FloatingBackdrop, (s, v) => s with { FloatingBackdrop = Math.Round(v, 2) })).ShowWhen(ctx, s => s.IsFloating)));
+        page.Children.Add(SettingsGroups.Advanced(Card("Fade when the pointer is over them", null, "",
+            Toggle(ctx, s => s.FloatingFadeUnderPointer, (s, v) => s with { FloatingFadeUnderPointer = v })).ShowWhen(ctx, s => s.IsFloating)));
     }
 
     /// <summary>A small screen with its taskbar, and a spot for each preset: click one to put the lyrics there. Custom is the place set by dragging.</summary>

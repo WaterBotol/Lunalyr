@@ -93,11 +93,13 @@ internal static class PackagingRows
         hooks.Updates.Changed += Changed;
         ctx.Detached += () => hooks.Updates.Changed -= Changed;
         ctx.OnRefresh(_ => Show());
+        // The Mac's order (GeneralPage): the switch, then the version with Check for Updates…. The Mac tucks the version
+        // under More options until an update waits; here it always shows, as it reports the download's progress.
+        page.Children.Add(Card("Check for updates automatically",
+            "Once a day. A new version downloads in the background and installs only when you choose Restart and update.", "",
+            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v })));
         page.Children.Add(card);
         page.Children.Add(progress);
-        page.Children.Add(SettingsGroups.Advanced(Card("Check for updates automatically",
-            "Once a day. A new version downloads in the background and installs only when you choose Restart and update.", "",
-            Toggle(ctx, s => s.AutomaticUpdateChecks, (s, v) => s with { AutomaticUpdateChecks = v }))));
     }
 
     private static void Announce(UIElement source, string text)

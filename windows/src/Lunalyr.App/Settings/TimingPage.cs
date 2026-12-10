@@ -11,8 +11,10 @@ using static Lunalyr.App.Settings.SettingsKit;
 namespace Lunalyr.App.Settings;
 
 /// <summary>
-/// Lyrics &amp; timing (once Timing; the Mac's "Timing &amp; sources"): this song's offset, Tap to sync and other lyrics up
-/// front; in Advanced, which services are asked and in what order, the local lyric folder, and timing for every song.
+/// Timing &amp; sources (the Mac's TimingPage): this song's Lyric timing (its offset, where its lyrics came from and Tap to
+/// sync) and Find lyrics; then, for every song, Sources (the rarer ones under More options) and Advanced timing. The
+/// Mac's two columns ("This song", "Every song") are one column here, and its Lyrics section (From, Timing, Back to
+/// automatic) is part of Lyric timing.
 /// </summary>
 internal static class TimingPage
 {
@@ -20,8 +22,8 @@ internal static class TimingPage
     {
         var page = Page();
 
-        // ---- This song ----
-        Section(page, "This song");
+        // ---- This song: Lyric timing ----
+        Section(page, "Lyric timing");
         var song = Card("Nothing playing", "Play a song to adjust its timing.", "");
         ctx.OnRefresh(_ =>
         {
@@ -80,35 +82,37 @@ internal static class TimingPage
         // ---- Find lyrics ----
         LyricToolsRows.AddFindLyrics(page, ctx, controller, tools);
 
-        // ---- Without synced lyrics (Advanced: what most people never change) ----
-        var withoutStart = page.Children.Count;
-        LyricToolsRows.AddWithoutSyncedLyrics(page, ctx);
-        AdvancedFrom(page, withoutStart);
-
-        // ---- Sources: which services are asked, in what order, how the match is chosen, the local folder ----
+        // ---- Every song: Sources (which services are asked, in what order, how the match is chosen) ----
         Section(page, "Sources");
-        // Who receives what stays in view (a disclosure); the controls are in Advanced.
-        page.Children.Add(Caption("Online services receive song metadata. Apple Music’s lyrics on this PC stay on this PC. New sources are available to enable here; existing choices are preserved."));
-        var sourcesStart = page.Children.Count;
-        page.Children.Add(SourceList(ctx));
         var mode = Card("Choose by", null, "",
             Combo(ctx, SettingsCopy.MatchModes, s => s.LyricMatchMode, (s, v) => s with { LyricMatchMode = v }, width: 200));
         ctx.OnRefresh(s => mode.Description = SettingsCopy.MatchModes.FirstOrDefault(c => c.Value == s.LyricMatchMode)?.Detail ?? "");
         page.Children.Add(mode);
-        page.Children.Add(Card("Ranking", LyricSourceSnapshot.RankingText, "",
+        page.Children.Add(SourceList(ctx));
+        page.Children.Add(Card("Restore recommended order", LyricSourceSnapshot.RankingText, "",
             Button("Restore recommended order", () => ctx.Update(SettingsCopy.RestoreRecommendedOrder), "Restore recommended source order")));
-        page.Children.Add(Card("Search under other names", SettingsCopy.ArtistAliasesCaption, "",
-            Toggle(ctx, s => s.ArtistAliases, (s, v) => s with { ArtistAliases = v })));
+        // Who receives what stays in view.
+        page.Children.Add(Caption("Online services receive song metadata. Apple Music’s lyrics on this PC stay on this PC. New sources are available to enable here; existing choices are preserved."));
+        // More options: other names, what shows without lyrics, the local folder.
+        page.Children.Add(Advanced(Card("Search under other names", SettingsCopy.ArtistAliasesCaption, "",
+            Toggle(ctx, s => s.ArtistAliases, (s, v) => s with { ArtistAliases = v }))));
+        var withoutStart = page.Children.Count;
+        LyricToolsRows.AddWithoutSyncedLyrics(page, ctx);
+        AdvancedFrom(page, withoutStart);
         var folderCard = Card("Lyrimuse lyrics folder", null, "", FolderButtons(ctx, chooseFolder));
         ctx.OnRefresh(s => folderCard.Description = string.IsNullOrEmpty(s.LyrimuseFolder) ? "None chosen" : s.LyrimuseFolder);
-        page.Children.Add(folderCard);
-        AdvancedFrom(page, sourcesStart);
+        page.Children.Add(Advanced(folderCard));
 
-        // ---- Every song (once "Advanced timing"; its long-pauses switch moved to Lyrics › Instrumental breaks) ----
-        Section(page, "Every song");
-        page.Children.Add(Advanced(Card("Global offset", "Moves every song’s lyrics; a song’s own offset adds to it.", "",
+        // ---- Advanced timing: everything under More options ----
+        Section(page, "Advanced timing");
+        page.Children.Add(Advanced(Card("Global offset", "Moves every song’s lyrics; the song offset adds to it.", "",
             Slider(ctx, -3, 3, 0.05, SettingsCopy.FormatOffset, s => s.LyricOffset, (s, v) => s with { LyricOffset = Math.Round(v / 0.05) * 0.05 },
                 "Later", "Earlier", SettingsCopy.SpokenOffset))));
+        // Back from Animation (Dec 2026), where Windows had moved it: the Mac keeps it here.
+        var pauses = Card("Treat long pauses as instrumental", null, "",
+            Toggle(ctx, s => s.RepairQQGaps, (s, v) => s with { RepairQQGaps = v }));
+        ctx.OnRefresh(s => pauses.Description = SettingsCopy.PauseCaption(s.ShowInterludes));
+        page.Children.Add(Advanced(pauses));
         return page;
     }
 
