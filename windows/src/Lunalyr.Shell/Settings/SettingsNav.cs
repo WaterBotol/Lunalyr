@@ -83,6 +83,12 @@ public static class SettingsNav
         return null;
     }
 
+    /// <summary>
+    /// Whether the shared live preview shows above <paramref name="page"/>: on every page, as the Mac's SettingsView
+    /// (showsStage is true for each of them); not before a page is chosen, nor for About.
+    /// </summary>
+    public static bool ShowsPreview(string? page) => page is { Length: > 0 } && !IsAbout(page);
+
     /// <summary>Whether <paramref name="name"/> asks for About (General's About Lunalyr…).</summary>
     public static bool IsAbout(string? name) => Normalise(name ?? "") is "about" or "aboutlunalyr";
 

@@ -203,10 +203,10 @@ public sealed partial class SettingsWindow : Window
         _host.Log.App.Debug($"Settings page: {page}.");
     }
 
-    /// <summary>The live preview above Text and Animation (one for the window, so both pages show the same one).</summary>
+    /// <summary>The live preview above every page, as on the Mac (one for the window, so every page shows the same one).</summary>
     private void ShowPreview(string? page)
     {
-        var shows = page == SettingsNav.Text.Title || page == SettingsNav.Animation.Title;
+        var shows = SettingsNav.ShowsPreview(page);
         if (shows && PreviewHost.Content is null && Preview() is { } view) PreviewHost.Content = view;
         PreviewHost.Visibility = shows && PreviewHost.Content is not null ? Visibility.Visible : Visibility.Collapsed;
         _preview?.SetActive(shows);

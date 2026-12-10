@@ -240,4 +240,12 @@ public sealed class SettingsNavTests
             if (File.Exists(Path.Combine(dir.FullName, "Lunalyr.slnx"))) return dir.FullName;
         throw new DirectoryNotFoundException("The repo's root (Lunalyr.slnx) wasn't found above the test's folder.");
     }
+
+    [Fact]
+    public void ThePreviewShowsOnEveryPageAsOnTheMac()
+    {
+        foreach (var page in SettingsNav.Pages) Assert.True(SettingsNav.ShowsPreview(page.Title), page.Title);
+        Assert.False(SettingsNav.ShowsPreview(null));
+        Assert.False(SettingsNav.ShowsPreview(SettingsNav.About));
+    }
 }
