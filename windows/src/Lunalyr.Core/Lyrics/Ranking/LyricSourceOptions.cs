@@ -91,9 +91,11 @@ public sealed record LyricSourceSnapshot(
     /// (<see cref="LyricTimingRules.FullWordTimingShare"/>). v23 (the Mac's v20, 20 Nov 2026): an automatic lookup asks
     /// every source, as a search does, unless Apple Music's own word-by-word lyrics are showing. v24 (Mac Test Builds
     /// 180–191's duet parts, 8 Dec 2026): Apple's and Lyrics+ lyrics carry each line's singer (LyricLine.Part), so
-    /// choices cached without it are looked up again.
+    /// choices cached without it are looked up again. v25 (10 Dec 2026): a song whose album Japan lists under another id
+    /// is searched under its original title (OriginalTitles rule 3), so choices cached with an English version's lyrics
+    /// (YOASOBI's "Comet") are looked up again.
     /// </summary>
-    public const string CachePolicy = "v24";
+    public const string CachePolicy = "v25";
 
     /// <summary>The order a fresh install uses.</summary>
     public static IReadOnlyList<LyricSourceId> RecommendedOrder { get; } =
