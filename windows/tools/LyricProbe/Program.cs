@@ -1,6 +1,6 @@
 // Manual live lyric lookup. Usage:
 //   LyricProbe --title "Shape of You" --artist "Ed Sheeran" [--album "Divide"] --duration 233.7 [--genre Pop]
-//              [--storefront au] [--search] [--lines 6] [--out result.txt] [--skip musixmatch,deezer]
+//              [--storefront au] [--search] [--lines 6] [--peek 2] [--out result.txt] [--skip musixmatch,deezer]
 // --out also writes everything printed to a UTF-8 file (PowerShell redirection can mangle CJK names). --skip leaves the
 // named sources (raw values) out, so a service that asked not to be probed again is not.
 // It asks the real lyric services (with the app's generic User-Agent), prints each source's state, the ranking and the
@@ -37,6 +37,8 @@ if (Arg("--out") is { } outPath)
 }
 var search = args.Contains("--search");
 var shownLines = int.TryParse(Arg("--lines"), out var n) ? n : 6;
+// --peek N prints each ranked candidate's first N lines, to see which language or version each source found.
+var peek = int.TryParse(Arg("--peek"), out var p) ? p : 0;
 
 var cache = Path.Combine(Path.GetTempPath(), "lunalyr-lyricprobe", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(cache);
@@ -99,6 +101,10 @@ try
         Console.WriteLine($"  {++rank}. {candidate.Provenance.Label,-45} \"{candidate.Title}\" / \"{candidate.Artist}\""
             + $" {(candidate.Duration is double d ? LyricQuery.Clock(d) : "?:??")}, {candidate.LineCount} lines, score {candidate.Score:F1},"
             + $" tier {LyricTimingRules.TimingTier(candidate.Result)}");
+        if (peek > 0 && candidate.Result is LyricResult.Synced peeked)
+        {
+            foreach (var line in peeked.Lines.Where(line => !line.IsInstrumental).Take(peek)) Console.WriteLine($"       | {line.Text}");
+        }
     }
     foreach (var rejected in report.Rejected)
     {
