@@ -698,7 +698,7 @@ public sealed partial class TrayFlyout : Window
                 break;
             case LyricSourceItemKind.OpenSettings:
                 Hide();
-                _host.OpenSettingsPage("timing");
+                _host.OpenSettingsPage(Lunalyr.Shell.Settings.SettingsNav.Timing.Title);
                 break;
         }
     }
@@ -774,7 +774,7 @@ public sealed partial class TrayFlyout : Window
         if (value == "custom" && !Lunalyr.Platform.Wallpaper.CustomWallpaperStore.IsAvailable(_host.Settings.Current.WallpaperPath))
         {
             Hide();
-            _host.OpenSettingsPage("wallpaper");
+            _host.OpenSettingsPage(Lunalyr.Shell.Settings.SettingsNav.Wallpaper.Title);
             return;
         }
         _host.Settings.Update(s => s with { BackgroundMode = value });

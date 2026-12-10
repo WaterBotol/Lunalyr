@@ -259,7 +259,7 @@ public abstract record GuideBlock
         public override IEnumerable<string> Words => [Value];
     }
 
-    /// <summary>"Settings › Lyrics › Layout", with a button that goes there.</summary>
+    /// <summary>"Settings › Text › Layout", with a button that goes there.</summary>
     public sealed record Place(string Path, GuideLink? Link) : GuideBlock
     {
         public override IEnumerable<string> Words => [Path];
@@ -452,7 +452,7 @@ public static class GuideBook
                 new("Every monitor its own", "Each monitor keeps its own look: its layout and its wallpaper."),
                 new("Remembered styles", "Keep a style for one song or one artist."),
             ]),
-            Settings("Lyrics › Layout", "Lyrics"),
+            Settings("Text › Layout", "Text"),
         ]);
 
     private static GuidePage Words() => new(GuideTopic.Words, GuidePicture.Still("GuideWords"),
@@ -465,12 +465,12 @@ public static class GuideBook
                 new("Word symbols", "A small symbol beside words such as heart, rain or fire."),
                 new("Instrumental breaks", "Three typing dots that move with the music fill the gap until the next line."),
             ]),
-            Settings("Lyrics › Colour", "Lyrics"),
-            Settings("Lyrics › Word motion", "Lyrics"),
+            Settings("Text › Colour", "Text"),
+            Settings("Animation › Word entrances", "Animation"),
             new GuideBlock.Label("Typefaces"),
             new GuideBlock.Typefaces(),
             new GuideBlock.Text("Also any font installed on this PC, and Mix in a second typeface for a second, contrasting face."),
-            Settings("Lyrics › Typeface", "Lyrics"),
+            Settings("Text › Typeface", "Text"),
         ]);
 
     private static GuidePage OpeningTitles() => new(GuideTopic.OpeningTitles, null,
@@ -485,7 +485,7 @@ public static class GuideBook
                 new("With floating lyrics", LyricStyleCopy.TitleCard),
             ]),
             new GuideBlock.Text("In Karaoke, the tray panel’s Title menu sets its own intro card and corner title."),
-            Settings("Lyrics › Song title", "Lyrics"),
+            Settings("Text › Shown with the lyrics", "Text"),
         ]);
 
     private static GuidePage Backgrounds() => new(GuideTopic.Backgrounds, GuidePicture.Still("GuideBackgrounds"),
@@ -507,7 +507,7 @@ public static class GuideBook
                 new("Translations", "From the lyric source when it has one, under or over its line, or at the top or bottom of the screen."),
                 new("Worked out on this PC", "Readings are worked out on this PC."),
             ]),
-            Settings("Readings & translations", "Readings & translations"),
+            Settings("Romanisation & translation", "Romanisation & translation"),
         ]);
 
     // ---- Karaoke ----
@@ -565,7 +565,7 @@ public static class GuideBook
                 new("The title card", LyricStyleCopy.TitleCard),
             ]),
             new GuideBlock.Text(FloatingCopy.LockedCaption + " They fade while the pointer is over them."),
-            Settings("Lyrics › Floating lyrics", "floating"),
+            Settings("Text › Size and place", "floating"),
         ]);
 
     private static GuidePage DesktopPlayer() => new(GuideTopic.DesktopPlayer, GuidePicture.Still("GuidePlayer"),
@@ -588,7 +588,7 @@ public static class GuideBook
                 new("Its look", "Follow the wallpaper’s layout or pick one; album colours or your own picture, GIF or video behind it."),
                 new("Sound", "A clip can carry the song, a background video’s own sound, or audio files you add."),
             ]),
-            Settings("Sharing › Lyric card", "Sharing"),
+            Settings("Discord & sharing › Lyric card", "Discord & sharing"),
             new GuideBlock.Text("The tray panel’s Lyric card tile opens it too."),
         ]);
 
@@ -603,7 +603,7 @@ public static class GuideBook
                 new("While paused", "Keep showing while paused, or clear the status when the music stops."),
                 new(ExtrasCopy.LyricLead, ExtrasCopy.LyricLeadCaption),
             ]),
-            Settings("Sharing › Discord", "Sharing"),
+            Settings("Discord & sharing › Discord", "Discord & sharing"),
         ]);
 
     // ---- Lyrics and players ----
@@ -618,7 +618,7 @@ public static class GuideBook
                 new("Your own files", "Import an LRC or TTML file; lyrics Lyrimuse saved are read too."),
                 new("Reorder or turn off", "Move sources into your own order, or switch any off."),
             ]),
-            Settings("Lyrics & timing › Sources", "Lyrics & timing"),
+            Settings("Timing & sources › Sources", "Timing & sources"),
         ]);
 
     private static GuidePage Players() => new(GuideTopic.Players, null,
@@ -633,7 +633,7 @@ public static class GuideBook
                 new("Lyric timing per recording", "Nudges you make are remembered for that recording, in whichever player."),
                 new("Reading, not controlling", "Lunalyr only reads the song and its position. It controls playback only when you use its own buttons."),
             ]),
-            Settings("General › Music player", "General"),
+            Settings("General › Player", "General"),
         ]);
 
     // ---- Help ----
@@ -646,7 +646,7 @@ public static class GuideBook
                 new("Beat flashes", "Visualiser beat flashes always follow Windows: with Animation effects off they are off and brightness changes are limited."),
                 new("Transparency and contrast", "The desktop player turns solid without transparency effects, and a contrast theme draws it in the theme’s own colours."),
                 new("Narrator and the keyboard", "Settings, the welcome, the tray panel and this guide work with Narrator and keyboard navigation."),
-                new("Lyric size", "Make the lyrics larger in Settings › Lyrics › Lyric size."),
+                new("Lyric size", "Make the lyrics larger in Settings › Text › Lyric size."),
             ]),
             Settings("General › Follow Windows’ Animation effects", "General"),
             new GuideBlock.Place("Windows Settings › Accessibility › Visual effects", null),
@@ -683,11 +683,11 @@ public static class GuideBook
         [
             new GuideBlock.Faq([
                 new("No lyrics appear", [
-                    new GuideBlock.Text("Make sure a song is playing in a player that shares what it plays with Windows, and that Settings › General › Music player follows it."),
-                    new GuideBlock.Text("The tray panel shows where lyrics came from. If no source had them, turn on more in Settings › Lyrics & timing › Sources, or import an LRC or TTML file."),
+                    new GuideBlock.Text("Make sure a song is playing in a player that shares what it plays with Windows, and that Settings › General › Player follows it."),
+                    new GuideBlock.Text("The tray panel shows where lyrics came from. If no source had them, turn on more in Settings › Timing & sources › Sources, or import an LRC or TTML file."),
                 ]),
                 new("The wrong lyrics, or lyrics early or late", [
-                    new GuideBlock.Text("Search for other lyrics (Settings › Lyrics & timing) picks another result. For timing, use Earlier and Later in the tray panel, or Tap to sync…; it’s saved for that recording. A music video out of step has its own Earlier and Later there."),
+                    new GuideBlock.Text("Search for other lyrics (Settings › Timing & sources) picks another result. For timing, use Earlier and Later in the tray panel, or Tap to sync…; it’s saved for that recording. A music video out of step has its own Earlier and Later there."),
                 ]),
                 new("The visualiser doesn’t hear the music", [
                     new GuideBlock.Text("Turn on System audio in Settings › Wallpaper › Music response, and look under Audio setup and diagnostics."),
@@ -700,7 +700,7 @@ public static class GuideBook
                     new GuideBlock.Text("Lunalyr isn’t signed yet, so SmartScreen warns about the installer. Click More info, then Run anyway."),
                 ]),
                 new("Lunalyr uses a lot of CPU, GPU or battery", [
-                    new GuideBlock.Text("In Settings › Performance, choose a lower Frame rate, set what happens On battery and keep Pause when windows cover it on. Visualisers, music videos and GPU effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you’re not using it: its live preview renders too."),
+                    new GuideBlock.Text("In Settings › Performance, choose a lower Frame rate, set what happens On battery and keep Pause fully covered wallpapers on. Visualisers, music videos and GPU effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you’re not using it: its live preview renders too."),
                 ]),
                 new("Is there a version for Mac?", [
                     new GuideBlock.Text("Yes: Lunalyr for Mac is on the same release page."),

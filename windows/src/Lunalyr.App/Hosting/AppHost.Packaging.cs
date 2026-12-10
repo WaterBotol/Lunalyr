@@ -102,7 +102,7 @@ internal sealed partial class AppHost
     internal void CheckForUpdatesFromTray()
     {
         if (_updates is null) return;
-        OpenSettingsPage("General");
+        OpenSettingsPage(Lunalyr.Shell.Settings.SettingsNav.General.Title);
         if (_updates.State.Phase is not (UpdatePhase.Available or UpdatePhase.Ready)) UpdateAction();
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class AppHost
     internal void UpdateFromTray()
     {
         if (_updates is null) return;
-        if (_updates.State.Phase != UpdatePhase.Ready) OpenSettingsPage("General");
+        if (_updates.State.Phase != UpdatePhase.Ready) OpenSettingsPage(Lunalyr.Shell.Settings.SettingsNav.General.Title);
         UpdateAction();
     }
 

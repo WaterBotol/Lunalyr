@@ -240,8 +240,11 @@ public static class KaraokeChoices
     public static KaraokeReadingsMode Effective(KaraokeReadingsMode? picked, bool settingsShowReadings) =>
         picked ?? (settingsShowReadings ? KaraokeReadingsMode.Romanisation : KaraokeReadingsMode.Off);
 
-    /// <summary>The Readings menu's footnote: the romanisation's language is Settings'.</summary>
-    public const string ReadingsFootnote = "Romanisation uses Settings › Lyrics › Language";
+    /// <summary>
+    /// The Readings menu's footnote: the romanisation's language is Settings'. The Mac's text names "Settings › Lyrics ›
+    /// Language", a page it no longer has; Windows names the page Language is on (Romanisation &amp; translation).
+    /// </summary>
+    public const string ReadingsFootnote = "Romanisation uses Settings › Romanisation & translation › Language";
 }
 
 /// <summary>

@@ -128,7 +128,7 @@ public static class SettingsCopy
     public static (double Min, double Max) SongOffsetRange(double offset) =>
         Math.Abs(offset) > 10 ? (-30, 30) : (-10, 10);
 
-    /// <summary>What "Treat long pauses as breaks" (Lyrics › Instrumental breaks) changes (the Mac's <c>TimingPage.pauseCaption</c>).</summary>
+    /// <summary>What "Treat long pauses as instrumental" (Timing &amp; sources › Advanced timing) changes (the Mac's <c>TimingPage.pauseCaption</c>).</summary>
     public static string PauseCaption(bool showInterludes)
     {
         const string caption = "Lyrics timed only by line don’t say when singing stops. With the typing dots on, a long gap after a line is shown as a break instead of one held line. Turn this off for songs with long held notes.";

@@ -121,8 +121,8 @@ public sealed partial class GuideTests
         }
     }
 
-    // Ported from GuideTests.swift: testEverySettingsPathIsReal (Windows' Settings has no catalogue: a page is a
-    // NavigationView item's tag, and every later part a section or setting title the settings pages are built with)
+    // Ported from GuideTests.swift: testEverySettingsPathIsReal (Windows' Settings has no catalogue: a page is one of
+    // SettingsNav's pages, and every later part a section or setting title the settings pages are built with)
     [Fact]
     public void EverySettingsPathIsReal()
     {
@@ -147,6 +147,9 @@ public sealed partial class GuideTests
         // The check itself turns down what isn't there.
         Assert.False(IsReal("Look › Text › Layout", pages, names));
         Assert.False(IsReal("General › Menu bar", pages, names));
+        // Windows' pages before they followed the Mac (Dec 2026) are gone.
+        Assert.False(IsReal("Lyrics › Layout", pages, names));
+        Assert.False(IsReal("Sharing › Discord", pages, names));
     }
 
     /// <summary>Walks "Lyrics › Floating lyrics" against the pages and the titles. The last part may run on into a sentence.</summary>
@@ -165,11 +168,10 @@ public sealed partial class GuideTests
         return true;
     }
 
-    /// <summary>The Settings window's pages (its NavigationView tags) and every string the settings pages are built from.</summary>
+    /// <summary>The Settings window's pages (SettingsNav, which builds its sidebar) and every string the settings pages are built from.</summary>
     private static (IReadOnlyList<string> Pages, IReadOnlySet<string> Names) SettingsNames()
     {
-        var xaml = File.ReadAllText(AppFile("SettingsWindow.xaml"));
-        var pages = TagPattern().Matches(xaml).Select(m => System.Net.WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+        var pages = SettingsNav.Pages.Select(p => p.Title).ToList();
         var names = new HashSet<string>(StringComparer.Ordinal) { GuideCopy.SettingsTitle };
         var sources = Directory.GetFiles(AppFile("Settings"), "*.cs")
             .Concat(Directory.GetFiles(Path.Combine(RepoRoot(), "src", "Lunalyr.Shell", "Settings"), "*.cs"));
@@ -178,9 +180,6 @@ public sealed partial class GuideTests
                 names.Add(Regex.Unescape(literal.Groups[1].Value));
         return (pages, names);
     }
-
-    [GeneratedRegex("<NavigationViewItem [^>]*Tag=\"([^\"]+)\"")]
-    private static partial Regex TagPattern();
 
     [GeneratedRegex("\"((?:[^\"\\\\\\r\\n]|\\\\.)*)\"")]
     private static partial Regex LiteralPattern();

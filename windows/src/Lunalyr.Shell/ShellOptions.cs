@@ -44,8 +44,9 @@ public sealed record ShellOptions
     public string? StatsPath { get; init; }
 
     /// <summary>
-    /// <c>--settings-page &lt;page&gt;</c>: the settings page to show (general, lyric-style, readings, timing, wallpaper,
-    /// covers, players, performance, about); implies <c>--settings</c>. A second launch forwards it, so checks and other
+    /// <c>--settings-page &lt;page&gt;</c>: the settings page to show, by title or short name (wallpaper, text, animation,
+    /// covers, timing, readings, general, share, performance; older names such as lyric-style and players too, and about
+    /// or floating; see <see cref="Settings.SettingsNav.Resolve"/>); implies <c>--settings</c>. A second launch forwards it, so checks and other
     /// surfaces can open a page.
     /// </summary>
     public string? SettingsPage { get; init; }
