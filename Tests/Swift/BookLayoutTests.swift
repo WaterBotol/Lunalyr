@@ -362,6 +362,31 @@ final class BookLayoutTests: XCTestCase {
         return lines
     }()
 
+    /// A lyric's place is never blank before it is sung: prose of the
+    /// book's own fills its run on each line, no wider than the run, and
+    /// fades out as the lyric's words ink in.
+    func testEachLyricsPlaceHoldsProseUntilItIsSung() {
+        let page = page(fast)
+        for place in page.places {
+            for number in place.lines {
+                let line = page.lines[number]
+                let lyric = line.parts.filter { $0.lyric?.row == place.row }
+                guard let first = lyric.first, let last = lyric.last else { continue }
+                let cover = page.covers[number]?.first { $0.row == place.row }
+                XCTAssertNotNil(cover, "line \(place.row): prose stands in its place")
+                guard let cover, let from = cover.parts.first?.x, let to = cover.parts.last?.maxX else { continue }
+                XCTAssertTrue(cover.parts.allSatisfy { $0.lyric == nil && !$0.text.isEmpty })
+                XCTAssertGreaterThan(from, first.x - 0.05, "line \(place.row): kept within the lyric's run")
+                XCTAssertLessThan(to, last.maxX + 0.15, "line \(place.row): kept within the lyric's run")
+                // Shown in full before the line, gone once it is sung.
+                let before = line.parts.map { $0.lyric == nil ? 1.0 : 0 }
+                let after = line.parts.map { _ in 1.0 }
+                XCTAssertEqual(BookInk.covered(cover, line: line, inked: before).min(), 1)
+                XCTAssertEqual(BookInk.covered(cover, line: line, inked: after).max(), 0)
+            }
+        }
+    }
+
     func testAFastLineIsSetJustUnderTheLastOne() {
         let page = page(fast)
         XCTAssertEqual(page.places.count, 9)

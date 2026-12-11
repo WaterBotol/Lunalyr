@@ -302,6 +302,18 @@ struct BookPage: Equatable {
     var height: Double
     /// Set as an endless wall of text, not one column.
     var wall: BookWall?
+    /// Ordinary prose set where each lyric will be, by typeset line: a
+    /// lyric is never a blank in the page before it is sung; this prose
+    /// fades into it word by word as it inks in (`BookPage.covers`).
+    var covers: [Int: [Cover]] = [:]
+
+    /// Prose standing in for one lyric's run on a line of type, justified
+    /// to its width, in the line's own coordinates.
+    struct Cover: Equatable {
+        var row: Int
+        var parts: [Part]
+    }
+
     /// Where the camera waits in the song's breaks, on prose alone.
     var rests: [Rest] = []
     /// How each sung line is marked, by line of the song.
@@ -607,6 +619,7 @@ struct BookPage: Equatable {
                             places: places, height: 0, wall: wall, rests: rests)
         page.colophon = colophon
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
+        page.covers = covers(lines, language: language, measure: measure, seed: seed)
         return page
     }
 
@@ -737,6 +750,67 @@ struct BookPage: Equatable {
         guard time > end else { return false }
         guard let after else { return true }
         return after.start - end >= restGap && time < after.start
+    }
+
+    /// The stand-in prose for every lyric run on the page's lines.
+    static func covers(_ lines: [Line], language: BookLanguage, measure: BookMeasure, seed: Int) -> [Int: [Cover]] {
+        var covers: [Int: [Cover]] = [:]
+        for (number, line) in lines.enumerated() {
+            var index = 0
+            while index < line.parts.count {
+                guard let row = line.parts[index].lyric?.row else { index += 1; continue }
+                var end = index
+                while end + 1 < line.parts.count, line.parts[end + 1].lyric?.row == row { end += 1 }
+                let from = line.parts[index].x, to = line.parts[end].maxX
+                let parts = standIn(width: to - from, language: language, measure: measure,
+                                    seed: seed &* 31 &+ row &* 7919 &+ number &* 104_729)
+                covers[number, default: []].append(Cover(row: row, parts: parts.map { var part = $0; part.x += from; return part }))
+                index = end + 1
+            }
+        }
+        return covers
+    }
+
+    /// Prose words justified to `width` ems (x from 0): a run out of the
+    /// book's own sentences, the one of a dozen tries whose spaces come
+    /// nearest a natural space; never wider than the room by more than a
+    /// sliver, a lone word centred in it.
+    static func standIn(width: Double, language: BookLanguage, measure: BookMeasure, seed: Int) -> [Part] {
+        let bridges = language.bridges
+        guard !bridges.isEmpty, width > 0.05 else { return [] }
+        var random = BookRandom(seed: seed)
+        let space = language.spaced ? measure.space : 0
+        var best: (units: [BookWall.Unit], widths: [Double], natural: Double, score: Double)?
+        for _ in 0..<12 {
+            let text = bridges[random.int(bridges.count)] + " " + bridges[random.int(bridges.count)]
+            let all = language.units(text)
+            guard !all.isEmpty else { continue }
+            let start = random.int(max(1, all.count / 2))
+            var units: [BookWall.Unit] = [], widths: [Double] = [], natural = 0.0
+            for unit in all[start...] {
+                let wide = unit.pieces.reduce(0) { $0 + measure.width($1.text) }
+                let added = natural + (units.isEmpty ? 0 : space) + wide
+                if !units.isEmpty, added > width + 0.2 * max(space, 0.25) { break }
+                units.append(unit); widths.append(wide); natural = added
+            }
+            guard natural <= width + 0.2 * max(space, 0.25) else { continue }
+            // How far each gap is from a natural one; a lone word, how much room is left.
+            let gaps = units.count - 1
+            let extra = width - natural
+            let score = gaps == 0 ? extra * 2 : abs(extra) / Double(gaps) / max(space, 0.3)
+            if best == nil || score < best!.score { best = (units, widths, natural, score) }
+        }
+        guard let best else { return [] }
+        let gaps = best.units.count - 1
+        let extra = width - best.natural
+        var x = gaps == 0 ? max(0, extra / 2) : 0
+        var parts: [Part] = []
+        for (k, unit) in best.units.enumerated() {
+            parts.append(Part(text: unit.pieces.map(\.text).joined(), x: x, width: best.widths[k], spaced: k > 0 && language.spaced,
+                              lyric: nil))
+            x += best.widths[k] + (gaps > 0 ? space + extra / Double(gaps) : 0)
+        }
+        return parts
     }
 
     /// Where each sung line landed.
@@ -1210,6 +1284,18 @@ enum BookInk {
             order = Double(ranks.firstIndex(of: index) ?? index) / Double(count - 1)
         }
         return smooth((progress - order * (1 - share)) / share)
+    }
+
+    /// How strongly each word of stand-in prose still shows (0...1): it
+    /// fades as the lyric words it stands over ink in, gone by the time
+    /// they are a little over half in.
+    static func covered(_ cover: BookPage.Cover, line: BookPage.Line, inked: [Double]) -> [Double] {
+        let lyric = line.parts.indices.filter { line.parts[$0].lyric?.row == cover.row }
+        return cover.parts.map { part in
+            let under = lyric.filter { line.parts[$0].x < part.maxX && line.parts[$0].maxX > part.x }
+            let progress = (under.isEmpty ? lyric : under).map { inked[$0] }.max() ?? 1
+            return 1 - smooth(progress / 0.55)
+        }
     }
 
     /// How far down (from the top) or up (from the bottom) a word coming in
@@ -2137,6 +2223,16 @@ private struct BookSheet: View {
                     return time >= lyric.start - 0.05 && time <= lyric.start + LyricLayer.actionWordSpan
                 }
                 ZStack(alignment: .topLeading) {
+                    // The prose the lyric's place holds until it inks in,
+                    // fading out word by word as the lyric's words come.
+                    ForEach(Array((page.covers[number] ?? []).enumerated()), id: \.offset) { _, cover in
+                        let fades = BookInk.covered(cover, line: line, inked: inked)
+                        if fades.contains(where: { $0 > 0.001 }) {
+                            BookLineText(line: BookPage.Line(parts: cover.parts, baseline: line.baseline, x: line.x), font: font,
+                                         scale: scale, space: page.space, tight: tight, ink: ink, strengths: { fades[$0] })
+                                .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
+                        }
+                    }
                     BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
                                  shown: { inked[$0] >= 1 && !acting.contains($0) }, italic: italic)
                         .foregroundStyle(ink.opacity(0.94))
@@ -2273,6 +2369,9 @@ private struct BookLineText: View {
     var shown: ((Int) -> Bool)? = nil
     /// The face's italic, for backing vocals (`BookPage.Lyric.backing`).
     var italic: Font? = nil
+    /// Each part's strength (0...1) on top of its ink's, as stand-in prose
+    /// fades out (`BookPage.Cover`).
+    var strengths: ((Int) -> Double)? = nil
 
     /// The ink's strength, and a backing vocal's.
     static let strength = 0.94
@@ -2297,6 +2396,7 @@ private struct BookLineText: View {
                 let piece = face(Text(string))
                 let set = kern.map { piece.kerning($0) } ?? piece
                 if !visible { return set.foregroundColor(.clear) }
+                if let strengths { return set.foregroundColor((ink ?? BookSheet.ink).opacity(strength * strengths(index))) }
                 return backing ? set.foregroundColor((ink ?? BookSheet.ink).opacity(strength)) : set
             }
             // The room before the next part: a widened space, or for parts
