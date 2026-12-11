@@ -370,6 +370,8 @@ struct BookPage: Equatable {
         /// How the camera drifts on over the prose through the break,
         /// finding nothing; nil where it comes to rest on the credits.
         var roam: BookCamera.Roam? = nil
+        /// How long after a line it sets off (seconds).
+        static let after = 0.3
     }
 
     var width: Double { metrics.column + 2 * metrics.margin }
@@ -514,7 +516,9 @@ struct BookPage: Equatable {
 
     /// The song set into an endless wall of prose (`BookWall`): each sung
     /// line in a row of its own, partway along and on one line of type where
-    /// it can be, and the next in another area of the wall.
+    /// it can be, read on down the wall: the next a few lines under the
+    /// last, in view with it; after a break, where the camera's drift over
+    /// the prose comes to an end (`BookCamera.Roam`).
     static func wall(_ song: [LyricsFetcher.Line], glue: [Int: [Bool]], seed: Int, metrics: BookMetrics,
                      measure: BookMeasure, credits: [String] = []) -> BookPage {
         var random = BookRandom(seed: seed)
@@ -524,16 +528,25 @@ struct BookPage: Equatable {
         var leadAt = 0
         var wall = BookWall(seed: seed, metrics: metrics, pitch: metrics.column + (language.spaced ? measure.space : 0), rows: [:], kept: [])
         var at = BookWall.Cell(x: 0, y: 0)
-        var last: CGPoint?
-        var lastStart = -Double.infinity, lastSpan = (0.0, 0.0)
+        var last: Place?
+        var lastSpan = (0.0, 0.0)
         var lines: [Line] = []
+        var drifts: [Int: BookCamera.Roam] = [:]
         for row in song.indices where sung(song[row]) {
             let words = timedWords(song[row])
-            // A line hard on the heels of the last is set just under it, in
-            // view together, so the camera glides down a few lines instead
-            // of crossing the wall faster than the words can be read.
-            let quickly = last != nil && (words.first?.start ?? song[row].start) - lastStart < BookWall.follow
-            lastStart = words.first?.start ?? song[row].start
+            let start = min(words.first?.start ?? song[row].start, song[row].start)
+            // After a break the camera drifts on down the wall over the
+            // prose; the line is set where the drift ends, as it lands.
+            var drift: (roam: BookCamera.Roam, from: CGPoint, t: Double, to: CGPoint)?
+            if let last, start - last.end >= restGap {
+                let from = CGPoint(x: last.frame.midX, y: last.frame.midY)
+                let t = start - BookCamera.lead + BookCamera.move * BookCamera.Roam.landing - (last.end + Rest.after)
+                // Leaning back towards the middle of the wall, a little either way.
+                let tilt = max(-0.5, min(0.5, -Double(from.x) / 90)) + (random.unit() - 0.5) * 0.3
+                let roam = BookCamera.Roam(down: true, tilt: tilt, channel: 1 + random.int(2))
+                let offset = roam.offset(t)
+                drift = (roam, from, t, CGPoint(x: from.x + offset.x, y: from.y + offset.y))
+            }
             let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
                 ?? Array(repeating: false, count: words.count)
             let text = words.map(\.text).joined(separator: " ")
@@ -546,26 +559,25 @@ struct BookPage: Equatable {
                 } ?? [])
             }
             // Tried a few places and ways in: the first that sets the lyric
-            // on one line of type, well away from the last, is kept.
-            // Rows a following line can go on: never a lyric's or next to one.
-            let near = quickly ? Array((2...12).flatMap { [$0, -$0] }
-                .filter { step in (-1...1).allSatisfy { wall.rows[at.y + step + $0] == nil } }.prefix(4)) : []
+            // on one line of type, just under the last (or where the drift
+            // lands), is kept.
+            // Rows it can go on, down the wall: never a lyric's or next to one.
+            let free = { (y: Int) in (-1...1).allSatisfy { wall.rows[y + $0] == nil } }
+            // (A frame's middle sits this far above its baseline.)
+            let lift = (inkTop - inkBottom) / 2
+            let lands = drift.map { max(at.y + 3, Int(round((Double($0.to.y) + lift) / metrics.leading))) } ?? at.y + 2
+            let near: [Int] = last == nil ? [] : Array((lands...lands + 60).filter(free).prefix(drift == nil ? 3 : 1)).map { $0 - at.y }
             let follows = !near.isEmpty
             var best: (spec: BookWall.Row, cell: BookWall.Cell, lines: [(Int, Line)], score: Int, span: (Double, Double))?
-            for attempt in 0..<16 {
+            for attempt in 0..<24 {
                 var cell = at
                 if follows {
-                    // The nearest rows free, down first, then up.
-                    cell = BookWall.Cell(x: at.x, y: at.y + near[(attempt / 4) % near.count])
-                } else if last != nil {
-                    for _ in 0..<30 {
-                        var jump = BookWall.jumps[random.int(BookWall.jumps.count)]
-                        // Far out across the wall, the next jump heads back.
-                        if abs(at.x) >= BookWall.reach, jump.0 * at.x > 0 { jump.0 = -jump.0 }
-                        cell = BookWall.Cell(x: at.x + jump.0, y: at.y + jump.1)
-                        if (-1...1).allSatisfy({ wall.rows[cell.y + $0] == nil }) { break }
-                    }
-                    while wall.rows[cell.y] != nil { cell.y += 1 }
+                    // The nearest rows free on down, in the chunk the last
+                    // was in or one either side; after a break, in the
+                    // chunk the drift lands in or the one before it.
+                    cell.y = at.y + near[(attempt / 4) % near.count]
+                    cell.x += [0, 0, 1, -1][(attempt / 2) % 4]
+                    if let drift { cell.x = Int(floor(Double(drift.to.x) / wall.pitch)) + (attempt % 2 == 0 ? 0 : -1) + 1 }
                 }
                 // A line that starts in lower case needs one; otherwise only now and then.
                 let lead = startsLower || (attempt % 2 == 0 && random.int(3) == 0)
@@ -581,17 +593,18 @@ struct BookPage: Equatable {
                 let placed = holding.map { (spec.anchor + $0.offset, $0.element) }
                 let mid = CGPoint(x: wall.left(spec.anchor + firstChunk) + (placed[0].1.parts.first { $0.lyric?.row == row }?.x ?? 0),
                                   y: wall.baseline(cell.y))
-                // Several screens from the last; or, following it, under it:
-                // the two together no wider than a close-up shows.
+                // Under the last, the two together no wider than a close-up
+                // shows; after a break, its middle near where the drift lands.
                 let sungParts = placed[0].1.parts.filter { $0.lyric?.row == row }
                 let left = wall.left(spec.anchor + firstChunk)
                 let span = (left + (sungParts.first?.x ?? 0), left + (sungParts.last?.maxX ?? 0))
-                let together = max(span.1, lastSpan.1) - min(span.0, lastSpan.0)
-                let placedWell = follows
-                    ? together < BookWall.together
-                    : last.map { BookWall.distance.contains(hypot(Double(mid.x - $0.x), Double(mid.y - $0.y))) } ?? true
-                let score = (holding.count - 1) * 20 + (placedWell ? 0 : follows ? 10 : 5)
-                    + (follows ? Int(together) / 6 + max(0, abs(cell.y - at.y) - 3) * 3 : 0)
+                // (What the camera shows of it from the last: its opening words.)
+                let together = max(min(span.1, span.0 + BookWall.opening), lastSpan.1) - min(span.0, lastSpan.0)
+                let off = drift.map { abs((span.0 + span.1) / 2 - Double($0.to.x)) } ?? 0
+                let placedWell = drift != nil ? off < 4 : together < max(BookWall.together, lastSpan.1 - lastSpan.0 + 3)
+                let score = (holding.count - 1) * 20 + (placedWell ? 0 : 10)
+                    + (!follows ? 0 : drift != nil ? Int(off) / 2 : Int(together) / 3 + max(0, abs(cell.y - at.y) - 2) * 3)
+                _ = mid
                 if best == nil || score < best!.score {
                     best = (spec, BookWall.Cell(x: spec.anchor + firstChunk, y: cell.y), placed, score, span)
                 }
@@ -608,12 +621,19 @@ struct BookPage: Equatable {
             }
             at = best.cell
             lastSpan = best.span
-            last = CGPoint(x: wall.left(best.cell.x) + (best.lines[0].1.parts.first { $0.lyric?.row == row }?.x ?? 0),
-                           y: wall.baseline(best.cell.y))
+            last = places(lines, song: song).first { $0.row == row }
+            // The drift leans just enough to end over the line's middle.
+            if var drift, let last {
+                let along = BookCamera.Roam.pace * (drift.t - BookCamera.Roam.ease * (1 - exp(-drift.t / BookCamera.Roam.ease)))
+                let reach = BookCamera.Roam.lean * tanh(along / BookCamera.Roam.lean)
+                let sway = Double(drift.roam.offset(drift.t).x) - drift.roam.tilt * reach
+                drift.roam.tilt = max(-1.5, min(1.5, (Double(last.frame.midX - drift.from.x) - sway) / max(reach, 0.001)))
+                drifts[row] = drift.roam
+            }
             leadAt += 1
         }
         let places = places(lines, song: song)
-        var rests = rests(places, seed: seed)
+        var rests = rests(places, seed: seed, drifts: drifts)
         let colophon = Self.colophon(credits, wall: &wall, rests: &rests, places: places)
         var page = BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
                             places: places, height: 0, wall: wall, rests: rests)
@@ -638,10 +658,14 @@ struct BookPage: Equatable {
         let height = 1.6 + split.reduce(0.0) { $0 + ($1.role == nil ? 0 : Colophon.roleGap) + Colophon.creditGap }
         let rows = Int(ceil(height / leading)) + 1
         let chunk = Int(floor(Double(rest.centre.x) / wall.pitch))
-        let top = Int(round(Double(rest.centre.y) / leading)) - rows / 2
-        let cells = (top - 1...top + rows + 1).map { BookWall.Cell(x: chunk, y: $0) }
-        // Never over a lyric.
-        guard cells.allSatisfy({ !wall.kept.contains($0) }) else { return nil }
+        var top = Int(round(Double(rest.centre.y) / leading)) - rows / 2
+        var cells: [BookWall.Cell] { (top - 1...top + rows + 1).map { BookWall.Cell(x: chunk, y: $0) } }
+        // Never over a lyric: before the singing, moved on up the wall clear of it.
+        var tries = 0
+        while !cells.allSatisfy({ !wall.kept.contains($0) }) {
+            guard opening, tries < 80 else { return nil }
+            top -= 1; tries += 1
+        }
         wall.cleared.formUnion(cells)
         // Inked in as the camera comes to rest there, one credit after
         // another: all in before the camera leaves for the first line; at
@@ -672,7 +696,7 @@ struct BookPage: Equatable {
 
     /// Where the camera waits in each break: off in the prose, well clear
     /// of every lyric's line (a screen and more either way).
-    static func rests(_ places: [Place], seed: Int) -> [Rest] {
+    static func rests(_ places: [Place], seed: Int, drifts: [Int: BookCamera.Roam] = [:]) -> [Rest] {
         guard let first = places.first else { return [] }
         var random = BookRandom(seed: seed &* 7 &+ 3)
         let clear = CGSize(width: 34, height: 22)
@@ -716,13 +740,17 @@ struct BookPage: Equatable {
         func centre(_ place: Place) -> CGPoint { CGPoint(x: place.frame.midX, y: place.frame.midY) }
         var rests: [Rest] = []
         if first.start >= restGap {
-            var rest = Rest(set: -BookCamera.move, centre: away(from: centre(first)))
-            rest.roam = roam(from: rest.centre, leaving: nil, span: first.start - BookCamera.lead - rest.set)
+            // Drifting down the wall from above, to end on the first line.
+            let set = -BookCamera.move
+            let roam = BookCamera.Roam(down: true, tilt: 0.15, channel: 1)
+            let offset = roam.offset(first.start - BookCamera.lead + BookCamera.move * BookCamera.Roam.landing - set)
+            var rest = Rest(set: set, centre: CGPoint(x: centre(first).x - offset.x, y: centre(first).y - offset.y))
+            rest.roam = roam
             rests.append(rest)
         }
         for (a, b) in zip(places, places.dropFirst()) where b.start - a.end >= restGap {
-            var rest = Rest(set: a.end + 0.3, centre: away(from: centre(a)))
-            rest.roam = roam(from: centre(a), leaving: a, span: b.start - BookCamera.lead - rest.set)
+            var rest = Rest(set: a.end + Rest.after, centre: away(from: centre(a)))
+            rest.roam = drifts[b.row] ?? roam(from: centre(a), leaving: a, span: b.start - BookCamera.lead - rest.set)
             rests.append(rest)
         }
         if let last = places.last {
@@ -1476,6 +1504,9 @@ struct BookWall: Equatable {
     /// `together` ems across.
     static let follow = 2.2
     static let together = 21.0
+    /// How much of the next line the camera shows from the last: its
+    /// opening words (`BookCamera.showing`).
+    static let opening = 14.0
 
     /// The lines of type in a rectangle of the wall, in ems.
     func cells(in rect: CGRect) -> [Cell] {
@@ -1828,12 +1859,44 @@ struct BookCamera: Equatable {
     /// How close (ems) a line must be for the quickened move.
     static let near = 16.0
 
+    /// The camera on a line with the next line's place in view too, when
+    /// it comes on without a break (set just under it, `BookPage.wall`):
+    /// moved across, down or back just enough, with room for the hand.
+    /// Of a long next line, its opening words.
+    static func showing(_ next: BookPage.Place, on place: BookPage.Place, from camera: BookCamera, view: CGSize) -> BookCamera {
+        var camera = camera
+        let frame = next.frame
+        let margin = 1.6, edge = 0.06, opening = BookWall.opening
+        // Across: both in the width, the line on screen as near the middle as can be.
+        let half = { (zoom: Double) in Double(view.width) * (0.5 - edge) / zoom - margin }
+        let from = min(Double(frame.minX), Double(place.frame.minX))
+        let to = max(min(Double(frame.maxX), Double(frame.minX) + opening), Double(place.frame.maxX))
+        if to - from > 2 * half(camera.zoom) {
+            camera.zoom = max(0.3, min(camera.zoom, Double(view.width) * (1 - 2 * edge) / (to - from + 2 * margin)))
+        }
+        let reach = half(camera.zoom)
+        camera.centre.x = CGFloat(min(max(Double(camera.centre.x), to - reach), from + reach))
+        // Down (or up): within the frame under (or over) the focus height.
+        let below = Double(frame.maxY) - Double(camera.centre.y) + margin
+        let above = Double(camera.centre.y) - Double(frame.minY) + margin
+        let room = (below > 0 ? 1 - focusHeight : focusHeight) * Double(view.height) * (1 - 2 * edge)
+        let needed = max(below, above)
+        if needed * camera.zoom > room { camera.zoom = max(0.3, room / needed) }
+        return camera
+    }
+
     static func stops(_ page: BookPage, view: CGSize, framing: Framing) -> [Stop] {
         var previous: BookPage.Place?
         var stopCamera: BookCamera?
-        var stops = page.places.map { place -> Stop in
+        let places = page.places
+        var stops = places.indices.map { index -> Stop in
+            let place = places[index]
             var camera = target(place, page: page, view: view, framing: framing)
             camera.focus = Double(place.frame.midY)
+            if framing == .closeUp, page.wall != nil, index + 1 < places.count,
+               places[index + 1].start - place.end < BookPage.restGap {
+                camera = showing(places[index + 1], on: place, from: camera, view: view)
+            }
             var stop = Stop(set: place.start - lead, focus: place.start, camera: camera)
             // Only onto a line set close by (`BookPage.wall`): never a quick
             // dash across the wall.
@@ -1882,6 +1945,10 @@ struct BookCamera: Equatable {
         static let sway = 5.0
         static let lean = 24.0
         static let pullBack = 0.05
+        /// How far into the move onto the next line (of `move`) the drift
+        /// would have reached it: the line is set there, so the camera
+        /// lands on it still going on its way.
+        static let landing = 0.4
 
         /// Where it has drifted to, `t` seconds in, from where it set off.
         func offset(_ t: Double) -> CGPoint {
