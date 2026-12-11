@@ -549,9 +549,14 @@ struct BookPage: Equatable {
             }
             let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
                 ?? Array(repeating: false, count: words.count)
-            let text = words.map(\.text).joined(separator: " ")
+            // Backing vocals sung within a line are lifted out of it, to the
+            // line of the wall above (a line all in brackets stays whole).
+            let backing = BookWall.backing(words)
+            let lifts = backing.contains(true) && backing.contains(false)
+            let text = words.indices.filter { !lifts || !backing[$0] }.map { words[$0].text }.joined(separator: " ")
             let startsLower = language.needsLead(text)
-            let sung = BookWall.units(words, glue: rowGlue, row: row, language: language)
+            let sung = BookWall.units(words, glue: rowGlue, row: row, language: language, keep: lifts ? { !backing[$0] } : nil)
+            let chorus = lifts ? BookWall.units(words, glue: rowGlue, row: row, language: language, keep: { backing[$0] }, bare: true) : []
             // The lyric and its closing (a quotation closed, if a lead opened one).
             func units(led: Bool) -> [BookWall.Unit] {
                 sung + (language.closing(after: text, led: led).map {
@@ -562,10 +567,10 @@ struct BookPage: Equatable {
             // on one line of type, just under the last (or where the drift
             // lands), is kept.
             // Rows it can go on, down the wall: never a lyric's or next to one.
-            let free = { (y: Int) in (-1...1).allSatisfy { wall.rows[y + $0] == nil } }
+            let free = { (y: Int) in ((lifts ? -2 : -1)...1).allSatisfy { wall.rows[y + $0] == nil } }
             // (A frame's middle sits this far above its baseline.)
             let lift = (inkTop - inkBottom) / 2
-            let lands = drift.map { max(at.y + 3, Int(round((Double($0.to.y) + lift) / metrics.leading))) } ?? at.y + 2
+            let lands = drift.map { max(at.y + 3, Int(round((Double($0.to.y) + lift) / metrics.leading))) } ?? at.y + (lifts ? 3 : 2)
             let near: [Int] = last == nil ? [] : Array((lands...lands + 60).filter(free).prefix(drift == nil ? 3 : 1)).map { $0 - at.y }
             let follows = !near.isEmpty
             var best: (spec: BookWall.Row, cell: BookWall.Cell, lines: [(Int, Line)], score: Int, span: (Double, Double))?
@@ -619,6 +624,10 @@ struct BookPage: Equatable {
                 lines.append(line)
                 wall.kept.insert(BookWall.Cell(x: chunk, y: best.cell.y))
             }
+            if lifts {
+                lines += liftBacking(chorus, row: row, over: best.lines, cell: best.cell, words: words, backing: backing,
+                                     wall: &wall, metrics: metrics, measure: measure, random: &random)
+            }
             at = best.cell
             lastSpan = best.span
             last = places(lines, song: song).first { $0.row == row }
@@ -641,6 +650,44 @@ struct BookPage: Equatable {
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
         page.covers = covers(lines, language: language, measure: measure, seed: seed)
         return page
+    }
+
+    /// A line's backing vocals, set in the line of the wall just above it
+    /// (`row`'s lead on `cell`), starting about over where they were sung
+    /// in it: the prose there fades into them as they come.
+    static func liftBacking(_ chorus: [BookWall.Unit], row: Int, over lead: [(Int, Line)], cell: BookWall.Cell,
+                            words: [LyricsFetcher.Word], backing: [Bool], wall: inout BookWall, metrics: BookMetrics,
+                            measure: BookMeasure, random: inout BookRandom) -> [Line] {
+        guard !chorus.isEmpty else { return [] }
+        // Over the lead word after the first backing word, or the lead's end.
+        let first = backing.firstIndex(of: true) ?? 0
+        let parts = lead.flatMap { chunk, line in line.parts.map { (wall.left(chunk) + $0.x, $0.maxX + wall.left(chunk), $0.lyric) } }
+            .filter { $0.2?.row == row }
+        let target = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x))
+        let y = cell.y - 1
+        var best: (spec: BookWall.Row, lines: [(Int, Line)], score: Double)?
+        for attempt in 0..<24 {
+            let anchor = Int(floor(target / wall.pitch)) - (attempt % 3 == 2 ? 1 : 0)
+            let spec = BookWall.Row(anchor: anchor, seed: Int(random.next() >> 2), skip: random.int(9),
+                                    extra: attempt % 4 == 1, lead: nil, lyric: chorus)
+            let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 6, left: 0)
+            let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
+            guard let firstChunk = holding.first?.offset else { continue }
+            let x = wall.left(spec.anchor + firstChunk) + (holding[0].element.parts.first { $0.lyric?.row == row }?.x ?? 0)
+            let score = Double(holding.count - 1) * 20 + abs(x - target)
+            if best == nil || score < best!.score {
+                best = (spec, holding.map { (spec.anchor + $0.offset, $0.element) }, score)
+            }
+        }
+        guard let best else { return [] }
+        wall.rows[y] = best.spec
+        return best.lines.map { chunk, line in
+            var line = line
+            line.x = wall.left(chunk)
+            line.baseline = wall.baseline(y)
+            wall.kept.insert(BookWall.Cell(x: chunk, y: y))
+            return line
+        }
     }
 
     /// The credits' block (`Colophon`): at the rest before the singing when
@@ -844,18 +891,22 @@ struct BookPage: Equatable {
     /// Where each sung line landed.
     static func places(_ lines: [Line], song: [LyricsFetcher.Line]) -> [Place] {
         var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double)] = [:]
+        // A line with lead words is framed on them; its backing vocals
+        // (lifted to the line above, `liftBacking`) count only for its time.
+        let led = Set(lines.flatMap { $0.parts.compactMap { $0.lyric.flatMap { $0.backing ? nil : $0.row } } })
         for (number, line) in lines.enumerated() {
             for part in line.parts {
                 guard let lyric = part.lyric else { continue }
                 var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity)
+                defer { found[lyric.row] = entry }
+                entry.start = min(entry.start, lyric.start)
+                entry.end = max(entry.end, lyric.end)
+                guard !(lyric.backing && led.contains(lyric.row)) else { continue }
                 if entry.lines.last != number { entry.lines.append(number) }
                 entry.minX = min(entry.minX, line.x + part.x)
                 entry.maxX = max(entry.maxX, line.x + part.maxX)
                 entry.top = min(entry.top, line.baseline - inkTop)
                 entry.bottom = max(entry.bottom, line.baseline + inkBottom)
-                entry.start = min(entry.start, lyric.start)
-                entry.end = max(entry.end, lyric.end)
-                found[lyric.row] = entry
             }
         }
         return found.map { row, entry in
@@ -1543,16 +1594,23 @@ struct BookWall: Equatable {
     /// its own, set close up to the one before unless the lyric had a
     /// space there, and free to break between them.
     static func units(_ words: [LyricsFetcher.Word], glue: [Bool], row: Int,
-                      language: BookLanguage = .english) -> [Unit] {
+                      language: BookLanguage = .english, keep: ((Int) -> Bool)? = nil, bare: Bool = false) -> [Unit] {
         var units: [Unit] = []
         let backing = backing(words)
+        var kept = 0
         for (index, word) in words.enumerated() {
-            let piece = Piece(text: word.text.trimmingCharacters(in: .whitespaces),
+            guard keep?(index) ?? true else { continue }
+            // Lifted out of their line, backing words lose their brackets.
+            let text = bare ? word.text.filter { !"()（）".contains($0) } : word.text
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            defer { kept += 1 }
+            let piece = Piece(text: text.trimmingCharacters(in: .whitespaces),
                               lyric: BookPage.Lyric(row: row, index: index, start: word.start, end: word.end,
                                                     backing: backing[index]))
-            let glued = index > 0 && glue.indices.contains(index) && glue[index]
+            let glued = kept > 0 && index > 0 && glue.indices.contains(index) && glue[index]
+                && (keep?(index - 1) ?? true)
             if !language.spaced {
-                units.append(Unit(pieces: [piece], spaced: index > 0 && !glued))
+                units.append(Unit(pieces: [piece], spaced: kept > 0 && !glued))
             } else if glued, !units.isEmpty {
                 units[units.count - 1].pieces.append(piece)
             } else {

@@ -971,28 +971,52 @@ final class BookLayoutTests: XCTestCase {
 
     // MARK: Backing vocals, duets and credits
 
-    func testBackingVocalsAreSetInItalicAndLeftOutOfTheHighlighter() throws {
+    /// The owner's "ensure backing vocals do the same thing just not
+    /// highlighted and fades the words above the current line": sung within
+    /// a line, they are lifted to the line of prose just above it, the
+    /// prose there fading into them; in italic, never swiped.
+    func testBackingVocalsAreLiftedToTheLineAboveInItalicAndLeftOutOfTheHighlighter() throws {
         var song = self.song
         song[1] = line("hold me (oh oh) tonight", 4, step: 0.4)
         let page = BookPage.compose(song, seed: 7, metrics: metrics)
-        let parts = page.lines.flatMap(\.parts).filter { $0.lyric?.row == 1 }
-        XCTAssertEqual(parts.map(\.text), ["hold", "me", "(oh", "oh)", "tonight"])
-        XCTAssertEqual(parts.map { $0.lyric!.backing }, [false, false, true, true, false])
+        let lead = page.lines.filter { $0.parts.contains { $0.lyric?.row == 1 && !$0.lyric!.backing } }
+        let above = page.lines.filter { $0.parts.contains { $0.lyric?.row == 1 && $0.lyric!.backing } }
+        XCTAssertEqual(lead.count, 1)
+        XCTAssertEqual(above.count, 1)
+        XCTAssertEqual(lead[0].parts.filter { $0.lyric?.row == 1 }.map(\.text), ["hold", "me", "tonight"])
+        let ohs = above[0].parts.filter { $0.lyric?.row == 1 }
+        XCTAssertEqual(ohs.map(\.text), ["oh", "oh"], "without their brackets")
+        XCTAssertEqual(ohs.map { $0.lyric!.index }, [2, 3], "each word keeps its place in the line's timing")
+        XCTAssertTrue(ohs.allSatisfy { $0.lyric!.backing })
+        XCTAssertEqual(above[0].baseline, lead[0].baseline - metrics.leading, accuracy: 1e-9, "the line of the wall just above")
+        // Over about where they were sung: after "me".
+        let me = lead[0].x + lead[0].parts.first { $0.text == "me" }!.maxX
+        XCTAssertLessThan(abs(above[0].x + ohs[0].x - me), 8)
         // Measured in the italic, so the justified line lands where it is drawn.
         let italic = BookMeasure(metrics: metrics, italic: true)
-        let ohs = parts.filter { $0.lyric!.backing }
-        XCTAssertEqual(ohs[0].width, italic.width("(oh"), accuracy: 0.0001)
-        // Sung through: the pen goes over "hold me", lifts over the brackets,
-        // and comes down again for "tonight".
+        XCTAssertEqual(ohs[0].width, italic.width("oh"), accuracy: 0.0001)
+        // Prose stands in their place until they are sung.
+        let number = try XCTUnwrap(page.lines.firstIndex(of: above[0]))
+        XCTAssertNotNil(page.covers[number]?.first { $0.row == 1 })
+        // The camera frames the lead; the line lasts until the backing is sung.
+        let place = try XCTUnwrap(page.place(row: 1))
+        XCTAssertEqual(place.frame.minY, lead[0].baseline - BookPage.inkTop, accuracy: 1e-9)
+        XCTAssertEqual(place.end, song[1].words.map(\.end).max()!, accuracy: 1e-9)
+        // Nothing else of the wall is set right above or below the two.
+        let wall = try XCTUnwrap(page.wall)
+        let y = Int((above[0].baseline / metrics.leading).rounded())
+        XCTAssertNil(wall.rows[y - 1])
+        XCTAssertNil(wall.rows[y + 2])
+        // Sung through: the pen goes over the lead only, never the backing line.
         let strokes = BookHighlight.strokes(page, row: 1, at: 10)
-        XCTAssertEqual(strokes.count, 2)
-        for oh in ohs {
-            XCTAssertFalse(strokes.contains { $0.from < oh.x + oh.width / 2 && $0.to > oh.x + oh.width / 2 }, "\(oh.text) is not swiped")
-        }
-        // A line all in brackets is all backing, and never swiped.
+        XCTAssertFalse(strokes.isEmpty)
+        XCTAssertTrue(strokes.allSatisfy { page.lines[$0.line] == lead[0] })
+        // A line all in brackets is all backing: it takes the place of a
+        // sung line, and is never swiped.
         song[2] = line("(ooh ooh ooh)", 7)
         let all = BookPage.compose(song, seed: 7, metrics: metrics)
         XCTAssertTrue(all.lines.flatMap(\.parts).filter { $0.lyric?.row == 2 }.allSatisfy { $0.lyric!.backing })
+        XCTAssertNotNil(all.place(row: 2))
         XCTAssertTrue(BookHighlight.strokes(all, row: 2, at: 12).isEmpty)
     }
 
