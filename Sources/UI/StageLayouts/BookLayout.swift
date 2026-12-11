@@ -663,7 +663,12 @@ struct BookPage: Equatable {
         let first = backing.firstIndex(of: true) ?? 0
         let parts = lead.flatMap { chunk, line in line.parts.map { (wall.left(chunk) + $0.x, $0.maxX + wall.left(chunk), $0.lyric) } }
             .filter { $0.2?.row == row }
-        let target = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x))
+        let after = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x))
+        // Kept within the lead's width, so the camera on the lead has them too.
+        let width = chorus.enumerated().reduce(0.0) { sum, unit in
+            sum + unit.element.pieces.reduce(0) { $0 + measure.width($1.text, lyric: $1.lyric) } + (unit.offset > 0 && unit.element.spaced ? measure.space : 0)
+        }
+        let target = max(parts.first?.0 ?? after, min(after, (parts.last?.1 ?? after) - width))
         let y = cell.y - 1
         var best: (spec: BookWall.Row, lines: [(Int, Line)], score: Double)?
         for attempt in 0..<24 {
@@ -674,7 +679,9 @@ struct BookPage: Equatable {
             let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
             guard let firstChunk = holding.first?.offset else { continue }
             let x = wall.left(spec.anchor + firstChunk) + (holding[0].element.parts.first { $0.lyric?.row == row }?.x ?? 0)
-            let score = Double(holding.count - 1) * 20 + abs(x - target)
+            // Never past either end of the lead.
+            let over = max(0, x + width - (parts.last?.1 ?? x + width)) + max(0, (parts.first?.0 ?? x) - x)
+            let score = Double(holding.count - 1) * 20 + abs(x - target) + over * 10
             if best == nil || score < best!.score {
                 best = (spec, holding.map { (spec.anchor + $0.offset, $0.element) }, score)
             }

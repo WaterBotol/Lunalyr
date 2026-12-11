@@ -1011,6 +1011,14 @@ final class BookLayoutTests: XCTestCase {
         let strokes = BookHighlight.strokes(page, row: 1, at: 10)
         XCTAssertFalse(strokes.isEmpty)
         XCTAssertTrue(strokes.allSatisfy { page.lines[$0.line] == lead[0] })
+        // Sung at the end of a line, over its end, never past it.
+        song[4] = line("paper boats along the kerb (along the kerb)", 15, step: 0.3)
+        let end = BookPage.compose(song, seed: 7, metrics: metrics)
+        let echo = try XCTUnwrap(end.lines.first { $0.parts.contains { $0.lyric?.row == 4 && $0.lyric!.backing } })
+        let lifted = echo.parts.filter { $0.lyric?.row == 4 }
+        let boats = try XCTUnwrap(end.place(row: 4))
+        XCTAssertLessThanOrEqual(echo.x + lifted.last!.maxX, boats.frame.maxX + 0.5)
+        XCTAssertGreaterThanOrEqual(echo.x + lifted[0].x, boats.frame.minX - 0.5)
         // A line all in brackets is all backing: it takes the place of a
         // sung line, and is never swiped.
         song[2] = line("(ooh ooh ooh)", 7)
