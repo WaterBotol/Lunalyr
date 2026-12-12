@@ -306,6 +306,9 @@ struct BookPage: Equatable {
     /// lyric is never a blank in the page before it is sung; this prose
     /// fades into it word by word as it inks in (`BookPage.covers`).
     var covers: [Int: [Cover]] = [:]
+    /// Where each line's lifted backing vocals are (`liftBacking`), by
+    /// the song's line: kept in frame with the line they belong to.
+    var lifts: [Int: CGRect] = [:]
 
     /// Prose standing in for one lyric's run on a line of type, justified
     /// to its width, in the line's own coordinates.
@@ -649,6 +652,14 @@ struct BookPage: Equatable {
         page.colophon = colophon
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
         page.covers = covers(lines, language: language, measure: measure, seed: seed)
+        for place in places {
+            for (number, line) in lines.enumerated() where !place.lines.contains(number) {
+                for part in line.parts where part.lyric?.row == place.row {
+                    let rect = CGRect(x: line.x + part.x, y: line.baseline - inkTop, width: part.width, height: inkTop + inkBottom)
+                    page.lifts[place.row] = page.lifts[place.row].map { $0.union(rect) } ?? rect
+                }
+            }
+        }
         return page
     }
 
@@ -854,42 +865,51 @@ struct BookPage: Equatable {
     }
 
     /// Prose words justified to `width` ems (x from 0): a run out of the
-    /// book's own sentences, the one of a dozen tries whose spaces come
-    /// nearest a natural space; never wider than the room by more than a
-    /// sliver, a lone word centred in it.
+    /// book's own sentences ending where one of them ends (its stop left
+    /// off: the line's own closing, or the prose after, follows it), the
+    /// one of a dozen tries whose spaces come nearest a natural space;
+    /// never wider than the room by more than a sliver, a lone word
+    /// centred in it.
     static func standIn(width: Double, language: BookLanguage, measure: BookMeasure, seed: Int) -> [Part] {
         let bridges = language.bridges
         guard !bridges.isEmpty, width > 0.05 else { return [] }
         var random = BookRandom(seed: seed)
         let space = language.spaced ? measure.space : 0
-        var best: (units: [BookWall.Unit], widths: [Double], natural: Double, score: Double)?
-        for _ in 0..<12 {
-            let text = bridges[random.int(bridges.count)] + " " + bridges[random.int(bridges.count)]
-            let all = language.units(text)
-            guard !all.isEmpty else { continue }
-            let start = random.int(max(1, all.count / 2))
-            var units: [BookWall.Unit] = [], widths: [Double] = [], natural = 0.0
-            for unit in all[start...] {
-                let wide = unit.pieces.reduce(0) { $0 + measure.width($1.text) }
-                let added = natural + (units.isEmpty ? 0 : space) + wide
-                if !units.isEmpty, added > width + 0.2 * max(space, 0.25) { break }
-                units.append(unit); widths.append(wide); natural = added
+        let stops: Set<Character> = [".", "!", "?", "。", "！", "？", "…"]
+        let marks: Set<Character> = [".", ",", ";", ":", "!", "?", "。", "、", "，", "！", "？", "…", "；", "："]
+        var best: (texts: [String], widths: [Double], natural: Double, score: Double)?
+        // A dozen tries ending at a sentence's end; if none fits (a short
+        // place), a dozen more ending at any word.
+        for attempt in 0..<24 {
+            if attempt == 12, best != nil { break }
+            let all = language.units(bridges[random.int(bridges.count)] + " " + bridges[random.int(bridges.count)])
+                .map { $0.pieces.map(\.text).joined() }
+            let ends = attempt < 12 ? all.indices.filter { all[$0].last.map(stops.contains) ?? false } : Array(all.indices)
+            guard let end = ends.isEmpty ? all.indices.last : ends[random.int(ends.count)] else { continue }
+            // Back from the sentence's end while it fits.
+            var texts: [String] = [], widths: [Double] = [], natural = 0.0
+            for index in stride(from: end, through: 0, by: -1) {
+                var text = all[index]
+                if index == end { while let last = text.last, marks.contains(last), text.count > 1 { text.removeLast() } }
+                let wide = measure.width(text)
+                let added = natural + (texts.isEmpty ? 0 : space) + wide
+                if !texts.isEmpty, added > width + 0.2 * max(space, 0.25) { break }
+                texts.insert(text, at: 0); widths.insert(wide, at: 0); natural = added
             }
-            guard natural <= width + 0.2 * max(space, 0.25) else { continue }
+            guard natural <= width + 0.2 * max(space, 0.25) || attempt >= 12 && texts.count == 1 else { continue }
             // How far each gap is from a natural one; a lone word, how much room is left.
-            let gaps = units.count - 1
+            let gaps = texts.count - 1
             let extra = width - natural
             let score = gaps == 0 ? extra * 2 : abs(extra) / Double(gaps) / max(space, 0.3)
-            if best == nil || score < best!.score { best = (units, widths, natural, score) }
+            if best == nil || score < best!.score { best = (texts, widths, natural, score) }
         }
         guard let best else { return [] }
-        let gaps = best.units.count - 1
+        let gaps = best.texts.count - 1
         let extra = width - best.natural
         var x = gaps == 0 ? max(0, extra / 2) : 0
         var parts: [Part] = []
-        for (k, unit) in best.units.enumerated() {
-            parts.append(Part(text: unit.pieces.map(\.text).joined(), x: x, width: best.widths[k], spaced: k > 0 && language.spaced,
-                              lyric: nil))
+        for (k, text) in best.texts.enumerated() {
+            parts.append(Part(text: text, x: x, width: best.widths[k], spaced: k > 0 && language.spaced, lyric: nil))
             x += best.widths[k] + (gaps > 0 ? space + extra / Double(gaps) : 0)
         }
         return parts
@@ -1928,14 +1948,15 @@ struct BookCamera: Equatable {
     /// it comes on without a break (set just under it, `BookPage.wall`):
     /// moved across, down or back just enough, with room for the hand.
     /// Of a long next line, its opening words.
-    static func showing(_ next: BookPage.Place, on place: BookPage.Place, from camera: BookCamera, view: CGSize) -> BookCamera {
+    /// Likewise the line's own backing vocals, lifted over it.
+    static func showing(_ next: BookPage.Place?, on current: CGRect, from camera: BookCamera, view: CGSize) -> BookCamera {
         var camera = camera
-        let frame = next.frame
-        let margin = 1.6, edge = 0.06, opening = BookWall.opening
+        let frame = next.map { CGRect(x: $0.frame.minX, y: $0.frame.minY, width: min($0.frame.width, BookWall.opening),
+                                      height: $0.frame.height) }.map { $0.union(current) } ?? current
+        let margin = 1.6, edge = 0.06
         // Across: both in the width, the line on screen as near the middle as can be.
         let half = { (zoom: Double) in Double(view.width) * (0.5 - edge) / zoom - margin }
-        let from = min(Double(frame.minX), Double(place.frame.minX))
-        let to = max(min(Double(frame.maxX), Double(frame.minX) + opening), Double(place.frame.maxX))
+        let from = Double(frame.minX), to = Double(frame.maxX)
         if to - from > 2 * half(camera.zoom) {
             camera.zoom = max(0.3, min(camera.zoom, Double(view.width) * (1 - 2 * edge) / (to - from + 2 * margin)))
         }
@@ -1944,9 +1965,9 @@ struct BookCamera: Equatable {
         // Down (or up): within the frame under (or over) the focus height.
         let below = Double(frame.maxY) - Double(camera.centre.y) + margin
         let above = Double(camera.centre.y) - Double(frame.minY) + margin
-        let room = (below > 0 ? 1 - focusHeight : focusHeight) * Double(view.height) * (1 - 2 * edge)
-        let needed = max(below, above)
-        if needed * camera.zoom > room { camera.zoom = max(0.3, room / needed) }
+        let height = Double(view.height) * (1 - 2 * edge)
+        if below * camera.zoom > (1 - focusHeight) * height { camera.zoom = max(0.3, (1 - focusHeight) * height / below) }
+        if above * camera.zoom > focusHeight * height { camera.zoom = max(0.3, focusHeight * height / above) }
         return camera
     }
 
@@ -1958,9 +1979,12 @@ struct BookCamera: Equatable {
             let place = places[index]
             var camera = target(place, page: page, view: view, framing: framing)
             camera.focus = Double(place.frame.midY)
-            if framing == .closeUp, page.wall != nil, index + 1 < places.count,
-               places[index + 1].start - place.end < BookPage.restGap {
-                camera = showing(places[index + 1], on: place, from: camera, view: view)
+            if framing == .closeUp, page.wall != nil {
+                let next = index + 1 < places.count && places[index + 1].start - place.end < BookPage.restGap ? places[index + 1] : nil
+                let lifted = page.lifts[place.row]
+                if next != nil || lifted != nil {
+                    camera = showing(next, on: lifted.map { $0.union(place.frame) } ?? place.frame, from: camera, view: view)
+                }
             }
             var stop = Stop(set: place.start - lead, focus: place.start, camera: camera)
             // Only onto a line set close by (`BookPage.wall`): never a quick

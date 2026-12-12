@@ -149,18 +149,44 @@ final class BookLayoutTests: XCTestCase {
     /// current line": a long song with breaks, on the laptop, the monitor
     /// and at the largest lyric size: while each line is sung, it and the
     /// next line's place (its opening words, if it is long) are on screen.
-    func testTheNextLinesPlaceIsInViewWhileALineIsSung() {
+    /// A long song: quick lines and slow, breaks, and backing vocals at a
+    /// line's start, middle and end, wider than it, after a break, and alone.
+    lazy var long: [LyricsFetcher.Line] = {
         var long: [LyricsFetcher.Line] = []
-        let texts = ["the kettle hums at half past nine", "I kept your jacket by the door", "run run run",
-                     "all the streetlights know my name and every one of them is calling", "so I walk a little more",
-                     "paper boats along the kerb", "hold on", "every one a thing you said and never meant to say out loud"]
+        let texts = ["the kettle hums at half past nine", "(oh) I kept your jacket by the door", "run run run",
+                     "all the streetlights know my name and every one of them is calling", "so I walk (walk) a little more",
+                     "paper boats along the kerb (along the kerb)", "hold on", "(ooh ooh ooh)",
+                     "every one a thing you said and never meant to say out loud",
+                     "say it (say it twice, say it twice and mean it)"]
         var at = 2.0
         for k in 0..<64 {
             long.append(line(texts[k % texts.count], at, step: k % 3 == 0 ? 0.14 : 0.3))
             at = long.last!.end + (k % 11 == 10 ? 9 : k % 4 == 0 ? 0.1 : 0.9)
         }
+        return long
+    }()
+
+    /// The lines of the page holding `row`'s lifted backing vocals.
+    func lifted(_ page: BookPage, row: Int) -> [BookPage.Line] {
+        guard let place = page.place(row: row) else { return [] }
+        return page.lines.enumerated().filter { number, line in
+            !place.lines.contains(number) && line.parts.contains { $0.lyric?.row == row }
+        }.map(\.element)
+    }
+
+    func testTheNextLinesPlaceIsInViewWhileALineIsSung() throws {
         let page = page(long, seed: 23)
         XCTAssertEqual(page.places.count, 64)
+        // Lifted backing has a line of the wall to itself, just over its lead,
+        // and no other two lyric lines are set next to each other.
+        let wall = try XCTUnwrap(page.wall)
+        XCTAssertGreaterThan(page.places.filter { !lifted(page, row: $0.row).isEmpty }.count, 15)
+        for y in wall.rows.keys where wall.rows[y + 1] != nil {
+            let upper = page.lines.filter { abs($0.baseline - wall.baseline(y)) < 0.01 }.flatMap(\.parts).compactMap(\.lyric)
+            let lower = page.lines.filter { abs($0.baseline - wall.baseline(y + 1)) < 0.01 }.flatMap(\.parts).compactMap(\.lyric)
+            XCTAssertTrue(upper.allSatisfy(\.backing), "row \(y): only backing over a lead")
+            XCTAssertEqual(Set(upper.map(\.row)), Set(lower.map(\.row)), "row \(y): its own lead's")
+        }
         for (a, b) in zip(page.places, page.places.dropFirst()) {
             XCTAssertGreaterThan(b.frame.midY, a.frame.midY + metrics.leading * 1.5, "line \(b.row) reads on down the wall")
         }
@@ -170,9 +196,14 @@ final class BookLayoutTests: XCTestCase {
                 let view = CGSize(width: stage.width / em, height: stage.height / em)
                 for (a, b) in zip(page.places, page.places.dropFirst()) where b.start - a.end < BookPage.restGap {
                     let shown = CGRect(x: b.frame.minX, y: b.frame.minY, width: min(b.frame.width, 13), height: b.frame.height)
+                    // Its backing, lifted over it.
+                    let over = lifted(page, row: a.row).flatMap { line in line.parts.filter { $0.lyric?.row == a.row }.map {
+                        CGRect(x: line.x + $0.x, y: line.baseline - BookPage.inkTop, width: $0.width, height: BookPage.inkTop + BookPage.inkBottom)
+                    } }.reduce(CGRect.null) { $0.union($1) }
+                    let frames = [("line \(a.row)", a.frame), ("next line \(b.row)", shown)] + (over.isNull ? [] : [("backing \(a.row)", over)])
                     for time in stride(from: a.start + 0.8, through: min(a.end, b.start - BookCamera.lead), by: 0.25) {
                         let camera = BookCamera.at(time, page: page, view: view, drift: true)
-                        for (what, frame) in [("line \(a.row)", a.frame), ("next line \(b.row)", shown)] {
+                        for (what, frame) in frames {
                             let topLeft = onStage(CGPoint(x: frame.minX, y: frame.minY), camera: camera, em: em, stage: stage)
                             let bottomRight = onStage(CGPoint(x: frame.maxX, y: frame.maxY), camera: camera, em: em, stage: stage)
                             let label = "\(stage) ×\(size) \(what) at \(time)"
@@ -195,8 +226,8 @@ final class BookLayoutTests: XCTestCase {
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
-        for song in [song, fast] {
-            let page = page(song)
+        for (song, seed) in [(song, 7), (fast, 7), (long, 23)] {
+            let page = page(song, seed: seed)
             let stops = BookCamera.stops(page, view: view, framing: .closeUp)
             for (a, b) in zip(page.places, page.places.dropFirst()) where b.start - a.end >= BookPage.restGap {
                 let rest = try XCTUnwrap(stops.first { $0.roam != nil && $0.set > a.start && $0.set < b.start })
@@ -212,6 +243,14 @@ final class BookLayoutTests: XCTestCase {
                 // landing, not a jump.
                 let set = BookCamera.at(onto.set, page: page, view: view, drift: false).centre
                 XCTAssertLessThan(hypot(set.x - b.frame.midX, set.y - b.frame.midY), 4, "line \(b.row)")
+                // And it eases in from the drift, no faster than a quick drift.
+                var fastest = 0.0
+                for step in stride(from: onto.set - 0.5, through: onto.set + onto.span, by: 1.0 / 60) {
+                    let p = BookCamera.at(step, page: page, view: view, drift: false).centre
+                    let q = BookCamera.at(step + 1.0 / 60, page: page, view: view, drift: false).centre
+                    fastest = max(fastest, hypot(q.x - p.x, q.y - p.y) * 60)
+                }
+                XCTAssertLessThan(fastest, BookCamera.Roam.pace * 2.5, "line \(b.row): landing")
             }
         }
     }
@@ -459,6 +498,43 @@ final class BookLayoutTests: XCTestCase {
                 XCTAssertEqual(BookInk.covered(cover, line: line, inked: after).max(), 0)
             }
         }
+    }
+
+    /// Stand-in prose reads as the book: a run ending where one of its
+    /// sentences ends, its stop left to the line (never "the." or "was..").
+    func testStandInProseEndsWhereASentenceEnds() {
+        let japanese = ["海の見える町で", "君の名前を呼んだ", "夜明けまで歩いた"].enumerated().map { line($0.element, 4 + Double($0.offset) * 3.5) }
+        for page in [page(), page(fast), page(long, seed: 23), page(japanese)] {
+            for (number, covers) in page.covers {
+                for cover in covers {
+                    let last = cover.parts.last?.text ?? ""
+                    XCTAssertFalse(last.last.map { ".,;:!?。、，！？…".contains($0) } ?? true, "line \(number): \(cover.parts.map(\.text))")
+                    // Every word of the run is the book's own.
+                    let sentences = page.metrics.language.bridges.joined(separator: " ")
+                    XCTAssertTrue(cover.parts.allSatisfy { sentences.contains($0.text) }, "\(cover.parts.map(\.text))")
+                }
+            }
+        }
+    }
+
+    /// Unspaced and glued (Japanese), backing vocals in full-width brackets
+    /// are lifted the same way, the lead set close up.
+    func testJapaneseBackingVocalsAreLiftedToo() throws {
+        var song = ["海の見える町で", "君の名前を呼んだ", "夜明けまで歩いた"].enumerated().map { line($0.element, 4 + Double($0.offset) * 3.5) }
+        let words = ["君を", "（ずっと）", "待って", "た"].enumerated().map {
+            LyricsFetcher.Word(text: $0.element, start: 15 + Double($0.offset) * 0.4, end: 15.35 + Double($0.offset) * 0.4)
+        }
+        song.append(LyricsFetcher.Line(start: 15, end: 16.6, text: words.map(\.text).joined(), words: words,
+                                       isInstrumental: false, wordTimed: true))
+        let page = page(song, glue: [3: [false, false, false, true]])
+        XCTAssertEqual(page.metrics.language, .japanese)
+        let place = try XCTUnwrap(page.place(row: 3))
+        let lead = place.lines.flatMap { page.lines[$0].parts.filter { $0.lyric?.row == 3 } }
+        XCTAssertEqual(lead.map(\.text), ["君を", "待って", "た"])
+        XCTAssertFalse(lead.last!.spaced, "た glued to the word before it")
+        let above = lifted(page, row: 3)
+        XCTAssertEqual(above.flatMap { $0.parts.filter { $0.lyric?.row == 3 } }.map(\.text), ["ずっと"])
+        XCTAssertEqual(above.first?.baseline ?? 0, page.lines[place.lines[0]].baseline - page.metrics.leading, accuracy: 1e-9)
     }
 
     func testAFastLineIsSetJustUnderTheLastOne() {
