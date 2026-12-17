@@ -67,6 +67,18 @@ extension UISnapshotCatalogue {
             still("stats-3-no-up-next", "Night stats when the next song isn't known: no Up next") {
                 F.statsFrame(F.stats(singers: 3, upNext: false), age: nil)
             },
+            still("guide-verse", "The notes ahead, a learned tune: Lead on the low verse, drawn where written") {
+                F.guideFrame(time: F.guideMoments[0])
+            },
+            still("guide-verse-end", "The verse's last held note, the high chorus coming in from the right") {
+                F.guideFrame(time: F.guideMoments[1])
+            },
+            still("guide-chorus", "Into the chorus: the notes already shown stay on their lanes") {
+                F.guideFrame(time: F.guideMoments[2])
+            },
+            still("guide-chorus-late", "Late in the chorus") {
+                F.guideFrame(time: F.guideMoments[3])
+            },
             board("a-card-enter", "a. The end card entering") {
                 F.storyboard([0.10, 0.35, 0.60, 0.90, 1.30, 1.75, 2.20, 3.00].map { t in
                     ("+\(Int((t * 1000).rounded())) ms", AnyView(F.cardFrame(F.card(mics: 2), age: t, size: F.cell)))
@@ -287,6 +299,79 @@ enum KaraokeScoreFixture {
                 StripBeat(label: "chevron in", mics: 3, time: chevronMoment, leap: true),
                 StripBeat(label: "out +120 ms", mics: 2, time: leave + 0.12),
                 StripBeat(label: "out +250 ms", mics: 2, time: leave + 0.25)]
+    }
+
+    // MARK: The notes ahead (a learned tune)
+
+    /// The made-up song's tune: the first two lines low, the last two an
+    /// octave and more higher, as a learned tune would have them.
+    static let guidePhrases: [[Double]] = [low[0], low[1], high[2], high[3]]
+    static var guideTune: [KaraokeTuneNote] {
+        notes(guidePhrases, late: 0, vibratoLast: false).map { KaraokeTuneNote(start: $0.on, end: $0.off, midi: $0.midi) }
+    }
+
+    /// In the verse, on its last held note, into the chorus, late in it.
+    static var guideMoments: [Double] {
+        [lines[0].words[3].start + 0.2, lines[1].words[4].start + 0.6, lines[2].words[1].start + 0.1,
+         lines[3].words[3].start + 0.2]
+    }
+
+    /// The board at `time` with Lead singing the tune as written, the notes
+    /// ahead placed and the window stepped as the model does it, every 30 ms
+    /// from the start (`KaraokeScoringModel.publish`).
+    static func guideBoard(time: Double) -> KaraokeLiveBoard {
+        let tune = guideTune
+        let sung = points(notes(guidePhrases, late: 0.10), seed: 11, until: lastLeave + 2)
+        func state(at t: Double) -> KaraokeLiveState {
+            var state = KaraokeLiveState()
+            state.trail = sung.filter { $0.time > t - KaraokeScoring.trailSeconds && $0.time <= t + 1e-9 }
+            state.time = t
+            state.midi = state.trail.last?.midi
+            state.voiced = state.midi != nil
+            return state
+        }
+        func around(_ t: Double) -> [KaraokeTuneNote] {
+            tune.filter { $0.end >= t - KaraokeScoringModel.guideBehind && $0.start <= t + KaraokeScoringModel.guideAhead }
+        }
+        var follow = KaraokeViewFollow(), register = KaraokeGuideRegister()
+        var heard = -Double.infinity
+        var drawn: [KaraokeTuneNote] = []
+        var t = 0.0
+        while t < time {
+            t = min(time, t + 0.03)
+            let now = state(at: t)
+            let fresh: [(time: Double, midi: Double)] = now.trail.filter { $0.time > heard }.compactMap { point in
+                point.midi.map { (point.time, $0) }
+            }
+            heard = now.trail.last?.time ?? heard
+            register.hear(fresh, until: t, notes: tune)
+            register.settle(from: KaraokeGuideRegister.nextPhrase(in: tune, from: t + KaraokeScoringModel.guideAhead + 0.01))
+            drawn = around(t).map { note -> KaraokeTuneNote in
+                KaraokeTuneNote(start: note.start, end: note.end, midi: note.midi + Double(12 * register.octave(at: note.start)))
+            }
+            let voices = [KaraokeViewFollow.voice(id: "0", index: 0, state: now, now: t)].compactMap { $0 }
+            follow.step(voices, dt: 0.03, guide: KaraokeScoringModel.guideRange(drawn, at: t))
+        }
+        var board = KaraokeLiveBoard()
+        board.mics = [KaraokeMicLive(id: "0", index: 0, name: names[0], state: state(at: time))]
+        board.view = follow
+        board.guide = drawn
+        return board
+    }
+
+    static func guideFrame(time: Double, size: CGSize = full) -> some View {
+        let presence = KaraokeStripTimeline.presence(appearAge: time - (firstLine - KaraokeStripTimeline.lead),
+                                                     leaveAge: time - (lastLeave + KaraokeStripTimeline.leaveAfter),
+                                                     reduced: false)
+        let state = KaraokeStripState(board: guideBoard(time: time), time: time, opacity: presence.opacity, offset: presence.x)
+        return ZStack {
+            backdrop(time)
+            KaraokeStage(lines: lines, schedule: schedule, time: time, look: .stage, font: font, readingFont: readingFont,
+                         cache: cache)
+            KaraokeScoreView(strip: state, reduceMotion: false, font: font, cache: cache)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
     // MARK: Cards and stats
