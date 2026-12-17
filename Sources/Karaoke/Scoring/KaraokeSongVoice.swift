@@ -367,16 +367,21 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     /// The stretches before, in song order, each part of the song once.
     private var frames: [KaraokeMelody.Frame] = []
 
-    /// `makeModel` nil: Apple's isolation alone.
+    /// `makeModel` nil: Apple's isolation alone. `gates`: what SCNet's
+    /// vocal is gated by (Apple's isolation always by the strict gate).
     init(songTime: @escaping KaraokeHarmonyFeed.SongClock, makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker,
-         makeModel: ModelMaker?) {
+         makeModel: ModelMaker?, gates: KaraokeMelody.Gates = .stem) {
         self.songTime = songTime
         self.makeModel = makeModel
         apple = makeModel == nil || !Self.usable
         let made = made
-        byModel = KaraokeMelody.Tracker { _ in made }
+        byModel = KaraokeMelody.Tracker(gates: gates) { _ in made }
         byApple = KaraokeMelody.Tracker(makeSeparator: makeSeparator)
+        modelHearing = gates == .stem ? KaraokeTune.stemHearing : 1
     }
+
+    /// `KaraokeTune.hearing` of what SCNet's vocal gives.
+    private let modelHearing: Int
 
     func setLatency(_ seconds: Double) {
         state.lock(); latency = seconds.isFinite ? max(0, min(seconds, 5)) : 0; state.unlock()
@@ -407,7 +412,7 @@ final class KaraokeTuneFeed: @unchecked Sendable {
         await withCheckedContinuation { done in
             queue.async { [self] in
                 end(keeping: host)
-                done.resume(returning: frames.isEmpty ? nil : Heard(frames: frames, hearing: apple ? 0 : 1))
+                done.resume(returning: frames.isEmpty ? nil : Heard(frames: frames, hearing: apple ? 0 : modelHearing))
                 model = nil
             }
         }

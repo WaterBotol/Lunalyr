@@ -297,7 +297,7 @@ final class KaraokeTuneLearner: ObservableObject {
             }
         }
         guard music.permitted else { finish(); set(.notPermitted); return }
-        let best = makeModel != nil && KaraokeTuneFeed.usable ? 1 : 0
+        let best = makeModel != nil && KaraokeTuneFeed.usable ? KaraokeTune.stemHearing : 0
         if checked.map({ $0 != (now.key, now.lines.count, best) }) ?? true {
             checked = (now.key, now.lines.count, best)
             let sung = windows(now)
@@ -393,8 +393,11 @@ final class KaraokeTuneLearner: ObservableObject {
         found.tune?.hearing = heard.hearing
         // A glimpse of a song (skipped, or sought) isn't worth a log line.
         guard found.tune != nil || Double(frames.count) * KaraokePitch.hopSeconds > Self.shortest else { return }
-        KaraokeLog.tune(found, saved: found.tune.map(store.keepLearned) ?? false,
-                        while: heard.hearing > 0 ? "listening (SCNet)" : "listening")
+        let saved = found.tune.map(store.keepLearned) ?? false
+        let kept = saved ? store.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration) : nil
+        let diagnosis = KaraokeTune.Diagnosis(frames, song: song, shift: ended.song.shift, framesShift: 0)
+        KaraokeLog.tune(found, saved: saved, while: heard.hearing > 0 ? "listening (SCNet)" : "listening",
+                        diagnosis: diagnosis, kept: kept)
         checked = nil
     }
 

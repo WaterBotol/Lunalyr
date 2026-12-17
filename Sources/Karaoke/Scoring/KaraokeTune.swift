@@ -72,15 +72,27 @@ struct KaraokeTune: Codable, Equatable {
     /// A learned tune's listens, oldest first; nil in a chart, and in a tune
     /// learned before they were kept (its notes are then the one listen).
     var takes: [[KaraokeTuneNote]]?
-    /// How a learned tune's vocal was taken out of the song: 1 by SCNet
-    /// (`KaraokeSongVoice`), nil or 0 by Apple's isolation, which hears far
-    /// less of it. The two aren't merged.
+    /// How a learned tune's vocal was taken out of the song and heard: 2 by
+    /// SCNet (`KaraokeSongVoice`) through the stem's own gates
+    /// (`KaraokeMelody.Gates.stem`, December 2026), 1 by SCNet through the
+    /// strict gate, nil or 0 by Apple's isolation, which hears far less of
+    /// it. Different ways aren't merged: a better one is learned again
+    /// (`newer`) and replaces the tune once it holds more of it.
     var hearing: Int?
     /// The parts of the song each of `takes` heard (s, from, to, from, to…):
     /// a skip leaves a hole. Empty, or nil in all, where that wasn't kept:
     /// then it is from a listen's first note to its last. In one listen's
     /// tune, its own alone.
     var heard: [[Double]]?
+    /// Listens heard a better way than this tune's (`newerHearing`), kept
+    /// apart until together they hold more of the song than it does: an old
+    /// tune is never thrown away for a thinner one. Nil when there are none.
+    var newer: [[KaraokeTuneNote]]?
+    var newerHeard: [[Double]]?
+    var newerHearing: Int?
+
+    /// The way the app hears a song now, where SCNet runs.
+    static let stemHearing = 2
 
     /// Seconds of tune.
     var seconds: Double { notes.reduce(0) { $0 + max(0, $1.end - $1.start) } }
@@ -113,8 +125,15 @@ struct KaraokeTune: Codable, Equatable {
     /// The notes in a heard reference, confident frames only. `shift` is
     /// what the frames' time is ahead of the notes'.
     static func notes(_ frames: [KaraokeMelody.Frame], shift: Double = 0) -> [KaraokeTuneNote] {
+        var dropped = 0
+        return notes(frames, shift: shift, dropped: &dropped)
+    }
+
+    /// The same, counting the confident frames left out in pieces under `shortest`.
+    static func notes(_ frames: [KaraokeMelody.Frame], shift: Double = 0, dropped: inout Int) -> [KaraokeTuneNote] {
         let heard = frames.compactMap { f in f.confident ? f.midi.map { (time: f.time, midi: $0) } : nil }
         var notes: [KaraokeTuneNote] = []
+        var lost = 0
         var i = 0
         while i < heard.count {
             // One breath: no gap, no leap between neighbours.
@@ -131,7 +150,7 @@ struct KaraokeTune: Codable, Equatable {
             var first = 0
             func close(_ last: Int) {
                 let from = heard[i + first].time, to = heard[i + last].time + KaraokePitch.hopSeconds
-                guard to - from >= shortest - 1e-6 else { return }
+                guard to - from >= shortest - 1e-6 else { lost += last - first + 1; return }
                 let pitches = heard[(i + first)...(i + last)].map(\.midi).sorted()
                 notes.append(.init(start: from - shift, end: to - shift, midi: pitches[pitches.count / 2]))
             }
@@ -150,6 +169,7 @@ struct KaraokeTune: Codable, Equatable {
             close(smooth.count - 1)
             i = end + 1
         }
+        dropped += lost
         return notes
     }
 
@@ -200,6 +220,13 @@ struct KaraokeTune: Codable, Equatable {
         return zip(takes, kept).map { ($0, $1) }
     }
 
+    /// The listens heard a better way, kept apart (`newer`).
+    var newerListens: [(notes: [KaraokeTuneNote], heard: [Double])] {
+        let takes = newer ?? []
+        let kept = newerHeard?.count == takes.count ? newerHeard ?? [] : Array(repeating: [], count: takes.count)
+        return zip(takes, kept).map { ($0, $1) }
+    }
+
     /// Where at least two listens heard the song.
     static func heardTwice(_ listens: [(notes: [KaraokeTuneNote], heard: [Double])]) -> [ClosedRange<Double>] {
         var edges: [(at: Double, step: Int)] = []
@@ -225,14 +252,7 @@ struct KaraokeTune: Codable, Equatable {
     static func learned(title: String, artist: String, duration: Double, frames: [KaraokeMelody.Frame],
                         song: KaraokeScoringSong, shift: Double, framesShift: Double)
         -> (tune: KaraokeTune?, heard: Double, sung: Double) {
-        let lines = song.lines.map { window($0.start, $0.end, shift: shift) }
-        var next = 0
-        let sungFrames = frames.filter { frame in
-            let time = frame.time - framesShift
-            // Frames are in time order; a line may start before the last one ended.
-            while next < lines.count, lines[next].upperBound < time { next += 1 }
-            return lines[next...].prefix(4).contains { $0.contains(time) }
-        }
+        let sungFrames = inLines(frames, song: song, shift: shift, framesShift: framesShift)
         let parts = stretches(frames.map(\.time), shift: framesShift)
         let tune = KaraokeTune(source: .learned, title: title, artist: artist, duration: duration,
                                notes: notes(sungFrames, shift: framesShift), heard: [flat(parts)])
@@ -242,6 +262,54 @@ struct KaraokeTune: Codable, Equatable {
         }
         let enough = sung > 0 && !tune.notes.isEmpty && there >= leastShare * sung && tune.seconds >= leastShare * there
         return (enough ? tune : nil, tune.seconds, sung)
+    }
+
+    /// The frames (in time order) within reach of a line (`window`).
+    static func inLines(_ frames: [KaraokeMelody.Frame], song: KaraokeScoringSong, shift: Double,
+                        framesShift: Double) -> [KaraokeMelody.Frame] {
+        let lines = song.lines.map { window($0.start, $0.end, shift: shift) }
+        var next = 0
+        return frames.filter { frame in
+            let time = frame.time - framesShift
+            // Frames are in time order; a line may start before the last one ended.
+            while next < lines.count, lines[next].upperBound < time { next += 1 }
+            return lines[next...].prefix(4).contains { $0.contains(time) }
+        }
+    }
+
+    /// Where a listen's frames went, within reach of the lines only (a break
+    /// or a skipped piece would swamp the rest): kept in a note, or why not.
+    /// For the per-listen log, so a real song tells which gate costs most.
+    struct Diagnosis: Equatable {
+        var frames = 0
+        /// Confident frames in a note.
+        var kept = 0
+        /// Confident frames in a piece too short to be a note (`shortest`).
+        var short = 0
+        var rejected: [KaraokeMelody.Rejection: Int] = [:]
+
+        init() {}
+
+        init(_ frames: [KaraokeMelody.Frame], song: KaraokeScoringSong, shift: Double, framesShift: Double) {
+            let sung = KaraokeTune.inLines(frames, song: song, shift: shift, framesShift: framesShift)
+            self.frames = sung.count
+            var short = 0
+            _ = KaraokeTune.notes(sung, shift: framesShift, dropped: &short)
+            self.short = short
+            kept = sung.filter(\.confident).count - short
+            for frame in sung where !frame.confident {
+                rejected[frame.rejected ?? .unpitched, default: 0] += 1
+            }
+        }
+
+        /// "62 % kept; unpitched 20 %, clarity 9 %, …", or nil with no frames.
+        var text: String? {
+            guard frames > 0 else { return nil }
+            func share(_ count: Int) -> String { "\(Int((Double(count) / Double(frames) * 100).rounded())) %" }
+            var parts = KaraokeMelody.Rejection.allCases.map { "\($0.rawValue) \(share(rejected[$0] ?? 0))" }
+            parts.append("too short \(share(short))")
+            return "\(frames) frames by the lines, \(share(kept)) in notes; " + parts.joined(separator: ", ")
+        }
     }
 
     // MARK: Several listens
@@ -259,9 +327,10 @@ struct KaraokeTune: Codable, Equatable {
     static let mostNudge = 0.3
 
     /// What several listens agree on: each moment's note is the one most of
-    /// them heard. With three or more, a note only one of them heard is left
-    /// out; with two, one listen fills in what the other missed, and nothing
-    /// is kept where they disagree.
+    /// them heard. Where only one of them heard a note it is kept (the
+    /// others heard nothing there to say otherwise: the same recording gives
+    /// the same misses, so asking two to agree only threw notes away), and
+    /// nothing is kept where they disagree and none has the most.
     static func merged(_ takes: [[KaraokeTuneNote]]) -> [KaraokeTuneNote] { merged(listens: takes.map { ($0, []) }) }
 
     static func merged(listens: [(notes: [KaraokeTuneNote], heard: [Double])]) -> [KaraokeTuneNote] {
@@ -298,32 +367,21 @@ struct KaraokeTune: Codable, Equatable {
         }
         // Onto the middle one's time, not whichever heard most.
         let middle = nudges.sorted()[nudges.count / 2]
-        // A listen that began late, stopped early or skipped a part has no
-        // say outside what it heard.
-        let spans = listens.map { listen -> [Bool] in
-            var span = [Bool](repeating: false, count: length)
-            for range in heard(listen.notes, listen.heard) {
-                let from = max(0, Int((min(range.lowerBound, 1e6) / hop).rounded()))
-                let to = min(length - 1, Int((min(range.upperBound, 1e6) / hop).rounded()))
-                if from <= to { for k in from...to { span[k] = true } }
-            }
-            return span
-        }
         var frames: [KaraokeMelody.Frame] = []
         for k in 0..<length {
-            var pitches: [Double] = [], listened = 0
+            var pitches: [Double] = []
             for index in lanes.indices {
                 let at = k + nudges[index] - middle
                 guard lanes[index].indices.contains(at) else { continue }
-                if spans[index][at] { listened += 1 }
                 if let midi = lanes[index][at] { pitches.append(midi) }
             }
             guard !pitches.isEmpty else { continue }
             let groups = pitches.map { centre in pitches.filter { abs($0 - centre) <= agreement } }
             let best = groups.max { $0.count < $1.count }!
-            // A tie between two different notes settles nothing.
+            // Agreement settles conflicts only; a tie between two different
+            // notes settles nothing.
             let rivals = pitches.count - best.count
-            guard best.count > rivals, best.count >= (listened >= 3 ? 2 : 1) else { continue }
+            guard best.count > rivals else { continue }
             frames.append(.init(time: Double(k) * hop, midi: best.reduce(0, +) / Double(best.count), confidence: 1,
                                 confident: true, margin: -120))
         }
@@ -541,11 +599,6 @@ final class KaraokeTuneStore: ObservableObject {
     /// A learned tune is this recording's when their lengths are this near (s).
     nonisolated static let sameLength = 2.0
 
-    /// The least of the old tune's length a better-heard listen replaces it
-    /// with. Well under 1: one listen may hold less than four merged, and
-    /// while it doesn't replace them the song is never known.
-    nonisolated static let betterShare = 0.5
-
     init(folder: URL) {
         self.folder = folder
         count()
@@ -595,24 +648,56 @@ final class KaraokeTuneStore: ObservableObject {
 
     /// Keeps one listen of a recording and merges it with those kept before.
     /// Past `mostTakes`, one is dropped: the rest still heard as much of the
-    /// song twice, and have the most of its tune in common. Listens heard a better way (`hearing`)
-    /// replace the others, unless one is only a scrap of the tune, and then stay.
+    /// song twice, and have the most of its tune in common. Listens heard a
+    /// worse way (`hearing`) than the tune kept change nothing. Listens heard
+    /// a better way are kept apart (`newer`) and merged among themselves; they
+    /// replace the tune once they hold at least as much of it, so an old tune
+    /// is never lost to a thinner one.
     /// Returns whether a tune of the recording is kept.
     @discardableResult
     func keepLearned(_ guide: KaraokeTune) -> Bool {
         guard guide.source == .learned, let duration = guide.duration, !guide.notes.isEmpty else { return false }
         let found = learnedFile(title: guide.title, artist: guide.artist, duration: duration)
-        var kept = found?.tune
-        if let old = kept, (old.hearing ?? 0) != (guide.hearing ?? 0) {
-            if (old.hearing ?? 0) > (guide.hearing ?? 0) || guide.seconds < Self.betterShare * old.seconds { return true }
-            kept = nil
-        }
         let own = (notes: guide.notes, heard: guide.heard?.first ?? [])
-        var listens = (kept?.listens ?? []) + [own]
+        let hearing = guide.hearing ?? 0
+        var merged = guide
+        merged.duration = found?.tune.duration ?? duration
+        merged.newer = nil
+        merged.newerHeard = nil
+        merged.newerHearing = nil
+        if let old = found?.tune, (old.hearing ?? 0) != hearing {
+            if (old.hearing ?? 0) > hearing { return true }
+            let before = old.newerHearing == hearing ? old.newerListens : []
+            let (listens, notes) = Self.merge(before + [own], own: own)
+            guard notes.reduce(0, { $0 + $1.end - $1.start }) >= old.seconds else {
+                var kept = old
+                kept.newer = listens.map(\.notes)
+                kept.newerHeard = listens.map(\.heard)
+                kept.newerHearing = hearing
+                return write(kept, to: found?.url)
+            }
+            merged.notes = notes
+            merged.takes = listens.map(\.notes)
+            merged.heard = listens.map(\.heard)
+            return write(merged, to: found?.url)
+        }
+        let (listens, notes) = Self.merge((found?.tune.listens ?? []) + [own], own: own)
+        merged.notes = notes
+        merged.takes = listens.map(\.notes)
+        merged.heard = listens.map(\.heard)
+        return write(merged, to: found?.url)
+    }
+
+    typealias Listen = (notes: [KaraokeTuneNote], heard: [Double])
+
+    /// At most `mostTakes` listens and what they agree on. Past it, the merge
+    /// without each: the one whose absence leaves most goes, among those
+    /// whose absence leaves as much of the song heard twice (give or take
+    /// `slack` s: listens begin and end apart). Listens that agree on
+    /// nothing: `own` stands alone.
+    private static func merge(_ given: [Listen], own: Listen) -> (listens: [Listen], notes: [KaraokeTuneNote]) {
+        var listens = given
         if listens.count > KaraokeTune.mostTakes {
-            // The merge without each: the one whose absence leaves most goes,
-            // among those whose absence leaves as much of the song heard
-            // twice (give or take `slack` s: listens begin and end apart).
             let slack = 10.0
             let without = listens.indices.map { index -> (twice: Double, tune: Double) in
                 var rest = listens
@@ -624,23 +709,24 @@ final class KaraokeTuneStore: ObservableObject {
             let fine = without.indices.filter { without[$0].twice >= most - slack }
             listens.remove(at: fine.max { without[$0].tune < without[$1].tune } ?? 0)
         }
-        var merged = guide
-        merged.duration = found?.tune.duration ?? duration
-        merged.notes = KaraokeTune.merged(listens: listens)
-        // Listens that agree on nothing: the new one stands alone.
-        if merged.notes.isEmpty { merged.notes = guide.notes; listens = [own] }
-        merged.takes = listens.map(\.notes)
-        merged.heard = listens.map(\.heard)
-        return write(merged, to: found?.url)
+        let notes = KaraokeTune.merged(listens: listens)
+        if notes.isEmpty { return ([own], own.notes) }
+        return (listens, notes)
     }
 
     /// The sung stretches of this recording still worth hearing: all of them
     /// until `mostTakes` listens are kept (heard as well as `hearing` or
     /// better), then those fewer than two of them heard, and none once the
-    /// song is known (`knownShare`).
+    /// song is known (`knownShare`). A tune heard a worse way is heard again
+    /// until listens the new way replace it, or `mostTakes` of them couldn't
+    /// (it then stays: it holds more).
     func wanting(title: String, artist: String, duration: Double, hearing: Int = 0, sung: [ClosedRange<Double>]) -> [ClosedRange<Double>] {
-        guard let tune = learned(title: title, artist: artist, duration: duration), (tune.hearing ?? 0) >= hearing,
-              tune.listens.count >= KaraokeTune.mostTakes else { return sung }
+        guard let tune = learned(title: title, artist: artist, duration: duration) else { return sung }
+        guard (tune.hearing ?? 0) >= hearing else {
+            let tried = (tune.newerHearing ?? 0) >= hearing ? tune.newer?.count ?? 0 : 0
+            return tried >= KaraokeTune.mostTakes ? [] : sung
+        }
+        guard tune.listens.count >= KaraokeTune.mostTakes else { return sung }
         let twice = KaraokeTune.heardTwice(tune.listens)
         let parts = sung.map { (range: $0, length: $0.upperBound - $0.lowerBound, heard: KaraokeTune.overlap($0, twice)) }
         let all = parts.reduce(0) { $0 + $1.length }

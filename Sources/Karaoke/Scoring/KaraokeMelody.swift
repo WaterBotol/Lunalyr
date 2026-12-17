@@ -16,7 +16,8 @@ import os
 //      1 − `KaraokePitch.threshold`), the isolated voice is no more than
 //      `minimumVoiceMarginDB` under the mix it came from (a band with no
 //      lead comes through about 28 dB down, a sung lead about 0–10 dB), and
-//      its pitch holds within `stableCents` for `stableSeconds`.
+//      its pitch holds within `stableCents` for `stableSeconds`. SCNet's
+//      vocal for learning has gentler gates of its own (`Gates.stem`).
 // research: work/karaoke-mode-renders/round2/research-auto-melody.md (§4, §5).
 // YIN on the raw mix calls a band with no lead "voiced" about 26 % of the
 // time; the gate is there to reject that.
@@ -174,6 +175,72 @@ enum KaraokeMelody {
     /// Confidence: half from clarity above `minimumClarity`, half from the
     /// margin above `minimumVoiceMarginDB`, full at `fullMarginDB` above it.
     static let fullMarginDB = 15.0
+    /// What a frame must pass to count, and how a run of them holds.
+    /// `strict` is the gate above, for Apple's isolation (live, and learning
+    /// where SCNet can't run): a band leaks through it, so every frame must
+    /// be clear on its own and a run is measured against its first frame.
+    /// `stem` is for SCNet's vocal stem (`KaraokeTuneFeed`), where the band
+    /// is mostly gone and the strict gate threw most of the singing away:
+    /// on the owner's 80 tunes a listen kept notes for about 27 % of what it
+    /// heard, and in a simulation of the strict gate a note whose frames are
+    /// 90 % clear keeps only 72 % of them (side-session notes,
+    /// LEARN-TUNES-MODELS.md §1.2–1.3). So, for the stem:
+    ///   - hysteresis: a run starts only as clear as before (d′ ≤ 0.15) but
+    ///     goes on down to d′ ≤ 0.22, and 6 dB further under the mix;
+    ///   - failing frames for up to `bridge` s inside a run don't end it
+    ///     (they still count for nothing themselves);
+    ///   - steadiness is measured against the median of the run's last
+    ///     `medianFrames`, not its first frame, so a glide, a scoop or a wide
+    ///     vibrato no longer starts the run over.
+    /// Tuned on a synthetic singer (breathy, in a room, a harmony in the
+    /// chorus) over a synthetic band through SCNet (KaraokeMelodyTrialTests):
+    /// sung frames kept rose from 63 to 81 %, right ones from 59 to 73 %,
+    /// and those kept that are right fell from 93 to 90 %. Going on down to
+    /// d′ 0.30 (the level `KaraokePitchPath` holds a voice through) took
+    /// more octave slips; a 50–60 ms run took frames from the band alone.
+    /// The 80 ms run stays.
+    struct Gates: Equatable {
+        /// Clarity (1 − d′) to start a run, and to stay in one.
+        var startClarity: Double
+        var keepClarity: Double
+        /// The voice's level against the mix (dB) to start a run, and to stay in one.
+        var startMarginDB: Double
+        var keepMarginDB: Double
+        /// Failing frames a run carries through (s); 0: none.
+        var bridge: Double
+        /// A frame is steady within `stableCents` of the median of the
+        /// run's last this many frames; 0: of the run's first frame.
+        var medianFrames: Int
+        /// A run counts once it has held this long (s).
+        var stableSeconds: Double
+
+        static var strict: Gates {
+            Gates(startClarity: KaraokeMelody.minimumClarity, keepClarity: KaraokeMelody.minimumClarity,
+                  startMarginDB: KaraokeMelody.minimumVoiceMarginDB, keepMarginDB: KaraokeMelody.minimumVoiceMarginDB,
+                  bridge: 0, medianFrames: 0, stableSeconds: KaraokeMelody.stableSeconds)
+        }
+
+        static var stem: Gates {
+            Gates(startClarity: KaraokeMelody.minimumClarity, keepClarity: 0.78,
+                  startMarginDB: KaraokeMelody.minimumVoiceMarginDB, keepMarginDB: KaraokeMelody.minimumVoiceMarginDB - 6,
+                  bridge: 0.06, medianFrames: 4, stableSeconds: KaraokeMelody.stableSeconds)
+        }
+    }
+
+    /// Why a frame wasn't kept, for the per-listen log (`KaraokeTune.Diagnosis`).
+    enum Rejection: String, CaseIterable, Equatable {
+        /// No pitch at all (silence, breath, a consonant).
+        case unpitched
+        /// A pitch, but not clear enough.
+        case clarity
+        /// Under `minimumVoiceRMS`.
+        case quiet
+        /// Too far under the mix it came from.
+        case margin
+        /// Passed, but its run never held long enough.
+        case unsteady
+    }
+
     /// A gap this long (s) in the stamps starts over.
     static let resync = 0.25
     /// How much reference the live board keeps (s).
@@ -191,6 +258,8 @@ enum KaraokeMelody {
         var confident: Bool
         /// Isolated voice against the mix (dB); −120 for silence.
         var margin: Double
+        /// Why it isn't confident; nil when it is, or not known.
+        var rejected: Rejection? = nil
     }
 
     /// The song's reference, in time order.
@@ -235,14 +304,19 @@ enum KaraokeMelody {
         /// The mix since `mixBase` (input sample index), for the margin.
         private var mix: [Float] = []
         private var mixBase = 0
-        /// The run of passing frames: its first pitch and time, whether it
-        /// has held long enough, and its frames held back until it has.
-        private var runMidi: Double?
+        let gates: Gates
+        /// The run of passing frames: its pitches (the last `medianFrames`,
+        /// or its first), when it began, whether it has held long enough,
+        /// its frames held back until it has, and the failing frames it is
+        /// carrying (`Gates.bridge`).
+        private var runPitches: [Double] = []
         private var runStart = 0.0
         private var runConfirmed = false
         private var held: [Frame] = []
+        private var bridging: [Frame] = []
 
-        init(makeSeparator: @escaping (Double) -> KaraokeVoiceSeparator?) {
+        init(gates: Gates = .strict, makeSeparator: @escaping (Double) -> KaraokeVoiceSeparator?) {
+            self.gates = gates
             self.makeSeparator = makeSeparator
         }
 
@@ -278,11 +352,18 @@ enum KaraokeMelody {
         /// Everything still held back (the end of the stream).
         func flush() -> [Frame] {
             // Frames held back belong to a run too short to count.
-            let out = held.map { frame -> Frame in var f = frame; f.confident = false; f.confidence = 0; return f }
+            let out = held.map { frame -> Frame in
+                var f = frame
+                f.confident = false
+                f.confidence = 0
+                f.rejected = .unsteady
+                return f
+            }
             held.removeAll()
-            runMidi = nil
+            runPitches.removeAll()
             runConfirmed = false
-            return out
+            defer { bridging.removeAll() }
+            return out + bridging
         }
 
         private func restart(rate: Double, host: Double) {
@@ -301,7 +382,8 @@ enum KaraokeMelody {
             mix.removeAll(keepingCapacity: true)
             mixBase = 0
             held.removeAll()
-            runMidi = nil
+            bridging.removeAll()
+            runPitches.removeAll()
             runConfirmed = false
         }
 
@@ -322,35 +404,75 @@ enum KaraokeMelody {
             let voice = input.reading.rms
             let margin = voice > 0 && mixLevel > 0 ? 20 * log10(voice / mixLevel) : -120
             let midi = reading.hz.map(KaraokePitch.midi)
-            let passes = midi != nil && input.reading.clarity >= KaraokeMelody.minimumClarity
-                && voice >= KaraokeMelody.minimumVoiceRMS && margin >= KaraokeMelody.minimumVoiceMarginDB
-            var frame = Frame(time: input.hostTime, midi: midi, confidence: 0, confident: false, margin: margin)
-            if passes {
-                let clarity = (input.reading.clarity - KaraokeMelody.minimumClarity) / max(1e-6, 1 - KaraokeMelody.minimumClarity)
-                let level = (margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
-                frame.confidence = max(0.01, min(1, 0.5 * max(0, min(1, clarity)) + 0.5 * max(0, min(1, level))))
-                frame.confident = true
+            // Inside a run, the gates to stay in it; else those to start one.
+            let inRun = !runPitches.isEmpty
+            let clarityNeeded = inRun ? gates.keepClarity : gates.startClarity
+            let marginNeeded = inRun ? gates.keepMarginDB : gates.startMarginDB
+            let reason: Rejection?
+            if midi == nil {
+                reason = .unpitched
+            } else if input.reading.clarity < clarityNeeded {
+                reason = .clarity
+            } else if voice < KaraokeMelody.minimumVoiceRMS {
+                reason = .quiet
+            } else if margin < marginNeeded {
+                reason = .margin
+            } else {
+                reason = nil
             }
+            var frame = Frame(time: input.hostTime, midi: midi, confidence: 0, confident: false, margin: margin, rejected: reason)
             var out: [Frame] = []
-            // Stability: a run of passing frames within ±stableCents of its first.
-            let continues = passes && runMidi.map { first in midi.map { abs($0 - first) * 100 <= KaraokeMelody.stableCents } ?? false } ?? false
-            if !continues {
+            guard reason == nil, let midi else {
+                // A failing frame inside a run: carried, up to `bridge` s.
+                let carried = Double(bridging.count + 1) * KaraokePitch.hopSeconds
+                if inRun, gates.bridge > 0, carried <= gates.bridge + 1e-6 {
+                    bridging.append(frame)
+                    return out
+                }
                 out += flush()
-                guard passes else { out.append(frame); return out }
-                runMidi = midi
+                out.append(frame)
+                return out
+            }
+            let clarity = (input.reading.clarity - KaraokeMelody.minimumClarity) / max(1e-6, 1 - KaraokeMelody.minimumClarity)
+            let level = (margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
+            frame.confidence = max(0.01, min(1, 0.5 * max(0, min(1, clarity)) + 0.5 * max(0, min(1, level))))
+            frame.confident = true
+            // Stability: within ±stableCents of the run's first frame, or of
+            // the median of its last frames.
+            var continues = false
+            if let anchor = steadyPitch() { continues = abs(midi - anchor) * 100 <= KaraokeMelody.stableCents }
+            if continues {
+                // The frames carried were inside the run: they go out in order.
+                if runConfirmed { out += bridging } else { held += bridging }
+                bridging.removeAll()
+            } else {
+                out += flush()
                 runStart = frame.time
+            }
+            // The strict gate keeps the first pitch alone.
+            if gates.medianFrames > 0 || runPitches.isEmpty { runPitches.append(midi) }
+            if gates.medianFrames > 0, runPitches.count > gates.medianFrames {
+                runPitches.removeFirst(runPitches.count - gates.medianFrames)
             }
             if runConfirmed {
                 out.append(frame)
             } else {
                 held.append(frame)
-                if frame.time - runStart + KaraokePitch.hopSeconds >= KaraokeMelody.stableSeconds - 1e-6 {
+                if frame.time - runStart + KaraokePitch.hopSeconds >= gates.stableSeconds - 1e-6 {
                     runConfirmed = true
                     out += held
                     held.removeAll()
                 }
             }
             return out
+        }
+
+        /// What a frame must be near to carry the run on; nil outside one.
+        private func steadyPitch() -> Double? {
+            guard let first = runPitches.first else { return nil }
+            guard gates.medianFrames > 0 else { return first }
+            let sorted = runPitches.sorted()
+            return sorted[sorted.count / 2]
         }
     }
 
@@ -470,9 +592,31 @@ enum KaraokeLog {
     }
 
     /// A listen's tune: how much of the singing was heard, and whether kept.
-    static func tune(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String) {
-        event("tune heard while \(doing): \(found.tune?.notes.count ?? 0) notes, \(Int(found.heard)) s of \(Int(found.sung)) s of singing; "
-            + (found.tune == nil ? "too little, not saved" : saved ? "saved" : "couldn't be saved"))
+    static func tune(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String,
+                     diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil) {
+        event(tuneText(found, saved: saved, while: doing, diagnosis: diagnosis, kept: kept))
+    }
+
+    /// The line `tune` logs: with a diagnosis, where the frames by the lines
+    /// went (`KaraokeTune.Diagnosis`), and with the tune kept, how much the
+    /// merge with the listens before holds against this one (or, while a
+    /// better way of hearing is still being tried, how far it has come).
+    static func tuneText(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String,
+                         diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil) -> String {
+        var text = "tune heard while \(doing): \(found.tune?.notes.count ?? 0) notes, \(Int(found.heard)) s of \(Int(found.sung)) s of singing; "
+            + (found.tune == nil ? "too little, not saved" : saved ? "saved" : "couldn't be saved")
+        if let line = diagnosis?.text { text += "; \(line)" }
+        if let kept, let own = found.tune {
+            if kept.hearing == own.hearing {
+                text += String(format: "; merged with %d listens: %.0f s of tune (this listen %.0f s)",
+                               max(0, kept.listens.count - 1), kept.seconds, own.seconds)
+            } else if let newer = kept.newer {
+                let tried = KaraokeTune.merged(listens: kept.newerListens).reduce(0) { $0 + $1.end - $1.start }
+                text += String(format: "; heard the new way %d times: %.0f s of tune, the old one kept (%.0f s)",
+                               newer.count, tried, kept.seconds)
+            }
+        }
+        return text
     }
 
     /// A line of its own (capture events, per-mic figures).
