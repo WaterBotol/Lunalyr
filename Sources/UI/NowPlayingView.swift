@@ -947,13 +947,10 @@ struct NowPlayingView: View {
 
         case .karaokeDesktopPicture(let url):
             ZStack {
-                // The cover's colours first: all that shows if the picture
+                // Over the cover's colours: all that shows if the picture
                 // can't be read (a dynamic or aerial wallpaper, say).
-                cover.gradient.ignoresSafeArea()
-                if let url {
-                    CustomWallpaperView(url: url, placement: .fill, paused: true, onFirstFrame: firstFrameDrawn(layer))
-                        .ignoresSafeArea()
-                }
+                KaraokeDesktopPicture(url: url, standIn: cover.gradient, onFirstFrame: firstFrameDrawn(layer))
+                    .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
