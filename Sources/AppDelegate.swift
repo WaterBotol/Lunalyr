@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LunalyrExtras.shared.start()
         KaraokePlayerSwap.shared.start()
         KaraokeScreen.shared.start()
+        // The way out of the karaoke screen: follows the pointer while it is up.
+        KaraokeExitModel.shared.start()
         KaraokeSongEnd.shared.start()
         // Hear mics through this Mac follows its switch, Karaoke and the
         // picks; off by default. Scoring's model is made now too, so

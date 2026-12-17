@@ -13,7 +13,10 @@ import SwiftUI
 // (round2/research-fullscreen-footage.md, part A).
 //
 // While raised the window takes clicks, so a click on the TV and Esc leaves
-// full screen, even on a TV that mirrors the laptop.
+// full screen, even on a TV that mirrors the laptop; moving the pointer on
+// it shows a capsule with Exit Full Screen, Karaoke Controls… and End
+// Karaoke (`KaraokeExitCapsule`). Covering the only display, Lunalyr takes
+// the keyboard as it goes up, so Esc works without a click.
 
 @MainActor
 final class KaraokeScreen: ObservableObject {
@@ -137,7 +140,8 @@ final class KaraokeScreen: ObservableObject {
 }
 
 /// The wallpaper's window. Raised as the karaoke screen or a full-screen
-/// chat screen it takes clicks, and Esc leaves full screen (that mode's).
+/// chat screen it takes clicks, and Esc (or ⌘.) leaves full screen (that
+/// mode's).
 final class WallpaperWindow: NSWindow {
     override var canBecomeKey: Bool { !ignoresMouseEvents }
 
@@ -147,7 +151,28 @@ final class WallpaperWindow: NSWindow {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { cancelOperation(nil) } else { super.keyDown(with: event) }
+        if leaves(event) { cancelOperation(nil) } else { super.keyDown(with: event) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !ignoresMouseEvents, leaves(event) else { return super.performKeyEquivalent(with: event) }
+        cancelOperation(nil)
+        return true
+    }
+
+    /// A click on a raised screen gives it the keyboard, so Esc follows it,
+    /// even if macOS held back the activation when it went up.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !ignoresMouseEvents, !isKeyWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            makeKey()
+        }
+        super.sendEvent(event)
+    }
+
+    private func leaves(_ event: NSEvent) -> Bool {
+        KaraokeFullScreenExit.leavesFullScreen(keyCode: event.keyCode, command: event.modifierFlags.contains(.command),
+                                     characters: event.charactersIgnoringModifiers)
     }
 }
 

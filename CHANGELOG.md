@@ -12,6 +12,10 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+### Fixed
+
+- **Karaoke's full screen can always be left, with one display too.** It covered the only screen, menu bar and Dock included, put Karaoke Controls away, and Esc did nothing until the screen had been clicked, which nothing said. Now moving the pointer on the full-screen display fades in a small bar at its top centre, as over full-screen video, with **Exit Full Screen**, **Karaoke Controls…** (leaves full screen and opens the window) and **End Karaoke**; it answers the first click and fades out 3 s after the pointer rests. With every display covered, Lunalyr takes the keyboard as full screen starts, so **Esc** (or **⌘.**) works at once, and gives it back to your app afterwards.
+
 ### Removed
 
 - Karaoke's five scenes drawn in code (City at Night, Rain on Glass, Sunset Sea, Aurora and Highway) and **Background › Scene Only**. A song with no music video and no drama clips now shows your own wallpaper behind the lyrics; on the full-screen display, or where Your wallpaper would show through, your desktop picture is drawn there (over the cover's colours when it can't be read), never black. A saved Scene background becomes Music Video, Else Dramas.

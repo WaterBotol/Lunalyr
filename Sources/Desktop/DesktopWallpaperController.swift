@@ -17,6 +17,10 @@ final class DesktopWallpaperController {
     private var modeCancellable: AnyCancellable?
     private var pauseCancellable: AnyCancellable?
     private var karaokeCancellables: Set<AnyCancellable> = []
+    /// The karaoke screen Lunalyr took the keyboard for (it covers every
+    /// display), and the app that had it, given back when the screen goes.
+    private var focusedRaise: CGDirectDisplayID?
+    private var focusReturnsTo: NSRunningApplication?
     var windowIDs: Set<CGWindowID> {
         Set(wallpaperWindows.values)
     }
@@ -160,8 +164,8 @@ final class DesktopWallpaperController {
 
     /// Raises the karaoke screen's and the full-screen chat screens'
     /// wallpapers (`RaisedScreens`) over the menu bar and the Dock, taking
-    /// clicks (so Esc can leave); every other one stays under the desktop
-    /// icons.
+    /// clicks (so Esc can leave, and the karaoke screen's way-out capsule
+    /// works); every other one stays under the desktop icons.
     private func applyRaisedScreens() {
         let raised = RaisedScreens.displays
         for (id, surface) in surfaces {
@@ -169,6 +173,7 @@ final class DesktopWallpaperController {
             if raised.contains(id) {
                 window.level = .screenSaver
                 window.ignoresMouseEvents = false
+                window.acceptsMouseMovedEvents = true
                 window.isOpaque = true
                 window.backgroundColor = .black
                 if let screen = NSScreen.screens.first(where: { $0.versoDisplayID == id }), window.frame != screen.frame {
@@ -178,10 +183,41 @@ final class DesktopWallpaperController {
             } else {
                 window.level = Self.wallpaperLevel
                 window.ignoresMouseEvents = true
+                window.acceptsMouseMovedEvents = false
                 Self.configureOpacity(window, settings: Self.wallpaper(for: id), display: id)
             }
         }
+        followKaraokeFocus()
         DesktopCoverageMonitor.shared.setNeedsUpdate()
+    }
+
+    /// With the karaoke screen covering every display, nothing else can be
+    /// clicked to give it the keyboard: Lunalyr takes it as the screen goes
+    /// up, so Esc works at once, and gives it back to the app that had it
+    /// when the screen goes. With a display left uncovered, focus stays put
+    /// (`KaraokeFullScreenExit.takesFocus`).
+    private func followKaraokeFocus() {
+        let karaoke = KaraokeScreen.shared.raised
+        let connected = NSScreen.screens.compactMap(\.versoDisplayID)
+        if KaraokeFullScreenExit.takesFocus(raised: karaoke, connected: connected), let karaoke {
+            guard focusedRaise != karaoke, let window = surfaces[karaoke]?.window else { return }
+            focusedRaise = karaoke
+            if focusReturnsTo == nil, let front = NSWorkspace.shared.frontmostApplication,
+               front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                focusReturnsTo = front
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKey()
+            return
+        }
+        guard karaoke == nil else { return }
+        focusedRaise = nil
+        guard let previous = focusReturnsTo else { return }
+        focusReturnsTo = nil
+        // Not over a window Lunalyr opened meanwhile (Karaoke Controls…).
+        if NSApp.isActive, NSApp.keyWindow == nil || NSApp.keyWindow is WallpaperWindow {
+            previous.activate(options: [])
+        }
     }
 
     /// Just below the desktop icons.
@@ -246,12 +282,16 @@ final class DesktopWallpaperController {
             let shade = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
             // Drawn in this display's look (`LyricStyles`).
             // On the raised karaoke screen there is no menu bar to shade.
-            let hosting = NSHostingView(rootView: KaraokeAwareTop(displayID: displayID, menuBarHeight: shade) { top in
+            // The karaoke screen's way out sits beside the wallpaper's view,
+            // never in it, so no render of the lyrics shows it; the view takes
+            // the first click (`WallpaperHostingView`).
+            let hosting = WallpaperHostingView(rootView: KaraokeAwareTop(displayID: displayID, menuBarHeight: shade) { top in
                 ZStack(alignment: .top) {
                     NowPlayingView(displayID: displayID, renderActivity: activity)
                         .environmentObject(NowPlayingMonitor.shared)
                         .environment(\.karaokeTopInset, top)
                     MenuBarShade(menuBarHeight: top, displayID: displayID)
+                    KaraokeExitCapsule(displayID: displayID)
                 }
             }
             .environment(\.lyricDisplay, FloatingFrame.cachedKey(displayID)))

@@ -8,7 +8,9 @@ import SwiftUI
 // in the karaoke panel and from the Window menu. It never sits on the
 // raised karaoke screen (the TV): when full screen starts, or the window is
 // moved there, it goes to the middle of another display; with no other
-// display it is put away while full screen lasts and comes back after.
+// display it is put away while full screen lasts and comes back after; the
+// full screen's own capsule (`KaraokeExitCapsule`) has Karaoke Controls…,
+// which leaves full screen and shows it.
 // Design: work/karaoke-mode-renders/round2/score-notes/round2c/
 // (controls-effects-*.png, README "Karaoke Controls with mic effects").
 

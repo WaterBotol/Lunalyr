@@ -31,7 +31,7 @@ With **Text messages** on a display, the whole wallpaper becomes a chat app. The
 
 ## Karaoke
 
-Switch on **Karaoke** in the menu-bar panel and Lunalyr turns into a karaoke machine. The panel becomes the karaoke settings, and the lyrics go full screen on the display you choose (a TV, say), covering its menu bar and Dock while you keep using the Mac's own screen. **Esc** leaves full screen.
+Switch on **Karaoke** in the menu-bar panel and Lunalyr turns into a karaoke machine. The panel becomes the karaoke settings, and the lyrics go full screen on the display you choose (a TV, say), covering its menu bar and Dock while you keep using the Mac's own screen. Move the pointer on that screen and a bar fades in at its top with **Exit Full Screen**, **Karaoke Controls…** and **End Karaoke**; **Esc** or **⌘.** leaves full screen too. With only one screen, Lunalyr takes the keyboard as it goes full screen, so Esc works straight away.
 
 - **Five looks**: **Stage** (two staggered lines in karaoke blue, with a 3-2-1 countdown into each verse), **Neon** (white tube letters that glow pink as they're sung), **Band** (gold, on a dark band along the foot), **Scroll** (rolling, in your lyric colours) and **Text messages**.
 - **Backing vocals** get their own line under the word they echo, and **duets** colour the second singer's lines (from Apple's lyrics, which say who sings what). **Readings ›** adds romanisation, a translation, or both.

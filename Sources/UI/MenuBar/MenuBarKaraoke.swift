@@ -111,7 +111,7 @@ private struct MenuBarKaraokeRows: View {
             }
             .help("Covers a display, menu bar and Dock too, with the karaoke screen")
             if screen.raised != nil {
-                MenuPanelCaption("Covers the whole screen, menu bar and Dock too. Click it and press Esc, or turn it off here.")
+                MenuPanelCaption("Covers the whole screen, menu bar and Dock too. Move the pointer on it for Exit Full Screen, or press Esc there.")
             }
             // Scoring listens to the microphone, so it waits to be switched
             // on; macOS asks for the microphone the first time.
