@@ -228,6 +228,51 @@ final class KaraokeMelodyTests: XCTestCase {
         XCTAssertTrue(frames.filter { !$0.confident }.allSatisfy { $0.confidence == 0 })
     }
 
+    /// SCNet's stem has gates of its own: a glide wider than the strict
+    /// gate's box, a wide vibrato, and a 40 ms dropout inside a held note no
+    /// longer start the run over; a pitch that jumps every 50 ms still never
+    /// counts; frames still come in time order, each failing one with why.
+    func testTheStemsGatesHoldThroughAGlideAVibratoAndADropout() {
+        func track(_ x: [Float], _ gates: KaraokeMelody.Gates) -> [KaraokeMelody.Frame] {
+            let tracker = KaraokeMelody.Tracker(gates: gates) { PassThrough(rate: $0) }
+            var frames: [KaraokeMelody.Frame] = []
+            for at in stride(from: 0, to: x.count, by: 480) {
+                frames += tracker.push(Array(x[at..<min(x.count, at + 480)]), rate: Self.rate, host: Double(at) / Self.rate)
+            }
+            return frames + tracker.flush()
+        }
+        // 1.6 s: A3 with ±70-cent vibrato, a glide up a fourth over 120 ms
+        // at 0.6 s, D4, a 40 ms hole at 1.2 s.
+        var phase = 0.0
+        let sung = (0..<Int(1.6 * Self.rate)).map { i -> Float in
+            let t = Double(i) / Self.rate
+            let glide = max(0, min(1, (t - 0.6) / 0.12))
+            let midi = 57 + 5 * glide + 0.7 * sin(2 * .pi * 5.5 * t)
+            phase += 2 * .pi * KaraokePitch.hz(midi: midi) / Self.rate
+            let hole = t >= 1.2 && t < 1.24
+            return hole ? 0 : Float(0.2 * (sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)))
+        }
+        let strict = track(sung, .strict), stem = track(sung, .stem)
+        let strictKept = strict.filter(\.confident).count, stemKept = stem.filter(\.confident).count
+        XCTAssertGreaterThan(stemKept, strictKept + 10, "strict \(strictKept), stem \(stemKept)")
+        XCTAssertGreaterThan(Double(stemKept) / Double(stem.count), 0.75)
+        XCTAssertEqual(stem.map(\.time), stem.map(\.time).sorted(), "in time order")
+        XCTAssertTrue(stem.filter(\.confident).allSatisfy { $0.rejected == nil && $0.confidence > 0 })
+        XCTAssertTrue(stem.filter { !$0.confident }.allSatisfy { $0.rejected != nil && $0.confidence == 0 })
+        XCTAssertTrue(strict.contains { $0.rejected == .unsteady }, "the strict gate's runs broke on the vibrato")
+        // Still nothing from a pitch that never holds.
+        var jumpy = [Float]()
+        phase = 0
+        for i in 0..<Int(1.0 * Self.rate) {
+            let hz = (i / Int(0.05 * Self.rate)) % 2 == 0 ? 330.0 : 440.0
+            phase += 2 * .pi * hz / Self.rate
+            jumpy.append(Float(0.2 * sin(phase)))
+        }
+        XCTAssertEqual(track(jumpy, .stem).filter(\.confident).count, 0)
+        // Apple's isolation keeps the strict gate.
+        XCTAssertEqual(KaraokeMelody.Tracker { PassThrough(rate: $0) }.gates, .strict)
+    }
+
     func testOctaveFolding() {
         XCTAssertEqual(KaraokeMelody.foldedCents(55, from: 67), 0, accuracy: 1e-9)
         XCTAssertEqual(KaraokeMelody.foldedCents(79.3, from: 67), 30, accuracy: 1e-6)
@@ -406,6 +451,27 @@ final class KaraokeMelodyTests: XCTestCase {
         XCTAssertEqual(lines.first?.scoredBy, "melody")
         XCTAssertEqual(lines.first?.confidentShare ?? 0, 1, accuracy: 0.01)
         XCTAssertEqual(lines.last?.scoredBy, "none", "the reference ends at 20 s")
+        // A listen: where the frames by the lines went, and the merge.
+        var diagnosis = KaraokeTune.Diagnosis()
+        diagnosis.frames = 1_000
+        diagnosis.kept = 400
+        diagnosis.short = 50
+        diagnosis.rejected = [.unpitched: 300, .clarity: 150, .unsteady: 100]
+        let own = KaraokeTune(source: .learned, title: "Song", artist: "Band", duration: 200,
+                              notes: [.init(start: 10, end: 40, midi: 60)], hearing: 2)
+        var kept = own
+        kept.notes = [.init(start: 10, end: 60, midi: 60)]
+        kept.takes = [own.notes, kept.notes]
+        XCTAssertEqual(KaraokeLog.tuneText((own, 30, 120), saved: true, while: "listening (SCNet)", diagnosis: diagnosis, kept: kept),
+                       "tune heard while listening (SCNet): 1 notes, 30 s of 120 s of singing; saved; "
+                       + "1000 frames by the lines, 40 % in notes; unpitched 30 %, clarity 15 %, quiet 0 %, margin 0 %, unsteady 10 %, "
+                       + "too short 5 %; merged with 1 listens: 50 s of tune (this listen 30 s)")
+        kept.hearing = 1
+        kept.newer = [own.notes]
+        XCTAssertTrue(KaraokeLog.tuneText((own, 30, 120), saved: true, while: "x", kept: kept)
+            .hasSuffix("; heard the new way 1 times: 30 s of tune, the old one kept (50 s)"))
+        XCTAssertEqual(KaraokeLog.tuneText((nil, 3, 120), saved: false, while: "x"),
+                       "tune heard while x: 0 notes, 3 s of 120 s of singing; too little, not saved")
     }
 
     // MARK: Apple's isolation, offline

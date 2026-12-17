@@ -136,7 +136,7 @@ final class KaraokeSongVoiceTests: XCTestCase {
         try XCTSkipUnless(KaraokeTuneFeed.usable)
         for latency in [0.0, 0.25] {
             let found = try await heard(Whole(), latency: latency)
-            XCTAssertEqual(found.hearing, 1)
+            XCTAssertEqual(found.hearing, KaraokeTune.stemHearing)
             check(found, 30.4...44.8, 67)
             check(found, 45.4...59.8, 69)
             XCTAssertEqual(found.frames.first?.time ?? 0, 30 + latency, accuracy: 0.1)
@@ -178,7 +178,7 @@ final class KaraokeSongVoiceTests: XCTestCase {
         play(440, 38, host: 1_022)
         let found = await feed.finished(at: 1_060)
         let heard = try XCTUnwrap(found)
-        XCTAssertEqual(heard.hearing, 1)
+        XCTAssertEqual(heard.hearing, KaraokeTune.stemHearing)
         check(heard, 0.5...11.5, 67)
         check(heard, 12.5...21.5, 69)
         check(heard, 45.5...49.5, 69)

@@ -181,8 +181,12 @@ extension KaraokeTune {
     /// it joins that neighbour.
     static let scrapTouches = 0.06
     static let scrapJoins = 1.5
-    /// Two notes on one lane this near (s) are one note.
+    /// Two notes on one lane this near (s) are one note, and so are two
+    /// within `nearPitch` semitones of each other up to `closeGap` s apart:
+    /// a held note the gate lost a moment of.
     static let breath = 0.12
+    static let closeGap = 0.25
+    static let nearPitch = 0.5
     /// A scrap with no other note this near (s) is left out. On the tunes
     /// kept on the owner's Mac (December 2026) the tidying leaves out about
     /// 6 % of the notes and 1.3 % of the tune's time, and moves about 4 % of
@@ -207,7 +211,8 @@ extension KaraokeTune {
             guard let last = joined.last else { joined.append(note); continue }
             let gap = note.start - last.end
             let lastLength = last.end - last.start, length = note.end - note.start
-            if gap <= breath, last.midi.rounded() == note.midi.rounded() {
+            let sameLane = gap <= breath && last.midi.rounded() == note.midi.rounded()
+            if sameLane || (gap <= closeGap && abs(note.midi - last.midi) <= nearPitch) {
                 let total = max(1e-9, lastLength + length)
                 let midi = (last.midi * lastLength + note.midi * length) / total
                 joined[joined.count - 1] = KaraokeTuneNote(start: last.start, end: max(last.end, note.end), midi: midi)
@@ -226,6 +231,86 @@ extension KaraokeTune {
             let after = index + 1 < joined.count ? joined[index + 1].start - note.end : .infinity
             return min(before, after) <= scrapAlone ? note : nil
         }
+    }
+
+    // MARK: Phrases on the strip
+
+    /// A sung word is drawn as one note when the tune covers this much of it...
+    static let wordCover = 0.3
+    /// ...and what was heard in it stays within this many semitones (more:
+    /// a run on one syllable, drawn as heard). Parts this long (s) or more count.
+    static let wordStep = 1.0
+    static let wordPart = 0.08
+    /// Notes of one pitch this near (s) are one bar; what is left of a note
+    /// beside a word under `sliver` s goes.
+    static let phraseJoin = 0.25
+    static let sliver = 0.06
+
+    /// A learned tune as the strip draws it: phrases rather than a scatter
+    /// of short bars. Each sung word (`words`, from word-timed lines only)
+    /// that the tune covers well enough is one note across the word at the
+    /// median pitch heard in it, as UltraStar charts are written and as
+    /// ROSVOT and SOME place notes on word boundaries; and notes of one pitch
+    /// in a row are one bar. Worked out once for a song, over all of it, so
+    /// nothing drawn ever moves (`KaraokeGuideRegister`). Only for drawing:
+    /// Pitch judges by the notes as heard (`calmed`).
+    static func phrased(_ heard: [KaraokeTuneNote], words: [ClosedRange<Double>]) -> [KaraokeTuneNote] {
+        let notes = heard.sorted { $0.start < $1.start }
+        var made: [KaraokeTuneNote] = []
+        var claimed: [ClosedRange<Double>] = []
+        var low = 0
+        for word in words.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            let length = word.upperBound - word.lowerBound
+            guard length > 0 else { continue }
+            if let last = claimed.last, last.upperBound > word.lowerBound { continue }
+            while low < notes.count, notes[low].end <= word.lowerBound { low += 1 }
+            var pieces: [(midi: Double, weight: Double)] = []
+            var index = low
+            while index < notes.count, notes[index].start < word.upperBound {
+                let overlap = min(notes[index].end, word.upperBound) - max(notes[index].start, word.lowerBound)
+                if overlap > 0 { pieces.append((notes[index].midi, overlap)) }
+                index += 1
+            }
+            let covered = pieces.reduce(0) { $0 + $1.weight }
+            guard covered >= wordCover * length, let middle = weightedMedian(pieces) else { continue }
+            let parts = pieces.filter { $0.weight >= wordPart }.map(\.midi)
+            if let high = parts.max(), let lowest = parts.min(), high - lowest > wordStep { continue }
+            made.append(KaraokeTuneNote(start: word.lowerBound, end: word.upperBound, midi: middle))
+            claimed.append(word)
+        }
+        // What is left of the notes outside the words drawn as notes.
+        var claim = 0
+        for note in notes {
+            var from = note.start
+            while claim < claimed.count, claimed[claim].upperBound <= note.start { claim += 1 }
+            var k = claim
+            while k < claimed.count, claimed[k].lowerBound < note.end {
+                if claimed[k].lowerBound - from >= sliver {
+                    made.append(KaraokeTuneNote(start: from, end: claimed[k].lowerBound, midi: note.midi))
+                }
+                from = max(from, claimed[k].upperBound)
+                k += 1
+            }
+            if note.end - from >= sliver { made.append(KaraokeTuneNote(start: from, end: note.end, midi: note.midi)) }
+        }
+        made.sort { $0.start < $1.start }
+        var bars: [KaraokeTuneNote] = []
+        for note in made {
+            if let last = bars.last, note.start - last.end <= phraseJoin, last.midi.rounded() == note.midi.rounded() {
+                let lastLength = last.end - last.start, length = note.end - note.start
+                let midi = (last.midi * lastLength + note.midi * length) / max(1e-9, lastLength + length)
+                bars[bars.count - 1] = KaraokeTuneNote(start: last.start, end: max(last.end, note.end), midi: midi)
+            } else {
+                bars.append(note)
+            }
+        }
+        return bars
+    }
+
+    /// The word-timed words of `song` (s), for `phrased`.
+    static func timedWords(_ song: KaraokeScoringSong) -> [ClosedRange<Double>] {
+        song.words.filter { song.lines.indices.contains($0.line) && song.lines[$0.line].wordTimed && $0.end > $0.start }
+            .map { $0.start...$0.end }
     }
 
     /// Short notes an octave away from the notes round them moved back.

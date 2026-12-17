@@ -79,6 +79,18 @@ extension UISnapshotCatalogue {
             still("guide-chorus-late", "Late in the chorus") {
                 F.guideFrame(time: F.guideMoments[3])
             },
+            still("guide-learned-heard-verse", "A learned tune heard in snippets, each note its own bar (before phrasing)") {
+                F.guideFrame(time: F.guideMoments[1], tune: KaraokeTune.calm(F.snippets))
+            },
+            still("guide-learned-phrased-verse", "The same tune in phrases: one note a sung word, one bar a pitch in a row") {
+                F.guideFrame(time: F.guideMoments[1], tune: F.phrasedSnippets)
+            },
+            still("guide-learned-heard-chorus", "Snippets in the chorus (before phrasing)") {
+                F.guideFrame(time: F.guideMoments[2], tune: KaraokeTune.calm(F.snippets))
+            },
+            still("guide-learned-phrased-chorus", "The chorus in phrases") {
+                F.guideFrame(time: F.guideMoments[2], tune: F.phrasedSnippets)
+            },
             board("a-card-enter", "a. The end card entering") {
                 F.storyboard([0.10, 0.35, 0.60, 0.90, 1.30, 1.75, 2.20, 3.00].map { t in
                     ("+\(Int((t * 1000).rounded())) ms", AnyView(F.cardFrame(F.card(mics: 2), age: t, size: F.cell)))
@@ -310,6 +322,32 @@ enum KaraokeScoreFixture {
         notes(guidePhrases, late: 0, vibratoLast: false).map { KaraokeTuneNote(start: $0.on, end: $0.off, midi: $0.midi) }
     }
 
+    /// The tune as a thin learned listen has it: each word heard in two or
+    /// three stubs (70–200 ms, a little off pitch, holes between them), a
+    /// few words not at all. Made up here.
+    static var snippets: [KaraokeTuneNote] {
+        var random = Seeded(state: 41)
+        var heard: [KaraokeTuneNote] = []
+        for note in guideTune {
+            if random.signed() > 0.75 { continue }
+            var t = note.start + 0.02 + 0.04 * abs(random.signed())
+            while t < note.end - 0.07 {
+                let length = 0.07 + 0.13 * abs(random.signed())
+                let end = min(note.end, t + length)
+                if random.signed() > -0.6 {
+                    heard.append(KaraokeTuneNote(start: t, end: end, midi: note.midi + 0.3 * random.signed()))
+                }
+                t = end + 0.04 + 0.12 * abs(random.signed())
+            }
+        }
+        return heard
+    }
+
+    /// `snippets` as the strip draws them now (`KaraokeTune.phrased`).
+    static var phrasedSnippets: [KaraokeTuneNote] {
+        KaraokeTune.phrased(KaraokeTune.calm(snippets), words: KaraokeTune.timedWords(KaraokeScoringSong(lines: lines)))
+    }
+
     /// In the verse, on its last held note, into the chorus, late in it.
     static var guideMoments: [Double] {
         [lines[0].words[3].start + 0.2, lines[1].words[4].start + 0.6, lines[2].words[1].start + 0.1,
@@ -319,8 +357,8 @@ enum KaraokeScoreFixture {
     /// The board at `time` with Lead singing the tune as written, the notes
     /// ahead placed and the window stepped as the model does it, every 30 ms
     /// from the start (`KaraokeScoringModel.publish`).
-    static func guideBoard(time: Double) -> KaraokeLiveBoard {
-        let tune = guideTune
+    static func guideBoard(time: Double, tune: [KaraokeTuneNote]? = nil) -> KaraokeLiveBoard {
+        let tune = tune ?? guideTune
         let sung = points(notes(guidePhrases, late: 0.10), seed: 11, until: lastLeave + 2)
         func state(at t: Double) -> KaraokeLiveState {
             var state = KaraokeLiveState()
@@ -359,11 +397,11 @@ enum KaraokeScoreFixture {
         return board
     }
 
-    static func guideFrame(time: Double, size: CGSize = full) -> some View {
+    static func guideFrame(time: Double, size: CGSize = full, tune: [KaraokeTuneNote]? = nil) -> some View {
         let presence = KaraokeStripTimeline.presence(appearAge: time - (firstLine - KaraokeStripTimeline.lead),
                                                      leaveAge: time - (lastLeave + KaraokeStripTimeline.leaveAfter),
                                                      reduced: false)
-        let state = KaraokeStripState(board: guideBoard(time: time), time: time, opacity: presence.opacity, offset: presence.x)
+        let state = KaraokeStripState(board: guideBoard(time: time, tune: tune), time: time, opacity: presence.opacity, offset: presence.x)
         return ZStack {
             backdrop(time)
             KaraokeStage(lines: lines, schedule: schedule, time: time, look: .stage, font: font, readingFont: readingFont,

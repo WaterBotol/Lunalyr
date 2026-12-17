@@ -177,6 +177,13 @@ final class KaraokeScoringModel: ObservableObject {
     /// This song's tune known ahead, in song time (a learned one once the
     /// lyrics' offset is known), and the song it was looked up for.
     private var guide: KaraokeTune?
+    /// The guide's notes as the strip draws them, in song time: a learned
+    /// tune in phrases (`KaraokeTune.phrased`), worked out once for the song
+    /// as soon as the lyrics' offset has been seen (before then the words
+    /// can be a whole offset away from the notes), then moved with it, never
+    /// worked out again, so nothing drawn moves.
+    private var shown: [KaraokeTuneNote] = []
+    private var shownPhrased = false
     private var guideSong: String?
     /// Song time minus the player's position (the lyric offsets), as last
     /// seen while playing, and the one the guide was placed with.
@@ -482,6 +489,8 @@ final class KaraokeScoringModel: ObservableObject {
         musicPermitted = nil
         musicHeldForHearMics = false
         guide = nil
+        shown = []
+        shownPhrased = false
         guideSong = nil
         register = KaraokeGuideRegister()
         registerHeard = [:]
@@ -706,17 +715,26 @@ final class KaraokeScoringModel: ObservableObject {
             let learned = guides.learned(title: now.title, artist: now.artist, duration: now.duration)
             if let (chart, fit) = fits.max(by: { $0.1!.score < $1.1!.score }), let fit {
                 guide = chart.shifted(by: fit.offset)
+                shown = guide?.notes ?? []
                 guideStatus = .chart
             } else {
                 guideShift = lyricShift
                 // Tidied each time it is used (`KaraokeTune.calmed`); kept as heard.
                 guide = learned?.calmed().shifted(by: guideShift)
+                shown = guide?.notes ?? []
+                shownPhrased = false
                 guideStatus = tried ? .chartDoesNotFit(learned: learned != nil) : learned != nil ? .learned : .none
             }
         } else if let placed = guide, placed.source == .learned, abs(lyricShift - guideShift) > Self.shiftSlack {
-            guide = placed.shifted(by: lyricShift - guideShift)
-            register = register.shifted(by: lyricShift - guideShift)
+            let by = lyricShift - guideShift
+            guide = placed.shifted(by: by)
+            shown = shown.map { KaraokeTuneNote(start: $0.start + by, end: $0.end + by, midi: $0.midi) }
+            register = register.shifted(by: by)
             guideShift = lyricShift
+        }
+        if let placed = guide, placed.source == .learned, !shownPhrased, !lyricShifts.isEmpty {
+            shown = KaraokeTune.phrased(placed.notes, words: KaraokeTune.timedWords(KaraokeScoringSong(lines: lines)))
+            shownPhrased = true
         }
     }
 
@@ -729,6 +747,8 @@ final class KaraokeScoringModel: ObservableObject {
     func guidesChanged() {
         guideSong = nil
         guide = nil
+        shown = []
+        shownPhrased = false
         guideStatus = .none
         findGuide(time: lastTime, playing: lastPlaying)
     }
@@ -751,9 +771,11 @@ final class KaraokeScoringModel: ObservableObject {
     /// the register gives its start (`KaraokeGuideRegister`): a note once
     /// shown never moves.
     private func guideNotes(around time: Double) -> [KaraokeTuneNote]? {
-        guard let guide else { return nil }
+        // A learned tune waits for the lyrics' offset (`shown`): drawn
+        // before it, every note would move when it came.
+        guard let guide, guide.source == .chart || shownPhrased else { return nil }
         let from = time - Self.guideBehind, to = time + Self.guideAhead
-        return guide.notes.filter { $0.end >= from && $0.start <= to }.map { note -> KaraokeTuneNote in
+        return shown.filter { $0.end >= from && $0.start <= to }.map { note -> KaraokeTuneNote in
             let octave = Double(12 * register.octave(at: note.start))
             return KaraokeTuneNote(start: note.start, end: note.end, midi: note.midi + octave)
         }
@@ -763,7 +785,7 @@ final class KaraokeScoringModel: ObservableObject {
     /// the register moves, if the singing says so, from the first phrase not
     /// on the strip yet.
     private func hearRegister(_ mics: [KaraokeMicLive], at time: Double) {
-        guard let guide, !guide.notes.isEmpty else { return }
+        guard guide != nil, !shown.isEmpty else { return }
         var sung: [(time: Double, midi: Double)] = []
         for mic in mics {
             var since = registerHeard[mic.id] ?? -.infinity
@@ -774,8 +796,8 @@ final class KaraokeScoringModel: ObservableObject {
             }
             if let last = mic.state.trail.last?.time { registerHeard[mic.id] = last }
         }
-        register.hear(sung, until: time, notes: guide.notes)
-        register.settle(from: KaraokeGuideRegister.nextPhrase(in: guide.notes, from: time + Self.guideAhead + 0.01))
+        register.hear(sung, until: time, notes: shown)
+        register.settle(from: KaraokeGuideRegister.nextPhrase(in: shown, from: time + Self.guideAhead + 0.01))
     }
 
     /// The lowest to highest of the notes on the strip ahead of now and just

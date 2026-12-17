@@ -132,6 +132,38 @@ final class KaraokeGuideModelTests: XCTestCase {
         let changes = zip(octaves, octaves.dropFirst()).filter { $0 != $1 }.count
         XCTAssertEqual(changes, 1, "one move for the song: \(octaves)")
     }
+
+    /// Found while paused, before the lyrics' offset is known: the tune is
+    /// put in phrases only once it is, so the bars sit on the words, not a
+    /// whole offset beside them.
+    func testPhrasesWaitForTheLyricsOffset() throws {
+        let model = model(store())
+        host = 1000.5
+        position = 0.3
+        model.update(song: "a", lines: KaraokeScoringTests.song, time: 0.5, playing: false)
+        var drawn: [KaraokeTuneNote] = []
+        let watch = model.$live.sink { drawn += $0.guide ?? [] }
+        defer { watch.cancel() }
+        var time = 0.5
+        for _ in 0..<16 {
+            let next = time + 0.25
+            play(model, at: next)
+            let input = try XCTUnwrap(inputs.last)
+            var t = time
+            while t < next {
+                input.onFrame?(KaraokeInputFrame(hostTime: t + 1000, reading: KaraokePitchReading(hz: nil, clarity: 0, rms: 0.001)))
+                t += KaraokePitch.hopSeconds
+            }
+            model.drain()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+            time = next
+        }
+        XCTAssertFalse(drawn.isEmpty, "the strip had the notes ahead")
+        let starts = Self.written.map(\.start)
+        for note in drawn {
+            XCTAssertTrue(starts.contains { abs($0 - note.start) < 0.02 }, "a bar at \(note.start) s is on no word")
+        }
+    }
 }
 
 /// The register on its own, and the learned tune tidied (pure).
@@ -295,6 +327,52 @@ final class KaraokeGuideRegisterTests: XCTestCase {
         XCTAssertEqual(calm[1].end, 1.7, accuracy: 1e-9)
         XCTAssertEqual(calm[1].midi.rounded(), 62)
         XCTAssertEqual(calm[2].midi, 64)
+    }
+
+    /// The strip draws a learned tune as phrases: a word the tune covers is
+    /// one note at the median pitch heard in it, a run on one syllable is
+    /// drawn as heard, a word heard too little is left alone, and notes of
+    /// one pitch in a row are one bar. A whole song's phrasing moves with
+    /// it, and a short gap between notes of nearly one pitch is closed.
+    func testALearnedTuneIsDrawnAsPhrasesOnItsWords() {
+        let words: [ClosedRange<Double>] = [1.0...1.4, 1.45...1.9, 2.0...2.6, 3.0...3.5, 4.0...4.4]
+        let heard: [KaraokeTuneNote] = [
+            // Word 1: two stubs with a hole, near one pitch.
+            .init(start: 1.02, end: 1.12, midi: 60.1), .init(start: 1.2, end: 1.36, midi: 59.8),
+            // Word 2: the same pitch: one bar with word 1.
+            .init(start: 1.5, end: 1.85, midi: 60.2),
+            // Word 3: a run, 62 then 65: drawn as heard.
+            .init(start: 2.0, end: 2.25, midi: 62), .init(start: 2.3, end: 2.6, midi: 65),
+            // Word 4: heard for 0.1 s of 0.5: left alone.
+            .init(start: 3.1, end: 3.2, midi: 67),
+            // Word 5: one stub over most of it, a sliver past its end.
+            .init(start: 4.05, end: 4.42, midi: 64),
+        ]
+        let bars = KaraokeTune.phrased(heard, words: words)
+        XCTAssertEqual(bars.map { $0.midi.rounded() }, [60, 62, 65, 67, 64], "\(bars)")
+        XCTAssertEqual(bars[0].start, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(bars[0].end, 1.9, accuracy: 1e-9, "two words on one pitch: one bar")
+        XCTAssertEqual(bars[1].end, 2.25, accuracy: 1e-9)
+        XCTAssertEqual(bars[3].start, 3.1, accuracy: 1e-9)
+        XCTAssertEqual(bars[4].start, 4.0, accuracy: 1e-9)
+        XCTAssertEqual(bars[4].end, 4.4, accuracy: 1e-9, "the sliver past the word goes")
+        // Moved with the song, the phrasing moves as one.
+        let moved = KaraokeTune.phrased(heard.map { .init(start: $0.start + 3, end: $0.end + 3, midi: $0.midi) },
+                                        words: words.map { ($0.lowerBound + 3)...($0.upperBound + 3) })
+        XCTAssertEqual(moved.count, bars.count)
+        for (a, b) in zip(moved, bars) {
+            XCTAssertEqual(a.start, b.start + 3, accuracy: 1e-9)
+            XCTAssertEqual(a.end, b.end + 3, accuracy: 1e-9)
+            XCTAssertEqual(a.midi, b.midi, accuracy: 1e-9)
+        }
+        // Without word times, only notes of one pitch in a row join.
+        XCTAssertEqual(KaraokeTune.phrased(heard, words: []).map { $0.midi.rounded() }, [60, 62, 65, 67, 64])
+        // Tidying closes a 0.2 s gap between notes of nearly one pitch, not
+        // between two notes a semitone apart.
+        let calm = KaraokeTune.calm([.init(start: 0, end: 0.5, midi: 60.2), .init(start: 0.7, end: 1.2, midi: 60.6),
+                                     .init(start: 1.4, end: 1.9, midi: 61.6)])
+        XCTAssertEqual(calm.count, 2, "\(calm)")
+        XCTAssertEqual(calm[0].end, 1.2, accuracy: 1e-9)
     }
 
     func testAChartIsNotTidied() {

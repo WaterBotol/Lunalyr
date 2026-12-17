@@ -227,10 +227,12 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         XCTAssertTrue(music.listening)
     }
 
-    /// A song learned through Apple's isolation is learned again by SCNet.
+    /// A song learned another way (Apple's isolation, or SCNet through the
+    /// strict gate) is learned again the way it is heard now, and replaced
+    /// only once that holds more of it.
     func testABetterWayOfHearingStartsOver() async {
         var tune = KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 300,
-                               notes: [.init(start: 0, end: length, midi: 60)])
+                               notes: [.init(start: 0, end: 5, midi: 60)], hearing: 1, heard: [[0, length]])
         for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
         learner.tick()
         XCTAssertEqual(learner.status, .known)
@@ -243,27 +245,50 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         now = nil
         learner.tick()
         await settle()
-        XCTAssertEqual(learned()?.hearing, 1)
+        XCTAssertEqual(learned()?.hearing, KaraokeTune.stemHearing)
         XCTAssertEqual(learned()?.takes?.count, 1, "the old listens went")
+        XCTAssertNil(learned()?.newer)
         XCTAssertEqual(learned()?.median ?? 0, 67, accuracy: 0.1)
-        // One heard the old way (Karaoke scoring) changes nothing.
+        // One heard an older way (Karaoke scoring) changes nothing.
+        tune.hearing = nil
         tune.notes = [.init(start: 0, end: 200, midi: 50)]
         XCTAssertTrue(store.keepLearned(tune))
         XCTAssertEqual(learned()?.takes?.count, 1)
-        // And a scrap heard the better way doesn't replace a whole tune.
+        XCTAssertEqual(learned()?.hearing, KaraokeTune.stemHearing)
+        // A scrap heard the new way doesn't replace a whole tune: it waits.
         store.clear()
         store.keepLearned(tune)
-        tune.hearing = 1
+        tune.hearing = KaraokeTune.stemHearing
         tune.notes = [.init(start: 20, end: 22, midi: 60)]
         store.keepLearned(tune)
         XCTAssertNil(learned()?.hearing)
-        // A whole one with rather less in it does, and the song gets known.
+        XCTAssertEqual(learned()?.seconds ?? 0, 200, accuracy: 0.05, "the old tune stays")
+        XCTAssertEqual(learned()?.newer?.count, 1)
+        // Nor does a whole one with rather less in it, however often it is
+        // heard; once it has been heard as often as a song is, it is known
+        // (the old tune holds more), so a song isn't listened to for ever.
+        learner.tunesChanged()
+        now = song("Neon Harbour", at: 0)
+        learner.tick()
+        XCTAssertEqual(learner.status, .listening, "still trying the new way")
+        learner.tick()
+        now = nil
+        learner.tick()
+        await settle()
         tune.notes = [.init(start: 0, end: 140, midi: 60)]
         for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
-        XCTAssertEqual(learned()?.listens.count, KaraokeTune.mostTakes)
+        XCTAssertNil(learned()?.hearing)
+        XCTAssertEqual(learned()?.newer?.count, KaraokeTune.mostTakes)
         learner.tunesChanged()
         now = song("Neon Harbour", at: 0)
         learner.tick()
         XCTAssertEqual(learner.status, .known)
+        // A listen that holds more replaces it, with the new listens kept.
+        tune.notes = [.init(start: 0, end: 205, midi: 60)]
+        store.keepLearned(tune)
+        XCTAssertEqual(learned()?.hearing, KaraokeTune.stemHearing)
+        XCTAssertEqual(learned()?.seconds ?? 0, 205, accuracy: 0.05)
+        XCTAssertEqual(learned()?.listens.count, KaraokeTune.mostTakes)
+        XCTAssertNil(learned()?.newer)
     }
 }

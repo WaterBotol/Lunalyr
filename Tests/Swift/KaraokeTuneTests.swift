@@ -216,14 +216,15 @@ final class KaraokeTuneTests: XCTestCase {
         let two = KaraokeTune.merged([listen(skipping: [2]), listen(0.12, wrong: [5: 70])])
         XCTAssertEqual(two.map { $0.midi.rounded() }, [60, 62, 64, 65, 67, 64, 62, 60, 67])
         // Three, one 0.2 s late: an odd note out is outvoted, and one that
-        // only a single listen heard goes.
+        // only a single listen heard stays (the others heard nothing there:
+        // agreement only settles conflicts).
         var odd = listen(0.2, wrong: [4: 55])
         odd.append(.init(start: 25, end: 26, midi: 50))
         odd.append(.init(start: 30, end: 30.8, midi: 60))
         var others = [listen(), listen(0.02)]
         for index in others.indices { others[index].append(.init(start: 30, end: 30.8, midi: 60)) }
         let three = KaraokeTune.merged(others + [odd])
-        XCTAssertEqual(three.map { $0.midi.rounded() }, [60, 62, 64, 65, 67, 65, 64, 62, 60, 67, 60])
+        XCTAssertEqual(three.map { $0.midi.rounded() }, [60, 62, 64, 65, 67, 65, 64, 62, 60, 67, 50, 60])
         XCTAssertEqual(three[0].start, 10.02, accuracy: 0.04, "on the middle listen's time")
         XCTAssertEqual(three[4].end - three[4].start, 0.8, accuracy: 0.06)
         // A listen that only covers the start has no say over the rest.
@@ -238,8 +239,9 @@ final class KaraokeTuneTests: XCTestCase {
         // Two that skipped the middle (notes 3…6), and one that heard it all.
         let gaps = listen(skipping: [3, 4, 5, 6]), parts = [9.0, 12.9, 17.0, 21.0]
         XCTAssertEqual(KaraokeTune.merged(listens: [(gaps, parts), (gaps, parts), (listen(), [9, 21])]).count, 10)
-        // Without their parts (older files) they outvote it, as before.
-        XCTAssertEqual(KaraokeTune.merged([gaps, gaps, listen()]).count, 6)
+        // Without their parts (older files) too: hearing nothing there
+        // doesn't outvote a listen that heard it.
+        XCTAssertEqual(KaraokeTune.merged([gaps, gaps, listen()]).count, 10)
         XCTAssertEqual(KaraokeTune.heardTwice([(gaps, parts), (listen(), [9, 21])]), [9...12.9, 17...21])
         XCTAssertEqual(KaraokeTune.heardTwice([(listen(), [9, 21])]), [])
     }
@@ -266,6 +268,30 @@ final class KaraokeTuneTests: XCTestCase {
         keep(60, 200)
         XCTAssertEqual(wanting(), [], "all of it twice")
         XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, KaraokeTune.mostTakes)
+    }
+
+    /// Listens a better way are tried until four that heard most of the
+    /// song couldn't replace the old tune: partial plays don't count, and a
+    /// listen the old way in between doesn't lose them.
+    func testABetterWayIsTriedOnFullListensOnly() throws {
+        let store = store(), sung = [10.0...190.0]
+        func keep(_ to: Double, hearing: Int?) {
+            store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                          notes: [.init(start: 10, end: min(to, 60), midi: 60)], hearing: hearing, heard: [[10, to]]))
+        }
+        func wanting() -> [ClosedRange<Double>] {
+            store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, hearing: KaraokeTune.stemHearing, sung: sung)
+        }
+        store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                      notes: [.init(start: 10, end: 150, midi: 60)], heard: [[10, 190]]))
+        for _ in 0..<KaraokeTune.mostTakes { keep(40, hearing: KaraokeTune.stemHearing) }
+        XCTAssertEqual(wanting(), sung, "four partial plays: still trying")
+        keep(190, hearing: nil)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.newer?.count,
+                       KaraokeTune.mostTakes, "a listen the old way keeps the tries")
+        for _ in 0..<KaraokeTune.mostTakes { keep(190, hearing: KaraokeTune.stemHearing) }
+        XCTAssertEqual(wanting(), [], "four full ones that hold less: the old tune stays, and the song is known")
+        XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.hearing)
     }
 
     func testTheOddListenGoesOnceThereAreEnough() throws {
