@@ -172,10 +172,17 @@ final class KaraokeExitModel: ObservableObject {
 struct KaraokeExitCapsule: View {
     let displayID: CGDirectDisplayID
     @ObservedObject private var model = KaraokeExitModel.shared
+    @ObservedObject private var screen = KaraokeScreen.shared
 
     var body: some View {
+        // Built only on the raised karaoke screen: nothing in the other
+        // wallpaper windows.
+        if screen.raised == displayID { capsule }
+    }
+
+    private var capsule: some View {
         let shown = model.shownOn == displayID
-        KaraokeExitCapsuleContent(exit: { model.exitFullScreen() }, controls: { model.showControls() },
+        return KaraokeExitCapsuleContent(exit: { model.exitFullScreen() }, controls: { model.showControls() },
                                   end: { model.endKaraoke() })
             .padding(.top, 18)
             .opacity(shown ? 1 : 0)

@@ -210,14 +210,14 @@ final class DesktopWallpaperController {
             window.makeKey()
             return
         }
-        guard karaoke == nil else { return }
+        guard karaoke == nil, focusedRaise != nil else { return }
         focusedRaise = nil
-        guard let previous = focusReturnsTo else { return }
+        let previous = focusReturnsTo
         focusReturnsTo = nil
         // Not over a window Lunalyr opened meanwhile (Karaoke Controls…).
-        if NSApp.isActive, NSApp.keyWindow == nil || NSApp.keyWindow is WallpaperWindow {
-            previous.activate(options: [])
-        }
+        guard NSApp.isActive, NSApp.keyWindow == nil || NSApp.keyWindow is WallpaperWindow else { return }
+        NSApp.keyWindow?.resignKey()
+        if let previous { previous.activate(options: []) } else { NSApp.deactivate() }
     }
 
     /// Just below the desktop icons.

@@ -146,6 +146,9 @@ final class WallpaperWindow: NSWindow {
     override var canBecomeKey: Bool { !ignoresMouseEvents }
 
     override func cancelOperation(_ sender: Any?) {
+        // Only while raised: a lowered window left key must not decline
+        // full screen for the next Karaoke.
+        guard !ignoresMouseEvents else { return }
         let display = screen?.versoDisplayID
         Task { @MainActor in RaisedScreens.leave(display) }
     }
@@ -155,7 +158,8 @@ final class WallpaperWindow: NSWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard !ignoresMouseEvents, leaves(event) else { return super.performKeyEquivalent(with: event) }
+        // Offered to every window: only the raised, key one takes it.
+        guard isKeyWindow, !ignoresMouseEvents, leaves(event) else { return super.performKeyEquivalent(with: event) }
         cancelOperation(nil)
         return true
     }
