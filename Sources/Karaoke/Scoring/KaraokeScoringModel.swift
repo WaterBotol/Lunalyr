@@ -182,8 +182,10 @@ final class KaraokeScoringModel: ObservableObject {
     /// seen while playing, and the one the guide was placed with.
     private var lyricShifts: [Double] = []
     private var guideShift = 0.0
-    /// Octaves the guide is drawn away from where it is written.
-    private var guideOctave = 0
+    /// The octave the guide is drawn in, and how far each mic's singing has
+    /// been taken into it (song s).
+    private var register = KaraokeGuideRegister()
+    private var registerHeard: [String: Double] = [:]
     /// What the strip knows of this song ahead, for Karaoke Controls.
     @Published private(set) var guideStatus: GuideStatus = .none
     private let clock = KaraokeSongClock()
@@ -481,7 +483,8 @@ final class KaraokeScoringModel: ObservableObject {
         musicHeldForHearMics = false
         guide = nil
         guideSong = nil
-        guideOctave = 0
+        register = KaraokeGuideRegister()
+        registerHeard = [:]
         lyricShifts = []
         guideStatus = .none
         generation += 1
@@ -682,9 +685,6 @@ final class KaraokeScoringModel: ObservableObject {
     /// moved only when it changes by more than `shiftSlack` s.
     private static let shiftSamples = 25
     private static let shiftSlack = 0.06
-    /// The guide changes octave only when the window's middle is this far
-    /// (semitones) from its own.
-    private static let octaveSlack = 8.0
 
     /// Looks the song's tune up once its name is known, and keeps a learned
     /// one on the lyrics' clock.
@@ -697,7 +697,8 @@ final class KaraokeScoringModel: ObservableObject {
         let song = Self.guideKey(now)
         if song != guideSong {
             guideSong = song
-            guideOctave = 0
+            register = KaraokeGuideRegister()
+            registerHeard = [:]
             let timed = KaraokeScoringSong(lines: lines)
             var fits = guides.charts(title: now.title, artist: now.artist).map { ($0, KaraokeChartFit.best($0, on: timed)) }
             let tried = !fits.isEmpty
@@ -708,11 +709,13 @@ final class KaraokeScoringModel: ObservableObject {
                 guideStatus = .chart
             } else {
                 guideShift = lyricShift
-                guide = learned?.shifted(by: guideShift)
+                // Tidied each time it is used (`KaraokeTune.calmed`); kept as heard.
+                guide = learned?.calmed().shifted(by: guideShift)
                 guideStatus = tried ? .chartDoesNotFit(learned: learned != nil) : learned != nil ? .learned : .none
             }
         } else if let placed = guide, placed.source == .learned, abs(lyricShift - guideShift) > Self.shiftSlack {
             guide = placed.shifted(by: lyricShift - guideShift)
+            register = register.shifted(by: lyricShift - guideShift)
             guideShift = lyricShift
         }
     }
@@ -744,14 +747,43 @@ final class KaraokeScoringModel: ObservableObject {
         KaraokeLog.tune(found, saved: saved, while: "scoring")
     }
 
-    private func guideNotes(around time: Double, centre: Double) -> [KaraokeTuneNote]? {
-        guard let guide, let median = guide.median else { return nil }
-        if abs(centre - (median + Double(12 * guideOctave))) > Self.octaveSlack {
-            guideOctave = Int(((centre - median) / 12).rounded())
-        }
+    /// The notes around `time` as the strip draws them, each in the octave
+    /// the register gives its start (`KaraokeGuideRegister`): a note once
+    /// shown never moves.
+    private func guideNotes(around time: Double) -> [KaraokeTuneNote]? {
+        guard let guide else { return nil }
         let from = time - Self.guideBehind, to = time + Self.guideAhead
-        return guide.notes.filter { $0.end >= from && $0.start <= to }
-            .map { .init(start: $0.start, end: $0.end, midi: $0.midi + Double(12 * guideOctave)) }
+        return guide.notes.filter { $0.end >= from && $0.start <= to }.map { note -> KaraokeTuneNote in
+            let octave = Double(12 * register.octave(at: note.start))
+            return KaraokeTuneNote(start: note.start, end: note.end, midi: note.midi + octave)
+        }
+    }
+
+    /// What the mics sang since last time, set against the guide as written;
+    /// the register moves, if the singing says so, from the first phrase not
+    /// on the strip yet.
+    private func hearRegister(_ mics: [KaraokeMicLive], at time: Double) {
+        guard let guide, !guide.notes.isEmpty else { return }
+        var sung: [(time: Double, midi: Double)] = []
+        for mic in mics {
+            var since = registerHeard[mic.id] ?? -.infinity
+            // A skip back: from what this trail holds.
+            if mic.state.time < since - 0.5 { since = -.infinity }
+            for point in mic.state.trail where point.time > since {
+                if let midi = point.midi { sung.append((point.time, midi)) }
+            }
+            if let last = mic.state.trail.last?.time { registerHeard[mic.id] = last }
+        }
+        register.hear(sung, until: time, notes: guide.notes)
+        register.settle(from: KaraokeGuideRegister.nextPhrase(in: guide.notes, from: time + Self.guideAhead + 0.01))
+    }
+
+    /// The lowest to highest of the notes on the strip ahead of now and just
+    /// behind it, for the note window.
+    static func guideRange(_ notes: [KaraokeTuneNote]?, at time: Double) -> ClosedRange<Double>? {
+        let near = (notes ?? []).filter { $0.end >= time - 1 && $0.start <= time + 3 }.map(\.midi)
+        guard let low = near.min(), let high = near.max() else { return nil }
+        return low...high
     }
 
     // MARK: Live
@@ -792,18 +824,19 @@ final class KaraokeScoringModel: ObservableObject {
             KaraokeMicLive(id: pick.id, index: index, name: pick.displayName(index: index),
                            state: mics[pick.id]?.live ?? KaraokeLiveState(), failure: mics[pick.id]?.failure)
         }
+        if step { hearRegister(board.mics, at: board.time) }
+        board.guide = guideNotes(around: board.time)
         if step {
             let now = board.time
             let dt = followTime.map { max(0, min(1, now - $0)) } ?? 0
             let voices = board.mics.compactMap { KaraokeViewFollow.voice(id: $0.id, index: $0.index, state: $0.state, now: now) }
-            follow.step(voices, dt: dt)
+            follow.step(voices, dt: dt, guide: Self.guideRange(board.guide, at: now))
             follow.mark(now)
             followTime = now
         }
         board.view = follow
         board.lag = lag.value
         board.reference = harmony?.recentReference(in: (board.time - KaraokeScoring.trailSeconds)...board.time) ?? []
-        board.guide = guideNotes(around: board.time, centre: follow.centre)
         if board != live { live = board }
     }
 }

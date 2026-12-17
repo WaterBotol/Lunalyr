@@ -98,8 +98,8 @@ struct KaraokeLiveBoard: Equatable {
     /// for a guide line the UI may draw (nothing draws it yet).
     var reference: [KaraokeReferencePoint] = []
     /// The song's tune known ahead (`KaraokeTune`): its notes around now,
-    /// in song time and in the octave nearest the window. Nil when the song
-    /// has none; empty in a break.
+    /// in song time, in the song's one register (`KaraokeGuideRegister`).
+    /// Nil when the song has none; empty in a break.
     var guide: [KaraokeTuneNote]?
     /// How far behind now the voices are drawn (`KaraokeVoiceLag`).
     var lag = 0.0
@@ -236,6 +236,10 @@ enum KaraokeSteadyTrail {
 ///    heads fit and one is within `nearEdge` of an edge or outside.
 /// 5. Before anyone sings the centre is `startCentre`; the first target is
 ///    taken at once.
+/// When the song's notes ahead are known, their range on the strip counts as
+/// one more voice (its middle among the medians, its ends among the heads),
+/// never shown as a chevron: they stay in view while nobody sings, and are
+/// what the window starts on.
 struct KaraokeViewFollow: Equatable {
     /// Semitones shown (2.5 octaves).
     static let span = 30.0
@@ -274,7 +278,8 @@ struct KaraokeViewFollow: Equatable {
     }
 
     private(set) var centre = KaraokeViewFollow.startCentre
-    /// Whether anyone has sung yet (the first target is snapped to).
+    /// Whether anyone has sung yet, or notes ahead came (the first target is
+    /// snapped to).
     private(set) var started = false
     /// Voices outside the window after the last step.
     private(set) var chevrons: [Chevron] = []
@@ -326,10 +331,16 @@ struct KaraokeViewFollow: Equatable {
         return Voice(id: id, index: index, median: KaraokePitchSmoother.median(notes), head: head)
     }
 
-    /// Where the window wants to be, and whether every head fits.
-    static func target(_ voices: [Voice]) -> (target: Double, fits: Bool)? {
-        guard let lowest = voices.map(\.median).min(), let highest = voices.map(\.median).max(),
-              let lowHead = voices.map(\.head).min(), let highHead = voices.map(\.head).max() else { return nil }
+    /// Where the window wants to be, and whether every head fits; `guide`
+    /// is the lowest to highest of the notes ahead on the strip.
+    static func target(_ voices: [Voice], guide: ClosedRange<Double>? = nil) -> (target: Double, fits: Bool)? {
+        var medians: [Double] = voices.map(\.median), heads: [Double] = voices.map(\.head)
+        if let guide {
+            medians.append((guide.lowerBound + guide.upperBound) / 2)
+            heads += [guide.lowerBound, guide.upperBound]
+        }
+        guard let lowest = medians.min(), let highest = medians.max(),
+              let lowHead = heads.min(), let highHead = heads.max() else { return nil }
         var target = (lowest + highest) / 2
         let fits = highHead - lowHead <= fitSpread + 1e-9
         if fits {
@@ -345,9 +356,10 @@ struct KaraokeViewFollow: Equatable {
         fits && voices.contains { abs($0.head - centre) > span / 2 - nearEdge }
     }
 
-    /// Moves the window `dt` seconds on, towards `voices`.
-    mutating func step(_ voices: [Voice], dt: Double) {
-        if let aim = Self.target(voices) {
+    /// Moves the window `dt` seconds on, towards `voices` and the notes
+    /// ahead (`guide`, their lowest to highest).
+    mutating func step(_ voices: [Voice], dt: Double, guide: ClosedRange<Double>? = nil) {
+        if let aim = Self.target(voices, guide: guide) {
             if !started {
                 centre = aim.target
                 started = true

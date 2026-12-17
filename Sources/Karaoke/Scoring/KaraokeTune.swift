@@ -85,7 +85,7 @@ struct KaraokeTune: Codable, Equatable {
     /// Seconds of tune.
     var seconds: Double { notes.reduce(0) { $0 + max(0, $1.end - $1.start) } }
 
-    /// The middle note (by count), for choosing its octave.
+    /// The middle note (by count).
     var median: Double? {
         guard !notes.isEmpty else { return nil }
         return notes.map(\.midi).sorted()[notes.count / 2]
