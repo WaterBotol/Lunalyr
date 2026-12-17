@@ -12,8 +12,9 @@ import XCTest
 /// nobody sings). Everything is made here in code: nothing is downloaded and
 /// nothing is played. It goes through the app's own path for learning
 /// (`KaraokeTuneFeed`: SCNet where the model runs, the tracker and its gates,
-/// then `KaraokeTune.learned`), once with the strict gate (before December
-/// 2026) and once with the stem's (`KaraokeMelody.Gates.stem`), and prints:
+/// then `KaraokeTune.learned`), with YIN through the strict gate (before
+/// December 2026) and through the stem's (`KaraokeMelody.Gates.stem`), and
+/// with SwiftF0 (`KaraokeStemPitch`, the way now), and prints:
 ///   - frames: the share of sung time (10 ms frames the singer was voiced)
 ///     with a confident frame, and with one within 50 cents of the sung
 ///     pitch then; and the share of confident frames that are right;
@@ -349,12 +350,12 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         }
     }
 
-    static func learn(left: [Float], right: [Float], gates: KaraokeMelody.Gates,
+    static func learn(left: [Float], right: [Float], stemPitch: KaraokeTuneFeed.StemPitch,
                       model: @escaping () -> KaraokeVocalModel?) async -> [KaraokeMelody.Frame] {
         // Never leave the feed given up for the tests after.
         KaraokeTuneFeed.tryAgain()
         defer { KaraokeTuneFeed.tryAgain() }
-        let feed = KaraokeTuneFeed(songTime: { $0 }, makeSeparator: { _ in nil }, makeModel: model, gates: gates)
+        let feed = KaraokeTuneFeed(songTime: { $0 }, makeSeparator: { _ in nil }, makeModel: model, stemPitch: stemPitch)
         let chunk = 4_410
         var offset = 0
         while offset < left.count {
@@ -503,7 +504,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         var table = ["Learning a known tune (song seed \(seed)\(full ? ", the one tuned on" : ", held out"); synthetic singer, \(Int(song.seconds)) s, \(song.words.count) words). Columns: "
             + "frames cover / right / precision | notes cover / right | strip cover / right | "
             + "false frames: synth lead, band alone; note-seconds there | false frames unsung inside lines; note-seconds there | notes / strip bars"]
-        let gates: [(String, KaraokeMelody.Gates)] = [("strict", .strict), ("stem", .stem)]
+        let gates: [(String, KaraokeTuneFeed.StemPitch)] = [("strict", .yin(.strict)), ("stem", .yin(.stem)), ("SwiftF0", .swiftF0)]
         let band = Self.band(song)
         let bandLevel = Self.rms(vDSP.add(band.left, band.right)) / 2
         for rough in full ? [false, true] : [true] {
@@ -520,7 +521,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             // The voice alone, as if separated perfectly.
             var clean: [String: Result] = [:]
             for (name, gate) in gates {
-                let frames = await Self.learn(left: voice.samples, right: voice.samples, gates: gate) { Whole() }
+                let frames = await Self.learn(left: voice.samples, right: voice.samples, stemPitch: gate) { Whole() }
                 let r = Self.measure(frames, voice: voice, song: song)
                 clean[name] = r
                 table.append(Self.row("\(kind) alone, \(name)", r))
@@ -530,6 +531,11 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(after.noteRight, before.noteRight, kind)
             XCTAssertGreaterThanOrEqual(after.precision, before.precision - 0.05, "and stay nearly as right where they keep it (\(kind))")
             XCTAssertLessThan(after.falseBand, 0.01, kind)
+            // SwiftF0 hears more of a clean voice than YIN, as right.
+            let swift = try XCTUnwrap(clean["SwiftF0"])
+            XCTAssertGreaterThan(swift.frameRight, after.frameRight, "SwiftF0 keeps more right frames (\(kind))")
+            XCTAssertGreaterThanOrEqual(swift.precision, 0.95, kind)
+            XCTAssertLessThan(swift.falseBand, 0.01, kind)
             // Under the band, through SCNet.
             guard let scnet else { continue }
             let voicedCount = Double(voice.f0.lazy.filter { $0 != nil }.count)
@@ -542,7 +548,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
                 let replay = Replay(scnet)
                 for (name, gate) in gates {
                     replay.next = 0
-                    let frames = await Self.learn(left: left, right: right, gates: gate) { replay }
+                    let frames = await Self.learn(left: left, right: right, stemPitch: gate) { replay }
                     table.append(Self.row(String(format: "%@ %+.0f dB over the band, SCNet, %@", kind, db, name),
                                           Self.measure(frames, voice: voice, song: song)))
                 }

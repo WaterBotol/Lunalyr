@@ -17,7 +17,8 @@ import os
 //      `minimumVoiceMarginDB` under the mix it came from (a band with no
 //      lead comes through about 28 dB down, a sung lead about 0–10 dB), and
 //      its pitch holds within `stableCents` for `stableSeconds`. SCNet's
-//      vocal for learning has gentler gates of its own (`Gates.stem`).
+//      vocal for learning is heard by SwiftF0 instead (`KaraokeStemPitch`),
+//      or, without it, by YIN through gentler gates (`Gates.stem`).
 // research: work/karaoke-mode-renders/round2/research-auto-melody.md (§4, §5).
 // YIN on the raw mix calls a band with no lead "voiced" about 26 % of the
 // time; the gate is there to reject that.

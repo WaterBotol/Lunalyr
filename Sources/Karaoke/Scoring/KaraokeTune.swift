@@ -72,11 +72,11 @@ struct KaraokeTune: Codable, Equatable {
     /// A learned tune's listens, oldest first; nil in a chart, and in a tune
     /// learned before they were kept (its notes are then the one listen).
     var takes: [[KaraokeTuneNote]]?
-    /// How a learned tune's vocal was taken out of the song and heard: 2 by
-    /// SCNet (`KaraokeSongVoice`) through the stem's own gates
-    /// (`KaraokeMelody.Gates.stem`, December 2026), 1 by SCNet through the
-    /// strict gate, nil or 0 by Apple's isolation, which hears far less of
-    /// it. Different ways aren't merged: a better one is learned again
+    /// How a learned tune's vocal was taken out of the song and heard: 3 by
+    /// SCNet (`KaraokeSongVoice`) and SwiftF0 (`KaraokeStemPitch`, December
+    /// 2026), 2 by SCNet and YIN through the stem's own gates
+    /// (`KaraokeMelody.Gates.stem`), 1 by SCNet through the strict gate, nil
+    /// or 0 by Apple's isolation, which hears far less of it. Different ways aren't merged: a better one is learned again
     /// (`newer`) and replaces the tune once it holds more of it.
     var hearing: Int?
     /// The parts of the song each of `takes` heard (s, from, to, from, to…):
@@ -91,8 +91,10 @@ struct KaraokeTune: Codable, Equatable {
     var newerHeard: [[Double]]?
     var newerHearing: Int?
 
-    /// The way the app hears a song now, where SCNet runs.
-    static let stemHearing = 2
+    /// The way the app hears a song now, where SCNet runs: SwiftF0.
+    static let stemHearing = 3
+    /// SCNet's vocal by YIN and the stem's gates, where SwiftF0 can't load.
+    static let yinStemHearing = 2
 
     /// Seconds of tune.
     var seconds: Double { notes.reduce(0) { $0 + max(0, $1.end - $1.start) } }

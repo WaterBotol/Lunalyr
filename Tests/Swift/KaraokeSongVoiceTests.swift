@@ -32,6 +32,15 @@ final class KaraokeSongVoiceTests: XCTestCase {
     private static func tone(_ hz: Double, _ seconds: Double, rate: Double) -> [Float] {
         (0..<Int(seconds * rate)).map { Float(0.2 * sin(2 * .pi * hz * Double($0) / rate)) }
     }
+    /// A held note with five harmonics, as a voice has: SwiftF0 is trained
+    /// on voices and instruments and is unsure of a bare sine (0.84 at G4).
+    static func sung(_ hz: Double, _ seconds: Double, rate: Double) -> [Float] {
+        (0..<Int(seconds * rate)).map { i -> Float in
+            var s = 0.0
+            for h in 1...5 { s += sin(2 * .pi * hz * Double(h) * Double(i) / rate) / Double(h) }
+            return Float(0.12 * s)
+        }
+    }
     private func worst(_ a: ArraySlice<Float>, _ b: ArraySlice<Float>) -> Float {
         zip(a, b).map { abs($0 - $1) }.max() ?? .infinity
     }
@@ -105,16 +114,17 @@ final class KaraokeSongVoiceTests: XCTestCase {
 
     // MARK: The feed
 
-    private func heard(_ model: KaraokeVocalModel?, sung: [ClosedRange<Double>]? = nil, latency: Double = 0) async throws -> KaraokeTuneFeed.Heard {
+    private func heard(_ model: KaraokeVocalModel?, sung: [ClosedRange<Double>]? = nil, latency: Double = 0,
+                       stemPitch: KaraokeTuneFeed.StemPitch = .swiftF0) async throws -> KaraokeTuneFeed.Heard {
         // 15 s of G4 from song second 30, 600 s paused, then 15 s of A4.
         let clock = KaraokeSongClock(), rate = 48_000.0
         let feed = KaraokeTuneFeed(songTime: { clock.songTime(atHost: $0) }, makeSeparator: { KaraokeMelodyTests.PassThrough(rate: $0) },
-                                   makeModel: model.map { model in { model } })
+                                   makeModel: model.map { model in { model } }, stemPitch: stemPitch)
         feed.setSung(sung)
         feed.setLatency(latency)
         for (host, song, hz) in [(1_000.0, 30.0, 392.0), (1_615, 45, 440)] {
             clock.set(song: song, host: host, playing: true)
-            let x = Self.tone(hz, 15, rate: rate)
+            let x = Self.sung(hz, 15, rate: rate)
             for at in stride(from: 0, to: x.count, by: 4_800) {
                 x[at..<(at + 4_800)].withUnsafeBufferPointer {
                     feed.push(left: $0.baseAddress!, right: nil, count: 4_800, rate: rate, host: host + Double(at) / rate)
@@ -152,6 +162,30 @@ final class KaraokeSongVoiceTests: XCTestCase {
         check(byApple, 45.4...59.8, 69)
     }
 
+    /// SCNet's vocal by SwiftF0 by default, by YIN only where asked (the
+    /// trial), and Apple's isolation by YIN whatever is asked; each listen
+    /// says which, and SwiftF0's frames are on the same 10 ms grid.
+    func testWhichWayTheVocalIsHeard() async throws {
+        try XCTSkipUnless(KaraokeTuneFeed.usable)
+        for (way, hearing) in [(KaraokeTuneFeed.StemPitch.swiftF0, KaraokeTune.stemHearing), (.yin(.stem), KaraokeTune.yinStemHearing),
+                               (.yin(.strict), 1)] {
+            let found = try await heard(Whole(), stemPitch: way)
+            XCTAssertEqual(found.hearing, hearing, "\(way)")
+            check(found, 30.4...44.8, 67)
+            check(found, 45.4...59.8, 69)
+            let steps = zip(found.frames.dropFirst(), found.frames).map { $0.time - $1.time }.filter { $0 < 1 }
+            XCTAssertEqual(steps.min() ?? 0, 0.01, accuracy: 0.001, "\(way)")
+            XCTAssertEqual(steps.max() ?? 0, 0.01, accuracy: 0.001, "\(way)")
+            // SwiftF0 has no steadiness gate.
+            if way == .swiftF0 { XCTAssertFalse(found.frames.contains { $0.rejected == .unsteady }) }
+        }
+        for way in [KaraokeTuneFeed.StemPitch.swiftF0, .yin(.stem)] {
+            let byApple = try await heard(nil, stemPitch: way)
+            XCTAssertEqual(byApple.hearing, 0)
+            check(byApple, 45.4...59.8, 69)
+        }
+    }
+
     /// A skip noticed 2 s late, through the model: the last of the old
     /// stretch goes, a replayed part is there once, and what was passed over
     /// as not sung still counts as heard.
@@ -162,7 +196,7 @@ final class KaraokeSongVoiceTests: XCTestCase {
                                    makeModel: { Whole() })
         feed.setSung([0...22, 45...50])
         func play(_ hz: Double, _ seconds: Double, host: Double) {
-            let x = Self.tone(hz, seconds, rate: rate)
+            let x = Self.sung(hz, seconds, rate: rate)
             for at in stride(from: 0, to: x.count, by: 4_800) {
                 x[at..<(at + 4_800)].withUnsafeBufferPointer {
                     feed.push(left: $0.baseAddress!, right: nil, count: 4_800, rate: rate, host: host + Double(at) / rate)

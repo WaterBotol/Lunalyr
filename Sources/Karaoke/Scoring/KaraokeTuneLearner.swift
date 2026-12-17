@@ -9,8 +9,9 @@ import Foundation
 // listened to its first few times, Karaoke on or off, and the notes of its
 // vocal are kept (`KaraokeTuneStore`), so the pitch strip knows them ahead.
 // Only notes are kept, never sound. The vocal is taken out of the song by
-// SCNet, seconds late (`KaraokeTuneFeed`), or by Apple's isolation where that
-// can't run. A song learned by Apple's is learned again, better.
+// SCNet, seconds late (`KaraokeTuneFeed`), and its pitch heard by SwiftF0
+// (`KaraokeStemPitch`), or by Apple's isolation and YIN where that can't run.
+// A song learned an older way is learned again, better.
 //
 // It hears the music app alone (a tap of its processes, not the Mac's whole
 // sound), so calls, alerts and videos elsewhere stay out of the tune. A
@@ -297,7 +298,7 @@ final class KaraokeTuneLearner: ObservableObject {
             }
         }
         guard music.permitted else { finish(); set(.notPermitted); return }
-        let best = makeModel != nil && KaraokeTuneFeed.usable ? KaraokeTune.stemHearing : 0
+        let best = makeModel != nil && KaraokeTuneFeed.usable ? KaraokeTuneFeed.stemHearing : 0
         if checked.map({ $0 != (now.key, now.lines.count, best) }) ?? true {
             checked = (now.key, now.lines.count, best)
             let sung = windows(now)
@@ -396,7 +397,8 @@ final class KaraokeTuneLearner: ObservableObject {
         let saved = found.tune.map(store.keepLearned) ?? false
         let kept = saved ? store.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration) : nil
         let diagnosis = KaraokeTune.Diagnosis(frames, song: song, shift: ended.song.shift, framesShift: 0)
-        KaraokeLog.tune(found, saved: saved, while: heard.hearing > 0 ? "listening (SCNet)" : "listening",
+        KaraokeLog.tune(found, saved: saved, while: heard.hearing == KaraokeTune.stemHearing ? "listening (SCNet, SwiftF0)"
+                            : heard.hearing > 0 ? "listening (SCNet)" : "listening",
                         diagnosis: diagnosis, kept: kept)
         checked = nil
     }
