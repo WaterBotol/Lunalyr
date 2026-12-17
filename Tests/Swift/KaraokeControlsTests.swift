@@ -530,13 +530,13 @@ final class KaraokeControlsTests: XCTestCase {
         try withDefaults { defaults in
             let options = KaraokeOptions(defaults: defaults)
             XCTAssertEqual(KaraokeBackgroundChoice.current(options), .musicVideo)
-            KaraokeBackgroundChoice.scene(.aurora).apply(to: options)
-            XCTAssertEqual(options.background, .scene)
-            XCTAssertEqual(options.scene, .aurora)
-            XCTAssertEqual(KaraokeBackgroundChoice.current(options).title(options), "Aurora")
+            KaraokeBackgroundChoice.dramas.apply(to: options)
+            XCTAssertEqual(options.background, .dramas)
+            XCTAssertEqual(KaraokeBackgroundChoice.current(options).title(options), "Dramas")
             KaraokeBackgroundChoice.wallpaper.apply(to: options)
             XCTAssertEqual(KaraokeBackgroundChoice.current(options), .wallpaper)
-            XCTAssertEqual(KaraokeBackgroundChoice.all.count, 4 + KaraokeScene.allCases.count)
+            XCTAssertEqual(KaraokeBackgroundChoice.all.map { $0.title(options) },
+                           ["Music Video", "Dramas", "My Videos", "My Wallpaper"], "no drawn scenes")
         }
     }
 

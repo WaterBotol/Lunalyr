@@ -176,7 +176,6 @@ extension MenuBarKaraokeSection {
         switch options.background {
         case .musicVideo: return "Music Video"
         case .dramas: return "Dramas"
-        case .scene: return options.scene.title
         case .myVideos: return options.videoFolder?.lastPathComponent ?? "My Videos"
         case .wallpaper: return "My Wallpaper"
         }
@@ -185,15 +184,12 @@ extension MenuBarKaraokeSection {
     static func backgroundItems(_ options: KaraokeOptions) -> [MenuPanelMenuItem] {
         var items: [MenuPanelMenuItem] = [
             MenuPanelMenuItem(id: "musicVideo", title: "Music Video, Else Dramas", checked: options.background == .musicVideo,
-                              help: "The song’s music video; while it has none, K-drama clips from YouTube, muted; else the scene below") {
+                              help: "The song’s music video; while it has none, K-drama clips from YouTube, muted; else your wallpaper") {
                 options.background = .musicVideo
             },
             MenuPanelMenuItem(id: "dramas", title: "Dramas", checked: options.background == .dramas,
                               help: "Random parts of long K-drama compilations, streamed muted from YouTube, a new cut every 20–30 seconds") {
                 options.background = .dramas
-            },
-            MenuPanelMenuItem(id: "scene", title: "Scene Only", checked: options.background == .scene) {
-                options.background = .scene
             },
             MenuPanelMenuItem(id: "myVideos", title: "My Videos", checked: options.background == .myVideos,
                               help: "Videos from a folder you choose, muted, one after another") {
@@ -208,13 +204,7 @@ extension MenuBarKaraokeSection {
                               help: "The wallpaper you chose, as without Karaoke") {
                 options.background = .wallpaper
             },
-            .separator("scenes"),
         ]
-        items += KaraokeScene.allCases.map { scene in
-            MenuPanelMenuItem(id: "scene.\(scene.rawValue)", title: scene.title, checked: options.scene == scene) {
-                options.scene = scene
-            }
-        }
         items += [.separator("folder"), MenuPanelMenuItem(id: "folder", title: "Choose Video Folder…") {
             if let folder = KaraokeVideoFolder.pick() {
                 options.videoFolder = folder

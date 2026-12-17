@@ -82,7 +82,7 @@ enum CheerSnapshotFixture {
         let cache = KaraokeTextCache()
         let sent = floats([("👏", 2.55), ("👏", 2.1), ("❤️", 1.6), ("👏", 1.25), ("👏", 0.75), ("❤️", 0.3)], now: now)
         return ZStack {
-            KaraokeSceneView(scene: .city, time: 40)
+            KaraokeLyricsRenders.backdrop(40)
             KaraokeStage(lines: lines, readings: [:], schedule: schedule, time: time, look: .stage, scrollColours: nil,
                          reduceMotion: false, font: font, readingFont: readingFont, cache: cache)
             KaraokeTitle(title: "City Lights", artist: "Lunar Tides", time: time, firstAppear: schedule.entries.first?.appear,
@@ -105,7 +105,7 @@ enum CheerSnapshotFixture {
         }
         let cache = KaraokeTextCache()
         return ZStack {
-            KaraokeSceneView(scene: .city, time: 52)
+            KaraokeLyricsRenders.backdrop(52)
             KaraokeStage(lines: lines, readings: [:], schedule: schedule, time: time, look: .stage, scrollColours: nil,
                          reduceMotion: false, font: font, readingFont: readingFont, cache: cache)
             // The D3 end card is drawn by the score layer (its own

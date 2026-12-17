@@ -12,6 +12,10 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+### Removed
+
+- Karaoke's five scenes drawn in code (City at Night, Rain on Glass, Sunset Sea, Aurora and Highway) and **Background › Scene Only**. A song with no music video and no drama clips now shows your own wallpaper behind the lyrics; on the full-screen display, or where Your wallpaper would show through, your desktop picture is drawn there (over the cover's colours when it can't be read), never black. A saved Scene background becomes Music Video, Else Dramas.
+
 ## [2.4.0] - 2026-12-09
 
 ### Added

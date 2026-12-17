@@ -152,7 +152,10 @@ final class DesktopWallpaperController {
     private static func transparent(_ settings: Settings, display: CGDirectDisplayID) -> Bool {
         guard needsTransparency(settings.backgroundMode, musicVideoFallback: settings.musicVideoFallback) else { return false }
         if RaisedScreens.displays.contains(display) { return false }
-        return !(LunalyrExtras.shared.karaoke && KaraokeOptions.shared.background != .wallpaper)
+        // Karaoke's own background keeps it opaque; where that falls back to
+        // Your wallpaper, the picture is drawn (`KaraokeBackdrop`).
+        return !KaraokeBackdrop.drawsDesktopPicture(karaoke: LunalyrExtras.shared.karaoke,
+                                                    background: KaraokeOptions.shared.background, raised: false)
     }
 
     /// Raises the karaoke screen's and the full-screen chat screens'

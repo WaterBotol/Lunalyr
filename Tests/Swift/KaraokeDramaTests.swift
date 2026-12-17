@@ -274,11 +274,11 @@ final class KaraokeDramaTests: XCTestCase {
                              dramasOnScreen: onScreen, myVideosUsable: folder)
     }
 
-    func testMusicVideoThenDramasThenTheScene() {
+    func testMusicVideoThenDramasThenMyWallpaper() {
         XCTAssertEqual(pick(.musicVideo, video: true), .musicVideo, "the song's own video first")
         XCTAssertEqual(pick(.musicVideo, video: true, dramas: true, onScreen: true), .musicVideo)
         XCTAssertEqual(pick(.musicVideo), .dramas, "no video: the dramas")
-        XCTAssertEqual(pick(.musicVideo, dramas: false), .scene, "none will play: the scene")
+        XCTAssertEqual(pick(.musicVideo, dramas: false), .wallpaper, "none will play: the owner's wallpaper")
         XCTAssertEqual(pick(.musicVideo, awaiting: true), .musicVideoPending, "still looking")
         XCTAssertEqual(pick(.musicVideo, awaiting: true, onScreen: true), .dramas, "a song change keeps the dramas on")
         XCTAssertEqual(pick(.musicVideo, awaiting: true, dramas: false, onScreen: true), .musicVideoPending)
@@ -287,14 +287,12 @@ final class KaraokeDramaTests: XCTestCase {
     func testDramasAlwaysUseTheCompilations() {
         XCTAssertEqual(pick(.dramas), .dramas)
         XCTAssertEqual(pick(.dramas, video: true), .dramas, "even with a music video")
-        XCTAssertEqual(pick(.dramas, dramas: false), .scene)
+        XCTAssertEqual(pick(.dramas, dramas: false), .wallpaper)
     }
 
     func testTheOtherChoicesAreUnchanged() {
-        XCTAssertEqual(pick(.scene), .scene)
-        XCTAssertEqual(pick(.scene, video: true), .scene)
         XCTAssertEqual(pick(.myVideos), .myVideos)
-        XCTAssertEqual(pick(.myVideos, folder: false), .scene)
+        XCTAssertEqual(pick(.myVideos, folder: false), .wallpaper)
         XCTAssertEqual(pick(.wallpaper, video: true), .wallpaper)
     }
 
@@ -311,7 +309,8 @@ final class KaraokeDramaTests: XCTestCase {
         XCTAssertEqual(KaraokeOptions(defaults: defaults).background, .dramas)
         XCTAssertEqual(MenuBarKaraokeSection.backgroundValue(options), "Dramas")
         let items = MenuBarKaraokeSection.backgroundItems(options).map(\.id)
-        XCTAssertEqual(Array(items.prefix(5)), ["musicVideo", "dramas", "scene", "myVideos", "wallpaper"])
+        XCTAssertEqual(Array(items.prefix(4)), ["musicVideo", "dramas", "myVideos", "wallpaper"])
+        XCTAssertFalse(items.contains { $0.hasPrefix("scene") }, "no drawn scenes")
         XCTAssertEqual(KaraokeBackgroundChoice.current(options), .dramas)
     }
 
@@ -327,7 +326,7 @@ final class KaraokeDramaTests: XCTestCase {
         XCTAssertTrue(shows(main))
         XCTAssertFalse(shows(other), "all displays show videos: the main one plays")
         XCTAssertTrue(shows(other, choice: .display(uuid: "B", name: "TV")), "the display picked for videos")
-        XCTAssertFalse(shows(main, here: false), "where no video shows, the scene")
+        XCTAssertFalse(shows(main, here: false), "where no video shows, the owner's wallpaper")
         XCTAssertFalse(shows(nil), "never the Settings preview")
     }
 
@@ -390,7 +389,7 @@ final class KaraokeDramaTests: XCTestCase {
         XCTAssertEqual(reel.cut, last, "the same song again is not a new song")
     }
 
-    func testRefusedVideosAreSkippedWithAGrowingWaitThenTheScene() async {
+    func testRefusedVideosAreSkippedWithAGrowingWaitThenTheWallpaper() async {
         let reel = await activeReel()
         var refused: [String] = []
         var waits: [TimeInterval] = []
@@ -398,7 +397,7 @@ final class KaraokeDramaTests: XCTestCase {
             XCTAssertFalse(refused.contains(cut.videoID), "a refused video never comes back")
             refused.append(cut.videoID)
             reel.reportFailure(cut.videoID, .refused)
-            XCTAssertNil(reel.cut, "nothing meanwhile: the scene")
+            XCTAssertNil(reel.cut, "nothing meanwhile: the wallpaper")
             XCTAssertFalse(reel.available)
             reel.songChanged("song \(refused.count)")
             XCTAssertNil(reel.cut, "a song change doesn't cut the wait short")
@@ -433,7 +432,7 @@ final class KaraokeDramaTests: XCTestCase {
         }
         XCTAssertTrue(reel.skipped.isEmpty, "a load failure is not a refusal")
         XCTAssertEqual(reel.resting.count, 6)
-        XCTAssertNil(reel.cut, "all resting: the scene")
+        XCTAssertNil(reel.cut, "all resting: the wallpaper")
         XCTAssertEqual(Array(waits.prefix(5)), [1, 2, 4, 8, 16])
         // The last failure waits for the first video's rest to end.
         XCTAssertEqual(waits.count, 6)

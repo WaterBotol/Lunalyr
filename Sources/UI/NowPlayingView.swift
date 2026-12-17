@@ -157,8 +157,11 @@ struct NowPlayingView: View {
         /// on another display); nil for the native scenes.
         case visualizer(AudioVisualizerStyle, web: WebVisualizerPlacement? = nil)
         case albumGradient
-        /// Karaoke mode's scene drawn in code (`KaraokeSceneView`).
-        case karaokeScene(KaraokeScene)
+        /// "Your wallpaper" drawn as a picture where Karaoke keeps the window
+        /// opaque (`KaraokeBackdrop.drawsDesktopPicture`): the display's
+        /// desktop picture, over the cover's colours (all that shows when it
+        /// can't be read).
+        case karaokeDesktopPicture(URL?)
         /// Karaoke mode's videos from the owner's folder, muted.
         case karaokeVideos(URL)
         /// Karaoke mode's drama compilations from YouTube, muted
@@ -173,8 +176,9 @@ struct NowPlayingView: View {
         /// still pictures draw themselves.
         var animatesWithClock: Bool {
             switch self {
-            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos, .karaokeDramas: return false
-            case .shader, .visualizer, .generated, .albumGradient, .karaokeScene: return true
+            case .desktop, .motion, .custom, .musicVideo, .musicVideoPending, .karaokeVideos, .karaokeDramas,
+                 .karaokeDesktopPicture: return false
+            case .shader, .visualizer, .generated, .albumGradient: return true
             }
         }
 
@@ -194,7 +198,7 @@ struct NowPlayingView: View {
             case .shader(let style, let epoch): return "effect \(style.rawValue) #\(epoch)"
             case .visualizer(let style, _): return "visualiser \(style.rawValue)"
             case .albumGradient: return "album gradient"
-            case .karaokeScene(let scene): return "karaoke scene \(scene.rawValue)"
+            case .karaokeDesktopPicture(let url): return url == nil ? "your wallpaper (cover colours)" : "your wallpaper (drawn)"
             case .karaokeVideos: return "karaoke videos"
             case .karaokeDramas: return "karaoke dramas"
             case .generated(let pattern, let seed): return "generated \(pattern.map { "\($0.rawValue)" } ?? "colour") \(seed)"
@@ -210,6 +214,22 @@ struct NowPlayingView: View {
 
     private var desiredLayer: BackgroundLayer {
         if let karaoke = karaokeLayer { return karaoke }
+        let wallpaper = wallpaperLayer
+        // Your wallpaper is clear; where Karaoke keeps the window opaque it
+        // is drawn instead, never left black.
+        guard wallpaper == .desktop, !isSettingsPreview,
+              KaraokeBackdrop.drawsDesktopPicture(karaoke: extras.karaoke, background: karaokeOptions.background,
+                                                  raised: isKaraokeScreen) else { return wallpaper }
+        return .karaokeDesktopPicture(desktopPictureURL)
+    }
+
+    /// This display's desktop picture.
+    private var desktopPictureURL: URL? {
+        NSScreen.screens.first { $0.versoDisplayID == displayID }.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
+    }
+
+    /// The wallpaper as chosen, without Karaoke's own background.
+    private var wallpaperLayer: BackgroundLayer {
         // Read once: on battery each read asks IOKit for the power source.
         let mode = wall.effectiveBackgroundMode
         if mode == .musicVideo {
@@ -224,8 +244,8 @@ struct NowPlayingView: View {
 
     /// Karaoke mode's background in place of the wallpaper's own, or nil
     /// for the wallpaper as chosen: the song's music video, else the drama
-    /// compilations, else the scene (`KaraokeBackdrop.pick`); or always the
-    /// dramas, the scene or the owner's videos. Never in Settings' preview.
+    /// compilations, else the owner's wallpaper (`KaraokeBackdrop.pick`); or
+    /// always the dramas or the owner's videos. Never in Settings' preview.
     private var karaokeLayer: BackgroundLayer? {
         guard extras.karaoke, !isSettingsPreview else { return nil }
         let background = karaokeOptions.background
@@ -237,11 +257,10 @@ struct NowPlayingView: View {
                                         myVideosUsable: background == .myVideos && KaraokeVideoFolder.isUsable(folder))
         switch pick {
         case .wallpaper: return nil
-        case .musicVideo: return musicVideoSource.map { .musicVideo($0) } ?? .karaokeScene(karaokeOptions.scene)
+        case .musicVideo: return musicVideoSource.map { .musicVideo($0) }
         case .musicVideoPending: return .musicVideoPending
         case .dramas: return .karaokeDramas
-        case .scene: return .karaokeScene(karaokeOptions.scene)
-        case .myVideos: return folder.map { .karaokeVideos($0) } ?? .karaokeScene(karaokeOptions.scene)
+        case .myVideos: return folder.map { .karaokeVideos($0) }
         }
     }
 
@@ -926,12 +945,15 @@ struct NowPlayingView: View {
                 textBacking(backing, presence: stage, size: size)
             }
 
-        case .karaokeScene(let scene):
+        case .karaokeDesktopPicture(let url):
             ZStack {
-                // On the wallpaper's steady clock, which Reduce Motion
-                // already slows.
-                KaraokeSceneView(scene: scene, time: phases.colour)
-                    .ignoresSafeArea()
+                // The cover's colours first: all that shows if the picture
+                // can't be read (a dynamic or aerial wallpaper, say).
+                cover.gradient.ignoresSafeArea()
+                if let url {
+                    CustomWallpaperView(url: url, placement: .fill, paused: true, onFirstFrame: firstFrameDrawn(layer))
+                        .ignoresSafeArea()
+                }
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
@@ -1191,8 +1213,12 @@ struct NowPlayingView: View {
         case .custom:
             luminance = backdrop.luminance ?? LyricLegibility.unknownBackdropLuminance
             existing = scrim
-        case .karaokeScene, .karaokeVideos:
-            // Drawn scenes and the owner's videos are unmeasured.
+        case .karaokeDesktopPicture:
+            // The desktop picture as measured for Your wallpaper, under the scrim.
+            luminance = backdrop.luminance ?? LyricLegibility.unknownBackdropLuminance
+            existing = scrim
+        case .karaokeVideos:
+            // The owner's videos are unmeasured.
             luminance = LyricLegibility.unknownBackdropLuminance
             existing = scrim
         case .musicVideo, .musicVideoPending, .karaokeDramas:
