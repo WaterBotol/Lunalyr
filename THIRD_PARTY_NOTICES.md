@@ -32,6 +32,10 @@ Light 3D bundles Corey Epstein's MIT-licensed Cymatic preset and its renderer. S
 
 Learning a song's tune uses [SCNet](https://github.com/starrytong/SCNet), a music source separation model by Weinan Tong et al., copyright (c) 2024 starrytong, under MIT, in a [Core ML conversion](https://huggingface.co/simopa71/preso-stems). The notice is bundled as Sources/Resources/SCNet-LICENSE.txt. See the [source record](ThirdParty/SCNet/SOURCE.md), which also says what it was trained on.
 
+## SwiftF0
+
+Learning a song's tune hears the pitch of SCNet's vocal with [SwiftF0](https://github.com/lars76/swift-f0), a pitch detection model by Lars Nieradzik, copyright (c) 2025-2026 Lars Nieradzik, under MIT. Its weights are bundled, converted to a raw file, as Sources/Resources/SwiftF0.weights, and the notice as Sources/Resources/SwiftF0-LICENSE.txt. See the [source record](ThirdParty/SwiftF0/SOURCE.md).
+
 ## Cheer pad sounds
 
 Karaoke's Cheer pad plays four crowd recordings from [Freesound](https://freesound.org), each released under [Creative Commons 0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain, no attribution required; credited here as thanks). They were trimmed, faded, mixed to mono and levelled for Lunalyr, and are bundled in Sources/Resources as Cheer-Applause.m4a, Cheer-Cheer.m4a, Cheer-Laugh.m4a and Cheer-Wow.m4a.

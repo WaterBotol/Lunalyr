@@ -294,6 +294,33 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.hearing)
     }
 
+    /// A song learned by YIN on SCNet's vocal (hearing 2, the gentler gates)
+    /// is learned again by SwiftF0 (3); its tune stays until SwiftF0's
+    /// listens hold as much, and then they replace it.
+    func testATuneHeardByYINIsHeardAgainBySwiftF0() throws {
+        XCTAssertEqual(KaraokeTune.stemHearing, 3)
+        XCTAssertEqual(KaraokeTune.yinStemHearing, 2)
+        let store = store(), sung = [10.0...190.0]
+        func tune(_ end: Double, hearing: Int) -> KaraokeTune {
+            KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                        notes: [.init(start: 10, end: end, midi: 60)], hearing: hearing, heard: [[10, 190]])
+        }
+        func kept() -> KaraokeTune? { store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200) }
+        for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune(150, hearing: KaraokeTune.yinStemHearing)) }
+        XCTAssertEqual(store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, hearing: KaraokeTune.yinStemHearing, sung: sung),
+                       [], "known the old way")
+        XCTAssertEqual(store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, hearing: KaraokeTune.stemHearing, sung: sung),
+                       sung, "heard again by SwiftF0")
+        store.keepLearned(tune(100, hearing: KaraokeTune.stemHearing))
+        XCTAssertEqual(kept()?.hearing, KaraokeTune.yinStemHearing, "a thinner listen waits")
+        XCTAssertEqual(kept()?.seconds ?? 0, 140, accuracy: 0.05)
+        XCTAssertEqual(kept()?.newerHearing, KaraokeTune.stemHearing)
+        store.keepLearned(tune(160, hearing: KaraokeTune.stemHearing))
+        XCTAssertEqual(kept()?.hearing, KaraokeTune.stemHearing, "one holding more replaces it")
+        XCTAssertEqual(kept()?.seconds ?? 0, 150, accuracy: 0.05)
+        XCTAssertNil(kept()?.newer)
+    }
+
     func testTheOddListenGoesOnceThereAreEnough() throws {
         let store = store()
         func keep(_ notes: [KaraokeTuneNote]) {

@@ -36,7 +36,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         for _ in 0..<Int(seconds / 0.5) {
             learner.tick()
             if music.listening {
-                music.play((0..<Int(rate / 2)).map { Float(0.2 * sin(2 * .pi * hz * Double($0) / rate)) }, rate: rate, host: host)
+                music.play(KaraokeSongVoiceTests.sung(hz, 0.5, rate: rate), rate: rate, host: host)
             }
             host += 0.5
             now?.position += 0.5

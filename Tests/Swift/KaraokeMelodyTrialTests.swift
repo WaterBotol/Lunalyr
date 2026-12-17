@@ -1,4 +1,5 @@
 import Accelerate
+import AVFoundation
 import Metal
 import XCTest
 @testable import VersoCustom
@@ -12,8 +13,9 @@ import XCTest
 /// nobody sings). Everything is made here in code: nothing is downloaded and
 /// nothing is played. It goes through the app's own path for learning
 /// (`KaraokeTuneFeed`: SCNet where the model runs, the tracker and its gates,
-/// then `KaraokeTune.learned`), once with the strict gate (before December
-/// 2026) and once with the stem's (`KaraokeMelody.Gates.stem`), and prints:
+/// then `KaraokeTune.learned`), with YIN through the strict gate (before
+/// December 2026) and through the stem's (`KaraokeMelody.Gates.stem`), and
+/// with SwiftF0 (`KaraokeStemPitch`, the way now), and prints:
 ///   - frames: the share of sung time (10 ms frames the singer was voiced)
 ///     with a confident frame, and with one within 50 cents of the sung
 ///     pitch then; and the share of confident frames that are right;
@@ -349,12 +351,12 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         }
     }
 
-    static func learn(left: [Float], right: [Float], gates: KaraokeMelody.Gates,
+    static func learn(left: [Float], right: [Float], stemPitch: KaraokeTuneFeed.StemPitch,
                       model: @escaping () -> KaraokeVocalModel?) async -> [KaraokeMelody.Frame] {
         // Never leave the feed given up for the tests after.
         KaraokeTuneFeed.tryAgain()
         defer { KaraokeTuneFeed.tryAgain() }
-        let feed = KaraokeTuneFeed(songTime: { $0 }, makeSeparator: { _ in nil }, makeModel: model, gates: gates)
+        let feed = KaraokeTuneFeed(songTime: { $0 }, makeSeparator: { _ in nil }, makeModel: model, stemPitch: stemPitch)
         let chunk = 4_410
         var offset = 0
         while offset < left.count {
@@ -503,7 +505,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         var table = ["Learning a known tune (song seed \(seed)\(full ? ", the one tuned on" : ", held out"); synthetic singer, \(Int(song.seconds)) s, \(song.words.count) words). Columns: "
             + "frames cover / right / precision | notes cover / right | strip cover / right | "
             + "false frames: synth lead, band alone; note-seconds there | false frames unsung inside lines; note-seconds there | notes / strip bars"]
-        let gates: [(String, KaraokeMelody.Gates)] = [("strict", .strict), ("stem", .stem)]
+        let gates: [(String, KaraokeTuneFeed.StemPitch)] = [("strict", .yin(.strict)), ("stem", .yin(.stem)), ("SwiftF0", .swiftF0)]
         let band = Self.band(song)
         let bandLevel = Self.rms(vDSP.add(band.left, band.right)) / 2
         for rough in full ? [false, true] : [true] {
@@ -520,7 +522,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             // The voice alone, as if separated perfectly.
             var clean: [String: Result] = [:]
             for (name, gate) in gates {
-                let frames = await Self.learn(left: voice.samples, right: voice.samples, gates: gate) { Whole() }
+                let frames = await Self.learn(left: voice.samples, right: voice.samples, stemPitch: gate) { Whole() }
                 let r = Self.measure(frames, voice: voice, song: song)
                 clean[name] = r
                 table.append(Self.row("\(kind) alone, \(name)", r))
@@ -530,6 +532,11 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(after.noteRight, before.noteRight, kind)
             XCTAssertGreaterThanOrEqual(after.precision, before.precision - 0.05, "and stay nearly as right where they keep it (\(kind))")
             XCTAssertLessThan(after.falseBand, 0.01, kind)
+            // SwiftF0 hears more of a clean voice than YIN, as right.
+            let swift = try XCTUnwrap(clean["SwiftF0"])
+            XCTAssertGreaterThan(swift.frameRight, after.frameRight, "SwiftF0 keeps more right frames (\(kind))")
+            XCTAssertGreaterThanOrEqual(swift.precision, 0.95, kind)
+            XCTAssertLessThan(swift.falseBand, 0.01, kind)
             // Under the band, through SCNet.
             guard let scnet else { continue }
             let voicedCount = Double(voice.f0.lazy.filter { $0 != nil }.count)
@@ -542,7 +549,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
                 let replay = Replay(scnet)
                 for (name, gate) in gates {
                     replay.next = 0
-                    let frames = await Self.learn(left: left, right: right, gates: gate) { replay }
+                    let frames = await Self.learn(left: left, right: right, stemPitch: gate) { replay }
                     table.append(Self.row(String(format: "%@ %+.0f dB over the band, SCNet, %@", kind, db, name),
                                           Self.measure(frames, voice: voice, song: song)))
                 }
@@ -566,5 +573,102 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             }
         }
         return table
+    }
+
+    // MARK: Real songs
+
+    /// Real songs, when a folder of them is given (`LUNALYR_REAL_CLIPS`, or
+    /// `TEST_RUNNER_LUNALYR_REAL_CLIPS` to xcodebuild; nothing is fetched or
+    /// played here): SCNet once per clip, then YIN through the stem's gates
+    /// and SwiftF0 on the same stem, and SwiftF0 again with the song 20 dB
+    /// quieter. No answer is known for a real song, so it prints how much
+    /// each way keeps and how far they agree where both hear a pitch. Clips
+    /// are named by number only, in the order of their file names.
+    func testRealClips() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["LUNALYR_REAL_CLIPS"] else { throw XCTSkip("no clips given") }
+        let scnet = try XCTUnwrap(KaraokeSCNet())
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".m4a") }.sorted()
+        var table = ["Real clips through SCNet; frames kept of all 10 ms frames; where both ways hear a pitch within 20 ms: "
+            + "within 50 cents, an octave off; heard by one way only; SwiftF0 at -20 dB: kept, and the same as at 0 dB; "
+            + "seconds of notes; s of CPU per way (SCNet's pieces replayed).",
+                     "clip | s | kept YIN / SwiftF0 | both | agree | octave | YIN only / SwiftF0 only | -20 dB kept / same | notes YIN / SwiftF0 | time YIN / SwiftF0"]
+        for (index, file) in files.enumerated() {
+            let sound = try Self.read(URL(fileURLWithPath: folder).appendingPathComponent(file))
+            let replay = Replay(scnet)
+            _ = await Self.learn(left: sound.left, right: sound.right, stemPitch: .yin(.stem)) { replay }
+            let pieces = replay.next
+            replay.next = 0
+            let yinStart = ProcessInfo.processInfo.systemUptime
+            let yin = await Self.learn(left: sound.left, right: sound.right, stemPitch: .yin(.stem)) { replay }
+            replay.next = 0
+            let swiftStart = ProcessInfo.processInfo.systemUptime
+            let swift = await Self.learn(left: sound.left, right: sound.right, stemPitch: .swiftF0) { replay }
+            let swiftEnd = ProcessInfo.processInfo.systemUptime
+            XCTAssertEqual(replay.next, pieces)
+            replay.next = 0
+            let quiet = await Self.learn(left: vDSP.multiply(0.1, sound.left), right: vDSP.multiply(0.1, sound.right),
+                                         stemPitch: .swiftF0) { replay }
+            XCTAssertEqual(replay.next, pieces, "the same pieces at -20 dB")
+            table.append(Self.compare(index + 1, seconds: Double(sound.left.count) / Self.rate, yin: yin, swift: swift, quiet: quiet,
+                                      times: (swiftStart - yinStart, swiftEnd - swiftStart)))
+        }
+        print(table.joined(separator: "\n"))
+    }
+
+    static func read(_ url: URL) throws -> (left: [Float], right: [Float]) {
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let data = try XCTUnwrap(buffer.floatChannelData)
+        let count = Int(buffer.frameLength)
+        let left = Array(UnsafeBufferPointer(start: data[0], count: count))
+        let right = format.channelCount > 1 ? Array(UnsafeBufferPointer(start: data[1], count: count)) : left
+        guard format.sampleRate != rate else { return (left, right) }
+        return try XCTUnwrap(KaraokeStereoResampler(rate: format.sampleRate)).push(left: left, right: right)
+    }
+
+    static func compare(_ clip: Int, seconds: Double, yin: [KaraokeMelody.Frame], swift: [KaraokeMelody.Frame],
+                        quiet: [KaraokeMelody.Frame], times: (Double, Double)) -> String {
+        let yinSure = yin.filter { $0.confident && $0.midi != nil }, swiftSure = swift.filter { $0.confident && $0.midi != nil }
+        func near(_ time: Double, in frames: [KaraokeMelody.Frame]) -> [Double] {
+            var low = 0, high = frames.count
+            while low < high {
+                let middle = (low + high) / 2
+                if frames[middle].time < time - 0.02 { low = middle + 1 } else { high = middle }
+            }
+            var found: [Double] = []
+            while low < frames.count, frames[low].time <= time + 0.02 {
+                if let midi = frames[low].midi { found.append(midi) }
+                low += 1
+            }
+            return found
+        }
+        var both = 0, agree = 0, octave = 0, swiftOnly = 0
+        for frame in swiftSure {
+            guard let midi = frame.midi else { continue }
+            let others = near(frame.time, in: yinSure)
+            guard !others.isEmpty else { swiftOnly += 1; continue }
+            both += 1
+            if others.contains(where: { abs($0 - midi) <= 0.5 }) {
+                agree += 1
+            } else if others.contains(where: { abs(KaraokeMelody.foldedCents(midi, from: $0)) <= 50 }) {
+                octave += 1
+            }
+        }
+        let yinOnly = yinSure.filter { near($0.time, in: swiftSure).isEmpty }.count
+        var byTime: [Int: KaraokeMelody.Frame] = [:]
+        for frame in quiet where frame.confident { byTime[Int((frame.time * 100).rounded())] = frame }
+        let same = swiftSure.filter { frame in
+            guard let other = byTime[Int((frame.time * 100).rounded())], let a = other.midi, let b = frame.midi else { return false }
+            return abs(a - b) <= 0.5
+        }.count
+        func share(_ count: Int, of total: Int) -> String { total > 0 ? String(format: "%.1f", 100 * Double(count) / Double(total)) : "-" }
+        let notes = (KaraokeTune.notes(yin).reduce(0) { $0 + $1.end - $1.start }, KaraokeTune.notes(swift).reduce(0) { $0 + $1.end - $1.start })
+        return "\(clip) | \(Int(seconds.rounded())) | \(share(yinSure.count, of: yin.count)) / \(share(swiftSure.count, of: swift.count)) | "
+            + "\(share(both, of: swift.count)) | \(share(agree, of: both)) | \(share(octave, of: both)) | "
+            + "\(share(yinOnly, of: yin.count)) / \(share(swiftOnly, of: swift.count)) | "
+            + "\(share(quiet.filter(\.confident).count, of: quiet.count)) / \(share(same, of: swiftSure.count)) | "
+            + String(format: "%.1f / %.1f | %.2f / %.2f", notes.0, notes.1, times.0, times.1)
     }
 }

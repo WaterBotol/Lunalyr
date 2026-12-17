@@ -298,6 +298,244 @@ final class KaraokeStereoResampler {
     }
 }
 
+/// One rate to another, mono, in order, the delay taken out: output sample
+/// k is at the time of input sample k·from/to. `finish` gives the last and
+/// starts over. Not thread-safe.
+final class KaraokeMonoResampler {
+    let from: Double, to: Double
+    private let converter: AVAudioConverter
+    private let input: AVAudioFormat, output: AVAudioFormat
+
+    init?(from: Double, to: Double) {
+        guard let input = AVAudioFormat(standardFormatWithSampleRate: from, channels: 1),
+              let output = AVAudioFormat(standardFormatWithSampleRate: to, channels: 1),
+              let converter = AVAudioConverter(from: input, to: output) else { return nil }
+        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        self.from = from
+        self.to = to
+        self.input = input
+        self.output = output
+        self.converter = converter
+    }
+
+    /// What is ready; the newest few samples wait for what follows them.
+    func push(_ x: [Float]) -> [Float] { convert(x, ending: false) }
+
+    /// The rest: the sound ended.
+    func finish() -> [Float] {
+        defer { converter.reset() }
+        return convert([], ending: true)
+    }
+
+    private func convert(_ x: [Float], ending: Bool) -> [Float] {
+        var source: AVAudioPCMBuffer?
+        if !x.isEmpty {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(x.count)),
+                  let channel = buffer.floatChannelData?[0] else { return [] }
+            buffer.frameLength = buffer.frameCapacity
+            channel.update(from: x, count: x.count)
+            source = buffer
+        }
+        let capacity = AVAudioFrameCount(Double(x.count) * to / from) + 4_096
+        guard let made = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: capacity) else { return [] }
+        var result: [Float] = []
+        while true {
+            let status = converter.convert(to: made, error: nil) { _, state in
+                if let buffer = source {
+                    source = nil
+                    state.pointee = .haveData
+                    return buffer
+                }
+                state.pointee = ending ? .endOfStream : .noDataNow
+                return nil
+            }
+            if made.frameLength > 0, let data = made.floatChannelData?[0] {
+                result += UnsafeBufferPointer(start: data, count: Int(made.frameLength))
+            }
+            guard status == .haveData else { break }
+        }
+        return result
+    }
+}
+
+/// SCNet's vocal to the frames of a tune by SwiftF0 (`KaraokeSwiftF0`), in
+/// place of YIN and its gates (`KaraokeMelody.Tracker`, which Apple's
+/// isolation and live scoring keep). A frame counts with SwiftF0's
+/// confidence at least `threshold` and, as with YIN, the voice above
+/// `KaraokeMelody.minimumVoiceRMS` and no more than
+/// `KaraokeMelody.minimumVoiceMarginDB` under the mix it came from: SwiftF0
+/// hears any pitched sound, a synth lead that SCNet lets through too, and
+/// the lyric lines' windows (`KaraokeTune.inLines`) keep the breaks out.
+/// No steadiness gate: SwiftF0's frames hold through vibrato and glides,
+/// which is where it hears more than YIN.
+/// 0.85 is from the offline trial (SWIFTF0-TRIAL.md): the most right frames
+/// with at most 1 % false pitch on band-only clips and 95 % of those kept
+/// right, tuned on five synthetic singers, reported on five others.
+/// SwiftF0 hears 16 kHz every 16 ms (the network's own hop, not a setting);
+/// the rest counts 10 ms frames (`KaraokePitch.hopSeconds`), so each 10 ms
+/// frame is the nearest 16 ms one, and its levels are its own, over 2048
+/// samples at 44.1 kHz as YIN's are. Frames come about 0.2 s after their
+/// sound (SwiftF0 looks 8 frames and a spectrum ahead). One stretch at a
+/// time: a gap in the stamps, or `flush`, ends it. Not thread-safe.
+final class KaraokeStemPitch {
+    static let threshold = 0.85
+    /// Under this confidence a frame is called unpitched (no pitch given);
+    /// between it and `threshold`, not clear enough.
+    static let pitched = 0.5
+    /// 44.1 kHz samples a 10 ms frame, and around one its levels are taken.
+    static let step = 441
+    static let window = KaraokePitch.frameLength
+
+    private let model: KaraokeSwiftF0
+    private var stream: KaraokeSwiftF0.Stream?
+    private var resampler: KaraokeMonoResampler?
+    /// Host time of the stretch's first sample, and where the next should be.
+    private var origin = 0.0
+    private var expected: Double?
+    /// 44.1 kHz samples of the stretch so far.
+    private var received = 0
+    /// The voice and the mix from sample `tailBase` on: what levels still to
+    /// be worked out need.
+    private var voiceTail: [Float] = [], mixTail: [Float] = []
+    private var tailBase = 0
+    /// The voice's and the mix's RMS of 10 ms frames from `levelBase` on.
+    private var levels: [(voice: Double, mix: Double)] = []
+    private var levelBase = 0
+    /// SwiftF0's 16 ms frames from `estimateBase` on.
+    private var estimates: [KaraokeSwiftF0.Estimate] = []
+    private var estimateBase = 0
+    /// The next 10 ms frame to give out.
+    private var next = 0
+
+    /// Nil without SwiftF0's weights.
+    init?(model: KaraokeSwiftF0? = KaraokeSwiftF0.shared) {
+        guard let model else { return nil }
+        self.model = model
+    }
+
+    /// The 16 ms frame nearest 10 ms frame `j`.
+    static func nearest(_ j: Int) -> Int { (5 * j + 4) / 8 }
+
+    /// 44.1 kHz voice and the mix it came from, starting at host time `host`;
+    /// the frames now complete.
+    func push(voice: [Float], mix: [Float], host: Double) -> [KaraokeMelody.Frame] {
+        guard !voice.isEmpty, voice.count == mix.count, host.isFinite else { return [] }
+        var out: [KaraokeMelody.Frame] = []
+        if let expected, abs(host - expected) > KaraokeMelody.resync { out += flush() }
+        if stream == nil {
+            guard let resampler = KaraokeMonoResampler(from: KaraokeSongVoice.rate, to: KaraokeSwiftF0.rate) else { return out }
+            self.resampler = resampler
+            stream = KaraokeSwiftF0.Stream(model: model)
+            origin = host
+        }
+        guard let stream, let resampler else { return out }
+        expected = host + Double(voice.count) / KaraokeSongVoice.rate
+        voiceTail += voice
+        mixTail += mix
+        received += voice.count
+        measure(ending: false)
+        estimates += stream.push(resampler.push(voice))
+        return out + emit(ending: false)
+    }
+
+    /// The rest of the stretch.
+    func flush() -> [KaraokeMelody.Frame] {
+        guard let stream, let resampler else { return [] }
+        estimates += stream.push(resampler.finish())
+        estimates += stream.finish()
+        measure(ending: true)
+        let out = emit(ending: true)
+        self.stream = nil
+        self.resampler = nil
+        expected = nil
+        received = 0
+        voiceTail = []
+        mixTail = []
+        tailBase = 0
+        levels = []
+        levelBase = 0
+        estimates = []
+        estimateBase = 0
+        next = 0
+        return out
+    }
+
+    /// The levels of the 10 ms frames whose window has all come (at the
+    /// end, all of them: a frame each 10 ms the stretch lasted).
+    private func measure(ending: Bool) {
+        let half = Self.window / 2
+        var j = levelBase + levels.count
+        while ending ? Self.step * j < received : Self.step * j + half <= received {
+            let centre = Self.step * j
+            let from = max(0, centre - half) - tailBase, to = min(received, centre + half) - tailBase
+            var voice: Float = 0, mix: Float = 0
+            if to > from {
+                voiceTail.withUnsafeBufferPointer { vDSP_rmsqv($0.baseAddress! + from, 1, &voice, vDSP_Length(to - from)) }
+                mixTail.withUnsafeBufferPointer { vDSP_rmsqv($0.baseAddress! + from, 1, &mix, vDSP_Length(to - from)) }
+            }
+            levels.append((Double(voice), Double(mix)))
+            j += 1
+        }
+        let keep = max(0, Self.step * j - half)
+        if keep > tailBase {
+            let drop = min(voiceTail.count, keep - tailBase)
+            voiceTail.removeFirst(drop)
+            mixTail.removeFirst(drop)
+            tailBase += drop
+        }
+    }
+
+    private func emit(ending: Bool) -> [KaraokeMelody.Frame] {
+        var out: [KaraokeMelody.Frame] = []
+        let known = estimateBase + estimates.count
+        while next < levelBase + levels.count, known > 0 {
+            var k = Self.nearest(next)
+            if ending { k = min(k, known - 1) }
+            guard k < known else { break }
+            let estimate = estimates[k - estimateBase], level = levels[next - levelBase]
+            out.append(frame(time: origin + Double(next) * KaraokePitch.hopSeconds, estimate, voice: level.voice, mix: level.mix))
+            next += 1
+        }
+        levels.removeFirst(next - levelBase)
+        levelBase = next
+        let keep = min(known, Self.nearest(next))
+        if keep > estimateBase {
+            estimates.removeFirst(keep - estimateBase)
+            estimateBase = keep
+        }
+        return out
+    }
+
+    /// One 10 ms frame: SwiftF0's confidence, then the level gate, as
+    /// `KaraokeMelody.Tracker` gates YIN's clarity.
+    func frame(time: Double, _ estimate: KaraokeSwiftF0.Estimate, voice: Double, mix: Double) -> KaraokeMelody.Frame {
+        let margin = voice > 0 && mix > 0 ? 20 * log10(voice / mix) : -120
+        let sure = estimate.confidence
+        let midi = sure >= Self.pitched && estimate.hz > 0 ? KaraokePitch.midi(estimate.hz) : nil
+        let reason: KaraokeMelody.Rejection?
+        if midi == nil {
+            reason = .unpitched
+        } else if sure < Self.threshold {
+            reason = .clarity
+        } else if voice < KaraokeMelody.minimumVoiceRMS {
+            reason = .quiet
+        } else if margin < KaraokeMelody.minimumVoiceMarginDB {
+            reason = .margin
+        } else {
+            reason = nil
+        }
+        var frame = KaraokeMelody.Frame(time: time, midi: midi, confidence: 0, confident: false, margin: margin, rejected: reason)
+        if reason == nil {
+            let clarity = (sure - Self.threshold) / (1 - Self.threshold)
+            let level = (margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
+            let blend = 0.5 * max(0, min(1, clarity)) + 0.5 * max(0, min(1, level))
+            frame.confidence = max(0.01, min(1, blend))
+            frame.confident = true
+        }
+        return frame
+    }
+}
+
 /// One listen of `KaraokeTuneLearner`: the music app's sound in, the notes'
 /// frames on the song's clock out. Chunks come on the capture's queue and
 /// are worked on here, a few seconds late; `finished()` waits for the last.
@@ -306,6 +544,18 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     /// What a listen heard, and by which way (`KaraokeTune.hearing`).
     struct Heard { var frames: [KaraokeMelody.Frame]; var hearing: Int }
+
+    /// How SCNet's vocal is heard: by SwiftF0 (`KaraokeStemPitch`), or by
+    /// YIN through `gates` (before December 2026; the trial compares them).
+    enum StemPitch: Equatable {
+        case swiftF0
+        case yin(KaraokeMelody.Gates)
+    }
+
+    /// `KaraokeTune.hearing` of what SCNet's vocal gives by default: SwiftF0
+    /// where its weights load (always, in a whole app), else YIN through the
+    /// stem's gates. What the learner asks for and what a feed hears agree.
+    static var stemHearing: Int { KaraokeSwiftF0.shared != nil ? KaraokeTune.stemHearing : KaraokeTune.yinStemHearing }
 
     /// Hands the tracker the voice made beforehand.
     private final class Made: KaraokeVoiceSeparator {
@@ -340,6 +590,8 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     private let queue = DispatchQueue(label: "local.verso.karaoke.tune", qos: .utility)
     private let made = Made()
     private let byModel: KaraokeMelody.Tracker
+    /// SCNet's vocal by SwiftF0; nil: by `byModel`.
+    private let bySwiftF0: KaraokeStemPitch?
     private let byApple: KaraokeMelody.Tracker
     private let state = NSLock()
     // Under `state`.
@@ -367,17 +619,21 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     /// The stretches before, in song order, each part of the song once.
     private var frames: [KaraokeMelody.Frame] = []
 
-    /// `makeModel` nil: Apple's isolation alone. `gates`: what SCNet's
-    /// vocal is gated by (Apple's isolation always by the strict gate).
+    /// `makeModel` nil: Apple's isolation alone. `stemPitch`: how SCNet's
+    /// vocal is heard (Apple's isolation always by YIN and the strict gate);
+    /// SwiftF0 without its weights falls back to YIN and the stem's gates.
     init(songTime: @escaping KaraokeHarmonyFeed.SongClock, makeSeparator: @escaping KaraokeHarmonyFeed.SeparatorMaker,
-         makeModel: ModelMaker?, gates: KaraokeMelody.Gates = .stem) {
+         makeModel: ModelMaker?, stemPitch: StemPitch = .swiftF0) {
         self.songTime = songTime
         self.makeModel = makeModel
         apple = makeModel == nil || !Self.usable
         let made = made
+        var gates = KaraokeMelody.Gates.stem
+        if case .yin(let chosen) = stemPitch { gates = chosen }
         byModel = KaraokeMelody.Tracker(gates: gates) { _ in made }
+        bySwiftF0 = stemPitch == .swiftF0 ? KaraokeStemPitch() : nil
         byApple = KaraokeMelody.Tracker(makeSeparator: makeSeparator)
-        modelHearing = gates == .stem ? KaraokeTune.stemHearing : 1
+        modelHearing = bySwiftF0 != nil ? KaraokeTune.stemHearing : gates == .stem ? KaraokeTune.yinStemHearing : 1
     }
 
     /// `KaraokeTune.hearing` of what SCNet's vocal gives.
@@ -457,7 +713,7 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     private static let short = Double(KaraokeSongVoice.segment) / KaraokeSongVoice.rate
 
     private func clear(keeping host: Double = .infinity) {
-        add(byModel.flush() + byApple.flush())
+        add(byModel.flush() + (bySwiftF0?.flush() ?? []) + byApple.flush())
         // What a skip back played again replaces what was heard there.
         let new = fresh.filter { $0.host <= host }.map(\.frame).sorted { $0.time < $1.time }
         fresh.removeAll(keepingCapacity: true)
@@ -516,9 +772,14 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     private func keep(_ pieces: [KaraokeSongVoice.Piece]) {
         for piece in pieces {
-            made.next = piece.voice
-            let found = byModel.push(piece.mix, rate: KaraokeSongVoice.rate, host: time(written))
-            made.next = []
+            let found: [KaraokeMelody.Frame]
+            if let bySwiftF0 {
+                found = bySwiftF0.push(voice: piece.voice, mix: piece.mix, host: time(written))
+            } else {
+                made.next = piece.voice
+                found = byModel.push(piece.mix, rate: KaraokeSongVoice.rate, host: time(written))
+                made.next = []
+            }
             written += piece.mix.count
             add(found)
         }

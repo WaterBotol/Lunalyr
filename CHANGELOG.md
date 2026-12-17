@@ -12,6 +12,10 @@ Removed, Fixed or Security. Several branches may add entries at the same time.
 When merging, keep every entry and combine duplicate headings.
 -->
 
+### Changed
+
+- **Karaoke: learned tunes hear more of the singing.** Learn tunes while I listen now reads the pitch of the vocal SCNet takes out of the song with SwiftF0, a small pitch model (MIT, 103 KB) that runs on this Mac, instead of the app's own pitch tracker and its gates. On synthetic singers over a band it found the right pitch on 66 % of sung moments at equal levels, where the old way found 57 %, as right where it hears one, and above all holds through vibrato and slides between notes. It still keeps only what is sung by the lyric lines, and only notes are kept. Songs learned before are learned again the new way, and each keeps its old tune until the new listens hold at least as much of it. Karaoke's live scoring and Apple's voice isolation, used where SCNet can't run, are unchanged.
+
 ### Fixed
 
 - **Karaoke's full screen can always be left, with one display too.** It covered the only screen, menu bar and Dock included, put Karaoke Controls away, and Esc did nothing until the screen had been clicked, which nothing said. Now moving the pointer on the full-screen display fades in a small bar at its top centre, as over full-screen video, with **Exit Full Screen**, **Karaoke Controls…** (leaves full screen and opens the window) and **End Karaoke**; it answers the first click and fades out 3 s after the pointer rests. With every display covered, Lunalyr takes the keyboard as full screen starts, so **Esc** (or **⌘.**) works at once, and gives it back to your app afterwards.
