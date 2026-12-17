@@ -715,6 +715,7 @@ final class KaraokeScoringModel: ObservableObject {
             }
         } else if let placed = guide, placed.source == .learned, abs(lyricShift - guideShift) > Self.shiftSlack {
             guide = placed.shifted(by: lyricShift - guideShift)
+            register = register.shifted(by: lyricShift - guideShift)
             guideShift = lyricShift
         }
     }

@@ -87,8 +87,9 @@ final class KaraokeGuideModelTests: XCTestCase {
             let input = try XCTUnwrap(inputs.last)
             var t = time
             while t < next {
-                let note = Self.written.first { $0.start <= t && t < $0.end - 0.03 }
-                let hz = note.map { 440 * pow(2, ($0.midi + Double(12 * octaves) - 69) / 12) }
+                let note: KaraokeTuneNote? = Self.written.first { $0.start <= t && t < $0.end - 0.03 }
+                let midi: Double? = note.map { (sung: KaraokeTuneNote) -> Double in sung.midi + Double(12 * octaves) }
+                let hz: Double? = midi.map { (midi: Double) -> Double in KaraokeKeyFitTests.hz(midi) }
                 input.onFrame?(KaraokeInputFrame(hostTime: t + 1000,
                                                  reading: KaraokePitchReading(hz: hz, clarity: 1, rms: hz == nil ? 0.001 : 0.1)))
                 t += KaraokePitch.hopSeconds
@@ -238,6 +239,19 @@ final class KaraokeGuideRegisterTests: XCTestCase {
         XCTAssertEqual(again.octave(at: from), -1, "a few seconds of singing are not enough to move back")
     }
 
+    /// The lyrics' offset settling moves the guide a little; its moves go
+    /// with it, so no note shown changes octave.
+    func testMovesGoWithTheGuide() {
+        var register = KaraokeGuideRegister()
+        register.hear([], until: 0, notes: [])
+        let notes = Self.tune()
+        register = Self.run(notes, Self.sung(notes, octaves: -1, from: 0, to: 30), until: 30)
+        let from = register.changes.first?.from ?? 0
+        let moved = register.shifted(by: -0.08)
+        XCTAssertEqual(moved.octave(at: from - 0.08), -1, "the phrase's first note, moved with it")
+        XCTAssertEqual(moved.octave(at: from - 0.2), 0)
+    }
+
     func testTheNextPhrase() {
         let notes = Self.tune()
         XCTAssertEqual(KaraokeGuideRegister.nextPhrase(in: notes, from: 0), 1)
@@ -269,7 +283,7 @@ final class KaraokeGuideRegisterTests: XCTestCase {
             .init(start: 0.55, end: 0.62, midi: 60.8),   // a scrap touching it, near its pitch: joins
             .init(start: 0.7, end: 1.2, midi: 62.2),
             .init(start: 1.28, end: 1.7, midi: 61.8),    // the same lane after a breath: one note
-            .init(start: 3.0, end: 3.06, midi: 70),      // a scrap alone: goes
+            .init(start: 3.0, end: 3.06, midi: 70),      // a scrap alone (nothing within 0.3 s): goes
             .init(start: 4.0, end: 4.5, midi: 64),
         ]
         let calm = KaraokeTune.calm(notes)

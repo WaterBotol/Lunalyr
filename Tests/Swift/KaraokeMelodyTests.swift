@@ -282,34 +282,58 @@ final class KaraokeMelodyTests: XCTestCase {
         XCTAssertEqual(pitch(Array(Self.notes(67).prefix(1))).share, 1.0 / 3, accuracy: 1e-9)
     }
 
+    /// Held notes of `midi` (1 s each) starting at `starts`.
+    static func held(_ midi: Double, at starts: [Double]) -> [KaraokeScorer.HeldNote] {
+        starts.map { (start: Double) -> KaraokeScorer.HeldNote in
+            let times: [Double] = stride(from: start, to: start + 1, by: 0.01).map { $0 }
+            return KaraokeScorer.HeldNote(times: times, hz: times.map { _ in KaraokeKeyFitTests.hz(midi) })
+        }
+    }
+
     func testWhereTheMelodyIsntKnownNothingIsJudgedAndKeyFitOnlyWithoutAnyMelody() {
         let span = 0.0...16.0
-        // The reference covers only the first note (0–2 s); the C major
-        // harmony covers all three. The melody is known in this song, so the
-        // two later notes, where it isn't, are left out: not judged by Key fit.
-        let early = Self.reference(64, from: 0, to: 2)
-        let notes = Self.notes(64)   // E4: on the reference, and a tone of C
-        let mixed = KaraokeScorer.pitch(notes: notes, harmony: KaraokeKeyFitTests.cMajor, reference: early, span: span, offset: 0)
+        // Five E4s (on the reference where it is, and a tone of C); the
+        // reference covers the first three (0–6 s), the C major harmony all.
+        // The melody is known in this song, so the two later notes, where it
+        // isn't, are left out: not judged by Key fit.
+        let notes = Self.held(64, at: [0.5, 2.5, 4.5, 6.5, 8.5])
+        let known = Self.reference(64, from: 0, to: 6)
+        let mixed = KaraokeScorer.pitch(notes: notes, harmony: KaraokeKeyFitTests.cMajor, reference: known, span: span, offset: 0)
         XCTAssertNil(mixed.detail.unavailable)
-        XCTAssertEqual(mixed.detail.notes.map(\.source), [.melody])
+        XCTAssertEqual(mixed.detail.notes.map(\.source), [.melody, .melody, .melody])
         XCTAssertEqual(mixed.detail.melodyShare, 1)
         XCTAssertEqual(mixed.detail.keyFitShare, 0)
-        XCTAssertEqual(mixed.share, 1, accuracy: 1e-9, "the notes left out still count as sung: no shrinking to a third")
+        XCTAssertEqual(mixed.share, 1, accuracy: 1e-9)
         // Without the harmony: the same.
-        let melodyOnly = KaraokeScorer.pitch(notes: notes, harmony: nil, reference: early, span: span, offset: 0)
-        XCTAssertEqual(melodyOnly.detail.notes.count, 1)
+        let melodyOnly = KaraokeScorer.pitch(notes: notes, harmony: nil, reference: known, span: span, offset: 0)
+        XCTAssertEqual(melodyOnly.detail.notes.count, 3)
         XCTAssertEqual(melodyOnly.share, 1, accuracy: 1e-9)
+        // The melody known under one note of three: too little to stand for
+        // the rest, so Pitch is left out (the other four scaled to 100), not
+        // judged by that one note nor the others by Key fit.
+        let early = Self.reference(64, from: 0, to: 2)
+        for harmony in [nil, KaraokeKeyFitTests.cMajor] {
+            let thin = KaraokeScorer.pitch(notes: Self.notes(64), harmony: harmony, reference: early, span: span, offset: 0)
+            XCTAssertEqual(thin.detail.unavailable, .nothingToJudge)
+        }
+        // Eight notes, the melody known under the first only and that one
+        // sung a semitone and a half off: left out, not 0 of 30.
+        var eight = Self.held(64, at: [0.5, 2.5, 4.5, 6.5, 8.5, 10.5, 12.5, 14.5])
+        eight[0] = Self.held(65.5, at: [0.5])[0]
+        let one = KaraokeScorer.pitch(notes: eight, harmony: KaraokeKeyFitTests.cMajor, reference: early, span: span, offset: 0)
+        XCTAssertEqual(one.detail.unavailable, .nothingToJudge)
         // No melody known anywhere: Key fit judges every note, as before.
-        let chordsOnly = KaraokeScorer.pitch(notes: notes, harmony: KaraokeKeyFitTests.cMajor, reference: nil, span: span, offset: 0)
+        let chordsOnly = KaraokeScorer.pitch(notes: Self.notes(64), harmony: KaraokeKeyFitTests.cMajor, reference: nil,
+                                             span: span, offset: 0)
         XCTAssertEqual(chordsOnly.detail.notes.map(\.source), [.keyFit, .keyFit, .keyFit])
         XCTAssertEqual(chordsOnly.detail.keyFitShare, 1)
         // Neither source: Pitch is left out, saying why.
-        let nothing = KaraokeScorer.pitch(notes: notes, harmony: nil, reference: nil, span: span, offset: 0)
+        let nothing = KaraokeScorer.pitch(notes: Self.notes(64), harmony: nil, reference: nil, span: span, offset: 0)
         XCTAssertEqual(nothing.detail.unavailable, .noSystemAudio)
         // A reference that never met a held note: nothing to judge, with or
-        // without the harmony (Pitch left out, the rest scaled to 100).
+        // without the harmony.
         for harmony in [nil, KaraokeKeyFitTests.cMajor] {
-            let elsewhere = KaraokeScorer.pitch(notes: notes, harmony: harmony, reference: Self.reference(64, from: 12, to: 16),
+            let elsewhere = KaraokeScorer.pitch(notes: Self.notes(64), harmony: harmony, reference: Self.reference(64, from: 12, to: 16),
                                                 span: span, offset: 0)
             XCTAssertEqual(elsewhere.detail.unavailable, .nothingToJudge)
         }
@@ -320,18 +344,22 @@ final class KaraokeMelodyTests: XCTestCase {
     }
 
     /// The owner's "dont penalise people for singing in places where no
-    /// melody is detected": the melody known for the first note only, the
-    /// later two sung way off (F♯, outside C major, and 40 cents flat) score
-    /// exactly what they score sung right on.
+    /// melody is detected": the melody known under the first three notes,
+    /// the later two sung way off (F♯, outside C major, and 40 cents flat)
+    /// score exactly what they score sung right on, and what leaving them
+    /// unsung scores.
     func testSingingBadlyWhereNoMelodyIsKnownCostsNothing() {
         let span = 0.0...16.0
-        let early = Self.reference(64, from: 0, to: 2)
-        let right = Self.notes(64)
-        let wrong = [right[0]] + Self.notes(65.6).dropFirst()
+        let known = Self.reference(64, from: 0, to: 6)
+        let right = Self.held(64, at: [0.5, 2.5, 4.5, 6.5, 8.5])
+        let wrong = Array(right.prefix(3)) + Self.held(65.6, at: [6.5, 8.5])
+        let unsung = Array(right.prefix(3))
         for harmony in [nil, KaraokeKeyFitTests.cMajor] {
-            let a = KaraokeScorer.pitch(notes: right, harmony: harmony, reference: early, span: span, offset: 0)
-            let b = KaraokeScorer.pitch(notes: wrong, harmony: harmony, reference: early, span: span, offset: 0)
+            let a = KaraokeScorer.pitch(notes: right, harmony: harmony, reference: known, span: span, offset: 0)
+            let b = KaraokeScorer.pitch(notes: wrong, harmony: harmony, reference: known, span: span, offset: 0)
+            let c = KaraokeScorer.pitch(notes: unsung, harmony: harmony, reference: known, span: span, offset: 0)
             XCTAssertEqual(a.share, b.share, accuracy: 1e-12)
+            XCTAssertEqual(b.share, c.share, accuracy: 1e-12)
             XCTAssertEqual(b.share, 1, accuracy: 1e-9)
             XCTAssertEqual(a.detail.notes, b.detail.notes)
         }

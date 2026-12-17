@@ -516,7 +516,10 @@ extension KaraokeScorer {
     /// vocal heard now has, between its notes, a break), that note is left
     /// out: singing where the app doesn't know the melody costs nothing,
     /// and it still counts towards `pitchMinimumNotes`, so leaving it out
-    /// can't shrink Pitch either. Key fit (the song's chords) judges the
+    /// can't shrink Pitch either. With notes left out and fewer than
+    /// `pitchMinimumNotes` judged, Pitch is left out of the song (the other
+    /// four scaled to 100): one or two notes, or a stray frame of the
+    /// reference, can't stand for the rest. Key fit (the song's chords) judges the
     /// notes only in a song with no melody known at all, where it is the
     /// only judge of pitch there is, as before. The owner asked, December
     /// 2026: "dont penalise people for singing in places where no melody is
@@ -571,6 +574,10 @@ extension KaraokeScorer {
         }
         detail.melodyShare = melodySeconds / seconds
         detail.keyFitShare = keySeconds / seconds
+        if unknown > 0, detail.notes.count < KaraokeScoring.pitchMinimumNotes {
+            detail.unavailable = .nothingToJudge
+            return (0, detail, key.detail)
+        }
         let coverage = min(1, Double(detail.notes.count + unknown) / Double(KaraokeScoring.pitchMinimumNotes))
         return (clamp(weighted / seconds * coverage), detail, key.detail)
     }
