@@ -361,21 +361,24 @@ final class KaraokeMonoResampler {
 /// SCNet's vocal to the frames of a tune by SwiftF0 (`KaraokeSwiftF0`), in
 /// place of YIN and its gates (`KaraokeMelody.Tracker`, which Apple's
 /// isolation and live scoring keep). A frame counts with SwiftF0's
-/// confidence at least `threshold` and, as with YIN, the voice above
+/// confidence at least `threshold`, or at least `pitched` next to such a
+/// frame (`Runs`), and, as with YIN, the voice above
 /// `KaraokeMelody.minimumVoiceRMS` and no more than
 /// `KaraokeMelody.minimumVoiceMarginDB` under the mix it came from: SwiftF0
 /// hears any pitched sound, a synth lead that SCNet lets through too, and
 /// the lyric lines' windows (`KaraokeTune.inLines`) keep the breaks out.
-/// No steadiness gate: SwiftF0's frames hold through vibrato and glides,
-/// which is where it hears more than YIN.
+/// No steadiness gate: SwiftF0's frames hold through vibrato and glides.
 /// 0.85 is from the offline trial (SWIFTF0-TRIAL.md): the most right frames
 /// with at most 1 % false pitch on band-only clips and 95 % of those kept
 /// right, tuned on five synthetic singers, reported on five others.
+/// SwiftF0's confidence depends on loudness, so a quiet song is raised for
+/// it (`loudness`).
 /// SwiftF0 hears 16 kHz every 16 ms (the network's own hop, not a setting);
 /// the rest counts 10 ms frames (`KaraokePitch.hopSeconds`), so each 10 ms
 /// frame is the nearest 16 ms one, and its levels are its own, over 2048
 /// samples at 44.1 kHz as YIN's are. Frames come about 0.2 s after their
-/// sound (SwiftF0 looks 8 frames and a spectrum ahead). One stretch at a
+/// sound (SwiftF0 looks 8 frames and a spectrum ahead), or up to 5 s while
+/// a run of middling frames waits for a sure one (`Runs`). One stretch at a
 /// time: a gap in the stamps, or `flush`, ends it. Not thread-safe.
 final class KaraokeStemPitch {
     static let threshold = 0.85
@@ -385,6 +388,14 @@ final class KaraokeStemPitch {
     /// 44.1 kHz samples a 10 ms frame, and around one its levels are taken.
     static let step = 441
     static let window = KaraokePitch.frameLength
+    /// SwiftF0 is surer of louder sound: the same six songs played 20 dB
+    /// quieter (a music app's own volume reaches the tap) kept up to a fifth
+    /// fewer frames. So a piece whose mix is under this RMS (a loud modern
+    /// master is 0.25 to 0.45) is raised to it, by at most `mostBoost`, for
+    /// SwiftF0 alone; then 99 % of the frames are the same as at full
+    /// volume. The level gate still hears the sound as it was.
+    static let loudness: Float = 0.3
+    static let mostBoost: Float = 30
 
     private let model: KaraokeSwiftF0
     private var stream: KaraokeSwiftF0.Stream?
@@ -406,6 +417,7 @@ final class KaraokeStemPitch {
     private var estimateBase = 0
     /// The next 10 ms frame to give out.
     private var next = 0
+    private var runs = Runs()
 
     /// Nil without SwiftF0's weights.
     init?(model: KaraokeSwiftF0? = KaraokeSwiftF0.shared) {
@@ -434,7 +446,14 @@ final class KaraokeStemPitch {
         mixTail += mix
         received += voice.count
         measure(ending: false)
-        estimates += stream.push(resampler.push(voice))
+        // Played quietly, louder for SwiftF0 alone (`loudness`).
+        var input = voice
+        let mean = vDSP.mean(mix), square = vDSP.meanSquare(mix)
+        let level = max(0, square - mean * mean).squareRoot()
+        if level > KaraokeSongVoice.silence, level < Self.loudness {
+            input = vDSP.multiply(min(Self.mostBoost, Self.loudness / level), voice)
+        }
+        estimates += stream.push(resampler.push(input))
         return out + emit(ending: false)
     }
 
@@ -444,7 +463,7 @@ final class KaraokeStemPitch {
         estimates += stream.push(resampler.finish())
         estimates += stream.finish()
         measure(ending: true)
-        let out = emit(ending: true)
+        let out = emit(ending: true) + runs.end()
         self.stream = nil
         self.resampler = nil
         expected = nil
@@ -493,7 +512,8 @@ final class KaraokeStemPitch {
             if ending { k = min(k, known - 1) }
             guard k < known else { break }
             let estimate = estimates[k - estimateBase], level = levels[next - levelBase]
-            out.append(frame(time: origin + Double(next) * KaraokePitch.hopSeconds, estimate, voice: level.voice, mix: level.mix))
+            let made = frame(time: origin + Double(next) * KaraokePitch.hopSeconds, estimate, voice: level.voice, mix: level.mix)
+            out += runs.push(made.frame, middling: made.middling)
             next += 1
         }
         levels.removeFirst(next - levelBase)
@@ -507,8 +527,11 @@ final class KaraokeStemPitch {
     }
 
     /// One 10 ms frame: SwiftF0's confidence, then the level gate, as
-    /// `KaraokeMelody.Tracker` gates YIN's clarity.
-    func frame(time: Double, _ estimate: KaraokeSwiftF0.Estimate, voice: Double, mix: Double) -> KaraokeMelody.Frame {
+    /// `KaraokeMelody.Tracker` gates YIN's clarity; `middling`: under
+    /// `threshold` but pitched and through the level gate, kept only inside
+    /// a run (`Runs`).
+    func frame(time: Double, _ estimate: KaraokeSwiftF0.Estimate, voice: Double, mix: Double)
+        -> (frame: KaraokeMelody.Frame, middling: Bool) {
         let margin = voice > 0 && mix > 0 ? 20 * log10(voice / mix) : -120
         let sure = estimate.confidence
         let midi = sure >= Self.pitched && estimate.hz > 0 ? KaraokePitch.midi(estimate.hz) : nil
@@ -532,7 +555,70 @@ final class KaraokeStemPitch {
             frame.confidence = max(0.01, min(1, blend))
             frame.confident = true
         }
-        return frame
+        let level = voice >= KaraokeMelody.minimumVoiceRMS && margin >= KaraokeMelody.minimumVoiceMarginDB
+        return (frame, reason == .clarity && level)
+    }
+
+    /// Hysteresis on SwiftF0's confidence: a run of pitched frames counts
+    /// from a frame at `threshold` or more, and takes in, before and after
+    /// it, the frames of middling confidence (`pitched` or more, through the
+    /// level gate) next to it, while the pitch moves under `leap` semitones
+    /// from one to the next. SwiftF0 is less sure of a real vocal than of a
+    /// clean one: on six real songs through SCNet a third of the frames came
+    /// between 0.5 and 0.85, and 0.85 alone kept fewer frames than YIN
+    /// through the stem's gates on four of them. On the known-answer trial
+    /// (synthetic singer through SCNet, +6 / 0 / −6 dB, three songs) the
+    /// right frames rose from 59 to 77 % (YIN through the stem's gates: 67 %),
+    /// with 99.3 % of those kept right (YIN: 83 %) and 1.3 % of the unsung
+    /// time inside the lines kept (YIN: 12 %). The offline trial's (h).
+    struct Runs {
+        static let leap = 0.75
+        /// The most middling frames waiting for a sure one (5 s).
+        static let longest = 500
+        /// Middling frames of the run so far, while it has no sure frame.
+        private var waiting: [KaraokeMelody.Frame] = []
+        private var sure = false
+        private var last: Double?
+
+        /// The frames now decided, in order.
+        mutating func push(_ frame: KaraokeMelody.Frame, middling: Bool) -> [KaraokeMelody.Frame] {
+            guard let midi = frame.midi, frame.confident || middling else { return end() + [frame] }
+            var out: [KaraokeMelody.Frame] = []
+            if let last, abs(midi - last) > Self.leap { out += end() }
+            last = midi
+            if frame.confident {
+                sure = true
+                out += waiting.map(Self.keep)
+                waiting.removeAll()
+                out.append(frame)
+            } else if sure {
+                out.append(Self.keep(frame))
+            } else {
+                waiting.append(frame)
+                if waiting.count > Self.longest { out.append(waiting.removeFirst()) }
+            }
+            return out
+        }
+
+        /// The run is over: what waited for a sure frame stays out.
+        mutating func end() -> [KaraokeMelody.Frame] {
+            defer {
+                waiting.removeAll()
+                sure = false
+                last = nil
+            }
+            return waiting
+        }
+
+        /// A middling frame in a sure run: kept, its confidence from its level alone.
+        static func keep(_ frame: KaraokeMelody.Frame) -> KaraokeMelody.Frame {
+            var kept = frame
+            let level = (frame.margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
+            kept.confidence = max(0.01, min(1, 0.5 * max(0, min(1, level))))
+            kept.confident = true
+            kept.rejected = nil
+            return kept
+        }
     }
 }
 

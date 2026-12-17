@@ -243,28 +243,40 @@ final class KaraokeSwiftF0Tests: XCTestCase {
         XCTAssertEqual(pieces, once, "in pieces, and used again after finish")
     }
 
-    /// A sung A3 from 1 s to 2 s of 3: a frame every 10 ms on the dot, none
-    /// twice or missing across the pieces, and the note heard where it is.
-    func testFramesLineUpWithTheSound() throws {
-        let rate = KaraokeSongVoice.rate, n = 3 * 44_100
-        let voice: [Float] = (0..<n).map { i in
+    /// 3 s with a sung A3 (five harmonics) from 1 s to 2 s.
+    static func burst(_ gain: Float = 1) -> [Float] {
+        let rate = KaraokeSongVoice.rate
+        return (0..<(3 * 44_100)).map { (i: Int) -> Float in
             guard (44_100..<88_200).contains(i) else { return 0 }
             var s = 0.0
             for h in 1...5 { s += sin(2 * .pi * 220 * Double(h) * Double(i) / rate) / Double(h) }
-            return Float(0.1 * s)
+            return gain * Float(0.1 * s)
         }
-        func run(_ sizes: [Int]) throws -> [KaraokeMelody.Frame] {
-            let tracker = try XCTUnwrap(KaraokeStemPitch())
-            var frames: [KaraokeMelody.Frame] = [], at = 0, turn = 0
-            while at < n {
-                let count = min(sizes[turn % sizes.count], n - at)
-                let part = Array(voice[at..<(at + count)])
-                frames += tracker.push(voice: part, mix: part, host: 100 + Double(at) / rate)
-                at += count
-                turn += 1
-            }
-            return frames + tracker.flush()
+    }
+
+    static func run(_ voice: [Float], mix: [Float], sizes: [Int]) throws -> [KaraokeMelody.Frame] {
+        let tracker = try XCTUnwrap(KaraokeStemPitch())
+        var frames: [KaraokeMelody.Frame] = [], at = 0, turn = 0
+        while at < voice.count {
+            let count = min(sizes[turn % sizes.count], voice.count - at)
+            frames += tracker.push(voice: Array(voice[at..<(at + count)]), mix: Array(mix[at..<(at + count)]),
+                                   host: 100 + Double(at) / KaraokeSongVoice.rate)
+            at += count
+            turn += 1
         }
+        return frames + tracker.flush()
+    }
+
+    /// A sung A3 from 1 s to 2 s of 3: a frame every 10 ms on the dot, none
+    /// twice or missing across the pieces, and the note heard where it is.
+    /// The band (a loud tone at the top of the spectrum) keeps every piece
+    /// as loud as a record, so none is raised for SwiftF0 (`loudness`).
+    func testFramesLineUpWithTheSound() throws {
+        let n = 3 * 44_100
+        let voice = Self.burst()
+        let band = (0..<n).map { (i: Int) -> Float in i % 2 == 0 ? 0.4 : -0.4 }
+        let mix = vDSP.add(voice, band)
+        func run(_ sizes: [Int]) throws -> [KaraokeMelody.Frame] { try Self.run(voice, mix: mix, sizes: sizes) }
         let frames = try run([4_410, 1_000, 30_001, 7, 50_000])
         XCTAssertEqual(frames.count, 300)
         for (j, frame) in frames.enumerated() { XCTAssertEqual(frame.time, 100 + Double(j) * 0.01, accuracy: 1e-6) }
@@ -279,20 +291,42 @@ final class KaraokeSwiftF0Tests: XCTestCase {
         XCTAssertEqual(once.map(\.confident), frames.map(\.confident))
         // A gap in the stamps starts a stretch of its own.
         let tracker = try XCTUnwrap(KaraokeStemPitch())
-        let part = Array(voice[44_100..<88_200])
-        var split = tracker.push(voice: part, mix: part, host: 0)
-        split += tracker.push(voice: part, mix: part, host: 5)
+        let part = Array(voice[44_100..<88_200]), under = Array(mix[44_100..<88_200])
+        var split = tracker.push(voice: part, mix: under, host: 0)
+        split += tracker.push(voice: part, mix: under, host: 5)
         split += tracker.flush()
         XCTAssertEqual(split.count, 200)
         XCTAssertEqual(split[100].time, 5, accuracy: 1e-9)
     }
 
+    /// SwiftF0 is surer of louder sound, so a song played quietly is raised
+    /// for it: the same song 20 dB down gives the same frames.
+    func testAQuietSongIsHeardAsALoudOne() throws {
+        let band = (0..<(3 * 44_100)).map { (i: Int) -> Float in i % 2 == 0 ? 0.4 : -0.4 }
+        func heard(_ gain: Float) throws -> [KaraokeMelody.Frame] {
+            let voice = Self.burst(gain)
+            return try Self.run(voice, mix: vDSP.add(voice, vDSP.multiply(gain, band)), sizes: [3 * 44_100])
+        }
+        let louder = try heard(0.5), quieter = try heard(0.05)
+        XCTAssertGreaterThan(louder.filter(\.confident).count, 90)
+        XCTAssertEqual(quieter.map(\.confident), louder.map(\.confident))
+        for (a, b) in zip(quieter, louder) where a.confident { XCTAssertEqual(a.midi ?? 0, b.midi ?? 0, accuracy: 0.01) }
+        XCTAssertGreaterThan(KaraokeStemPitch.mostBoost * 0.4 * 0.05, KaraokeStemPitch.loudness, "within the most it raises")
+    }
+
     /// SwiftF0's confidence first, then the level gate, as YIN's.
     func testTheGate() throws {
         let tracker = try XCTUnwrap(KaraokeStemPitch())
-        func frame(_ confidence: Double, voice: Double = 0.1, mix: Double = 0.1) -> KaraokeMelody.Frame {
+        func judged(_ confidence: Double, voice: Double = 0.1, mix: Double = 0.1) -> (frame: KaraokeMelody.Frame, middling: Bool) {
             tracker.frame(time: 1, KaraokeSwiftF0.Estimate(hz: 220, confidence: confidence), voice: voice, mix: mix)
         }
+        func frame(_ confidence: Double, voice: Double = 0.1, mix: Double = 0.1) -> KaraokeMelody.Frame {
+            judged(confidence, voice: voice, mix: mix).frame
+        }
+        XCTAssertTrue(judged(0.84).middling)
+        XCTAssertFalse(judged(0.95).middling)
+        XCTAssertFalse(judged(0.3).middling)
+        XCTAssertFalse(judged(0.84, voice: 0.01, mix: 0.1).middling, "middling only through the level gate")
         let kept = frame(0.95)
         XCTAssertTrue(kept.confident)
         XCTAssertNil(kept.rejected)
@@ -308,5 +342,39 @@ final class KaraokeSwiftF0Tests: XCTestCase {
         XCTAssertTrue(frame(0.95, voice: 0.02, mix: 0.1).confident, "14 dB under it")
         XCTAssertEqual(frame(0.95, voice: 0, mix: 0).margin, -120)
         XCTAssertTrue([frame(0.3), frame(0.84), frame(0.95, voice: 0.001, mix: 0.001)].allSatisfy { $0.confidence == 0 && !$0.confident })
+    }
+
+    /// Middling frames (0.5 to 0.85) count only in a run with a sure one,
+    /// before it or after it, while the pitch moves under 0.75 semitone.
+    func testRunsTakeInMiddlingFramesNextToSureOnes() {
+        func frame(_ t: Double, _ midi: Double?, sure: Bool) -> KaraokeMelody.Frame {
+            KaraokeMelody.Frame(time: t, midi: midi, confidence: sure ? 0.9 : 0, confident: sure, margin: 0, rejected: sure ? nil : .clarity)
+        }
+        var runs = KaraokeStemPitch.Runs()
+        var out: [KaraokeMelody.Frame] = []
+        // Middling, middling, sure, middling, a leap, middling, unpitched, middling.
+        out += runs.push(frame(0.00, 60, sure: false), middling: true)
+        out += runs.push(frame(0.01, 60.3, sure: false), middling: true)
+        XCTAssertTrue(out.isEmpty, "waiting for a sure frame")
+        out += runs.push(frame(0.02, 60.2, sure: true), middling: false)
+        out += runs.push(frame(0.03, 60.4, sure: false), middling: true)
+        out += runs.push(frame(0.04, 62, sure: false), middling: true)
+        out += runs.push(frame(0.05, 62.1, sure: false), middling: true)
+        out += runs.push(KaraokeMelody.Frame(time: 0.06, midi: nil, confidence: 0, confident: false, margin: 0, rejected: .unpitched),
+                         middling: false)
+        out += runs.push(frame(0.07, 62, sure: false), middling: true)
+        out += runs.end()
+        XCTAssertEqual(out.map(\.time), [0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07], "every frame once, in order")
+        XCTAssertEqual(out.map(\.confident), [true, true, true, true, false, false, false, false])
+        XCTAssertEqual(out[0].rejected, nil)
+        XCTAssertEqual(out[4].rejected, .clarity, "after a leap a run starts over")
+        XCTAssertGreaterThan(out[0].confidence, 0)
+        // Middling frames with no sure one never count, however many.
+        var long = KaraokeStemPitch.Runs()
+        var waited: [KaraokeMelody.Frame] = []
+        for k in 0..<(KaraokeStemPitch.Runs.longest + 10) { waited += long.push(frame(Double(k) * 0.01, 60, sure: false), middling: true) }
+        XCTAssertEqual(waited.count, 10, "at most 5 s wait")
+        waited += long.end()
+        XCTAssertTrue(waited.allSatisfy { !$0.confident })
     }
 }
