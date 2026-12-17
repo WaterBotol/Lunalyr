@@ -270,6 +270,30 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, KaraokeTune.mostTakes)
     }
 
+    /// Listens a better way are tried until four that heard most of the
+    /// song couldn't replace the old tune: partial plays don't count, and a
+    /// listen the old way in between doesn't lose them.
+    func testABetterWayIsTriedOnFullListensOnly() throws {
+        let store = store(), sung = [10.0...190.0]
+        func keep(_ to: Double, hearing: Int?) {
+            store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                          notes: [.init(start: 10, end: min(to, 60), midi: 60)], hearing: hearing, heard: [[10, to]]))
+        }
+        func wanting() -> [ClosedRange<Double>] {
+            store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, hearing: KaraokeTune.stemHearing, sung: sung)
+        }
+        store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                      notes: [.init(start: 10, end: 150, midi: 60)], heard: [[10, 190]]))
+        for _ in 0..<KaraokeTune.mostTakes { keep(40, hearing: KaraokeTune.stemHearing) }
+        XCTAssertEqual(wanting(), sung, "four partial plays: still trying")
+        keep(190, hearing: nil)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.newer?.count,
+                       KaraokeTune.mostTakes, "a listen the old way keeps the tries")
+        for _ in 0..<KaraokeTune.mostTakes { keep(190, hearing: KaraokeTune.stemHearing) }
+        XCTAssertEqual(wanting(), [], "four full ones that hold less: the old tune stays, and the song is known")
+        XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.hearing)
+    }
+
     func testTheOddListenGoesOnceThereAreEnough() throws {
         let store = store()
         func keep(_ notes: [KaraokeTuneNote]) {

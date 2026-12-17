@@ -206,7 +206,7 @@ struct KaraokeTune: Codable, Equatable {
     }
 
     /// The parts of the song one listen heard (`heard`).
-    private static func heard(_ take: [KaraokeTuneNote], _ kept: [Double]) -> [ClosedRange<Double>] {
+    fileprivate static func heard(_ take: [KaraokeTuneNote], _ kept: [Double]) -> [ClosedRange<Double>] {
         let pairs = stride(from: 0, to: kept.count - 1, by: 2).compactMap { kept[$0] <= kept[$0 + 1] ? kept[$0]...kept[$0 + 1] : nil }
         if !pairs.isEmpty { return pairs }
         guard let first = take.first?.start, let last = take.map(\.end).max(), last >= first else { return [] }
@@ -685,6 +685,10 @@ final class KaraokeTuneStore: ObservableObject {
         merged.notes = notes
         merged.takes = listens.map(\.notes)
         merged.heard = listens.map(\.heard)
+        // Listens a better way still being tried stay.
+        merged.newer = found?.tune.newer
+        merged.newerHeard = found?.tune.newerHeard
+        merged.newerHearing = found?.tune.newerHearing
         return write(merged, to: found?.url)
     }
 
@@ -723,8 +727,14 @@ final class KaraokeTuneStore: ObservableObject {
     func wanting(title: String, artist: String, duration: Double, hearing: Int = 0, sung: [ClosedRange<Double>]) -> [ClosedRange<Double>] {
         guard let tune = learned(title: title, artist: artist, duration: duration) else { return sung }
         guard (tune.hearing ?? 0) >= hearing else {
-            let tried = (tune.newerHearing ?? 0) >= hearing ? tune.newer?.count ?? 0 : 0
-            return tried >= KaraokeTune.mostTakes ? [] : sung
+            // Only listens that heard most of the song count as tries: a few
+            // partial plays don't keep the old tune for good.
+            let all = sung.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+            let full = (tune.newerHearing ?? 0) >= hearing ? tune.newerListens.filter { listen in
+                let parts = KaraokeTune.heard(listen.notes, listen.heard)
+                return sung.reduce(0) { $0 + KaraokeTune.overlap($1, parts) } >= KaraokeTune.knownShare * all
+            }.count : 0
+            return full >= KaraokeTune.mostTakes ? [] : sung
         }
         guard tune.listens.count >= KaraokeTune.mostTakes else { return sung }
         let twice = KaraokeTune.heardTwice(tune.listens)

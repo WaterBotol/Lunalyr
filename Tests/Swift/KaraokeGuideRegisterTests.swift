@@ -132,6 +132,38 @@ final class KaraokeGuideModelTests: XCTestCase {
         let changes = zip(octaves, octaves.dropFirst()).filter { $0 != $1 }.count
         XCTAssertEqual(changes, 1, "one move for the song: \(octaves)")
     }
+
+    /// Found while paused, before the lyrics' offset is known: the tune is
+    /// put in phrases only once it is, so the bars sit on the words, not a
+    /// whole offset beside them.
+    func testPhrasesWaitForTheLyricsOffset() throws {
+        let model = model(store())
+        host = 1000.5
+        position = 0.3
+        model.update(song: "a", lines: KaraokeScoringTests.song, time: 0.5, playing: false)
+        var drawn: [KaraokeTuneNote] = []
+        let watch = model.$live.sink { drawn += $0.guide ?? [] }
+        defer { watch.cancel() }
+        var time = 0.5
+        for _ in 0..<16 {
+            let next = time + 0.25
+            play(model, at: next)
+            let input = try XCTUnwrap(inputs.last)
+            var t = time
+            while t < next {
+                input.onFrame?(KaraokeInputFrame(hostTime: t + 1000, reading: KaraokePitchReading(hz: nil, clarity: 0, rms: 0.001)))
+                t += KaraokePitch.hopSeconds
+            }
+            model.drain()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+            time = next
+        }
+        XCTAssertFalse(drawn.isEmpty, "the strip had the notes ahead")
+        let starts = Self.written.map(\.start)
+        for note in drawn {
+            XCTAssertTrue(starts.contains { abs($0 - note.start) < 0.02 }, "a bar at \(note.start) s is on no word")
+        }
+    }
 }
 
 /// The register on its own, and the learned tune tidied (pure).

@@ -1,4 +1,5 @@
 import Accelerate
+import Metal
 import XCTest
 @testable import VersoCustom
 
@@ -125,7 +126,9 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         let chorusStart = breakEnd + 0.5
         let chorusEnd = sing(from: chorusStart, lineCount: 3, around: 69)
         let seconds = chorusEnd + 4
-        return Song(words: words, lines: lines, bandOnly: [0.3...5.7, (breakStart + 0.3)...(breakEnd - 0.1), (chorusEnd + 0.3)...(seconds - 0.3)],
+        // Band-only from a second after the last word: the room's tail is the singer's.
+        let bandOnly: [ClosedRange<Double>] = [0.3...5.7, (verseEnd + 1)...(breakEnd - 0.1), (chorusEnd + 1)...(seconds - 0.3)]
+        return Song(words: words, lines: lines, bandOnly: bandOnly,
                     lead: lead, chorus: chorusStart...chorusEnd, seconds: seconds)
     }
 
@@ -178,13 +181,13 @@ final class KaraokeMelodyTrialTests: XCTestCase {
                 if index > 0, t - note.start < 0.04 {
                     let a = (t - note.start) / 0.04
                     let before = third ? up(word.notes[index - 1].midi) : word.notes[index - 1].midi
-                    midi = before + (written - before) * (0.5 - 0.5 * cos(.pi * a))
+                    midi = before + (written - before) * (0.5 - 0.5 * cos(Double.pi * a))
                 }
                 let age = t - word.start
                 var cents = -scoop * max(0, 1 - age / 0.07)
                 if note.end - note.start > 0.35, t - note.start > 0.2 {
                     let into = t - note.start - 0.2
-                    cents += vibratoDepth * min(1, into / 0.2) * sin(2 * .pi * vibratoRate * into)
+                    cents += vibratoDepth * min(1, into / 0.2) * sin(2 * Double.pi * vibratoRate * into)
                 }
                 if i % 441 == 0 { drift = 0.9 * drift + 0.1 * 8 * random.signed() }
                 cents += drift + detune
@@ -192,26 +195,27 @@ final class KaraokeMelodyTrialTests: XCTestCase {
                 f0[i] = sung
                 target[i] = note.midi
                 let hz = KaraokePitch.hz(midi: sung) * jitter
-                phase += 2 * .pi * hz / rate
-                if phase > 2 * .pi * 1000 { phase -= 2 * .pi * 1000 }
-                if rough, (phase / (2 * .pi)).rounded(.down) != cycle {
+                phase += 2 * Double.pi * hz / rate
+                if phase > 2 * Double.pi * 1000 { phase -= 2 * Double.pi * 1000 }
+                if rough, (phase / (2 * Double.pi)).rounded(.down) != cycle {
                     // A new glottal cycle: its own length, ±0.8 % or so.
-                    cycle = (phase / (2 * .pi)).rounded(.down)
-                    jitter = 1 + 0.008 * (random.signed() + random.signed()) / 2 * 1.7
+                    cycle = (phase / (2 * Double.pi)).rounded(.down)
+                    let wobble: Double = random.signed() + random.signed()
+                    jitter = 1 + 0.0068 * wobble
                 }
                 var value = 0.0
                 let harmonics = min(40, Int(5_000 / hz))
                 for h in 1...max(1, harmonics) { value += sin(Double(h) * phase) / pow(Double(h), 1.1) }
                 let attack = min(1, age / 0.015, (word.end - word.start - age) / 0.02)
-                let shimmer = 1 + 0.05 * sin(2 * .pi * 3.1 * t + Double(word.vowel))
+                let shimmer = 1 + 0.05 * sin(2 * Double.pi * 3.1 * t + Double(word.vowel))
                 let breath = rough ? 0.17 * (0.55 + 0.45 * cos(phase)) : 0.04
                 source[i - from] = Float((0.32 * value + breath * noise.signed()) * max(0, attack) * shimmer)
             }
             // Through the word's vowel: three resonators in a row.
             var shaped = source
             for formant in vowels[word.vowel] {
-                let c = -exp(-2 * .pi * formant.bw / rate)
-                let b = 2 * exp(-.pi * formant.bw / rate) * cos(2 * .pi * formant.f / rate)
+                let c = -exp(-2 * Double.pi * formant.bw / rate)
+                let b = 2 * exp(-Double.pi * formant.bw / rate) * cos(2 * Double.pi * formant.f / rate)
                 let a = 1 - b - c
                 var y1 = 0.0, y2 = 0.0
                 for k in shaped.indices {
@@ -265,9 +269,13 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             var kick = 0.0, snare = 0.0, hat = 0.0
             if beatIndex % 2 == 0, beat < 0.25 {
                 let hz = 50 + 90 * exp(-beat / 0.03)
-                kick = 0.9 * sin(2 * .pi * hz * beat) * exp(-beat / 0.09)
+                kick = 0.9 * sin(2 * Double.pi * hz * beat) * exp(-beat / 0.09)
             }
-            if beatIndex % 2 == 1, beat < 0.2 { snare = (0.5 * noise.signed() + 0.3 * sin(2 * .pi * 190 * beat)) * exp(-beat / 0.05) }
+            if beatIndex % 2 == 1, beat < 0.2 {
+                let rattle: Double = 0.5 * noise.signed()
+                let body: Double = 0.3 * sin(2 * Double.pi * 190 * beat)
+                snare = (rattle + body) * exp(-beat / 0.05)
+            }
             if eighth < 0.05 {
                 let white = noise.signed()
                 lowpass.hat = 0.5 * lowpass.hat + 0.5 * white
@@ -301,8 +309,8 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             let from = Int(note.start * rate), to = min(count, Int(note.end * rate))
             for i in from..<to {
                 let age = Double(i) / rate - note.start
-                let hz = KaraokePitch.hz(midi: note.midi + 0.3 * sin(2 * .pi * 5.5 * age))
-                phase += 2 * .pi * hz / rate
+                let hz = KaraokePitch.hz(midi: note.midi + 0.3 * sin(2 * Double.pi * 5.5 * age))
+                phase += 2 * Double.pi * hz / rate
                 var value = 0.0
                 for h in stride(from: 1, through: 15, by: 2) where hz * Double(h) < 8_000 { value += sin(Double(h) * phase) / Double(h) }
                 let envelope = min(1, age / 0.01, (note.end - note.start - age) / 0.02)
@@ -343,7 +351,9 @@ final class KaraokeMelodyTrialTests: XCTestCase {
 
     static func learn(left: [Float], right: [Float], gates: KaraokeMelody.Gates,
                       model: @escaping () -> KaraokeVocalModel?) async -> [KaraokeMelody.Frame] {
+        // Never leave the feed given up for the tests after.
         KaraokeTuneFeed.tryAgain()
+        defer { KaraokeTuneFeed.tryAgain() }
         let feed = KaraokeTuneFeed(songTime: { $0 }, makeSeparator: { _ in nil }, makeModel: model, gates: gates)
         let chunk = 4_410
         var offset = 0
@@ -367,6 +377,10 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         /// Confident frames where only the synth lead plays with the band,
         /// and where the band plays alone; note-seconds learned in either.
         var falseLead = 0.0, falseBand = 0.0, falseNotes = 0.0
+        /// Confident frames inside the lines' windows where nobody sings
+        /// (between words and lines, the room's tail), and sung time under a
+        /// note there (s): what the windows don't keep out.
+        var falseInLines = 0.0, falseInLinesNotes = 0.0
         var notes = 0, stripNotes = 0
         var saved = false
         var diagnosis = ""
@@ -425,6 +439,22 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             let led = song.lead.contains { frame.time >= $0.start - 0.05 && frame.time <= $0.end + 0.3 }
             if led { lead.all += 1; if frame.confident { lead.wrong += 1 } } else { band.all += 1; if frame.confident { band.wrong += 1 } }
         }
+        let windows = timed.lines.map { KaraokeTune.window($0.start, $0.end, shift: 0) }
+        func unsung(_ time: Double) -> Bool {
+            stride(from: -0.06, through: 0.06, by: 0.01).allSatisfy { f0(at: time + $0) == nil }
+        }
+        var inside = (all: 0, wrong: 0)
+        for frame in frames where windows.contains(where: { $0.contains(frame.time) }) && unsung(frame.time) {
+            inside.all += 1
+            if frame.confident { inside.wrong += 1 }
+        }
+        result.falseInLines = inside.all > 0 ? Double(inside.wrong) / Double(inside.all) : 0
+        for k in 0..<Int(song.seconds / KaraokePitch.hopSeconds) {
+            let time = Double(k) * KaraokePitch.hopSeconds
+            if unsung(time), windows.contains(where: { $0.contains(time) }), notes.contains(where: { $0.start <= time && time < $0.end }) {
+                result.falseInLinesNotes += KaraokePitch.hopSeconds
+            }
+        }
         for note in learned.tune?.notes ?? [] {
             for stretch in song.bandOnly { result.falseNotes += max(0, min(note.end, stretch.upperBound) - max(note.start, stretch.lowerBound)) }
         }
@@ -445,6 +475,7 @@ final class KaraokeMelodyTrialTests: XCTestCase {
         func p(_ value: Double) -> String { String(format: "%5.1f", value * 100) }
         return "\(name) | \(p(r.frameCover)) \(p(r.frameRight)) \(p(r.precision)) | \(p(r.noteCover)) \(p(r.noteRight)) | "
             + "\(p(r.stripCover)) \(p(r.stripRight)) | \(p(r.falseLead)) \(p(r.falseBand)) \(String(format: "%.1f s", r.falseNotes)) | "
+            + "\(p(r.falseInLines)) \(String(format: "%.1f s", r.falseInLinesNotes)) | "
             + "\(r.notes) / \(r.stripNotes) | \(r.saved ? "kept" : "not kept")\n"
             + "    \(r.diagnosis)"
     }
@@ -452,15 +483,30 @@ final class KaraokeMelodyTrialTests: XCTestCase {
     // MARK: The trial
 
     func testLearningAKnownTuneBeforeAndAfter() async throws {
-        let song = Self.song()
-        var table = ["Learning a known tune (synthetic singer, \(Int(song.seconds)) s, \(song.words.count) words). Columns: "
+        // SCNet only on a real Apple GPU (a CI runner's virtual one isn't
+        // what it is measured on): the clean rows run anywhere.
+        let gpu = MTLCreateSystemDefaultDevice()?.name ?? ""
+        let scnet = gpu.isEmpty || gpu.contains("Paravirtual") ? nil : KaraokeSCNet()
+        var table: [String] = []
+        // The seed the stem's gates were tuned on, then two held out.
+        for seed in [UInt64(7), 19, 42] {
+            table += try await trial(seed: seed, scnet: scnet, full: seed == 7)
+        }
+        if scnet == nil { table.append("SCNet doesn't run here: no rows under the band") }
+        print(table.joined(separator: "\n"))
+    }
+
+    /// One made-up song: the plain and the rough singer alone and over the
+    /// band (`full`), or the rough one alone and at 0 dB.
+    func trial(seed: UInt64, scnet: KaraokeVocalModel?, full: Bool) async throws -> [String] {
+        let song = Self.song(seed: seed)
+        var table = ["Learning a known tune (song seed \(seed)\(full ? ", the one tuned on" : ", held out"); synthetic singer, \(Int(song.seconds)) s, \(song.words.count) words). Columns: "
             + "frames cover / right / precision | notes cover / right | strip cover / right | "
-            + "false frames: synth lead, band alone; note-seconds there | notes / strip bars"]
+            + "false frames: synth lead, band alone; note-seconds there | false frames unsung inside lines; note-seconds there | notes / strip bars"]
         let gates: [(String, KaraokeMelody.Gates)] = [("strict", .strict), ("stem", .stem)]
         let band = Self.band(song)
         let bandLevel = Self.rms(vDSP.add(band.left, band.right)) / 2
-        let scnet = KaraokeSCNet()
-        for rough in [false, true] {
+        for rough in full ? [false, true] : [true] {
             let lead = Self.voice(song, rough: rough)
             // The chorus doubled; the rough one also with a harmony over it.
             var samples = vDSP.add(lead.samples, vDSP.multiply(0.45, Self.voice(song, detune: 9, delay: 0.018, only: song.chorus,
@@ -486,9 +532,10 @@ final class KaraokeMelodyTrialTests: XCTestCase {
             XCTAssertLessThan(after.falseBand, 0.01, kind)
             // Under the band, through SCNet.
             guard let scnet else { continue }
-            let sounding = Float((Double(voice.f0.lazy.filter { $0 != nil }.count) / Double(voice.f0.count)).squareRoot())
+            let voicedCount = Double(voice.f0.lazy.filter { $0 != nil }.count)
+            let sounding = Float((voicedCount / Double(voice.f0.count)).squareRoot())
             let voiceLevel = Self.rms(voice.samples) / max(1e-6, sounding)
-            for db in [0.0, -6.0] {
+            for db in full ? [0.0, -6.0] : [0.0] {
                 let gain = Float(pow(10, db / 20)) * bandLevel / voiceLevel
                 let sung = vDSP.multiply(gain, voice.samples)
                 let left = vDSP.add(vDSP.add(sung, band.left), band.lead), right = vDSP.add(vDSP.add(sung, band.right), band.lead)
@@ -518,7 +565,6 @@ final class KaraokeMelodyTrialTests: XCTestCase {
                 }
             }
         }
-        if scnet == nil { table.append("SCNet doesn't run here: no rows under the band") }
-        print(table.joined(separator: "\n"))
+        return table
     }
 }
