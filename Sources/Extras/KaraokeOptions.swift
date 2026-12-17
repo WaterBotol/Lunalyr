@@ -59,34 +59,13 @@ enum KaraokeTitleMode: String, CaseIterable, Identifiable {
     var corner: Bool { self == .introThenCorner || self == .cornerOnly }
 }
 
-/// A scene drawn in code, for a song with no music video. Nothing licensed:
-/// stock footage may not be passed on inside a wallpaper app (research,
-/// round2/research-fullscreen-footage.md).
-enum KaraokeScene: String, CaseIterable, Identifiable {
-    case city, rain, sea, aurora, highway
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .city: return "City at Night"
-        case .rain: return "Rain on Glass"
-        case .sea: return "Sunset Sea"
-        case .aurora: return "Aurora"
-        case .highway: return "Highway"
-        }
-    }
-}
-
 /// What plays behind the karaoke lyrics.
 enum KaraokeBackground: Equatable {
     /// The song's music video; while it has none, the drama compilations
-    /// (`KaraokeDramas`); else the scene.
+    /// (`KaraokeDramas`); else the owner's wallpaper.
     case musicVideo
-    /// Always the drama compilations (the scene when none will play).
+    /// Always the drama compilations (the owner's wallpaper when none will play).
     case dramas
-    /// Always the scene.
-    case scene
     /// Videos from a folder the owner picked, muted, one after another.
     case myVideos
     /// Whatever wallpaper was chosen before.
@@ -96,7 +75,6 @@ enum KaraokeBackground: Equatable {
         switch self {
         case .musicVideo: return "musicVideo"
         case .dramas: return "dramas"
-        case .scene: return "scene"
         case .myVideos: return "myVideos"
         case .wallpaper: return "wallpaper"
         }
@@ -106,7 +84,6 @@ enum KaraokeBackground: Equatable {
         switch key {
         case "musicVideo": self = .musicVideo
         case "dramas": self = .dramas
-        case "scene": self = .scene
         case "myVideos": self = .myVideos
         case "wallpaper": self = .wallpaper
         default: return nil
@@ -123,7 +100,10 @@ final class KaraokeOptions: ObservableObject {
         static let title = "custom.karaoke.title"
         static let titleCorner = "custom.karaoke.titleCorner"
         static let background = "custom.karaoke.background"
-        static let scene = "custom.karaoke.scene"
+        /// Before 2.5: the scene drawn in code (city, rain, sea, aurora,
+        /// highway), and "scene" as a background. The scenes were removed
+        /// (the owner, 17 Dec 2026); read once to move to Music Video, then removed.
+        static let legacyScene = "custom.karaoke.scene"
         static let videoFolder = "custom.karaoke.videoFolder"
         /// The display the karaoke screen covers (its UUID), or none.
         static let screen = "custom.karaoke.screen"
@@ -174,7 +154,6 @@ final class KaraokeOptions: ObservableObject {
     @Published var title: KaraokeTitleMode { didSet { defaults.set(title.rawValue, forKey: Keys.title) } }
     @Published var corner: Corner { didSet { defaults.set(corner.rawValue, forKey: Keys.titleCorner) } }
     @Published var background: KaraokeBackground { didSet { defaults.set(background.key, forKey: Keys.background) } }
-    @Published var scene: KaraokeScene { didSet { defaults.set(scene.rawValue, forKey: Keys.scene) } }
     /// A security-scoped bookmark is not needed (not sandboxed): the path.
     @Published var videoFolder: URL? {
         didSet { defaults.set(videoFolder?.path, forKey: Keys.videoFolder) }
@@ -235,8 +214,9 @@ final class KaraokeOptions: ObservableObject {
         look = defaults.string(forKey: Keys.look).flatMap(KaraokeLook.init(rawValue:)) ?? .stage
         title = defaults.string(forKey: Keys.title).flatMap(KaraokeTitleMode.init(rawValue:)) ?? .introThenCorner
         corner = defaults.string(forKey: Keys.titleCorner).flatMap(Corner.init(rawValue:)) ?? .topLeading
+        // Never in the test host's own preferences, which are not the owner's.
+        if !(AppRuntime.isUnitTesting && defaults === UserDefaults.standard) { Self.migrateScenes(defaults) }
         background = defaults.string(forKey: Keys.background).flatMap(KaraokeBackground.init(key:)) ?? .musicVideo
-        scene = defaults.string(forKey: Keys.scene).flatMap(KaraokeScene.init(rawValue:)) ?? .city
         videoFolder = defaults.string(forKey: Keys.videoFolder).map { URL(fileURLWithPath: $0, isDirectory: true) }
         screen = defaults.string(forKey: Keys.screen)
         screenDeclined = defaults.bool(forKey: Keys.screenDeclined)
@@ -255,6 +235,17 @@ final class KaraokeOptions: ObservableObject {
         duetColour = defaults.data(forKey: Keys.duetColour).flatMap { try? JSONDecoder().decode(KaraokeRGB.self, from: $0) }
         voiceLit = defaults.object(forKey: Keys.voiceLit) as? Bool ?? true
         learnTunes = defaults.object(forKey: Keys.learnTunes) as? Bool ?? true
+    }
+
+    // MARK: The drawn scenes, removed
+
+    /// A stored "scene" background becomes Music Video (the default), and the
+    /// scene's own key goes.
+    static func migrateScenes(_ defaults: UserDefaults) {
+        if defaults.string(forKey: Keys.background) == "scene" {
+            defaults.set(KaraokeBackground.musicVideo.key, forKey: Keys.background)
+        }
+        if defaults.object(forKey: Keys.legacyScene) != nil { defaults.removeObject(forKey: Keys.legacyScene) }
     }
 
     // MARK: Hearing the mics

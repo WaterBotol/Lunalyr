@@ -31,11 +31,11 @@ With **Text messages** on a display, the whole wallpaper becomes a chat app. The
 
 ## Karaoke
 
-Switch on **Karaoke** in the menu-bar panel and Lunalyr turns into a karaoke machine. The panel becomes the karaoke settings, and the lyrics go full screen on the display you choose (a TV, say), covering its menu bar and Dock while you keep using the Mac's own screen. **Esc** leaves full screen.
+Switch on **Karaoke** in the menu-bar panel and Lunalyr turns into a karaoke machine. The panel becomes the karaoke settings, and the lyrics go full screen on the display you choose (a TV, say), covering its menu bar and Dock while you keep using the Mac's own screen. Move the pointer on that screen and a bar fades in at its top with **Exit Full Screen**, **Karaoke Controls…** and **End Karaoke**; **Esc** or **⌘.** leaves full screen too. With only one screen, Lunalyr takes the keyboard as it goes full screen, so Esc works straight away.
 
 - **Five looks**: **Stage** (two staggered lines in karaoke blue, with a 3-2-1 countdown into each verse), **Neon** (white tube letters that glow pink as they're sung), **Band** (gold, on a dark band along the foot), **Scroll** (rolling, in your lyric colours) and **Text messages**.
 - **Backing vocals** get their own line under the word they echo, and **duets** colour the second singer's lines (from Apple's lyrics, which say who sings what). **Readings ›** adds romanisation, a translation, or both.
-- **Backgrounds**: the song's music video; with no video, muted clips from K-drama compilations; or a drawn scene (City at Night, Rain on Glass, Sunset Sea, Aurora, Highway), a folder of your own videos, or your wallpaper.
+- **Backgrounds**: the song's music video; with no video, muted clips from K-drama compilations, else your own wallpaper. Or always the clips, a folder of your own videos, or your wallpaper.
 - **Sing from your phone**: Karaoke follows **AirPlay**, so you can play from Music on an iPhone with **Sing** turned on and AirPlay it to the Mac. **How to Sing Along…** in the panel walks you through it. Karaoke pauses at the end of each song so the next singer can get ready.
 
 **Scoring** (off until you turn it on) scores each microphone out of 100, from how you sing against the lyrics' timing and, while the Mac hears the song, against its melody and key. Pick each microphone by name (inputs of an audio interface count separately), and while you sing the word you're on glows with your voice. A pitch strip shows every singer's notes, and the notes ahead for songs it knows; when the song ends, an end card counts up the score and the **Top scores · last thirty days** ranking, and night stats show between songs.
