@@ -507,14 +507,22 @@ enum KaraokeLog {
     }
 }
 
-// MARK: - Pitch: the melody where it is heard, Key fit elsewhere
+// MARK: - Pitch: the melody where it is known, Key fit only without one
 
 extension KaraokeScorer {
     /// Pitch for the held `notes`: each against the reference melody where
-    /// a confident reference covers it, else against the harmony (Key fit),
-    /// else left out. Its share (0…1), breakdown, and Key fit's own
-    /// breakdown. `offset` is the singer's steady lag behind the lyrics,
-    /// which the reference (the song's own vocal) doesn't have.
+    /// a confident reference covers it. Where the song's melody is known
+    /// somewhere but not under a note (a gap the tune learned before or the
+    /// vocal heard now has, between its notes, a break), that note is left
+    /// out: singing where the app doesn't know the melody costs nothing,
+    /// and it still counts towards `pitchMinimumNotes`, so leaving it out
+    /// can't shrink Pitch either. Key fit (the song's chords) judges the
+    /// notes only in a song with no melody known at all, where it is the
+    /// only judge of pitch there is, as before. The owner asked, December
+    /// 2026: "dont penalise people for singing in places where no melody is
+    /// detected". Its share (0…1), breakdown, and Key fit's own breakdown.
+    /// `offset` is the singer's steady lag behind the lyrics, which the
+    /// reference (the song's own vocal) doesn't have.
     static func pitch(notes: [HeldNote], harmony: KaraokeHarmony.Track?, reference: KaraokeMelody.Reference?,
                       span: ClosedRange<Double>?, offset: Double)
         -> (share: Double, detail: KaraokeScore.Pitch, keyFit: KaraokeScore.KeyFit) {
@@ -526,11 +534,20 @@ extension KaraokeScorer {
             detail.referenceCoverage = min(1, Double(heard) * KaraokePitch.hopSeconds / (span.upperBound - span.lowerBound))
         }
         let tuning = harmony?.tuning ?? 0
+        let melodyKnown = reference.map { reference -> Bool in
+            guard let span else { return reference.confidentCount > 0 }
+            return reference.frames(in: (span.lowerBound - offset)...(span.upperBound - offset)).contains(where: \.confident)
+        } ?? false
         var weighted = 0.0, seconds = 0.0, melodySeconds = 0.0, keySeconds = 0.0
+        // Held notes sung where the melody isn't known: never judged.
+        var unknown = 0
         for note in notes {
             if let reference, let judged = melodyNote(note, reference: reference, offset: offset, tuning: tuning) {
                 detail.notes.append(judged)
                 melodySeconds += judged.seconds
+            } else if melodyKnown {
+                unknown += 1
+                continue
             } else if key.detail.available, let start = note.times.first,
                       let judged = key.detail.notes.first(where: { $0.start == start }) {
                 detail.notes.append(.init(start: judged.start, end: judged.end, midi: judged.midi, source: .keyFit,
@@ -554,7 +571,7 @@ extension KaraokeScorer {
         }
         detail.melodyShare = melodySeconds / seconds
         detail.keyFitShare = keySeconds / seconds
-        let coverage = min(1, Double(detail.notes.count) / Double(KaraokeScoring.pitchMinimumNotes))
+        let coverage = min(1, Double(detail.notes.count + unknown) / Double(KaraokeScoring.pitchMinimumNotes))
         return (clamp(weighted / seconds * coverage), detail, key.detail)
     }
 

@@ -395,20 +395,43 @@ final class KaraokeScoringTests: XCTestCase {
         XCTAssertGreaterThan(score.total, 60)
     }
 
-    func testInstrumentalBreakSingingCostsLittle() {
-        // Humming through the break: a mild cost, not a wipe-out.
-        var frames = Self.perform(Self.song, Singer())
+    /// Humming through the instrumental break, where no melody is known,
+    /// costs nothing (the owner, December 2026): every part scores as it
+    /// does with the break left quiet, Pitch too, judged by a melody known
+    /// on the lines and the song's chords heard all through.
+    func testInstrumentalBreakSingingCostsNothing() {
+        let quiet = Self.perform(Self.song, Singer())
+        var humming = quiet
         let breakLine = Self.song.first { $0.isInstrumental }!
-        for index in frames.indices where frames[index].time > breakLine.start - 0.55 && frames[index].time < breakLine.end - 0.1 {
-            frames[index].hz = 180
-            frames[index].rms = 0.1
+        for index in humming.indices where humming[index].time > breakLine.start - 0.55 && humming[index].time < breakLine.end - 0.1 {
+            humming[index].hz = 180
+            humming[index].rms = 0.1
         }
-        let scorer = KaraokeScorer(lines: Self.song)
-        for frame in frames { scorer.add(frame) }
-        let score = scorer.score()
-        XCTAssertGreaterThan(score.details.gapShare, 0.9)
-        XCTAssertGreaterThan(score.presence.share, 0.7)
-        XCTAssertLessThan(score.presence.share, 0.8)
+        // The song's melody known where its lines are sung, as the test
+        // singer sings them; nothing in the break.
+        let song = KaraokeScoringSong(lines: Self.song)
+        let reference = KaraokeMelody.Reference(frames: song.words.enumerated().flatMap { index, word in
+            stride(from: word.start, to: word.end, by: KaraokePitch.hopSeconds).map {
+                KaraokeMelody.Frame(time: $0, midi: 55 + Self.melody[index % Self.melody.count], confidence: 0.9,
+                                    confident: true, margin: -3)
+            }
+        })
+        func score(_ frames: [KaraokeFrame]) -> KaraokeScore {
+            let scorer = KaraokeScorer(lines: Self.song)
+            for frame in frames { scorer.add(frame) }
+            return scorer.score(harmony: KaraokeKeyFitTests.gUnderTheSong, reference: reference)
+        }
+        let sung = score(humming), silent = score(quiet)
+        XCTAssertGreaterThan(sung.details.gapShare, 0.9)
+        XCTAssertEqual(silent.details.gapShare, 0)
+        XCTAssertNil(sung.pitchDetail.unavailable)
+        XCTAssertEqual(sung.presence, silent.presence)
+        XCTAssertEqual(sung.timing, silent.timing)
+        XCTAssertEqual(sung.steadiness, silent.steadiness)
+        XCTAssertEqual(sung.pitch, silent.pitch)
+        XCTAssertEqual(sung.pitchDetail.notes, silent.pitchDetail.notes)
+        XCTAssertGreaterThanOrEqual(sung.expression.points, silent.expression.points - 1e-9)
+        XCTAssertGreaterThanOrEqual(sung.total, silent.total)
     }
 
     func testDeterministic() {

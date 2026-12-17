@@ -6,16 +6,19 @@ import Foundation
 // scores how the singer performed, not whether they sang the right notes
 // (research: work/karaoke-mode-renders/round2/research-scoring.md,
 // "Recommended model / Tier 1"). Out of 100:
-//   Presence    20  voiced share of the lyric words' time; quiet in the gaps
+//   Presence    20  voiced share of the lyric words' time; singing in the
+//                   breaks between lines costs nothing
 //   Timing      20  onsets against word starts, after the song's own median
 //                   offset is taken out (a steady delay costs nothing)
 //   Steadiness  15  pitch spread on held words with vibrato removed, and a
 //                   bonus for clean 4–8 Hz vibrato
 //   Expression  15  loudness contrast between lines, and the pitch range used
 //   Pitch       30  each held note against the song's own vocal where a
-//                   confident reference covers it (KaraokeMelody), else
-//                   against the song's chord and key (Key fit: KaraokeHarmony,
-//                   KaraokeKeyFit.swift), both heard from the Mac's own audio.
+//                   confident reference covers it (KaraokeMelody, or a tune
+//                   known ahead); a note where the melody isn't known is left
+//                   out. In a song with no melody known at all, against the
+//                   song's chord and key (Key fit: KaraokeHarmony,
+//                   KaraokeKeyFit.swift), heard from the Mac's own audio.
 //                   With nothing to judge by, it is left out and the other
 //                   four are scaled up to 100.
 // It can claim: you sang the lines, on time, held notes steadily, used
@@ -298,14 +301,14 @@ enum KaraokeScoring {
     /// Each word's window runs on this long past its end (a sung word's
     /// tail outlasts its lyric time).
     static let presenceTail = 0.15
-    /// Gaps: only breaks of at least `gapMinimum` between lines count, with
-    /// `gapMargin` trimmed off each side. Singing in up to `gapAllowance` of
-    /// them is free (ad-libs, backing lines); beyond that each extra share
-    /// costs `gapWeight` of the item. The intro and outro never count.
+    /// Gaps: breaks of at least `gapMinimum` between lines, with `gapMargin`
+    /// trimmed off each side. How much of them was sung is measured for the
+    /// log (`Details.gapShare`) and costs nothing: no melody is known there
+    /// (ad-libs, backing lines, a part the lyrics leave out), and the owner
+    /// asked, December 2026, that singing where no melody is detected isn't
+    /// punished. It used to cost up to 0.3 of the item past a fifth of them.
     static let gapMinimum = 2.0
     static let gapMargin = 0.5
-    static let gapAllowance = 0.2
-    static let gapWeight = 0.3
 
     // Timing.
     /// Tolerance on an onset after the median offset is removed: words,
@@ -738,7 +741,6 @@ final class KaraokeScorer {
         let gapTime = gaps.reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
         let gapShare = gapTime > 0 ? min(1, Self.activeTime(in: gaps, frames: frames, active: active, hop: hop) / gapTime) : 0
         let presence = min(1, voicedShare / KaraokeScoring.presenceFull)
-            - KaraokeScoring.gapWeight * max(0, gapShare - KaraokeScoring.gapAllowance)
         result.presence.points = KaraokeScoring.presencePoints * Self.clamp(presence)
         result.details.voicedShare = voicedShare
         result.details.gapShare = gapShare
