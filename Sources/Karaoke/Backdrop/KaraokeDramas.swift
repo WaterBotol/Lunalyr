@@ -161,36 +161,47 @@ enum KaraokeBackdrop {
         /// The song's video is still being looked for.
         case musicVideoPending
         case dramas
-        case scene
         case myVideos
-        /// The wallpaper as chosen, Karaoke's own background left out.
+        /// The wallpaper as chosen, Karaoke's own background left out: My
+        /// Wallpaper, and where nothing else will play.
         case wallpaper
     }
 
     /// The fallback order. "Music Video, Else Dramas": the song's own music
     /// video when one was found; while it is looked for, the stand-in (or
     /// the dramas, when they are on screen already, so a song change doesn't
-    /// blink); else the dramas; else the scene. "Dramas" always uses the
-    /// compilations, else the scene.
+    /// blink); else the dramas; else the owner's own wallpaper. "Dramas"
+    /// always uses the compilations, else the wallpaper; My Videos without a
+    /// usable folder, the wallpaper too.
     static func pick(_ background: KaraokeBackground, musicVideo: Bool, awaitingMusicVideo: Bool,
                      dramas: Bool, dramasOnScreen: Bool, myVideosUsable: Bool) -> Pick {
         switch background {
         case .wallpaper: return .wallpaper
-        case .scene: return .scene
-        case .myVideos: return myVideosUsable ? .myVideos : .scene
-        case .dramas: return dramas ? .dramas : .scene
+        case .myVideos: return myVideosUsable ? .myVideos : .wallpaper
+        case .dramas: return dramas ? .dramas : .wallpaper
         case .musicVideo:
             if musicVideo { return .musicVideo }
             if awaitingMusicVideo { return dramas && dramasOnScreen ? .dramas : .musicVideoPending }
-            return dramas ? .dramas : .scene
+            return dramas ? .dramas : .wallpaper
         }
+    }
+
+    /// Where the desktop can't show through the wallpaper window under
+    /// Karaoke, the owner's "Your wallpaper" is drawn as a picture instead of
+    /// left clear: on the raised karaoke screen (above every window, so clear
+    /// would show the apps beneath, and the window is opaque black), and
+    /// wherever Karaoke's own background is chosen (the window is kept
+    /// opaque, `DesktopWallpaperController`), so a fallback to the wallpaper
+    /// is never black.
+    static func drawsDesktopPicture(karaoke: Bool, background: KaraokeBackground, raised: Bool) -> Bool {
+        karaoke && (raised || background != .wallpaper)
     }
 
     /// Whether `display` plays the dramas. YouTube lets one embedded player
     /// play by itself at a time, so only one display does: the raised
     /// karaoke screen; else where the music video would show, the main
     /// display among several (`showsMusicVideoHere` already says whether
-    /// this one shows it). Every other display shows the scene.
+    /// this one shows it). Every other display shows the owner's wallpaper.
     static func showsDramas(display: CGDirectDisplayID?, karaokeScreen: CGDirectDisplayID?, showsMusicVideoHere: Bool,
                             choice: MusicVideoDisplayChoice, main: CGDirectDisplayID) -> Bool {
         guard let display else { return false }
@@ -372,7 +383,7 @@ final class KaraokeDramaReel: ObservableObject {
 
     /// The part on screen could not be shown: the video is left out
     /// (refused for the session, rested after a load failure), nothing shows
-    /// meanwhile (the scene), and the next one is tried after a wait that
+    /// meanwhile (the wallpaper), and the next one is tried after a wait that
     /// doubles with each failure in a row. Only the part on screen counts.
     func reportFailure(_ videoID: String, _ failure: Failure) {
         guard let cut, cut.videoID == videoID else { return }

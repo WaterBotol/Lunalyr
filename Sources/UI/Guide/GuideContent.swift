@@ -474,7 +474,7 @@ enum GuideBook {
             .beside(.still("GuideMenuKaraoke"), size: CGSize(width: 200, height: 398), notes: [
                 GuideNote("Backing vocals and duets", "In Stage, Neon and Band, backing vocals get a lane of their own with an aqua 3-2-1 before they come in. Duets colour the second singer’s lines."),
                 GuideNote("Readings", "Readings › adds romanisation, a translation, or both."),
-                GuideNote("Backgrounds", "The song’s music video; without one, muted K-drama clips, a drawn scene (City at Night, Rain on Glass, Sunset Sea, Aurora, Highway), a folder of your videos, or your wallpaper."),
+                GuideNote("Backgrounds", "The song’s music video; without one, muted K-drama clips, else your wallpaper. Or always the clips, a folder of your videos, or your wallpaper."),
                 GuideNote("Between songs", "Karaoke pauses at the end of each song so the next singer can get ready."),
             ]),
         ]

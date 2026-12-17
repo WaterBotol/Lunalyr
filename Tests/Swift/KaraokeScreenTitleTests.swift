@@ -16,7 +16,6 @@ final class KaraokeScreenTitleTests: XCTestCase {
         XCTAssertEqual(options.title, .introThenCorner)
         XCTAssertEqual(options.corner, .topLeading)
         XCTAssertEqual(options.background, .musicVideo)
-        XCTAssertEqual(options.scene, .city)
         XCTAssertNil(options.screen)
         XCTAssertFalse(options.screenDeclined)
         XCTAssertFalse(options.scoring, "scoring opens the microphone, so it waits to be switched on")
@@ -24,7 +23,6 @@ final class KaraokeScreenTitleTests: XCTestCase {
         options.title = .cornerOnly
         options.corner = .topTrailing
         options.background = .myVideos
-        options.scene = .aurora
         options.videoFolder = URL(fileURLWithPath: "/Volumes/Videos/Karaoke", isDirectory: true)
         options.screen = "ABC"
         let again = KaraokeOptions(defaults: defaults)
@@ -32,16 +30,32 @@ final class KaraokeScreenTitleTests: XCTestCase {
         XCTAssertEqual(again.title, .cornerOnly)
         XCTAssertEqual(again.corner, .topTrailing)
         XCTAssertEqual(again.background, .myVideos)
-        XCTAssertEqual(again.scene, .aurora)
         XCTAssertEqual(again.videoFolder?.lastPathComponent, "Karaoke")
         XCTAssertEqual(again.screen, "ABC")
     }
 
     func testEveryBackgroundSurvivesItsKey() {
-        for background in [KaraokeBackground.musicVideo, .scene, .myVideos, .wallpaper] {
+        for background in [KaraokeBackground.musicVideo, .dramas, .myVideos, .wallpaper] {
             XCTAssertEqual(KaraokeBackground(key: background.key), background)
         }
         XCTAssertNil(KaraokeBackground(key: "nonsense"))
+        XCTAssertNil(KaraokeBackground(key: "scene"), "the drawn scenes are gone")
+    }
+
+    @MainActor
+    func testAStoredSceneBecomesMusicVideoAndItsKeyGoes() throws {
+        let suite = "karaoke-scenes-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("scene", forKey: KaraokeOptions.Keys.background)
+        defaults.set("aurora", forKey: KaraokeOptions.Keys.legacyScene)
+        let options = KaraokeOptions(defaults: defaults)
+        XCTAssertEqual(options.background, .musicVideo)
+        XCTAssertEqual(defaults.string(forKey: KaraokeOptions.Keys.background), "musicVideo")
+        XCTAssertNil(defaults.object(forKey: KaraokeOptions.Keys.legacyScene))
+        // Any other choice is left alone.
+        defaults.set("wallpaper", forKey: KaraokeOptions.Keys.background)
+        XCTAssertEqual(KaraokeOptions(defaults: defaults).background, .wallpaper)
     }
 
     // MARK: Title

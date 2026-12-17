@@ -137,7 +137,7 @@ enum SettingsCatalogue {
         "custom.karaoke.title": "Where Karaoke puts the song's title, chosen in the menu-bar panel while Karaoke is on.",
         "custom.karaoke.titleCorner": "Which top corner Karaoke's small title sits in, chosen in the menu-bar panel.",
         "custom.karaoke.background": "What plays behind the karaoke lyrics, chosen in the menu-bar panel while Karaoke is on.",
-        "custom.karaoke.scene": "The scene drawn behind the karaoke lyrics when there is no music video, chosen in the menu-bar panel.",
+        "custom.karaoke.scene": "The scene once drawn behind the karaoke lyrics (removed); read once at launch and removed, a stored Scene background becoming Music Video.",
         "custom.karaoke.videoFolder": "The folder of the owner's own videos for Karaoke's My Videos, chosen in the menu-bar panel.",
         "custom.karaoke.screen": "The display Karaoke covers in full screen, chosen in the menu-bar panel (Full screen ›).",
         "custom.karaoke.screenDeclined": "Full screen was turned off on purpose, so Karaoke picks no display by itself again.",
