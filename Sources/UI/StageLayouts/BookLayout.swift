@@ -1895,6 +1895,14 @@ struct BookCamera: Equatable {
                 continue
             }
             let x = (time - stop.set) / stop.span
+            if stop.lands, roams {
+                // From the drift: eased in, no spring, no swing, no punch.
+                let p = smootherstep(x)
+                dip = 0
+                camera = mix(camera, stop.camera, p)
+                focus += (stop.camera.focus - focus) * smootherstep((time - stop.focus + pullLead) / pull)
+                continue
+            }
             // Across the wall on a spring: it draws back on the way, the more
             // the further it goes, swings past and settles back, the zoom
             // punching in and out with it.
@@ -1929,6 +1937,10 @@ struct BookCamera: Equatable {
         var span: Double = BookCamera.move
         /// A break's drift over the prose, in place of a move.
         var roam: Roam? = nil
+        /// Onto a line from a break's drift, which ends over the line's
+        /// middle (`mid`): eased in from the drift, no spring.
+        var lands = false
+        var mid: CGPoint = .zero
     }
 
     /// Lines closer than this (start to start, in seconds) leave no time
@@ -1943,6 +1955,8 @@ struct BookCamera: Equatable {
     static let shortest = 1.0
     /// How close (ems) a line must be for the quickened move.
     static let near = 16.0
+    /// Seconds an em of the way onto a line from a drift, at most.
+    static let landingPace = 0.35
 
     /// The camera on a line with the next line's place in view too, when
     /// it comes on without a break (set just under it, `BookPage.wall`):
@@ -1987,6 +2001,7 @@ struct BookCamera: Equatable {
                 }
             }
             var stop = Stop(set: place.start - lead, focus: place.start, camera: camera)
+            stop.mid = CGPoint(x: place.frame.midX, y: place.frame.midY)
             // Only onto a line set close by (`BookPage.wall`): never a quick
             // dash across the wall.
             if let previous, place.start - previous.start < quick,
@@ -2013,7 +2028,19 @@ struct BookCamera: Equatable {
             Stop(set: rest.set, focus: rest.set + 0.6,
                  camera: BookCamera(centre: rest.centre, zoom: 1, focus: Double(rest.centre.y)), roam: rest.roam)
         }
-        return stops.sorted { $0.set < $1.set }
+        stops.sort { $0.set < $1.set }
+        // Landing from a drift: the drift has all but reached the line, and
+        // the camera eases the rest of the way (more slowly the further it
+        // has to move over to show the next line or the backing too).
+        for index in stops.indices.dropFirst() where stops[index - 1].roam != nil && stops[index].roam == nil {
+            let stop = stops[index]
+            let over = hypot(Double(stop.camera.centre.x - stop.mid.x), Double(stop.camera.centre.y - stop.mid.y))
+            stops[index].lands = true
+            // Never into the next line's move.
+            let next = index + 1 < stops.count ? stops[index + 1].set - stop.set : .infinity
+            stops[index].span = max(move, min(next, (over + Roam.pace * move * Roam.landing) * landingPace))
+        }
+        return stops
     }
 
     /// The camera's way through a break in the singing: nothing to find,
