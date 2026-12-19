@@ -30,8 +30,8 @@ final class BookLayoutTests: XCTestCase {
     ]
 
     func page(_ song: [LyricsFetcher.Line]? = nil, seed: Int = 7, prose: Bool = true,
-              glue: [Int: [Bool]] = [:]) -> BookPage {
-        BookPage.compose(song ?? self.song, glue: glue, seed: seed, title: "Half Past Nine", prose: prose, metrics: metrics)
+              glue: [Int: [Bool]] = [:], title: String? = "Half Past Nine") -> BookPage {
+        BookPage.compose(song ?? self.song, glue: glue, seed: seed, title: title, prose: prose, metrics: metrics)
     }
 
     /// The page's parts in reading order.
@@ -697,7 +697,8 @@ final class BookLayoutTests: XCTestCase {
     }
 
     func testInABreakTheCameraDriftsOnOverTheProseFindingNothing() throws {
-        let page = page()
+        // (No title or credits: no introduction to come to rest on at the end.)
+        let page = page(title: nil)
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
@@ -1124,6 +1125,86 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(abs(pastels[pair.first].hue - pastels[pair.second].hue), 1.2)
         // A song with one singer marks as before.
         XCTAssertTrue(BookPage.compose(self.song, seed: 7, metrics: metrics).marks.values.allSatisfy { $0.voice == nil })
+    }
+
+    /// The owner's "for the credits bit also change that to the
+    /// introduction of the song with title artist and credits all there.
+    /// if a song has too short an introduction move it to the end".
+    func testTheSongOpensWithItsTitleArtistAndCreditsOrEndsWithThem() throws {
+        let later = song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 9; line.end += 9
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
+            return line
+        }
+        let credits = ["Written by: Ada Fenwick", "Produced by: Tom Hale"]
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                    credits: credits)
+        let intro = try XCTUnwrap(page.colophon)
+        XCTAssertEqual(intro.title?.text, "Half Past Nine")
+        XCTAssertEqual(intro.artist?.text, "The Harbour Lights")
+        XCTAssertEqual(intro.credits.map(\.names), ["Ada Fenwick", "Tom Hale"])
+        // Title, artist, rule, credits: top to bottom, and inked in that order.
+        let order = [intro.title!.baseline, intro.artist!.baseline, intro.rule!.baseline] + intro.credits.map(\.roleBaseline)
+        XCTAssertEqual(order, order.sorted())
+        let starts = [intro.title!.start, intro.artist!.start, intro.rule!.start] + intro.credits.map(\.start)
+        XCTAssertEqual(starts, starts.sorted())
+        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, page.places[0].start - BookCamera.lead)
+        // A title page just over the first line: the camera waits on it,
+        // all of it in view, then reads on down to the first line.
+        let first = page.places[0]
+        XCTAssertLessThan(intro.top + intro.height, Double(first.frame.minY) - 1)
+        XCTAssertGreaterThan(intro.top + intro.height, Double(first.frame.minY) - 12)
+        XCTAssertNil(page.rests[0].roam, "the camera comes to rest on it")
+        let camera = BookCamera.at(2, page: page, view: view, drift: false)
+        for y in [intro.top - 0.5, intro.top + intro.height] {
+            let point = onStage(CGPoint(x: intro.centre, y: y), camera: camera, em: em, stage: stage)
+            XCTAssertTrue(point.y > 0 && point.y < stage.height, "all of it in view")
+        }
+        // In focus, all of it, while the camera rests on it; not on a line.
+        let opened = BookPageView.focusOpened(by: intro, at: Double(camera.centre.y))
+        XCTAssertGreaterThan(opened + BookLook().focusBand, intro.height / 2)
+        XCTAssertEqual(BookPageView.focusOpened(by: intro, at: Double(first.frame.midY)), 0)
+        let wall = try XCTUnwrap(page.wall)
+        XCTAssertTrue(wall.cleared.isDisjoint(with: wall.kept), "it never covers a lyric")
+        // A long title is set smaller to fit the column.
+        let long = BookPage.compose(later, seed: 7, title: "If The Morning Asks For Us And The Evening Never Answers Back",
+                                    metrics: metrics)
+        let size = try XCTUnwrap(long.colophon?.title?.size)
+        XCTAssertLessThan(size, BookPage.Colophon.titleSize)
+        XCTAssertLessThanOrEqual(BookMeasure(metrics: metrics, italic: true).width(long.colophon!.title!.text) * size,
+                                 metrics.column * BookPage.Colophon.titleWidth + 0.01)
+        // A song that opens too soon to read it: just under the last line,
+        // where the camera comes to rest after the singing.
+        let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                    credits: credits)
+        let end = try XCTUnwrap(soon.colophon)
+        let last = soon.places.last!
+        XCTAssertGreaterThan(end.title!.start, last.end)
+        XCTAssertGreaterThan(end.top, Double(last.frame.maxY))
+        XCTAssertLessThan(end.top, Double(last.frame.maxY) + 8)
+        XCTAssertNil(soon.rests.last!.roam)
+        let after = BookCamera.at(last.end + 4, page: soon, view: view, drift: false)
+        XCTAssertLessThan(abs(Double(after.centre.y) - (end.top + end.height / 2)), 2, "the camera on it")
+        // Just long enough an opening, or not.
+        let reading = BookPage.Colophon.reading(credits: credits.count, headed: true)
+        for (shift, opens) in [(reading + BookCamera.lead + 0.2, true), (reading + BookCamera.lead - 0.6, false)] {
+            let moved = song.filter { !$0.isInstrumental }.map { line -> LyricsFetcher.Line in
+                var line = line
+                line.start += shift - 1; line.end += shift - 1
+                line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + shift - 1, end: $0.end + shift - 1) }
+                return line
+            }
+            let paged = BookPage.compose(moved, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                         credits: credits)
+            let at = try XCTUnwrap(paged.colophon)
+            XCTAssertEqual(at.start < paged.places[0].start, opens, "first line at \(paged.places[0].start)")
+        }
+        // Nothing to introduce: none.
+        XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
     }
 
     func testCreditsAreSetAsAColophonWhereTheCameraWaitsBeforeTheSinging() throws {
