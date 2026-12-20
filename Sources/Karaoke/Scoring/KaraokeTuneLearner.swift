@@ -395,7 +395,7 @@ final class KaraokeTuneLearner: ObservableObject {
         found.partial?.hearing = heard.hearing
         // A glimpse of a song (skipped, or sought) isn't worth a log line.
         guard found.tune != nil || Double(frames.count) * KaraokePitch.hopSeconds > Self.shortest else { return }
-        if UserDefaults.standard.bool(forKey: Self.dumpKey) { Self.dump(frames, of: ended.song) }
+        if UserDefaults.standard.bool(forKey: Self.dumpKey) { Self.dump(frames, of: ended.song, rmvpe: heard.rmvpe) }
         let (saved, aside) = store.keep(found)
         let kept = saved ? store.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration) : nil
         let diagnosis = KaraokeTune.Diagnosis(frames, song: song, shift: ended.song.shift, framesShift: 0)
@@ -414,7 +414,7 @@ final class KaraokeTuneLearner: ObservableObject {
     /// singing gives.
     nonisolated static let dumpKey = "custom.karaoke.keepListenFrames"
 
-    nonisolated static func dump(_ frames: [KaraokeMelody.Frame], of song: Song) {
+    nonisolated static func dump(_ frames: [KaraokeMelody.Frame], of song: Song, rmvpe: [KaraokeRMVPEShadow.Frame] = []) {
         guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
         let folder = base.appendingPathComponent("Lunalyr/Debug/Listens", isDirectory: true)
         func round(_ value: Double, _ places: Double = 1000) -> Double { (value * places).rounded() / places }
@@ -429,6 +429,9 @@ final class KaraokeTuneLearner: ObservableObject {
             "columns": ["time", "hz", "sure", "marginDB", "voiceRMS", "midi", "confident",
                         "rejected (0 none, 1 unpitched, 2 clarity, 3 quiet, 4 margin, 5 unsteady)"],
             "frames": rows,
+            "rmvpeColumns": ["time", "mixHz", "mixPeak", "voiceHz", "voicePeak"],
+            "rmvpe": rmvpe.map { [round($0.time), round(Double($0.mixHz), 100), round(Double($0.mixPeak)),
+                                  round(Double($0.voiceHz), 100), round(Double($0.voicePeak))] },
         ]
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let name = "\(song.artist) - \(song.title) \(stamp)".map { "/:\\".contains($0) ? "-" : $0 }

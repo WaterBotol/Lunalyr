@@ -630,7 +630,12 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     typealias ModelMaker = () -> KaraokeVocalModel?
 
     /// What a listen heard, and by which way (`KaraokeTune.hearing`).
-    struct Heard { var frames: [KaraokeMelody.Frame]; var hearing: Int }
+    struct Heard {
+        var frames: [KaraokeMelody.Frame]; var hearing: Int
+        /// A test build's RMVPE frames beside them, at the song's time (the
+        /// frame dump alone; `KaraokeRMVPEShadow`).
+        var rmvpe: [KaraokeRMVPEShadow.Frame] = []
+    }
 
     /// How SCNet's vocal is heard: by SwiftF0 (`KaraokeStemPitch`), or by
     /// YIN through `gates` (before December 2026; the trial compares them).
@@ -705,6 +710,11 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     private var fresh: [(host: Double, frame: KaraokeMelody.Frame)] = []
     /// The stretches before, in song order, each part of the song once.
     private var frames: [KaraokeMelody.Frame] = []
+    /// A test build's RMVPE beside SwiftF0, while the frame dump is on; what
+    /// it heard, at the song's time, kept as `frames` is.
+    private var shadow: KaraokeRMVPEShadow?
+    private var shadowTried = false
+    private var shadowFrames: [KaraokeRMVPEShadow.Frame] = []
 
     /// `makeModel` nil: Apple's isolation alone. `stemPitch`: how SCNet's
     /// vocal is heard (Apple's isolation always by YIN and the strict gate);
@@ -755,7 +765,7 @@ final class KaraokeTuneFeed: @unchecked Sendable {
         await withCheckedContinuation { done in
             queue.async { [self] in
                 end(keeping: host)
-                done.resume(returning: frames.isEmpty ? nil : Heard(frames: frames, hearing: apple ? 0 : modelHearing))
+                done.resume(returning: frames.isEmpty ? nil : Heard(frames: frames, hearing: apple ? 0 : modelHearing, rmvpe: shadowFrames))
                 model = nil
             }
         }
@@ -801,6 +811,7 @@ final class KaraokeTuneFeed: @unchecked Sendable {
 
     private func clear(keeping host: Double = .infinity) {
         add(byModel.flush() + (bySwiftF0?.flush() ?? []) + byApple.flush())
+        keepShadow(keeping: host)
         // What a skip back played again replaces what was heard there.
         let new = fresh.filter { $0.host <= host }.map(\.frame).sorted { $0.time < $1.time }
         fresh.removeAll(keepingCapacity: true)
@@ -869,6 +880,11 @@ final class KaraokeTuneFeed: @unchecked Sendable {
             }
             written += piece.mix.count
             add(found)
+            if !shadowTried {
+                shadowTried = true
+                shadow = UserDefaults.standard.bool(forKey: KaraokeTuneLearner.dumpKey) ? KaraokeRMVPEShadow() : nil
+            }
+            shadow?.push(mix: piece.mix, voice: piece.voice)
         }
     }
 
@@ -880,6 +896,23 @@ final class KaraokeTuneFeed: @unchecked Sendable {
     }
 
     private func time(_ sample: Int) -> Double { stretch + Double(sample) / KaraokeSongVoice.rate }
+
+    /// The stretch's RMVPE frames, at the song's time, replacing what was
+    /// heard there before.
+    private func keepShadow(keeping host: Double) {
+        guard let shadow else { return }
+        let new = shadow.finish().compactMap { frame -> KaraokeRMVPEShadow.Frame? in
+            let at = stretch + frame.time
+            guard at <= host, let song = song(at: at) else { return nil }
+            var moved = frame
+            moved.time = song
+            return moved
+        }.sorted { $0.time < $1.time }
+        guard let first = new.first?.time, let last = new.last?.time else { return }
+        shadowFrames.removeAll { $0.time >= first && $0.time <= last }
+        shadowFrames += new
+        shadowFrames.sort { $0.time < $1.time }
+    }
 
     private func add(_ found: [KaraokeMelody.Frame]) {
         for var frame in found {
