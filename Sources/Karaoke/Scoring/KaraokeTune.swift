@@ -90,6 +90,10 @@ struct KaraokeTune: Codable, Equatable {
     var newer: [[KaraokeTuneNote]]?
     var newerHeard: [[Double]]?
     var newerHearing: Int?
+    /// How many listens in a row, heard this tune's way, added under
+    /// `slightGain` s of tune to it. Nil in a tune kept before this was
+    /// counted, taken as none.
+    var unchanged: Int?
 
     /// The way the app hears a song now, where SCNet runs: SwiftF0.
     static let stemHearing = 3
@@ -341,9 +345,19 @@ struct KaraokeTune: Codable, Equatable {
     /// How many listens are kept; with that many, only what fewer than two
     /// of them heard is listened to again.
     static let mostTakes = 4
+    /// How many listens are kept at most: past `mostTakes`, a song whose
+    /// tune is thin is still listened to (`stillAfter`), and what each
+    /// further listen found has room to stay.
+    static let mostKept = 6
     /// A song is known once this much of its sung time was heard twice. What
     /// is left is too little for a listen to it alone (`leastShare`).
     static let knownShare = 0.75
+    /// Heard twice or not, a song is listened to again where its tune is
+    /// thin until `stillAfter` listens in a row added under `slightGain` s
+    /// of tune: four listens of a song whose singing is hard to hear may
+    /// hold a fifth of its tune, and each new one can still add some.
+    static let slightGain = 1.5
+    static let stillAfter = 2
     /// Two listens agree on a moment when their notes are this near (semitones).
     static let agreement = 0.6
     /// A listen is moved by at most this (s) to line up with the others (the
@@ -705,7 +719,7 @@ final class KaraokeTuneStore: ObservableObject {
     // MARK: Keeping
 
     /// Keeps one listen of a recording and merges it with those kept before.
-    /// Past `mostTakes`, one is dropped: the rest still heard as much of the
+    /// Past `mostKept`, one is dropped: the rest still heard as much of the
     /// song twice, and have the most of its tune in common. Listens heard a
     /// worse way (`hearing`) than the tune kept change nothing. Listens heard
     /// a better way are kept apart (`newer`) and merged among themselves; they
@@ -737,12 +751,18 @@ final class KaraokeTuneStore: ObservableObject {
             merged.notes = notes
             merged.takes = listens.map(\.notes)
             merged.heard = listens.map(\.heard)
+            merged.unchanged = 0
             return write(merged, to: found?.url)
         }
         let (listens, notes) = Self.merge((found?.tune.listens ?? []) + [own], own: own)
         merged.notes = notes
         merged.takes = listens.map(\.notes)
         merged.heard = listens.map(\.heard)
+        if let old = found?.tune {
+            merged.unchanged = merged.seconds - old.seconds < KaraokeTune.slightGain ? (old.unchanged ?? 0) + 1 : 0
+        } else {
+            merged.unchanged = 0
+        }
         // Listens a better way still being tried stay.
         merged.newer = found?.tune.newer
         merged.newerHeard = found?.tune.newerHeard
@@ -811,14 +831,14 @@ final class KaraokeTuneStore: ObservableObject {
                                                   length: Int(duration.rounded()))) ? .waiting(listens.count) : .failed
     }
 
-    /// At most `mostTakes` listens and what they agree on. Past it, the merge
+    /// At most `mostKept` listens and what they agree on. Past it, the merge
     /// without each: the one whose absence leaves most goes, among those
     /// whose absence leaves as much of the song heard twice (give or take
     /// `slack` s: listens begin and end apart). Listens that agree on
     /// nothing: `own` stands alone.
     private static func merge(_ given: [Listen], own: Listen) -> (listens: [Listen], notes: [KaraokeTuneNote]) {
         var listens = given
-        if listens.count > KaraokeTune.mostTakes {
+        if listens.count > KaraokeTune.mostKept {
             let slack = 10.0
             let without = listens.indices.map { index -> (twice: Double, tune: Double) in
                 var rest = listens
@@ -837,8 +857,9 @@ final class KaraokeTuneStore: ObservableObject {
 
     /// The sung stretches of this recording still worth hearing: all of them
     /// until `mostTakes` listens are kept (heard as well as `hearing` or
-    /// better), then those fewer than two of them heard, and none once the
-    /// song is known (`knownShare`). A tune heard a worse way is heard again
+    /// better), then those fewer than two of them heard; once most was heard
+    /// twice (`knownShare`), those where the tune is thin, until listens stop
+    /// adding to it (`stillAfter`), then none. A tune heard a worse way is heard again
     /// until listens the new way replace it, or `mostTakes` of them couldn't
     /// (it then stays: it holds more).
     func wanting(title: String, artist: String, duration: Double, hearing: Int = 0, sung: [ClosedRange<Double>]) -> [ClosedRange<Double>] {
@@ -857,7 +878,14 @@ final class KaraokeTuneStore: ObservableObject {
         let twice = KaraokeTune.heardTwice(tune.listens)
         let parts = sung.map { (range: $0, length: $0.upperBound - $0.lowerBound, heard: KaraokeTune.overlap($0, twice)) }
         let all = parts.reduce(0) { $0 + $1.length }
-        guard parts.reduce(0, { $0 + $1.heard }) < KaraokeTune.knownShare * all else { return [] }
+        guard parts.reduce(0, { $0 + $1.heard }) < KaraokeTune.knownShare * all else {
+            // Heard enough twice; while listens still add to the tune, where it is thin.
+            guard (tune.unchanged ?? 0) < KaraokeTune.stillAfter else { return [] }
+            return sung.filter { range in
+                tune.notes.reduce(0) { $0 + KaraokeTune.overlap($1.start...max($1.start, $1.end), [range]) }
+                    < 0.5 * (range.upperBound - range.lowerBound)
+            }
+        }
         return parts.filter { $0.heard < 0.5 * $0.length }.map(\.range)
     }
 

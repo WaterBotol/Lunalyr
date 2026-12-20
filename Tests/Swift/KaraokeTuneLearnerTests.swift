@@ -278,7 +278,8 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         tune.notes = [.init(start: 0, end: 140, midi: 60)]
         for _ in 0..<KaraokeTune.mostTakes { store.keepLearned(tune) }
         XCTAssertNil(learned()?.hearing)
-        XCTAssertEqual(learned()?.newer?.count, KaraokeTune.mostTakes)
+        XCTAssertGreaterThanOrEqual(learned()?.newer?.count ?? 0, KaraokeTune.mostTakes, "the scrap and the whole ones")
+        XCTAssertLessThanOrEqual(learned()?.newer?.count ?? 0, KaraokeTune.mostKept)
         learner.tunesChanged()
         now = song("Neon Harbour", at: 0)
         learner.tick()
@@ -288,7 +289,7 @@ final class KaraokeTuneLearnerTests: XCTestCase {
         store.keepLearned(tune)
         XCTAssertEqual(learned()?.hearing, KaraokeTune.stemHearing)
         XCTAssertEqual(learned()?.seconds ?? 0, 205, accuracy: 0.05)
-        XCTAssertEqual(learned()?.listens.count, KaraokeTune.mostTakes)
+        XCTAssertEqual(learned()?.listens.count, KaraokeTune.mostKept)
         XCTAssertNil(learned()?.newer)
     }
 }

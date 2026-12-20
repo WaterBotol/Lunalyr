@@ -267,7 +267,7 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertFalse(wanting().isEmpty)
         keep(60, 200)
         XCTAssertEqual(wanting(), [], "all of it twice")
-        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, KaraokeTune.mostTakes)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, KaraokeTune.mostKept)
     }
 
     /// Listens a better way are tried until four that heard most of the
@@ -321,6 +321,42 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertNil(kept()?.newer)
     }
 
+    func testListeningGoesOnWhileListensStillAddTune() throws {
+        let store = store(), sung = stride(from: 10.0, to: 110, by: 10).map { $0...($0 + 8) }
+        // Every listen hears the whole song, but finds a tune in one line.
+        func keep(line: Int) {
+            let at = 10 + Double(line) * 10
+            let notes = stride(from: at, to: at + 8, by: 1).map { KaraokeTuneNote(start: $0, end: $0 + 0.9, midi: 60 + Double(line)) }
+            XCTAssertTrue(store.keepLearned(KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200,
+                                                        notes: notes, heard: [[0, 200]])))
+        }
+        func wanting() -> [ClosedRange<Double>] {
+            store.wanting(title: "Neon Harbour", artist: "The Lanterns", duration: 200, sung: sung)
+        }
+        for line in 0..<4 { keep(line: line) }
+        XCTAssertEqual(wanting(), Array(sung[4...]), "heard twice, but the tune is thin past the 4th line")
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.unchanged, 0)
+        keep(line: 4)
+        XCTAssertEqual(wanting().first, sung[5], "the 5th added a line")
+        keep(line: 0)
+        XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.unchanged, 1)
+        XCTAssertFalse(wanting().isEmpty, "one listen that added nothing isn't the end")
+        keep(line: 1)
+        XCTAssertEqual(wanting(), [], "two in a row: what can be heard of it is heard")
+        // A tune kept before listens were counted is heard again where thin.
+        let old = store.folder.appendingPathComponent("old")
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        let before = KaraokeTuneStore(folder: old)
+        for line in 0..<4 { before.keepLearned(KaraokeTune(source: .learned, title: "x", artist: "y", duration: 200,
+                                                           notes: [.init(start: 10 + Double(line) * 10, end: 18 + Double(line) * 10, midi: 60)],
+                                                           heard: [[0, 200]])) }
+        var tune = try XCTUnwrap(before.learned(title: "x", artist: "y", duration: 200))
+        tune.unchanged = nil
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: old, includingPropertiesForKeys: nil).first)
+        try JSONEncoder().encode(tune).write(to: file)
+        XCTAssertEqual(KaraokeTuneStore(folder: old).wanting(title: "x", artist: "y", duration: 200, sung: sung).count, 6)
+    }
+
     func testTheOddListenGoesOnceThereAreEnough() throws {
         let store = store()
         func keep(_ notes: [KaraokeTuneNote]) {
@@ -328,9 +364,9 @@ final class KaraokeTuneTests: XCTestCase {
         }
         let junk = listen().map { KaraokeTuneNote(start: $0.start, end: $0.end, midi: $0.midi + 5) }
         keep(junk)
-        for late in [0, 0.01, 0.02, 0.03] { keep(listen(late)) }
+        for late in [0, 0.01, 0.02, 0.03, 0.04, 0.05] { keep(listen(late)) }
         let kept = try XCTUnwrap(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200))
-        XCTAssertEqual(kept.takes?.count, KaraokeTune.mostTakes)
+        XCTAssertEqual(kept.takes?.count, KaraokeTune.mostKept)
         XCTAssertEqual(kept.takes?.contains(junk), false)
         XCTAssertEqual(kept.notes.map { $0.midi.rounded() }, listen().map(\.midi))
     }
