@@ -395,6 +395,7 @@ final class KaraokeTuneLearner: ObservableObject {
         found.partial?.hearing = heard.hearing
         // A glimpse of a song (skipped, or sought) isn't worth a log line.
         guard found.tune != nil || Double(frames.count) * KaraokePitch.hopSeconds > Self.shortest else { return }
+        if UserDefaults.standard.bool(forKey: Self.dumpKey) { Self.dump(frames, of: ended.song) }
         let (saved, aside) = store.keep(found)
         let kept = saved ? store.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration) : nil
         let diagnosis = KaraokeTune.Diagnosis(frames, song: song, shift: ended.song.shift, framesShift: 0)
@@ -406,4 +407,33 @@ final class KaraokeTuneLearner: ObservableObject {
     }
 
     private func set(_ new: Status) { if status != new { status = new } }
+
+    /// A test build's switch: each listen's frames, as SwiftF0 heard them
+    /// (pitch and confidence a 10 ms frame, no sound), go to a file in
+    /// Application Support/Lunalyr/Debug/Listens, to look into what a song's
+    /// singing gives.
+    nonisolated static let dumpKey = "custom.karaoke.keepListenFrames"
+
+    nonisolated static func dump(_ frames: [KaraokeMelody.Frame], of song: Song) {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let folder = base.appendingPathComponent("Lunalyr/Debug/Listens", isDirectory: true)
+        func round(_ value: Double, _ places: Double = 1000) -> Double { (value * places).rounded() / places }
+        let rows: [[Double]] = frames.map { frame in
+            [round(frame.time), round(Double(frame.rawHz ?? 0), 100), round(Double(frame.rawSure ?? 0)),
+             round(frame.margin, 10), round(Double(frame.rawVoice ?? 0), 100_000), round(frame.midi ?? 0, 100),
+             frame.confident ? 1 : 0, Double(frame.rejected.flatMap { KaraokeMelody.Rejection.allCases.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)]
+        }
+        let body: [String: Any] = [
+            "title": song.title, "artist": song.artist, "duration": song.duration, "shift": song.shift,
+            "lines": song.lines.filter { !$0.isInstrumental }.map { [round($0.start), round($0.end)] },
+            "columns": ["time", "hz", "sure", "marginDB", "voiceRMS", "midi", "confident",
+                        "rejected (0 none, 1 unpitched, 2 clarity, 3 quiet, 4 margin, 5 unsteady)"],
+            "frames": rows,
+        ]
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let name = "\(song.artist) - \(song.title) \(stamp)".map { "/:\\".contains($0) ? "-" : $0 }
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: folder.appendingPathComponent(String(name) + ".json"), options: .atomic)
+    }
 }

@@ -261,6 +261,12 @@ enum KaraokeMelody {
         var margin: Double
         /// Why it isn't confident; nil when it is, or not known.
         var rejected: Rejection? = nil
+        /// What SwiftF0 said, whatever the gates made of it (Hz, 0…1), and
+        /// the isolated voice's level: kept for `KaraokeTuneLearner`'s
+        /// frames dump only.
+        var rawHz: Float? = nil
+        var rawSure: Float? = nil
+        var rawVoice: Float? = nil
     }
 
     /// The song's reference, in time order.

@@ -547,7 +547,8 @@ final class KaraokeStemPitch {
         } else {
             reason = nil
         }
-        var frame = KaraokeMelody.Frame(time: time, midi: midi, confidence: 0, confident: false, margin: margin, rejected: reason)
+        var frame = KaraokeMelody.Frame(time: time, midi: midi, confidence: 0, confident: false, margin: margin, rejected: reason,
+                                        rawHz: Float(estimate.hz), rawSure: Float(sure), rawVoice: Float(voice))
         if reason == nil {
             let clarity = (sure - Self.threshold) / (1 - Self.threshold)
             let level = (margin - KaraokeMelody.minimumVoiceMarginDB) / KaraokeMelody.fullMarginDB
