@@ -188,6 +188,15 @@ struct KaraokeTune: Codable, Equatable {
     /// notes for this much of what it heard: scraps of a tune would only
     /// mislead next time.
     static let leastShare = 0.25
+    /// A listen too thin to keep alone, with the song heard and at least this
+    /// much tune (s), is kept aside (`KaraokeTuneStore.keepPartial`): a
+    /// song whose singing is hard to hear gets there over several listens.
+    static let leastPartial = 5.0
+    /// Listens kept aside become the tune once at least two of them heard a
+    /// note for this long (s) and most of them agree on this share of it:
+    /// the same recording heard alike twice is the tune, not chance.
+    static let partialShared = 8.0
+    static let partialAgreement = 0.7
 
     /// The stretches of song these frames (in time order) cover.
     static func stretches(_ times: [Double], shift: Double = 0) -> [ClosedRange<Double>] {
@@ -254,6 +263,17 @@ struct KaraokeTune: Codable, Equatable {
     static func learned(title: String, artist: String, duration: Double, frames: [KaraokeMelody.Frame],
                         song: KaraokeScoringSong, shift: Double, framesShift: Double)
         -> (tune: KaraokeTune?, heard: Double, sung: Double) {
+        let found = judged(title: title, artist: artist, duration: duration, frames: frames, song: song, shift: shift,
+                           framesShift: framesShift)
+        return (found.tune, found.heard, found.sung)
+    }
+
+    /// One listen judged: its tune when enough was heard (`learned`), else,
+    /// with the song heard but too little tune for it alone, the tune to keep
+    /// aside (`partial`, `leastPartial`).
+    static func judged(title: String, artist: String, duration: Double, frames: [KaraokeMelody.Frame],
+                       song: KaraokeScoringSong, shift: Double, framesShift: Double)
+        -> (tune: KaraokeTune?, partial: KaraokeTune?, heard: Double, sung: Double) {
         let sungFrames = inLines(frames, song: song, shift: shift, framesShift: framesShift)
         let parts = stretches(frames.map(\.time), shift: framesShift)
         let tune = KaraokeTune(source: .learned, title: title, artist: artist, duration: duration,
@@ -262,8 +282,10 @@ struct KaraokeTune: Codable, Equatable {
         let there = song.words.reduce(0) { sum, word in
             sum + overlap((word.start - shift)...max(word.start - shift, word.end - shift), parts)
         }
-        let enough = sung > 0 && !tune.notes.isEmpty && there >= leastShare * sung && tune.seconds >= leastShare * there
-        return (enough ? tune : nil, tune.seconds, sung)
+        let songHeard = sung > 0 && !tune.notes.isEmpty && there >= leastShare * sung
+        let enough = songHeard && tune.seconds >= leastShare * there
+        let partial = songHeard && !enough && tune.seconds >= leastPartial
+        return (enough ? tune : nil, partial ? tune : nil, tune.seconds, sung)
     }
 
     /// The frames (in time order) within reach of a line (`window`).
@@ -338,9 +360,60 @@ struct KaraokeTune: Codable, Equatable {
     static func merged(listens: [(notes: [KaraokeTuneNote], heard: [Double])]) -> [KaraokeTuneNote] {
         let listens = listens.filter { !$0.notes.isEmpty }, takes = listens.map(\.notes)
         guard takes.count > 1 else { return takes.first ?? [] }
+        guard let lined = aligned(takes) else { return takes[0] }
+        let (lanes, shifts, length) = lined
+        let hop = KaraokePitch.hopSeconds
+        var frames: [KaraokeMelody.Frame] = []
+        for k in 0..<length {
+            let pitches = Self.pitches(at: k, lanes: lanes, shifts: shifts)
+            guard !pitches.isEmpty else { continue }
+            let groups = pitches.map { centre in pitches.filter { abs($0 - centre) <= agreement } }
+            let best = groups.max { $0.count < $1.count }!
+            // Agreement settles conflicts only; a tie between two different
+            // notes settles nothing.
+            let rivals = pitches.count - best.count
+            guard best.count > rivals else { continue }
+            frames.append(.init(time: Double(k) * hop, midi: best.reduce(0, +) / Double(best.count), confidence: 1,
+                                confident: true, margin: -120))
+        }
+        return notes(frames)
+    }
+
+    /// How far listens agree: how long (s) at least two of them heard a note,
+    /// and the share of that time on which most of those agree.
+    static func agreement(_ takes: [[KaraokeTuneNote]]) -> (shared: Double, share: Double) {
+        let takes = takes.filter { !$0.isEmpty }
+        guard takes.count > 1, let lined = aligned(takes) else { return (0, 0) }
+        let (lanes, shifts, length) = lined
+        var shared = 0, agreed = 0
+        for k in 0..<length {
+            let pitches = Self.pitches(at: k, lanes: lanes, shifts: shifts)
+            guard pitches.count >= 2 else { continue }
+            shared += 1
+            let best = pitches.map { centre in pitches.filter { abs($0 - centre) <= agreement }.count }.max() ?? 0
+            if best >= 2, best > pitches.count - best { agreed += 1 }
+        }
+        return (Double(shared) * KaraokePitch.hopSeconds, shared > 0 ? Double(agreed) / Double(shared) : 0)
+    }
+
+    /// The pitches the listens heard at frame `k`, each on the others' time.
+    private static func pitches(at k: Int, lanes: [[Double?]], shifts: [Int]) -> [Double] {
+        var pitches: [Double] = []
+        for index in lanes.indices {
+            let at = k + shifts[index]
+            guard lanes[index].indices.contains(at) else { continue }
+            if let midi = lanes[index][at] { pitches.append(midi) }
+        }
+        return pitches
+    }
+
+    /// The listens as a pitch a frame each (`lanes`), and how far (frames)
+    /// each is to be read ahead to line up with the others (`shifts`): each
+    /// is lined up with the fullest, then all onto the middle one's time.
+    private static func aligned(_ takes: [[KaraokeTuneNote]]) -> (lanes: [[Double?]], shifts: [Int], length: Int)? {
         let hop = KaraokePitch.hopSeconds
         let length = Int(((takes.joined().map(\.end).max() ?? 0) + mostNudge) / hop) + 2
-        guard length > 2, length < 2_000_000 else { return takes[0] }
+        guard length > 2, length < 2_000_000 else { return nil }
         func lane(_ notes: [KaraokeTuneNote]) -> [Double?] {
             var lane = [Double?](repeating: nil, count: length)
             for note in notes {
@@ -369,25 +442,7 @@ struct KaraokeTune: Codable, Equatable {
         }
         // Onto the middle one's time, not whichever heard most.
         let middle = nudges.sorted()[nudges.count / 2]
-        var frames: [KaraokeMelody.Frame] = []
-        for k in 0..<length {
-            var pitches: [Double] = []
-            for index in lanes.indices {
-                let at = k + nudges[index] - middle
-                guard lanes[index].indices.contains(at) else { continue }
-                if let midi = lanes[index][at] { pitches.append(midi) }
-            }
-            guard !pitches.isEmpty else { continue }
-            let groups = pitches.map { centre in pitches.filter { abs($0 - centre) <= agreement } }
-            let best = groups.max { $0.count < $1.count }!
-            // Agreement settles conflicts only; a tie between two different
-            // notes settles nothing.
-            let rivals = pitches.count - best.count
-            guard best.count > rivals else { continue }
-            frames.append(.init(time: Double(k) * hop, midi: best.reduce(0, +) / Double(best.count), confidence: 1,
-                                confident: true, margin: -120))
-        }
-        return notes(frames)
+        return (lanes, nudges.map { $0 - middle }, length)
     }
 
     // MARK: Judging
@@ -616,12 +671,13 @@ final class KaraokeTuneStore: ObservableObject {
     /// The learned tune of this length and the file it is in: one file a
     /// recording (another version of the song has its own), and the one
     /// Test Build 194 kept for every version.
-    private func learnedFile(title: String, artist: String, duration: Double) -> (url: URL, tune: KaraokeTune)? {
+    private func learnedFile(title: String, artist: String, duration: Double, aside: Bool = false) -> (url: URL, tune: KaraokeTune)? {
         guard duration.isFinite, duration > 0, duration < 1_000_000 else { return nil }
         let reach = Int(Self.sameLength)
         let lengths = (-reach...reach).sorted { abs($0) < abs($1) }.map { Int(duration.rounded()) + $0 as Int? }
-        for length in lengths + [nil] {
-            let url = file(.learned, title: title, artist: artist, length: length)
+        for length in lengths + (aside ? [] : [nil]) {
+            let url = aside ? file(Self.asidePrefix, title: title, artist: artist, length: length)
+                : file(.learned, title: title, artist: artist, length: length)
             if let tune = read(url), let kept = tune.duration, abs(kept - duration) <= Self.sameLength { return (url, tune) }
         }
         return nil
@@ -695,6 +751,65 @@ final class KaraokeTuneStore: ObservableObject {
     }
 
     typealias Listen = (notes: [KaraokeTuneNote], heard: [Double])
+
+    /// What became of a listen kept aside (`keepPartial`).
+    enum Aside: Equatable {
+        /// Kept aside: this many listens so far, not yet agreeing.
+        case waiting(Int)
+        /// The listens aside agreed: they are the recording's tune now.
+        case agreed(Int)
+        /// A tune of the recording was kept already: merged into it.
+        case added
+        case failed
+    }
+
+    /// Keeps a judged listen (`KaraokeTune.judged`): its tune, else its tune
+    /// kept aside. Whether a tune of the recording is kept, and what became
+    /// of one kept aside.
+    func keep(_ found: (tune: KaraokeTune?, partial: KaraokeTune?, heard: Double, sung: Double)) -> (saved: Bool, aside: Aside?) {
+        if let tune = found.tune { return (keepLearned(tune), nil) }
+        guard let partial = found.partial else { return (false, nil) }
+        let aside = keepPartial(partial)
+        switch aside {
+        case .added, .agreed: return (true, aside)
+        case .waiting, .failed: return (false, aside)
+        }
+    }
+
+    /// Listens too thin to keep alone are kept apart, in files of their own.
+    static let asidePrefix = "aside"
+
+    /// Keeps a listen too thin on its own (`KaraokeTune.leastPartial`):
+    /// merged into the recording's tune if one is kept, else set aside
+    /// with the listens before it, heard the same way. Once at least two of
+    /// them heard a note for `partialShared` s and agree on
+    /// `partialAgreement` of it, they become the tune, merged as any
+    /// listens are; up to `mostTakes` stay aside, the newest.
+    @discardableResult
+    func keepPartial(_ guide: KaraokeTune) -> Aside {
+        guard guide.source == .learned, let duration = guide.duration, !guide.notes.isEmpty else { return .failed }
+        if learnedFile(title: guide.title, artist: guide.artist, duration: duration) != nil {
+            return keepLearned(guide) ? .added : .failed
+        }
+        let found = learnedFile(title: guide.title, artist: guide.artist, duration: duration, aside: true)
+        let own = (notes: guide.notes, heard: guide.heard?.first ?? [])
+        var listens: [Listen] = found.map { ($0.tune.hearing ?? 0) == (guide.hearing ?? 0) ? $0.tune.listens : [] } ?? []
+        listens.append(own)
+        if listens.count > KaraokeTune.mostTakes { listens.removeFirst(listens.count - KaraokeTune.mostTakes) }
+        var kept = guide
+        kept.duration = found?.tune.duration ?? duration
+        kept.takes = listens.map(\.notes)
+        kept.heard = listens.map(\.heard)
+        let agreement = KaraokeTune.agreement(listens.map(\.notes))
+        if listens.count > 1, agreement.shared >= KaraokeTune.partialShared, agreement.share >= KaraokeTune.partialAgreement {
+            kept.notes = KaraokeTune.merged(listens: listens)
+            guard !kept.notes.isEmpty, write(kept) else { return .failed }
+            if let url = found?.url { try? FileManager.default.removeItem(at: url) }
+            return .agreed(listens.count)
+        }
+        return write(kept, to: found?.url ?? file(Self.asidePrefix, title: guide.title, artist: guide.artist,
+                                                  length: Int(duration.rounded()))) ? .waiting(listens.count) : .failed
+    }
 
     /// At most `mostTakes` listens and what they agree on. Past it, the merge
     /// without each: the one whose absence leaves most goes, among those
@@ -798,7 +913,7 @@ final class KaraokeTuneStore: ObservableObject {
 
     /// Forgets every tune and chart kept.
     func clear() {
-        for url in files(.learned) + files(.chart) { try? FileManager.default.removeItem(at: url) }
+        for url in files(.learned) + files(.chart) + files(Self.asidePrefix) { try? FileManager.default.removeItem(at: url) }
         charts = nil
         count()
     }
@@ -806,18 +921,24 @@ final class KaraokeTuneStore: ObservableObject {
     // MARK: Files
 
     private func file(_ source: KaraokeTune.Source, title: String, artist: String, length: Int? = nil) -> URL {
+        file(source.rawValue, title: title, artist: artist, length: length)
+    }
+
+    private func file(_ prefix: String, title: String, artist: String, length: Int? = nil) -> URL {
         // Symbols-only names have nothing left once normalised.
         func plain(_ text: String) -> String {
             let normal = LyricQuery.normalize(text)
             return normal.isEmpty ? text : normal
         }
         let hash = SHA256.hash(data: Data("\(plain(artist))\n\(plain(title))".utf8)).map { String(format: "%02x", $0) }.joined()
-        return folder.appendingPathComponent("\(source.rawValue)-\(hash)\(length.map { "-\($0)" } ?? "").json")
+        return folder.appendingPathComponent("\(prefix)-\(hash)\(length.map { "-\($0)" } ?? "").json")
     }
 
-    private func files(_ source: KaraokeTune.Source) -> [URL] {
+    private func files(_ source: KaraokeTune.Source) -> [URL] { files(source.rawValue) }
+
+    private func files(_ prefix: String) -> [URL] {
         ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.lastPathComponent.hasPrefix(source.rawValue + "-") && $0.pathExtension == "json" }
+            .filter { $0.lastPathComponent.hasPrefix(prefix + "-") && $0.pathExtension == "json" }
     }
 
     private func read(_ url: URL) -> KaraokeTune? {
