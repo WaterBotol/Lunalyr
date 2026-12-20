@@ -426,6 +426,8 @@ final class KaraokeTuneLearner: ObservableObject {
         let body: [String: Any] = [
             "title": song.title, "artist": song.artist, "duration": song.duration, "shift": song.shift,
             "lines": song.lines.filter { !$0.isInstrumental }.map { [round($0.start), round($0.end)] },
+            // Each word's timing (no text), in word-timed lines only.
+            "words": song.lines.filter { !$0.isInstrumental && $0.wordTimed }.flatMap { $0.words.map { [round($0.start), round($0.end)] } },
             "columns": ["time", "hz", "sure", "marginDB", "voiceRMS", "midi", "confident",
                         "rejected (0 none, 1 unpitched, 2 clarity, 3 quiet, 4 margin, 5 unsteady)"],
             "frames": rows,
