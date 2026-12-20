@@ -389,17 +389,19 @@ final class KaraokeTuneLearner: ObservableObject {
     private func keep(_ heard: KaraokeTuneFeed.Heard, of ended: Take) {
         let frames = heard.frames
         let song = KaraokeScoringSong(lines: ended.song.lines)
-        var found = KaraokeTune.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration,
-                                        frames: frames, song: song, shift: ended.song.shift, framesShift: 0)
+        var found = KaraokeTune.judged(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration,
+                                       frames: frames, song: song, shift: ended.song.shift, framesShift: 0)
         found.tune?.hearing = heard.hearing
+        found.partial?.hearing = heard.hearing
         // A glimpse of a song (skipped, or sought) isn't worth a log line.
         guard found.tune != nil || Double(frames.count) * KaraokePitch.hopSeconds > Self.shortest else { return }
-        let saved = found.tune.map(store.keepLearned) ?? false
+        let (saved, aside) = store.keep(found)
         let kept = saved ? store.learned(title: ended.song.title, artist: ended.song.artist, duration: ended.song.duration) : nil
         let diagnosis = KaraokeTune.Diagnosis(frames, song: song, shift: ended.song.shift, framesShift: 0)
-        KaraokeLog.tune(found, saved: saved, while: heard.hearing == KaraokeTune.stemHearing ? "listening (SCNet, SwiftF0)"
+        KaraokeLog.tune((found.tune, found.heard, found.sung), saved: saved,
+                        while: heard.hearing == KaraokeTune.stemHearing ? "listening (SCNet, SwiftF0)"
                             : heard.hearing > 0 ? "listening (SCNet)" : "listening",
-                        diagnosis: diagnosis, kept: kept)
+                        diagnosis: diagnosis, kept: kept, aside: aside, partial: found.partial)
         checked = nil
     }
 

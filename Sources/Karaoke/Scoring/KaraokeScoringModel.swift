@@ -760,11 +760,11 @@ final class KaraokeScoringModel: ObservableObject {
     private func learn(_ heard: KaraokeMelody.Reference?) {
         guard let guides, let heard, !tuneKept, !musicHeldForHearMics, let now = nowPlaying(), !now.title.isEmpty, !now.isStream,
               now.duration > 0, Self.guideKey(now) == guideSong else { return }
-        let found = KaraokeTune.learned(title: now.title, artist: now.artist, duration: now.duration, frames: heard.frames,
-                                        song: KaraokeScoringSong(lines: lines), shift: lyricShift, framesShift: lyricShift)
-        let saved = found.tune.map(guides.keepLearned) ?? false
-        tuneKept = saved
-        KaraokeLog.tune(found, saved: saved, while: "scoring")
+        let found = KaraokeTune.judged(title: now.title, artist: now.artist, duration: now.duration, frames: heard.frames,
+                                       song: KaraokeScoringSong(lines: lines), shift: lyricShift, framesShift: lyricShift)
+        let (saved, aside) = guides.keep(found)
+        tuneKept = saved || aside != nil
+        KaraokeLog.tune((found.tune, found.heard, found.sung), saved: saved, while: "scoring", aside: aside, partial: found.partial)
     }
 
     /// The notes around `time` as the strip draws them, each in the octave

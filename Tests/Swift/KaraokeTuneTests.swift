@@ -381,6 +381,118 @@ final class KaraokeTuneTests: XCTestCase {
         XCTAssertEqual(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.takes?.count, 2)
     }
 
+    // MARK: Listens kept aside
+
+    /// A song of 40 lines, one 2 s word each, 3 s apart.
+    private var longSong: KaraokeScoringSong {
+        KaraokeScoringSong(lines: (0..<40).map { index -> LyricsFetcher.Line in
+            let start = 5 + Double(index) * 3
+            return LyricsFetcher.Line(start: start, end: start + 2, text: "la",
+                                      words: [LyricsFetcher.Word(text: "la", start: start, end: start + 2)],
+                                      isInstrumental: false, wordTimed: true)
+        })
+    }
+
+    func testAThinListenIsJudgedWorthKeepingAside() {
+        let song = longSong, end = 130.0
+        // Heard all along; a pitch only in the first `lines` lines.
+        func heard(_ lines: Int) -> [KaraokeMelody.Frame] {
+            frames(0, end) { 60 + Double(Int($0 / 3) % 5) }.map { frame in
+                var frame = frame
+                frame.confident = frame.time < 5 + Double(lines) * 3
+                return frame
+            }
+        }
+        func judged(_ lines: Int) -> (tune: KaraokeTune?, partial: KaraokeTune?, heard: Double, sung: Double) {
+            KaraokeTune.judged(title: "a", artist: "b", duration: end, frames: heard(lines), song: song, shift: 0, framesShift: 0)
+        }
+        let thin = judged(4)
+        XCTAssertNil(thin.tune, "8 s of 80 s sung is too little alone")
+        XCTAssertGreaterThanOrEqual(thin.partial?.seconds ?? 0, KaraokeTune.leastPartial, "but it is kept aside")
+        XCTAssertNil(KaraokeTune.learned(title: "a", artist: "b", duration: end, frames: heard(4), song: song, shift: 0,
+                                         framesShift: 0).tune)
+        XCTAssertNil(judged(1).partial, "a scrap is neither")
+        XCTAssertNil(judged(1).tune)
+        XCTAssertNotNil(judged(30).tune, "enough alone")
+        XCTAssertNil(judged(30).partial)
+        // Only a few seconds of the song heard at all: nothing to keep aside.
+        let glimpse = Array(heard(40).prefix(1_500))
+        XCTAssertNil(KaraokeTune.judged(title: "a", artist: "b", duration: end, frames: glimpse, song: song, shift: 0,
+                                        framesShift: 0).partial)
+    }
+
+    /// A thin listen: the little tune three times over, `late` s late.
+    private func thin(_ late: Double = 0, hearing: Int = 3, wrong: Double = 0) -> KaraokeTune {
+        let notes = [0.0, 12, 24].flatMap { at in listen(late + at).map { KaraokeTuneNote(start: $0.start, end: $0.end, midi: $0.midi + wrong) } }
+        var tune = KaraokeTune(source: .learned, title: "Neon Harbour", artist: "The Lanterns", duration: 200, notes: notes)
+        tune.hearing = hearing
+        return tune
+    }
+
+    private func asideFiles(_ store: KaraokeTuneStore) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: store.folder.path)) ?? []).filter { $0.hasPrefix("aside-") }
+    }
+
+    func testThinListensBecomeTheTuneOnceTwoAgree() {
+        let store = store()
+        XCTAssertEqual(store.keepPartial(thin()), .waiting(1))
+        XCTAssertNil(store.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200), "one alone isn't the tune")
+        XCTAssertEqual(store.learnedCount, 0)
+        XCTAssertEqual(asideFiles(store).count, 1)
+        // The next launch: the listen aside is still there to agree with.
+        let again = KaraokeTuneStore(folder: store.folder)
+        XCTAssertEqual(again.keepPartial(thin(0.05)), .agreed(2))
+        let tune = again.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)
+        XCTAssertEqual(tune?.listens.count, 2)
+        XCTAssertEqual(tune?.hearing, 3)
+        XCTAssertEqual(tune?.notes.count, 30)
+        XCTAssertEqual(again.learnedCount, 1)
+        XCTAssertTrue(asideFiles(again).isEmpty, "nothing left aside")
+        // With the tune kept, a thin listen adds to it.
+        XCTAssertEqual(again.keepPartial(thin(0.02)), .added)
+        XCTAssertEqual(again.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 201)?.listens.count, 3)
+    }
+
+    func testThinListensThatDisagreeStayAside() {
+        let first = store()
+        let other = store()
+        XCTAssertEqual(first.keepPartial(thin()), .waiting(1))
+        XCTAssertEqual(first.keepPartial(thin(wrong: 3)), .waiting(2), "a third apart: not the same tune")
+        XCTAssertNil(first.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200))
+        XCTAssertEqual(first.keepPartial(thin(0.03)), .agreed(3), "two of three agree")
+        XCTAssertEqual(first.learned(title: "Neon Harbour", artist: "The Lanterns", duration: 200)?.notes.map { $0.midi.rounded() }.prefix(3),
+                       [60, 62, 64])
+        // Heard another way: the listens aside before don't count.
+        XCTAssertEqual(other.keepPartial(thin(hearing: 2)), .waiting(1))
+        XCTAssertEqual(other.keepPartial(thin(hearing: 3)), .waiting(1))
+        XCTAssertEqual(other.keepPartial(KaraokeTune(source: .learned, title: "x", artist: "y", duration: 9, notes: [])), .failed)
+        // At most `mostTakes` stay aside, the newest.
+        for wrong in 1...5 { other.keepPartial(thin(wrong: Double(wrong) * 2)) }
+        XCTAssertEqual(asideFiles(other).count, 1)
+        other.clear()
+        XCTAssertTrue(asideFiles(other).isEmpty, "cleared with the rest")
+    }
+
+    func testListensAgreeOnWhatBothHeard() {
+        let same = KaraokeTune.agreement([listen(), listen(0.1)])
+        XCTAssertEqual(same.shared, 8, accuracy: 0.3)
+        XCTAssertEqual(same.share, 1, accuracy: 0.02)
+        let apart = KaraokeTune.agreement([listen(), listen(wrong: [0: 63, 1: 65, 2: 67, 3: 68, 4: 70])])
+        XCTAssertEqual(apart.share, 0.5, accuracy: 0.05)
+        XCTAssertEqual(KaraokeTune.agreement([listen()]).shared, 0)
+        XCTAssertEqual(KaraokeTune.agreement([Array(listen().prefix(2)), Array(listen().suffix(2))]).shared, 0, "nothing heard by both")
+    }
+
+    func testTheLogSaysWhatBecameOfAThinListen() {
+        let partial = thin()
+        XCTAssertEqual(KaraokeLog.tuneText((nil, 24, 120), saved: false, while: "x", aside: .waiting(1), partial: partial),
+                       "tune heard while x: 30 notes, 24 s of 120 s of singing; too little alone, kept aside (1 of them so far)")
+        XCTAssertTrue(KaraokeLog.tuneText((nil, 24, 120), saved: true, while: "x", aside: .agreed(2), partial: partial)
+            .hasSuffix("too little alone, but 2 listens kept aside agree: saved"))
+        XCTAssertTrue(KaraokeLog.tuneText((nil, 24, 120), saved: true, while: "x", aside: .added, partial: partial)
+            .hasSuffix("merged into the tune kept"))
+    }
+
     func testOnlyTheLinesOwnStretchesAreLearned() {
         let song = KaraokeScoringSong(lines: KaraokeScoringTests.song)
         let end = (song.lines.last?.end ?? 0) + 30

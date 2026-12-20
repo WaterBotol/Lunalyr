@@ -594,8 +594,9 @@ enum KaraokeLog {
 
     /// A listen's tune: how much of the singing was heard, and whether kept.
     static func tune(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String,
-                     diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil) {
-        event(tuneText(found, saved: saved, while: doing, diagnosis: diagnosis, kept: kept))
+                     diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil,
+                     aside: KaraokeTuneStore.Aside? = nil, partial: KaraokeTune? = nil) {
+        event(tuneText(found, saved: saved, while: doing, diagnosis: diagnosis, kept: kept, aside: aside, partial: partial))
     }
 
     /// The line `tune` logs: with a diagnosis, where the frames by the lines
@@ -603,9 +604,18 @@ enum KaraokeLog {
     /// merge with the listens before holds against this one (or, while a
     /// better way of hearing is still being tried, how far it has come).
     static func tuneText(_ found: (tune: KaraokeTune?, heard: Double, sung: Double), saved: Bool, while doing: String,
-                         diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil) -> String {
-        var text = "tune heard while \(doing): \(found.tune?.notes.count ?? 0) notes, \(Int(found.heard)) s of \(Int(found.sung)) s of singing; "
-            + (found.tune == nil ? "too little, not saved" : saved ? "saved" : "couldn't be saved")
+                         diagnosis: KaraokeTune.Diagnosis? = nil, kept: KaraokeTune? = nil,
+                         aside: KaraokeTuneStore.Aside? = nil, partial: KaraokeTune? = nil) -> String {
+        let notes = (found.tune ?? partial)?.notes.count ?? 0
+        var text = "tune heard while \(doing): \(notes) notes, \(Int(found.heard)) s of \(Int(found.sung)) s of singing; "
+        switch (found.tune, aside) {
+        case (.some, _): text += saved ? "saved" : "couldn't be saved"
+        case let (nil, .waiting(listens)?): text += "too little alone, kept aside (\(listens) of them so far)"
+        case let (nil, .agreed(listens)?): text += "too little alone, but \(listens) listens kept aside agree: saved"
+        case (nil, .added?): text += "too little alone, merged into the tune kept"
+        case (nil, .failed?): text += "too little alone, couldn't be kept aside"
+        case (nil, nil): text += "too little, not saved"
+        }
         if let line = diagnosis?.text { text += "; \(line)" }
         if let kept, let own = found.tune {
             if kept.hearing == own.hearing {
