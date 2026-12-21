@@ -57,6 +57,27 @@ final class KaraokeTuneTests: XCTestCase {
     : 99 4 0 after
     """
 
+    /// USDB shows a chart as text: copied, it is kept for the song it was
+    /// looked for, whatever the text calls it.
+    func testACopiedChartIsAddedForItsSong() throws {
+        let store = store()
+        guard case .success(let chart) = store.addChart(text: "\r\n" + Self.text.replacingOccurrences(of: "\n", with: "\r\n"), as: ("夜の港", "ランタンズ"))
+        else { return XCTFail("not added") }
+        XCTAssertEqual(chart.title, "Neon Harbour")
+        XCTAssertEqual(store.chartCount, 1)
+        XCTAssertEqual(KaraokeMelodiesCopy.pasted(.success(chart), for: "Neon harbour"), "Chart added for “Neon harbour”.")
+        XCTAssertEqual(KaraokeMelodiesCopy.pasted(.success(chart), for: "夜の港"),
+                       "Chart added for “夜の港”. It calls the song “Neon Harbour”.")
+        // Anything else copied adds nothing.
+        for (text, why) in [("", KaraokeUltraStar.Failure.notAChart), ("夜の港", .notAChart), ("https://usdb.animux.de/", .notAChart),
+                            ("#TITLE:A\n#BPM:300\nE", .notAChart), (String(repeating: "x", count: KaraokeUltraStar.maximumBytes + 1), .notAChart),
+                            ("#TITLE:A\n#BPM:300\nF 0 4 0 a\nE", .noNotes)] {
+            guard case .failure(let failure) = store.addChart(text: text, as: ("B", "C")) else { XCTFail("added \(text.prefix(40))"); continue }
+            XCTAssertEqual(failure, why)
+        }
+        XCTAssertEqual(store.chartCount, 1)
+    }
+
     func testAChartIsRead() throws {
         let chart = try KaraokeUltraStar.chart(Self.text)
         let beat = 60 / (300.5 * 4)

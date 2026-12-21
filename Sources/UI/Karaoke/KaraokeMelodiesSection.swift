@@ -15,7 +15,8 @@ enum KaraokeMelodiesCopy {
     static let learnCaption = "Also learns songs you just play in Music or Spotify, with Karaoke off too. It hears only that app, and stops once it knows a song, after about \(KaraokeTune.mostTakes) plays. Uses a little more power; pauses in Low Power Mode."
     static let add = "Add UltraStar Charts…"
     static let addForSong = "Add for This Song…"
-    static let find = "Find Charts on USDB"
+    static let find = "Find Chart on USDB"
+    static let findHelp = "Opens USDB, a community library of UltraStar charts, in your browser, with this song’s title copied to search for. It needs a free account."
     static let site = URL(string: "https://usdb.animux.de/")!
     static let clear = "Clear…"
     static let clearTitle = "Clear every song melody?"
@@ -51,6 +52,23 @@ enum KaraokeMelodiesCopy {
         }
     }
 
+    /// What to do in the browser, while a chart is looked for: the caption
+    /// folds after its first sentence.
+    static func finding(_ title: String) -> String {
+        "Copy a chart’s whole text for “\(title)” on USDB, then click Paste. The title is copied already, to paste in USDB’s title search once you are signed in."
+    }
+
+    /// What pasting a chart did; `chart` is what the text calls its song.
+    static func pasted(_ outcome: Result<KaraokeTune, KaraokeUltraStar.Failure>, for title: String) -> String {
+        switch outcome {
+        case .success(let chart):
+            let named = chart.title.isEmpty || LyricQuery.normalize(chart.title) == LyricQuery.normalize(title) ? "" : " It calls the song “\(chart.title)”."
+            return "Chart added for “\(title)”.\(named)"
+        case .failure(.notAChart): return "That isn’t an UltraStar chart. Copy all of the chart’s text on USDB, from #TITLE to the E at the end."
+        case .failure(let failure): return "Not added: the chart \(failure.localizedDescription)."
+        }
+    }
+
     /// What adding charts did.
     static func added(_ result: (added: Int, problems: [String])) -> String {
         let added = result.added == 1 ? "1 chart added." : "\(result.added) charts added."
@@ -69,11 +87,14 @@ struct KaraokeMelodiesSection: View {
     @State private var status = KaraokeScoringModel.GuideStatus.none
     @State private var result: String?
     @State private var confirmClear = false
+    /// The song a chart is being looked for, kept while others play.
+    @State private var finding: KaraokeControlsSources.Song?
 
     init(sources: KaraokeControlsSources) {
         self.sources = sources
         _guides = ObservedObject(wrappedValue: sources.guides)
         _options = ObservedObject(wrappedValue: sources.options)
+        _finding = State(initialValue: sources.finding)
     }
 
     var body: some View {
@@ -92,11 +113,21 @@ struct KaraokeMelodiesSection: View {
                     .help("Choose the chart for the song playing now, even if its title is spelled another way")
             }
             HStack(spacing: 8) {
-                Button(KaraokeMelodiesCopy.find) { NSWorkspace.shared.open(KaraokeMelodiesCopy.site) }
-                    .help("Opens USDB, a community library of UltraStar charts, in your browser. It needs a free account.")
+                Button(KaraokeMelodiesCopy.find) { find() }
+                    .help(KaraokeMelodiesCopy.findHelp)
                 Spacer(minLength: 8)
                 Button(KaraokeMelodiesCopy.clear) { confirmClear = true }
                     .disabled(guides.learnedCount + guides.chartCount == 0)
+            }
+            if let finding {
+                InspectorCaption(KaraokeMelodiesCopy.finding(finding.title))
+                HStack(spacing: 8) {
+                    // The system's own button: macOS asks nothing before it reads what was copied.
+                    PasteButton(payloadType: String.self) { texts in
+                        Task { @MainActor in paste(texts.first ?? "", for: finding) }
+                    }
+                    Button("Cancel") { self.finding = nil }
+                }
             }
             if let result { InspectorCaption(result) }
         }
@@ -112,6 +143,26 @@ struct KaraokeMelodiesSection: View {
         } message: {
             Text(KaraokeMelodiesCopy.clearMessage)
         }
+    }
+
+    /// Opens USDB with the song's title copied, ready to search for; with
+    /// nothing playing, just the site.
+    private func find() {
+        result = nil
+        finding = sources.song().map { .init(title: $0.title, artist: $0.artist) }
+        if let finding {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(finding.title, forType: .string)
+        }
+        NSWorkspace.shared.open(KaraokeMelodiesCopy.site)
+    }
+
+    private func paste(_ text: String, for song: KaraokeControlsSources.Song) {
+        let outcome = guides.addChart(text: text, as: (song.title, song.artist))
+        result = KaraokeMelodiesCopy.pasted(outcome, for: song.title)
+        guard case .success = outcome else { return }
+        finding = nil
+        sources.guidesChanged()
     }
 
     private func add(forSong: Bool) {

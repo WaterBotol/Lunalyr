@@ -209,6 +209,13 @@ extension UISnapshotCatalogue {
                            chrome: window, size: size, looks: [.dark], player: .playing,
                            prepare: { $0.extras.karaoke = true },
                            view: { scene in KaraokeControlsView(sources: KaraokeControlsFixture.sources(scene, hearMics: false)) }),
+            UISnapshotCase("karaoke-controls/finding-chart", note: "Find Chart on USDB clicked: waiting for the chart's text",
+                           chrome: window, size: size, looks: [.dark, .light], player: .playing,
+                           prepare: { $0.extras.karaoke = true },
+                           view: { scene in
+                               KaraokeControlsView(sources: KaraokeControlsFixture.sources(
+                                   scene, hearMics: false, finding: .init(title: "City Lights", artist: "Lunar Tides")))
+                           }),
             UISnapshotCase("karaoke-controls/empty", note: "No microphone picked, no scores yet",
                            chrome: window, size: size, looks: [.dark, .light], player: .playing,
                            prepare: { $0.extras.karaoke = true },
@@ -249,7 +256,8 @@ enum KaraokeControlsFixture {
         return options
     }
 
-    static func sources(_ scene: UISnapshotScene, hearMics: Bool, picks: Bool = true) -> KaraokeControlsSources {
+    static func sources(_ scene: UISnapshotScene, hearMics: Bool, picks: Bool = true,
+                        finding: KaraokeControlsSources.Song? = nil) -> KaraokeControlsSources {
         let options = options(scene, hearMics: hearMics, picks: picks)
         var clock = now
         let ranking = KaraokeRanking(defaults: nil, now: { clock })
@@ -279,6 +287,7 @@ enum KaraokeControlsFixture {
                                       newest: Just(newest).eraseToAnyPublisher(),
                                       devices: { devices }, displays: { displays }, chooseDisplay: { _ in },
                                       learning: Just(hearMics ? .listening : .off).eraseToAnyPublisher(),
+                                      finding: finding,
                                       now: { now }, locale: Locale(identifier: "en_GB"),
                                       timeZone: TimeZone(identifier: "Europe/London") ?? .gmt)
     }

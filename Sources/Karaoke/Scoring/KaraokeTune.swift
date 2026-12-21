@@ -489,10 +489,11 @@ struct KaraokeTune: Codable, Equatable {
 /// `- beat`, and `E`. https://usdx.eu/format
 enum KaraokeUltraStar {
     enum Failure: LocalizedError, Equatable {
-        case notAChart, noTiming, changesSpeed, noNotes
+        case notAChart, noTiming, changesSpeed, noNotes, notSaved
 
         var errorDescription: String? {
             switch self {
+            case .notSaved: return "couldn’t be saved"
             case .notAChart: return "isn’t an UltraStar chart"
             case .noTiming: return "has no tempo (#BPM)"
             case .changesSpeed: return "changes tempo part-way, which Lunalyr can’t read"
@@ -897,6 +898,16 @@ final class KaraokeTuneStore: ObservableObject {
         guard chart.source == .chart else { return false }
         charts = nil
         return write(chart)
+    }
+
+    /// Adds the chart whose text was copied (USDB shows a chart as text) for
+    /// `song`. Returns it under the name its text gives.
+    func addChart(text: String, as song: (title: String, artist: String)) -> Result<KaraokeTune, KaraokeUltraStar.Failure> {
+        do {
+            guard text.utf8.count <= KaraokeUltraStar.maximumBytes else { throw KaraokeUltraStar.Failure.notAChart }
+            let chart = try KaraokeUltraStar.chart(text)
+            return add(chart: chart, as: song) ? .success(chart) : .failure(.notSaved)
+        } catch { return .failure(error as? KaraokeUltraStar.Failure ?? .notAChart) }
     }
 
     /// The most files one Add reads (a wrong folder chosen, such as Home).

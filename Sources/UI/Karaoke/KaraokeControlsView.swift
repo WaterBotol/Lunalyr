@@ -37,6 +37,9 @@ struct KaraokeControlsSources {
     var learning: AnyPublisher<KaraokeTuneLearner.Status, Never> = Empty().eraseToAnyPublisher()
     var song: () -> (title: String, artist: String)? = { nil }
     var guidesChanged: () -> Void = {}
+    /// A song a chart is already being looked for (the snapshots).
+    var finding: Song?
+    struct Song: Equatable { var title: String; var artist: String }
     var now: () -> Date = Date.init
     var locale: Locale = .current
     var timeZone: TimeZone = .current
