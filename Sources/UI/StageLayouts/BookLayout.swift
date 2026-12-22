@@ -331,8 +331,7 @@ struct BookPage: Equatable {
     /// The song's credits, set apart in the wall.
     var colophon: Colophon?
 
-    /// The song's introduction, two facing pages of a book
-    /// (`BookTitleSpread`): its cover, title, artist, album and credits.
+    /// The song's introduction, a title page (`BookTitlePage`): its cover, title, artist, album and credits.
     /// Where the camera waits before the singing starts, or, when the
     /// singing starts too soon to read it, after it ends; each part is inked
     /// in in its own time.
@@ -2761,10 +2760,10 @@ struct BookSheet: View {
                                margin: SteadyEffect.stepped(max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3, by: 256)))
             }
             if let colophon = page.colophon, colophon.veiled(at: time) {
-                // As much of the stage as an open book fills, the camera on it.
-                let seen = BookPage.Colophon.zoom
-                let tall = stageSize.height / seen * 0.90, wide = min(stageSize.width / seen * 0.93, tall * 2.1)
-                BookTitleSpread(colophon: colophon, time: time, size: CGSize(width: wide, height: tall), scale: scale,
+                // All of the stage but a margin, the camera on it.
+                let seen = BookPage.Colophon.zoom, margin = min(stageSize.width, stageSize.height) / seen * 0.07
+                let wide = stageSize.width / seen - margin * 2, tall = stageSize.height / seen - margin * 2
+                BookTitlePage(colophon: colophon, time: time, size: CGSize(width: wide, height: tall), scale: scale,
                                 metrics: page.metrics, cover: cover, coverLevel: coverLevel)
                     .offset(x: origin.x + CGFloat(colophon.centre) * scale - wide / 2, y: screenY(colophon.middle) - tall / 2
                             + stageSize.height * (0.5 - BookCamera.focusHeight) / seen)
