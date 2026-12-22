@@ -67,6 +67,7 @@ struct LyricLayer: View {
     @StateObject private var scenes = LyricSceneMemory()
     @StateObject private var cache = LyricLayerCache()
     @StateObject private var opening = OpeningTitleMemory()
+    @StateObject private var ribbons = BookRibbonMaker()
     @StateObject private var swapped = RenderMemo<GlyphSwapKey, GlyphSwapKey>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -586,7 +587,8 @@ struct LyricLayer: View {
                 } else if book {
                     // Book: the song as a page, over the whole layer.
                     bookPage(lines, title: content.title, artist: content.artist, credits: cues.map(\.text), time: time, layer: layer,
-                             titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall))
+                             titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall),
+                             ribbon: bookRibbon(content, layer: layer, wall: wall))
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -1039,7 +1041,8 @@ struct LyricLayer: View {
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
     private func bookPage(_ scene: SceneLines, title: String?, artist: String?, credits: [String], time: Double, layer: CGSize,
-                          titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1)) -> some View {
+                          titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1),
+                          ribbon: BookRibbon.Hung? = nil) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
         // Readings in place of the lyric are set into the prose instead of it.
         let replaced = readingDisplay == .replace
@@ -1081,7 +1084,20 @@ struct LyricLayer: View {
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
                             look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings, actions: actions,
-                            cover: cover.image, coverLevel: cover.level)
+                            cover: cover.image, coverLevel: cover.level, ribbon: ribbon)
+    }
+
+    /// With the title kept for the whole song (Song title › Whole song),
+    /// Book keeps it on a ribbon down the page instead of the card.
+    private func bookRibbon(_ content: LyricSceneContent, layer: CGSize, wall: Double) -> BookRibbon.Hung? {
+        guard bookKeepsTitle, !content.title.isEmpty, BookCamera.Framing.automatic(stage: layer) == .closeUp else { return nil }
+        // (In steps of a quarter, and no more than is of use.)
+        let scale = min(3, max(1, (Double(layer.height / BookRibbon.stage) * 2 * 4).rounded() / 4))
+        return ribbons.hung(.init(title: content.title, artist: content.artist, colour: BookRibbon.colour(from: palette), scale: scale), wall: wall)
+    }
+
+    private var bookKeepsTitle: Bool {
+        style.openingTitle && OpeningTitle.keeps && titleMode == .inline && backdropOverride == nil
     }
 
     /// What the usual title card would show, for Book's own introduction
@@ -1093,7 +1109,7 @@ struct LyricLayer: View {
         return BookPage.TitlePage(album: OpeningTitle.albumLine(album: content.album, title: content.title),
                                   reading: opening.reading(of: content.title, options: style.readingSnapshot(readingOptions.snapshot)),
                                   plate: covered,
-                                  kept: style.openingTitle && OpeningTitle.keeps && titleMode == .inline && backdropOverride == nil)
+                                  kept: bookKeepsTitle)
     }
 
     /// The cover Book prints on its introduction, and how far it has
@@ -1105,8 +1121,8 @@ struct LyricLayer: View {
 
     /// Whether Book's own introduction page stands in for the usual title
     /// card: where the lyrics are drawn as a Book page on the desktop (a
-    /// title kept for the whole song is in its prose there,
-    /// `BookPage.KeptTitle`). Floating lyrics, the title's own window and
+    /// title kept for the whole song is on its ribbon there,
+    /// `bookRibbon`). Floating lyrics, the title's own window and
     /// a stage too small for the close-up, which has neither, keep the card.
     nonisolated static func bookHoldsCard(book: Bool, framing: BookCamera.Framing, titleMode: LyricTitleMode, floating: Bool) -> Bool {
         book && framing == .closeUp && titleMode == .inline && !floating

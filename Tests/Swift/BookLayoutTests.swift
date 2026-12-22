@@ -1343,82 +1343,101 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, framing: .paragraph, titleMode: .inline, floating: false))
     }
 
-    /// The owner's "think of a way for when the title is set to always
-    /// show to have something more booklike", and their pick, "in the
-    /// text": the title in the prose by whatever is being sung, one at a
-    /// time, moving on with the camera.
-    func testAKeptTitleIsInTheProseByEveryLine() throws {
-        // A longer song, with a break in it.
-        let sung = song.filter { !$0.isInstrumental }
-        let long = (0..<4).flatMap { verse -> [LyricsFetcher.Line] in
-            let by = 9 + Double(verse) * (sung.last!.end + 1) + (verse >= 2 ? 9 : 0)
-            return sung.map { line in
-                var line = line
-                line.start += by; line.end += by
-                line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + by, end: $0.end + by) }
-                return line
+    /// The title kept for the whole song is on a ribbon down the page: the
+    /// camera keeps every line clear of it while it is sung, and it goes
+    /// with the page's words for the introduction.
+    func testTheRibbonLiesClearOfTheSungLines() throws {
+        let later = song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 9; line.end += 9
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
+            return line
+        }
+        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                    titlePage: .init(kept: true))
+        XCTAssertTrue(page.ribboned)
+        XCTAssertFalse(BookPage.compose(later, seed: 7, title: "Half Past Nine", metrics: metrics).ribboned)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440), CGSize(width: 1280, height: 800)] {
+            let scale = stage.height / BookRibbon.stage
+            for size in [0.7, 1, 1.5] as [CGFloat] {
+                let em = BookCamera.typeSize(stage: stage, framing: .closeUp, scale: size)
+                let view = CGSize(width: stage.width / em, height: stage.height / em)
+                for place in page.places {
+                    for time in stride(from: place.start + 0.5, through: place.end, by: 0.25) {
+                        let camera = BookCamera.at(time, page: page, view: view, drift: false)
+                        let left = onStage(CGPoint(x: place.frame.minX, y: place.frame.midY), camera: camera, em: em, stage: stage).x
+                        XCTAssertGreaterThan(left, 180 * scale, "\(stage) ×\(size) line \(place.row) at \(time)")
+                    }
+                }
             }
         }
-        func compose(_ kept: Bool, title: String = "Half Past Nine", artist: String = "The Harbour Lights") -> BookPage {
-            BookPage.compose(long, seed: 7, title: title, artist: artist, metrics: metrics, titlePage: .init(kept: kept))
-        }
-        let page = compose(true), plain = compose(false)
-        XCTAssertTrue(plain.keptTitles.isEmpty)
-        // The lyrics, and where the camera goes, are as without it.
-        XCTAssertEqual(page.places, plain.places)
-        XCTAssertEqual(page.rests, plain.rests)
-        XCTAssertEqual(Array(page.lines.prefix(plain.lines.count)), plain.lines)
-        XCTAssertGreaterThan(page.keptTitles.count, 1, "it moves on with the song")
-        // One after another.
-        for (one, next) in zip(page.keptTitles, page.keptTitles.dropFirst()) {
-            XCTAssertEqual(one.end, next.start)
-            XCTAssertLessThan(one.start, one.end)
-        }
+        let intro = try XCTUnwrap(page.colophon)
+        let back = try XCTUnwrap(intro.back)
+        XCTAssertEqual(intro.marking(at: 0), 0, "not over the introduction")
+        XCTAssertEqual(intro.marking(at: back), 0)
+        XCTAssertEqual(intro.marking(at: back + BookPage.Colophon.pageGone), 1)
+    }
+
+    /// The page pulls the ribbon about as the camera goes: the loose end
+    /// most, no more than it gives, and it comes to rest; a really big jump
+    /// (the owner's "only want decreased wrinkles/squashing on the really
+    /// big jumps") moves it more of a piece.
+    @MainActor
+    func testThePagePullsTheRibbonAndItSettles() throws {
+        let page = BookPage.compose(song, seed: 7, title: nil, metrics: metrics)
         let stage = CGSize(width: 1728, height: 1117)
         let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
         let view = CGSize(width: stage.width / em, height: stage.height / em)
-        for (index, place) in page.places.enumerated() {
-            // By the line as it is sung, the camera there and not yet off to
-            // the next: fully in, on screen and near it.
-            let off = index + 1 < page.places.count ? page.places[index + 1].start - BookCamera.lead - 0.05 : .infinity
-            let t = min(place.end, place.start + 1.5, off)
-            let kept = try XCTUnwrap(page.keptTitles.last { $0.start <= t })
-            let line = page.lines[kept.lines[0]]
-            let own = kept.lines.flatMap { number in page.lines[number].parts.filter { $0.lyric?.kept == true }.map { (page.lines[number].x, $0) } }
-            let words = own.map(\.1)
-            XCTAssertEqual(words.map(\.text), ["Half", "Past", "Nine,", "by", "The", "Harbour", "Lights"])
-            XCTAssertEqual(words.map { $0.lyric!.backing }, [true, true, true, false, false, false, false])
-            XCTAssertTrue(words.allSatisfy { page.keptTitle($0.lyric!) == kept })
-            let camera = BookCamera.at(t, page: page, view: view, drift: false)
-            for x in [own.first!.0 + words.first!.x, own.last!.0 + words.last!.maxX] {
-                let point = onStage(CGPoint(x: x, y: line.baseline), camera: camera, em: em, stage: stage)
-                XCTAssertTrue((0...stage.width).contains(point.x) && (0...stage.height).contains(point.y), "on screen at \(t): \(point)")
-            }
-            XCTAssertLessThan(abs(line.baseline - Double(place.frame.midY)), metrics.leading * 3.2)
-            // Never on a lyric's line.
-            XCTAssertTrue(Set(place.lines).isDisjoint(with: kept.lines))
+        let path = BookRibbonPath()
+        func pull(_ time: Double) -> BookRibbonPath.Pull { path.pull(at: time, page: page, view: view, em: Double(em)) }
+        XCTAssertTrue(pull(page.places[0].start - 1).isStill, "at rest before anything moves")
+        let second = page.places[1]
+        let moving = stride(from: second.start - BookCamera.lead, to: second.start + 0.4, by: 0.02).map(pull)
+        let furthest = try XCTUnwrap(moving.max { abs($0.y.last!) < abs($1.y.last!) })
+        XCTAssertLessThan(furthest.y.last!, -25, "dragged up the page")
+        XCTAssertGreaterThan(abs(furthest.y.last!), abs(furthest.y[0]) * 2, "the loose end most")
+        for pull in moving {
+            XCTAssertLessThan(pull.y.map(abs).max()!, 225)
+            XCTAssertLessThan(pull.x.map(abs).max()!, 150)
         }
-        // It inks in over prose and turns back into it.
-        let kept = page.keptTitles[0]
-        XCTAssertNotNil(page.covers[kept.lines[0]])
-        XCTAssertEqual(kept.progress(0, at: kept.start), 0)
-        XCTAssertEqual(kept.progress(6, at: kept.start + 2), 1)
-        XCTAssertEqual(kept.progress(6, at: kept.end + 2), 0)
-        // Names of every kind fit: the artist goes first, then the end of the title.
-        let measure = BookMeasure(metrics: metrics)
-        func text(_ title: String, _ artist: String?) -> String {
-            BookPage.keptUnits(title: title, artist: artist, row: -1, language: .english, measure: measure)
-                .reduce("") { $0 + ($1.spaced && !$0.isEmpty ? " " : "") + $1.pieces.map(\.text).joined() }
+        // Smoothly from frame to frame, and the same whenever it is asked.
+        for (a, b) in zip(moving, moving.dropFirst()) { XCTAssertLessThan(abs(a.y.last! - b.y.last!), 40) }
+        XCTAssertEqual(BookRibbonPath().pull(at: second.start, page: page, view: view, em: Double(em)), pull(second.start))
+        // How much of the way down it is squashed, for how far the end goes.
+        let far = page.places[4]
+        for time in stride(from: far.start - 1, to: far.start + 1.5, by: 0.05) {
+            let big = pull(time)
+            if big.big > 0.9, big.y.last! < -60 { XCTAssertLessThan(big.y.first! - big.y.last!, 95, "at \(time)") }
         }
-        XCTAssertEqual(text("Are You Home?", "Mira"), "Are You Home? by Mira.")
-        XCTAssertEqual(text("Are You Home?", nil), "Are You Home?")
-        XCTAssertEqual(text("Lanterns", ""), "Lanterns.")
-        let cut = text("If The Morning Asks For Us And The Evening Never Answers Back At All", "The Harbour Lights")
-        XCTAssertTrue(cut.hasPrefix("If The Morning") && cut.hasSuffix("…") && !cut.contains("Harbour"), cut)
-        XCTAssertLessThan(measure.italic.width(cut), BookPage.KeptTitle.width + 1)
-        for title in ["Can We Stay Here Until The Morning Comes", String(repeating: "Wide", count: 20)] {
-            XCTAssertGreaterThan(compose(true, title: title).keptTitles.count, 1, title)
+    }
+
+    func testTheRibbonIsDrawnWithItsNamesAndTheCoversColour() throws {
+        // The cover's strongest hue, deep; the bookbinder's red for a grey one.
+        let blue = BookRibbon.colour(from: [SIMD3(0.2, 0.3, 0.8), SIMD3(0.5, 0.5, 0.5)])
+        XCTAssertGreaterThan(blue.z, blue.x)
+        let grey = BookRibbon.colour(from: [SIMD3(0.5, 0.5, 0.5), SIMD3(0.1, 0.1, 0.1)])
+        XCTAssertGreaterThan(grey.x, grey.y * 2)
+        for colour in [blue, grey] { XCTAssertLessThan(max(colour.x, colour.y, colour.z), 0.62, "deep enough for the foil") }
+        // Names of every length fit.
+        let short = BookRibbon.names(.init(title: "Half Past Nine", artist: "The Harbour Lights", colour: grey, scale: 1))
+        XCTAssertEqual(short.title.string, "Half Past Nine")
+        let long = BookRibbon.names(.init(title: "If The Morning Asks For Us And The Evening Never Answers Back At All",
+                                          artist: "The Harbour Lights With The Very Long Name And All Their Friends", colour: grey, scale: 1))
+        XCTAssertTrue(long.title.string.hasSuffix("…"))
+        // One that fits a little smaller is whole.
+        XCTAssertEqual(BookRibbon.names(.init(title: "Can We Stay Here Tonight?", artist: "", colour: grey, scale: 1)).title.string,
+                       "Can We Stay Here Tonight?")
+        for name in [short.title, short.artist, long.title, long.artist] {
+            XCTAssertLessThanOrEqual(name.size().width, BookRibbon.nameLength + 0.5)
         }
+        let image = try XCTUnwrap(BookRibbon.draw(.init(title: "Half Past Nine", artist: "", colour: grey, scale: 0.5), detail: 1))
+        XCTAssertEqual(image.width, 210)
+        XCTAssertEqual(image.height, 500)
+        let drawn = NSBitmapImageRep(cgImage: image)
+        XCTAssertEqual(try XCTUnwrap(drawn.colorAt(x: 4, y: 250)).alphaComponent, 0, accuracy: 0.02, "clear beside it")
+        let cloth = try XCTUnwrap(drawn.colorAt(x: 105, y: 60))
+        XCTAssertEqual(cloth.alphaComponent, 1, accuracy: 0.02)
+        XCTAssertGreaterThan(cloth.redComponent, cloth.blueComponent)
     }
 
     /// The owner's "can camera movement between lines be more horizontal so
