@@ -800,31 +800,6 @@ struct ExplanationPopover: View {
     }
 }
 
-/// A titled group of rows: a plain section on the window fill, no card.
-/// (The name is kept for callers; there are no cards in this design.)
-struct ThemedCard<Content: View>: View {
-    let title: String
-    let info: String?
-    let content: Content
-    @Environment(\.formDensity) private var density
-
-    init(_ title: String, info: String? = nil, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.info = info
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: density.rowSpacing) {
-            ThemedSectionHeader(title, info: info)
-            content
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The form's controls even outside a `ThemedForm` (the Look inspector).
-        .themedFormControls()
-    }
-}
-
 // MARK: Pages
 
 /// A settings page or inspector: plain sections in a scrolling column on the

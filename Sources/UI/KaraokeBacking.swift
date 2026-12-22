@@ -86,12 +86,6 @@ extension KaraokeStage {
     /// Backing type against the lead's.
     static var backingShare: CGFloat { KaraokeType.Share.backing }
 
-    /// How far under the lead's baseline its backing line sits: 0.66 type,
-    /// or under the romanisation when there is one.
-    static func backingDrop(type: CGFloat, reading: Bool) -> CGFloat {
-        reading ? type * 0.62 + type * readingShare * 1.1 : type * 0.66
-    }
-
     enum Align { case leading, centre, trailing }
 
     /// `entry`'s backing groups, each under its anchor word of `lead` (set

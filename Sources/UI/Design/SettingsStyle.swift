@@ -9,9 +9,6 @@ import SwiftUI
 // neubrutalism over the same structure: a 1.5pt ink outline on every
 // control and a hard offset shadow with no blur. Both are static and
 // opaque, so Reduce Transparency has nothing to take away.
-//
-//     SettingsStyleStore.shared.style = .bold
-//     Button("Hi") { }.styledSurface(radius: 14, selected: false)
 
 enum SettingsVisualStyle: String, CaseIterable, Identifiable {
     case calm, bold
@@ -135,12 +132,6 @@ extension Color {
 }
 
 extension View {
-    /// Raises this view as a control or card in the chosen look. Selected
-    /// surfaces are the violet accent in both looks.
-    func styledSurface(radius: CGFloat = LunalyrDesign.Radius.card, selected: Bool = false,
-                       recessed: Bool = false) -> some View {
-        modifier(ThemedSurface(radius: radius, selected: selected, state: nil, isCard: true, recessed: recessed))
-    }
 
     /// Paints the window or panel with the chosen look's canvas.
     func styledCanvas() -> some View {

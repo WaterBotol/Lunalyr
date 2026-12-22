@@ -134,7 +134,6 @@ enum KoreanRomanizer {
             vowel = index % 588 / 28
             final = index % 28
         }
-        var startsWithVowel: Bool { initial == 11 }
     }
 
     // MARK: - Spelling

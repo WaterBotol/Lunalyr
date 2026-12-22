@@ -213,7 +213,6 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     /// Calm enough to sit under a full line of lyrics.
     static let calm: [ShaderStyle] = [.plasma, .aurora, .liquid, .warp, .nebula, .orbs, .silk, .waves, .ripple, .mirror, .rings, .orbit, .bubbles, .galaxy, .strata, .clouds, .curtains, .ribbons, .tidal]
-    static let intense: [ShaderStyle] = [.kaleido, .fractal, .voronoi, .helix, .wormhole, .vortex, .prism, .lightTrails]
 }
 
 /// Draws a GPU effect with Lunalyr's own Metal view.

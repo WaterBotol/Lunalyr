@@ -266,9 +266,6 @@ struct FlowRowBreakKey: LayoutValueKey {
 }
 
 extension View {
-    func peakScale(_ value: CGFloat) -> some View {
-        layoutValue(key: PeakScaleKey.self, value: value)
-    }
 }
 
 /// Wraps children into rows, aligned leading / centre / trailing. Row-level

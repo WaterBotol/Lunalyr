@@ -12,7 +12,6 @@ import CoreText
 enum KaraokeFont {
     /// The Japanese faces, by weight.
     static var heavyJapanese: String { KaraokeType.face(for: .lyric).japanese }
-    static var lighterJapanese: String { KaraokeType.face(for: .reading).japanese }
 
     /// The karaoke face at `size`: `hero` for the lyric line, otherwise the
     /// lighter face for readings and backing words.

@@ -33,8 +33,6 @@ enum LunalyrDesign {
         static let small: CGFloat = 8
         static let medium: CGFloat = 12
         static let large: CGFloat = 16
-        static let xLarge: CGFloat = 20
-        static let xxLarge: CGFloat = 24
         static let section: CGFloat = 32
         /// Inside the menu-bar panel and other floating panels.
         static let panel: CGFloat = 18
@@ -62,7 +60,6 @@ enum LunalyrDesign {
 
     /// Fixed sizes. Text never gets a fixed height: it wraps.
     enum Size {
-        static let sidebarIcon: CGFloat = 20
         /// Artwork in the menu-bar panel and onboarding.
         static let artworkLarge: CGFloat = 56
         /// Artwork beside the Settings preview.

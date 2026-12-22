@@ -157,17 +157,6 @@ struct LyricStyleProfiles {
         defaults.dictionary(forKey: Self.storeKey(surface))
     }
 
-    /// `surface`'s style as kept, keeping it first when it never was: the
-    /// Floating style starts from the style in use, less its size.
-    @discardableResult
-    func ensureSaved(_ surface: LyricsSurface) -> [String: Any] {
-        if let saved = saved(surface) { return saved }
-        var values = current()
-        if surface == .floating { values.merge(Self.floatingSeed) { _, seed in seed } }
-        defaults.set(values, forKey: Self.storeKey(surface))
-        return values
-    }
-
     /// Stores the style in use as `old`'s and puts `new`'s in its place.
     /// Returns true when `new` had no style yet and was seeded from `old`'s.
     @discardableResult

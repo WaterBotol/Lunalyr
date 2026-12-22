@@ -1077,7 +1077,7 @@ struct NowPlayingView: View {
                     economical: phases.economical
                 )
                 if let pattern {
-                    FractalBackgroundView(
+                    LinePatternView(
                         seed: seed,
                         phase: phases.pattern,
                         style: pattern,

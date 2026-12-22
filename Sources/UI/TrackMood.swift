@@ -113,12 +113,65 @@ enum LyricFace: Equatable {
     /// acoustic, serif for emotional and classical, soft for gentle and
     /// upbeat, sans as the default.
     static func forGenre(_ genre: String?) -> LyricFace {
-        let text = (genre ?? "").lowercased()
-        if text.containsAny("rock", "metal", "punk", "grunge", "alternative") { return .slab }
-        if text.containsAny("jazz", "blues", "classical", "opera", "orchestral") { return .serif }
-        if text.containsAny("ambient", "chill", "acoustic", "folk", "country", "singer") { return .serif }
-        if text.containsAny("pop", "k-pop", "r&b", "soul", "funk", "disco") { return .soft }
-        return .sans
+        GenreFamily.of(genre, asking: [.rock, .classical, .acoustic, .pop, .soul])?.face ?? .sans
+    }
+}
+
+/// A kind of music, read from a genre's name ("Alternative Rock", "K-Pop").
+private enum GenreFamily: CaseIterable {
+    case electronic, rock, hipHop, pop, soul, classical, acoustic
+
+    private var names: [String] {
+        switch self {
+        case .electronic: return ["electronic", "dance", "house", "techno", "edm", "drum", "dubstep", "trance"]
+        case .rock: return ["rock", "metal", "punk", "grunge", "alternative"]
+        case .hipHop: return ["hip", "rap", "trap", "grime", "drill"]
+        case .pop: return ["pop"]
+        case .soul: return ["r&b", "soul", "funk", "disco"]
+        case .classical: return ["jazz", "blues", "classical", "opera", "orchestral"]
+        case .acoustic: return ["ambient", "chill", "acoustic", "folk", "country", "singer"]
+        }
+    }
+
+    /// The first of `families` that `genre` names.
+    static func of(_ genre: String?, asking families: [GenreFamily] = allCases) -> GenreFamily? {
+        guard let genre = genre?.lowercased() else { return nil }
+        return families.first { family in family.names.contains { genre.contains($0) } }
+    }
+
+    /// How lively it is, 0...1.
+    var energy: Double {
+        switch self {
+        case .electronic: return 0.90
+        case .rock: return 0.85
+        case .hipHop: return 0.80
+        case .pop: return 0.65
+        case .soul: return 0.55
+        case .classical: return 0.20
+        case .acoustic: return 0.25
+        }
+    }
+
+    /// How played by hand it is, 0...1: sequenced low, orchestral high.
+    var organic: Double {
+        switch self {
+        case .electronic: return 0.12
+        case .rock: return 0.45
+        case .hipHop: return 0.30
+        case .pop: return 0.52
+        case .soul: return 0.68
+        case .classical: return 0.88
+        case .acoustic: return 0.92
+        }
+    }
+
+    var face: LyricFace {
+        switch self {
+        case .rock: return .slab
+        case .classical, .acoustic: return .serif
+        case .pop, .soul: return .soft
+        case .electronic, .hipHop: return .sans
+        }
     }
 }
 
@@ -168,91 +221,29 @@ struct TrackMood: Equatable {
         artworkSaturation: Double,
         seed: Int
     ) -> TrackMood {
-        let genreText = (genre ?? "").lowercased()
+        let family = GenreFamily.of(genre)
+        // Words a second as 0...1: about 0.8 is a ballad, 3.4 a fast rap
+        // verse. The nearest thing to a tempo without the audio.
+        let cadence = wordsPerSecond > 0 ? clamped((wordsPerSecond - 0.8) / 2.6) : nil
 
-        // Genre sets a coarse energy baseline; the typographic voice comes
-        // from the same mapping the controls use, so both agree.
-        let genreEnergy: Double
-        if genreText.containsAny("electronic", "dance", "house", "techno", "edm", "drum", "dubstep", "trance") {
-            genreEnergy = 0.90
-        } else if genreText.containsAny("rock", "metal", "punk", "grunge", "alternative") {
-            genreEnergy = 0.85
-        } else if genreText.containsAny("hip", "rap", "trap", "grime", "drill") {
-            genreEnergy = 0.80
-        } else if genreText.containsAny("pop", "k-pop") {
-            genreEnergy = 0.65
-        } else if genreText.containsAny("r&b", "soul", "funk", "disco") {
-            genreEnergy = 0.55
-        } else if genreText.containsAny("jazz", "blues", "classical", "opera", "orchestral") {
-            genreEnergy = 0.20
-        } else if genreText.containsAny("ambient", "chill", "acoustic", "folk", "country", "singer") {
-            genreEnergy = 0.25
-        } else {
-            // No usable genre: let the cover colours and lyric cadence decide
-            // instead of landing every such song on the same middle. A vivid
-            // cover reads livelier, a washed-out one calmer.
-            let cadenceHint = wordsPerSecond > 0 ? min(max((wordsPerSecond - 0.8) / 2.6, 0), 1) - 0.5 : 0
-            genreEnergy = min(max(0.5 + (artworkSaturation - 0.5) * 0.5 + cadenceHint * 0.3, 0.12), 0.92)
-        }
-        let face = LyricFace.forGenre(genre)
+        // No usable genre: the cover's colours and the words decide, so such
+        // songs don't all land in the same middle. A vivid cover is livelier.
+        let base = family?.energy
+            ?? min(max(0.5 + (artworkSaturation - 0.5) * 0.5 + (cadence.map { $0 - 0.5 } ?? 0) * 0.3, 0.12), 0.92)
+        let energy = clamped(base * 0.55 + (cadence ?? base) * 0.45)
 
-        // How played-by-hand the music is. Sequenced genres sit low, acoustic
-        // and orchestral ones high, and everything sung over a live band in
-        // between.
-        let organic: Double
-        if genreText.containsAny("electronic", "dance", "house", "techno", "edm", "drum", "dubstep", "trance") {
-            organic = 0.12
-        } else if genreText.containsAny("hip", "rap", "trap", "grime", "drill") {
-            organic = 0.30
-        } else if genreText.containsAny("rock", "metal", "punk", "grunge", "alternative") {
-            organic = 0.45
-        } else if genreText.containsAny("pop", "k-pop") {
-            organic = 0.52
-        } else if genreText.containsAny("r&b", "soul", "funk", "disco") {
-            organic = 0.68
-        } else if genreText.containsAny("jazz", "blues", "classical", "opera", "orchestral") {
-            organic = 0.88
-        } else if genreText.containsAny("ambient", "chill", "acoustic", "folk", "country", "singer") {
-            organic = 0.92
-        } else {
-            organic = 0.50
-        }
-
-        // Lyric cadence sharpens it: ~0.8 words/sec is a ballad, ~3.4 is a
-        // fast rap verse. This is the closest thing to a tempo reading we can
-        // get without the audio.
-        let cadence = wordsPerSecond > 0
-            ? min(max((wordsPerSecond - 0.8) / 2.6, 0), 1)
-            : genreEnergy
-        let energy = min(max(genreEnergy * 0.55 + cadence * 0.45, 0), 1)
-
-        // Angular, busy patterns for high energy; slow organic ones for low.
-        // The seed picks within the tier, so each track keeps its own look.
-        let pool: [BackgroundStyle]
-        if energy > 0.72 {
-            pool = BackgroundStyle.energetic
-        } else if energy > 0.45 {
-            pool = BackgroundStyle.mid
-        } else {
-            pool = BackgroundStyle.calm
-        }
-        let background = pool[abs(seed) % pool.count]
-
+        // The seed picks among the patterns that suit it, so each song keeps its own.
+        let patterns = BackgroundStyle.suiting(energy: energy)
         return TrackMood(
             energy: energy,
-            face: face,
-            background: background,
+            face: LyricFace.forGenre(genre),
+            background: patterns[abs(seed) % patterns.count],
             motionRate: 0.45 + energy * 1.25,
             intensity: 0.25 + energy * 1.30 + artworkSaturation * 0.20,
-            // A vivid cover nudges the read a little more organic; a washed
-            // out one, a little more clinical.
-            organic: min(max(organic + (artworkSaturation - 0.5) * 0.16, 0), 1)
+            // A vivid cover reads a little more played, a washed-out one more made.
+            organic: clamped((family?.organic ?? 0.5) + (artworkSaturation - 0.5) * 0.16)
         )
     }
-}
 
-private extension String {
-    func containsAny(_ needles: String...) -> Bool {
-        needles.contains { contains($0) }
-    }
+    private static func clamped(_ value: Double) -> Double { min(max(value, 0), 1) }
 }

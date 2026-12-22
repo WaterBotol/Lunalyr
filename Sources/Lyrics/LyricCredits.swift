@@ -161,7 +161,6 @@ enum LyricCredits {
             !phrase.isEmpty && " \(line) ".contains(" \(phrase) ")
         }
 
-        func isEither(_ text: String) -> Bool { isHeading(text) || isLoneName(text) }
     }
 
     /// "纯音乐，请欣赏" ("instrumental, please enjoy"): a notice Chinese

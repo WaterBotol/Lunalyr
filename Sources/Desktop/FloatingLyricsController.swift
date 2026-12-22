@@ -111,7 +111,6 @@ final class FloatingLyricsController {
 
     private var allSlots: [FloatingPanelSlot] { windows.values.flatMap(\.slots) }
     var windowIDs: Set<CGWindowID> { Set(allSlots.compactMap { $0.panel?.windowServerID }) }
-    var isEditing: Bool { state.editing }
 
     /// The connected displays' keys, the main display first.
     private var connected: [String] { FloatingFrame.connectedKeys() }

@@ -339,7 +339,6 @@ enum OnboardingCopy {
     }
     static let readingsTitle = "Readings"
     static let readings = "How Japanese, Korean and Chinese lyrics sound, under the line or in its place."
-    static let translationsTitle = "Translations"
     static let showTranslations = "Show translations"
     static let translations = "When the lyrics include one, as bilingual LRC files do. Lyrics are never sent anywhere to be translated."
     /// Settings › Romanisation & translation's own switch.
@@ -379,9 +378,7 @@ enum OnboardingCopy {
     static let discordPrivacyShort = "Talks only to the Discord app on this Mac."
     static let discordPrivacy = "Off by default. Talks only to the Discord app on this Mac (covers come from Apple’s search) and clears when playback stops."
     static let menuBarLine = "Line in menu bar"
-    static let menuBarLineCaption = "The line being sung, beside Lunalyr’s icon."
     static let launchAtLogin = "Launch at login"
-    static let launchAtLoginCaption = "Starts quietly in the menu bar."
     /// The last step's way into the guide, which never opens by itself.
     static let guideNote = "Every feature:"
     static let guideButton = "Lunalyr Guide"
