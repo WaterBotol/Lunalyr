@@ -107,6 +107,7 @@ struct DesktopPlayerView: View {
     /// The queue row a Next press moved to before the player answered.
     @State private var optimisticCurrent: String?
     @State private var pendingCoverToggle: Task<Void, Never>?
+    @State private var pointer = PlayerPointer()
 
     init(model: DesktopPlayerModel, displayID: CGDirectDisplayID, scrub: ScrubController? = nil) {
         self.model = model
@@ -134,6 +135,12 @@ struct DesktopPlayerView: View {
     private func reveal(shown: Bool) -> Animation {
         let plain = PlayerMotion.reveal(shown: shown, reduceMotion: look.reduceMotion)
         return shown && isBook && !look.reduceMotion ? .easeOut(duration: 0.3).delay(BookShut.playerAfter) : plain
+    }
+
+    /// The next songs, whose covers stand behind the card.
+    private var sleeves: [PlayerQueueItem] {
+        guard now.track != nil else { return [] }
+        return PlayerSleeves.next(queue: model.queue, orderKnown: preview != nil || model.showsUpNext || !model.shuffleOn, current: optimisticCurrent)
     }
 
     private var playingKind: PlayerKind { now.player ?? model.player }
@@ -270,19 +277,23 @@ struct DesktopPlayerView: View {
 
     private func card(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
         let isBook = self.isBook
+        // The ground drifts while there is music and someone to see it.
+        let alive = shown && !isBook && !look.reduceMotion && preview == nil && displayedPlaying
+        let sleeves = maskRender || isBook ? [] : self.sleeves
         let shape = RoundedRectangle(cornerRadius: isBook ? BookBoard.radius : Self.radius, style: isBook ? .circular : .continuous)
         return ZStack(alignment: .topLeading) {
             if maskRender {
                 // Every point of the card takes the click, never Finder.
                 Color.black
             } else {
-                PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: pane != .song)
+                PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: pane != .song, moving: alive)
             }
             coverButton(now: now, whole: pane == .song)
             if !maskRender, now.track != nil, now.artwork != nil {
-                PlayerFoot(palette: palette).opacity(pane == .song ? 1 : 0)
+                PlayerFoot(artwork: now.artwork, palette: palette, moving: alive && pane == .song).opacity(pane == .song ? 1 : 0)
             }
             if !maskRender, isBook { BookBoardFinish() }
+            if !maskRender, !isBook { PlayerLight(pointer: pointer, on: !look.reduceMotion).opacity(pane == .song ? 1 : 0) }
             Group {
                 switch pane {
                 case .song: songPane(now: now, palette: palette, shown: shown)
@@ -295,13 +306,26 @@ struct DesktopPlayerView: View {
         }
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .clipShape(shape)
+        .overlay { if !isBook, !maskRender { PlayerRim() } }
         .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: isBook ? 0 : P.Line.width))
+        .onContinuousHover { phase in
+            guard !maskRender, !look.reduceMotion else { return }
+            if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
+        }
         .background(alignment: .topLeading) { if isBook, !maskRender { BookBlock() } }
         .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
+        .background(alignment: .top) {
+            if !maskRender, !isBook {
+                PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
+                    .animation(P.Motion.settle, value: displayedPlaying)
+                PlayerSleeves(items: sleeves, covers: preview?.covers)
+                    .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: look.reduceMotion), value: sleeves)
+            }
+        }
         .overlay(alignment: .top) {
             PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil,
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
-                .alignmentGuide(.top) { $0[.bottom] + 12 }
+                .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lunalyr player")
@@ -325,6 +349,7 @@ struct DesktopPlayerView: View {
         }
         .buttonStyle(CoverButtonStyle())
         .animation(look.reduceMotion ? nil : P.Motion.settle, value: displayedPlaying)
+        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: look.reduceMotion), value: now.artwork.map(ObjectIdentifier.init))
         .padding(whole ? 0 : Self.padding)
         .disabled(now.track == nil)
         .help(now.track == nil ? "" : "Click to play or pause, double-click to open \(playingKind.shortName)")
@@ -340,7 +365,12 @@ struct DesktopPlayerView: View {
     @ViewBuilder
     private func coverImage(now: PlayerNow, whole: Bool) -> some View {
         if now.track != nil, let artwork = now.artwork {
-            Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            PlayerCoverLean(pointer: pointer, on: whole && !isBook && !look.reduceMotion && !maskRender) {
+                Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            }
+            // The next cover comes forward from behind, over the last.
+            .id(ObjectIdentifier(artwork))
+            .transition(look.reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.925, anchor: .top)), removal: .opacity))
         } else {
             ZStack {
                 Color.white.opacity(whole ? 0 : P.Fill.placeholder)
@@ -404,7 +434,7 @@ struct DesktopPlayerView: View {
         let album = track?.album.flatMap { $0.isEmpty || $0 == track?.title ? nil : $0 }
         return VStack(alignment: .leading, spacing: 2) {
             Text(track?.title ?? now.idleTitle)
-                .font(isBook ? BookMetrics.book.swiftUIFont(size: 31) : P.TypeScale.title)
+                .font(isBook ? BookMetrics.book.swiftUIFont(size: 31) : P.TypeScale.song)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if !artist.isEmpty || album != nil {
                 Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))

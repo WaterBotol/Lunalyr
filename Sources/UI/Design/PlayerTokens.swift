@@ -74,7 +74,9 @@ extension LunalyrDesign {
         /// SF Pro at three weights only: regular, medium, semibold. Sentence
         /// case everywhere; no tracked capitals.
         enum TypeScale {
-            /// The song's title at rest. Default tracking (no tightening).
+            /// The song's title on the player's card.
+            static let song = Font.system(size: 30, weight: .bold)
+            /// Floating lyrics. Default tracking (no tightening).
             static let title = Font.system(size: 24, weight: .semibold)
             static let artist = Font.system(size: 15, weight: .regular)
             /// The album, the player's name, labels over a pane.

@@ -122,7 +122,7 @@ struct BookBoard: View {
                     .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
                     .clipped()
                     .mask { PlayerCoverMelt(whole: true) }
-                PlayerFoot(palette: palette)
+                PlayerFoot(artwork: artwork, palette: palette)
             }
             BookBoardFinish()
         }

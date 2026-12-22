@@ -219,9 +219,15 @@ squircle-shaped badges or icon tiles as ornament).
 
 ### Desktop player
 - **Card**: the cover itself. 412 × 560, radius 32, one size whatever is open in it. The artwork
-  fills the top to the card's edges and melts into its own colours, blurred, at the foot; the
-  album's deep shade over that (`Fill.foot`, 91 % under small type) keeps white type readable on
-  any cover. No box, material, border or ornament round it.
+  fills the top to the card's edges and melts into its own colours at the foot: the ground
+  (`PlayerGround`), a 5 × 5 grid of the cover's colours, each as vivid as it can be with white type
+  on it at 9:1, laid at `Fill.foot` (91 %) under small type. It turns slowly while music plays.
+- **Light** (`PlayerCharacter.swift`): a soft light on the cover from above, which goes to the
+  pointer; the cover leans 7 pt away from it; the card's top edge catches the light (`PlayerRim`);
+  the cover's colours glow on the wallpaper, faint when paused. No material, drawn border or
+  ornament. Reduce Motion: no lean, drift or following light.
+- **Next covers** (`PlayerSleeves`): the next two songs' covers stand behind the card, 15 pt of each
+  showing, only where the order is known (Up Next read, or shuffle off).
 - **Song**: the title, then the artist and album on one line, the seek row, the controls row, all
   on the left edge of the column.
 - **Paused**: the cover rests, a little darker and greyer (`settle`).
@@ -232,7 +238,7 @@ squircle-shaped badges or icon tiles as ornament).
   halo on hover; search and the queue at the row's ends. Press sinks to 94 % with `press`, releases
   with `release`; no overshoot.
 - **Search and the queue** open in the same card: the cover draws up into the corner (52 pt), the
-  song and a small transport beside it, the list under them on the deep shade (`Fill.list`).
+  song and a small transport beside it, the list under them on the deep shade (`Fill.list`, on the same ground).
 - **Search**: the player switch (a pill in a 24 % black well, the chosen player white with black
   text), the field (36 tall, well fill, no edge at rest; focus ring 70 % white at 1.5 pt), results
   as rows with a 36 pt thumb, a tertiary plain-text label ("Library", "Album", never a pill)

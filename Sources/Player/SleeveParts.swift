@@ -17,6 +17,7 @@ struct PlayerBackdrop: View {
     let artwork: NSImage?
     let palette: ArtworkPalette
     let open: Bool
+    var moving = false
 
     var body: some View {
         let width = DesktopPlayerView.width, height = DesktopPlayerView.height
@@ -27,7 +28,7 @@ struct PlayerBackdrop: View {
                     .frame(width: width, height: height)
                     .blur(radius: 34, opaque: true)
                     .saturation(1.25)
-                palette.deepColor.opacity(open ? P.Fill.list : 0)
+                PlayerGround(artwork: artwork, palette: palette, moving: moving && open).opacity(open ? P.Fill.list : 0)
             } else {
                 LinearGradient(colors: [palette.accentColor.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom)
             }
@@ -39,18 +40,26 @@ struct PlayerBackdrop: View {
     }
 }
 
-/// The dark the song is written on: none over the picture, deep at the foot
+/// The ground the song is written on (`PlayerGround`): none over the picture, deep at the foot
 /// of the card, over the cover and what it melts into alike, so where one
 /// ends can't be seen.
 struct PlayerFoot: View {
+    let artwork: NSImage?
     let palette: ArtworkPalette
+    var moving = false
 
     var body: some View {
-        LinearGradient(stops: [.init(color: palette.deepColor.opacity(0), location: 0.40),
-                               .init(color: palette.deepColor.opacity(0.56), location: 0.60),
-                               .init(color: palette.deepColor.opacity(P.Fill.foot), location: 0.73),
-                               .init(color: palette.deepColor.opacity(0.95), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+        PlayerGround(artwork: artwork, palette: palette, moving: moving)
+            .mask {
+                LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.34),
+                                       .init(color: .black.opacity(0.06), location: 0.42),
+                                       .init(color: .black.opacity(0.24), location: 0.50),
+                                       .init(color: .black.opacity(0.56), location: 0.60),
+                                       .init(color: .black.opacity(0.80), location: 0.67),
+                                       .init(color: .black.opacity(P.Fill.foot), location: 0.73),
+                                       .init(color: .black.opacity(0.95), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
             .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.height)
             .allowsHitTesting(false)
     }

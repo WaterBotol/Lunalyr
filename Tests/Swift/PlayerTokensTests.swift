@@ -65,6 +65,30 @@ final class PlayerTokensTests: XCTestCase {
                           PlayerQueueList.earlierCoverOpacity(increaseContrast: true))
     }
 
+    /// The ground takes its colours from all over the cover: white type reads
+    /// on every one of them, whatever is there.
+    func testTheGroundCarriesWhiteTypeOnAnyCover() throws {
+        var random = SystemRandomNumberGenerator()
+        for palette in palettes {
+            let pixels = (0..<PlayerGroundColours.side * PlayerGroundColours.side).map { _ in
+                RGB(.random(in: 0...1, using: &random), .random(in: 0...1, using: &random), .random(in: 0...1, using: &random)) }
+            for colour in try XCTUnwrap(PlayerGroundColours.grid(pixels: pixels, deep: palette.deep)) {
+                XCTAssertGreaterThanOrEqual(colour.contrastWithWhite, ArtworkPalette.deepContrast - 0.01)
+                let ground = RGB(1, 1, 1).mixed(with: colour, min(P.Fill.list, P.Fill.foot))
+                XCTAssertGreaterThanOrEqual(contrast(ink: .tertiary, on: ground), 4.5, "\(colour)")
+            }
+        }
+        XCTAssertNil(PlayerGroundColours.grid(pixels: [], deep: ArtworkPalette.neutral.deep))
+    }
+
+    func testTheNextCoversAreTheNextSongs() {
+        let queue = (0..<5).map { PlayerQueueItem(id: "q\($0)", title: "", artist: "", index: $0, isCurrent: $0 == 1) }
+        XCTAssertEqual(PlayerSleeves.next(queue: queue, orderKnown: true, current: nil).map(\.id), ["q2", "q3"])
+        XCTAssertEqual(PlayerSleeves.next(queue: queue, orderKnown: true, current: "q3").map(\.id), ["q4"], "a Next press moves them at once")
+        XCTAssertEqual(PlayerSleeves.next(queue: queue, orderKnown: false, current: nil), [], "shuffled: never a guess")
+        XCTAssertEqual(PlayerSleeves.next(queue: [], orderKnown: true, current: nil), [])
+    }
+
     func testLevelsStayInOrder() {
         for increase in [false, true] {
             let levels = [P.Ink.primary, .secondary, .tertiary, .quaternary].map { $0.opacity(increaseContrast: increase) }
