@@ -645,6 +645,10 @@ struct BookPage: Equatable {
         var lastSpan = (0.0, 0.0)
         var lines: [Line] = []
         var drifts: [Int: BookCamera.Roam] = [:]
+        // Which way across the camera goes next (1 right, -1 left), and for
+        // how many lines more before it turns.
+        var side = random.int(2) == 0 ? 1.0 : -1.0
+        var steps = 1
         for row in song.indices where sung(song[row]) {
             let words = timedWords(song[row])
             let start = min(words.first?.start ?? song[row].start, song[row].start)
@@ -654,9 +658,10 @@ struct BookPage: Equatable {
             if let last, start - last.end >= restGap {
                 let from = CGPoint(x: last.frame.midX, y: last.frame.midY)
                 let t = start - BookCamera.lead + BookCamera.move * BookCamera.Roam.landing - (last.end + Rest.after)
-                // Leaning back towards the middle of the wall, a little either way.
-                let tilt = max(-0.5, min(0.5, -Double(from.x) / 90)) + (random.unit() - 0.5) * 0.3
-                let roam = BookCamera.Roam(down: true, tilt: tilt, channel: 1 + random.int(2))
+                // The other way from the last move, or back towards the
+                // middle of the wall from far out; it turns as it goes.
+                side = abs(Double(from.x) - metrics.column / 2) > BookWall.stray ? (Double(from.x) > metrics.column / 2 ? -1 : 1) : -side
+                let roam = BookCamera.Roam(down: true, tilt: 0, channel: (side > 0 ? 1 : 2) + 2 * random.int(4))
                 let offset = roam.offset(t)
                 drift = (roam, from, t, CGPoint(x: from.x + offset.x, y: from.y + offset.y))
             }
@@ -686,22 +691,35 @@ struct BookPage: Equatable {
             let lands = drift.map { max(at.y + 3, Int(round((Double($0.to.y) + lift) / metrics.leading))) } ?? at.y + (lifts ? 3 : 2)
             let near: [Int] = last == nil ? [] : Array((lands...lands + 60).filter(free).prefix(drift == nil ? 3 : 1)).map { $0 - at.y }
             let follows = !near.isEmpty
+            // How far across the last line's middle this one's goes, so the
+            // camera moves on a slant: two to four lines one way, then the
+            // other (turning at every line, it would all but stand still
+            // across, as it leans towards the next line on each), and back from far out; less for a quick one.
+            var across = 0.0
+            if let last, drift == nil {
+                let x = Double(last.frame.midX) - metrics.column / 2
+                if steps <= 0 { side = -side; steps = 2 + random.int(3) }
+                if abs(x) > BookWall.stray, x * side > 0 { side = -side; steps = 2 }
+                steps -= 1
+                across = side * (start - last.start < BookWall.follow ? 0.5 : 1) * (BookWall.slant.lowerBound
+                    + random.unit() * (BookWall.slant.upperBound - BookWall.slant.lowerBound))
+            }
             var best: (spec: BookWall.Row, cell: BookWall.Cell, lines: [(Int, Line)], score: Int, span: (Double, Double))?
             for attempt in 0..<24 {
                 var cell = at
                 if follows {
-                    // The nearest rows free on down, in the chunk the last
-                    // was in or one either side; after a break, in the
-                    // chunk the drift lands in or the one before it.
+                    // The nearest rows free on down, in the chunk where the
+                    // slant (or, after a break, the drift) comes to, or
+                    // run on into it from the one before.
                     cell.y = at.y + near[(attempt / 4) % near.count]
-                    cell.x += [0, 0, 1, -1][(attempt / 2) % 4]
-                    if let drift { cell.x = Int(floor(Double(drift.to.x) / wall.pitch)) + (attempt % 2 == 0 ? 0 : -1) + 1 }
+                    let aim = drift.map { Double($0.to.x) } ?? last.map { Double($0.frame.midX) + across } ?? 0
+                    cell.x = Int(floor(aim / wall.pitch)) + (attempt % 4 == 1 ? -1 : 0)
                 }
                 // A line that starts in lower case needs one; otherwise only now and then.
                 let lead = startsLower || (attempt % 2 == 0 && random.int(3) == 0)
                     ? proseLeads[leads[(leadAt + attempt / 2) % leads.count]] : nil
                 // Anchored a chunk before, so the lyric lands partway along.
-                let spec = BookWall.Row(anchor: cell.x - (attempt % 4 == 3 ? 1 : 0), seed: Int(random.next() >> 2),
+                var spec = BookWall.Row(anchor: cell.x - (attempt % 4 == 3 ? 1 : 0), seed: Int(random.next() >> 2),
                                         skip: random.int(9), extra: attempt % 3 == 1, lead: lead, lyric: units(led: lead != nil))
                 let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 6, left: 0)
                 let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
@@ -709,20 +727,22 @@ struct BookPage: Equatable {
                       holding.flatMap({ $0.element.parts }).filter({ $0.lyric?.row == row }).count
                         == sung.reduce(0, { $0 + $1.pieces.filter { $0.lyric != nil }.count }) else { continue }
                 let placed = holding.map { (spec.anchor + $0.offset, $0.element) }
-                let mid = CGPoint(x: wall.left(spec.anchor + firstChunk) + (placed[0].1.parts.first { $0.lyric?.row == row }?.x ?? 0),
-                                  y: wall.baseline(cell.y))
                 // Under the last, the two together no wider than a close-up
                 // shows; after a break, its middle near where the drift lands.
                 let sungParts = placed[0].1.parts.filter { $0.lyric?.row == row }
+                // The row is set across to put it where the slant, or the drift, has it.
                 let left = wall.left(spec.anchor + firstChunk)
-                let span = (left + (sungParts.first?.x ?? 0), left + (sungParts.last?.maxX ?? 0))
+                let middle = left + ((sungParts.first?.x ?? 0) + (sungParts.last?.maxX ?? 0)) / 2
+                spec.shift = (drift.map { Double($0.to.x) } ?? last.map { Double($0.frame.midX) + across } ?? middle) - middle
+                let span = (left + spec.shift + (sungParts.first?.x ?? 0), left + spec.shift + (sungParts.last?.maxX ?? 0))
                 // (What the camera shows of it from the last: its opening words.)
                 let together = max(min(span.1, span.0 + BookWall.opening), lastSpan.1) - min(span.0, lastSpan.0)
-                let off = drift.map { abs((span.0 + span.1) / 2 - Double($0.to.x)) } ?? 0
-                let placedWell = drift != nil ? off < 4 : together < max(BookWall.together, lastSpan.1 - lastSpan.0 + 3)
-                let score = (holding.count - 1) * 20 + (placedWell ? 0 : 10)
-                    + (!follows ? 0 : drift != nil ? Int(off) / 2 : Int(together) / 3 + max(0, abs(cell.y - at.y) - 2) * 3)
-                _ = mid
+                let placedWell = drift != nil || together < max(BookWall.together, lastSpan.1 - lastSpan.0 + 7)
+                // (Its full stop hanging out past the block would stand
+                // against the next one's first word.)
+                let hangs = placed.contains { ($0.1.parts.last?.maxX ?? 0) > metrics.column + 0.01 }
+                let score = (holding.count - 1) * 20 + (placedWell ? 0 : 10) + (hangs ? 5 : 0)
+                    + (!follows || drift != nil ? 0 : max(0, abs(cell.y - at.y) - 2) * 2)
                 if best == nil || score < best!.score {
                     best = (spec, BookWall.Cell(x: spec.anchor + firstChunk, y: cell.y), placed, score, span)
                 }
@@ -732,7 +752,7 @@ struct BookPage: Equatable {
             wall.rows[best.cell.y] = best.spec
             for (chunk, line) in best.lines {
                 var line = line
-                line.x = wall.left(chunk)
+                line.x = wall.left(chunk, row: best.cell.y)
                 line.baseline = wall.baseline(best.cell.y)
                 lines.append(line)
                 wall.kept.insert(BookWall.Cell(x: chunk, y: best.cell.y))
@@ -823,7 +843,7 @@ struct BookPage: Equatable {
         let lift = (inkTop - inkBottom) / 2
         // Where the camera is going, and when it sets off.
         var ways: [(t: Double, to: CGPoint, drifts: Bool)] = page.places.map {
-            ($0.start - BookCamera.lead, BookCamera.at($0.start + 0.4, page: page, view: view, drift: false).centre, false)
+            ($0.start - BookCamera.lead, BookCamera.at(max($0.start + 0.4, min($0.end, $0.start + 1.5)), page: page, view: view, drift: false).centre, false)
         }
         for rest in page.rests where rest.roam != nil {
             let next = page.places.first { $0.start > rest.set }?.start ?? rest.set + 30
@@ -847,11 +867,11 @@ struct BookPage: Equatable {
             let units = keptUnits(title: title, artist: artist, row: id, language: language, measure: measure)
             guard !units.isEmpty else { return }
             let near = Int(row.rounded())
-            let rows = (way.drifts ? [5, 6, 4, 7] : [1, -1, 2, -2]).map { near + $0 }.filter { wall.rows[$0] == nil }
+            let rows = (way.drifts ? [5, 6, 4, 7] : [1, -1, 2, -2, 3]).map { near + $0 }.filter { wall.rows[$0] == nil }
             var best: (row: Int, spec: BookWall.Row, lines: [(chunk: Int, line: Line)], score: Double, from: Double, to: Double)?
             for (order, y) in rows.enumerated() {
                 for attempt in 0..<48 {
-                    let spec = BookWall.Row(anchor: Int(floor(x / wall.pitch)) - attempt % 2, seed: Int(random.next() >> 2),
+                    var spec = BookWall.Row(anchor: Int(floor(x / wall.pitch)) - attempt % 2, seed: Int(random.next() >> 2),
                                             skip: random.int(9), extra: attempt % 3 == 1, lead: nil, lyric: units)
                     let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 3, left: 0)
                     let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == id } }
@@ -859,8 +879,12 @@ struct BookPage: Equatable {
                         line.parts.filter { $0.lyric?.row == id }.map { (from: wall.left(spec.anchor + offset) + $0.x,
                                                                          to: wall.left(spec.anchor + offset) + $0.maxX) }
                     }
-                    guard own.count == units.count - 1, let from = own.first?.from, let to = own.last?.to else { continue }
-                    let score = abs((from + to) / 2 - x) + Double(order) * 3 + (holding.count > 1 ? 2 : 0)
+                    guard own.count == units.count - 1, var from = own.first?.from, var to = own.last?.to else { continue }
+                    // About under the line, a little either way.
+                    spec.shift = x + (random.unit() - 0.5) * 3 - (from + to) / 2
+                    from += spec.shift; to += spec.shift
+                    let hangs = holding.contains { ($0.element.parts.last?.maxX ?? 0) > metrics.column + 0.01 }
+                    let score = Double(order) * 3 + (holding.count > 1 ? 2 : 0) + (hangs ? 2.5 : 0)
                     guard from > x - KeptTitle.reach, to < x + KeptTitle.reach, score < best?.score ?? .infinity else { continue }
                     best = (y, spec, holding.map { (spec.anchor + $0.offset, $0.element) }, score, from, to)
                     if score < 2 { break }
@@ -874,7 +898,7 @@ struct BookPage: Equatable {
             page.keptTitles.append(KeptTitle(lines: best.lines.indices.map { page.lines.count + $0 }, start: way.t, end: .infinity))
             for (chunk, line) in best.lines {
                 var line = line
-                line.x = wall.left(chunk)
+                line.x = wall.left(chunk, row: best.row)
                 line.baseline = wall.baseline(best.row)
                 page.lines.append(line)
                 wall.kept.insert(BookWall.Cell(x: chunk, y: best.row))
@@ -893,9 +917,9 @@ struct BookPage: Equatable {
         guard !chorus.isEmpty else { return [] }
         // Over the lead word after the first backing word, or the lead's end.
         let first = backing.firstIndex(of: true) ?? 0
-        let parts = lead.flatMap { chunk, line in line.parts.map { (wall.left(chunk) + $0.x, $0.maxX + wall.left(chunk), $0.lyric) } }
+        let parts = lead.flatMap { chunk, line in line.parts.map { (wall.left(chunk, row: cell.y) + $0.x, $0.maxX + wall.left(chunk, row: cell.y), $0.lyric) } }
             .filter { $0.2?.row == row }
-        let after = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x))
+        let after = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x, row: cell.y))
         // Kept within the lead's width, so the camera on the lead has them too.
         let width = chorus.enumerated().reduce(0.0) { sum, unit in
             sum + unit.element.pieces.reduce(0) { $0 + measure.width($1.text, lyric: $1.lyric) } + (unit.offset > 0 && unit.element.spaced ? measure.space : 0)
@@ -905,15 +929,14 @@ struct BookPage: Equatable {
         var best: (spec: BookWall.Row, lines: [(Int, Line)], score: Double)?
         for attempt in 0..<24 {
             let anchor = Int(floor(target / wall.pitch)) - (attempt % 3 == 2 ? 1 : 0)
-            let spec = BookWall.Row(anchor: anchor, seed: Int(random.next() >> 2), skip: random.int(9),
+            var spec = BookWall.Row(anchor: anchor, seed: Int(random.next() >> 2), skip: random.int(9),
                                     extra: attempt % 4 == 1, lead: nil, lyric: chorus)
             let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 6, left: 0)
             let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
             guard let firstChunk = holding.first?.offset else { continue }
             let x = wall.left(spec.anchor + firstChunk) + (holding[0].element.parts.first { $0.lyric?.row == row }?.x ?? 0)
-            // Never past either end of the lead.
-            let over = max(0, x + width - (parts.last?.1 ?? x + width)) + max(0, (parts.first?.0 ?? x) - x)
-            let score = Double(holding.count - 1) * 20 + abs(x - target) + over * 10
+            spec.shift = target - x
+            let score = Double(holding.count - 1)
             if best == nil || score < best!.score {
                 best = (spec, holding.map { (spec.anchor + $0.offset, $0.element) }, score)
             }
@@ -922,7 +945,7 @@ struct BookPage: Equatable {
         wall.rows[y] = best.spec
         return best.lines.map { chunk, line in
             var line = line
-            line.x = wall.left(chunk)
+            line.x = wall.left(chunk, row: y)
             line.baseline = wall.baseline(y)
             wall.kept.insert(BookWall.Cell(x: chunk, y: y))
             return line
@@ -1903,6 +1926,10 @@ struct BookWall: Equatable {
         var lead: String?
         /// The lyric's units, and its closing.
         var lyric: [Unit]
+        /// How far across the whole row is set from the wall's blocks (ems),
+        /// so its lyric is just where it is wanted: the rows run on both
+        /// ways and nothing shows where a block of one ends.
+        var shift = 0.0
     }
 
     /// A line of type on the wall: its chunk across, its row down.
@@ -1921,6 +1948,8 @@ struct BookWall: Equatable {
 
     func baseline(_ row: Int) -> Double { Double(row) * metrics.leading }
     func left(_ chunk: Int) -> Double { Double(chunk) * pitch }
+    /// A line's left edge on its own row.
+    func left(_ chunk: Int, row: Int) -> Double { left(chunk) + (rows[row]?.shift ?? 0) }
 
     /// From one lyric's row to the next's, several screens away: two
     /// chunks across and up to thirty rows up or down, three across and up
@@ -1937,18 +1966,25 @@ struct BookWall: Equatable {
     /// just under it (`BookPage.wall`), the two together less than
     /// `together` ems across.
     static let follow = 2.2
-    static let together = 21.0
+    static let together = 23.0
+    /// How far across one line's middle is from the last's (ems), so the
+    /// camera goes on at a slant, and how far out from the wall's middle it
+    /// may stray before it heads back.
+    static let slant = 6.5...9.0
+    static let stray = 20.0
     /// How much of the next line the camera shows from the last: its
     /// opening words (`BookCamera.showing`).
-    static let opening = 14.0
+    static let opening = 10.0
 
     /// The lines of type in a rectangle of the wall, in ems.
     func cells(in rect: CGRect) -> [Cell] {
-        let x0 = Int(floor(Double(rect.minX) / pitch)), x1 = Int(floor(Double(rect.maxX) / pitch))
         let y0 = Int(floor((Double(rect.minY) - BookPage.inkBottom) / metrics.leading))
         let y1 = Int(ceil((Double(rect.maxY) + BookPage.inkTop) / metrics.leading))
-        guard x1 - x0 < 40, y1 - y0 < 400 else { return [] }
-        return (y0...y1).flatMap { y in (x0...x1).map { Cell(x: $0, y: y) } }
+        guard Double(rect.width) / pitch < 40, y1 - y0 < 400 else { return [] }
+        return (y0...y1).flatMap { y in
+            let shift = rows[y]?.shift ?? 0
+            return (Int(floor((Double(rect.minX) - shift) / pitch))...Int(floor((Double(rect.maxX) - shift) / pitch))).map { Cell(x: $0, y: y) }
+        }
     }
 
     /// A row: its lyric's, or prose anchored at chunk 0 partway into a sentence.
@@ -1968,7 +2004,7 @@ struct BookWall: Equatable {
         var line = BookWallCache.shared.line(key, at: k) { right, left in
             Self.set(spec, metrics: metrics, measure: measure, right: right, left: left)
         }
-        line.x = left(cell.x)
+        line.x = left(cell.x) + spec.shift
         line.baseline = baseline(cell.y)
         return line
     }
@@ -2404,21 +2440,24 @@ struct BookCamera: Equatable {
 
     /// The camera's way through a break in the singing: nothing to find,
     /// so it eases off the line it left and drifts on over the prose at a
-    /// reading pace, up or down the wall (`down`), leaning across
-    /// (`tilt`, ems across an em down, for its first stretch) with a slow
-    /// sway, and drawing back a little. Never stops, never lands.
+    /// reading pace, on a slant one way and then, turning slowly, the other,
+    /// always on down (or up) the wall, and drawing back a little. Never
+    /// stops, never lands.
     struct Roam: Equatable {
         var down: Bool
         var tilt: Double
-        /// Seeds the sway.
+        /// Which way it sets off (odd right, even left), and how soon it turns.
         var channel: Int
 
         /// Ems a second once under way, and how long it takes to get there.
         static let pace = 4.0
         static let ease = 1.2
-        /// The sway across, in ems; the lean's furthest reach across.
-        static let sway = 5.0
+        /// The lean's furthest reach across, in ems.
         static let lean = 24.0
+        /// How far its heading swings from straight down, either way: 70°.
+        /// The wander is the path of a point going at a steady pace whose
+        /// heading swings so, as its series (Bessel's J0 to J4 of 1.22).
+        static let swing = (j0: 0.661, j1: 0.498, j2: 0.160, j3: 0.033, j4: 0.005)
         static let pullBack = 0.05
         /// How far into the move onto the next line (of `move`) the drift
         /// would have reached it: the line is set there, so the camera
@@ -2429,9 +2468,14 @@ struct BookCamera: Equatable {
         func offset(_ t: Double) -> CGPoint {
             guard t > 0 else { return .zero }
             let along = Self.pace * (t - Self.ease * (1 - exp(-t / Self.ease)))
-            let across = tilt * Self.lean * tanh(along / Self.lean)
-                + Self.sway * (BookCamera.wander(t * 0.06, 20 + channel) - BookCamera.wander(0, 20 + channel)) * smootherstep(t / 3)
-            return CGPoint(x: across, y: down ? along : -along)
+            // From one turn to the next in seven to nine and a half seconds.
+            let gone = along / Self.pace, turn = Double.pi / (7 + 0.8 * Double((channel - 1) / 2 % 4))
+            let side = channel % 2 == 0 ? -1.0 : 1.0, from = 0.95, now = from + turn * gone
+            let j = Self.swing
+            let wander = 2 * Self.pace / turn * (j.j1 * (cos(from) - cos(now)) + j.j3 / 3 * (cos(3 * from) - cos(3 * now)))
+            let on = Self.pace * (j.j0 * gone + (2 * j.j2 / 2 * (sin(2 * now) - sin(2 * from)) + 2 * j.j4 / 4 * (sin(4 * now) - sin(4 * from))) / turn)
+            let across = tilt * Self.lean * tanh(along / Self.lean) + side * wander
+            return CGPoint(x: across, y: down ? on : -on)
         }
     }
 
