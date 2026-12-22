@@ -248,12 +248,16 @@ squircle-shaped badges or icon tiles as ornament).
   "Earlier" and "Up next" in tags aligned with the rows; earlier rows recede by their cover at 55 %
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
-- **Over Book** the player is the book itself (`BookClosing.swift`): a thick hardback, 96 pt of pages
-  between 6 pt boards. The page creases, the camera swings back round the open book, sixteen leaves
-  riffle over and the front board falls on them with one small bounce, in 1.75 s (`BookPose` works
-  out each moment, `wlBookClose` ray traces it). The panel comes up over the shut book, same place,
-  same board: the paper's tooth through the cover, a hinge groove, the title and artist in Book's
-  serif. It opens again in 1.2 s. Reduce Motion fades it in.
+- **Over Book** the player is the book itself (`BookClosing.swift`), seen from above on a dark wooden
+  desk: a hardback, 122 pt of pages between 9 pt boards. The camera draws up from the page, whose type
+  shrinks to a book's (`BookPrint`); nine leaves turn over, slowly; the spine stands up beside them and
+  carries its edge of the front board, which then lifts, falls and settles, in 3.4 s (`BookPose` works
+  out each moment, `wlBookClose` ray traces it). It opens again in 2 s. The panel comes up over the
+  shut book in the same place, with the same board under the same light. Reduce Motion fades it in.
+- **Its cover and desk** follow the album's colours (`BookAtmosphere`): ember, night, grove, rose, noir.
+  Every cover is plain cloth with the album's cover square and whole in it, two fine lines of foil and
+  one pattern pressed in without foil. Nothing more: full designs were tried and were too much.
+  The desks are our own pictures (`docs/book-desk`).
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows

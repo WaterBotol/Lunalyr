@@ -17,6 +17,8 @@ struct NowPlayingView: View {
     @State private var bookAway = false
     /// Its front board, drawn when the page comes up and with each new cover.
     @State private var bookBoard: CGImage?
+    /// The desk the book is shut on, by the song's colours.
+    @State private var bookDesk = BookDesk(atmosphere: .noir)
     /// Counts the closings and openings, so one cut short ends nothing.
     @State private var bookTurn = 0
     /// The app's settings; a test passes its own, which then stand for
@@ -143,7 +145,7 @@ struct NowPlayingView: View {
 
     /// The wallpaper itself also stops under a Book page, which covers it
     /// (the lyrics keep `renderingPaused`).
-    private var backgroundPaused: Bool { renderingPaused || bookHides }
+    private var backgroundPaused: Bool { renderingPaused || bookHides || bookRests }
 
     /// Closes the page's book for the player, or opens it again.
     private func turnBook(shut: Bool) {
@@ -162,9 +164,21 @@ struct NowPlayingView: View {
     }
 
     private func drawBookBoard() {
-        guard !isSettingsPreview, !reduceMotion else { return }
-        bookBoard = bookCovers ? BookBoard.picture(of: nowPlaying.currentTrackArtwork) : nil
+        guard !isSettingsPreview else { return }
+        guard bookCovers || bookRests else {
+            bookBoard = nil
+            // Thirty megabytes, wanted again only with the next page.
+            if book.pages.isEmpty, book.player == nil { BookDesk.forget() }
+            return
+        }
+        let artwork = nowPlaying.currentTrackArtwork
+        bookBoard = BookBoard.picture(of: artwork, language: BookLanguage.of(LyricsViewModel.shared.lines))
+        bookDesk = BookBoard.desk(for: artwork)
+        Task { [bookDesk] in await bookDesk.prepare() }
     }
+
+    /// The player is up here as a book: its desk covers the wallpaper.
+    private var bookRests: Bool { !isSettingsPreview && book.rests(on: displayID) }
 
     /// The page covers the wallpaper, and lies open.
     private var bookHides: Bool { bookCovers && !closesBook && !bookAway }
@@ -658,6 +672,11 @@ struct NowPlayingView: View {
                   .animation(.easeInOut(duration: Self.backingFadeDuration), value: bookHides)
                 } lyrics: {
                   ZStack {
+                    // The shut book on its desk, under the page that closed
+                    // into it, and on its own where none did.
+                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area)
+                        .opacity(bookRests ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.4), value: bookRests)
                     // The lyrics run on their own clock (see LyricStage), so
                     // this frame passes them by unless an input changed.
                     // With Floating lyrics chosen they are drawn over the
@@ -687,7 +706,10 @@ struct NowPlayingView: View {
                     .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
                     .modifier(PlayerHoverFocus(hovered: isHovered && !closesBook, displayID: closesBook ? nil : effectDisplay))
-                    .environment(\.bookShut, BookShut(amount: bookShut, board: bookBoard))
+                    // With Reduce Motion the page gives way to the desk instead.
+                    .opacity(bookRests && reduceMotion ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.4), value: bookRests && reduceMotion)
+                    .environment(\.bookShut, BookShut(amount: bookShut, board: bookBoard, desk: bookDesk))
                     // The chat screen's chat: the thread docked as a chat
                     // app's conversation, the song's cover as the singer's picture.
                     .environment(\.textThreadDocked, chat)
@@ -754,6 +776,7 @@ struct NowPlayingView: View {
             turnBook(shut: closes)
         }
         .onChange(of: bookCovers) { drawBookBoard() }
+        .onChange(of: bookRests) { drawBookBoard() }
         .onDisappear { if !isSettingsPreview { book.setPage(false, on: displayID) } }
         .onChange(of: desiredLayer) { _, next in
             // Hold the old layers alive just long enough to fade them out.

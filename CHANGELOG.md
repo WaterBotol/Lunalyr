@@ -15,7 +15,7 @@ When merging, keep every entry and combine duplicate headings.
 ### Added
 
 - **Book: a tag with the song's title.** With **Song title › Whole song**, a thread lies down the page with a card tag at its end: the album cover printed across it, and the title and artist under it in the book's own ink. It swings as the camera moves the page under it, and settles. It replaces the title card there.
-- **Book: its own player.** Rest the pointer in the middle of the desktop and the page creases, the view swings back round a thick hardback, its pages riffle over and the front board comes down; the shut book, the album cover printed on it, is the player. Move away and it opens again at the line being sung. With Reduce Motion the player fades in instead.
+- **Book: its own player.** Rest the pointer in the middle of the desktop and the view draws up from the page to a thick hardback on a dark wooden desk, by lamp and candle light. Its pages turn over, the front cover comes down on them, and the shut book is the player: the album cover let into cloth of its own colour. There are five desks and covers, chosen by the album's colours. Move away and it opens again at the line being sung. With Reduce Motion it fades in instead.
 - **Book: a title page.** A song opens on a page of its own with its cover, title, artist, album and credits, in a fine printed border: the prose fades away for it and comes back for the first line. It stays eight seconds at most. A song that starts too soon ends with it. It takes the title card's place in Book.
 
 ### Changed

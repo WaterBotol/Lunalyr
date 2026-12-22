@@ -1281,17 +1281,118 @@ static float wlRibbonAt(device const float *values, int count, float u) {
 
 // MARK: - The book closing
 //
-// A Book page as the thick hardback it is of, closing: the page creases, the
-// camera draws back and swings round the open book, its pages riffle over in a
-// flurry, and the front board comes down on them and settles. Ray traced: two
-// boards, a block of pages either side of the spine and the leaves in the air.
+// A Book page as the thick hardback it is of, closing on a desk: the page
+// creases, the camera draws up over the desk, the pages turn over and the
+// front board comes down on them and settles. Ray traced: two boards, a block
+// of pages either side of the spine and the leaves in the air, lit by what
+// lights the desk (`BookDesk`), which is a picture behind them.
 // In the book's own space x is from the spine, y down the page, z up off the
-// table, in points at its size when shut.
+// desk, in points at its size when shut.
 
-constant int wlBits = 5;         // the flat bits a bent leaf is made of
+constant int wlBits = 8;         // the flat bits a bent leaf is made of
 constant float2 wlBoard = float2(412.0, 560.0);
 constant float2 wlPage = float2(406.0, 552.0);
-constant float wlThick = 6.0;    // a board
+constant float wlThick = 9.0;    // a board
+constant int wlDeskFloats = 30;
+
+/// What lights a desk, from the middle of the shut book (`BookDesk.floats`):
+/// its lamps and candles, the window and what is before it, and the room.
+struct WLDesk {
+    device const float *at;
+    bool leaves() const { return at[0] > 0.5; }
+    float3 window() const { return float3(at[1], at[2], at[3]); }
+    float3 day() const { return float3(at[4], at[5], at[6]); }
+    float3 room() const { return float3(at[7], at[8], at[9]); }
+    float3 lamp(int i) const { return float3(at[10 + 6 * i], at[11 + 6 * i], at[12 + 6 * i]); }
+    float3 lit(int i) const { return float3(at[13 + 6 * i], at[14 + 6 * i], at[15 + 6 * i]); }
+};
+
+static uint wlMix(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+static float wlDeskHash(int a, int b, int c) { return float(wlMix(uint(a) * 73856093u ^ wlMix(uint(b) * 19349663u ^ wlMix(uint(c) * 83492791u)))) * 2.3283064365e-10; }
+static float wlDeskNoise(float2 p, int s) {
+    float2 i = floor(p), f = p - i;
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    int x = int(i.x), y = int(i.y);
+    return mix(mix(wlDeskHash(x, y, s), wlDeskHash(x + 1, y, s), f.x), mix(wlDeskHash(x, y + 1, s), wlDeskHash(x + 1, y + 1, s), f.x), f.y);
+}
+static float2 wlTurned(float2 p, float a) { float c = cos(a), s = sin(a); return float2(c * p.x + s * p.y, -s * p.x + c * p.y); }
+
+/// How much of the window's light reaches a point: its bars, or the branch
+/// outside it, as they fall across the desk in its picture.
+static float wlWindowLight(thread const WLDesk &desk, float3 p) {
+    float3 l = desk.window();
+    float2 u = wlTurned((p + l * ((1250.0 - p.z) / l.z)).xy - l.xy * (1250.0 / l.z), desk.leaves() ? 0.55 : -0.5);
+    const float soft = 46.0;
+    float2 pane = smoothstep(float2(760.0, 560.0) + soft, float2(760.0, 560.0) - soft, abs(u));
+    float2 bar = abs(fract(u / float2(506.0, 560.0)) - 0.5) * float2(506.0, 560.0);
+    float2 clear = 1.0 - 0.45 * smoothstep(float2(233.0, 260.0) - soft, float2(233.0, 260.0) + 20.0, bar);
+    float light = pane.x * pane.y * clear.x * clear.y;
+    if (desk.leaves()) {
+        float2 b = u * 0.0075 + 3.0;
+        float a = (0.5 * wlDeskNoise(b, 33) + 0.25 * wlDeskNoise(b * 2.03 + 17.3, 34) + 0.125 * wlDeskNoise((b * 2.03 + 17.3) * 2.03 + 17.3, 35) + 0.03) / 0.9375;
+        light *= smoothstep(0.66, 0.46, a + 0.08);
+    }
+    return light;
+}
+
+/// The light on a face at a point of the desk (linear).
+static float3 wlDeskLight(thread const WLDesk &desk, float3 p, float3 n) {
+    float3 sum = desk.room() * mix(float3(0.62, 0.50, 0.38), float3(1.0), 0.5 + 0.5 * n.z);
+    for (int i = 0; i < 3; i++) {
+        float3 l = desk.lamp(i) - p;
+        float dd = max(dot(l, l), 900.0);
+        float3 near = desk.lit(i) / (dd * sqrt(dd));
+        // What the desk itself gives back to faces that look down on it or along it.
+        sum += near * max(dot(n, l), 0.0) + near * max(l.z, 0.0) * float3(0.30, 0.19, 0.11) * (1.0 - n.z);
+    }
+    float facing = dot(n, desk.window());
+    if (facing > 0.0) { sum += desk.day() * facing * wlWindowLight(desk, p); }
+    return sum;
+}
+
+/// What a camera makes of it, as in the desks' pictures.
+static float3 wlFilm(float3 x) {
+    x = saturate(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14));
+    return pow(x, float3(1.0 / 2.2));
+}
+static float3 wlLinear(half3 c) { return pow(float3(max(c, 0.0h)), float3(2.2)); }
+
+/// The front board's face: `stamped` is its picture, whose alpha says where
+/// it is foil. `p` and `n` as above, `v` to the eye.
+static half3 wlBoardFace(half4 stamped, thread const WLDesk &desk, float3 p, float3 n, float3 v) {
+    float foil = saturate(2.0 * (1.0 - float(stamped.a)));
+    float3 colour = wlLinear(stamped.rgb / max(stamped.a, 0.01h)), light = wlDeskLight(desk, p, n);
+    // Held back in full sun, so the player's words read on it.
+    light /= 0.62 + dot(light, float3(0.30, 0.59, 0.11));
+    float3 cloth = colour * light * 1.05;
+    if (foil < 0.01) { return half3(wlFilm(cloth)); }
+    // Foil gives back the lights themselves, spread by the weave under it.
+    float3 shine = desk.room() * 0.7 + 0.22 * light;
+    for (int i = 0; i < 3; i++) {
+        float3 l = desk.lamp(i) - p;
+        float dd = max(dot(l, l), 900.0), near = max(dot(n, normalize(normalize(l) + v)), 0.0);
+        shine += desk.lit(i) / dd * (0.80 * pow(near, 9.0) + 2.6 * pow(near, 70.0));
+    }
+    float near = max(dot(n, normalize(desk.window() + v)), 0.0);
+    shine += desk.day() * wlWindowLight(desk, p) * (0.7 * pow(near, 9.0) + 2.0 * pow(near, 60.0));
+    return half3(wlFilm(mix(cloth, colour * shine * 1.5, foil)));
+}
+
+/// The edges of a board are rounded over, so they catch the light: which way
+/// its face looks at `p` (from its spine's edge, and its middle).
+static float2 wlBoardRound(float2 p) {
+    float2 in = float2(min(p.x, wlBoard.x - p.x), wlBoard.y * 0.5 - abs(p.y));
+    float2 bent = 0.85 * exp(-max(in, 0.0) / 2.6);
+    return float2(p.x < wlBoard.x * 0.5 ? -bent.x : bent.x, p.y < 0.0 ? -bent.y : bent.y);
+}
+
+/// The board as it lies shut, for the player's card: the same light, the same eye.
+[[ stitchable ]] half4 wlBookBoardLit(float2 position, half4 stamped, device const float *floats, int count) {
+    if (count < wlDeskFloats + 4) { return stamped; }
+    WLDesk desk = { floats };
+    float3 p = float3(position - wlBoard * 0.5, floats[wlDeskFloats]), eye = float3(floats[wlDeskFloats + 1], floats[wlDeskFloats + 2], floats[wlDeskFloats + 3]);
+    return half4(wlBoardFace(stamped, desk, p, normalize(float3(wlBoardRound(float2(position.x, p.y)), 1.0)), normalize(eye - p)), 1.0h);
+}
 
 /// How the book lies in this frame (`BookPose`, worked out in Swift).
 struct WLBook {
@@ -1301,9 +1402,10 @@ struct WLBook {
     float cover;                     // the front board's angle, pi open to 0 shut
     float2 hinge;                    // where it turns (x, z)
     float gone, landed;              // leaves that have left, and come down
-    float shade, highest, shadow, lift;
+    float shade, highest, lit;
+    float type, close;               // how much smaller its type is; how far out the stage's page still shows
     int airborne;
-    device const float *leaves;          // each: its number, how far over, then its curve (x, z)
+    device const float *leaves;      // each: its number, then its curve (x, z)
 };
 
 static float wlHash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -1325,143 +1427,225 @@ static float wlBoxEdge(float2 p, float2 lo, float2 hi, float round) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round;
 }
 
-/// The light on a face: a broad one from the upper left, and the room.
-static float wlLit(float3 n) { return 0.42 + 0.66 * max(0.0, dot(n, normalize(float3(-0.42, -0.50, 0.92)))); }
+/// Bookcloth near to: its threads, over and under.
+static half3 wlWoven(half3 cloth, float2 p) {
+    float2 q = p * 2.2;
+    return cloth * half(1.0 + 0.16 * sin(q.x) * sin(q.y) + 0.10 * (wlDeskNoise(p * float2(0.9, 0.05), 71) + wlDeskNoise(p * float2(0.05, 0.9), 72) - 1.0));
+}
 
-/// The type on a page: the page on the stage, or (`other`) one like it for the
-/// pages that turn, set a little differently and without the highlighter.
-static half3 wlPageInk(SwiftUI::Layer layer, thread const WLBook &book, float u, float v, float side, float other) {
+/// The paper at either end of the book: the cloth's colour, paler, laid with
+/// fine lines and a few fibres.
+static half3 wlFlyleaf(half3 cloth, float2 p) {
+    float laid = 0.030 * sin(p.y * 2.1) + 0.018 * smoothstep(0.93, 1.0, sin(p.x * 0.27));
+    float pulp = wlDeskNoise(wlTurned(p, 0.6) * 0.035, 73) + 0.35 * wlDeskNoise(wlTurned(p, 1.1) * float2(0.5, 0.08), 74) - 0.67;
+    return mix(cloth, half3(0.93, 0.88, 0.79), 0.42h) * half(1.0 + laid + 0.09 * pulp);
+}
+
+/// The type on a page, `u` from the spine and `v` from its middle: a page of
+/// a book (`BookPrint`, in the board's picture), its lines turned about by
+/// `other`. On the page the camera draws up from (0) the stage's own fades
+/// into it, getting smaller with it.
+static half3 wlPageInk(SwiftUI::Layer layer, texture2d<half> board, thread const WLBook &book, float u, float v, float side, float other, float lean = 1.0) {
+    constexpr sampler edge(address::clamp_to_edge, filter::linear);
     const half3 paper = half3(0.957, 0.932, 0.874);
-    float2 at = float2(book.stage.x * 0.5 + side * u * book.zoomed, book.stage.y * 0.5 + v * book.zoomed);
-    if (other > 0.0) {
-        // Set in margins, a new paragraph where the stage's page ends.
-        if (u < 30.0 || u > wlPage.x - 34.0 || abs(v) > wlPage.y * 0.5 - 40.0) { return paper * 0.95h; }
-        at.y = fmod(at.y + book.stage.y * fract(other * 0.381), book.stage.y * 0.97);
-        if (at.y < 14.0 * book.zoomed) { return paper * 0.95h; }
+    const float pitch = 14.0, rows = 33.0, head = 42.0, inner = 46.0, outer = 38.0;
+    if (other > 28.5) { return wlFlyleaf(board.sample(edge, float2(560.0, 900.0) / float2(board.get_width(), board.get_height())).rgb, float2(u, v)); }
+    // How far down and across the page of print, at the size it has now.
+    float grown = book.type / 3.5, x = u * grown, y = v * grown + wlPage.y * 0.5;
+    half3 colour = paper;
+    float line = (y - head) / pitch;
+    float right = other > 0.0 ? wlPage.x : max(wlPage.x, book.wide * grown);
+    if (line > 0.0 && line < rows && x > inner - 2.0 && x < right - outer + 2.0) {
+        float turned = floor(rows * fract(other * 0.381 + (side > 0.0 ? 0.0 : 0.5)));
+        float2 at = float2(side > 0.0 ? x : x - inner + outer, head + fract((line + turned) / rows) * rows * pitch);
+        // A left hand page has its wide margin at the other side.
+        if (side < 0.0) { at.x = wlPage.x - outer - (x - inner); }
+        float2 dots = float2(824.0, 0.0) + clamp(at, 0.5, wlPage - 0.5) * 3.0;
+        // Seen slantwise the letters are narrow: a few taps across keep them whole.
+        float2 one = 1.0 / float2(board.get_width(), board.get_height());
+        half ink = 0.0h;
+        for (int i = 0; i < 4; i++) { ink += board.sample(edge, (dots + float2((float(i) - 1.5) * 0.75 * lean, (i & 1) ? 0.6 : -0.6)) * one).r * 0.25h; }
+        colour = paper * (1.0h - 0.84h * ink);
     }
-    if (at.x < 0.5 || at.x > book.stage.x - 0.5 || at.y < 0.0 || at.y > book.stage.y) { return paper; }
-    half4 ink = layer.sample(at);
-    half3 colour = ink.rgb + paper * (1.0h - ink.a);
-    if (other > 0.0) { colour = paper * 0.95h * smoothstep(0.05h, 0.9h, max(colour.r, max(colour.g, colour.b))); }
-    return colour;
+    if (other > 0.0 || book.close < 0.005) { return colour; }
+    float2 far = float2(side * u, v) * book.type * book.zoomed / (book.stage * 0.5);
+    float edge_ = max(abs(far.x), abs(far.y)), soft = 0.02 + 0.5 * saturate((book.type - 1.0) * 1.5);
+    // It goes from the edges in, the line being sung last.
+    float shows = smoothstep(1.0, 1.0 - soft, edge_) * smoothstep(book.close + 0.05, book.close - 0.08, length(far * float2(0.8, 1.0)));
+    if (book.type < 1.0005) { shows = 1.0; }
+    if (shows < 0.002 || edge_ >= 1.0) { return colour; }
+    half4 ink = layer.sample(book.stage * 0.5 * (1.0 + far));
+    return mix(colour, ink.rgb + paper * (1.0h - ink.a), half(shows));
 }
 
 /// The cut edges of the pages, `along` the edge and `up` the block: packed
 /// leaves, sewn in gatherings, no two quite level.
 static half3 wlPageEdge(float along, float up, float high) {
-    const half3 paper = half3(1.0, 0.94, 0.82);
+    const half3 paper = half3(0.97, 0.90, 0.77);
     float wander = sin(along * 0.021) * 0.5 + sin(along * 0.0073 + 2.0) * 0.8;
-    float leaf = (up + wander * smoothstep(0.0, 8.0, up) * smoothstep(0.0, 8.0, high - up) * 0.6) / 1.25;
+    float leaf = (up + wander * smoothstep(0.0, 8.0, up) * smoothstep(0.0, 8.0, high - up) * 0.6) / 1.9;
     float row = floor(leaf), in = fract(leaf);
-    float tone = 0.80 + 0.20 * wlHash1(row) + 0.05 * sin(along * 0.05 + row * 2.4);
-    tone *= 1.0 - 0.42 * smoothstep(0.62, 1.0, in) * (0.45 + 0.55 * wlHash1(row + 9.0));
-    float gathering = fract(up / 8.25);
+    float tone = 0.82 + 0.18 * wlHash1(row) + 0.05 * sin(along * 0.05 + row * 2.4);
+    tone *= 1.0 - 0.40 * smoothstep(0.62, 1.0, in) * (0.45 + 0.55 * wlHash1(row + 9.0));
+    float gathering = fract(up / 11.4);
     tone *= 1.0 - 0.34 * smoothstep(0.86, 0.95, gathering) * smoothstep(1.0, 0.97, gathering);
     // Dark where they go in under the boards.
-    tone *= 0.58 + 0.42 * smoothstep(0.0, 7.0, up) * smoothstep(0.0, 9.0, high - up);
+    tone *= 0.50 + 0.50 * smoothstep(0.0, 7.0, up) * smoothstep(0.0, 9.0, high - up);
     return paper * half(tone);
 }
 
+/// A page bends down into the spine: how far along it `u` lies, seen from
+/// above, and the soft shade there.
+static float wlBent(float u, float crease) { return u + 13.0 * crease * (1.0 - exp(-u / 24.0)); }
 static half3 wlCreased(half3 colour, float u, float crease) {
-    float shade = 1.0 - crease * (0.52 * exp(-u / 9.0) + 0.24 * exp(-u / 52.0)) + crease * 0.05 * exp(-pow((u - 82.0) / 38.0, 2.0));
-    return colour * half(shade);
+    return colour * half(1.0 - crease * (0.24 * exp(-u / 7.0) + 0.17 * exp(-u / 44.0)));
 }
 
-static half4 wlBookRay(float2 q, thread const WLBook &book, float3x3 turn, float3 pivot, float3 eye,
+/// How far from a box standing on the desk the way to a light passes, and at
+/// what height: `way` along the desk for each point up.
+static float2 wlPasses(float2 p, float2 way, float high, float2 lo, float2 hi) {
+    // Along a line the distance only falls and then rises.
+    float a = 0.0, b = high;
+    for (int i = 0; i < 7; i++) {
+        float m = mix(a, b, 0.45), n = mix(a, b, 0.55);
+        if (wlBoxEdge(p + way * m, lo, hi, 2.0) < wlBoxEdge(p + way * n, lo, hi, 2.0)) { b = n; } else { a = m; }
+    }
+    float h = (a + b) * 0.5;
+    return float2(wlBoxEdge(p + way * h, lo, hi, 2.0), h);
+}
+
+/// How much of one light the book keeps from a point of the desk: `soft` is
+/// how fast its shadow's edge spreads with the height it falls from.
+static float wlBookShade(thread const WLBook &book, float2 p, float2 way, float soft) {
+    float open = saturate((book.cover - 2.75) / 0.36);
+    float2 by = wlPasses(p, way, wlThick * 2.0 + book.right, float2(-3.0, -wlBoard.y * 0.5), float2(max(wlBoard.x, book.wide), wlBoard.y * 0.5));
+    float w = 2.5 + by.y * soft, shade = smoothstep(w, -w, by.x);
+    if (open > 0.01) {
+        by = wlPasses(p, way, wlThick + (book.left + (book.hinge.y - wlThick) * 0.4) * open, float2(-max(wlBoard.x, book.wide) * open, -wlBoard.y * 0.5), float2(0.0, wlBoard.y * 0.5));
+        w = 2.5 + by.y * soft;
+        shade = max(shade, smoothstep(w, -w, by.x) * smoothstep(0.0, 0.2, open));
+    }
+    if (book.cover > 0.05 && book.hinge.y > wlThick + 1.0) {
+        // The board on its way over.
+        float past = 1e4, high = 0.0;
+        for (int i = 0; i < 9; i++) {
+            float along = wlBoard.x * (float(i) + 0.5) / 9.0, h = book.hinge.y + sin(book.cover) * along, x = book.hinge.x + cos(book.cover) * along;
+            float reach = 5.0 + abs(cos(book.cover) - way.x * sin(book.cover)) * wlBoard.x / 13.0;
+            float d = wlBoxEdge(p + way * h, float2(x - reach, -wlBoard.y * 0.5), float2(x + reach, wlBoard.y * 0.5), 2.0);
+            if (d < past) { past = d; high = h; }
+        }
+        w = 10.0 + high * soft;
+        shade = max(shade, smoothstep(w, -w, past));
+    }
+    return shade;
+}
+
+/// The shadow the book throws on the desk.
+static float wlDeskShadow(float2 p, thread const WLBook &book, thread const WLDesk &desk) {
+    float3 up = float3(0.0, 0.0, 1.0), here = float3(p.x - wlBoard.x * 0.5, p.y, 0.0);
+    const float3 eye = float3(0.30, 0.59, 0.11);
+    float all = dot(desk.room(), eye) * 1.3, kept = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float3 l = desk.lamp(i) - here;
+        float dd = max(dot(l, l), 900.0), light = dot(desk.lit(i), eye) * max(l.z, 0.0) / (dd * sqrt(dd));
+        if (light < 0.002) { continue; }
+        all += light;
+        float3 at = desk.lamp(i) + float3(wlBoard.x * 0.5, 0.0, 0.0);
+        kept += light * wlBookShade(book, p, (at.xy - p) / at.z, at.z > 300.0 ? 0.13 : 0.30);
+    }
+    float day = dot(desk.day(), eye) * dot(up, desk.window()) * (0.15 + 0.85 * wlWindowLight(desk, here));
+    all += day;
+    kept += day * wlBookShade(book, p, desk.window().xy / desk.window().z, 0.06);
+    // Close to it, the room's light is kept off too.
+    float touch = max(wlBoxEdge(p, float2(-wlBoard.x * saturate((book.cover - 2.75) / 0.36), -wlBoard.y * 0.5), wlBoard * float2(1.0, 0.5), 3.0), 0.0);
+    kept += dot(desk.room(), eye) * 1.3 * (0.62 * exp(-touch / 34.0) + 0.24 * exp(-touch / 6.0));
+    // As dark as the picture's film would have it.
+    return 1.0 - pow(saturate(1.0 - kept / max(all, 1e-4)), 0.62);
+}
+
+static half4 wlBookRay(float2 q, thread const WLBook &book, thread const WLDesk &desk, float3 pivot, float3 eye,
                        SwiftUI::Layer layer, texture2d<half> board) {
     constexpr sampler edge(address::clamp_to_edge, filter::linear);
     // From the eye through this point of the glass, in the book's space.
-    float3 o = eye * turn + pivot, d = float3(q.x - eye.x, q.y - eye.y, -eye.z) * turn;
-    half3 cloth = board.sample(edge, float2(0.5, 0.97)).rgb;
-    float best = 1e9;
+    float3 o = eye + pivot, d = float3(q.x - eye.x, q.y - eye.y, -eye.z), face = 0;
+    float half_ = wlPage.y * 0.5, reach = max(wlBoard.x, book.wide) + 8.0;
+    if (wlBoxHit(o, d, float3(book.cover > 0.4 ? -reach : -12.0, -wlBoard.y * 0.5 - 2.0, -1.0), float3(reach, wlBoard.y * 0.5 + 2.0, book.highest), face) < 0.0) { return half4(0); }
+
+    // What it is made of there, which way that faces, and how it is shaded.
+    float best = 1e9, shade = 1.0;
     half3 colour = 0;
-    float3 face = 0;
-    float half_ = wlPage.y * 0.5;
-
-    // The table: only its shadow.
-    float ground = o.z > 0.0 && d.z < 0.0 ? -o.z / d.z : -1.0;
-    float dark = 0.0;
-    if (ground > 0.0) {
-        float2 p = (o + d * ground).xy;
-        float open = -wlBoard.x * smoothstep(1.7, 3.0, book.cover);
-        float2 lo = float2(open, -wlBoard.y * 0.5), hi = wlBoard * float2(1.0, 0.5);
-        float cast = wlBoxEdge(p - float2(20.0, 30.0), lo, hi, 10.0), touch = wlBoxEdge(p - float2(4.0, 6.0), lo, hi, 4.0);
-        dark = 0.46 * exp(-max(cast, 0.0) / (30.0 + book.lift)) + 0.26 * exp(-max(touch, 0.0) / 9.0);
-        dark *= book.shadow;
-    }
-
-    // Everything there is of it, before anything in it.
-    float reach = max(wlBoard.x, book.wide) + 8.0;
-    if (wlBoxHit(o, d, float3(book.cover > 1.2 ? -reach : -12.0, -wlBoard.y * 0.5 - 2.0, -1.0), float3(reach, wlBoard.y * 0.5 + 2.0, book.highest), face) < 0.0
-        && o.z > book.highest) { return half4(0, 0, 0, half(dark)); }
+    float3 n = float3(0, 0, 1);
+    bool front = false;
+    half4 stamped = 0;
+    // The board is in the picture's corner, at two dots to the point.
+    float2 dots = 1.0 / float2(board.get_width(), board.get_height());
+    half4 plain = board.sample(edge, float2(560.0, 900.0) * dots);
+    half3 cloth = plain.rgb / max(plain.a, 0.01h);
 
     // The back board.
-    float t = wlBoxHit(o, d, float3(-4.0, -wlBoard.y * 0.5, 0.0), float3(wlBoard.x, wlBoard.y * 0.5, wlThick), face);
-    if (t > 0.0 && t < best) { best = t; colour = cloth * half(wlLit(face) * 0.92); }
+    float t = wlBoxHit(o, d, float3(0.0, -wlBoard.y * 0.5, 0.0), float3(wlBoard.x, wlBoard.y * 0.5, wlThick), face);
+    if (t > 0.0 && t < best) { best = t; n = face; colour = wlWoven(cloth, (o + d * t).xy); }
 
     // The pages lying on it, and those still to come over.
     if (book.right > 0.3) {
         t = wlBoxHit(o, d, float3(0.0, -half_, wlThick), float3(book.wide, half_, wlThick + book.right), face);
         if (t > 0.0 && t < best) {
-            best = t;
+            best = t; n = face;
             float3 p = o + d * t;
             if (face.z > 0.5) {
-                colour = wlCreased(wlPageInk(layer, book, p.x, p.y, 1.0, book.landed > 0.5 ? 20.0 + book.landed : 0.0), p.x, book.crease);
-                // Under the board coming down.
+                colour = wlCreased(wlPageInk(layer, board, book, wlBent(p.x, book.crease), p.y, 1.0, book.landed > 0.5 ? 20.0 + book.landed : 0.0), p.x, book.crease);
+                // Under the board coming down, and under the leaves.
                 float over = smoothstep(1.9, 0.1, book.cover);
-                colour *= half(1.0 - 0.62 * over * (0.45 + 0.55 * smoothstep(wlBoard.x, 0.0, p.x)));
-                // And under the leaves.
-                colour *= half(book.shade);
+                shade = (1.0 - 0.72 * over * (0.45 + 0.55 * smoothstep(wlBoard.x, 0.0, p.x))) * book.shade;
+                // It curves down into the spine.
+                n = normalize(float3(-0.55 * book.crease * exp(-p.x / 26.0), 0.0, 1.0));
+            } else { colour = wlPageEdge(abs(face.x) > 0.5 ? p.y : p.x, p.z - wlThick, book.right); }
+        }
+    }
+    // The front board, about its hinge.
+    {
+        float2 a = float2(cos(book.cover), sin(book.cover)), m = float2(-a.y, a.x), from = o.xz - book.hinge;
+        float3 lo = float3(dot(from, a), o.y, dot(from, m)), ld = float3(dot(d.xz, a), d.y, dot(d.xz, m));
+        // The pages still lying on it.
+        t = book.left > 0.3 ? wlBoxHit(lo, ld, float3(0.0, -half_, -book.left), float3(book.wide, half_, 0.0), face) : -1.0;
+        if (t > 0.0 && t < best) {
+            best = t;
+            float3 p = lo + ld * t;
+            n = float3(a.x * face.x + m.x * face.z, face.y, a.y * face.x + m.y * face.z);
+            if (face.z < -0.5) {
+                colour = wlCreased(wlPageInk(layer, board, book, wlBent(p.x, book.crease), p.y, -1.0, book.gone > 0.5 ? 3.0 + book.gone : 0.0), p.x, book.crease);
+                n = normalize(n - float3(a.x, 0.0, a.y) * 0.55 * book.crease * exp(-p.x / 26.0));
+            } else { colour = wlPageEdge(abs(face.x) > 0.5 ? p.y : p.x, -p.z, book.left); }
+        }
+        t = wlBoxHit(lo, ld, float3(0.0, -wlBoard.y * 0.5, 0.0), float3(wlBoard.x, wlBoard.y * 0.5, wlThick), face);
+        if (t > 0.0 && t < best) {
+            best = t;
+            float3 p = lo + ld * t;
+            n = float3(a.x * face.x + m.x * face.z, face.y, a.y * face.x + m.y * face.z);
+            if (face.z > 0.5) {
+                front = true;
+                float2 round = wlBoardRound(p.xy);
+                stamped = board.sample(edge, clamp(float2(p.x, p.y + wlBoard.y * 0.5) * 2.0, 0.5, float2(wlBoard * 2.0 - 0.5)) * dots);
+                n = normalize(n + float3(a.x * round.x, round.y, a.y * round.x));
+            } else if (face.z < -0.5) {
+                // Its endpaper: plain, the cloth's colour in paler paper.
+                float in = min(min(wlBoard.x - p.x, wlBoard.y * 0.5 - abs(p.y)), p.x + 40.0) - 11.0;
+                colour = wlFlyleaf(cloth, p.xy) * half(0.72 + 0.28 * smoothstep(0.0, 60.0, p.x));
+                // The cloth is turned in over its edges, under the paper.
+                colour = mix(colour * half(1.0 + 0.10 * exp(-abs(in) / 0.7)), wlWoven(cloth, p.xy) * half(1.0 - 0.35 * exp(min(in, 0.0) / 1.6)), half(smoothstep(0.35, -0.35, in)));
             } else {
-                float along = abs(face.x) > 0.5 ? p.y : p.x;
-                colour = wlPageEdge(along, p.z - wlThick, book.right) * half(wlLit(face) * (abs(face.x) > 0.5 ? 2.0 : 1.72));
+                // Its edges, cloth over board, rounded.
+                float up = p.z / wlThick * 2.0 - 1.0;
+                n = normalize(n + 0.7 * up * float3(m.x, 0.0, m.y));
+                colour = wlWoven(cloth, float2(abs(face.x) > 0.5 ? p.y : p.x, p.z));
             }
         }
     }
-    if (book.left > 0.3) {
-        t = wlBoxHit(o, d, float3(-book.wide, -half_, wlThick), float3(0.0, half_, wlThick + book.left), face);
-        if (t > 0.0 && t < best) {
-            best = t;
-            float3 p = o + d * t;
-            if (face.z > 0.5) { colour = wlCreased(wlPageInk(layer, book, -p.x, p.y, -1.0, book.gone > 0.5 ? 3.0 + book.gone : 0.0), -p.x, book.crease); }
-            else { colour = wlPageEdge(abs(face.x) > 0.5 ? p.y : p.x, p.z - wlThick, book.left) * half(wlLit(face) * 1.8); }
-        }
-    }
 
-    // The front board, about its hinge.
-    float2 a = float2(cos(book.cover), sin(book.cover)), n = float2(-a.y, a.x);
-    float2 from = o.xz - book.hinge;
-    float3 lo = float3(dot(from, a), o.y, dot(from, n)), ld = float3(dot(d.xz, a), d.y, dot(d.xz, n));
-    t = wlBoxHit(lo, ld, float3(0.0, -wlBoard.y * 0.5, 0.0), float3(wlBoard.x, wlBoard.y * 0.5, wlThick), face);
-    if (t > 0.0 && t < best) {
-        best = t;
-        float3 p = lo + ld * t;
-        float3 out = float3(a.x * face.x + n.x * face.z, face.y, a.y * face.x + n.y * face.z);
-        float up = abs(sin(book.cover));
-        if (face.z > 0.5) {
-            colour = board.sample(edge, float2(p.x / wlBoard.x, p.y / wlBoard.y + 0.5)).rgb;
-            // Even light when shut; as it comes over the light runs across it.
-            colour *= half(mix(1.0, wlLit(out), min(1.0, up * 1.6)));
-            float glint = p.x / wlBoard.x + p.y / wlBoard.y * 0.35 - (1.5 - book.cover * 1.5);
-            colour += half3(1.0, 0.97, 0.92) * half(0.34 * up * exp(-glint * glint / 0.03));
-        } else if (face.z < -0.5) {
-            // Its endpaper.
-            // (The cover's colours again, on laid paper.)
-            half3 stock = board.sample(edge, float2(0.1 + 0.8 * p.x / wlBoard.x, 0.80 + 0.19 * (p.y / wlBoard.y + 0.5))).rgb;
-            float laid = 0.96 + 0.04 * sin(p.y * 1.9) + 0.03 * (wlHash1(floor(p.x * 1.5) + 57.0 * floor(p.y * 1.5)) - 0.5);
-            colour = mix(stock, half3(0.93, 0.9, 0.84), 0.22h) * half(wlLit(out) * laid * 1.15 * (0.66 + 0.34 * smoothstep(0.0, 60.0, p.x)));
-        } else {
-            colour = cloth * half(wlLit(out) * 0.95 + 0.10);
-        }
-    }
-
-    // The spine, from the back board's edge up to that hinge.
-    float2 s0 = float2(-3.0, 1.0), se = book.hinge - s0;
-    float det = d.x * se.y - d.z * se.x;
-    if (abs(det) > 1e-5 && length(se) > 6.0) {
-        float2 w = s0 - o.xz;
-        float ts = (w.x * se.y - w.y * se.x) / det, along = (w.x * d.z - w.y * d.x) / det;
-        if (along >= 0.0 && along <= 1.0 && ts > 0.0 && ts < best && abs(o.y + d.y * ts) < wlBoard.y * 0.5) { best = ts; colour = cloth * 0.72h; }
+    // The spine, standing beside the pages from the back board to that hinge.
+    if (book.hinge.y > wlThick + 0.5) {
+        t = wlBoxHit(o, d, float3(0.0, -wlBoard.y * 0.5, 0.0), float3(4.5, wlBoard.y * 0.5, book.hinge.y - 0.5), face);
+        if (t > 0.0 && t < best) { best = t; n = face; front = false; shade = 0.92; float3 p = o + d * t; colour = wlWoven(cloth, float2(p.z, p.y + p.x)); }
     }
 
     // The leaves in the air.
@@ -1483,46 +1667,58 @@ static half4 wlBookRay(float2 q, thread const WLBook &book, float3x3 turn, float
             }
         }
     }
+    if (best > 1e8) { return half4(0); }
+    float3 p = o + d * best - float3(wlBoard.x * 0.5, 0.0, 0.0);
     if (leaf >= 0) {
         device const float *of = book.leaves + leaf * (2 * wlBits + 3);
         float i = of[0];
-        float2 e = float2(of[2 * bit + 3] - of[2 * bit + 1], of[2 * bit + 4] - of[2 * bit + 2]) / fits, m = float2(e.y, -e.x);
-        bool lefts = dot(d.xz, m) < 0.0;
+        // Which way it faces, eased from each flat bit to the next.
+        float2 e = float2(of[2 * bit + 3] - of[2 * bit + 1], of[2 * bit + 4] - of[2 * bit + 2]);
+        float inside = across / fits - float(bit) - 0.5;
+        int by = clamp(bit + (inside > 0.0 ? 1 : -1), 0, wlBits - 1);
+        float2 f = float2(of[2 * by + 3] - of[2 * by + 1], of[2 * by + 4] - of[2 * by + 2]);
+        bool lefts = d.x * e.y - d.z * e.x < 0.0;
+        e = mix(e, f, abs(inside));
+        float2 m = normalize(float2(e.y, -e.x));
         if (!lefts) { m = -m; }
-        colour = lefts ? wlPageInk(layer, book, across, down, -1.0, i < 0.5 ? 0.0 : 3.0 + i) : wlPageInk(layer, book, across, down, 1.0, 21.0 + i);
+        float lean = min(5.0, 1.0 / max(0.12, abs(dot(normalize(d), float3(m.x, 0.0, m.y)))));
+        colour = lefts ? wlPageInk(layer, board, book, wlBent(across, book.crease), down, -1.0, i < 0.5 ? 0.0 : 3.0 + i, lean) : wlPageInk(layer, board, book, wlBent(across, book.crease), down, 1.0, 21.0 + i, lean);
+        colour = wlCreased(colour, across, book.crease);
         // Lit through as well as on it.
-        colour = wlCreased(colour, across, book.crease) * half(0.30 + 0.72 * wlLit(float3(m.x, 0.0, m.y)));
+        n = float3(m.x, 0.0, m.y);
+        float3 light = 0.80 * wlDeskLight(desk, p, n) + 0.34 * wlDeskLight(desk, p, -n);
+        return half4(half3(mix(float3(colour), wlFilm(wlLinear(colour) * light * 1.1), book.lit)), 1.0h);
     }
-    if (best > 1e8) { return half4(0, 0, 0, half(dark)); }
-    return half4(clamp(colour, 0.0h, 1.0h), 1.0h);
+    if (front) { return half4(wlBoardFace(stamped, desk, p, n, -normalize(d)), 1.0h); }
+    return half4(half3(mix(float3(colour) * (1.0 - (1.0 - shade) * 0.5), wlFilm(wlLinear(colour) * wlDeskLight(desk, p, n) * shade * 1.1), book.lit)), 1.0h);
 }
 
 /// The page on the stage closing into its book, as `pose` has it. Shut, its
 /// front board (`board`) is exactly a card of `wlBoard` in the middle of the
-/// stage, seen from below and to the right of it so that the block of its
-/// pages shows.
-[[ stitchable ]] half4 wlBookClose(float2 position, SwiftUI::Layer layer, float2 size, texture2d<half> board, device const float *pose, int count) {
-    if (count < 34) { return layer.sample(position); }
+/// stage. Where the book is not, only the shadow it throws on the desk.
+[[ stitchable ]] half4 wlBookClose(float2 position, SwiftUI::Layer layer, float2 size, texture2d<half> board, device const float *floats, int count) {
+    if (count < wlDeskFloats + 26) { return layer.sample(position); }
+    WLDesk desk = { floats };
+    device const float *pose = floats + wlDeskFloats;
     WLBook book;
     book.stage = size;
     book.zoomed = pose[0]; book.wide = pose[1]; book.crease = pose[2];
     book.left = pose[3]; book.right = pose[4]; book.cover = pose[5]; book.hinge = float2(pose[6], pose[7]);
-    book.gone = pose[8]; book.landed = pose[9]; book.shade = pose[10]; book.highest = pose[11]; book.shadow = pose[12]; book.lift = pose[13];
-    float zoom = pose[14];
-    float3 pivot = float3(pose[15], pose[16], pose[17]), eye = float3(pose[18], pose[19], pose[20]);
-    float3x3 turn = float3x3(float3(pose[21], pose[22], pose[23]), float3(pose[24], pose[25], pose[26]), float3(pose[27], pose[28], pose[29]));
-    float reach = pose[30];
-    int rays = int(pose[31]);
-    book.airborne = int(pose[32]);
-    book.leaves = pose + 33;
+    book.gone = pose[8]; book.landed = pose[9]; book.shade = pose[10]; book.highest = pose[11]; book.lit = pose[12];
+    float zoom = pose[13];
+    float3 pivot = float3(pose[14], pose[15], pose[16]), eye = float3(pose[17], pose[18], pose[19]);
+    int rays = int(pose[20]);
+    book.type = pose[21]; book.close = pose[22];
+    book.airborne = int(pose[23]);
+    book.leaves = pose + 24;
 
     float2 q = (position - size * 0.5) / zoom;
-    // Shut, nothing of it reaches further than its shadow.
-    if (max(abs(q.x - 40.0), abs(q.y - 40.0) - 80.0) > reach) { return half4(0); }
-    if (rays == 1) { return wlBookRay(q, book, turn, pivot, eye, layer, board); }
     // Two or four rays to a point: smooth edges, whatever is in front of what.
     const float2 spread[4] = { float2(-0.19, -0.06), float2(0.19, 0.06), float2(0.06, -0.19), float2(-0.06, 0.19) };
     half4 sum = 0;
-    for (int i = 0; i < rays; i++) { sum += wlBookRay(q + spread[i] / zoom, book, turn, pivot, eye, layer, board); }
-    return sum / half(rays);
+    for (int i = 0; i < rays; i++) { sum += wlBookRay(rays == 1 ? q : q + spread[i] / zoom, book, desk, pivot, eye, layer, board); }
+    sum /= half(rays);
+    if (sum.a > 0.995h) { return sum; }
+    float2 glass = eye.xy + pivot.xy, table = glass + (q - eye.xy) * (eye.z + pivot.z) / eye.z;
+    return sum + (1.0h - sum.a) * half4(0, 0, 0, half(wlDeskShadow(table, book, desk) * book.lit));
 }

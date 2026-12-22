@@ -564,7 +564,7 @@ enum GuideBook {
                 GuideNote("The real Up Next", "Music’s own queue: what played earlier and what’s next."),
                 GuideNote("Search", "Find a song and play it next."),
                 GuideNote("What’s next", "The next two songs’ covers stand behind the card when their order is known."),
-                GuideNote("Over Book", "The page closes into its book, and the shut book is the player. Move away and it opens again."),
+                GuideNote("Over Book", "The page closes into its book on a desk, and the shut book is the player. The album's colours choose the desk. Move away and it opens again."),
                 GuideNote("From anywhere", "Search and Queue… in the menu-bar panel, or ⌃⌥⌘S once you switch that shortcut on."),
             ]),
             .place("Settings › General › On screen › Show player on hover", .settings(.menuBarAndShortcuts)),

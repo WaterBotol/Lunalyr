@@ -287,12 +287,17 @@ struct DesktopPlayerView: View {
                 Color.black
             } else {
                 PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: pane != .song, moving: alive)
+                // Over Book, its board; search and the queue are on a sheet over it.
+                if isBook, let board = BookBoard.shut(of: now.track == nil ? nil : now.artwork) {
+                    let cloth = BookCover(palette: palette).cloth
+                    Image(decorative: board, scale: 2)
+                        .overlay { Color(red: cloth.red * 0.62, green: cloth.green * 0.62, blue: cloth.blue * 0.62).opacity(pane == .song ? 0 : 0.975) }
+                }
             }
-            coverButton(now: now, whole: pane == .song)
-            if !maskRender, now.track != nil, now.artwork != nil {
+            coverButton(now: now, whole: pane == .song).opacity(isBook && pane == .song ? 0.001 : 1)
+            if !maskRender, !isBook, now.track != nil, now.artwork != nil {
                 PlayerFoot(artwork: now.artwork, palette: palette, moving: alive && pane == .song).opacity(pane == .song ? 1 : 0)
             }
-            if !maskRender, isBook { BookBoardFinish() }
             if !maskRender, !isBook { PlayerLight(pointer: pointer, on: !look.reduceMotion).opacity(pane == .song ? 1 : 0) }
             Group {
                 switch pane {
@@ -302,6 +307,8 @@ struct DesktopPlayerView: View {
             }
             .frame(width: Self.column, height: Self.height - 2 * Self.padding, alignment: .bottomLeading)
             .padding(Self.padding)
+            // In the middle of the line stamped round Book's board.
+            .offset(x: isBook ? 6 : 0)
             .transition(.opacity)
         }
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
@@ -312,7 +319,6 @@ struct DesktopPlayerView: View {
             guard !maskRender, !look.reduceMotion else { return }
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
-        .background { if isBook, !maskRender, book.shut != displayID { BookBlock(board: BookBoard.picture(of: now.artwork)) } }
         .shadow(color: maskRender || isBook ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
         .background(alignment: .top) {
             if !maskRender, !isBook {
@@ -432,9 +438,9 @@ struct DesktopPlayerView: View {
         let track = now.track
         let artist = track?.artist ?? "Search to start something"
         let album = track?.album.flatMap { $0.isEmpty || $0 == track?.title ? nil : $0 }
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: isBook ? .center : .leading, spacing: 2) {
             Text(track?.title ?? now.idleTitle)
-                .font(isBook ? BookMetrics.book.swiftUIFont(size: 31) : P.TypeScale.song)
+                .font(isBook ? BookMetrics.book.swiftUIFont(size: 29) : P.TypeScale.song)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if !artist.isEmpty || album != nil {
                 Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
@@ -442,6 +448,7 @@ struct DesktopPlayerView: View {
                     .foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
             }
         }
+        .frame(maxWidth: isBook ? .infinity : nil)
         .accessibilityElement(children: .combine)
     }
 
