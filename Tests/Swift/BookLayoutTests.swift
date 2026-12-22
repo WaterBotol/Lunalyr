@@ -1333,13 +1333,39 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(end.plate?.start, end.title?.start)
         XCTAssertGreaterThan(end.top, Double(soon.places.last!.frame.maxY))
         // In Book the introduction stands in for the usual card on the
-        // desktop, unless the card is kept for the whole song; floating
-        // lyrics and the title's own window keep it.
-        XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .inline, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: false, keeps: false, titleMode: .inline, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: true, titleMode: .inline, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .only, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .inline, floating: true))
+        // desktop; floating lyrics and the title's own window keep it.
+        XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: false, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, titleMode: .only, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, titleMode: .inline, floating: true))
+    }
+
+    /// The owner's "think of a way for when the title is set to always show
+    /// to have something more booklike": a running head, there all song
+    /// but while the introduction is read.
+    func testAKeptTitleIsTheRunningHead() throws {
+        let later = song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 9; line.end += 9
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
+            return line
+        }
+        let head = BookRunningHead(title: "Half Past Nine", artist: "The Harbour Lights")
+        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
+        let intro = try XCTUnwrap(page.colophon)
+        let back = try XCTUnwrap(intro.back)
+        // The song opens on the introduction: the head comes with the page's return.
+        XCTAssertEqual(head.level(intro, at: 0.1), 0)
+        XCTAssertEqual(head.level(intro, at: intro.hide + BookPage.Colophon.pageGone), 0)
+        XCTAssertEqual(head.level(intro, at: back + BookPage.Colophon.pageGone), 1)
+        XCTAssertEqual(head.level(intro, at: page.places.last!.end), 1)
+        // At the end: there from the start, gone with the page for the introduction.
+        let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
+        let end = try XCTUnwrap(soon.colophon)
+        XCTAssertEqual(head.level(end, at: 0.1), 1)
+        XCTAssertEqual(head.level(end, at: end.hide + BookPage.Colophon.pageGone), 0)
+        // No introduction: there all song.
+        XCTAssertEqual(head.level(nil, at: 0), 1)
     }
 
     func testCreditsAreSetAsAColophonWhereTheCameraWaitsBeforeTheSinging() throws {

@@ -2428,6 +2428,9 @@ struct BookPageView: View {
     /// has faded (0...1).
     var cover: NSImage? = nil
     var coverLevel = 1.0
+    /// The song's title and artist as a book's running head, at the top of
+    /// the page all song (`BookRunningHead`), when the title is kept.
+    var runningHead: BookRunningHead? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 
@@ -2497,6 +2500,14 @@ struct BookPageView: View {
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand + opened) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
                                    motion: motion, still: softness <= 0 && motion == .zero))
+            if let runningHead {
+                let level = runningHead.level(page.colophon, at: time)
+                if level > 0.001 {
+                    BookRunningHeadView(head: runningHead, metrics: page.metrics, em: em, stage: stageSize)
+                        .opacity(level)
+                        .allowsHitTesting(false)
+                }
+            }
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -2938,6 +2949,67 @@ private struct ColophonLine: View {
             .font(metrics.swiftUIFont(size: scale * CGFloat(size), italic: kind == .title || kind == .album))
             .kerning(small ? scale * CGFloat(size) * 0.2 : 0)
             .fixedSize()
+    }
+}
+
+/// The song's title and artist kept on the page all song (Song title ›
+/// Whole song), as a book keeps its running head: the artist at the left
+/// of the top margin, the title at the right, in letter-spaced small
+/// capitals, over a margin the prose fades out under. It goes with the
+/// page's words while the introduction is read (`BookPage.Colophon`), and
+/// when the song opens on the introduction it first comes with the page's
+/// return.
+struct BookRunningHead: Equatable {
+    var title: String
+    var artist: String
+
+    /// How strongly it shows at `time`.
+    func level(_ intro: BookPage.Colophon?, at time: Double) -> Double {
+        guard let intro else { return 1 }
+        if intro.back != nil, time <= intro.hide { return 0 }
+        return intro.level(at: time)
+    }
+}
+
+private struct BookRunningHeadView: View {
+    let head: BookRunningHead
+    let metrics: BookMetrics
+    let em: CGFloat
+    let stage: CGSize
+
+    var body: some View {
+        let size = em * 0.56
+        let side = max(em * 2.2, stage.width * 0.07)
+        let top = max(em * 1.3, stage.height * 0.055)
+        ZStack(alignment: .top) {
+            // The top margin: the prose fades out under the head.
+            // Solid paper down past the head, then the prose comes in.
+            let margin = top + size * 1.9
+            LinearGradient(stops: [.init(color: BookPaper.colour, location: 0),
+                                   .init(color: BookPaper.colour, location: margin / (margin + em * 1.6)),
+                                   .init(color: BookPaper.colour.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: margin + em * 1.6)
+            HStack(alignment: .firstTextBaseline, spacing: em) {
+                part(head.artist, size: size, alignment: .leading)
+                Spacer(minLength: em)
+                part(head.title, size: size, alignment: .trailing)
+            }
+            .padding(.horizontal, side)
+            .padding(.top, top)
+        }
+        .frame(width: stage.width, height: stage.height, alignment: .top)
+    }
+
+    private func part(_ text: String, size: CGFloat, alignment: Alignment) -> some View {
+        Text(metrics.language.spaced ? text.uppercased() : text)
+            .font(metrics.swiftUIFont(size: size))
+            .kerning(metrics.language.spaced ? size * 0.2 : 0)
+            .foregroundStyle(BookSheet.ink.opacity(0.6))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: stage.width * 0.38, alignment: alignment)
+            .fixedSize(horizontal: true, vertical: true)
     }
 }
 
