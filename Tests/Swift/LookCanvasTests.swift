@@ -17,9 +17,9 @@ final class LookCanvasTests: XCTestCase {
         XCTAssertEqual(SettingsSidebarRow(.general), .page(.general))
         // Every page has a row, and the rows read as the spec lists them.
         let titles = SettingsSidebarRow.all.map(\.title)
-        XCTAssertEqual(titles, ["Look", "Timing & sources", "Romanisation & translation", "General",
+        XCTAssertEqual(titles, ["Look", "Timing & sources", "Readings & translation", "General",
                                 "Discord & sharing", "Performance"])
-        XCTAssertEqual(SettingsSidebarRow.look.pages.map(\.title), ["Wallpaper", "Text", "Animation", "Animated covers"])
+        XCTAssertEqual(SettingsSidebarRow.look.pages.map(\.title), ["Wallpaper", "Layout", "Text", "Animated covers"])
         XCTAssertEqual(Set(SettingsSidebarRow.all.flatMap(\.pages)), Set(SettingsPage.allCases))
         XCTAssertEqual(SettingsSidebarRow.groups.map(\.title), ["Words", "App"])
     }
@@ -57,7 +57,7 @@ final class LookCanvasTests: XCTestCase {
             XCTAssertEqual(LookObject(page: object.page), object)
         }
         XCTAssertNil(LookObject(page: .performance))
-        XCTAssertEqual(LookObject.allCases.map(\.title), ["Wallpaper", "Text", "Animation", "Animated covers"])
+        XCTAssertEqual(LookObject.allCases.map(\.title), ["Wallpaper", "Layout", "Text", "Animated covers"])
         XCTAssertTrue(LookObject.animation.isLyrics, "Animation boxes the line and offers Desktop and Floating")
         XCTAssertFalse(LookObject.covers.isLyrics)
         // Destinations from other surfaces land on the right object.

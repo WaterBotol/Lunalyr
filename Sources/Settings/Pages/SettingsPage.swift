@@ -54,10 +54,10 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         switch self {
         case .wallpaper: return "Wallpaper"
         case .typography: return "Text"
-        case .animation: return "Animation"
+        case .animation: return "Layout"
         case .covers: return "Animated covers"
         case .lyrics: return "Timing & sources"
-        case .readings: return "Romanisation & translation"
+        case .readings: return "Readings & translation"
         case .general: return "General"
         case .share: return "Discord & sharing"
         case .performance: return "Performance"
@@ -69,13 +69,13 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
         switch self {
         case .wallpaper: return "photo.artframe"
         case .typography: return "textformat"
-        case .animation: return "sparkles"
-        case .covers: return "square.stack.fill"
-        case .lyrics: return "clock.fill"
-        case .readings: return "character.book.closed.fill"
-        case .general: return "gearshape.fill"
-        case .share: return "square.and.arrow.up.fill"
-        case .performance: return "leaf.fill"
+        case .animation: return "rectangle.3.group"
+        case .covers: return "square.stack"
+        case .lyrics: return "clock"
+        case .readings: return "character.book.closed"
+        case .general: return "gearshape"
+        case .share: return "square.and.arrow.up"
+        case .performance: return "leaf"
         }
     }
 
@@ -99,7 +99,7 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
 
         var pages: [SettingsPage] {
             switch self {
-            case .look: return [.wallpaper, .typography, .animation, .covers]
+            case .look: return [.wallpaper, .animation, .typography, .covers]
             case .words: return [.lyrics, .readings]
             case .app: return [.general, .share, .performance]
             }
@@ -111,8 +111,8 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
     var searchTerms: [String] {
         switch self {
         case .wallpaper: return ["background", "visualiser", "visualizer", "music response", "desktop picture", "image", "video", "gradient", "darkening", "effects", "audio", "sensitivity", "adjustments"]
-        case .typography: return ["layout", "font", "typeface", "size", "colour", "color", "highlight", "text", "style", "editorial", "align", "lyric style", "readability", "legibility", "floating", "place"]
-        case .animation: return ["animation", "entrance", "reveal", "word by word", "preview", "dots", "instrumental", "interlude", "echo", "symbols", "action words", "motion"]
+        case .typography: return ["font", "typeface", "size", "colour", "color", "highlight", "text", "style", "editorial", "align", "lyric style", "readability", "legibility", "floating", "place"]
+        case .animation: return ["layout", "custom mix", "scattered", "book", "text messages", "animation", "entrance", "reveal", "word by word", "preview", "dots", "instrumental", "interlude", "echo", "symbols", "action words", "motion"]
         case .covers: return ["animated cover", "album art", "motion artwork", "apple music"]
         case .lyrics: return ["timing", "offset", "late", "early", "sync", "sources", "lyrics", "search", "lrclib", "musixmatch", "word by word"]
         case .readings: return ["romanisation", "romanization", "pinyin", "translation", "translate", "japanese", "korean", "readings"]
@@ -142,6 +142,7 @@ enum SettingsPage: CaseIterable, Identifiable, RawRepresentable {
     init(_ destination: SettingsDestination) {
         switch destination {
         case .wallpaper, .musicResponse: self = .wallpaper
+        case .layout: self = .animation
         case .lyricStyle: self = .typography
         case .animatedCovers: self = .covers
         case .timing: self = .lyrics

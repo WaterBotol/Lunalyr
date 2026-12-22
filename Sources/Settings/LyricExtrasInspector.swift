@@ -707,7 +707,7 @@ private struct MenuBarLinePicture: View {
     }
 }
 
-/// Romanisation & translation › Translation: translations from the lyric
+/// Readings & translation › Translation: translations from the lyric
 /// source and, on macOS 15, on this Mac.
 @MainActor
 struct TranslationSection: View {

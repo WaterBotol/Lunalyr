@@ -248,26 +248,28 @@ struct TimingPage: View {
             InspectorCaption(options.mode.detail)
             InspectorCaption(Self.rankingCaption, more: LyricSourceOptions.ranking)
                 .environment(\.captionFollowsControl, false)
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(options.order) { source in
-                    SourceRow(source: source, enabled: Binding(
-                        get: { options.enabled.contains(source) },
-                        set: { enabled in
-                            if enabled { options.enabled.insert(source) } else { options.enabled.remove(source) }
-                        }),
-                              state: model.sourceStates[source],
-                              isFirst: options.order.first == source, isLast: options.order.last == source,
-                              // Rows are keyed by source, so they slide to their new places.
-                              move: { step in withAnimation(motion) { options.move(source, by: step) } })
+            MoreOptions(Self.sourcesTitle(on: options.order.filter(options.enabled.contains).count, of: options.order.count)) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(options.order) { source in
+                        SourceRow(source: source, enabled: Binding(
+                            get: { options.enabled.contains(source) },
+                            set: { enabled in
+                                if enabled { options.enabled.insert(source) } else { options.enabled.remove(source) }
+                            }),
+                                  state: model.sourceStates[source],
+                                  isFirst: options.order.first == source, isLast: options.order.last == source,
+                                  // Rows are keyed by source, so they slide to their new places.
+                                  move: { step in withAnimation(motion) { options.move(source, by: step) } })
+                    }
                 }
+                .padding(.top, 2)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Sources in priority order")
+                Button("Restore recommended order", action: restoreRecommendedOrder)
+                    .controlSize(.small)
+                    .accessibilityLabel("Restore recommended source order")
+                    .help("Put the sources back in the order Lunalyr recommends")
             }
-            .padding(.top, 2)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Sources in priority order")
-            Button("Restore recommended order", action: restoreRecommendedOrder)
-                .controlSize(.small)
-                .accessibilityLabel("Restore recommended source order")
-                .help("Put the sources back in the order Lunalyr recommends")
             InspectorCaption("Online sources receive song metadata.", more: "Online services receive song metadata. Apple Music’s local cache stays on this Mac. New sources are available to enable here; existing choices are preserved.")
                 .environment(\.captionFollowsControl, false)
             MoreOptions {
@@ -286,6 +288,11 @@ struct TimingPage: View {
                 localExports
             }
         }
+    }
+
+    /// What the folded list of sources says of itself.
+    static func sourcesTitle(on: Int, of all: Int) -> String {
+        on == all ? "All \(all) sources on" : "\(on) of \(all) sources on"
     }
 
     /// The ranking in one line; `LyricSourceOptions.ranking` behind "More".

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Animation inspector: how words enter (and, under More options, how
+/// The Layout inspector, beside the layouts to choose from: how words enter (and, under More options, how
 /// early the next word's preview appears), the dots in instrumental breaks,
 /// word symbols and action words, and Echo's own
 /// control while that layout is in use. Like Text, it edits the Desktop or
@@ -24,7 +24,7 @@ struct AnimationPage: View {
 
     var body: some View {
         LookInspectorForm {
-            InspectorTitle(title: "Animation",
+            InspectorTitle(title: "Layout",
                            subtitle: floating.isFloating ? "The Floating style. The desktop keeps its own." : nil)
             wordEntrances
             InspectorSection("Instrumental breaks") {

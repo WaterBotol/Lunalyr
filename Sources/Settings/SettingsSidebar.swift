@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The sidebar: a search field, then plain-text rows (no icons): Look, which
+/// The sidebar: a search field, then rows with a symbol each: Look, which
 /// opens the picture, and the Words and App groups. The search filters the
 /// rows by what is on their pages ("late", "discord", "battery"); ↑ and ↓
 /// move between the rows shown (↓ from the search field picks the first),
@@ -148,14 +148,21 @@ struct SettingsSidebar: View {
             choose(row)
             focus = .list
         } label: {
-            Text(row.title)
-                .font(.system(size: 13, weight: on ? .semibold : .regular))
-                .foregroundStyle(Color.studio(.ink).opacity(on ? 1 : (scheme == .dark ? 0.82 : 0.78)))
-                .lineLimit(1)
-                // "Romanisation & translation" fits the 186-point sidebar.
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 7) {
+                Image(systemName: row.symbol)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(on ? Color.studio(.ink) : Color.studio(.ink2))
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                Text(row.title)
+                    .font(.system(size: 13, weight: on ? .semibold : .regular))
+                    .foregroundStyle(Color.studio(.ink).opacity(on ? 1 : (scheme == .dark ? 0.82 : 0.78)))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
+                .padding(.leading, 7)
+                .padding(.trailing, 6)
                 .frame(height: LunalyrDesign.Studio.Layout.sidebarRowHeight)
                 .background(RoundedRectangle(cornerRadius: LunalyrDesign.Studio.Layout.sidebarRowRadius, style: .continuous)
                     .fill(on ? Color.studio(.sidebarSelected) : Color.clear))

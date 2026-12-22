@@ -70,19 +70,19 @@ struct WallpaperTypeChoices: View {
     }
 }
 
-/// Layout: Custom Mix and every layout as the app's own thumbnails, six
-/// to a row, each named under it like the wallpaper types above; the header
-/// names the chosen one.
+/// Layout: Custom Mix and a recorded still of every layout (the welcome's),
+/// five to a row, each named under it like the wallpaper types above; the
+/// header names the chosen one.
 @MainActor
 struct LayoutTileChoices: View {
+    static let columns = 5
     let width: CGFloat
-    let palette: ArtworkPalette
     @Model(\.settings) private var settings
     @ObservedObject private var showing = ShowingLayout.shared
     @AppStorage(LyricLayoutRotation.enabledKey) private var rotateLayouts = true
 
     var body: some View {
-        let tile = ChoiceGridMetrics.tile(count: 6, ratio: 56.0 / 96.0, width: width)
+        let tile = ChoiceGridMetrics.tile(count: Self.columns, ratio: 0.5625, width: width)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 ChoiceHeader(title: "Layout", value: ShowingLayout.title(chosen: settings.lyricComposition,
@@ -99,13 +99,13 @@ struct LayoutTileChoices: View {
                     .fixedSize()
             }
             VStack(alignment: .leading, spacing: ChoiceGridMetrics.gap) {
-                ForEach(Array(ChoiceGridMetrics.rows(LookChoices.layouts, count: 6).enumerated()), id: \.offset) { _, row in
+                ForEach(Array(ChoiceGridMetrics.rows(LookChoices.layouts, count: Self.columns).enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .top, spacing: ChoiceGridMetrics.gap) {
                         ForEach(row, id: \.self) { layout in
                             ChoiceTile(name: LookChoices.layoutTitle(layout), chosen: settings.lyricComposition == layout,
                                        size: tile,
                                        action: { settings.lyricComposition = layout }) {
-                                LayoutPicture(composition: layout, palette: palette)
+                                if let layout { LayoutPictureTile(composition: layout) } else { MixPicture() }
                             }
                         }
                     }
@@ -113,6 +113,44 @@ struct LayoutTileChoices: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Layout")
+        }
+    }
+}
+
+/// Custom Mix: four of the layouts it takes turns with.
+private struct MixPicture: View {
+    private static let shown: [LyricComposition] = [.cutout, .book, .torque, .scattered]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = CGSize(width: (proxy.size.width - 1) / 2, height: (proxy.size.height - 1) / 2)
+            VStack(spacing: 1) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 1) {
+                        ForEach(0..<2, id: \.self) { column in
+                            LayoutPictureTile(composition: Self.shown[row * 2 + column])
+                                .frame(width: size.width, height: size.height).clipped()
+                        }
+                    }
+                }
+            }
+        }
+        .background(Color.black)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Typeface: Match, the built-in faces, Google and Installed as big
+/// specimens, five to a row.
+@MainActor
+struct TypefaceChoices: View {
+    let width: CGFloat
+    @Model(\.settings) private var settings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ChoiceHeader(title: "Typeface", value: settings.fontChoice.title)
+            TypefaceTiles(columns: 5, tileHeight: 56, width: width)
         }
     }
 }

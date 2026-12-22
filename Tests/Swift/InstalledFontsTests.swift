@@ -195,7 +195,7 @@ final class InstalledFontsTests: XCTestCase {
         for (look, query) in [(UISnapshotRenderer.Look.light, ""), (.dark, "helv")] {
             let view = VStack(alignment: .leading) {
                 InspectorSection("Typeface", value: scene.settings.fontChoice.title) {
-                    TypefaceTiles()
+                    TypefaceTiles(width: width)
                     InstalledFontPicker(library: library, open: true, query: query)
                 }
             }

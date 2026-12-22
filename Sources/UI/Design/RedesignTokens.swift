@@ -60,7 +60,7 @@ extension LunalyrDesign {
 
         // MARK: Layout (points)
         enum Layout {
-            static let sidebarWidth: CGFloat = 186
+            static let sidebarWidth: CGFloat = 206
             static let inspectorWidth: CGFloat = 286
             static let inspectorPadding = EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20)
             static let defaultWindow = CGSize(width: 1100, height: 720)

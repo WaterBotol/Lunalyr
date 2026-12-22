@@ -221,7 +221,7 @@ final class OnboardingSwitch: ObservableObject {
                          write: { _ in FloatingLyricsController.shared.toggleFloating() })
     }
 
-    /// Translate lyrics on this Mac (Settings › Romanisation & translation).
+    /// Translate lyrics on this Mac (Settings › Readings & translation).
     static var machineTranslation: OnboardingSwitch {
         OnboardingSwitch(read: { MachineTranslationOptions.shared.enabled },
                          write: { MachineTranslationOptions.shared.enabled = $0 })
@@ -341,7 +341,7 @@ enum OnboardingCopy {
     static let readings = "How Japanese, Korean and Chinese lyrics sound, under the line or in its place."
     static let showTranslations = "Show translations"
     static let translations = "When the lyrics include one, as bilingual LRC files do. Lyrics are never sent anywhere to be translated."
-    /// Settings › Romanisation & translation's own switch.
+    /// Settings › Readings & translation's own switch.
     static let translateOnMac = MachineTranslationCopy.toggle
     static let translateOnMacCaption = "With Apple’s Translation, on this Mac."
 

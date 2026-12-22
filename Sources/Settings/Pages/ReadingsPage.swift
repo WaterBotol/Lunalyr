@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Romanisation & translation: readings for Japanese, Korean and Chinese
+/// Readings & translation: readings for Japanese, Korean and Chinese
 /// lyrics (tone marks and saved readings under More options), and
 /// translations. A small picture of a line with its reading
 /// shows the Display choice.

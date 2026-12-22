@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - The picture's objects
 //
-// The four Look pages (Wallpaper, Text, Animation, Animated covers) are one
+// The four Look pages (Wallpaper, Layout, Text, Animated covers) are one
 // sidebar row, "Look", which opens the picture. The page stored under
 // `custom.settingsPage` still says which of the four is selected, so a page
 // remembered by an earlier version, and every destination another surface
@@ -11,7 +11,7 @@ import Foundation
 
 /// What is selected on the picture: each is one of the Look pages.
 enum LookObject: String, CaseIterable, Identifiable {
-    case wallpaper, lyrics, animation, covers
+    case wallpaper, animation, lyrics, covers
 
     var id: String { rawValue }
 
@@ -20,7 +20,7 @@ enum LookObject: String, CaseIterable, Identifiable {
         switch self {
         case .wallpaper: return "Wallpaper"
         case .lyrics: return "Text"
-        case .animation: return "Animation"
+        case .animation: return "Layout"
         case .covers: return "Animated covers"
         }
     }
@@ -74,6 +74,13 @@ enum SettingsSidebarRow: Hashable, Identifiable {
     /// The row a page is shown under.
     init(_ page: SettingsPage) {
         self = LookObject(page: page) == nil ? .page(page) : .look
+    }
+
+    var symbol: String {
+        switch self {
+        case .look: return "paintbrush"
+        case .page(let page): return page.symbol
+        }
     }
 
     /// The sidebar's groups below Look: a title and its rows.

@@ -4,7 +4,8 @@ import SwiftUI
 /// Floating style is), then the style (layout notes and remembered styles),
 /// size and place, the typeface, the colours, how the lyrics stay readable
 /// and what shows with them. Each section's rarer options are under More
-/// options. The layout itself is chosen on the canvas (`LayoutTileChoices`).
+/// options. The typeface is chosen on the canvas (`TypefaceChoices`), the
+/// layout under Layout.
 /// How the words move is on Animation (`AnimationPage`).
 @MainActor
 struct LyricStylePage: View {
@@ -232,7 +233,6 @@ struct LyricStylePage: View {
 
     private var typeface: some View {
         InspectorSection("Typeface", value: s.fontChoice.title) {
-            TypefaceTiles()
             RememberedStyleNote(aspect: .font)
             // One menu for Randomise lyric fonts, Add Editorial typography
             // and Editorial amount (27 Nov 2026, C4).

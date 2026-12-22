@@ -356,7 +356,7 @@ enum GuideBook {
                 GuideNote("Every monitor its own", "Each display can have its own layout and background."),
                 GuideNote("Remembered styles", "Keep a style for one song or one artist."),
             ]),
-            .place("Settings › Look › Text › Layout", .settings(.lyricStyle)),
+            .place("Settings › Look › Layout", .settings(.layout)),
         ]
         let count = LyricComposition.allCases.count
         return GuidePage(topic: .layouts, hero: nil,
@@ -377,7 +377,7 @@ enum GuideBook {
             .label("The chat screen"),
             .text("With Text messages on a display, the whole wallpaper becomes a chat app. The song sits in the header with a seek bar and controls, and Up next runs down the side as conversations you can search."),
             .picture(.layout(.textMessages), aspect: 1.6, caption: "Text messages as a layout, over the song’s colours."),
-            .place("Settings › Look › Text › Layout › Text messages", .settings(.lyricStyle)),
+            .place("Settings › Look › Layout › Text messages", .settings(.layout)),
         ]
         return GuidePage(topic: .textMessages, hero: .still("GuideChatScreen"),
                          lede: "Text messages turns the lyrics into a chat thread, with typing dots and emoji reactions.",
@@ -397,7 +397,7 @@ enum GuideBook {
                           "Three typing dots that move with the music fill the gap until the next line."),
             ]),
             .place("Settings › Look › Text › Colour", .settings(.lyricStyle)),
-            .place("Settings › Look › Animation › Word symbols and actions", nil),
+            .place("Settings › Look › Layout › Word symbols and actions", .settings(.layout)),
             .label("Typefaces"),
             .typefaces,
             .text("Also any font installed on your Mac, or Google Fonts. Font variety mixes faces within a line."),
@@ -457,7 +457,7 @@ enum GuideBook {
                 GuideNote("Translations", "From the lyric source when it has one, or made on your Mac by Apple’s translation engine (macOS 15 or later)."),
                 GuideNote("Nothing leaves your Mac", "Lyrics are never sent anywhere to be translated."),
             ]),
-            .place("Settings › Romanisation & translation", .settings(.readings)),
+            .place("Settings › Readings & translation", .settings(.readings)),
         ]
         return GuidePage(topic: .readings, hero: .clip(.readings),
                          lede: "Lyrics in Japanese, Chinese or Korean can show how they’re read, and any song can show a translation.",

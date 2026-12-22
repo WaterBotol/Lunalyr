@@ -97,8 +97,8 @@ final class SettingsWindowTests: XCTestCase {
         let listed = SettingsPage.Group.allCases.flatMap(\.pages)
         XCTAssertEqual(Set(listed), Set(SettingsPage.allCases))
         XCTAssertEqual(listed.count, SettingsPage.allCases.count)
-        XCTAssertEqual(listed.map(\.title), ["Wallpaper", "Text", "Animation", "Animated covers",
-                                             "Timing & sources", "Romanisation & translation",
+        XCTAssertEqual(listed.map(\.title), ["Wallpaper", "Layout", "Text", "Animated covers",
+                                             "Timing & sources", "Readings & translation",
                                              "General", "Discord & sharing", "Performance"])
     }
 

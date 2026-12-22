@@ -241,9 +241,10 @@ struct LookCanvas: View {
             WallpaperTypeChoices(width: width, palette: tilePalette, cover: cover,
                                  desktopPicture: previewDisplay.desktopPicture,
                                  chooseImport: { importer.choose(into: settings) })
-        case .lyrics, .animation:
-            // Word entrances are kept per layout, so Animation shows which.
-            LayoutTileChoices(width: width, palette: tilePalette)
+        case .animation:
+            LayoutTileChoices(width: width)
+        case .lyrics:
+            TypefaceChoices(width: width)
         case .covers:
             PlacementChoices(width: width, aspect: aspect, cover: cover)
         }

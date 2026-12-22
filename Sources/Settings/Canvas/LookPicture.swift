@@ -400,12 +400,15 @@ struct TitleCardHandles: View {
                 .gesture(drag(resizing: false))
             SelectionHandles(size: box.size)
                 .offset(x: box.minX, y: box.minY)
-            Text("Song title")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .shadow(color: .black.opacity(0.4), radius: 2)
-                .offset(x: box.minX + 2, y: max(4, box.minY - 18))
-                .allowsHitTesting(false)
+            // (The sample says what it is itself.)
+            if !showsSample {
+                Text("Song title")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .shadow(color: .black.opacity(0.4), radius: 2)
+                    .offset(x: box.minX + 2, y: max(4, box.minY - 18))
+                    .allowsHitTesting(false)
+            }
             Color.clear
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())

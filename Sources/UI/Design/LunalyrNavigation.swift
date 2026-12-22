@@ -118,7 +118,9 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     case wallpaper
     /// System audio for visualisers: capture, sensitivity, diagnostics.
     case musicResponse
-    /// Layout, typeface, colour, word entrances.
+    /// The layout and how its words enter.
+    case layout
+    /// Typeface, size, colour.
     case lyricStyle
     case animatedCovers
     /// Song offset, lyric search and sources.
@@ -141,6 +143,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     var legacyPageName: String {
         switch self {
         case .wallpaper, .musicResponse: return "wallpaper"
+        case .layout: return "animation"
         case .lyricStyle: return "typography"
         case .animatedCovers: return "covers"
         case .timing: return "lyrics"
