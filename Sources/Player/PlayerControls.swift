@@ -3,8 +3,8 @@ import SwiftUI
 
 private typealias P = LunalyrDesign.Player
 
-/// The row under the seek bar: the transport on the left; search and the
-/// queue on the right. The player switch is not here: it only steers
+/// The row under the seek bar: the transport in the middle, search and the
+/// queue at its ends. The player switch is not here: it only steers
 /// search, so it sits by the search box.
 struct PlayerControlsRow<Transport: View>: View {
     let searchOpen: Bool
@@ -14,32 +14,36 @@ struct PlayerControlsRow<Transport: View>: View {
     @ViewBuilder let transport: () -> Transport
 
     var body: some View {
-        HStack(spacing: 4) {
-            transport()
-            Spacer(minLength: 0)
+        HStack(spacing: 0) {
             PlayerIconButton(symbol: "magnifyingglass", on: searchOpen, label: "Search",
                              help: "Search and play a song (\u{2318}F)", action: onSearch)
+            Spacer(minLength: 0)
+            transport()
+            Spacer(minLength: 0)
             PlayerIconButton(symbol: "list.bullet", on: queueOpen, label: "Queue",
                              help: "What played and what plays next", action: onQueue)
         }
+        // (The icons' glyphs, not their round targets, stand on the column's edges.)
+        .padding(.horizontal, -8)
         .frame(height: PlayerTransportRowHeight.value)
     }
 }
 
 /// The transport row's height.
 enum PlayerTransportRowHeight {
-    static let value: CGFloat = 44
+    static let value: CGFloat = 52
 }
 
-/// Previous, a round white play button, next. Large in the song's column,
-/// small under the cover while search or the queue is open.
+/// Previous, play, next, as plain glyphs. Large under the seek bar, small
+/// beside the song while search or the queue is open.
 struct PlayerTransport: View {
     enum Size {
         case large, small
 
-        var cell: CGFloat { self == .large ? 34 : 30 }
-        var disc: CGFloat { self == .large ? 44 : 34 }
-        var glyph: CGFloat { self == .large ? 17 : 13 }
+        /// Each button's target, and the glyphs in them.
+        var cell: CGFloat { self == .large ? 52 : 34 }
+        var play: CGFloat { self == .large ? 36 : 20 }
+        var glyph: CGFloat { self == .large ? 23 : 14 }
     }
 
     let size: Size
@@ -52,28 +56,23 @@ struct PlayerTransport: View {
     @Environment(\.playerLook) private var look
 
     var body: some View {
-        HStack(spacing: size == .large ? 6 : 4) {
+        HStack(spacing: size == .large ? 18 : 2) {
             Button(action: onPrevious) { glyph("backward.fill") }
-                .buttonStyle(TransportButtonStyle())
+                .buttonStyle(TransportButtonStyle(haloSize: size.cell))
                 .opacity(hasSong ? 1 : P.Ink.quaternary.opacity(increaseContrast: false))
                 .disabled(!hasSong)
                 .help("Previous").accessibilityLabel("Previous track")
             Button(action: onPlayPause) {
-                ZStack {
-                    Circle().fill(.white)
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: size.disc * 0.38, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .offset(x: isPlaying ? 0 : size.disc * 0.03)
-                        .contentTransition(look.reduceMotion ? .opacity : .symbolEffect(.replace))
-                }
-                .frame(width: size.disc, height: size.disc)
-                .contentShape(Circle())
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: size.play, weight: .medium))
+                    .contentTransition(look.reduceMotion ? .opacity : .symbolEffect(.replace))
+                    .frame(width: size.cell, height: size.cell)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(TransportButtonStyle(halo: false))
+            .buttonStyle(TransportButtonStyle(haloSize: size.cell))
             .help(isPlaying ? "Pause" : "Play").accessibilityLabel(isPlaying ? "Pause" : "Play")
             Button(action: onNext) { glyph("forward.fill") }
-                .buttonStyle(TransportButtonStyle())
+                .buttonStyle(TransportButtonStyle(haloSize: size.cell))
                 .opacity(hasSong ? 1 : P.Ink.quaternary.opacity(increaseContrast: false))
                 .disabled(!hasSong)
                 .help("Next").accessibilityLabel("Next track")
@@ -117,17 +116,17 @@ struct PlayerIconButton: View {
 /// Highlight on mouse-down, a quick press-in and a release that settles
 /// without overshoot. A faint circle on hover.
 struct TransportButtonStyle: ButtonStyle {
-    /// The faint circle behind on hover (not for the play disc, which is its own circle).
-    var halo = true
+    /// The faint circle behind on hover.
+    var haloSize = P.Glyph.button
 
     func makeBody(configuration: Configuration) -> some View {
-        TransportButtonBody(configuration: configuration, halo: halo)
+        TransportButtonBody(configuration: configuration, haloSize: haloSize)
     }
 }
 
 private struct TransportButtonBody: View {
     let configuration: ButtonStyleConfiguration
-    let halo: Bool
+    let haloSize: CGFloat
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.playerLook) private var look
@@ -138,11 +137,10 @@ private struct TransportButtonBody: View {
         let pressed = configuration.isPressed
         configuration.label
             .background {
-                Circle().fill(.white.opacity(!halo ? 0 : pressed ? P.Fill.selected : hovering && enabled ? P.Fill.hover : 0))
-                    .frame(width: P.Glyph.button, height: P.Glyph.button)
+                Circle().fill(.white.opacity(pressed ? P.Fill.selected : hovering && enabled ? P.Fill.hover : 0))
+                    .frame(width: haloSize, height: haloSize)
                     .animation(hovering ? P.Motion.feedback : P.Motion.feedbackOut, value: hovering)
             }
-            .brightness(!halo && hovering && enabled ? -0.06 : 0)
             .scaleEffect(pressed && !look.reduceMotion ? P.Motion.pressScale : 1)
             .animation(look.reduceMotion ? nil : pressed ? P.Motion.press : P.Motion.release,
                        value: pressed)

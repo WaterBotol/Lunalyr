@@ -22,7 +22,6 @@ colors:
   player-ink-quaternary: "rgba(255,255,255,0.40)"  # 0.60; disabled and decoration only
   player-edge: "none; rgba(255,255,255,0.55) under Increase Contrast"
   player-veil: "rgba(0,0,0,0.24)"
-  player-tint: "ArtworkPalette.cardTint at 92% (deep + 8% accent), flat"
   album-accent: "ArtworkPalette.accent (cover's strongest hue, white ≥ 3:1)"
   album-deep: "ArtworkPalette.deep (same hue, dark, white ≥ 9:1)"
 
@@ -58,7 +57,7 @@ rounded:
   panel: 12
   card: 14
   preview: 18
-  player-card: 28      # = player cover 8 + padding 20 (concentric)
+  player-card: 32      # = small cover 8 + padding 24 (concentric)
   pill: 9999
 
 spacing: [2, 4, 8, 12, 16, 20, 24, 32]
@@ -77,11 +76,11 @@ motion:
   ca-ease-in: "cubic-bezier(0.3, 0, 1, 1)"
 
 components:
-  player-card: { width: 640, padding: 20, radius: "{rounded.player-card}", fill: "material + veil + flat album tint", edge: "{colors.player-edge}", shadow: "black 32%, blur 28, y 12" }
-  player-cover: { size: 176, radius: "{rounded.artwork}", edge: "{colors.player-edge}", shadow: "black 35%, blur 12, y 6" }
+  player-card: { width: 412, height: 560, padding: 24, radius: "{rounded.player-card}", fill: "the cover, melting into its blurred self under album-deep", edge: "{colors.player-edge}", shadow: "black 32%, blur 28, y 12" }
+  player-cover: { size: "412 to the card's edges; 52 in the corner over a list", radius: "0; {rounded.artwork} in the corner" }
   player-capsule: { radius: "{rounded.control}", fill: "album-deep 96%", edge: "{colors.player-edge}" }
   player-icon-button: { size: 30, glyph: "13 medium", hover: "white 8%", on: "white 16%" }
-  player-play-disc: { size: "44 (34 small)", fill: white, glyph: "black, semibold" }
+  player-play: { glyph: "36 (20 small), white, no disc" }
   player-row: { radius: "{rounded.row}", selected: "white 16%", thumb: "36 or 30, {rounded.thumb}" }
   player-field: { height: 36, radius: "{rounded.control}", fill: "black 24%", edge: "none at rest; focus ring white 70% at 1.5" }
 ---
@@ -178,14 +177,13 @@ Principles:
 ## Layout
 
 - **Spacing** on a 4 pt grid: 2, 4, 8, 12, 16, 20, 24, 32 (`LunalyrDesign.Spacing`). Related
-  rows 8, groups 16, panel padding 18, window padding 20, the player card's padding 20.
+  rows 8, groups 16, panel padding 18, window padding 20, the player card's padding 24.
 - **Alignment**: one left edge per column. Section labels sit on the same edge as the row
   content under them (rows have 6 pt inner padding; labels take the same).
 - **Concentric corners**: an inner shape's radius plus its inset equals the outer radius (player
-  card 28 = cover 8 + padding 20).
-- **Desktop player geometry** (unchanged by the 2026-11 rework, tested by
-  `PlayerSleeveTests`): card 640 wide, cover 176, right column 364, centred on its screen at
-  every height so search and the queue grow it evenly up and down.
+  card 32 = small cover 8 + padding 24).
+- **Desktop player geometry** (tested by `PlayerSleeveTests`): card 412 × 560, column 364,
+  centred on its screen, the same with search or the queue open.
 
 ## Elevation and depth
 
@@ -211,7 +209,7 @@ gradients belong to the wallpaper, which is content, not chrome.
 | panel | 12 | the menu-bar panel |
 | card | 14 | window cards and tiles |
 | preview | 18 | the wallpaper preview |
-| player card | 28 | the desktop player |
+| player card | 32 | the desktop player |
 | pill | ∞ | the player switch, the play disc, the Done button |
 
 Always `style: .continuous` (the macOS default corner, not a decorative squircle motif: no
@@ -219,17 +217,22 @@ squircle-shaped badges or icon tiles as ornament).
 
 ## Components
 
-### Desktop player ("Sleeve")
-- **Card**: material, veil, the flat album tint, one shadow. Left: the cover with the
-  record peeking out (it slides in on pause with `emphasised`; still under Reduce Motion). Right:
-  the player's name (dot + `label`, secondary, a chevron in tertiary), the title, the artist, the
-  album, the seek row, the controls row.
+### Desktop player
+- **Card**: the cover itself. 412 × 560, radius 32, one size whatever is open in it. The artwork
+  fills the top to the card's edges and melts into its own colours, blurred, at the foot; the
+  album's deep shade over that (`Fill.foot`, 91 % under small type) keeps white type readable on
+  any cover. No box, material, border or ornament round it.
+- **Song**: the title, then the artist and album on one line, the seek row, the controls row, all
+  on the left edge of the column.
+- **Paused**: the cover rests, a little darker and greyer (`settle`).
 - **Seek row**: hairline track; thickens with a white knob on hover; takes the album accent while
   dragging. Times in `time`, tertiary at rest, secondary while active. Capsules over it (lyric and
   time) use the card's deep shade: a piece of the card lifted, not a second accent.
-- **Controls**: previous / white play disc / next on the left; search, queue, film on the right
-  as 30 pt icon buttons (13 pt medium glyphs, secondary; 16 % white disc while their pane is
-  open). Press sinks to 94 % with `press`, releases with `release`; no overshoot.
+- **Controls**: previous, play and next in the middle as plain glyphs (23 and 36 pt) with a round
+  halo on hover; search and the queue at the row's ends. Press sinks to 94 % with `press`, releases
+  with `release`; no overshoot.
+- **Search and the queue** open in the same card: the cover draws up into the corner (52 pt), the
+  song and a small transport beside it, the list under them on the deep shade (`Fill.list`).
 - **Search**: the player switch (a pill in a 24 % black well, the chosen player white with black
   text), the field (36 tall, well fill, no edge at rest; focus ring 70 % white at 1.5 pt), results
   as rows with a 36 pt thumb, a tertiary plain-text label ("Library", "Album", never a pill)

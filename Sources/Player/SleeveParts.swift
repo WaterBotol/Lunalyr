@@ -3,87 +3,56 @@ import SwiftUI
 
 private typealias P = LunalyrDesign.Player
 
-// The pieces of the desktop player's "Sleeve" card: its glass, the record,
-// the note over it, and the search and queue that take over its right-hand
-// column. `DesktopPlayerView` lays them out.
+// The pieces of the desktop player's card: what the cover melts into, the
+// note over it, and the search and queue that open in it.
+// `DesktopPlayerView` lays them out.
 
 // MARK: - Card
 
-/// The card's glass: the system's frosted material with the album's colours
-/// washed over it (its strongest colour at the top, a deep shade below), a
-/// lit rim and a soft shadow. Solid under Reduce Transparency, with a firmer
-/// edge under Increase Contrast. In the hit mask, one solid block: every
-/// point of the card takes the click, never Finder.
-struct SleeveCardBackground: View {
+/// Behind the cover and past its foot: the same artwork, drawn out to the
+/// card's height and blurred until only its colours are left, deepened with the
+/// album's dark shade so white type reads on any cover. With search or the
+/// queue open (`open`), all of it is deep. Without artwork, a plain dusk.
+struct PlayerBackdrop: View {
+    let artwork: NSImage?
     let palette: ArtworkPalette
-    let hasSong: Bool
-    @Environment(\.playerLook) private var look
-    @Environment(\.playerMaskRender) private var maskRender
-    @Environment(\.playerPreview) private var preview
+    let open: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: P.Radius.card, style: .continuous)
-        if maskRender {
-            shape.fill(Color.black)
-        } else if look.reduceTransparency {
-            shape.fill(palette.deep.mixed(with: .init(0.06, 0.06, 0.07), 0.35).color)
-                .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
-        } else {
-            // The material, a veil so white type always reads, and the album's
-            // colour as one flat tint (no gradient in chrome). One shadow; an
-            // edge only under Increase Contrast.
-            ZStack {
-                glass
-                Color.black.opacity(P.Fill.veil)
-                wash.opacity(P.Fill.tint)
+        let width = DesktopPlayerView.width, height = DesktopPlayerView.height
+        ZStack {
+            palette.deepColor
+            if let artwork {
+                Image(nsImage: artwork).resizable()
+                    .frame(width: width, height: height)
+                    .blur(radius: 34, opaque: true)
+                    .saturation(1.25)
+                palette.deepColor.opacity(open ? P.Fill.list : 0)
+            } else {
+                LinearGradient(colors: [palette.accentColor.opacity(0.30), .clear], startPoint: .top, endPoint: .bottom)
             }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
-            .shadow(color: P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
         }
-    }
-
-    /// The card's tint: the deep shade with a little of the accent in it.
-    private var wash: Color { palette.cardTint.color }
-
-    /// The system material; a preview, which can't draw it, shows the
-    /// scene behind blurred instead.
-    @ViewBuilder
-    private var glass: some View {
-        if let backdrop = preview?.backdrop {
-            GeometryReader { proxy in
-                let frame = proxy.frame(in: .named(PlayerPreview.space))
-                backdrop
-                    .offset(x: -frame.minX, y: -frame.minY)
-                    .blur(radius: 30, opaque: true)
-                    .saturation(1.4)
-            }
-        } else {
-            Rectangle().fill(.ultraThinMaterial)
-        }
+        .frame(width: width, height: height)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
-/// The record peeking out of the sleeve, its label in the album's colours.
-struct SleeveRecord: View {
-    let size: CGFloat
+/// The dark the song is written on: none over the picture, deep at the foot
+/// of the card, over the cover and what it melts into alike, so where one
+/// ends can't be seen.
+struct PlayerFoot: View {
     let palette: ArtworkPalette
 
     var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Color(white: 0.17), Color(white: 0.03)], center: .center,
-                                         startRadius: 0, endRadius: size / 2))
-            ForEach(Array(stride(from: size * 0.2, to: size * 0.49, by: 3.5)), id: \.self) { radius in
-                Circle().stroke(Color.white.opacity(0.05), lineWidth: 0.6).frame(width: radius * 2, height: radius * 2)
-            }
-            Circle().fill(AngularGradient(colors: [.clear, .white.opacity(0.07), .clear, .white.opacity(0.05), .clear],
-                                          center: .center))
-            Circle().fill(palette.accentColor)
-                .frame(width: size * 0.33, height: size * 0.33)
-            Circle().fill(Color(white: 0.05)).frame(width: 6, height: 6)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: P.Shadow.coverColor, radius: 6, x: 3)
+        LinearGradient(stops: [.init(color: palette.deepColor.opacity(0), location: 0.40),
+                               .init(color: palette.deepColor.opacity(0.56), location: 0.60),
+                               .init(color: palette.deepColor.opacity(P.Fill.foot), location: 0.73),
+                               .init(color: palette.deepColor.opacity(0.95), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.height)
+            .allowsHitTesting(false)
     }
 }
 

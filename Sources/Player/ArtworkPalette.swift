@@ -59,8 +59,6 @@ struct ArtworkPalette: Equatable, Sendable {
     var fromArtwork: Bool
 
     var accentColor: Color { accent.color }
-    /// The desktop player card's flat tint: the deep shade with a little of the accent.
-    var cardTint: RGB { deep.mixed(with: accent, fromArtwork ? 0.08 : 0.04) }
     var deepColor: Color { deep.color }
 
     static let neutral = ArtworkPalette(accent: RGB(0.50, 0.52, 0.62), deep: RGB(0.13, 0.13, 0.17), fromArtwork: false)

@@ -45,10 +45,12 @@ extension LunalyrDesign {
             static let selected: Double = 0.16
             /// A recessed well: the search field, the player switch's track.
             static let well: Double = 0.24
-            /// The card's veil over the material, so white type always reads.
+            /// A veil over a material, so white type always reads (capsules, floating lyrics).
             static let veil: Double = 0.24
-            /// The album tint over the veil (`ArtworkPalette.cardTint`).
-            static let tint: Double = 0.92
+            /// The album's deep shade over its blurred cover: under a list, and
+            /// under the small type at the foot of the card.
+            static let list: Double = 0.91
+            static let foot: Double = 0.91
             /// A placeholder tile while a cover loads.
             static let placeholder: Double = 0.1
         }
@@ -98,7 +100,7 @@ extension LunalyrDesign {
 
         enum Radius {
             /// The card. Concentric with the cover: cover radius + padding.
-            static let card: CGFloat = 28
+            static let card: CGFloat = 32
             static let cover: CGFloat = 8
             /// Search field, capsules, the note.
             static let control: CGFloat = 10
@@ -151,8 +153,8 @@ extension LunalyrDesign {
             /// A button pressed in, and let go (no overshoot).
             static let press = LunalyrDesign.Motion.press
             static let release = LunalyrDesign.Motion.release
-            /// The record sliding in and out of the sleeve.
-            static let record = LunalyrDesign.Motion.emphasised
+            /// The cover settling as the music stops, and waking as it starts.
+            static let settle = LunalyrDesign.Motion.emphasised
             /// The rise, in points, as the card appears.
             static let rise: CGFloat = 8
             /// How far a button sinks when pressed.

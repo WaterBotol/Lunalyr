@@ -58,51 +58,25 @@ struct PlayerNow: Equatable {
     var idleTitle = "Nothing playing"
 }
 
-/// The player that lives on the desktop, "Sleeve": one card washed in the
-/// album's own colours. On the left the cover, with the record peeking out
-/// of it (it slides back in on pause); on the right the player, the song,
-/// the seek bar and a row with play, search and the queue.
-/// Search and the queue take over the right-hand column; the cover stays as
-/// the anchor, with the song and the transport under it.
+/// The player that lives on the desktop: the cover itself. The artwork fills
+/// the card to its edges and melts into its own colours at the foot, where
+/// the song, the seek bar and the controls are. Search and the queue open in
+/// the same card, at the same size: the cover draws up into its corner, the
+/// song beside it, and the list has the rest.
 struct DesktopPlayerView: View {
-    static let width: CGFloat = 640
-    static let cover: CGFloat = 176
-    static let column: CGFloat = 364
-    static let artWidth: CGFloat = 216
-    static let padding: CGFloat = 20
+    static let column = CGFloat(ScrubMath.barWidth)
+    static let padding: CGFloat = 24
+    static let width: CGFloat = column + 2 * padding
     static let radius: CGFloat = P.Radius.card
-    /// The card at rest.
-    static let restHeight: CGFloat = cover + 2 * padding
-    /// The card at its tallest (the queue open).
-    static var tallestHeight: CGFloat { columnHeight(.queue) + 2 * padding }
+    /// The card, the same height whatever is open in it.
+    static let height: CGFloat = width + 148
+    /// The cover, drawn up into the corner while search or the queue is open.
+    static let thumb: CGFloat = 52
 
-    /// Where the card's top sits in the panel (centred on the screen): the
-    /// card is centred at every size, so opening search or the queue grows
-    /// it up and down alike and it stays in the middle.
-    static func cardTop(panelHeight: CGFloat, cardHeight: CGFloat = restHeight) -> CGFloat {
+    /// Where the card's top sits in the panel (centred on the screen).
+    static func cardTop(panelHeight: CGFloat, cardHeight: CGFloat = height) -> CGFloat {
         max(0, (panelHeight - cardHeight) / 2)
     }
-
-    /// The card's height for each pane: the taller of the cover column (the
-    /// cover alone, or with the song and transport under it while search or
-    /// the queue is open) and the right-hand column, with the padding.
-    static func cardHeight(_ pane: DesktopPlayerModel.Pane, queueRows: Int = .max) -> CGFloat {
-        max(pane == .song ? cover : compactArtHeight, columnHeight(pane, queueRows: queueRows)) + 2 * padding
-    }
-
-    /// The right-hand column's height for each pane. A queue of a song or
-    /// two (Spotify shares only the one playing) keeps to the height of the
-    /// cover with the song and transport under it.
-    static func columnHeight(_ pane: DesktopPlayerModel.Pane, queueRows: Int = .max) -> CGFloat {
-        switch pane {
-        case .song: return cover
-        case .search: return 300
-        case .queue: return queueRows <= 2 ? compactArtHeight : 334
-        }
-    }
-
-    /// The cover with the song's title and the small transport under it.
-    static let compactArtHeight: CGFloat = cover + 96
 
     /// The song's titles while the seek bar's capsules are up over them:
     /// all but gone, so the capsules read.
@@ -165,8 +139,7 @@ struct DesktopPlayerView: View {
         let palette = ArtworkPalette.of(now.track == nil ? nil : now.artwork)
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                Color.clear.frame(height: Self.cardTop(panelHeight: proxy.size.height,
-                                                       cardHeight: Self.cardHeight(pane, queueRows: model.queue.count)))
+                Color.clear.frame(height: Self.cardTop(panelHeight: proxy.size.height))
                 card(now: now, palette: palette, shown: shown)
                 Spacer(minLength: 0)
             }
@@ -284,22 +257,32 @@ struct DesktopPlayerView: View {
     // MARK: Card
 
     private func card(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
-        let pane = self.pane
-        return HStack(alignment: .top, spacing: Self.padding) {
-            artColumn(now: now, palette: palette, compact: pane != .song)
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            if maskRender {
+                // Every point of the card takes the click, never Finder.
+                Color.black
+            } else {
+                PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: pane != .song)
+            }
+            coverButton(now: now, whole: pane == .song)
+            if !maskRender, now.track != nil, now.artwork != nil {
+                PlayerFoot(palette: palette).opacity(pane == .song ? 1 : 0)
+            }
             Group {
                 switch pane {
-                case .song: songColumn(now: now, palette: palette, shown: shown)
-                case .search: searchColumn
-                case .queue: queueColumn(now: now)
+                case .song: songPane(now: now, palette: palette, shown: shown)
+                case .search, .queue: listPane(now: now)
                 }
             }
-            .frame(width: Self.column, height: Self.columnHeight(pane, queueRows: model.queue.count), alignment: .topLeading)
+            .frame(width: Self.column, height: Self.height - 2 * Self.padding, alignment: .bottomLeading)
+            .padding(Self.padding)
             .transition(.opacity)
         }
-        .padding(Self.padding)
-        .frame(width: Self.width, alignment: .topLeading)
-        .background(SleeveCardBackground(palette: palette, hasSong: now.track != nil))
+        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
+        .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
         .overlay(alignment: .top) {
             PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil,
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
@@ -309,52 +292,30 @@ struct DesktopPlayerView: View {
         .accessibilityLabel("Lunalyr player")
     }
 
-    // MARK: Art column
+    // MARK: Cover
 
-    private func artColumn(now: PlayerNow, palette: ArtworkPalette, compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ZStack(alignment: .leading) {
-                if let track = now.track, !track.isAdvert {
-                    // The record slides back into the sleeve on pause; under
-                    // Reduce Motion it stays where it is.
-                    let out = displayedPlaying || look.reduceMotion
-                    SleeveRecord(size: Self.cover - 6, palette: palette)
-                        .offset(x: out ? 40 : 14)
-                        .animation(look.reduceMotion ? nil : P.Motion.record, value: out)
-                        .accessibilityHidden(true)
+    /// The cover: the whole top of the card, melting away at its foot, or
+    /// (`whole` false) small in the corner over search or the queue.
+    private func coverButton(now: PlayerNow, whole: Bool) -> some View {
+        let side = whole ? Self.width : Self.thumb
+        return Button(action: coverClicked) {
+            coverImage(now: now, whole: whole)
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: whole ? 0 : P.Radius.cover, style: .continuous))
+                // Paused, it rests: a little darker and greyer.
+                .saturation(displayedPlaying || now.track == nil ? 1 : 0.72)
+                .brightness(displayedPlaying || now.track == nil ? 0 : -0.07)
+                .mask {
+                    LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white, location: whole ? 0.52 : 1),
+                                           .init(color: .white.opacity(whole ? 0.55 : 1), location: whole ? 0.74 : 1),
+                                           .init(color: .white.opacity(whole ? 0 : 1), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
                 }
-                coverButton(now: now)
-            }
-            .frame(width: Self.artWidth, height: Self.cover, alignment: .leading)
-            if compact {
-                // The song and the transport sit centred under the cover.
-                VStack(alignment: .center, spacing: 2) {
-                    Text(now.track?.title ?? now.idleTitle).font(P.TypeScale.rowTitle).lineLimit(1)
-                    if let artist = now.track?.artist, !artist.isEmpty {
-                        Text(artist).font(P.TypeScale.meta).foregroundStyle(P.Ink.secondary.color(look))
-                            .lineLimit(1)
-                    }
-                }
-                .multilineTextAlignment(.center)
-                .frame(width: Self.cover, alignment: .center)
-                transport(.small)
-                    .frame(width: Self.cover, alignment: .center)
-            }
-        }
-        .frame(width: Self.artWidth, alignment: .topLeading)
-    }
-
-    private func coverButton(now: PlayerNow) -> some View {
-        Button(action: coverClicked) {
-            coverImage(now: now)
-                .frame(width: Self.cover, height: Self.cover)
-                .clipShape(RoundedRectangle(cornerRadius: P.Radius.cover, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: P.Radius.cover, style: .continuous)
-                    .strokeBorder(P.Line.hairline(look), lineWidth: 0.5))
-                .shadow(color: P.Shadow.coverColor, radius: P.Shadow.coverRadius, y: P.Shadow.coverY)
                 .contentShape(Rectangle())
         }
         .buttonStyle(CoverButtonStyle())
+        .animation(look.reduceMotion ? nil : P.Motion.settle, value: displayedPlaying)
+        .padding(whole ? 0 : Self.padding)
         .disabled(now.track == nil)
         .help(now.track == nil ? "" : "Click to play or pause, double-click to open \(playingKind.shortName)")
         .accessibilityElement(children: .ignore)
@@ -367,14 +328,15 @@ struct DesktopPlayerView: View {
     }
 
     @ViewBuilder
-    private func coverImage(now: PlayerNow) -> some View {
+    private func coverImage(now: PlayerNow, whole: Bool) -> some View {
         if now.track != nil, let artwork = now.artwork {
-            Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+            Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
         } else {
             ZStack {
-                Color.white.opacity(P.Fill.placeholder)
+                Color.white.opacity(whole ? 0 : P.Fill.placeholder)
                 Image(systemName: now.track?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
-                    .font(.system(size: 40, weight: .light)).foregroundStyle(P.Ink.quaternary.color(look))
+                    .font(.system(size: whole ? 84 : 20, weight: .light)).foregroundStyle(P.Ink.quaternary.color(look))
+                    .offset(y: whole ? -30 : 0)
             }
         }
     }
@@ -405,64 +367,39 @@ struct DesktopPlayerView: View {
         NSRunningApplication.runningApplications(withBundleIdentifier: kind.bundleID).first?.activate()
     }
 
-    // MARK: Song column
+    // MARK: Song
 
-    private func songColumn(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
+    private func songPane(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
         let kind = ScrubRowKind.of(track: now.track, canSeek: canSeek)
         return VStack(alignment: .leading, spacing: 0) {
-            playerLabel
+            Spacer(minLength: 0)
             ScrubActivityReader(activity: scrub.activity) { activity in
                 titles(now: now)
                     .opacity(Self.titleOpacity(dimmed: activity.capsulesUp && kind == .seekable))
                     .animation(activity.capsulesUp ? P.Motion.feedbackOut : P.Motion.feedback,
                                value: activity.capsulesUp)
             }
-            Spacer(minLength: 0)
             if kind != .hidden {
                 seekRow(kind: kind, shown: shown)
+                    .padding(.top, 10)
             }
             controlsRow
-                .padding(.top, 4)
+                .padding(.top, 6)
         }
-    }
-
-    /// The player that is playing, small, over the song. A click opens the
-    /// search, where the switch is.
-    private var playerLabel: some View {
-        Button { openSearch() } label: {
-            HStack(spacing: 6) {
-                Circle().fill(playingKind.tint).frame(width: 6, height: 6)
-                Text(playingKind.shortName).font(P.TypeScale.label)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(P.Ink.tertiary.color(look))
-            }
-            .foregroundStyle(P.Ink.secondary.color(look))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Search \(model.player.shortName), or switch the player search uses")
-        .accessibilityLabel("Playing in \(playingKind.shortName)")
-        .accessibilityHint("Opens search, where you choose the player to search")
     }
 
     private func titles(now: PlayerNow) -> some View {
         let track = now.track
         let artist = track?.artist ?? "Search to start something"
         let album = track?.album.flatMap { $0.isEmpty || $0 == track?.title ? nil : $0 }
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text(track?.title ?? now.idleTitle)
                 .font(P.TypeScale.title)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.top, 12)
-            if !artist.isEmpty {
-                Text(artist).font(P.TypeScale.artist)
+                .lineLimit(1).minimumScaleFactor(0.75)
+            if !artist.isEmpty || album != nil {
+                Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
+                    .font(P.TypeScale.artist)
                     .foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
-                    .padding(.top, 2)
-            }
-            if let album {
-                Text(album).font(P.TypeScale.meta)
-                    .foregroundStyle(P.Ink.tertiary.color(look)).lineLimit(1)
-                    .padding(.top, 2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -571,7 +508,29 @@ struct DesktopPlayerView: View {
             playSelection: { model.playSelection() }), for: displayID)
     }
 
-    // MARK: Search column
+    // MARK: Search and the queue
+
+    /// The song beside its small cover with the transport, over the list.
+    private func listPane(now: PlayerNow) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(now.track?.title ?? now.idleTitle).font(P.TypeScale.rowTitle).lineLimit(1)
+                    if let artist = now.track?.artist, !artist.isEmpty {
+                        Text(artist).font(P.TypeScale.meta).foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                transport(.small)
+            }
+            .padding(.leading, Self.thumb + 12)
+            .frame(height: Self.thumb)
+            Group {
+                if pane == .search { searchColumn } else { queueColumn(now: now) }
+            }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
 
     private var searchColumn: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -592,8 +551,6 @@ struct DesktopPlayerView: View {
         }
         .onAppear { if !maskRender && preview == nil { searchFocused = true } }
     }
-
-    // MARK: Queue column
 
     private func queueColumn(now: PlayerNow) -> some View {
         let items: [PlayerQueueItem]
@@ -703,7 +660,7 @@ enum LibraryArtwork {
         return cache
     }()
     private static let batcher = ArtworkBatcher(desk: .shared)
-    /// Covers are drawn at `DesktopPlayerView.cover` points; a library
+    /// Covers in rows are drawn small; a library
     /// cover can be thousands of pixels, decoded on the main thread.
     static let maxPixelSize = 400
 

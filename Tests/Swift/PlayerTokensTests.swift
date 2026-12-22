@@ -22,11 +22,10 @@ final class PlayerTokensTests: XCTestCase {
         return result
     }
 
-    /// The card's colour over a white wallpaper: material (white, worst
-    /// case), the veil, then the album tint at its opacity.
+    /// The card where its small type is, over a cover that is white there
+    /// (the worst case): the deep shade at the lighter of its two opacities.
     private func card(_ palette: ArtworkPalette) -> RGB {
-        let veiled = RGB(1, 1, 1).mixed(with: RGB(0, 0, 0), P.Fill.veil)
-        return veiled.mixed(with: palette.cardTint, P.Fill.tint)
+        RGB(1, 1, 1).mixed(with: palette.deep, min(P.Fill.list, P.Fill.foot))
     }
 
     private func contrast(ink: P.Ink, on ground: RGB, increaseContrast: Bool = false) -> Double {

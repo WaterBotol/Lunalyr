@@ -106,26 +106,17 @@ final class PlayerSleeveTests: XCTestCase {
         XCTAssertEqual(model.queue.first(where: \.isCurrent)?.id, "q3", "nothing played")
     }
 
-    func testCardIsCentredAtEverySizeAndFitsThePanel() {
-        // At rest and with search or the queue open, the card's middle is the
-        // panel's (the screen's) middle.
-        for pane in [DesktopPlayerModel.Pane.song, .search, .queue] {
-            let card = DesktopPlayerView.cardHeight(pane, queueRows: 10)
-            let top = DesktopPlayerView.cardTop(panelHeight: 780, cardHeight: card)
-            XCTAssertEqual(top + card / 2, 390, accuracy: 0.5, "\(pane) centred")
-        }
-        XCTAssertEqual(DesktopPlayerView.cardHeight(.song), DesktopPlayerView.restHeight)
-        XCTAssertEqual(DesktopPlayerView.cardHeight(.queue), DesktopPlayerView.tallestHeight)
-        for height in [780.0, 700, 500, 300] as [CGFloat] {
-            let top = DesktopPlayerView.cardTop(panelHeight: height, cardHeight: DesktopPlayerView.tallestHeight)
+    func testCardIsCentredAndFitsThePanel() {
+        let height = DesktopPlayerView.height
+        XCTAssertEqual(DesktopPlayerView.cardTop(panelHeight: 780) + height / 2, 390, accuracy: 0.5, "centred")
+        for panel in [780.0, 700, 500, 300] as [CGFloat] {
+            let top = DesktopPlayerView.cardTop(panelHeight: panel)
             XCTAssertGreaterThanOrEqual(top, 0)
-            if height >= DesktopPlayerView.tallestHeight {
-                XCTAssertLessThanOrEqual(top + DesktopPlayerView.tallestHeight, height, "the open queue fits, \(height)")
-            }
+            if panel >= height { XCTAssertLessThanOrEqual(top + height, panel, "it fits, \(panel)") }
         }
+        // It fits the shortest screen a Mac has (900 points less the menu bar and the Dock).
+        XCTAssertLessThan(height, 700)
         XCTAssertEqual(CGFloat(ScrubMath.barWidth), DesktopPlayerView.column, "the bar spans the column")
-        XCTAssertEqual(DesktopPlayerView.artWidth + DesktopPlayerView.column + 3 * DesktopPlayerView.padding,
-                       DesktopPlayerView.width)
     }
 
     /// The hit mask is drawn from the same view: every part of the card
@@ -140,9 +131,7 @@ final class PlayerSleeveTests: XCTestCase {
             let fixture = SleeveFixture(state: state)
             let mask = try XCTUnwrap(ControlHitMask.render(fixture.player.environment(\.playerMaskRender, true),
                                                            size: panel), "\(state)")
-            let pane: DesktopPlayerModel.Pane = fixture.model.showsSearch ? .search : fixture.model.showsQueue ? .queue : .song
-            let height = DesktopPlayerView.cardHeight(pane, queueRows: fixture.model.queue.count)
-            let top = DesktopPlayerView.cardTop(panelHeight: panel.height, cardHeight: height)
+            let height = DesktopPlayerView.height, top = DesktopPlayerView.cardTop(panelHeight: panel.height)
             let inside = [
                 point(x: left + 108, fromTop: top + 108),                                // the cover
                 point(x: left + DesktopPlayerView.width - 30, fromTop: top + 30),          // top right
