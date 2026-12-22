@@ -435,7 +435,7 @@ struct ExtrasStep: View {
     @Model(\.settings) private var settings
     @Environment(\.lunalyrModels) private var models
 
-    static let panel = CGSize(width: 138, height: 230)
+    static let panel = CGSize(width: 176, height: 197)
 
     var body: some View {
         OnstageSpread(step: .extras) {

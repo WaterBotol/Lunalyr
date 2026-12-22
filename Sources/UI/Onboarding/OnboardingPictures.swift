@@ -19,7 +19,7 @@ enum OnboardingStill {
         image("OnboardingLayout-\(composition.rawValue)")
     }
 
-    /// Today's menu-bar panel, a song playing (480 x 800).
+    /// Today's menu-bar panel, a song playing (480 x 538).
     static var menuPanel: NSImage? { image(menuPanelName) }
     nonisolated static let menuPanelName = "OnboardingMenuPanel"
 

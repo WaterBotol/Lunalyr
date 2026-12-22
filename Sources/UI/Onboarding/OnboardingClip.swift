@@ -2,7 +2,8 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// A short screen recording of Lunalyr itself, shown in onboarding: the
+/// A short film of Lunalyr itself, shown in onboarding, drawn from its own
+/// views with invented songs (never a real one's words or video): the
 /// welcome's montage (the chat screen, Fable, karaoke's Stage, Hinge),
 /// karaoke's Stage and Neon looks, and
 /// Japanese readings. Each is an H.264 file with no audio
@@ -35,9 +36,9 @@ enum OnboardingClip: String, CaseIterable, Identifiable {
         switch self {
         // Low, so the chat screen's last bubble and the countdown show.
         case .welcome: return UnitPoint(x: 0.5, y: 0.62)
-        case .karaokeStage: return UnitPoint(x: 0.5, y: 0.6)
-        case .karaokeNeon: return UnitPoint(x: 0.5, y: 0.8)
-        case .readings: return UnitPoint(x: 0.5, y: 0.51)
+        case .karaokeStage: return UnitPoint(x: 0.5, y: 0.96)
+        case .karaokeNeon: return UnitPoint(x: 0.5, y: 0.96)
+        case .readings: return UnitPoint(x: 0.5, y: 0.6)
         }
     }
 
