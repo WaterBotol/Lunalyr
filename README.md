@@ -76,7 +76,7 @@
 ## All from the menu bar
 
 <p align="center">
-  <img src="docs/media/menu-bar-panel.png" width="300" alt="The menu-bar panel while a song plays: the song with its controls and current line, the Lyrics section with the lyric source, Lyric timing with Earlier and Later, Player and Layout, switches for Pause, Hide lyrics, Karaoke, Floating and Discord status, Search and Queue and Open Lyric Card">
+  <img src="docs/media/menu-bar-panel.png" width="300" alt="The menu-bar panel while a song plays: the song with its controls and current line, round buttons for Lyrics, Wallpaper, Karaoke and Floating, the Layout, where the lyrics came from, Timing with Earlier and Later, Search and Queue and Open Lyric Card">
   &nbsp;
   <img src="docs/media/menu-bar-karaoke.png" width="300" alt="The menu-bar panel with Karaoke on: Layout, Font, Readings, Title, Background, Full screen and Scoring, then Karaoke Controls and How to Sing Along">
 </p>

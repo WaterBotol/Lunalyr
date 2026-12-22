@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The menu-bar panel: direction 2's short menu (work/ui-redesign-mockups/
-/// final/SPEC.md section 7). Top to bottom: a waiting update, when the daily
-/// check found one; the song, its transport and progress; the line being
-/// sung; anything that needs the person's attention, with its fix; the Look
-/// switcher; Lyric timing, Tap to sync…, the music video's rows, Player ›;
-/// the Pause, Hide lyrics, Floating and Discord status switches; Open Lyric Card…; listen-along once a
-/// relay is set; then Settings…, Check for Updates… and Quit, like a menu. With Karaoke on, the
-/// middle is karaoke's own settings instead (`MenuBarKaraokePanel`).
+/// The menu-bar panel. Top to bottom: a waiting update, when the daily check
+/// found one; the song, its transport and progress; the line being sung;
+/// anything that needs the person's attention, with its fix; the four
+/// buttons (Lyrics, Wallpaper, Karaoke, Floating); Layout ›, Lyrics ›, the
+/// timing and the music video's rows; Search and Queue… and Open Lyric
+/// Card…; listen-along once a relay is set; then one line with Settings,
+/// Guide, More and Quit. With Karaoke on, the rows are karaoke's own
+/// settings instead (`MenuBarKaraokePanel`).
 /// Rows 24 high on frosted glass (opaque under Reduce Transparency), height
 /// to content, scrolling only past the screen. Esc closes it; ⌘, opens
 /// Settings. The pieces live in Sources/UI/MenuBar.
@@ -83,26 +83,20 @@ struct MenuBarView: View {
                     .focusSection()
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
-            if playing.current != nil {
-                // Where the lyrics came from (Looks are in Settings).
-                MenuPanelSeparator()
-                MenuBarLyricSource()
-                    .focusSection()
-            }
+            MenuPanelSeparator()
+            MenuBarTiles()
+                .focusSection()
             MenuPanelSeparator()
             if extras.karaoke {
-                // Karaoke's own settings in place of the usual middle.
+                // Karaoke's own settings in place of the usual rows.
                 MenuBarKaraokePanel()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    MenuBarLyricTiming()
                     MenuBarWallpaperControls()
+                    if playing.current != nil { MenuBarLyricSource() }
+                    MenuBarLyricTiming()
                 }
                 .focusSection()
-                MenuPanelSeparator()
-                MenuBarToggles()
-                    .focusSection()
-                MenuBarDiscordToggle()
                 MenuPanelSeparator()
                 MenuBarPlayerRow()
                 MenuBarLyricCardRow()

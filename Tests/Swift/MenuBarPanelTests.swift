@@ -51,12 +51,13 @@ final class MenuBarPanelTests: XCTestCase {
 
     func testTheSourceMenuListsEveryLyricsFoundThenTheWaysOut() {
         func menu(_ choices: LyricChoices) -> [MenuPanelMenuItem] {
-            MenuBarLyricSource.items(choices, use: { _ in }, automatic: {}, settings: {})
+            MenuBarLyricSource.items(choices, use: { _ in }, automatic: {}, again: {}, tapSync: ("Tap to Sync Lyrics…", {}), settings: {})
         }
         let items = menu(Self.found)
         let titles = items.filter { !$0.isSeparator }.map(\.title)
         XCTAssertEqual(titles, ["LRCLIB · Word by word", "NetEase · Line by line",
-                                "Musixmatch · Line by line — a live version", "Find Lyrics in Settings…"])
+                                "Musixmatch · Line by line — a live version", "Search Every Source Again", "Tap to Sync Lyrics…",
+                                "Find Lyrics in Settings…"])
         XCTAssertEqual(items.first?.checked, true)
         XCTAssertEqual(items.first?.enabled, false, "the lyrics showing can't be picked again")
         var pinned = Self.found
@@ -67,8 +68,18 @@ final class MenuBarPanelTests: XCTestCase {
 
     // MARK: Submenus
 
-    func testThePanelNoLongerOffersWallpaperChoicesButKeepsDiscord() {
-        XCTAssertEqual(MenuBarDiscordToggle.title, "Discord status")
+    /// What is set once and left is under More: the player, Discord and updates.
+    func testMoreHasThePlayerDiscordAndUpdates() {
+        var toggled = 0, chosen = 0
+        let items = MenuBarFooter.items(players: [("auto", "Automatic", true, { chosen += 1 }), ("music", "Apple Music", false, { chosen += 1 })],
+                                        discord: true, toggleDiscord: { toggled += 1 }, canUpdate: false, update: {})
+        XCTAssertEqual(items.filter { !$0.isSeparator && !$0.isHeader }.map(\.title),
+                       ["Automatic", "Apple Music", MenuBarFooter.discordTitle, MenuBarFooter.updatesTitle])
+        XCTAssertEqual(items.first { $0.id == "discord" }?.checked, true)
+        XCTAssertEqual(items.first { $0.id == "updates" }?.enabled, false, "until the update service has started")
+        items.first { $0.id == "discord" }?.action()
+        items.first { $0.id == "player.music" }?.action()
+        XCTAssertEqual([toggled, chosen], [1, 1])
     }
 
     func testSubmenuSeparatorsAreNotChoices() {

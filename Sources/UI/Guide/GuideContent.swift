@@ -471,7 +471,7 @@ enum GuideBook {
             .text("Switch on Karaoke in the menu-bar panel. The panel becomes the karaoke settings, and the lyrics go full screen on the display you choose (a TV, say), covering its menu bar and Dock while you keep using the Mac’s own screen. Esc leaves full screen."),
             .label("The looks"),
             .karaokeLooks,
-            .beside(.still("GuideMenuKaraoke"), size: CGSize(width: 200, height: 398), notes: [
+            .beside(.still("GuideMenuKaraoke"), size: CGSize(width: 240, height: 348), notes: [
                 GuideNote("Backing vocals and duets", "In Stage, Neon and Band, backing vocals get a lane of their own with an aqua 3-2-1 before they come in. Duets colour the second singer’s lines."),
                 GuideNote("Readings", "Readings › adds romanisation, a translation, or both."),
                 GuideNote("Backgrounds", "The song’s music video; without one, muted K-drama clips, else your wallpaper. Or always the clips, a folder of your videos, or your wallpaper."),
@@ -512,7 +512,7 @@ enum GuideBook {
             ]),
             .tip("How to Sing Along… in the karaoke panel walks you through it. Following AirPlay needs no permission. iPhone Mirroring carries no song details, so it can’t be followed."),
             .notes([
-                GuideNote("Player › Automatic", "Follows whichever player is playing, AirPlay included."),
+                GuideNote("More › Automatic", "Follows whichever player is playing, AirPlay included."),
                 GuideNote("Karaoke videos in a browser", "A karaoke video playing in a browser is read as the song it names."),
             ]),
         ]
@@ -525,12 +525,12 @@ enum GuideBook {
 
     private static func menuBar() -> GuidePage {
         let blocks: [GuideBlock] = [
-            .beside(.still(OnboardingStill.menuPanelName), size: CGSize(width: 210, height: 350), notes: [
+            .beside(.still(OnboardingStill.menuPanelName), size: CGSize(width: 260, height: 292), notes: [
                 GuideNote("The song and the line", "Controls, progress, and the line being sung. Open the lyric sheet to see every line; click one to play from there."),
-                GuideNote("Lyrics", "Where the lyrics came from, with Wrong lyrics? to pick another result and Search every source again."),
-                GuideNote("Lyric timing", "Earlier and Later move the lyrics in 0.05-second steps, remembered for that recording. Tap to sync lyrics… times them by hand."),
-                GuideNote("Switches", "Pause, Hide lyrics, Karaoke, Floating and Discord status, one click each."),
-                GuideNote("Search and Queue…, Open Lyric Card…", "The desktop player and lyric cards, a click away."),
+                GuideNote("Four buttons", "Lyrics, Wallpaper, Karaoke and Floating, on when lit."),
+                GuideNote("Layout and Lyrics", "The layout, and where the lyrics came from: pick another result, search every source again, or tap to sync."),
+                GuideNote("Timing", "Earlier and Later move the lyrics in 0.05-second steps, remembered for that recording."),
+                GuideNote("More", "Which player to follow, your Discord status and Check for Updates…."),
             ]),
             .tip("Turn on Show the current line in the menu bar (Settings › General › On screen) to see the lyric beside the crescent."),
             .text("The menu bar can also hide on each display with no app windows open, so the wallpaper runs to the top edge. Move the pointer up there to bring it back. The microphone, camera and screen recording dots are hidden with it. Over music videos, the web visualisers and Karaoke’s backgrounds the top is black, fading into the picture. Off until you turn it on; Your wallpaper keeps the menu bar."),
@@ -649,7 +649,7 @@ enum GuideBook {
             .label("AirPlay and everything else"),
             .text("Songs AirPlayed to the Mac from an iPhone or iPad, and apps that show what they play in Control Center."),
             .notes([
-                GuideNote("Player › Automatic", "Follows whichever is playing. Choosing one means Lunalyr never sends the others anything."),
+                GuideNote("More › Automatic", "Follows whichever is playing. Choosing one means Lunalyr never sends the others anything."),
                 GuideNote("Lyric timing per recording", "Nudges you make are remembered for that recording, in whichever player."),
             ]),
             .place("Settings › General › Music players", .settings(.players)),
@@ -715,7 +715,7 @@ enum GuideBook {
             .label("Updates"),
             .text("Once a day Lunalyr checks quietly for a new release. When there is one, the crescent turns into a violet circle with a down arrow: click it and choose Update… to see what’s new and install it, or Later. Nothing downloads or installs until you choose."),
             .notes([
-                GuideNote("Check for Updates…", "In the menu-bar panel and in Settings › General."),
+                GuideNote("Check for Updates…", "Under More in the menu-bar panel, and in Settings › General."),
                 GuideNote("What’s new", "After an update, a card in the menu-bar panel lists what changed."),
             ]),
             .place("Settings › General › Check for updates automatically", .settings(.general)),
@@ -735,10 +735,10 @@ enum GuideBook {
                 .text("Make sure a song is playing in a player Lunalyr follows, and that the player is on in Settings › General › Music players."),
                 .text("Check that Lunalyr may control your player in System Settings › Privacy & Security › Automation. If you declined and Lunalyr isn’t listed, run this and open Lunalyr again to be asked once more:"),
                 .code("tccutil reset AppleEvents local.verso.custom"),
-                .text("The menu-bar panel’s Lyrics section shows where lyrics came from. If no source had them, choose Search every source again, turn on more sources in Settings › Timing & sources, or import an LRC or TTML file."),
+                .text("The menu-bar panel’s Lyrics row shows where lyrics came from. If no source had them, choose Search Every Source Again in its menu, turn on more sources in Settings › Timing & sources, or import an LRC or TTML file."),
             ]),
             GuideQuestion("The wrong lyrics, or lyrics early or late", [
-                .text("Choose Wrong lyrics? in the menu-bar panel to pick another result. For timing, use Earlier and Later, or Tap to sync lyrics…; it’s saved for that recording. For a music video out of step, use Video earlier and Video later, or let it time itself from the video’s captions."),
+                .text("Choose Wrong lyrics? in the menu-bar panel to pick another result. For timing, use Earlier and Later, or Tap to sync in the Lyrics row’s menu; it’s saved for that recording. For a music video out of step, use Video earlier and Video later, or let it time itself from the video’s captions."),
             ]),
             GuideQuestion("The visualiser or Karaoke’s pitch score doesn’t hear the music", [
                 .text("Turn on System audio in Settings › Look › Wallpaper › Music response and look for Receiving audio."),

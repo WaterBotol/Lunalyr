@@ -59,7 +59,7 @@ Lyrics in Japanese, Chinese or Korean can show their reading under the line (rom
 
 ## Around your Mac
 
-- **The menu-bar panel** has the song, the line being sung, a lyric sheet of every line (click one to play from there), where the lyrics came from with **Wrong lyrics?**, timing nudges in 0.05-second steps, and one-click switches for Karaoke, floating lyrics and your Discord status.
+- **The menu-bar panel** has the song, the line being sung, a lyric sheet of every line (click one to play from there), four buttons (**Lyrics**, **Wallpaper**, **Karaoke** and **Floating**, on when lit), the layout, where the lyrics came from (with other results, a fresh search and tap to sync in its menu) and timing nudges in 0.05-second steps. **More** has the player to follow, your Discord status and Check for Updates….
 - **Floating lyrics** show over your apps instead of on the desktop, or both at once, chosen per display. The song's title card can float as its own window.
 - **The desktop player**: rest the pointer on an uncovered part of the desktop (or choose **Search and Queue…**, ⌃⌥⌘S) to see what's playing, Music's real Up Next and a search that plays a song next.
 - **Discord status** shows the line being sung, the song and line, the song or the artist. **Listen along** lets friends follow your song in their own player.
@@ -78,7 +78,7 @@ In **Settings › Timing & sources** you can reorder or turn off sources, pick a
 - **YouTube Music**, **SoundCloud** and **Amazon Music** in Safari, Chrome, Arc, Brave or Edge, once you turn on web players (each browser also needs **Allow JavaScript from Apple Events**).
 - **AirPlay and other apps**: songs AirPlayed to the Mac from an iPhone or iPad, and apps that show what they play in Control Center. A karaoke video in a browser is read as the song it names.
 
-**Player › Automatic** (in the menu-bar panel, or **Settings › General › Music players**) follows whichever is playing; choosing one means Lunalyr never sends the others anything. **Look ahead in the queue** fetches the next songs' lyrics early, so they're ready when the song changes.
+**Automatic** (under **More** in the menu-bar panel, or **Settings › General › Music players**) follows whichever is playing; choosing one means Lunalyr never sends the others anything. **Look ahead in the queue** fetches the next songs' lyrics early, so they're ready when the song changes.
 
 ## Accessibility
 
@@ -177,14 +177,14 @@ Lunalyr has no Dock icon while its windows are closed. On a MacBook with a notch
   tccutil reset AppleEvents local.verso.custom
   ```
 
-- The menu-bar panel's **Lyrics** section shows where the lyrics came from. If no source had them, choose **Search every source again**, turn on more sources in **Settings › Timing & sources**, or import an LRC or TTML file.
+- The menu-bar panel's **Lyrics** row shows where the lyrics came from. If no source had them, choose **Search Every Source Again** in its menu, turn on more sources in **Settings › Timing & sources**, or import an LRC or TTML file.
 
 </details>
 
 <details>
 <summary><b>The wrong lyrics, or lyrics early or late</b></summary>
 
-Choose **Wrong lyrics?** in the menu-bar panel to pick another result. For timing, use **Earlier** and **Later** in the panel, or **Tap to sync lyrics…**; the timing is saved for that recording. For a music video that is out of step, use **Video earlier** and **Video later**, or let it time itself from the video's captions.
+Choose **Wrong lyrics?** in the menu-bar panel to pick another result. For timing, use **Earlier** and **Later** in the panel, or tap to sync in the **Lyrics** row's menu; the timing is saved for that recording. For a music video that is out of step, use **Video earlier** and **Video later**, or let it time itself from the video's captions.
 
 </details>
 

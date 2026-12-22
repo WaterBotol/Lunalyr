@@ -115,7 +115,7 @@ final class MenuBarTests: XCTestCase {
         XCTAssertEqual(MenuBarView.transportTitle(playing: true), TransportControls.title(playing: true))
         XCTAssertEqual(MenuBarView.subtitle(for: nil, idlePrompt: "Play a song in Music"), "Play a song in Music")
         XCTAssertEqual(MenuBarView.placeholderSymbol(for: nil), "music.note")
-        XCTAssertFalse(MenuBarToggles.pausedNote.isEmpty)
+        XCTAssertFalse(MenuBarTiles.pausedNote.isEmpty)
         XCTAssertEqual(MenuBarMirroringBanner.title, "Lyrics hidden while mirroring")
         XCTAssertTrue(MenuBarMirroringBanner.question.hasSuffix("?"), "the first time, it asks")
     }
@@ -128,7 +128,8 @@ final class MenuBarTests: XCTestCase {
         let extras = LunalyrExtras(defaults: defaults)
         extras.announce = { _ in }
         var symbols = [extras.pauseActionSymbol, extras.lyricsActionSymbol, MenuBarMirroringBanner.symbol,
-                       "photo.on.rectangle", "leaf.fill", "eye.slash"]
+                       "photo.on.rectangle", "leaf.fill", "eye.slash", "gearshape", "questionmark.circle", "ellipsis.circle"]
+            + MenuBarTiles.symbols
         extras.toggleWallpaperPause()
         extras.toggleLyrics()
         symbols += [extras.pauseActionSymbol, extras.lyricsActionSymbol]

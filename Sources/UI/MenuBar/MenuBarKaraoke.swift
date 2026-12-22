@@ -4,28 +4,11 @@ import SwiftUI
 // MARK: - The menu-bar panel's karaoke rows
 //
 // Karaoke on: the middle of the panel turns into karaoke settings
-// (work/karaoke-mode-renders/round2/README.md §2): the switch, Layout ›,
-// Title ›, Background ›, Full screen › and How to Sing Along…; then Lyric
-// timing, the video's rows while a music video is the background, Pause
-// and Floating (no Hide lyrics: Karaoke keeps its lyrics on), and Player ›. Hidden meanwhile: Discord, Search
-// and Queue, Open Lyric Card, Listen along and the usual Layout list.
-
-/// The Karaoke switch, as the normal panel shows it.
-@MainActor
-struct MenuBarKaraokeSwitch: View {
-    @Model(\.extras) private var extras
-
-    var body: some View {
-        // Lyrics set as karaoke rooms set them, in place of the layout.
-        QuickToggle("Karaoke", isOn: extras.karaoke, accessibilityTitle: "Karaoke mode",
-                    state: "Karaoke mode on") {
-            extras.toggleKaraoke()
-        }
-        .accessibilityHint(extras.karaoke ? "Returns the lyrics to their layout and the player you had"
-                           : "Shows the lyrics as karaoke, two lines at the foot, and follows AirPlay")
-        .help(extras.karaoke ? "" : "Player switches to AirPlay while Karaoke is on")
-    }
-}
+// (work/karaoke-mode-renders/round2/README.md §2), under the same four
+// buttons: Layout ›, Title ›, Background ›, Full screen › and How to Sing
+// Along…; then the timing and the video's rows while a music video is the
+// background. Hidden meanwhile: Search and Queue, Open Lyric Card, Listen
+// along and the usual Layout list.
 
 /// Karaoke's own settings for the views below: the app's, or isolated ones
 /// in snapshots and tests.
@@ -63,7 +46,6 @@ private struct MenuBarKaraokeRows: View {
     var body: some View {
         let displays = KaraokeScreen.displays()
         VStack(alignment: .leading, spacing: 0) {
-            MenuBarKaraokeSwitch()
             MenuPanelSubmenuRow("Layout", value: options.look.title) {
                 KaraokeLook.allCases.map { look in
                     MenuPanelMenuItem(id: look.rawValue, title: look.title, checked: options.look == look) {
@@ -215,8 +197,8 @@ extension MenuBarKaraokeSection {
     }
 }
 
-/// The karaoke panel's middle: settings, timing, the video's rows, the
-/// switches that still apply, and Player ›.
+/// The karaoke panel's middle, under the four buttons: its settings, then
+/// the timing and the video's rows.
 @MainActor
 struct MenuBarKaraokePanel: View {
     @ObservedObject private var options = KaraokeOptions.shared
@@ -232,12 +214,8 @@ struct MenuBarKaraokePanel: View {
                 if options.background == .musicVideo {
                     MenuBarMusicVideoRows(musicVideo: musicVideo)
                 }
-                MenuBarPlayerChoiceRow()
             }
             .focusSection()
-            MenuPanelSeparator()
-            MenuBarToggles(karaokePanel: true)
-                .focusSection()
         }
     }
 }

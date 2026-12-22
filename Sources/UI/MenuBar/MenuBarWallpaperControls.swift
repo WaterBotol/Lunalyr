@@ -1,15 +1,15 @@
 import SwiftUI
 
-// The panel's rows under the Look switcher (SPEC.md section 7, items 4-6):
-// Lyric timing and Tap to sync…, the music video's rows while it is the
-// wallpaper, the Player submenu, the Pause / Hide lyrics / Floating
-// switches, the Discord status switch, and Open Lyric Card…. The wallpaper
-// type and the visualiser's scene are chosen in Settings › Wallpaper.
+// The panel's rows: Lyric timing, the music video's rows while it is the
+// wallpaper, Layout ›, Search and Queue… and Open Lyric Card…. The wallpaper
+// type and the visualiser's scene are chosen in Settings › Wallpaper; the
+// player and Discord are under More (`MenuBarFooter`).
 
-/// "Lyric timing   Earlier · 0.00 s · Later": this song’s lyrics five hundredths
+/// "Timing   Earlier · 0.00 s · Later": this song’s lyrics five hundredths
 /// of a second earlier or later, the per-song, per-source offset the
-/// shortcuts and Timing & sources change too; then Tap to sync…. Both
-/// belong to a song: shown, but disabled, with nothing playing.
+/// shortcuts and Timing & sources change too. It belongs to a song: shown,
+/// but disabled, with nothing playing. While taps are being listened for,
+/// the row that ends it.
 struct MenuBarLyricTiming: View {
     @ObservedObject private var tapSync = LyricTapSyncController.shared
     @Model(\.offsets) private var offsets
@@ -23,7 +23,7 @@ struct MenuBarLyricTiming: View {
         let offset = models.songOffset
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text("Lyric timing")
+                Text("Timing")
                     .font(MenuPanel.rowFont)
                     .foregroundStyle(Color.studio(.ink).opacity(hasSong ? 1 : 0.4))
                     .accessibilityHidden(true)
@@ -59,19 +59,16 @@ struct MenuBarLyricTiming: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Lyric timing for this song")
             .accessibilityValue(TimingNudge.spoken(offset))
-            // Tap to sync: a key pressed as each line starts sets the timing.
-            MenuPanelRow(tapSync.actionTitle) { tapSync.toggle() }
-                .help("Press any key each time a lyric line starts; Lunalyr sets this song’s timing from the taps")
-                .disabled(!hasSong && !tapSync.isListening)
-            if tapSync.canUndo {
-                MenuPanelRow("Undo tap to sync") { tapSync.undo() }
-                    .help("Back to the timing from before the last tap to sync")
+            // (Tap to sync is started from the Lyrics row's menu.)
+            if tapSync.isListening {
+                MenuPanelRow(tapSync.actionTitle) { tapSync.toggle() }
+                    .help("Press any key each time a lyric line starts; Lunalyr sets this song’s timing from the taps")
             }
         }
     }
 }
 
-/// The music video's rows while it is the wallpaper, then Player ›. The
+/// The music video's rows while it is the wallpaper, then Layout ›. The
 /// wallpaper type and the visualiser's scene are chosen in Settings ›
 /// Wallpaper, not here.
 @MainActor
@@ -85,7 +82,6 @@ struct MenuBarWallpaperControls: View {
             if settings.backgroundMode == .musicVideo {
                 MenuBarMusicVideoRows(musicVideo: musicVideo)
             }
-            MenuBarPlayerChoiceRow()
             MenuPanelSubmenuRow("Layout", value: ShowingLayout.title(chosen: settings.lyricComposition,
                                                                      showing: showing.layout(for: LyricStyles.shared.editingSlot))) {
                 [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.lyricComposition == nil) {
@@ -99,25 +95,6 @@ struct MenuBarWallpaperControls: View {
             }
             .help("The layout the lyrics are in now; under Custom Mix, the one this song took")
         }
-    }
-}
-
-/// Player ›: which music player Lunalyr follows.
-struct MenuBarPlayerChoiceRow: View {
-    @Model(\.players) private var options
-    @Environment(\.lunalyrModels) private var models
-
-    var body: some View {
-        MenuPanelSubmenuRow("Player", value: options.choice.title) {
-            PlayerOptions.Choice.offered(installed: Set(models.resolved.installedPlayers), current: options.choice,
-                                         webPlayers: options.followsWebPlayers,
-                                         localPlayers: options.followsLocalPlayers).map { choice in
-                MenuPanelMenuItem(id: "\(choice)", title: choice.title, checked: options.choice == choice) {
-                    options.choice = choice
-                }
-            }
-        }
-        .help("Which music player Lunalyr follows")
     }
 }
 
@@ -175,78 +152,6 @@ struct MenuBarMusicVideoRows: View {
     }
 }
 
-/// Pause, Hide lyrics and Floating as switch rows (each says what it acts
-/// on to VoiceOver, "Pause Wallpaper", so it can't be taken for pausing the
-/// music, and shows its global shortcut while one is registered); Edit
-/// position… beneath Floating while the lyrics float; a note while the
-/// wallpaper is paused.
-@MainActor
-struct MenuBarToggles: View {
-    /// In the karaoke panel: the Karaoke switch and its how-to are above.
-    var karaokePanel = false
-    @Model(\.extras) private var extras
-    @Model(\.hotkeys) private var hotkeys
-    @ObservedObject private var floating = FloatingLyricsOptions.shared
-    @ObservedObject private var floatingState = FloatingLyricsController.shared.state
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            QuickToggle("Pause", isOn: extras.wallpaperPaused, detail: shortcut(.pauseWallpaper),
-                        accessibilityTitle: extras.pauseActionTitle, state: "Wallpaper paused") {
-                extras.toggleWallpaperPause()
-            }
-            .accessibilityHint(extras.wallpaperPaused ? "Lets the wallpaper move again"
-                               : "Freezes the wallpaper, lyrics included. The music keeps playing.")
-            if extras.wallpaperPaused {
-                MenuPanelCaption(Self.pausedNote)
-                    .transition(.opacity)
-            }
-            // Karaoke's screen is the lyrics, so Karaoke has no Hide lyrics
-            // (mirroring's own banner still offers Show Anyway).
-            if !extras.karaoke {
-                QuickToggle("Hide lyrics", isOn: !extras.lyricsVisible, detail: shortcut(.toggleLyrics),
-                            accessibilityTitle: extras.lyricsActionTitle,
-                            state: extras.hiddenByMirroring ? "Lyrics hidden while mirroring" : "Lyrics hidden") {
-                    extras.toggleLyrics()
-                }
-                .accessibilityHint(extras.lyricsVisible ? "Hides the lyrics on every wallpaper"
-                                   : extras.hiddenByMirroring ? "Shows the lyrics on every display until mirroring ends"
-                                   : "Shows the lyrics again")
-            }
-            if !karaokePanel {
-                MenuBarKaraokeSwitch()
-            }
-            // Lyrics over the apps, on this display or wherever they float.
-            let floats = FloatingLyricsController.shared.floatsAnywhere
-            QuickToggle("Floating", isOn: floats, accessibilityTitle: "Floating lyrics",
-                        state: "Lyrics floating over apps") {
-                FloatingLyricsController.shared.toggleFloating()
-            }
-            .accessibilityHint(floats ? "Turns the floating lyrics off on every display"
-                               : "Shows the lyrics over every app on this display")
-            if floats {
-                MenuPanelRow(floatingState.editing ? "Done placing lyrics" : "Edit position…") {
-                    FloatingLyricsController.shared.toggleEditing()
-                }
-                .help(floatingState.editing ? "Locks the floating lyrics in place"
-                      : "Drag the floating lyrics to move them, or their corner to resize")
-                .transition(.opacity)
-            }
-        }
-        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion),
-                   value: extras.wallpaperPaused)
-        .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion),
-                   value: FloatingLyricsController.shared.floatsAnywhere)
-    }
-
-    static let pausedNote = "Paused: your desktop is frozen until you resume it."
-
-    private func shortcut(_ action: GlobalHotkeys.Action) -> String? {
-        extras.shortcutsEnabled ? hotkeys.activeLabel(for: action) : nil
-    }
-}
-
 /// Search and Queue…: opens the desktop player on the display with the
 /// pointer, its search ready to type in, so it can be used without hovering
 /// (the keyboard, VoiceOver). Hidden with the hover player switched off.
@@ -300,23 +205,5 @@ struct MenuBarLyricCardRow: View {
         }
         .disabled(!enabled)
         .accessibilityHint(enabled ? "Opens the lyric card window for the line playing" : "Available while a song plays")
-    }
-}
-
-/// Shows what's playing as the Discord status, as the switch in Settings ›
-/// Share does.
-@MainActor
-struct MenuBarDiscordToggle: View {
-    @Model(\.extras) private var extras
-
-    static let title = "Discord status"
-
-    var body: some View {
-        QuickToggle(Self.title, isOn: extras.showsDiscordPresence, accessibilityTitle: "Show what’s playing on Discord",
-                    state: "Showing on Discord") {
-            extras.showsDiscordPresence.toggle()
-        }
-        .accessibilityHint(extras.showsDiscordPresence ? "Stops showing the song on Discord"
-                           : "Shows the song playing as your Discord status")
     }
 }
