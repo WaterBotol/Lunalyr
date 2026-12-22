@@ -70,11 +70,11 @@ final class RoadLayoutTests: XCTestCase {
             let size = StageLyricView.roadSize(.focal, unit: unit * 1.5)
             XCTAssertLessThan(frame.front, stage.height)
             XCTAssertGreaterThan(frame.front - size * 1.25, frame.horizon * 0.8, "Room for the front word")
-            // Cap height ~0.72 em: each step back's word clears the one in front.
+            // Ascenders ~0.75 em: each word's top clears the foot of the one behind it.
             for slot in stride(from: 0.0, through: 4, by: 1) {
                 let gap = RoadGeometry.point(slot: slot, across: 0, in: frame).y
                     - RoadGeometry.point(slot: slot + 1, across: 0, in: frame).y
-                XCTAssertGreaterThan(gap, size * 0.72 * CGFloat(RoadGeometry.scale(slot: slot + 1)) * 0.9,
+                XCTAssertGreaterThan(gap, size * 0.75 * CGFloat(RoadGeometry.scale(slot: slot)),
                                      "Step \(slot) at \(stage)")
             }
         }
@@ -114,14 +114,22 @@ final class RoadLayoutTests: XCTestCase {
         XCTAssertGreaterThan(flips, 20, "mostly alternating sides")
         XCTAssertLessThan(flips, 39, "but not a strict zig-zag")
         XCTAssertGreaterThan(Set(places.map { (abs($0) * 10).rounded() }).count, 2, "varied reach")
-        // Even at the widest reach, the front word stays on the stage.
+    }
+
+    /// However far to one side it lands, a word as wide as the road allows
+    /// stays on the stage; a short one stands where it landed.
+    func testWideWordsComeInFromTheEdge() {
         for stage in Self.stages {
             let frame = RoadGeometry.Frame(stage: stage)
-            let across = RoadGeometry.lateralReach.upperBound
-            let width = RoadGeometry.widest(across: across, in: frame)
-            let centre = RoadGeometry.point(slot: 0, across: across, in: frame).x
-            XCTAssertLessThanOrEqual(centre + width / 2, stage.width + 1e-6)
-            XCTAssertGreaterThan(width, stage.width * 0.5)
+            let side = Double(RoadGeometry.point(slot: 0, across: RoadGeometry.lateralReach.upperBound, in: frame).x - frame.centre)
+            for sign in [-1.0, 1] {
+                for share in [0.1, 0.4, 0.6, 0.86] {
+                    let width = stage.width * share
+                    let x = RoadGeometry.inward(side * sign, width: width, in: frame)
+                    XCTAssertLessThanOrEqual(abs(x) + width / 2, stage.width / 2 + 1e-6, "\(share)")
+                }
+                XCTAssertEqual(RoadGeometry.inward(side * sign, width: stage.width * 0.1, in: frame), CGFloat(side * sign), accuracy: 1e-6)
+            }
         }
     }
 

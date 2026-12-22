@@ -1061,7 +1061,7 @@ struct ScatteredRunFrame: Equatable {
 
 /// Settled and not-yet-arriving runs have identical frame values. SwiftUI
 /// can retain their glyph trees while another run animates.
-private struct ScatteredRunInk: View, Equatable {
+struct ScatteredRunInk: View, Equatable {
     let run: ScatteredTypography.Run
     let frame: ScatteredRunFrame
     let arrival: WordArrival
@@ -1104,13 +1104,22 @@ private struct ScatteredRunInk: View, Equatable {
                     }
                 }
                 // Word and symbol at their own size: a slot proposed only
-                // the word's width must not wrap the word to fit the symbol.
-                .fixedSize(horizontal: symbol != nil, vertical: false)
+                // the word's width must not wrap the word to fit the symbol,
+                // nor break a word whose set width is a hair over its
+                // measured one (lef|t). A line of Japanese or Chinese is one
+                // run and may wrap.
+                .fixedSize(horizontal: symbol != nil || Self.isOneWord(run.label), vertical: false)
                 run.reading?.revealing(frame.readingReveal).tinted(frame.ink.reading).opacity(frame.readingOpacity)
             }
             .modifier(Self.Motion(run: run, frame: frame, arrival: arrival, settles: settles, reduceMotion: reduceMotion,
                                   presence: presence))
         }
+    }
+
+    /// One word in a script that never breaks inside one.
+    static func isOneWord(_ label: String) -> Bool {
+        let label = label.trimmingCharacters(in: .whitespaces)
+        return !label.isEmpty && !label.unicodeScalars.contains { $0.properties.isWhitespace || $0.value >= 0x2E80 }
     }
 
     /// The word, its tile and its reveal.

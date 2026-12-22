@@ -307,6 +307,8 @@ struct SpokenTypographyView: View {
             // Dark leaves the word's label or highlight tile clean.
             .environment(\.lyricActionOnCard, tile != nil)
             .blur(radius: state.pose.blur)
+            // The label casts the shadow, not the type printed on it.
+            .highlightLayer(token.tile || tile != nil)
             .lyricShadow(0.25, radius: 7, y: 2)
             .layoutValue(key: RollingSlotKey.self, value: state.slot)
             .zIndex(state.focus)

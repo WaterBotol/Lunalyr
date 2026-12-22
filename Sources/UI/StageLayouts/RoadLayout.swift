@@ -73,8 +73,11 @@ extension StageLyricView {
         let liveColour = tile ? ink.tileText : duet ?? sample.sung
         let scale = CGFloat(RoadGeometry.scale(slot: pose.slot))
         let point = RoadGeometry.point(slot: pose.slot, across: across, in: frame)
-        // Kept on the stage at the front, however far to one side it lands.
-        let width = RoadGeometry.widest(across: across, in: frame)
+        // At full size wherever it lands: a wide word comes in from the side
+        // (`RoadGeometry.inward`) rather than shrinking or running off the stage.
+        let width = RoadGeometry.widest(in: frame)
+        let side = Double(point.x - frame.centre)
+        HingeCap(limit: width) {
         withReading(run, size: size, colour: sample.reading,
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: width) {
@@ -102,14 +105,16 @@ extension StageLyricView {
             .background(alignment: .bottom) {
                 RoadWordLight(colour: liveColour, streak: pose.streak, pool: pose.pool, size: size)
             }
-            .frame(maxWidth: width)
+        }
         }
         .compositingGroup()
         .lyricShadow(0.24, radius: max(3, size * 0.05), y: size * 0.02)
         .scaleEffect(max(0.001, scale), anchor: .bottom)
+        .visualEffect { ink, word in
+            ink.offset(x: RoadGeometry.inward(side, width: word.size.width * scale, in: frame))
+        }
         // Standing on its baseline, not on the foot of its descenders.
-        .offset(x: point.x - frame.stage.width / 2,
-                y: point.y - frame.stage.height + size * RoadGeometry.descent * scale)
+        .offset(y: point.y - frame.stage.height + size * RoadGeometry.descent * scale)
         .opacity(pose.opacity)
     }
 
@@ -290,14 +295,14 @@ enum RoadGeometry {
         var vanishingPoint: CGPoint { CGPoint(x: centre, y: horizon) }
     }
 
-    /// The horizon at 34 % of the stage's height: on a stage of 72 % of the
-    /// screen, centred, that is 38 % down the screen, a little above the middle.
-    static let horizonShare: CGFloat = 0.34
-    /// The front line at 82 % of the stage's height.
-    static let frontShare: CGFloat = 0.82
+    /// The horizon at 30 % of the stage's height, a little above the middle
+    /// of the screen, and the front line at 86 %: enough road between them
+    /// for each word to stand clear of the one behind it at the largest size.
+    static let horizonShare: CGFloat = 0.30
+    static let frontShare: CGFloat = 0.86
     static let halfRoadShare: CGFloat = 0.46
     /// How much further away each step back is.
-    static let depthRatio = 1.6
+    static let depthRatio = 1.85
     /// Where a word starts its rush: this many steps in front of the front
     /// line, below the stage.
     static let arrivalSlot = -1.5
@@ -362,10 +367,14 @@ enum RoadGeometry {
     /// A duet part's words vary less, staying on their side.
     static let duetSpread = 0.35
 
-    /// The widest a word may be at the front, `across` from the middle,
-    /// to stay on the stage.
-    static func widest(across: Double, in frame: Frame) -> CGFloat {
-        min(frame.stage.width * 0.86, frame.stage.width - 2 * CGFloat(abs(across)) * frame.halfRoad)
+    /// The widest a word may be at the front.
+    static func widest(in frame: Frame) -> CGFloat { frame.stage.width * 0.86 }
+
+    /// How far from the middle a word drawn `width` wide stands, for one
+    /// that lands `side` points off it: kept in from the stage's edges.
+    static func inward(_ side: Double, width: CGFloat, in frame: Frame) -> CGFloat {
+        let room = max(0, frame.stage.width * 0.47 - width / 2)
+        return min(room, max(-room, CGFloat(side)))
     }
 
     /// Each word's place across the road, in half road widths: a zig-zag of

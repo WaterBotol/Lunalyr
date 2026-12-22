@@ -127,7 +127,7 @@ extension StageLyricView {
                             stage: CGSize) -> some View {
         let trailing = face.flushTrailing != plan.rightToLeft
         return TorqueFaceLayout(rows: face.rowSlots, trailing: trailing, rightToLeft: plan.rightToLeft,
-                                wordGap: unit * 0.24, rowGap: -unit * 0.06) {
+                                wordGap: unit * 0.24, rowGap: -unit * 0.06, spread: 0.2) {
             // The plan is made from these runs, so every id is one of them.
             ForEach(face.runs, id: \.self) { id in
                 torqueWord(runs[id], plan: plan, runs: runs, shown: shown, stage: stage)
@@ -594,17 +594,20 @@ struct TorqueFaceLayout: Layout {
     var rightToLeft: Bool
     var wordGap: CGFloat
     var rowGap: CGFloat
+    /// The least gap beside a word, as a share of the taller neighbour's
+    /// height: a big word swells as it is sung and closed up on a small one.
+    var spread: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let measured = Self.measure(subviews)
         return Self.arrange(measured.sizes, baselines: measured.baselines, rows: rows, trailing: trailing,
-                            rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap).size
+                            rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread).size
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let measured = Self.measure(subviews)
         let laid = Self.arrange(measured.sizes, baselines: measured.baselines, rows: rows, trailing: trailing,
-                                rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap)
+                                rightToLeft: rightToLeft, wordGap: wordGap, rowGap: rowGap, spread: spread)
         let origin = CGPoint(x: bounds.midX - laid.size.width / 2, y: bounds.midY - laid.size.height / 2)
         for (index, subview) in subviews.enumerated() where laid.frames.indices.contains(index) {
             let frame = laid.frames[index]
@@ -623,7 +626,7 @@ struct TorqueFaceLayout: Layout {
     /// Words in a row share a baseline; a word in no row is placed nowhere
     /// (a zero box at the origin).
     static func arrange(_ sizes: [CGSize], baselines: [CGFloat], rows: [[Int]], trailing: Bool, rightToLeft: Bool,
-                        wordGap: CGFloat, rowGap: CGFloat) -> (size: CGSize, frames: [CGRect]) {
+                        wordGap: CGFloat, rowGap: CGFloat, spread: CGFloat = 0) -> (size: CGSize, frames: [CGRect]) {
         var frames = [CGRect](repeating: .zero, count: sizes.count)
         let valid = rows.map { row in row.filter { sizes.indices.contains($0) } }.filter { !$0.isEmpty }
         guard !valid.isEmpty else { return (.zero, frames) }
@@ -631,8 +634,9 @@ struct TorqueFaceLayout: Layout {
             let measured = baselines.indices.contains(index) ? baselines[index] : sizes[index].height * 0.8
             return min(sizes[index].height, max(0, measured))
         }
+        func gap(_ one: Int, _ other: Int) -> CGFloat { max(wordGap, spread * max(sizes[one].height, sizes[other].height)) }
         let widths: [CGFloat] = valid.map { row in
-            row.map { sizes[$0].width }.reduce(0, +) + wordGap * CGFloat(row.count - 1)
+            row.map { sizes[$0].width }.reduce(0, +) + zip(row, row.dropFirst()).map { gap($0, $1) }.reduce(0, +)
         }
         let widest = widths.max() ?? 0
         var top: CGFloat = 0
@@ -641,10 +645,10 @@ struct TorqueFaceLayout: Layout {
             let descent = row.map { sizes[$0].height - baseline($0) }.max() ?? 0
             var x = trailing ? widest - widths[r] : 0
             let ordered = rightToLeft ? Array(row.reversed()) : row
-            for index in ordered {
+            for (place, index) in ordered.enumerated() {
                 let size = sizes[index]
                 frames[index] = CGRect(x: x, y: top + ascent - baseline(index), width: size.width, height: size.height)
-                x += size.width + wordGap
+                x += size.width + (ordered.indices.contains(place + 1) ? gap(index, ordered[place + 1]) : 0)
             }
             top += ascent + descent + (r < valid.count - 1 ? rowGap : 0)
         }

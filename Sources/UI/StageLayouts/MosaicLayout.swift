@@ -250,7 +250,9 @@ extension StageLyricView {
                 let home = CGPoint(x: bounds.midX + sway, y: bounds.midY + (chance(index, 22) - 0.5) * 0.16 * bounds.height)
                 let slot = CGFloat(StageMotion.mosaicSlot(rank: rank))
                 let stack = CGPoint(x: bounds.midX - bounds.width * 0.2 + CGFloat(index % 2) * bounds.width * 0.04,
-                                    y: bounds.minY + bounds.height * 0.12 + (slot - 1) * step)
+                                    // The newest on the bottom row, the rest pushed up: a
+                                    // word never crosses the ones before it on its way.
+                                    y: bounds.minY + bounds.height * 0.12 + (2 - slot) * step)
                 return CGPoint(x: home.x + (stack.x - home.x) * settle, y: home.y + (stack.y - home.y) * settle)
             }
         }) {
@@ -352,13 +354,6 @@ extension StageLyricView {
                                     .rotationEffect(.degrees(tilt))
                                     .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarWord))
                                     .offset(x: reduceMotion ? 0 : CGFloat(1 - wipe) * size * 0.5 * side)
-                                Star4().fill(Color.white).frame(width: size * 0.3, height: size * 0.3)
-                                    .lyricShadow(0.2, radius: 3)
-                                    .rotationEffect(.degrees(reduceMotion ? 0 : time * 50))
-                                    // Above the word, which a reading under it lifts.
-                                    .offset(x: side * size * 0.1, y: -size * 0.62
-                                            - (Self.reading(of: run, in: readings) == nil ? 0 : Self.readingSlot(size) / 2))
-                                    .scaleEffect(wipe)
                             }
                             .lyricShadow(0.25, radius: 8, y: 3)
                         } else {
