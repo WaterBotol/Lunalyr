@@ -196,7 +196,7 @@ final class BookLayoutTests: XCTestCase {
                 let em = BookCamera.typeSize(stage: stage, framing: .closeUp) * size
                 let view = CGSize(width: stage.width / em, height: stage.height / em)
                 for (a, b) in zip(page.places, page.places.dropFirst()) where b.start - a.end < BookPage.restGap {
-                    let shown = CGRect(x: b.frame.minX, y: b.frame.minY, width: min(b.frame.width, 13), height: b.frame.height)
+                    let shown = CGRect(x: b.frame.minX, y: b.frame.minY, width: min(b.frame.width, BookWall.opening + 2), height: b.frame.height)
                     // Its backing, lifted over it.
                     let over = lifted(page, row: a.row).flatMap { line in line.parts.filter { $0.lyric?.row == a.row }.map {
                         CGRect(x: line.x + $0.x, y: line.baseline - BookPage.inkTop, width: $0.width, height: BookPage.inkTop + BookPage.inkBottom)
@@ -1477,6 +1477,35 @@ final class BookLayoutTests: XCTestCase {
             let on = BookCamera.at(first.start - BookCamera.lead, page: page, view: view, drift: false).centre
             XCTAssertLessThan(hypot(on.x - first.frame.midX, on.y - first.frame.midY), 5, "all but there as it sets off, \(wait)")
         }
+    }
+
+    /// The owner's "backup vocals shouldnt shift the camera".
+    func testBackingVocalsNeverMoveTheCamera() throws {
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        func stops(_ page: BookPage) -> [BookCamera.Stop] { BookCamera.stops(page, view: view, framing: .closeUp).filter { $0.roam == nil } }
+        // In a line's brackets: framed, and left, as the line is without them.
+        let plain = [line("the kettle hums at half past nine", 1, step: 0.3), line("I kept your jacket", 4.2, step: 0.3),
+                     line("all the streetlights know my name", 7.4, step: 0.3)]
+        var sung = plain
+        sung[1] = line("I kept your jacket (kept it by the door)", 4.2, step: 0.3)
+        let with = stops(BookPage.compose(sung, seed: 7, metrics: metrics)), without = stops(BookPage.compose(plain, seed: 7, metrics: metrics))
+        XCTAssertEqual(with.count, without.count)
+        XCTAssertEqual(with[2].set, without[2].set, accuracy: 1e-9, "off to the next line when the lead is done")
+        // Alone in a line of its own, between two lines: no stop for it, and
+        // on screen from where the camera is.
+        let alone = [plain[0], line("(ooh ooh ooh)", 3.8, step: 0.3), line("I kept your jacket by the door", 5.4, step: 0.3), plain[2]]
+        let page = BookPage.compose(alone, seed: 7, metrics: metrics)
+        XCTAssertEqual(page.places.map(\.backing), [false, true, false, false])
+        XCTAssertEqual(stops(page).map(\.focus), [1, 5.4, 7.4])
+        let ooh = page.places[1], camera = BookCamera.at(4.2, page: page, view: view, drift: false)
+        for x in [ooh.frame.minX, ooh.frame.maxX] {
+            let point = onStage(CGPoint(x: x, y: ooh.frame.midY), camera: camera, em: em, stage: stage)
+            XCTAssertTrue(point.x > 0 && point.x < stage.width && point.y > 0 && point.y < stage.height, "\(point)")
+        }
+        let still = BookCamera.at(3.6, page: page, view: view, drift: false).centre
+        XCTAssertLessThan(hypot(still.x - camera.centre.x, still.y - camera.centre.y), 0.3, "not moved by it")
     }
 
     /// The owner's "can camera movement between lines be more horizontal so

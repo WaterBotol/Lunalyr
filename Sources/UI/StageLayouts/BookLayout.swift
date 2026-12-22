@@ -285,6 +285,10 @@ struct BookPage: Equatable {
         var frame: CGRect
         var start: Double
         var end: Double
+        /// When its lead words are over (its backing vocals may go on), and
+        /// whether it is backing vocals alone.
+        var leadEnd = 0.0
+        var backing = false
     }
 
     var lines: [Line]
@@ -699,7 +703,8 @@ struct BookPage: Equatable {
                 if steps <= 0 { side = -side; steps = 2 + random.int(3) }
                 if abs(x) > BookWall.stray, x * side > 0 { side = -side; steps = 2 }
                 steps -= 1
-                across = side * (start - last.start < BookWall.follow ? 0.5 : 1) * (BookWall.slant.lowerBound
+                // (Backing vocals alone stay under the line they are sung with.)
+                across = backing.allSatisfy { $0 } ? side * 1.5 : side * (start - last.start < BookWall.follow ? 0.5 : 1) * (BookWall.slant.lowerBound
                     + random.unit() * (BookWall.slant.upperBound - BookWall.slant.lowerBound))
             }
             var best: (spec: BookWall.Row, cell: BookWall.Cell, lines: [(Int, Line)], score: Int, span: (Double, Double))?
@@ -809,7 +814,9 @@ struct BookPage: Equatable {
         let width = chorus.enumerated().reduce(0.0) { sum, unit in
             sum + unit.element.pieces.reduce(0) { $0 + measure.width($1.text, lyric: $1.lyric) } + (unit.offset > 0 && unit.element.spaced ? measure.space : 0)
         }
-        let target = max(parts.first?.0 ?? after, min(after, (parts.last?.1 ?? after) - width))
+        // (Wider than its lead, over the lead's middle.)
+        let from = parts.first?.0 ?? after, to = parts.last?.1 ?? after
+        let target = width > to - from ? (from + to - width) / 2 : max(from, min(after, to - width))
         let y = cell.y - 1
         var best: (spec: BookWall.Row, lines: [(Int, Line)], score: Double)?
         for attempt in 0..<24 {
@@ -1141,17 +1148,18 @@ struct BookPage: Equatable {
 
     /// Where each sung line landed.
     static func places(_ lines: [Line], song: [LyricsFetcher.Line]) -> [Place] {
-        var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double)] = [:]
+        var found: [Int: (lines: [Int], minX: Double, maxX: Double, top: Double, bottom: Double, start: Double, end: Double, leadEnd: Double)] = [:]
         // A line with lead words is framed on them; its backing vocals
         // (lifted to the line above, `liftBacking`) count only for its time.
         let led = Set(lines.flatMap { $0.parts.compactMap { $0.lyric.flatMap { $0.backing ? nil : $0.row } } })
         for (number, line) in lines.enumerated() {
             for part in line.parts {
                 guard let lyric = part.lyric else { continue }
-                var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity)
+                var entry = found[lyric.row] ?? ([], .infinity, -.infinity, .infinity, -.infinity, .infinity, -.infinity, -.infinity)
                 defer { found[lyric.row] = entry }
                 entry.start = min(entry.start, lyric.start)
                 entry.end = max(entry.end, lyric.end)
+                if !lyric.backing { entry.leadEnd = max(entry.leadEnd, lyric.end) }
                 guard !(lyric.backing && led.contains(lyric.row)) else { continue }
                 if entry.lines.last != number { entry.lines.append(number) }
                 entry.minX = min(entry.minX, line.x + part.x)
@@ -1163,7 +1171,8 @@ struct BookPage: Equatable {
         return found.map { row, entry in
             Place(row: row, lines: entry.lines,
                   frame: CGRect(x: entry.minX, y: entry.top, width: entry.maxX - entry.minX, height: entry.bottom - entry.top),
-                  start: song.indices.contains(row) ? min(entry.start, song[row].start) : entry.start, end: entry.end)
+                  start: song.indices.contains(row) ? min(entry.start, song[row].start) : entry.start, end: entry.end,
+                  leadEnd: led.contains(row) ? entry.leadEnd : entry.end, backing: !led.contains(row))
         }
         .sorted { ($0.start, $0.row) < ($1.start, $1.row) }
     }
@@ -2258,16 +2267,27 @@ struct BookCamera: Equatable {
     static func stops(_ page: BookPage, view: CGSize, framing: Framing) -> [Stop] {
         var previous: BookPage.Place?
         var stopCamera: BookCamera?
-        let places = page.places
+        // Backing vocals never move the camera: one sung on its own by the
+        // line before it is seen from there. (Nothing else in view, as where
+        // only backing is sung for a while, it goes to it as to any line.)
+        var places: [BookPage.Place] = []
+        for place in page.places {
+            if place.backing, framing == .closeUp, let by = places.last, place.start - by.end < BookPage.restGap,
+               abs(Double(place.frame.midY - by.frame.midY)) < Double(view.height) * 0.4,
+               abs(Double(place.frame.midX - by.frame.midX)) + Double(place.frame.width) / 2 < Double(view.width) * 0.46 { continue }
+            places.append(place)
+        }
         var stops = places.indices.map { index -> Stop in
             let place = places[index]
             var camera = target(place, page: page, view: view, framing: framing)
             camera.focus = Double(place.frame.midY)
             if framing == .closeUp, page.wall != nil {
                 let next = index + 1 < places.count && places[index + 1].start - place.end < BookPage.restGap ? places[index + 1] : nil
-                let lifted = page.lifts[place.row]
-                if next != nil || lifted != nil || page.ribboned {
-                    camera = showing(next, on: lifted.map { $0.union(place.frame) } ?? place.frame, from: camera, view: view,
+                // (Backing longer than its lead is framed with it from the
+                // start: over its middle, so it draws the camera no way.)
+                let wide = page.lifts[place.row].flatMap { $0.width > place.frame.width ? $0.union(place.frame) : nil }
+                if next != nil || wide != nil || page.ribboned {
+                    camera = showing(next, on: wide ?? place.frame, from: camera, view: view,
                                      clear: page.ribboned ? BookRibbon.clear : 0)
                 }
             }
@@ -2285,8 +2305,8 @@ struct BookCamera: Equatable {
             // it: the move waits, and is quickened by as much as it waited
             // (down to `shortest`) so it still lands about as the line goes on.
             // (Lines sung over each other: no later than just after it starts.)
-            if let previous, stop.set < previous.end + hold {
-                let late = min(previous.end + hold, max(stop.set, place.start + 0.3)) - stop.set
+            if let previous, stop.set < previous.leadEnd + hold {
+                let late = min(previous.leadEnd + hold, max(stop.set, place.start + 0.3)) - stop.set
                 stop.set += late
                 stop.span = max(stop.span < move ? quickest : shortest, stop.span - late)
             }
