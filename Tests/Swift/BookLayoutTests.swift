@@ -1334,38 +1334,92 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(end.top, Double(soon.places.last!.frame.maxY))
         // In Book the introduction stands in for the usual card on the
         // desktop; floating lyrics and the title's own window keep it.
-        XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, titleMode: .inline, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: false, titleMode: .inline, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, titleMode: .only, floating: false))
-        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, titleMode: .inline, floating: true))
+        XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, framing: .closeUp, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: false, framing: .closeUp, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, framing: .closeUp, titleMode: .only, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, framing: .closeUp, titleMode: .inline, floating: true))
+        // A small stage's paragraph has no introduction: the card stays.
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, framing: .paragraph, titleMode: .inline, floating: false))
     }
 
-    /// The owner's "think of a way for when the title is set to always show
-    /// to have something more booklike": a running head, there all song
-    /// but while the introduction is read.
-    func testAKeptTitleIsTheRunningHead() throws {
-        let later = song.map { line -> LyricsFetcher.Line in
-            var line = line
-            line.start += 9; line.end += 9
-            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
-            return line
+    /// The owner's "think of a way for when the title is set to always
+    /// show to have something more booklike", and their pick, "in the
+    /// text": the title in the prose by whatever is being sung, one at a
+    /// time, moving on with the camera.
+    func testAKeptTitleIsInTheProseByEveryLine() throws {
+        // A longer song, with a break in it.
+        let sung = song.filter { !$0.isInstrumental }
+        let long = (0..<4).flatMap { verse -> [LyricsFetcher.Line] in
+            let by = 9 + Double(verse) * (sung.last!.end + 1) + (verse >= 2 ? 9 : 0)
+            return sung.map { line in
+                var line = line
+                line.start += by; line.end += by
+                line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + by, end: $0.end + by) }
+                return line
+            }
         }
-        let head = BookRunningHead(title: "Half Past Nine", artist: "The Harbour Lights")
-        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
-        let intro = try XCTUnwrap(page.colophon)
-        let back = try XCTUnwrap(intro.back)
-        // The song opens on the introduction: the head comes with the page's return.
-        XCTAssertEqual(head.level(intro, at: 0.1), 0)
-        XCTAssertEqual(head.level(intro, at: intro.hide + BookPage.Colophon.pageGone), 0)
-        XCTAssertEqual(head.level(intro, at: back + BookPage.Colophon.pageGone), 1)
-        XCTAssertEqual(head.level(intro, at: page.places.last!.end), 1)
-        // At the end: there from the start, gone with the page for the introduction.
-        let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
-        let end = try XCTUnwrap(soon.colophon)
-        XCTAssertEqual(head.level(end, at: 0.1), 1)
-        XCTAssertEqual(head.level(end, at: end.hide + BookPage.Colophon.pageGone), 0)
-        // No introduction: there all song.
-        XCTAssertEqual(head.level(nil, at: 0), 1)
+        func compose(_ kept: Bool, title: String = "Half Past Nine", artist: String = "The Harbour Lights") -> BookPage {
+            BookPage.compose(long, seed: 7, title: title, artist: artist, metrics: metrics, titlePage: .init(kept: kept))
+        }
+        let from = Date()
+        let plain = compose(false)
+        let set = Date()
+        let page = compose(true)
+        print("ZZ set", plain.places.count, "lines", set.timeIntervalSince(from), "with title", Date().timeIntervalSince(set))
+        XCTAssertTrue(plain.keptTitles.isEmpty)
+        // The lyrics, and where the camera goes, are as without it.
+        XCTAssertEqual(page.places, plain.places)
+        XCTAssertEqual(page.rests, plain.rests)
+        XCTAssertEqual(Array(page.lines.prefix(plain.lines.count)), plain.lines)
+        XCTAssertGreaterThan(page.keptTitles.count, 1, "it moves on with the song")
+        // One after another.
+        for (one, next) in zip(page.keptTitles, page.keptTitles.dropFirst()) {
+            XCTAssertEqual(one.end, next.start)
+            XCTAssertLessThan(one.start, one.end)
+        }
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        for place in page.places {
+            // By the line as it is sung: fully in, on screen and near it.
+            let t = place.start + 0.9
+            let kept = try XCTUnwrap(page.keptTitles.last { $0.start <= t })
+            let line = page.lines[kept.lines[0]]
+            let own = kept.lines.flatMap { number in page.lines[number].parts.filter { $0.lyric?.kept == true }.map { (page.lines[number].x, $0) } }
+            let words = own.map(\.1)
+            XCTAssertEqual(words.map(\.text), ["Half", "Past", "Nine,", "by", "The", "Harbour", "Lights"])
+            XCTAssertEqual(words.map { $0.lyric!.backing }, [true, true, true, false, false, false, false])
+            XCTAssertTrue(words.allSatisfy { page.keptTitle($0.lyric!) == kept })
+            let camera = BookCamera.at(t, page: page, view: view, drift: false)
+            for x in [own.first!.0 + words.first!.x, own.last!.0 + words.last!.maxX] {
+                let point = onStage(CGPoint(x: x, y: line.baseline), camera: camera, em: em, stage: stage)
+                XCTAssertTrue((0...stage.width).contains(point.x) && (0...stage.height).contains(point.y), "on screen at \(t): \(point)")
+            }
+            XCTAssertLessThan(abs(line.baseline - Double(place.frame.midY)), metrics.leading * 3.2)
+            // Never on a lyric's line.
+            XCTAssertTrue(Set(place.lines).isDisjoint(with: kept.lines))
+        }
+        // It inks in over prose and turns back into it.
+        let kept = page.keptTitles[0]
+        XCTAssertNotNil(page.covers[kept.lines[0]])
+        XCTAssertEqual(kept.progress(0, at: kept.start), 0)
+        XCTAssertEqual(kept.progress(6, at: kept.start + 2), 1)
+        XCTAssertEqual(kept.progress(6, at: kept.end + 2), 0)
+        // Names of every kind fit: the artist goes first, then the end of the title.
+        let measure = BookMeasure(metrics: metrics)
+        func text(_ title: String, _ artist: String?) -> String {
+            BookPage.keptUnits(title: title, artist: artist, row: -1, language: .english, measure: measure)
+                .reduce("") { $0 + ($1.spaced && !$0.isEmpty ? " " : "") + $1.pieces.map(\.text).joined() }
+        }
+        XCTAssertEqual(text("Are You Home?", "Mira"), "Are You Home? by Mira.")
+        XCTAssertEqual(text("Are You Home?", nil), "Are You Home?")
+        XCTAssertEqual(text("Lanterns", ""), "Lanterns.")
+        let cut = text("If The Morning Asks For Us And The Evening Never Answers Back At All", "The Harbour Lights")
+        XCTAssertTrue(cut.hasPrefix("If The Morning") && cut.hasSuffix("…") && !cut.contains("Harbour"), cut)
+        XCTAssertLessThan(measure.italic.width(cut), BookPage.KeptTitle.width + 1)
+        for title in ["Can We Stay Here Until The Morning Comes", String(repeating: "Wide", count: 20)] {
+            XCTAssertGreaterThan(compose(true, title: title).keptTitles.count, 1, title)
+        }
     }
 
     func testCreditsAreSetAsAColophonWhereTheCameraWaitsBeforeTheSinging() throws {

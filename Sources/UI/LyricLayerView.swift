@@ -331,7 +331,7 @@ struct LyricLayer: View {
                             // clock, and snapped off at the fade's end.
                             let drawsCard = Self.leavingDrawsCard(leaving.scene, ownCard: ownCard)
                                 && !bookHoldsCard(leaving.scene.content, key: leaving.scene.key,
-                                                  time: leaving.scene.renderTime(at: wall), live: false)
+                                                  time: leaving.scene.renderTime(at: wall), live: false, layer: layer)
                             ZStack {
                                 drawer.scene(leaving.scene.content, key: leaving.scene.key,
                                              time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
@@ -352,7 +352,7 @@ struct LyricLayer: View {
                     // it stays or not, so a fade never builds it (or its
                     // moving cover) afresh.
                     // In Book, its own introduction page stands in for it.
-                    if !bookHoldsCard(content, key: key, time: time, live: true) {
+                    if !bookHoldsCard(content, key: key, time: time, live: true, layer: layer) {
                         openingTitle(content, key: key, time: time, coverFade: coverFade)
                             .opacity(Self.liveCardLevel(staying: staying != nil, key: key, transition: transition))
                     }
@@ -586,8 +586,7 @@ struct LyricLayer: View {
                 } else if book {
                     // Book: the song as a page, over the whole layer.
                     bookPage(lines, title: content.title, artist: content.artist, credits: cues.map(\.text), time: time, layer: layer,
-                             titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall),
-                             runningHead: bookRunningHead(content))
+                             titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall))
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -1040,8 +1039,7 @@ struct LyricLayer: View {
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
     private func bookPage(_ scene: SceneLines, title: String?, artist: String?, credits: [String], time: Double, layer: CGSize,
-                          titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1),
-                          runningHead: BookRunningHead? = nil) -> some View {
+                          titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1)) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
         // Readings in place of the lyric are set into the prose instead of it.
         let replaced = readingDisplay == .replace
@@ -1083,15 +1081,7 @@ struct LyricLayer: View {
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
                             look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings, actions: actions,
-                            cover: cover.image, coverLevel: cover.level, runningHead: runningHead)
-    }
-
-    /// With the title kept for the whole song (Song title › Whole song),
-    /// Book keeps it as a running head at the top of the page instead of
-    /// the card.
-    private func bookRunningHead(_ content: LyricSceneContent) -> BookRunningHead? {
-        guard style.openingTitle, OpeningTitle.keeps, titleMode == .inline, backdropOverride == nil, !content.title.isEmpty else { return nil }
-        return BookRunningHead(title: content.title, artist: content.artist)
+                            cover: cover.image, coverLevel: cover.level)
     }
 
     /// What the usual title card would show, for Book's own introduction
@@ -1102,7 +1092,8 @@ struct LyricLayer: View {
         let covered = style.openingTitle && style.openingTitleCover && (content.artwork != nil || content.coverPending)
         return BookPage.TitlePage(album: OpeningTitle.albumLine(album: content.album, title: content.title),
                                   reading: opening.reading(of: content.title, options: style.readingSnapshot(readingOptions.snapshot)),
-                                  plate: covered)
+                                  plate: covered,
+                                  kept: style.openingTitle && OpeningTitle.keeps && titleMode == .inline && backdropOverride == nil)
     }
 
     /// The cover Book prints on its introduction, and how far it has
@@ -1114,18 +1105,18 @@ struct LyricLayer: View {
 
     /// Whether Book's own introduction page stands in for the usual title
     /// card: where the lyrics are drawn as a Book page on the desktop (a
-    /// title kept for the whole song is its running head there,
-    /// `bookRunningHead`). Floating lyrics and the title's own window keep
-    /// the card.
-    nonisolated static func bookHoldsCard(book: Bool, titleMode: LyricTitleMode, floating: Bool) -> Bool {
-        book && titleMode == .inline && !floating
+    /// title kept for the whole song is in its prose there,
+    /// `BookPage.KeptTitle`). Floating lyrics, the title's own window and
+    /// a stage too small for the close-up, which has neither, keep the card.
+    nonisolated static func bookHoldsCard(book: Bool, framing: BookCamera.Framing, titleMode: LyricTitleMode, floating: Bool) -> Bool {
+        book && framing == .closeUp && titleMode == .inline && !floating
     }
 
     /// `bookHoldsCard` for a scene's content.
-    private func bookHoldsCard(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, live: Bool) -> Bool {
+    private func bookHoldsCard(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, live: Bool, layer: CGSize) -> Bool {
         let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint)
         let book = !content.lines.isEmpty && !threadShown(lines, time: time, live: live) && bookShown(lines, time: time, live: live)
-        return Self.bookHoldsCard(book: book, titleMode: titleMode, floating: backdropOverride != nil)
+        return Self.bookHoldsCard(book: book, framing: .automatic(stage: layer), titleMode: titleMode, floating: backdropOverride != nil)
     }
 
     /// How many lines back the thread is built from: more than it can show.

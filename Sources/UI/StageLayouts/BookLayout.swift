@@ -254,6 +254,9 @@ struct BookPage: Equatable {
         /// in a lighter ink, as a play sets its stage directions, and left
         /// out of the highlighter's swipe.
         var backing = false
+        /// A word of the song's title kept in the prose (`KeptTitle`), not
+        /// of a line: the title's own words are `backing` for the italic.
+        var kept: Bool { row < 0 }
     }
 
     /// A piece of text on one typeset line: a prose word, or a lyric word or
@@ -306,6 +309,8 @@ struct BookPage: Equatable {
     /// lyric is never a blank in the page before it is sung; this prose
     /// fades into it word by word as it inks in (`BookPage.covers`).
     var covers: [Int: [Cover]] = [:]
+    /// Where the title comes in the prose, in order (`Lyric.row` -1, -2 …).
+    var keptTitles: [KeptTitle] = []
     /// Where each line's lifted backing vocals are (`liftBacking`), by
     /// the song's line: kept in frame with the line they belong to.
     var lifts: [Int: CGRect] = [:]
@@ -477,6 +482,9 @@ struct BookPage: Equatable {
 
     var width: Double { metrics.column + 2 * metrics.margin }
     func place(row: Int) -> Place? { places.first { $0.row == row } }
+    func keptTitle(_ word: Lyric) -> KeptTitle? {
+        word.kept && keptTitles.indices.contains(-word.row - 1) ? keptTitles[-word.row - 1] : nil
+    }
 
     /// The ink of a line of type around its baseline: from the cap height to
     /// the descenders.
@@ -754,7 +762,10 @@ struct BookPage: Equatable {
                             places: places, height: 0, wall: wall, rests: rests)
         page.colophon = colophon
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
-        page.covers = covers(lines, language: language, measure: measure, seed: seed)
+        if titlePage.kept, let title {
+            keepTitle(title, artist: artist, on: &page, seed: seed, language: language, measure: measure)
+        }
+        page.covers = covers(page.lines, language: language, measure: measure, seed: seed)
         for place in places {
             for (number, line) in lines.enumerated() where !place.lines.contains(number) {
                 for part in line.parts where part.lyric?.row == place.row {
@@ -764,6 +775,113 @@ struct BookPage: Equatable {
             }
         }
         return page
+    }
+
+    /// The title's words, and its artist's, as units of type, and what
+    /// closes the sentence; the artist left off, then the title cut short,
+    /// to fit `KeptTitle.width`.
+    static func keptUnits(title: String, artist: String?, row: Int, language: BookLanguage, measure: BookMeasure) -> [BookWall.Unit] {
+        let space = measure.space
+        func split(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
+        var name = split(title)
+        let ends: Set<Character> = [".", "!", "?", "…", "。", "！", "？"]
+        func wide(_ words: [String], italic: Bool) -> Double {
+            words.reduce(0) { $0 + (italic ? measure.italic.width($1) : measure.width($1)) + space }
+        }
+        while wide(name, italic: true) > KeptTitle.width, name.count > 1 {
+            name.removeLast()
+            name[name.count - 1] = name[name.count - 1].trimmingCharacters(in: .punctuationCharacters) + "…"
+        }
+        while wide(name, italic: true) > KeptTitle.width, let only = name.first, only.count > 2 { name = [String(only.dropLast(2)) + "…"] }
+        guard !name.isEmpty else { return [] }
+        var by = split(artist ?? "")
+        if !by.isEmpty, language == .english { by.insert("by", at: 0) }
+        if wide(name, italic: true) + wide(by, italic: false) > KeptTitle.width { by = [] }
+        if !by.isEmpty, let last = name.last?.last, !ends.contains(last) { name[name.count - 1] += language.spaced ? "," : "、" }
+        var words = name.map { ($0, true) } + by.map { ($0, false) }
+        // Its stop closes the prose it comes in over, too.
+        var stop = language.spaced ? "." : "。"
+        if let last = words.last?.0.last, ends.contains(last), words[words.count - 1].0.count > 1 {
+            stop = String(last)
+            words[words.count - 1].0.removeLast()
+        }
+        return words.enumerated().map { index, word in
+            BookWall.Unit(pieces: [.init(text: word.0, lyric: Lyric(row: row, index: index, start: 0, end: 0, backing: word.1))], spaced: true)
+        } + [BookWall.Unit(pieces: [.init(text: stop, lyric: nil)], spaced: false, hangs: true)]
+    }
+
+    /// Sets the title into the prose wherever the camera will be all song
+    /// (`KeptTitle`): on a row free of lyrics just under the line, there
+    /// until the camera is `KeptTitle.rows` away; through a break, on the
+    /// rows the drift comes to, so one is always passing.
+    static func keepTitle(_ title: String, artist: String?, on page: inout BookPage, seed: Int, language: BookLanguage, measure: BookMeasure) {
+        guard var wall = page.wall, !page.places.isEmpty else { return }
+        let metrics = page.metrics, leading = metrics.leading
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let lift = (inkTop - inkBottom) / 2
+        // Where the camera is going, and when it sets off.
+        var ways: [(t: Double, to: CGPoint, drifts: Bool)] = page.places.map {
+            ($0.start - BookCamera.lead, BookCamera.at($0.start + 0.4, page: page, view: view, drift: false).centre, false)
+        }
+        for rest in page.rests where rest.roam != nil {
+            let next = page.places.first { $0.start > rest.set }?.start ?? rest.set + 30
+            for t in stride(from: max(0, rest.set), to: next - BookCamera.lead - 0.4, by: 0.4) {
+                ways.append((t, BookCamera.at(t, page: page, view: view, drift: false).centre, true))
+            }
+        }
+        ways.sort { $0.t < $1.t }
+        var random = BookRandom(seed: seed &* 17 &+ 5)
+        var spot: (row: Int, from: Double, to: Double)?
+        for way in ways {
+            // Not while the introduction has the page.
+            if page.colophon?.bare(at: way.t + 1) == true { continue }
+            let row = (Double(way.to.y) + lift) / leading, x = Double(way.to.x)
+            if let spot {
+                let off = Double(spot.row) - row
+                let inside = spot.from > x - KeptTitle.reach && spot.to < x + KeptTitle.reach
+                if way.drifts ? off > -4 : abs(off) <= KeptTitle.rows && inside { continue }
+            }
+            let id = -(page.keptTitles.count + 1)
+            let units = keptUnits(title: title, artist: artist, row: id, language: language, measure: measure)
+            guard !units.isEmpty else { return }
+            let near = Int(row.rounded())
+            let rows = (way.drifts ? [5, 6, 4, 7] : [1, -1, 2, -2]).map { near + $0 }.filter { wall.rows[$0] == nil }
+            var best: (row: Int, spec: BookWall.Row, lines: [(chunk: Int, line: Line)], score: Double, from: Double, to: Double)?
+            for (order, y) in rows.enumerated() {
+                for attempt in 0..<48 {
+                    let spec = BookWall.Row(anchor: Int(floor(x / wall.pitch)) - attempt % 2, seed: Int(random.next() >> 2),
+                                            skip: random.int(9), extra: attempt % 3 == 1, lead: nil, lyric: units)
+                    let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 3, left: 0)
+                    let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == id } }
+                    let own = holding.flatMap { offset, line in
+                        line.parts.filter { $0.lyric?.row == id }.map { (from: wall.left(spec.anchor + offset) + $0.x,
+                                                                         to: wall.left(spec.anchor + offset) + $0.maxX) }
+                    }
+                    guard own.count == units.count - 1, let from = own.first?.from, let to = own.last?.to else { continue }
+                    let score = abs((from + to) / 2 - x) + Double(order) * 3 + (holding.count > 1 ? 2 : 0)
+                    guard from > x - KeptTitle.reach, to < x + KeptTitle.reach, score < best?.score ?? .infinity else { continue }
+                    best = (y, spec, holding.map { (spec.anchor + $0.offset, $0.element) }, score, from, to)
+                    if score < 2 { break }
+                }
+                if let best, best.score < Double(order + 1) * 3 { break }
+            }
+            // (Nowhere by this line: it stays where it was.)
+            guard let best else { continue }
+            wall.rows[best.row] = best.spec
+            if !page.keptTitles.isEmpty { page.keptTitles[page.keptTitles.count - 1].end = way.t }
+            page.keptTitles.append(KeptTitle(lines: best.lines.indices.map { page.lines.count + $0 }, start: way.t, end: .infinity))
+            for (chunk, line) in best.lines {
+                var line = line
+                line.x = wall.left(chunk)
+                line.baseline = wall.baseline(best.row)
+                page.lines.append(line)
+                wall.kept.insert(BookWall.Cell(x: chunk, y: best.row))
+            }
+            spot = (best.row, best.from, best.to)
+        }
+        page.wall = wall
     }
 
     /// A line's backing vocals, set in the line of the wall just above it
@@ -811,6 +929,34 @@ struct BookPage: Equatable {
         }
     }
 
+    /// The song's title in the book's own prose while the camera is by it:
+    /// "Half Past Nine, by The Harbour Lights.", the title in the italic
+    /// and underlined in pencil. Its words ink into the prose as a lyric's
+    /// do, and turn back into it as the title comes in nearer the next line,
+    /// so there is only ever the one.
+    struct KeptTitle: Equatable {
+        /// The typeset lines it is on: one, or two where it runs across
+        /// from one block of the wall to the next.
+        var lines: [Int]
+        var start: Double
+        var end: Double
+
+        /// How far word `index` of it has inked in at `time`.
+        func progress(_ index: Int, at time: Double) -> Double {
+            let come = (time - start - 0.06 * Double(index)) / BookInk.soak
+            let gone = (time - end - 0.03 * Double(index)) / BookInk.soak
+            return min(1, max(0, min(come, 1 - gone)))
+        }
+
+        /// The rows either side of the camera's a title is read in: past
+        /// them it comes in again, nearer.
+        static let rows = 2.4
+        /// The most of a close-up it may take across, in ems, and how far
+        /// its ends may be from the middle.
+        static let width = 17.0
+        static let reach = 11.5
+    }
+
     /// What the song's introduction shows besides its title, artist and
     /// credits: what the app's title card would (`OpeningTitle`).
     struct TitlePage: Equatable {
@@ -821,6 +967,9 @@ struct BookPage: Equatable {
         /// Whether room is kept for the cover above the title. Known when
         /// the page is set, though the picture may come later.
         var plate = false
+        /// The title stays all song (Song title › Whole song): in the
+        /// prose by each line (`KeptTitle`).
+        var kept = false
     }
 
     /// The song's introduction (`Colophon`): its title, artist and
@@ -1813,7 +1962,8 @@ struct BookWall: Equatable {
     func line(_ cell: Cell) -> BookPage.Line {
         let spec = row(cell.y)
         let k = cell.x - spec.anchor
-        let key = "\(seed):\(cell.y):\(metrics.language.rawValue):\(metrics.face):\(metrics.column)"
+        // (The row's own seed: the same song is set again when what is on it changes.)
+        let key = "\(seed):\(cell.y):\(spec.seed):\(spec.anchor):\(metrics.language.rawValue):\(metrics.face):\(metrics.column)"
         let measure = BookWallCache.shared.measure(metrics)
         var line = BookWallCache.shared.line(key, at: k) { right, left in
             Self.set(spec, metrics: metrics, measure: measure, right: right, left: left)
@@ -2428,9 +2578,6 @@ struct BookPageView: View {
     /// has faded (0...1).
     var cover: NSImage? = nil
     var coverLevel = 1.0
-    /// The song's title and artist as a book's running head, at the top of
-    /// the page all song (`BookRunningHead`), when the title is kept.
-    var runningHead: BookRunningHead? = nil
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 
@@ -2500,14 +2647,6 @@ struct BookPageView: View {
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand + opened) * scale, rate: CGFloat(softness),
                                    near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
                                    motion: motion, still: softness <= 0 && motion == .zero))
-            if let runningHead {
-                let level = runningHead.level(page.colophon, at: time)
-                if level > 0.001 {
-                    BookRunningHeadView(head: runningHead, metrics: page.metrics, em: em, stage: stageSize)
-                        .opacity(level)
-                        .allowsHitTesting(false)
-                }
-            }
             BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
                 .allowsHitTesting(false)
         }
@@ -2649,9 +2788,10 @@ private struct BookSheet: View {
                 let lineOrigin = CGPoint(x: origin.x + CGFloat(line.x) * scale, y: origin.y)
                 // How far each word is inked in (the prose is printed).
                 let inked = line.parts.map { part in
-                    part.lyric.flatMap { lyric in page.place(row: lyric.row).map {
-                        BookInk.progress(lyric, place: $0, time: time)
-                    } } ?? 1
+                    part.lyric.flatMap { lyric in
+                        lyric.kept ? page.keptTitle(lyric)?.progress(lyric.index, at: time)
+                            : page.place(row: lyric.row).map { BookInk.progress(lyric, place: $0, time: time) }
+                    } ?? 1
                 }
                 // Action words in motion are drawn on their own, over their places.
                 let acting = line.parts.indices.filter { index in
@@ -2694,6 +2834,13 @@ private struct BookSheet: View {
                                 }
                             }
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
+                    }
+                    if let underline = keptUnderline(line) {
+                        PencilLine().trim(from: 0, to: underline.drawn)
+                            .stroke(PencilNote.pencil.opacity(0.6 * underline.level * level),
+                                    style: StrokeStyle(lineWidth: max(1, scale * 0.05), lineCap: .round))
+                            .frame(width: CGFloat(underline.width) * scale, height: scale * 0.12)
+                            .offset(x: lineOrigin.x + CGFloat(underline.x) * scale, y: screenY(line.baseline) + scale * 0.15)
                     }
                     ForEach(acting, id: \.self) { index in
                         let part = line.parts[index]
@@ -2766,6 +2913,19 @@ private struct BookSheet: View {
             }
         }
         .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+    }
+
+    /// The pencil under a title kept in the prose (`BookPage.KeptTitle`):
+    /// under its name, not the artist's, drawn along once it is inked in.
+    private func keptUnderline(_ line: BookPage.Line) -> (x: Double, width: Double, drawn: CGFloat, level: Double)? {
+        let name = line.parts.filter { $0.lyric?.kept == true && $0.lyric?.backing == true }
+        guard let first = name.first, let last = name.last, let kept = first.lyric.flatMap(page.keptTitle) else { return nil }
+        let drawn = Easing.smoothstep((time - kept.start - BookInk.soak) / 0.5)
+        let level = 1 - Easing.smoothstep((time - kept.end) / 0.4)
+        guard drawn > 0, level > 0.001 else { return nil }
+        // (On into the next block, where the title runs across.)
+        let runs = kept.lines.count > 1 && last == line.parts.last && page.lines[kept.lines[0]] == line
+        return (first.x, last.maxX - first.x + (runs ? page.space : 0), CGFloat(drawn), level)
     }
 
     private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
@@ -2860,7 +3020,7 @@ private struct BookLineText: View {
             let visible = shown.map { $0(index) } ?? true
             let backing = part.lyric?.backing == true
             func styled(_ string: String, kern: CGFloat? = nil, from: Int = 0) -> Text {
-                let strength = backing ? Self.backingStrength : Self.strength
+                let strength = backing && part.lyric?.kept != true ? Self.backingStrength : Self.strength
                 func face(_ text: Text) -> Text { backing ? text.font(italic ?? font) : text }
                 let count = part.text.count
                 let veiled = veil.map { veil in (0..<string.count).map { veil(index, from + $0, count) } }
@@ -2949,67 +3109,6 @@ private struct ColophonLine: View {
             .font(metrics.swiftUIFont(size: scale * CGFloat(size), italic: kind == .title || kind == .album))
             .kerning(small ? scale * CGFloat(size) * 0.2 : 0)
             .fixedSize()
-    }
-}
-
-/// The song's title and artist kept on the page all song (Song title ›
-/// Whole song), as a book keeps its running head: the artist at the left
-/// of the top margin, the title at the right, in letter-spaced small
-/// capitals, over a margin the prose fades out under. It goes with the
-/// page's words while the introduction is read (`BookPage.Colophon`), and
-/// when the song opens on the introduction it first comes with the page's
-/// return.
-struct BookRunningHead: Equatable {
-    var title: String
-    var artist: String
-
-    /// How strongly it shows at `time`.
-    func level(_ intro: BookPage.Colophon?, at time: Double) -> Double {
-        guard let intro else { return 1 }
-        if intro.back != nil, time <= intro.hide { return 0 }
-        return intro.level(at: time)
-    }
-}
-
-private struct BookRunningHeadView: View {
-    let head: BookRunningHead
-    let metrics: BookMetrics
-    let em: CGFloat
-    let stage: CGSize
-
-    var body: some View {
-        let size = em * 0.56
-        let side = max(em * 2.2, stage.width * 0.07)
-        let top = max(em * 1.3, stage.height * 0.055)
-        ZStack(alignment: .top) {
-            // The top margin: the prose fades out under the head.
-            // Solid paper down past the head, then the prose comes in.
-            let margin = top + size * 1.9
-            LinearGradient(stops: [.init(color: BookPaper.colour, location: 0),
-                                   .init(color: BookPaper.colour, location: margin / (margin + em * 1.6)),
-                                   .init(color: BookPaper.colour.opacity(0), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: margin + em * 1.6)
-            HStack(alignment: .firstTextBaseline, spacing: em) {
-                part(head.artist, size: size, alignment: .leading)
-                Spacer(minLength: em)
-                part(head.title, size: size, alignment: .trailing)
-            }
-            .padding(.horizontal, side)
-            .padding(.top, top)
-        }
-        .frame(width: stage.width, height: stage.height, alignment: .top)
-    }
-
-    private func part(_ text: String, size: CGFloat, alignment: Alignment) -> some View {
-        Text(metrics.language.spaced ? text.uppercased() : text)
-            .font(metrics.swiftUIFont(size: size))
-            .kerning(metrics.language.spaced ? size * 0.2 : 0)
-            .foregroundStyle(BookSheet.ink.opacity(0.6))
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: stage.width * 0.38, alignment: alignment)
-            .fixedSize(horizontal: true, vertical: true)
     }
 }
 
@@ -3245,6 +3344,19 @@ private struct HighlighterStroke: View {
 }
 
 /// A translation pencilled between the lines.
+private struct PencilLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for step in 0...24 {
+            let u = Double(step) / 24
+            let point = CGPoint(x: rect.minX + rect.width * CGFloat(u),
+                                y: rect.midY + rect.height * CGFloat(0.25 * sin(u * 5.1 + 0.6) + 0.09 * sin(u * 13) - 0.25 * u))
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        return path
+    }
+}
+
 private struct PencilNote: View {
     let text: String
     let reveal: Double
