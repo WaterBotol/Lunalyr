@@ -1269,6 +1269,79 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
     }
 
+    /// The owner's "add the stuff the card should have a rework
+    /// specifically for book layout": the introduction shows what the
+    /// usual title card does (the cover, the title's reading, the album),
+    /// set as a book's title page, and stands in for the card in Book.
+    func testTheIntroductionShowsWhatTheTitleCardWould() throws {
+        let later = song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 9; line.end += 9
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
+            return line
+        }
+        let credits = ["Written by: Ada Fenwick", "Produced by: Tom Hale"]
+        let full = BookPage.TitlePage(album: "Lanterns", reading: "Hāfu Pāsuto", plate: true)
+        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                    credits: credits, titlePage: full)
+        let plain = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                     credits: credits)
+        let intro = try XCTUnwrap(page.colophon)
+        let before = try XCTUnwrap(plain.colophon)
+        let plate = try XCTUnwrap(intro.plate)
+        XCTAssertEqual(intro.album?.text, "Lanterns")
+        XCTAssertEqual(intro.reading?.text, "Hāfu Pāsuto")
+        // Top to bottom: the cover, the title, its reading, the artist, the album, the rule, the credits.
+        XCTAssertEqual(plate.top, intro.top)
+        let order = [plate.top + plate.side, intro.title!.baseline - intro.title!.size * 0.8, intro.title!.baseline,
+                     intro.reading!.baseline, intro.artist!.baseline, intro.album!.baseline, intro.rule!.baseline]
+            + intro.credits.map(\.roleBaseline)
+        XCTAssertEqual(order, order.sorted())
+        // The cover comes with the title, the reading and album just after:
+        // the credits come no later than without them, so the same songs
+        // open with it.
+        XCTAssertEqual(plate.start, intro.title!.start)
+        XCTAssertLessThan(intro.reading!.start, intro.artist!.start)
+        XCTAssertLessThan(intro.album!.start, intro.rule!.start)
+        XCTAssertEqual(intro.credits.map(\.start), before.credits.map(\.start))
+        XCTAssertEqual(intro.back, before.back)
+        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, try XCTUnwrap(intro.back) - BookPage.Colophon.leaving)
+        // The lyrics are set where they were.
+        XCTAssertEqual(page.places, plain.places)
+        // Still over no lyric, and all of it read in view.
+        let rows = (intro.top - 1)...(intro.top + intro.height + 1)
+        for place in page.places { XCTAssertFalse(rows.overlaps(Double(place.frame.minY)...Double(place.frame.maxY))) }
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        let camera = BookCamera.at(intro.credits.last!.start + 1, page: page, view: view, drift: false)
+        for y in [intro.top - 0.3, intro.top + intro.height] {
+            let point = onStage(CGPoint(x: intro.centre, y: y), camera: camera, em: em, stage: stage)
+            XCTAssertTrue(point.y > 0 && point.y < stage.height, "all of it in view at \(y)")
+        }
+        // Without a title or artist there is nothing to name: no cover,
+        // reading or album over the credits alone.
+        let bare = BookPage.compose(later, seed: 7, metrics: metrics, credits: credits, titlePage: full)
+        XCTAssertNil(bare.colophon?.plate)
+        XCTAssertNil(bare.colophon?.album)
+        XCTAssertNil(bare.colophon?.reading)
+        // At the end of a song that opens too soon, the same.
+        let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                    credits: credits, titlePage: full)
+        let end = try XCTUnwrap(soon.colophon)
+        XCTAssertNil(end.back)
+        XCTAssertEqual(end.plate?.start, end.title?.start)
+        XCTAssertGreaterThan(end.top, Double(soon.places.last!.frame.maxY))
+        // In Book the introduction stands in for the usual card on the
+        // desktop, unless the card is kept for the whole song; floating
+        // lyrics and the title's own window keep it.
+        XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: false, keeps: false, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: true, titleMode: .inline, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .only, floating: false))
+        XCTAssertFalse(LyricLayer.bookHoldsCard(book: true, keeps: false, titleMode: .inline, floating: true))
+    }
+
     func testCreditsAreSetAsAColophonWhereTheCameraWaitsBeforeTheSinging() throws {
         var song = self.song.map { line -> LyricsFetcher.Line in
             var line = line
