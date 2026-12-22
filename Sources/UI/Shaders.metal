@@ -1061,9 +1061,11 @@ static float wlBookFbm(float2 p) {
 /// tooth and the odd speck. `origin` is where the
 /// page's own origin is, `scale` its points to an em, so the texture
 /// travels with the page.
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale,
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move,
                                    texture2d<half> scan, float tile, float strength) {
-    float2 p = (position - origin) / max(scale, 1.0);
+    // Where on the sheet this is, the sheet being moved about on the stage.
+    float2 on = float2(turn.x * position.x + turn.z * position.y, turn.y * position.x + turn.w * position.y) + move;
+    float2 p = (on - origin) / max(scale, 1.0);
     // Formation: soft clouds at two sizes, broader than one scan.
     float clouds = (wlBookFbm(p * 0.22) - 0.5) + (wlBookFbm(p * 1.1 + 9.0) - 0.5) * 0.6;
     // The tooth, fibres and specks of a real sheet: a scan of paper

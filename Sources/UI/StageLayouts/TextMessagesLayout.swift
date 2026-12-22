@@ -1512,8 +1512,10 @@ struct ThreadTopEdge: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .steadyForShader(margin: 64)
             .layerEffect(pass(CGPoint(x: 1, y: 0), fade: 0), maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: !still)
             .layerEffect(pass(CGPoint(x: 0, y: 1), fade: edge.fade), maxSampleOffset: CGSize(width: 0, height: reach))
+            .drawnAsOne()
     }
 
     private var reach: CGFloat { edge.radius * 2.6 }

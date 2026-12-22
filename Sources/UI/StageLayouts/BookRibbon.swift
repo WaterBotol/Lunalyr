@@ -548,6 +548,7 @@ struct BookRibbonView: View {
             .frame(width: BookRibbon.size.width * scale, height: BookRibbon.size.height * scale)
             .position(x: BookRibbon.place.x * scale, y: (BookRibbon.place.y - 940 * away) * scale)
             .frame(width: strip.width, height: strip.height)
+            .steadyForShader(film: BookPaper.colour)
             .layerEffect(ShaderLibrary.wlBookRibbon(.float(scale), .floatArray(pull.x.map { Float($0) }), .floatArray(pull.y.map { Float($0) }),
                                                     .float(1 - 0.15 * pull.big)),
                          maxSampleOffset: CGSize(width: 160 * scale, height: 220 * scale), isEnabled: !pull.isStill)

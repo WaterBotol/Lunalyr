@@ -2537,20 +2537,17 @@ struct BookPageView: View {
             // The paper under the type, not through the depth of field: its
             // grain sharp only in the band in focus read as a shiny strip
             // riding along with the camera.
-            ZStack(alignment: .topLeading) {
-                BookPaper(origin: CGPoint(x: stageSize.width / 2 - camera.centre.x * em - nudge.width,
-                                          y: stageSize.height * BookCamera.focusHeight - camera.centre.y * em - nudge.height),
-                          scale: em, cover: max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + em * 3)
-            }
-            .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
-            .transformEffect(frame)
+            BookPaper(origin: CGPoint(x: stageSize.width / 2 - camera.centre.x * em - nudge.width,
+                                      y: stageSize.height * BookCamera.focusHeight - camera.centre.y * em - nudge.height),
+                      scale: em, frame: frame)
+                .frame(width: stageSize.width, height: stageSize.height)
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
             // On the song's introduction the focus opens out to hold all of it.
             let opened = page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0
             BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
                       look: look, translations: translations, readings: readings, actions: actions, tilt: tilt, nudge: nudge,
-                      paper: false, cover: cover, coverLevel: coverLevel)
+                      cover: cover, coverLevel: coverLevel)
                 .transformEffect(frame)
                 .compositingGroup()
                 .modifier(BookLens(focusY: focusY, band: CGFloat(look.focusBand + opened) * scale, rate: CGFloat(softness),
@@ -2582,6 +2579,7 @@ struct BookPageView: View {
         }
         .frame(width: stageSize.width, height: stageSize.height)
         .clipped()
+        .drawnAsOne(opaque: true)
     }
 }
 
@@ -2641,8 +2639,6 @@ private struct BookSheet: View {
     /// The part of the camera's travel the view moves the whole sheet by
     /// (less than a pixel), so the sheet itself sits on whole pixels.
     var nudge: CGSize = .zero
-    /// Whether the sheet draws its own paper under the type.
-    var paper = true
     /// The introduction's printed cover, and how far a late one has faded in.
     var cover: NSImage? = nil
     var coverLevel = 1.0
@@ -2694,10 +2690,6 @@ private struct BookSheet: View {
         }
         let screenY = { (y: Double) -> CGFloat in origin.y + CGFloat(y) * scale }
         ZStack(alignment: .topLeading) {
-            if paper {
-                BookPaper(origin: origin, scale: scale,
-                          cover: max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3)
-            }
             if !bare {
             if let title = page.title {
                 BookTitle(title: title, chapter: page.chapter, page: page, scale: scale)
@@ -3315,8 +3307,10 @@ struct BookCoversWallpaper: PreferenceKey {
 struct BookPaper: View {
     let origin: CGPoint
     let scale: CGFloat
-    /// How far past the frame it reaches, in points.
-    var cover: CGFloat = 0
+    /// How the sheet it lies under is moved on the stage. The paper itself
+    /// stays put, the size of the stage, and its grain is moved in the shader:
+    /// moved as a view it was a new size in every frame (`steadyForShader`).
+    var frame = CGAffineTransform.identity
     static let colour = Color(red: 0.957, green: 0.932, blue: 0.874)
     /// A scan of real paper (ambientCG Paper001, CC0), its grain stretched
     /// 16× about mid-grey; nil if it is missing from the bundle.
@@ -3328,14 +3322,13 @@ struct BookPaper: View {
     static let grain: Float = 0.22
 
     var body: some View {
-        // Reaches past the frame, for the tilt, the roll and the zoom.
-        let pad = scale * 4 + cover
+        let back = frame.inverted()
         Rectangle()
             .fill(Self.colour)
-            .colorEffect(ShaderLibrary.wlBookPaper(.float2(CGPoint(x: origin.x + pad, y: origin.y + pad)), .float(scale),
+            .colorEffect(ShaderLibrary.wlBookPaper(.float2(origin), .float(scale),
+                                                   .float4(back.a, back.b, back.c, back.d), .float2(back.tx, back.ty),
                                                    .image(Self.scan ?? Image(systemName: "circle")), .float(Self.tile),
                                                    .float(Self.scan == nil ? 0 : Self.grain)))
-            .padding(-pad)
     }
 }
 
@@ -3400,8 +3393,9 @@ struct BookLens: ViewModifier {
     static let longest = 2.2
 
     func body(content: Content) -> some View {
-        let reach = CGSize(width: softest + abs(motion.width) / 2, height: softest + abs(motion.height) / 2)
-        content.layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near),
+        let reach = CGSize(width: SteadyEffect.stepped(softest + abs(motion.width) / 2),
+                           height: SteadyEffect.stepped(softest + abs(motion.height) / 2))
+        content.steadyForShader(margin: 64, film: BookPaper.colour).layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near),
                                                      .float(softest), .float2(motion)),
                             maxSampleOffset: reach, isEnabled: !still)
     }

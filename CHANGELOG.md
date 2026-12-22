@@ -18,6 +18,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- **Lunalyr no longer gets heavier the longer it runs.** With Book or Text messages up, macOS's drawing system was left with more and more clean-up timers, until after a day they kept two processor cores busy and took hundreds of megabytes. Each of those layouts is now drawn as one layer, which leaves none behind.
 - **Karaoke's full screen can always be left, with one display too.** It covered the only screen, menu bar and Dock included, put Karaoke Controls away, and Esc did nothing until the screen had been clicked, which nothing said. Now moving the pointer on the full-screen display fades in a small bar at its top centre, as over full-screen video, with **Exit Full Screen**, **Karaoke Controls…** (leaves full screen and opens the window) and **End Karaoke**; it answers the first click and fades out 3 s after the pointer rests. With every display covered, Lunalyr takes the keyboard as full screen starts, so **Esc** (or **⌘.**) works at once, and gives it back to your app afterwards.
 
 ### Removed
