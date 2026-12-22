@@ -31,6 +31,9 @@ struct LyricChoices: Equatable {
     var pinned = false
     /// A lookup is still running.
     var searching = false
+    /// The lyrics showing, when they are not among `choices`: saved for this
+    /// recording, with no source asked yet.
+    var showing: String?
 
     static let none = LyricChoices()
 
@@ -46,11 +49,14 @@ struct LyricChoices: Equatable {
     }
 
     /// The candidates in the lookup's order, the ones showing marked.
-    static func make(candidates: [LyricCandidate], nearMisses: [LyricRejection], showing: String?,
+    static func make(candidates: [LyricCandidate], nearMisses: [LyricRejection], showing: String?, precision: String? = nil,
                      pinned: Bool, searching: Bool) -> LyricChoices {
-        LyricChoices(choices: candidates.map { choice($0, showing: showing) },
-                     closeMatches: nearMisses.map { choice($0.candidate, showing: showing, reason: $0.reason) },
-                     pinned: pinned, searching: searching)
+        let choices = candidates.map { choice($0, showing: showing) }
+        let listed = choices.contains(where: \.isCurrent)
+        return LyricChoices(choices: choices,
+                            closeMatches: nearMisses.map { choice($0.candidate, showing: showing, reason: $0.reason) },
+                            pinned: pinned, searching: searching,
+                            showing: listed ? nil : showing.map { source in precision.map { "\(source) · \($0)" } ?? source })
     }
 
     @MainActor
@@ -58,7 +64,8 @@ struct LyricChoices: Equatable {
         let model = models.lyrics
         guard models.nowPlaying.current != nil else { return .none }
         return make(candidates: model.candidates, nearMisses: model.nearMisses, showing: model.provenance?.source,
-                    pinned: model.pinnedMatch, searching: model.isLoading || model.isRefining)
+                    precision: model.provenance?.precision, pinned: model.pinnedMatch,
+                    searching: model.isLoading || model.isRefining || model.isFindingOthers)
     }
 
     // MARK: Actions, on the app's lyric view model

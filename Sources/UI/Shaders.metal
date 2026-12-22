@@ -1079,6 +1079,34 @@ static float wlBookFbm(float2 p) {
     return half4(half3(color.rgb) * half(shade), color.a);
 }
 
+/// How far one run of a line has come in (0...1), `since` seconds into the
+/// fade: `cell` tells it from the others, `along` is how far through it.
+static float wlBookRun(float2 cell, float along, float since, float spread, float soak) {
+    float start = wlBookHash(cell) * spread;
+    float way = wlBookHash(cell + 37.0);
+    float order = way < 0.34 ? along : way < 0.67 ? 1.0 - along : abs(along - 0.5) * 2.0;
+    return smoothstep(0.0, 1.0, (since - start - order * soak * 0.6) / (soak * 0.4));
+}
+
+/// The page's words fading out for the song's introduction (or, `coming`,
+/// back in after it): `leading` ems from line to line, `scale` points an em.
+[[ stitchable ]] half4 wlBookVeil(float2 position, half4 colour, float2 origin, float scale, float leading,
+                                  float since, float spread, float soak, float coming) {
+    float2 p = (position - origin) / max(scale, 1.0);
+    // Its line, from the foot of the one above to its own.
+    float row = floor(p.y / leading - 0.3) + 1.0;
+    const float width = 2.7;
+    float x = p.x / width + wlBookHash(float2(row, 5.0)) * 9.0;
+    float cell = floor(x), along = x - cell;
+    float in = wlBookRun(float2(cell, row), along, since, spread, soak);
+    // Into the next run over a letter's width, so none is cut in two.
+    float edge = 0.5 * smoothstep(0.86, 1.0, along);
+    float before = 0.5 * (1.0 - smoothstep(0.0, 0.14, along));
+    if (edge > 0.0) { in = mix(in, wlBookRun(float2(cell + 1.0, row), 0.0, since, spread, soak), edge); }
+    if (before > 0.0) { in = mix(in, wlBookRun(float2(cell - 1.0, row), 1.0, since, spread, soak), before); }
+    return colour * half(coming > 0.5 ? in : 1.0 - in);
+}
+
 /// The Book layout's lens: the depth of field, each pixel gathering a disc
 /// whose radius grows with the distance from `focusY` past `band` (`far`
 /// points a point above, `near` below, at most `softest`), weighted to its

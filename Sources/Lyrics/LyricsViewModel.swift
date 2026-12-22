@@ -71,6 +71,11 @@ final class LyricsViewModel: ObservableObject {
     /// Lyrics are showing while slower sources are still answering.
     @Published var isRefining = false
     @Published var pinnedMatch = false
+    /// The other sources are being asked what they have (`findOthers`).
+    @Published private(set) var isFindingOthers = false
+    private var othersTask: Task<Void,Never>?
+    /// The recording they were last asked about.
+    private var othersFor: String?
     @Published var cacheMessage: String?
     private(set) var vocalWindows: [VCVocalWindow] = []
     /// Whether long pauses in the line-only lyrics showing are inferred
@@ -216,6 +221,7 @@ final class LyricsViewModel: ObservableObject {
         let next=track.map {LyricQuery(title:$0.title,artist:$0.artist,album:$0.album,duration:$0.duration).recordingKey}
         guard next != lastKey else {return}
         lastKey=next;lookupTask?.cancel();upgradeTask?.cancel();localTask?.cancel();generation=UUID()
+        othersTask?.cancel();othersFor=nil;isFindingOthers=false
         originalResult=nil;lines=[];plainLines=[];provenance=nil;notFound=false;notFoundAt=nil
         candidates=[];nearMisses=[];sourceStates=[:];pinnedMatch=false;cacheMessage=nil;isLoading=false;isRefining=false
         report=nil;lastLookup=nil;appliedRevision=0;retryWhenOnline=false;onlineRetries=0;localChangedDuringLookup=false;rerun=false
@@ -234,8 +240,41 @@ final class LyricsViewModel: ObservableObject {
         if let artist,!artist.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {query.artist=artist}
         startLookup(query,recording:current.recordingKey,force:force)
     }
+    /// Whether the other sources have yet to be asked about the song: its
+    /// lyrics were saved from before (`report.cached`) or chosen for it, so
+    /// the lookup asked no one.
+    nonisolated static func hasUnaskedSources(_ report:LyricLookupReport?)->Bool {
+        guard let report,report.isComplete,!report.skippedStream else {return false}
+        return report.cached || report.pinned
+    }
+    /// Asks every source what it has for the playing song, to list them
+    /// (the menu bar's Source menu, once it is opened), where the lyrics
+    /// showing are saved ones. They and what is saved stay as they are.
+    func findOthers() {
+        guard let query=currentQuery,Self.hasUnaskedSources(report),othersFor != query.recordingKey else {return}
+        othersFor=query.recordingKey
+        let ticket=generation
+        isFindingOthers=true
+        othersTask?.cancel()
+        othersTask=Task { [weak self] in
+            let found=await LyricsFetcher.shared.lookup(query,listing:true) { [weak self] update in await self?.list(update,ticket:ticket) }
+            guard !Task.isCancelled else {return}
+            self?.list(found,ticket:ticket)
+            if self?.generation==ticket {self?.isFindingOthers=false}
+        }
+    }
+    private func list(_ found:LyricLookupReport,ticket:UUID) {
+        guard generation==ticket else {return}
+        // What is showing stays in the list, whoever answers.
+        let kept=candidates.filter {known in !found.candidates.contains {$0.id==known.id}}
+        let all=found.candidates+kept
+        if !all.isEmpty,!Self.sameCandidates(candidates,all) {candidates=all}
+        nearMisses=found.rejected
+        if !found.states.isEmpty {sourceStates=found.states}
+    }
     private func startLookup(_ query:LyricQuery,recording:String,force:Bool,adopting:(LyricQuery,String)?=nil) {
         lookupTask?.cancel();upgradeTask?.cancel();localTask?.cancel()
+        othersTask?.cancel();isFindingOthers=false;othersFor=nil
         let ticket=UUID();generation=ticket
         // `notFound` stays as it is until the result arrives, so a repeat
         // lookup that also finds nothing does not show the notice again.

@@ -115,17 +115,19 @@ final class LyricsFetcher {
     /// (`outranks`) replaces it, never a lower one. Saved explicit choices
     /// always win. An automatic lookup reads Music's cache first and stops
     /// asking sources whose answer could no longer change anything.
-    func lookup(_ query: LyricQuery, force: Bool = false, options given: LyricSourceOptions.Snapshot? = nil,
+    /// `listing`: every source is asked, to list what each has; what is
+    /// saved for the song stays as it is.
+    func lookup(_ query: LyricQuery, force: Bool = false, listing: Bool = false, options given: LyricSourceOptions.Snapshot? = nil,
                 onUpdate: (@Sendable (LyricLookupReport) async -> Void)? = nil) async -> LyricLookupReport {
-        guard let tracer else { return await run(query, force: force, options: given, onUpdate: onUpdate) }
+        guard let tracer else { return await run(query, force: force || listing, saves: !listing, options: given, onUpdate: onUpdate) }
         return await LyricTrace.$tracer.withValue(tracer) {
             let began = Date()
-            let report = await run(query, force: force, options: given, onUpdate: onUpdate)
+            let report = await run(query, force: force || listing, saves: !listing, options: given, onUpdate: onUpdate)
             Self.traceFinal(report, query: query, elapsedMs: LyricTrace.milliseconds(since: began))
             return report
         }
     }
-    private func run(_ query: LyricQuery, force: Bool, options given: LyricSourceOptions.Snapshot?,
+    private func run(_ query: LyricQuery, force: Bool, saves: Bool, options given: LyricSourceOptions.Snapshot?,
                      onUpdate: (@Sendable (LyricLookupReport) async -> Void)?) async -> LyricLookupReport {
         let options: LyricSourceOptions.Snapshot
         if let given { options = given } else { options = await MainActor.run { LyricSourceOptions.shared.snapshot } }
@@ -173,7 +175,7 @@ final class LyricsFetcher {
         let queried = !collected.asked.isDisjoint(with: online)
         report.cached = saved != nil
         report.offline = queried && report.offline
-        guard !Task.isCancelled, queried else { return report }
+        guard !Task.isCancelled, queried, saves else { return report }
         // Only the online choice is cached; local sources are read afresh
         // every time, so editing or adding a file needs no network lookup.
         if let best = Self.choose(report.candidates.filter { !$0.source.isLocal }, query: query, options: options) {

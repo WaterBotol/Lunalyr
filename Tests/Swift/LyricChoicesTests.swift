@@ -37,6 +37,38 @@ final class LyricChoicesTests: XCTestCase {
         XCTAssertEqual(choices.otherCount, 1)
     }
 
+    /// "it shows no sources until searched": a song heard before shows its
+    /// saved lyrics with no source asked, so there was nothing to list, and
+    /// for lyrics chosen for the song the row said "None found" under them.
+    func testSavedLyricsAreNamedAndTheOtherSourcesAskedOnce() {
+        let saved = LyricChoices.make(candidates: [], nearMisses: [], showing: LyricSourceID.lrclib.title, precision: "Word by word",
+                                      pinned: true, searching: false)
+        XCTAssertEqual(MenuBarLyricSource.source(saved), LyricSourceID.lrclib.title + " · Word by word")
+        let listed = LyricChoices.make(candidates: [candidate(.lrclib, words: true)], nearMisses: [], showing: LyricSourceID.lrclib.title,
+                                       precision: "Word by word", pinned: true, searching: false)
+        XCTAssertNil(listed.showing, "in the list, so not named twice")
+        XCTAssertTrue(LyricsViewModel.hasUnaskedSources(LyricLookupReport(result: nil, pinned: true, cached: true)))
+        XCTAssertTrue(LyricsViewModel.hasUnaskedSources(LyricLookupReport(result: nil, cached: true)))
+        XCTAssertFalse(LyricsViewModel.hasUnaskedSources(LyricLookupReport(result: nil)), "a fresh lookup asked them all")
+        XCTAssertFalse(LyricsViewModel.hasUnaskedSources(LyricLookupReport(result: nil, cached: true, isComplete: false)))
+        XCTAssertFalse(LyricsViewModel.hasUnaskedSources(nil))
+    }
+
+    /// Listing asks every source and leaves what is saved for the song alone.
+    func testListingAsksEverySourceAndSavesNothing() async {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("listing-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mine = candidate(.lrclib, words: true), other = candidate(.netEase, words: false)
+        let fetcher = LyricsFetcher(cacheFolder: folder, isOnline: { true }, fetch: { id, _, _ in
+            id == .lrclib ? mine : id == .netEase ? other : nil
+        })
+        let query = LyricQuery(title: "Golden Hour Static", artist: "Lunar Tides", album: "", duration: 214)
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let found = await fetcher.lookup(query, listing: true, options: options)
+        XCTAssertEqual(Set(found.candidates.map(\.source)), [.lrclib, .netEase])
+        XCTAssertNil(SavedLyrics.readCandidate(query.recordingKey + "|" + options.fingerprint, in: folder), "nothing saved")
+    }
+
     func testNothingPlayingOffersNothing() {
         let scene = UISnapshotScene(player: .idle)
         defer { scene.tearDown() }

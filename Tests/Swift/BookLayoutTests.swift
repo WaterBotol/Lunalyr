@@ -1214,20 +1214,15 @@ final class BookLayoutTests: XCTestCase {
         // page comes back for the first line.
         let back = try XCTUnwrap(intro.back)
         let gone = BookPage.Colophon.pageGone
-        let words = Array(0..<60).map { $0 &* 7919 &+ 3 }
-        func strengths(_ t: Double) -> [Double] { words.flatMap { w in (0..<6).map { intro.shown($0, of: 6, word: w, at: t) } } }
-        XCTAssertEqual(strengths(intro.hide - 0.01).min(), 1)
+        XCTAssertEqual(intro.level(at: intro.hide - 0.01), 1)
         XCTAssertFalse(intro.veiled(at: intro.hide - 0.01))
-        XCTAssertEqual(strengths(intro.hide + gone).max(), 0, "a bare page")
+        XCTAssertEqual(intro.level(at: intro.hide + gone), 0, accuracy: 1e-9, "a bare page")
         XCTAssertTrue(intro.bare(at: intro.hide + gone))
         XCTAssertLessThanOrEqual(intro.hide + gone, intro.title!.start, "the introduction on the bare page")
-        let mid = strengths(intro.hide + gone / 2)
-        XCTAssertTrue(mid.contains { $0 > 0.05 && $0 < 0.95 }, "letter by letter")
-        XCTAssertGreaterThan(Set(mid.map { ($0 * 20).rounded() }).count, 8, "not all at once")
         XCTAssertEqual(intro.leaving(at: back), 0, "gone before the page comes back")
         XCTAssertEqual(intro.leaving(at: back - BookPage.Colophon.leaving - 0.01), 1)
         XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving)
-        XCTAssertEqual(strengths(back + gone).min(), 1, "the page back")
+        XCTAssertEqual(intro.level(at: back + gone), 1, "the page back")
         XCTAssertFalse(intro.veiled(at: back + gone))
         XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
         // A long title is set smaller to fit the column.
@@ -1246,10 +1241,17 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(end.title!.start, last.end)
         XCTAssertGreaterThan(end.top, Double(last.frame.maxY))
         XCTAssertLessThan(end.top, Double(last.frame.maxY) + 8)
-        XCTAssertNil(soon.rests.last!.roam)
-        XCTAssertNil(end.back, "at the end, the page stays gone")
+        XCTAssertNil(soon.rests.last { $0.fit != nil }?.roam, "the camera comes to rest on it")
+        // At the end it stays a while, once it is all there, and then the
+        // page comes back and the camera drifts on.
+        let over = try XCTUnwrap(end.back)
+        XCTAssertGreaterThan(over, end.credits.last!.start + BookPage.Colophon.lingers)
+        XCTAssertLessThan(over, last.end + 16)
+        XCTAssertNotNil(soon.rests.last { $0.set == over }?.roam)
+        XCTAssertFalse(end.opens)
+        XCTAssertEqual(end.marking(at: last.end), 1, "the ribbon is there all song before it")
         XCTAssertGreaterThan(end.hide, last.end)
-        XCTAssertTrue(end.bare(at: last.end + 60))
+        XCTAssertTrue(end.bare(at: over - 1))
         let after = BookCamera.at(last.end + 4, page: soon, view: view, drift: false)
         XCTAssertLessThan(abs(Double(after.centre.y) - (end.top + end.height / 2)), 2, "the camera on it")
         // Just long enough an opening, or not.
@@ -1330,7 +1332,7 @@ final class BookLayoutTests: XCTestCase {
         let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
                                     credits: credits, titlePage: full)
         let end = try XCTUnwrap(soon.colophon)
-        XCTAssertNil(end.back)
+        XCTAssertFalse(end.opens)
         XCTAssertEqual(end.plate?.start, end.title?.start)
         XCTAssertGreaterThan(end.top, Double(soon.places.last!.frame.maxY))
         // In Book the introduction stands in for the usual card on the
@@ -1440,6 +1442,41 @@ final class BookLayoutTests: XCTestCase {
         let cloth = try XCTUnwrap(drawn.colorAt(x: 105, y: 60))
         XCTAssertEqual(cloth.alphaComponent, 1, accuracy: 0.02)
         XCTAssertGreaterThan(cloth.redComponent, cloth.blueComponent)
+    }
+
+    /// The owner's "the introduction should have a time limit for how long
+    /// it lasts too": before a long wait for the singing the page comes back,
+    /// and the camera drifts over the prose down onto the first line.
+    func testALongOpeningLeavesItsIntroductionAndDriftsToTheFirstLine() throws {
+        let stage = CGSize(width: 1728, height: 1117)
+        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        for wait in [13.0, 18, 31, 47] {
+            let later = song.map { line -> LyricsFetcher.Line in
+                var line = line
+                line.start += wait; line.end += wait
+                line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + wait, end: $0.end + wait) }
+                return line
+            }
+            let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
+                                        credits: ["Written by: Ada Fenwick", "Produced by: Tom Hale"])
+            let intro = try XCTUnwrap(page.colophon), back = try XCTUnwrap(intro.back), first = page.places[0]
+            XCTAssertEqual(back, BookPage.Colophon.longest, accuracy: 0.5, "\(wait)")
+            XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving - 0.9, "read before it goes")
+            let resting = BookCamera.at(back - 1, page: page, view: view, drift: false).centre
+            XCTAssertEqual(Double(resting.y), intro.top + intro.height / 2, accuracy: 1, "on the introduction")
+            // Moving on all the way, no faster than a drift, and down on the line in time.
+            var last = BookCamera.at(back + 1.5, page: page, view: view, drift: false).centre
+            for time in stride(from: back + 1.6, to: first.start - BookCamera.lead, by: 0.1) {
+                let now = BookCamera.at(time, page: page, view: view, drift: false).centre
+                let speed = hypot(now.x - last.x, now.y - last.y) * 10
+                XCTAssertGreaterThan(speed, 1.5, "still at \(time) of \(wait)")
+                XCTAssertLessThan(speed, BookCamera.Roam.pace * 1.6)
+                last = now
+            }
+            let on = BookCamera.at(first.start - BookCamera.lead, page: page, view: view, drift: false).centre
+            XCTAssertLessThan(hypot(on.x - first.frame.midX, on.y - first.frame.midY), 5, "all but there as it sets off, \(wait)")
+        }
     }
 
     /// The owner's "can camera movement between lines be more horizontal so

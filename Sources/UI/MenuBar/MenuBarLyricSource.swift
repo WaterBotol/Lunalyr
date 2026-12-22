@@ -37,11 +37,14 @@ struct MenuBarLyricSource: View {
             MenuPanelRow("Search every source again") { LyricChoices.searchAgain(models: models) }
                 .disabled(choices.searching)
         }
+        // A song heard before shows its saved lyrics and asks no source:
+        // they are asked now, as the panel opens, so there is a list.
+        .task(id: lyrics.provenance?.source) { if injected == nil { lyrics.findOthers() } }
     }
 
     /// The row's value: the lyrics showing ("LRCLIB · Word by word").
     static func source(_ choices: LyricChoices) -> String {
-        if let current = choices.choices.first(where: \.isCurrent) { return current.title }
+        if let current = choices.choices.first(where: \.isCurrent)?.title ?? choices.showing { return current }
         return choices.searching ? "Searching…" : "None found"
     }
 
