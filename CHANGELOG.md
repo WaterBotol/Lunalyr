@@ -23,6 +23,8 @@ When merging, keep every entry and combine duplicate headings.
 - **Book: the camera moves on a slant** between lines, a few one way and then the other, and changes direction as it drifts through instrumental breaks.
 - **Book: more like paper.** The page has long shallow bends that catch the light, the paper goes out of focus along with the type, and the highlighter is a real one's ink: it settles into the paper's grain, pools at its edges, streaks with the felt and is wet behind the pen.
 - **Book: readings and translations are part of the page.** A reading is printed small over its word, and the highlighter takes in both. A translation has the line below its lyric: the prose there gives way to it, and the same pen underlines it as the line is sung.
+- **Book: words burn in and out.** The ink of a word catches in several places at once and the ragged holes spread and run together, with a thin ember at their edge, as it comes onto the page or goes from it.
+- **Book: the line being sung keeps to the middle of the screen.** The camera used to lean towards the next line, which could leave it well off to one side.
 - **Book: backing vocals don't move the camera.** It stays with the line being sung, and the backing words are set by it.
 
 ### Fixed

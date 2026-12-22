@@ -1139,19 +1139,71 @@ static float wlBookFbm(float2 p) {
     return half4(through * half(cover), half(cover));
 }
 
-/// How far one run of a line has come in (0...1), `since` seconds into the
-/// fade: `cell` tells it from the others, `along` is how far through it.
-static float wlBookRun(float2 cell, float along, float since, float spread, float soak) {
-    float start = wlBookHash(cell) * spread;
-    float way = wlBookHash(cell + 37.0);
-    float order = way < 0.34 ? along : way < 0.67 ? 1.0 - along : abs(along - 0.5) * 2.0;
-    return smoothstep(0.0, 1.0, (since - start - order * soak * 0.6) / (soak * 0.4));
+/// Fire taking a line of type: how far (ems) inside what it has reached a
+/// place is, below nothing where it has not come yet. `p` is in ems from the
+/// line's own start, y from its baseline. It catches at a point in every
+/// `shape.y` ems, each at its own moment of `time` (0...1, all of it by 1)
+/// and height, and spreads raggedly from there (`shape`: raggedness, how
+/// far apart, how uneven in time).
+static float wlBookFire(float2 p, float time, float seed, float4 shape) {
+    float apart = shape.y;
+    // Licks of flame: the edge is pulled about, coarse and fine.
+    float2 pull = float2(wlBookFbm(p * 2.7 + seed), wlBookFbm(p * 2.7 + seed + 41.0)) - 0.5;
+    float2 at = p + pull * 0.75 * shape.x;
+    float torn = ((wlBookFbm(p * 6.5 + seed * 1.3) - 0.5) * 0.42 + (wlBookNoise(p * 21.0 + seed) - 0.5) * 0.12) * shape.x;
+    float cell = floor(at.x / apart), reached = -9.0;
+    for (int i = -3; i <= 3; i++) {
+        float2 key = float2(cell + float(i), seed);
+        float2 spot = float2((cell + float(i) + 0.1 + 0.8 * wlBookHash(key)) * apart, -0.72 + 0.82 * wlBookHash(key + 17.0));
+        float late = shape.z * wlBookHash(key + 53.0);
+        float grown = clamp((time - late) / (1.0 - late), 0.0, 1.0);
+        if (grown <= 0.0) { continue; }
+        // Slow to take, then quick.
+        float far = (apart + 1.25) * grown * (0.35 + 0.65 * grown);
+        reached = max(reached, far - length((at - spot) * float2(1.0, 0.92)));
+    }
+    return time <= 0.0 ? -9.0 : time >= 1.0 ? 9.0 : reached - torn - 0.03;
+}
+
+/// The colour of ink (premultiplied) `s` ems inside its burning edge: white
+/// hot at the very edge, through orange and a deep red to the ink itself.
+/// `burn`: how strong, how wide.
+static half4 wlBookEmber(half4 ink, float s, float4 burn) {
+    float in = s / burn.y;
+    half3 fire = mix(half3(1.0, 0.70, 0.22), half3(1.0, 0.36, 0.04), half(smoothstep(0.0, 0.45, in)));
+    fire = mix(fire, half3(0.42, 0.07, 0.02), half(smoothstep(0.45, 1.3, in)));
+    half hot = half(clamp(burn.x, 0.0, 1.0) * (1.0 - smoothstep(0.7, 2.0, in)));
+    return half4(mix(ink.rgb, fire * ink.a, hot), ink.a);
+}
+
+/// A word's letters, burning in or out: `state` how far, whether it is
+/// coming, its seed, and the face's ascent.
+[[ stitchable ]] half4 wlBookBurn(float2 position, half4 colour, float scale, float4 state, float4 shape, float4 burn) {
+    if (colour.a <= 0.0h) { return colour; }
+    float2 p = position / max(scale, 1.0) - float2(0.0, state.w);
+    float s = wlBookFire(p, state.x, state.z, shape);
+    if (state.y < 0.5) { s = -s; }
+    float fine = max(0.010, 0.7 / max(scale, 1.0));
+    return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
+}
+
+/// The paper beside a burning word, scorched (`BookBurn.scorch`; none as it
+/// is set).
+[[ stitchable ]] half4 wlBookScorch(float2 position, float2 corner, float scale, float2 word, float4 state, float4 shape, float4 burn) {
+    float2 p = corner + position / max(scale, 1.0) - float2(0.0, state.w);
+    float s = wlBookFire(p, state.x, state.z, shape);
+    float across = max(word.x - p.x, p.x - word.x - word.y), down = abs(p.y + 0.28) - 0.5;
+    float near = (1.0 - smoothstep(0.0, 0.3, across)) * (1.0 - smoothstep(0.0, 0.26, down));
+    near *= smoothstep(0.0, 0.16, state.x) * (1.0 - smoothstep(0.78, 1.0, state.x));
+    return half4(0.36h, 0.19h, 0.07h, 1.0h) * half(near * burn.z * exp(-pow(s / 0.12, 2.0)));
 }
 
 /// The page's words fading out for the song's introduction (or, `coming`,
-/// back in after it): `leading` ems from line to line, `scale` points an em.
+/// back in after it), taken by fire as a lyric's words are: `leading` ems
+/// from line to line, `scale` points an em.
 [[ stitchable ]] half4 wlBookVeil(float2 position, half4 colour, float2 origin, float scale, float leading,
-                                  float since, float spread, float soak, float coming, float4 lean) {
+                                  float since, float spread, float soak, float coming, float4 lean, float4 shape, float4 burn) {
+    if (colour.a <= 0.006h) { return colour; }
     // Where it was before the page leant back (`BookLean`: the height in
     // focus, the middle across, the lean's sine and the camera's distance).
     float away = position.y - lean.x, slope = lean.z / max(lean.w, 1.0);
@@ -1160,16 +1212,14 @@ static float wlBookRun(float2 cell, float along, float since, float spread, floa
     float2 p = (at - origin) / max(scale, 1.0);
     // Its line, from the foot of the one above to its own.
     float row = floor(p.y / leading - 0.3) + 1.0;
-    const float width = 2.7;
-    float x = p.x / width + wlBookHash(float2(row, 5.0)) * 9.0;
-    float cell = floor(x), along = x - cell;
-    float in = wlBookRun(float2(cell, row), along, since, spread, soak);
-    // Into the next run over a letter's width, so none is cut in two.
-    float edge = 0.5 * smoothstep(0.86, 1.0, along);
-    float before = 0.5 * (1.0 - smoothstep(0.0, 0.14, along));
-    if (edge > 0.0) { in = mix(in, wlBookRun(float2(cell + 1.0, row), 0.0, since, spread, soak), edge); }
-    if (before > 0.0) { in = mix(in, wlBookRun(float2(cell - 1.0, row), 1.0, since, spread, soak), before); }
-    return colour * half(coming > 0.5 ? in : 1.0 - in);
+    // Every place on the page catches within `spread`, and is gone `soak`
+    // after: lines and stretches of them earlier and later.
+    float when = spread * wlBookNoise(float2(p.x * 0.23 + row * 7.3, row * 3.1));
+    float time = clamp((since - when) / soak, 0.0, 1.0);
+    float s = wlBookFire(float2(p.x, p.y - row * leading), time, fmod(abs(row) * 5.77, 211.0), shape);
+    if (coming < 0.5) { s = -s; }
+    float fine = max(0.010, 0.7 / max(scale, 1.0));
+    return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
 }
 
 /// The Book layout's lens: the depth of field, each pixel gathering a disc

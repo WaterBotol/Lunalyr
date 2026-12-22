@@ -219,6 +219,20 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    /// The owner's "try to keep book lines near center": while a line is sung
+    /// its middle is within a little of the stage's.
+    func testTheSungLineStaysNearTheMiddle() throws {
+        let page = page(long, seed: 23)
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 2560, height: 1440)] {
+            let em = BookCamera.typeSize(stage: stage, framing: .closeUp), view = CGSize(width: stage.width / em, height: stage.height / em)
+            for place in page.places where !place.backing {
+                let camera = BookCamera.at(min(place.start + 0.9, place.end), page: page, view: view, drift: false)
+                let middle = onStage(CGPoint(x: place.frame.midX, y: place.frame.midY), camera: camera, em: em, stage: stage)
+                XCTAssertEqual(middle.x / stage.width, 0.5, accuracy: 0.07, "\(stage) line \(place.row)")
+            }
+        }
+    }
+
     /// The owner's "for instrumentals just make the line after appear where
     /// the instrumentals end": after each break the camera, drifting on
     /// down the prose, comes to the next line's place as it goes back to
@@ -1051,27 +1065,13 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    func testEachWordOfALineInksInFromItsOwnDirection() {
-        for row in 0..<6 {
-            let fades = (0..<8).map { BookInk.fade(row: row, index: $0) }
-            for (a, b) in zip(fades, fades.dropFirst()) { XCTAssertNotEqual(a, b, "side by side, the same way") }
-            XCTAssertGreaterThan(Set(fades.map { "\($0)" }).count, 4)
+    func testProseGivesWayAWordAtATime() {
+        // Prose giving way together goes a word at a time, all of it in the end.
+        for index in 0..<9 {
+            XCTAssertEqual(BookInk.staggered(0, index: index, seed: 3), 0)
+            XCTAssertEqual(BookInk.staggered(1, index: index, seed: 3), 1)
         }
-        for fade in BookInk.Fade.allCases {
-            for count in [1, 2, 5, 9] {
-                for index in 0..<count {
-                    XCTAssertEqual(BookInk.letter(index, of: count, progress: 0, fade: fade), 0, accuracy: 1e-9)
-                    XCTAssertEqual(BookInk.letter(index, of: count, progress: 1, fade: fade), 1, accuracy: 1e-9)
-                }
-            }
-        }
-        XCTAssertGreaterThan(BookInk.letter(7, of: 8, progress: 0.4, fade: .fromRight), 0.9)
-        XCTAssertLessThan(BookInk.letter(0, of: 8, progress: 0.4, fade: .fromRight), 0.05)
-        XCTAssertGreaterThan(BookInk.letter(4, of: 9, progress: 0.4, fade: .fromMiddle), 0.9)
-        XCTAssertLessThan(BookInk.letter(0, of: 9, progress: 0.4, fade: .fromMiddle), 0.05)
-        // Across the height: nothing shows at the start, all of it at the end.
-        XCTAssertEqual(BookInk.sweep(0).clear, 0, accuracy: 1e-9)
-        XCTAssertEqual(BookInk.sweep(1).solid, 1, accuracy: 1e-9)
+        XCTAssertGreaterThan(Set((0..<9).map { BookInk.staggered(0.5, index: $0, seed: 3) }).count, 5)
     }
 
     func testEachWordInksInALetterAtATime() {
