@@ -1225,6 +1225,36 @@ enum BookHighlight {
         /// Seeds its uneven edges, so they never change from frame to frame.
         var seed: Int
         var opacity: Double = 1
+        /// Up to where its ink has dried (`pen`): past it, to the pen, the
+        /// ink is fresh, deeper, and dries lighter. Nil for all of it dry.
+        var dry: Double? = nil
+    }
+
+    /// How long fresh highlighter ink takes to dry, in seconds.
+    static let drying = 0.8
+    /// The hand: the pen eases from one word's pace into the next's rather
+    /// than jumping, over this long either way.
+    static let hand = 0.1
+
+    /// The strokes as a hand draws them: `strokes`, the pen easing between
+    /// words, and the ink laid down in the last `drying` still fresh.
+    static func pen(_ page: BookPage, row: Int, at time: Double, mode: Mode = .line) -> [Stroke] {
+        let now = strokes(page, row: row, at: time, mode: mode)
+        guard !now.isEmpty else { return now }
+        let weights: [(Double, Double)] = [(-1, 1), (-0.5, 2), (0, 3), (0.5, 2), (1, 1)]
+        let samples = weights.map { (strokes(page, row: row, at: time + $0.0 * hand, mode: mode), $0.1) }
+        let earlier = strokes(page, row: row, at: time - drying, mode: mode)
+        return now.map { stroke in
+            var stroke = stroke
+            let mean = samples.reduce(0) { sum, sample in
+                sum + sample.1 * (sample.0.first { $0.seed == stroke.seed }?.to ?? stroke.from)
+            } / samples.reduce(0) { $0 + $1.1 }
+            // (Never back past where it started.)
+            stroke.to = max(stroke.from + 0.02, mean)
+            let dried = earlier.first { $0.seed == stroke.seed }?.to ?? stroke.from
+            stroke.dry = dried < stroke.to - 0.01 ? dried : nil
+            return stroke
+        }
     }
 
     /// How the strokes show.
@@ -2501,7 +2531,7 @@ private struct BookSheet: View {
         let tight = !page.metrics.language.spaced
         let mode: BookHighlight.Mode = framing == .paragraph ? .word : .line
         let rows = Set(visible.flatMap { page.lines[$0].parts.compactMap(\.lyric?.row) })
-        let strokes = rows.sorted().flatMap { BookHighlight.strokes(page, row: $0, at: time, mode: mode) }
+        let strokes = rows.sorted().flatMap { BookHighlight.pen(page, row: $0, at: time, mode: mode) }
         let band = page.metrics.band
         // The song's introduction: every word of the page fading out a
         // letter at a time for it, gone while it is read, and back after.
@@ -2862,34 +2892,114 @@ private struct HighlighterStroke: View {
     var second: Color? = nil
 
     var body: some View {
-        ZStack {
-            if kind == .underline {
-                // A pen: darker, the same colour family, thin and a little uneven.
-                Self.path(stroke, scale: scale, origin: origin, top: 0.13, bottom: 0.2)
-                    .fill(colour)
-                    .opacity(0.85)
-            } else {
-                let top = band.top
-                // Sung together: the top half in one singer's pen, the
-                // bottom in the other's, meeting along the middle.
-                let middle = (band.top + band.bottom) / 2
-                let path = Self.path(stroke, scale: scale, origin: origin, top: top, bottom: second == nil ? band.bottom : middle + 0.02)
-                path.fill(colour)
-                // The edges carry a little more ink.
-                path.stroke(colour.opacity(0.55), lineWidth: max(1, scale * 0.045))
-                    .blur(radius: scale * 0.012)
-                if let second {
-                    let lower = Self.path(Self.again(stroke, from: stroke.from), scale: scale, origin: origin, top: middle, bottom: band.bottom)
-                    lower.fill(second)
-                    lower.stroke(second.opacity(0.55), lineWidth: max(1, scale * 0.045))
-                        .blur(radius: scale * 0.012)
-                } else if double {
-                    // The second pass, a touch lower and starting later.
-                    Self.path(Self.again(stroke), scale: scale, origin: origin, top: top + 0.14, bottom: band.bottom + 0.08)
-                        .fill(colour).opacity(0.5)
+        if kind == .underline {
+            // A pen: darker, the same colour family, thin and a little uneven.
+            Self.path(stroke, scale: scale, origin: origin, top: 0.13, bottom: 0.2)
+                .fill(colour)
+                .opacity(0.85 * 0.9 * stroke.opacity)
+                .blendMode(.multiply)
+                .allowsHitTesting(false)
+        } else {
+            band(passes)
+        }
+    }
+
+    /// One pass of the felt tip: its stroke, its ink, how strongly.
+    private struct Pass { let stroke: BookHighlight.Stroke; let top: Double; let bottom: Double; let colour: Color; let strength: Double }
+
+    private var passes: [Pass] {
+        let middle = (band.top + band.bottom) / 2
+        var passes = [Pass(stroke: stroke, top: band.top, bottom: second == nil ? band.bottom : middle + 0.02, colour: colour, strength: 1)]
+        if let second {
+            // Sung together: the top half in one singer's pen, the bottom
+            // in the other's, meeting along the middle.
+            passes.append(Pass(stroke: Self.again(stroke, from: stroke.from), top: middle, bottom: band.bottom, colour: second, strength: 1))
+        } else if double {
+            // The second pass, a touch lower and starting later.
+            passes.append(Pass(stroke: Self.again(stroke), top: band.top + 0.14, bottom: band.bottom + 0.08, colour: colour, strength: 0.5))
+        }
+        return passes
+    }
+
+    /// Real highlighter ink on paper: see-through (it multiplies with the
+    /// paper and type), laid unevenly by the felt, with faint streaks along
+    /// the stroke, deeper where the tip came down and lifted and along the
+    /// edges where the ink bleeds, fresh and deeper just behind a moving
+    /// pen, and soft at its edges where the fibres take it up.
+    private func band(_ passes: [Pass]) -> some View {
+        let paths = passes.map { Self.path($0.stroke, scale: scale, origin: origin, top: $0.top, bottom: $0.bottom) }
+        let box = paths.reduce(CGRect.null) { $0.union($1.boundingRect) }.insetBy(dx: -scale * 0.2, dy: -scale * 0.2)
+        let scale = self.scale, origin = self.origin
+        return Canvas { context, _ in
+            context.translateBy(x: -box.minX, y: -box.minY)
+            for (n, pass) in passes.enumerated() {
+                let path = paths[n]
+                let stroke = pass.stroke
+                func x(_ em: Double) -> CGFloat { origin.x + CGFloat(em) * scale }
+                let rect = path.boundingRect
+                // Another pass goes over the ink already there: deeper.
+                context.blendMode = n == 0 ? .normal : .multiply
+                context.drawLayer { layer in
+                    layer.addFilter(.blur(radius: scale * 0.01))
+                    layer.fill(path, with: .color(pass.colour.opacity(pass.strength)))
+                    layer.clip(to: path)
+                    var random = BookRandom(seed: stroke.seed &+ 991)
+                    // The felt's pressure: lighter and heavier along the
+                    // stroke, fixed to the page so it does not slide as the
+                    // pen goes on.
+                    let span = 24.0
+                    let stops = (0...24).map { k in
+                        Gradient.Stop(color: .white.opacity(random.unit() * 0.16), location: Double(k) / 24)
+                    }
+                    layer.fill(Path(rect), with: .linearGradient(Gradient(stops: stops),
+                                                                 startPoint: CGPoint(x: x(stroke.from), y: rect.midY),
+                                                                 endPoint: CGPoint(x: x(stroke.from + span), y: rect.midY)))
+                    // The felt's streaks, lighter, along the stroke, coming
+                    // and going as the tip's fibres catch; following the
+                    // band's wander.
+                    let height = pass.bottom - pass.top
+                    for _ in 0..<6 {
+                        let at = 0.1 + random.unit() * 0.8
+                        let thickness = 0.012 + random.unit() * 0.03
+                        let streak = Self.path(stroke, scale: scale, origin: origin,
+                                               top: pass.top + height * at, bottom: pass.top + height * at + thickness, ends: false)
+                        let strength = 0.12 + random.unit() * 0.16
+                        let comes = (0...16).map { k in
+                            Gradient.Stop(color: .white.opacity(strength * max(0, random.unit() * 1.6 - 0.4)), location: Double(k) / 16)
+                        }
+                        layer.fill(streak, with: .linearGradient(Gradient(stops: comes),
+                                                                 startPoint: CGPoint(x: x(stroke.from), y: rect.midY),
+                                                                 endPoint: CGPoint(x: x(stroke.from + span), y: rect.midY)))
+                    }
+                    // More ink: the same ink again, multiplied.
+                    layer.blendMode = .multiply
+                    let ink = pass.colour
+                    // Pooled where the tip came down, and where it lifted.
+                    layer.fill(Path(rect), with: .linearGradient(
+                        Gradient(colors: [ink.opacity(0.55), ink.opacity(0)]),
+                        startPoint: CGPoint(x: x(stroke.from), y: rect.midY), endPoint: CGPoint(x: x(stroke.from + 0.28), y: rect.midY)))
+                    if stroke.finished {
+                        layer.fill(Path(rect), with: .linearGradient(
+                            Gradient(colors: [ink.opacity(0), ink.opacity(0.45)]),
+                            startPoint: CGPoint(x: x(stroke.to - 0.24), y: rect.midY), endPoint: CGPoint(x: x(stroke.to), y: rect.midY)))
+                    }
+                    // Fresh behind the pen: deeper, drying lighter.
+                    if let dry = stroke.dry {
+                        layer.fill(Path(rect), with: .linearGradient(
+                            Gradient(stops: [.init(color: ink.opacity(0), location: 0), .init(color: ink.opacity(0.35), location: 0.75),
+                                             .init(color: ink.opacity(0.6), location: 1)]),
+                            startPoint: CGPoint(x: x(dry), y: rect.midY), endPoint: CGPoint(x: x(stroke.to), y: rect.midY)))
+                    }
+                    // The ink bleeds a little into the paper along its edges.
+                    layer.drawLayer { edge in
+                        edge.addFilter(.blur(radius: scale * 0.025))
+                        edge.stroke(path, with: .color(ink.opacity(0.4)), lineWidth: max(1, scale * 0.07))
+                    }
                 }
             }
         }
+        .frame(width: max(1, box.width), height: max(1, box.height))
+        .offset(x: box.minX, y: box.minY)
         .opacity(0.9 * stroke.opacity)
         .blendMode(.multiply)
         .allowsHitTesting(false)
@@ -2904,10 +3014,14 @@ private struct HighlighterStroke: View {
     }
 
     /// The pen's band from `top` to `bottom` ems about the baseline.
+    /// Without `ends`, a plain ribbon from its start to the pen (a streak).
     static func path(_ stroke: BookHighlight.Stroke, scale: CGFloat, origin: CGPoint,
-                     top bandTop: Double = -0.8, bottom bandBottom: Double = 0.22) -> Path {
+                     top bandTop: Double = -0.8, bottom bandBottom: Double = 0.22, ends: Bool = true) -> Path {
         var random = BookRandom(seed: stroke.seed)
         let slope = (random.unit() - 0.5) * 0.012
+        // The hand pivots at the wrist: the stroke rises a little and comes
+        // down again over a long line (fixed to the page, not the length).
+        let arc = (0.4 + random.unit() * 0.6) * 0.0007
         let lift = (random.unit() - 0.5) * 0.08
         let phases = (0..<4).map { _ in random.unit() * 2 * Double.pi }
         let top = stroke.baseline + bandTop + lift
@@ -2915,16 +3029,18 @@ private struct HighlighterStroke: View {
         let length = max(0.001, stroke.to - stroke.from)
         func edge(_ x: Double, _ side: Int) -> Double {
             let u = x - stroke.from
-            return slope * u
+            return slope * u - arc * u * (14 - u)
                 + 0.022 * sin(u * 1.7 + phases[side])
                 + 0.012 * sin(u * 5.3 + phases[side + 2])
+                // The paper's fibres take the ink up unevenly.
+                + 0.006 * sin(u * 17.3 + phases[side] * 3) + 0.004 * sin(u * 41.9 + phases[side + 2] * 5)
         }
         func point(_ x: Double, _ y: Double) -> CGPoint {
             CGPoint(x: origin.x + CGFloat(x) * scale, y: origin.y + CGFloat(y) * scale)
         }
         // The chisel tip is cut at a slant; the start is a little rounder.
-        let slant = min(0.16, length * 0.4)
-        let steps = max(2, Int(length * 3))
+        let slant = ends ? min(0.16, length * 0.4) : 0
+        let steps = max(2, Int(length * 14))
         var path = Path()
         path.move(to: point(stroke.from + slant, top + edge(stroke.from, 0)))
         for i in 1...steps {

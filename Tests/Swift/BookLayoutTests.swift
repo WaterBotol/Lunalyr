@@ -395,6 +395,42 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    /// The owner: "can the highlighting feel more real in terms of look
+    /// and animation". A hand eases from one word's pace into the next's,
+    /// and fresh ink dries behind the pen.
+    func testTheHandEasesThePenAndItsInkDries() {
+        let page = page()
+        let place = try! XCTUnwrap(page.place(row: 1))
+        let frame = 1.0 / 60
+        // (From the moment both pens are on the page.)
+        let from = place.start + 0.3
+        func heads(_ draw: (Double) -> [BookHighlight.Stroke]) -> [Double] {
+            stride(from: from, through: place.end + 1, by: frame).map { draw($0).map(\.to).max() ?? -1 }
+        }
+        let sung = heads { BookHighlight.strokes(page, row: 1, at: $0) }
+        let drawn = heads { BookHighlight.pen(page, row: 1, at: $0) }
+        XCTAssertFalse(sung.contains(-1) || drawn.contains(-1))
+        func jolt(_ heads: [Double]) -> Double {
+            let speeds = zip(heads.dropFirst(), heads).map { ($0 - $1) / frame }
+            return zip(speeds.dropFirst(), speeds).map { abs($0 - $1) }.max() ?? 0
+        }
+        XCTAssertLessThan(jolt(drawn), jolt(sung) * 0.5, "no sudden change of pace")
+        // Only ever onward, never far from the singing, done when it is.
+        for (k, (a, b)) in zip(drawn, sung).enumerated() {
+            if k > 0 { XCTAssertGreaterThanOrEqual(a, drawn[k - 1] - 1e-9) }
+            XCTAssertLessThan(abs(a - b), 0.9, "at \(from + Double(k) * frame)")
+        }
+        XCTAssertEqual(drawn.last!, sung.last!, accuracy: 1e-9)
+        // Fresh just behind a moving pen; all dry a moment after.
+        let moving = BookHighlight.pen(page, row: 1, at: (place.start + place.end) / 2)
+        let fresh = try! XCTUnwrap(moving.last?.dry)
+        XCTAssertLessThan(fresh, moving.last!.to)
+        XCTAssertGreaterThanOrEqual(fresh, moving.last!.from)
+        XCTAssertTrue(BookHighlight.pen(page, row: 1, at: place.end + BookHighlight.drying + BookHighlight.hand + 0.05)
+            .allSatisfy { $0.dry == nil })
+        XCTAssertEqual(BookHighlight.pen(page, row: 1, at: 4.6), BookHighlight.pen(page, row: 1, at: 4.6))
+    }
+
     func testThePenLiftsAtALongPauseAndTheStrokesOverlap() {
         let song = [line("hold the line and hold your breath", 1, gaps: [4: 0.8])]
         let page = page(song)
