@@ -241,6 +241,10 @@ squircle-shaped badges or icon tiles as ornament).
   "Earlier" and "Up next" in tags aligned with the rows; earlier rows recede by their cover at 55 %
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
+- **Over Book** the player is the book itself (`BookClosing.swift`): the page creases, draws back and
+  closes in 1.05 s (`wlBookClose`), and the panel comes up over the shut book, same place, same
+  board: radius 6, the paper's tooth through the cover, a hinge groove, page edges on two sides,
+  the title and artist in Book's serif. It opens again in 0.85 s. Reduce Motion fades it in.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows

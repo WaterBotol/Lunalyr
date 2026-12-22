@@ -1278,3 +1278,93 @@ static float wlRibbonAt(device const float *values, int count, float u) {
     }
     return half4(0, 0, 0, half(1.0 - dark));
 }
+
+// MARK: - The book closing
+
+static float wlBoxEdge(float2 p, float2 lo, float2 hi, float round) {
+    float2 middle = (lo + hi) * 0.5, half_ = max((hi - lo) * 0.5 - round, 0.0);
+    float2 q = abs(p - middle) - half_;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - round;
+}
+
+/// The page on the stage as the open book it is, closing: it creases down the
+/// middle, the camera draws back until it is `card` big, and its left half
+/// lifts and comes down over the right, the front board (`board`) on its back.
+/// `shut` 0 is the page as it lies, 1 the closed book in the middle of the
+/// stage. The left half turns about the spine in perspective: the ray through
+/// each point of the screen is met with the leaf at its angle.
+[[ stitchable ]] half4 wlBookClose(float2 position, SwiftUI::Layer layer, float2 size, float shut, float2 card, texture2d<half> board) {
+    const half3 paper = half3(0.957, 0.932, 0.874);
+    float crease = smoothstep(0.0, 0.24, shut);
+    float back = smoothstep(0.08, 0.70, shut);
+    float fold = smoothstep(0.20, 0.97, shut);
+    float angle = M_PI_F * (1.0 - fold), up = sin(angle), over = cos(angle);
+    float least = card.y / size.y, scale = pow(least, back);
+    float high = size.y * scale, wide = mix(size.x * 0.5, card.x / least, back) * scale;
+    float2 spine = float2(size.x * 0.5 - card.x * 0.5 * smoothstep(0.25, 1.0, fold), size.y * 0.5);
+    float2 q = position - spine;
+    float round = 6.0 * back;
+
+    // Its shadow on whatever is under it.
+    float left = -wide * max(0.0, -over);
+    float away = wlBoxEdge(q - float2(3.0, 13.0) * back, float2(left, -high * 0.5), float2(wide, high * 0.5), round);
+    half4 out = half4(0, 0, 0, half(back * (0.40 * exp(-max(away, 0.0) / 26.0) + 0.14 * exp(-max(away, 0.0) / 7.0))));
+
+    // The edges of its pages, past the board on two sides.
+    float2 thick = float2(5.0, 6.0) * back;
+    float block = wlBoxEdge(q - thick, float2(0.0, -high * 0.5), float2(wide, high * 0.5), round * 0.6);
+    if (back > 0.0 && block < 0.5) {
+        float depth = max(q.x - wide, q.y - high * 0.5);
+        float leaf = 0.80 + 0.13 * sin(depth * 3.6) - 0.05 * depth / 6.0;
+        float on = clamp(0.5 - block, 0.0, 1.0);
+        out = mix(out, half4(paper * half(leaf), 1.0), half(on));
+    }
+
+    // The right half, lying still.
+    float page = wlBoxEdge(q, float2(0.0, -high * 0.5), float2(wide, high * 0.5), round);
+    if (q.x >= 0.0 && page < 0.5) {
+        float2 from = float2(size.x * 0.5 + q.x / scale, size.y * 0.5 + q.y / scale);
+        half4 ink = from.x < size.x ? layer.sample(from) : half4(0);
+        half3 colour = ink.rgb + paper * (1.0h - ink.a);
+        float in = q.x / wide;
+        float shade = 1.0 - crease * (0.50 * exp(-in / 0.022) + 0.20 * exp(-in / 0.13)) + crease * 0.045 * exp(-pow((in - 0.2) / 0.09, 2.0));
+        // Under the half coming down on it.
+        shade *= 1.0 - 0.55 * smoothstep(2.5, 0.5, angle) * (0.55 + 0.45 * (1.0 - in));
+        out = mix(out, half4(colour * half(shade), 1.0), half(clamp(0.5 - page, 0.0, 1.0)));
+    }
+
+    // The left half, turning.
+    float eye = size.y * 2.3;
+    float under = over * eye + q.x * up;
+    if (abs(under) > 1e-3) {
+        float u = q.x * eye / under;
+        float near = eye - u * up;
+        if (u >= -0.5 && u <= wide + 1.0 && near > 1.0) {
+            float v = q.y * near / eye;
+            float edge = wlBoxEdge(float2(u, v), float2(-round, -high * 0.5), float2(wide, high * 0.5), round);
+            // (Edge on, a point of the screen covers more of it.)
+            float on = clamp(0.5 - edge / max(1.0, 1.0 / max(0.05, abs(over))), 0.0, 1.0) * clamp(u + 0.5, 0.0, 1.0);
+            if (on > 0.0) {
+                float in = u / wide;
+                half3 colour;
+                if (over < 0.0) {
+                    float2 from = float2(size.x * 0.5 - u / scale, size.y * 0.5 + v / scale);
+                    half4 ink = from.x > 0.0 ? layer.sample(from) : half4(0);
+                    colour = ink.rgb + paper * (1.0h - ink.a);
+                    float shade = 1.0 - crease * (0.42 * exp(-in / 0.022) + 0.16 * exp(-in / 0.13)) + crease * 0.045 * exp(-pow((in - 0.2) / 0.09, 2.0));
+                    // It turns out of the light.
+                    shade *= mix(0.60, 1.0, pow(-over, 0.7));
+                    colour *= half(shade);
+                } else {
+                    constexpr sampler edgeSampler(address::clamp_to_edge, filter::linear);
+                    colour = board.sample(edgeSampler, float2(in, v / high + 0.5)).rgb;
+                    // Into the light, which runs across it as it comes down.
+                    colour *= half(mix(0.55, 1.0, pow(over, 0.6)));
+                    colour += half(0.16 * up * exp(-pow((in - (1.25 - angle)) / 0.22, 2.0)));
+                }
+                out = mix(out, half4(colour, 1.0), half(on));
+            }
+        }
+    }
+    return out;
+}

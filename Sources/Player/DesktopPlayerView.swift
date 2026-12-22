@@ -85,6 +85,7 @@ struct DesktopPlayerView: View {
     @ObservedObject var model: DesktopPlayerModel
     let displayID: CGDirectDisplayID
     @ObservedObject private var hover = HoverState.shared
+    @ObservedObject private var book = BookOnDesktop.shared
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyrics = LyricsViewModel.shared
     @ObservedObject private var readings = RomanizationOptions.shared
@@ -126,6 +127,15 @@ struct DesktopPlayerView: View {
                          idleTitle: nowPlaying.idleTitle)
     }
 
+    /// Over a Book page the player is the book's front board.
+    private var isBook: Bool { preview?.book ?? book.dressed.contains(displayID) }
+
+    /// Up once the book has closed, over Book.
+    private func reveal(shown: Bool) -> Animation {
+        let plain = PlayerMotion.reveal(shown: shown, reduceMotion: look.reduceMotion)
+        return shown && isBook && !look.reduceMotion ? .easeOut(duration: 0.3).delay(BookShut.playerAfter) : plain
+    }
+
     private var playingKind: PlayerKind { now.player ?? model.player }
 
     private var pane: DesktopPlayerModel.Pane {
@@ -149,9 +159,11 @@ struct DesktopPlayerView: View {
         .environment(\.colorScheme, .dark)
         .environment(\.playerLook, look)
         .environment(\.playerPalette, palette)
+        // Faded as one: Book's printed board mixes its own layers.
+        .compositingGroup()
         .opacity(shown ? 1 : 0)
-        .offset(y: shown || !riseArmed || look.reduceMotion ? 0 : P.Motion.rise)
-        .animation(PlayerMotion.reveal(shown: shown, reduceMotion: look.reduceMotion), value: shown)
+        .offset(y: shown || !riseArmed || look.reduceMotion || isBook ? 0 : P.Motion.rise)
+        .animation(reveal(shown: shown), value: shown)
         .animation(P.Motion.pane(reduceMotion: look.reduceMotion), value: pane)
         .onChange(of: shown) { _, now in shownChanged(now) }
         .onChange(of: searchFocused) { _, focused in
@@ -257,7 +269,8 @@ struct DesktopPlayerView: View {
     // MARK: Card
 
     private func card(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        let isBook = self.isBook
+        let shape = RoundedRectangle(cornerRadius: isBook ? BookBoard.radius : Self.radius, style: isBook ? .circular : .continuous)
         return ZStack(alignment: .topLeading) {
             if maskRender {
                 // Every point of the card takes the click, never Finder.
@@ -269,6 +282,7 @@ struct DesktopPlayerView: View {
             if !maskRender, now.track != nil, now.artwork != nil {
                 PlayerFoot(palette: palette).opacity(pane == .song ? 1 : 0)
             }
+            if !maskRender, isBook { BookBoardFinish() }
             Group {
                 switch pane {
                 case .song: songPane(now: now, palette: palette, shown: shown)
@@ -281,7 +295,8 @@ struct DesktopPlayerView: View {
         }
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
+        .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: isBook ? 0 : P.Line.width))
+        .background(alignment: .topLeading) { if isBook, !maskRender { BookBlock() } }
         .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
         .overlay(alignment: .top) {
             PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil,
@@ -305,12 +320,7 @@ struct DesktopPlayerView: View {
                 // Paused, it rests: a little darker and greyer.
                 .saturation(displayedPlaying || now.track == nil ? 1 : 0.72)
                 .brightness(displayedPlaying || now.track == nil ? 0 : -0.07)
-                .mask {
-                    LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white, location: whole ? 0.52 : 1),
-                                           .init(color: .white.opacity(whole ? 0.55 : 1), location: whole ? 0.74 : 1),
-                                           .init(color: .white.opacity(whole ? 0 : 1), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
+                .mask { PlayerCoverMelt(whole: whole) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(CoverButtonStyle())
@@ -394,11 +404,11 @@ struct DesktopPlayerView: View {
         let album = track?.album.flatMap { $0.isEmpty || $0 == track?.title ? nil : $0 }
         return VStack(alignment: .leading, spacing: 2) {
             Text(track?.title ?? now.idleTitle)
-                .font(P.TypeScale.title)
-                .lineLimit(1).minimumScaleFactor(0.75)
+                .font(isBook ? BookMetrics.book.swiftUIFont(size: 31) : P.TypeScale.title)
+                .lineLimit(1).minimumScaleFactor(0.7)
             if !artist.isEmpty || album != nil {
                 Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
-                    .font(P.TypeScale.artist)
+                    .font(isBook ? BookMetrics.book.swiftUIFont(size: 18, italic: true) : P.TypeScale.artist)
                     .foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
             }
         }
@@ -620,13 +630,15 @@ struct PlayerPreview: Equatable {
     /// What the glass shows through, placed in the `PlayerPreview.space`
     /// coordinate space: an image can't draw the system's materials.
     var backdrop: AnyView?
+    /// Dressed as Book's closed book.
+    var book = false
 
     static let space = "playerPreviewScene"
 
     static func == (lhs: PlayerPreview, rhs: PlayerPreview) -> Bool {
         lhs.covers == rhs.covers && lhs.now == rhs.now
             && lhs.kinds == rhs.kinds && lhs.searchFocused == rhs.searchFocused
-            && (lhs.backdrop == nil) == (rhs.backdrop == nil)
+            && (lhs.backdrop == nil) == (rhs.backdrop == nil) && lhs.book == rhs.book
     }
 }
 

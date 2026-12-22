@@ -126,7 +126,13 @@ final class HoverState: ObservableObject {
         session = VCHoverSession()
         intent.reset()
         lastHit = nil
-        if activeDisplayID != nil { activeDisplayID = nil }
+        if activeDisplayID != nil { settle(on: nil) }
+    }
+
+    private func settle(on display: CGDirectDisplayID?) {
+        // Over Book the book closes for it, and opens again.
+        BookOnDesktop.shared.playerMoves(to: display)
+        activeDisplayID = display
     }
 
     private func poll() {
@@ -198,7 +204,7 @@ final class HoverState: ObservableObject {
         if let active, pinnedDisplay != active { pinnedDisplay = active }
         if active != activeDisplayID {
             withAnimation(PlayerMotion.reveal(shown: active != nil, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) {
-                activeDisplayID = active
+                settle(on: active)
             }
         }
         ControlPanelController.shared.updatePointer(buttonsHeld: held)

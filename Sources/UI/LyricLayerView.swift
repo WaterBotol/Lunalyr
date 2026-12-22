@@ -1084,6 +1084,7 @@ struct LyricLayer: View {
                             look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings, actions: actions,
                             cover: cover.image, coverLevel: cover.level, tag: tag)
+            .modifier(BookCloses(stage: layer))
     }
 
     /// With the title kept for the whole song (Song title › Whole song),

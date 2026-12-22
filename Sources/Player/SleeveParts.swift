@@ -56,6 +56,18 @@ struct PlayerFoot: View {
     }
 }
 
+/// The cover's own melt into the colours under it, or (`whole` false) none.
+struct PlayerCoverMelt: View {
+    let whole: Bool
+
+    var body: some View {
+        LinearGradient(stops: [.init(color: .white, location: 0), .init(color: .white, location: whole ? 0.52 : 1),
+                               .init(color: .white.opacity(whole ? 0.55 : 1), location: whole ? 0.74 : 1),
+                               .init(color: .white.opacity(whole ? 0 : 1), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
 /// A short note over the card about the song just picked: that it plays
 /// alone and why, or that it could not be played. Long enough to read.
 struct PlayerNoteToast: View {

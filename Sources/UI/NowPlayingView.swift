@@ -10,6 +10,15 @@ struct NowPlayingView: View {
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     @ObservedObject private var tone = LyricTone.shared
     @ObservedObject private var hover = HoverState.shared
+    @ObservedObject private var book = BookOnDesktop.shared
+    /// How far the Book page here is shut under the player (0 or 1, animated).
+    @State private var bookShut = 0.0
+    /// The book is shut, closing or opening: the wallpaper shows around it.
+    @State private var bookAway = false
+    /// Its front board, drawn when the page comes up and with each new cover.
+    @State private var bookBoard: CGImage?
+    /// Counts the closings and openings, so one cut short ends nothing.
+    @State private var bookTurn = 0
     /// The app's settings; a test passes its own, which then stand for
     /// the display's look too.
     @ObservedObject var settings: Settings = .shared
@@ -134,7 +143,34 @@ struct NowPlayingView: View {
 
     /// The wallpaper itself also stops under a Book page, which covers it
     /// (the lyrics keep `renderingPaused`).
-    private var backgroundPaused: Bool { renderingPaused || bookCovers }
+    private var backgroundPaused: Bool { renderingPaused || bookHides }
+
+    /// Closes the page's book for the player, or opens it again.
+    private func turnBook(shut: Bool) {
+        bookTurn += 1
+        let turn = bookTurn
+        guard bookCovers else { bookShut = 0; bookAway = false; return }
+        if bookBoard == nil { drawBookBoard() }
+        bookAway = true
+        // A page that arrives under the player is a shut book from the start.
+        if shut, book.arrivedShut { bookShut = 1; return }
+        withAnimation(shut ? .linear(duration: BookShut.closing) : .linear(duration: BookShut.opening).delay(BookShut.openingAfter)) {
+            bookShut = shut ? 1 : 0
+        } completion: {
+            if !shut, turn == bookTurn { bookAway = false }
+        }
+    }
+
+    private func drawBookBoard() {
+        guard !isSettingsPreview, !reduceMotion else { return }
+        bookBoard = bookCovers ? BookBoard.picture(of: nowPlaying.currentTrackArtwork) : nil
+    }
+
+    /// The page covers the wallpaper, and lies open.
+    private var bookHides: Bool { bookCovers && !closesBook && !bookAway }
+
+    /// The player is up over a Book page here, and the page closes for it.
+    private var closesBook: Bool { !isSettingsPreview && !reduceMotion && book.shut == displayID }
 
     /// What the background should be right now. Changing any input -- the
     /// album gaining motion art, a settings change, the track's mood -- makes
@@ -617,9 +653,9 @@ struct NowPlayingView: View {
                   }
                   // Under a Book page the wallpaper is hidden, the paper's
                   // colour in its place, so no edge of it shows.
-                  .opacity(bookCovers ? 0 : 1)
-                  .background(bookCovers ? BookPaper.colour : Color.clear)
-                  .animation(.easeInOut(duration: Self.backingFadeDuration), value: bookCovers)
+                  .opacity(bookHides ? 0 : 1)
+                  .background(bookHides ? BookPaper.colour : Color.clear)
+                  .animation(.easeInOut(duration: Self.backingFadeDuration), value: bookHides)
                 } lyrics: {
                   ZStack {
                     // The lyrics run on their own clock (see LyricStage), so
@@ -650,7 +686,8 @@ struct NowPlayingView: View {
                     .frame(width: area.width, height: area.height)
                     .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
-                    .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
+                    .modifier(PlayerHoverFocus(hovered: isHovered && !closesBook, displayID: closesBook ? nil : effectDisplay))
+                    .environment(\.bookShut, BookShut(amount: bookShut, board: bookBoard))
                     // The chat screen's chat: the thread docked as a chat
                     // app's conversation, the song's cover as the singer's picture.
                     .environment(\.textThreadDocked, chat)
@@ -663,6 +700,7 @@ struct NowPlayingView: View {
                 }
                 .onPreferenceChange(BookCoversWallpaper.self) { covers in
                     if bookCovers != covers { bookCovers = covers }
+                    if !isSettingsPreview { book.setPage(covers, on: displayID) }
                 }
                 // The words, copies and echoes on screen are decoration for
                 // assistive technology; the element below speaks for them.
@@ -710,7 +748,13 @@ struct NowPlayingView: View {
         .onChange(of: ArtworkKey(image: nowPlaying.artwork, track: nowPlaying.artworkTrack)) {
             updatePalette(nowPlaying.artwork, for: nowPlaying.artworkTrack)
             rememberVideoCover()
+            drawBookBoard()
         }
+        .onChange(of: closesBook) { _, closes in
+            turnBook(shut: closes)
+        }
+        .onChange(of: bookCovers) { drawBookBoard() }
+        .onDisappear { if !isSettingsPreview { book.setPage(false, on: displayID) } }
         .onChange(of: desiredLayer) { _, next in
             // Hold the old layers alive just long enough to fade them out.
             // A layer that never had anything to draw was never seen, so the
