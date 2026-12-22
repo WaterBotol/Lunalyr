@@ -41,8 +41,15 @@ When merging, keep every entry and combine duplicate headings.
 - **Text messages** chat screen in full screen: the chat screen now covers the menu bar and the Dock and fills the whole display, like a full-screen app (app windows on that display stay behind it). The full-screen button at the right of the chat's header, or Esc after clicking the chat, leaves full screen. A display you leave stays out of full screen, even after relaunching, until you press its button again. With Your wallpaper as the background, the chat behind the bubbles is black in full screen, because the desktop picture can't show through.
 - **Hide the menu bar when no windows are open** (Settings › General › On screen › More options, off by default): on each display with no app windows over the desktop, the wallpaper runs to the top edge and covers the menu bar. Move the pointer there and it makes way; it comes back shortly after the pointer leaves and any menu closes. Over music videos, Wavefield Original, Wavecore, Light 3D and Karaoke's backgrounds the top is black instead, fading into the picture. Your wallpaper keeps the menu bar. The microphone, camera and screen recording dots are hidden with it.
 
+### Added
+
+- **Book: a ribbon with the song's title.** With **Song title › Whole song**, Book keeps the title on a satin ribbon down the page, stamped in gold foil, in a deep shade of the album's strongest colour. The page drags it along as the camera moves, and it settles. It replaces the title card there.
+- **Book: a title page.** A song opens on a page of its own with its cover, title, artist, album and credits: the prose fades away for it and comes back for the first line. A song that starts too soon ends with it. It takes the title card's place in Book.
+
 ### Changed
 
+- **Book: the camera moves on a slant** between lines, a few one way and then the other, and changes direction as it drifts through instrumental breaks.
+- **Book: more like paper.** Print from the back of the page shows faintly through, the page has long shallow bends that catch the light, and the highlighter looks and moves like a real one.
 - **Cheer pad**: the four tiles play real crowd recordings (applause, a cheer, laughter and an "aah"), instead of synthesised sounds.
 - **Karaoke score card**: it now comes in when Karaoke pauses the song at its end, not as the last line leaves. If the pause lands on the next song, the card stays over it until that song has played a moment.
 - **Karaoke keeps its lyrics on**: while Karaoke is on, Hide lyrics can't hide the karaoke screen's lyrics (a note says so, and the switch is greyed); your choice holds again once Karaoke is off. A mirrored display no longer hides karaoke lyrics, and the karaoke screen draws them whatever its display is set to.

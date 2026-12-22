@@ -1108,3 +1108,38 @@ static float wlBookFbm(float2 p) {
     return sum / half(weights);
 }
 
+/// A value from `count` along a length (`u` 0...1), smoothly between them.
+static float wlRibbonAt(device const float *values, int count, float u) {
+    float x = clamp(u, 0.0, 1.0) * float(count - 1);
+    int i = clamp(int(x), 0, count - 2);
+    float f = x - float(i);
+    float a = values[max(i - 1, 0)], b = values[i], c = values[i + 1], d = values[min(i + 2, count - 1)];
+    return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)));
+}
+
+/// Book's ribbon as the page pulls it: moved by `dx` and `dy` (points on a
+/// stage 1118 high, at even steps from the top to its end; `scale` to this
+/// one's), its folds deepening and gleaming where it bunches (`crease`).
+[[ stitchable ]] half4 wlBookRibbon(float2 position, SwiftUI::Layer layer, float scale,
+                                    device const float *dx, int nx, device const float *dy, int ny, float crease) {
+    const float reach = 830.0;
+    float2 p = position / max(scale, 0.01);
+    // Which part of it is here now.
+    float y = p.y;
+    for (int i = 0; i < 6; i++) { y = p.y - wlRibbonAt(dy, ny, y / reach); }
+    float u = y / reach;
+    float x = p.x - wlRibbonAt(dx, nx, u);
+    half4 colour = layer.sample(float2(x, y) * scale);
+    if (colour.a < 0.002h) { return colour; }
+    const float e = 0.02;
+    float squeeze = -(wlRibbonAt(dy, ny, u + e) - wlRibbonAt(dy, ny, u - e)) / (2.0 * e * reach);
+    float slope = (wlRibbonAt(dx, nx, u + e) - wlRibbonAt(dx, nx, u - e)) / (2.0 * e * reach);
+    float bunch = clamp(max(squeeze, -0.22 * squeeze) * 2.6, 0.0, 0.7) * crease;
+    float turn = y * 0.052 + x * 0.012;
+    float light = 1.0 + sin(turn) * bunch * 0.62 - slope * 0.9;
+    float gleam = pow(max(0.0, sin(turn + 0.5)), 6.0) * bunch;
+    // Not on its shadow.
+    float cloth = smoothstep(0.85, 1.0, float(colour.a));
+    half3 lit = colour.rgb * half(mix(1.0, max(0.25, light), cloth)) + half3(0.30h, 0.17h, 0.16h) * half(gleam * cloth) * colour.a;
+    return half4(lit, colour.a);
+}
