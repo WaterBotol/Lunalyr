@@ -14,20 +14,22 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
-- **Book: a ribbon with the song's title.** With **Song title › Whole song**, Book keeps the title on a satin ribbon down the page, stamped in gold foil, in a deep shade of the album's strongest colour. The page drags it along as the camera moves, and it settles. It replaces the title card there.
+- **Book: a tag with the song's title.** With **Song title › Whole song**, a thread lies down the page with a card tag at its end: the album cover printed across it, and the title and artist under it in the book's own ink. It swings as the camera moves the page under it, and settles. It replaces the title card there.
 - **Book: a title page.** A song opens on a page of its own with its cover, title, artist, album and credits, in a fine printed border: the prose fades away for it and comes back for the first line. It stays eight seconds at most. A song that starts too soon ends with it. It takes the title card's place in Book.
 
 ### Changed
 
 - **Karaoke: learned tunes hear the singing more surely.** Learn tunes while I listen now reads the pitch of the vocal SCNet takes out of the song with SwiftF0, a small pitch model (MIT, 103 KB) that runs on this Mac, instead of the app's own pitch tracker and its gates. On synthetic singers over a band, through SCNet, it found the right pitch on 77 % of sung moments where the old way found 67 %, and 99 % of what it keeps is right where the old way had 83 %; it holds through vibrato and slides between notes, and keeps almost nothing between words. On six real songs it kept more than the old way on four, about as much on one and less on one (no right answer is known for those). A song played quietly is heard as well as a loud one. It still keeps only what is sung by the lyric lines, and only notes are kept. Songs learned before are learned again the new way, and each keeps its old tune until the new listens hold at least as much of it. Karaoke's live scoring and Apple's voice isolation, used where SCNet can't run, are unchanged.
 - **Book: the camera moves on a slant** between lines, a few one way and then the other, and changes direction as it drifts through instrumental breaks.
-- **Book: more like paper.** The page has long shallow bends that catch the light, the highlighter soaks into it so the grain shows through, and the paper goes out of focus along with the type.
+- **Book: more like paper.** The page has long shallow bends that catch the light, the paper goes out of focus along with the type, and the highlighter is a real one's ink: it settles into the paper's grain, pools at its edges, streaks with the felt and is wet behind the pen.
+- **Book: readings and translations are part of the page.** A reading is printed small over its word, and the highlighter takes in both. A translation has the line below its lyric: the prose there gives way to it, and the same pen underlines it as the line is sung.
 - **Book: backing vocals don't move the camera.** It stays with the line being sung, and the backing words are set by it.
 
 ### Fixed
 
 - **Lunalyr no longer gets heavier the longer it runs.** With Book or Text messages up, macOS's drawing system was left with more and more clean-up timers, until after a day they kept two processor cores busy and took hundreds of megabytes. Each of those layouts is now drawn as one layer, which leaves none behind.
 - **Karaoke's full screen can always be left, with one display too.** It covered the only screen, menu bar and Dock included, put Karaoke Controls away, and Esc did nothing until the screen had been clicked, which nothing said. Now moving the pointer on the full-screen display fades in a small bar at its top centre, as over full-screen video, with **Exit Full Screen**, **Karaoke Controls…** (leaves full screen and opens the window) and **End Karaoke**; it answers the first click and fades out 3 s after the pointer rests. With every display covered, Lunalyr takes the keyboard as full screen starts, so **Esc** (or **⌘.**) works at once, and gives it back to your app afterwards.
+- **Japanese romaji reads words as they are sung**: 明日 *ashita*, 身体 *karada*, 笑い声 *waraigoe*, 真っ新 *massara*, a lone 顔 *kao*, and many more the system reads formally or takes apart. A reading a lyric gives in brackets, 今（いま）, is used and no longer read twice; endings in katakana and simplified kanji are understood.
 - **The menu-bar panel lists a song's other lyrics by itself.** It said there were none until you searched; now it looks once when you open it.
 
 ### Removed

@@ -43,7 +43,14 @@ enum JapaneseReading {
     }
 
     static func pieces(_ text: String, using tokenizer: Tokenizer = Tokenizer()) -> [Piece] {
-        let tokens = tokenize(text, using: tokenizer.tokenizer)
+        // Words with their reading written after them, 悲（かな）しい, are
+        // read by it, and the brackets not again.
+        guard let ruby = Ruby(text) else { return pieces(text, glossed: [], using: tokenizer) }
+        return pieces(ruby.text, glossed: ruby.glosses, using: tokenizer).map(ruby.placed)
+    }
+
+    private static func pieces(_ text: String, glossed: [Ruby.Gloss], using tokenizer: Tokenizer) -> [Piece] {
+        let tokens = tokenize(text, glossed: glossed, using: tokenizer.tokenizer)
         var pieces: [Piece] = []
         var lastSource = ""
         var atBreak = true
@@ -84,7 +91,7 @@ enum JapaneseReading {
                 if isLongVowelMark(reading) { continue }
                 if pendingSokuon { reading = "~tsu" + reading; pendingSokuon = false }
                 pieces.append(Piece(text: reading, location: token.location, length: token.length,
-                                    joinsPrevious: continuesPrevious && (startsWord || joins(token.source, after: lastSource)),
+                                    joinsPrevious: continuesPrevious && (startsWord || token.joins || joins(token.source, after: lastSource)),
                                     breakBefore: atBreak))
                 lastSource = reading.isEmpty ? "" : token.source
                 startsWord = (token.source == "は" && reading == "ha") || (token.source == "へ" && reading == "he")
@@ -109,12 +116,18 @@ enum JapaneseReading {
         var location: Int
         var length: Int
         var kind: Kind
+        /// Its reading, already settled (`JapaneseLyricWords`, `Ruby`).
+        var reading: String?
+        var joins = false
     }
 
     /// Each phrase is read on its own: across a space or a Latin word the
     /// tokenizer loses the thread (行 after "Yeah yeah" reads kou, 君 after
     /// "ねえ " the suffix kun). The tokens keep their places in the line.
-    private static func tokenize(_ text: String, using tokenizer: CFStringTokenizer) -> [Token] {
+    private static func tokenize(_ text: String, glossed: [Ruby.Gloss], using tokenizer: CFStringTokenizer) -> [Token] {
+        let written = Array(text.utf16).map { JapaneseLyricWords.japaneseForms[$0] ?? $0 }
+        var text = String(utf16CodeUnits: written, count: written.count)
+        if writtenInKatakana(text) { text = katakanaAsHiragana(text) }
         let ns = text as NSString
         let length = ns.length
         guard length > 0 else { return [] }
@@ -144,7 +157,156 @@ enum JapaneseReading {
             }
             if cursor < end { add(cursor, end - cursor, latin: nil) }
         }
+        let units = Array(String(String.UnicodeScalarView(text.unicodeScalars.map(asciiDigit))).utf16)
+        let starts = Set(tokens.map(\.location))
+        let given = glossed.map { $0.match(in: units, starts: starts, tokenizer: tokenizer) }
+        let known = JapaneseLyricWords.matches(in: units).filter { word in
+            given.allSatisfy { word.location + word.length <= $0.location || $0.location + $0.length <= word.location }
+        }
+        return (given + known).reduce(tokens) { settle($1, in: $0, text: ns, tokenizer: tokenizer) }
+    }
+
+    /// `tokens` with the stretch of `match` one token of its reading, any
+    /// kana the tokenizer put with it kept on (解け|ない, 入り).
+    private static func settle(_ match: JapaneseLyricWords.Match, in tokens: [Token], text: NSString, tokenizer: CFStringTokenizer) -> [Token] {
+        let end = match.location + match.length
+        guard let first = tokens.firstIndex(where: { $0.location + $0.length > match.location }),
+              let last = tokens.lastIndex(where: { $0.location < end }), first <= last else { return tokens }
+        var settled = Token(source: text.substring(with: NSRange(location: match.location, length: match.length)), latin: nil,
+                            location: match.location, length: match.length, kind: .japanese, reading: match.reading)
+        var tokens = tokens, new: [Token] = []
+        let before = NSRange(location: tokens[first].location, length: match.location - tokens[first].location)
+        let after = NSRange(location: end, length: tokens[last].location + tokens[last].length - end)
+        func part(_ range: NSRange) -> Token {
+            let source = text.substring(with: range)
+            return Token(source: source, latin: nil, location: range.location, length: range.length, kind: kind(of: source),
+                         reading: source.unicodeScalars.contains(where: { $0.properties.isIdeographic })
+                            ? transcription(source, tokenizer: tokenizer) ?? "" : nil)
+        }
+        settled.joins = match.joins || before.length > 0
+        if before.length > 0 { new.append(part(before)) }
+        if after.length > 0 {
+            let rest = part(after)
+            if rest.source.unicodeScalars.allSatisfy(isHiragana), let kana = rest.source.applyingTransform(.toLatin, reverse: false) {
+                settled.source += rest.source
+                settled.length += rest.length
+                settled.reading = match.reading + kana
+                new.append(settled)
+            } else {
+                new += [settled, rest]
+            }
+        } else {
+            new.append(settled)
+        }
+        tokens.replaceSubrange(first...last, with: new)
         return tokens
+    }
+
+    /// Whether a line writes its endings and particles in katakana, as some
+    /// songs do (夜ニ紛レ, 届カナイヨ): kanji with a katakana particle or
+    /// ending on it, no hiragana at all, and nothing that marks a foreign word.
+    private static func writtenInKatakana(_ text: String) -> Bool {
+        let scalars = Array(text.unicodeScalars)
+        guard !scalars.contains(where: isHiragana), !scalars.contains(where: { "ーァィゥェォ".unicodeScalars.contains($0) }) else { return false }
+        return zip(scalars, scalars.dropFirst()).contains { $0.properties.isIdeographic && "ニヲノハガモデレカキクケシスセソタテリルイエッ".unicodeScalars.contains($1) }
+    }
+
+    /// Katakana as hiragana, each one UTF-16 unit as before.
+    private static func katakanaAsHiragana(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { (0x30A1...0x30F6).contains($0.value) ? Unicode.Scalar($0.value - 0x60) ?? $0 : $0 }))
+    }
+
+    // MARK: - Readings written in the line
+
+    /// Readings a lyric gives in brackets after its kanji, 塵(ごみ), 抱ける（いだける）:
+    /// the line without them, and what each reads.
+    private struct Ruby {
+        struct Gloss {
+            /// Where the kanji (and their ending, if the reading has it) end
+            /// in the line without the brackets, and the reading in kana.
+            var end: Int
+            var kana: String
+
+            /// The kanji it reads: those just before it whose own reading it
+            /// is; else all in the run, if it is long enough for them.
+            func match(in units: [UInt16], starts: Set<Int>, tokenizer: CFStringTokenizer) -> JapaneseLyricWords.Match {
+                let reading = JapaneseReading.kanaRomaji(kana)
+                var start = end
+                while start > 0, !Ruby.isKanji(units[start - 1]) { start -= 1 }
+                let ending = end - start
+                var count = 0
+                while start - count > 0, Ruby.isKanji(units[start - count - 1]) { count += 1 }
+                func whole(_ k: Int) -> JapaneseLyricWords.Match { .init(location: start - k, length: k + ending, reading: reading) }
+                guard count > 1 else { return whole(max(1, count)) }
+                let next = end < units.count && (0x3041...0x3096).contains(units[end]) ? 1 : 0
+                for k in 1...count where starts.contains(start - k) {
+                    let alone = String(utf16CodeUnits: Array(units[(start - k)..<end]), count: k + ending)
+                    let going = String(utf16CodeUnits: Array(units[(start - k)..<(end + next)]), count: k + ending + next)
+                    if JapaneseReading.transcription(alone, tokenizer: tokenizer) == reading
+                        || next > 0 && JapaneseReading.transcription(going, tokenizer: tokenizer)?.hasPrefix(reading) == true { return whole(k) }
+                }
+                return whole(kana.count - ending >= count ? count : 1)
+            }
+        }
+
+        var text: String
+        var glosses: [Gloss] = []
+        /// Where each unit of `text` is in the line as written.
+        private var origins: [Int] = []
+
+        static func isKanji(_ unit: UInt16) -> Bool { (0x4E00...0x9FFF).contains(unit) || unit == 0x3005 }
+        private static func isKana(_ unit: UInt16) -> Bool { (0x3041...0x3096).contains(unit) || (0x30A1...0x30FA).contains(unit) || unit == 0x30FC }
+
+        /// Nil for a line with none.
+        init?(_ line: String) {
+            guard line.contains(where: { "（(".contains($0) }) else { return nil }
+            let units = Array(line.utf16)
+            var kept: [UInt16] = [], index = 0
+            while index < units.count {
+                if units[index] == 0xFF08 || units[index] == 0x28,
+                   let close = units[index...].firstIndex(where: { $0 == 0xFF09 || $0 == 0x29 }), close > index + 1,
+                   let kana = Self.reading(Array(units[(index + 1)..<close]), after: kept) {
+                    glosses.append(Gloss(end: kept.count, kana: kana))
+                    index = close + 1
+                    continue
+                }
+                kept.append(units[index]); origins.append(index)
+                index += 1
+            }
+            guard !glosses.isEmpty else { return nil }
+            text = String(utf16CodeUnits: kept, count: kept.count)
+        }
+
+        /// Readings of one kana twice; others are sung (らら, ああ).
+        private static let doubled: Set<String> = ["ここ", "ココ", "ちち", "はは", "みみ", "もも", "おお"]
+
+        /// The bracket's kana, if it reads the kanji before it and is no
+        /// backing vocal: short enough, and ending as the word does.
+        private static func reading(_ inside: [UInt16], after line: [UInt16]) -> String? {
+            guard inside.allSatisfy(isKana) else { return nil }
+            var ending = 0
+            while ending < line.count, ending < 4, (0x3041...0x3096).contains(line[line.count - 1 - ending]) { ending += 1 }
+            guard ending < line.count, isKanji(line[line.count - 1 - ending]),
+                  ending == 0 || inside.count > ending && Array(inside.suffix(ending)) == Array(line.suffix(ending)) else { return nil }
+            let kanji = line.dropLast(ending).reversed().prefix(while: isKanji).count
+            guard inside.count - ending <= kanji * 4 + 1, Set(inside).count > 1 || inside.count == 1 || doubled.contains(String(utf16CodeUnits: inside, count: inside.count))
+            else { return nil }
+            return String(utf16CodeUnits: inside, count: inside.count)
+        }
+
+        /// A piece of `text` where the line as written has it.
+        func placed(_ piece: Piece) -> Piece {
+            guard piece.length > 0, origins.indices.contains(piece.location + piece.length - 1) else { return piece }
+            var piece = piece
+            let start = origins[piece.location], end = origins[piece.location + piece.length - 1] + 1
+            piece.location = start; piece.length = end - start
+            return piece
+        }
+    }
+
+    /// Kana as the rest of a reading is written.
+    private static func kanaRomaji(_ kana: String) -> String {
+        hepburn(katakanaAsHiragana(kana).applyingTransform(.toLatin, reverse: false) ?? kana)
     }
 
     private struct Run { var location: Int; var length: Int; var isSpace: Bool }
@@ -222,6 +384,7 @@ enum JapaneseReading {
 
     private static func romaji(_ token: Token, at index: Int, in tokens: [Token], tokenizer: CFStringTokenizer) -> String {
         if let fixed = exceptions[token.source] { return fixed }
+        if let reading = token.reading { return hepburn(reading) }
         let before = index > 0 ? tokens[index - 1] : nil
         let after = index + 1 < tokens.count ? tokens[index + 1] : nil
         switch token.source {
@@ -259,7 +422,14 @@ enum JapaneseReading {
             }
             return "nani"
         default:
-            break
+            // A kanji alone is the word it is sung as (顔 kao, 先 saki), where
+            // the tokenizer, thrown by what is round it, gives its reading
+            // in compounds (gan, sen).
+            if let reading = JapaneseLyricWords.lone(token.source),
+               before.map({ $0.reading != nil || !isNumber($0) && $0.source.unicodeScalars.last?.properties.isIdeographic != true }) ?? true,
+               token.source != "側" || before.map({ !JapaneseLyricWords.sided.contains($0.source) }) ?? true {
+                return reading
+            }
         }
         let hasHan = token.source.unicodeScalars.contains { $0.properties.isIdeographic }
         let raw: String

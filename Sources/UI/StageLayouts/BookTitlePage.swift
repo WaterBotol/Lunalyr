@@ -77,8 +77,8 @@ struct BookTitlePage: View {
         .foregroundStyle(ink)
     }
 
-    /// The cover as a printed picture: the inks a little flat, soaked into
-    /// the paper, and a fine rule round it.
+    /// The cover as a printed picture: its own colours, the paper's tooth
+    /// showing through the ink, and a fine rule round it.
     private var plate: some View {
         let side = em(3.8), shown = Easing.smoothstep(reveal(colophon.plate?.start ?? colophon.start))
         return ZStack {
@@ -89,10 +89,8 @@ struct BookTitlePage: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: side, height: side)
                     .clipped()
-                    .saturation(0.62)
-                    .contrast(0.80)
-                    .brightness(0.05)
-                    .opacity(0.86 * coverLevel)
+                    .overlay { BookGrain(ems: side / max(scale, 1)) }
+                    .opacity(coverLevel)
             }
             Rectangle().stroke(ink.opacity(0.5), lineWidth: em(0.03)).padding(-em(0.2))
         }
@@ -216,5 +214,27 @@ struct BookOrnament: View {
         guard CTFontGetGlyphsForCharacters(font, &letters, &glyphs, letters.count) else { return nil }
         var flip = CGAffineTransform(scaleX: 1, y: -1)
         return CTFontCreatePathForGlyph(font, glyphs[0], &flip).map { Path($0) }
+    }
+}
+
+/// The tooth of the paper through solid ink. (The sheet multiplies with the
+/// paper, which alone all but hides its grain under strong colour.)
+private struct BookGrain: View {
+    /// How wide what it is on is, in ems.
+    let ems: CGFloat
+
+    var body: some View {
+        if let scan = BookPaper.scan {
+            GeometryReader { space in
+                let tile = space.size.width / max(ems, 0.1) * CGFloat(BookPaper.tile)
+                scan.resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: tile)
+                    .frame(width: space.size.width, height: space.size.height)
+                    .clipped()
+            }
+            .blendMode(.softLight)
+            .opacity(0.7)
+        }
     }
 }

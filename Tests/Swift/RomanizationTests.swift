@@ -82,6 +82,48 @@ final class RomanizationTests: XCTestCase {
         XCTAssertTrue(JapaneseReading.romanize("何でもない").hasPrefix("nandemo"))
     }
 
+    /// Words are read as they are sung, not as the tokenizer's formal or
+    /// broken-up readings of them.
+    func testJapaneseWordsAreReadAsTheyAreSung() {
+        let readings = [
+            "明日の身体": "ashita no karada", "君の側にいる": "kimi no soba ni iru", "向こう側へ": "mukougawa e",
+            "いつの間にか": "itsu no ma ni ka", "夏の間": "natsu no aida", "春風に笑い声": "harukaze ni waraigoe",
+            "真っ新な誕生日": "massara na tanjoubi", "不器用な強い人": "bukiyou na tsuyoi hito", "世界中の鏡": "sekaijuu no kagami",
+            "その先へ": "sono saki e", "もう一度空へ": "mou ichido sora e", "空の下": "sora no shita", "何億光年": "nan'oku kounen",
+            "優しく抱いて": "yasashiku daite", "夢を抱いて": "yume o idaite", "今愛を": "ima ai o", "気に入った": "ki ni itta",
+            // What was right stays right.
+            "今夜": "kon'ya", "今日も": "kyou mo", "身体検査": "shintaikensa", "望遠鏡": "bouenkyou",
+        ]
+        for (text, expected) in readings { XCTAssertEqual(JapaneseReading.romanize(text), expected, text) }
+        // A verb begun, and tears about to come.
+        XCTAssertEqual(JapaneseReading.romanize("動き出そう"), "ugokidasou")
+        XCTAssertEqual(JapaneseReading.romanize("思い出す"), "omoidasu")
+        XCTAssertTrue(JapaneseReading.romanize("涙が出そう").contains("de"))
+    }
+
+    /// A reading a lyric gives in brackets is the reading, once; what is
+    /// sung in brackets is not one.
+    func testJapaneseReadingsWrittenInTheLineAreUsedOnce() {
+        let readings = [
+            "今（いま）はまだ悲（かな）しい": "ima wa mada kanashii", "海月（くらげ)のような": "kurage no you na",
+            "塵(ごみ)だ": "gomi da", "心踊（おど）る": "kokoro odoru", "光を抱ける（いだける）": "hikari o idakeru", "此処(ここ)": "koko",
+        ]
+        for (text, expected) in readings { XCTAssertEqual(JapaneseReading.romanize(text), expected, text) }
+        XCTAssertTrue(JapaneseReading.romanize("夜に咲いた（夜に咲いた）").hasSuffix("yoru ni saita"))
+        XCTAssertTrue(JapaneseReading.romanize("夢（らら）").hasPrefix("yume"))
+        // Each piece is still where the line as written has it.
+        let text = "悲（かな）しい歌" as NSString
+        let pieces = JapaneseReading.pieces(text as String)
+        XCTAssertEqual(pieces.map { text.substring(with: NSRange(location: $0.location, length: $0.length)) }.joined(), text as String)
+    }
+
+    func testJapaneseEndingsInKatakanaAndSimplifiedKanji() {
+        XCTAssertEqual(JapaneseReading.romanize("夜ニ紛レ"), "yoru ni magire")
+        XCTAssertEqual(JapaneseReading.romanize("君ノ声モ届カナイ"), "kimi no koe mo todokanai")
+        XCTAssertEqual(JapaneseReading.romanize("强い梦"), "tsuyoi yume")
+        XCTAssertEqual(JapaneseReading.romanize("東京タワー"), "toukyou tawaa")
+    }
+
     func testJapaneseLongVowelsSmallKanaAndPunctuation() {
         XCTAssertEqual(JapaneseReading.romanize("ラーメン"), "raamen")
         XCTAssertEqual(JapaneseReading.romanize("コーヒー"), "koohii")

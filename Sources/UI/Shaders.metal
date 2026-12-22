@@ -1092,6 +1092,53 @@ static float wlBookFbm(float2 p) {
     return half4(half3(color.rgb) * half(shade), color.a);
 }
 
+/// A highlighter's stroke: `corner` the ems at the view's corner, `scale`
+/// points an em; `run` where the stroke is (from, to, top, bottom, in ems);
+/// `hand` its seed, whether the pen has lifted, where its ink is dry up to,
+/// and how much ink. Outside it nothing. The ink is a dye: twice as much of
+/// it takes the light out twice (`pow`).
+[[ stitchable ]] half4 wlBookInk(float2 position, float2 corner, float scale, float4 run, float4 hand, half4 ink,
+                                 texture2d<half> scan, float tile) {
+    float2 p = corner + position / max(scale, 1.0);
+    constexpr sampler mirror(address::mirrored_repeat, filter::linear);
+    float2 size = float2(max(1.0, float(scan.get_width())), max(1.0, float(scan.get_height())));
+    float grain = (float(scan.sample(mirror, p / float2(tile, tile * size.y / size.x)).r) - 0.5) * 2.0;
+    float seed = hand.x, u = p.x - run.x, high = run.w - run.z;
+    // The hand: a slow rise and fall, a little unsteadiness, and the ink
+    // creeping along the paper's fibres at the rim.
+    float sway = (wlBookNoise(float2(u * 0.17 + seed, seed)) - 0.5) * 0.10 + (wlBookNoise(float2(u * 0.9 + seed, 7.0)) - 0.5) * 0.035;
+    float creep = (wlBookNoise(p * 23.0) - 0.5) * 0.012 + grain * 0.009;
+    float top = run.z + sway + (wlBookNoise(float2(u * 1.7, seed + 3.0)) - 0.5) * 0.03 + creep;
+    float low = run.w + sway + (wlBookNoise(float2(u * 1.5, seed + 9.0)) - 0.5) * 0.03 - creep;
+    // The chisel tip, cut at a slant, comes down and lifts at an angle.
+    float across = clamp((p.y - top) / max(low - top, 0.001), 0.0, 1.0);
+    float slant = min(0.17, high * 0.18);
+    float from = run.x + slant * (1.0 - across) + creep, to = run.y - slant * across - creep;
+    float2 middle = float2((from + to) / 2.0, (top + low) / 2.0), half2size = float2(max(0.01, (to - from) / 2.0), (low - top) / 2.0);
+    float round = min(0.055, min(half2size.x, half2size.y));
+    float2 away = abs(p - middle) - half2size + round;
+    float inside = round - length(max(away, 0.0)) - min(max(away.x, away.y), 0.0);
+    float soft = 0.010 + 0.6 / max(scale, 1.0);
+    float cover = smoothstep(-soft, soft, inside);
+    if (cover <= 0.0) { return half4(0); }
+    // The felt's fibres: long fine streaks along the stroke, a few of them dry.
+    float lane = (p.y - sway - run.z) / max(high, 0.05);
+    float streak = wlBookNoise(float2(u * 0.35 + seed, lane * 30.0 + seed)) * 0.6 + wlBookNoise(float2(u * 0.8 - seed, lane * 71.0)) * 0.4;
+    float amount = 1.0 + (streak - 0.5) * 0.36;
+    amount -= 0.22 * smoothstep(0.70, 0.88, wlBookNoise(float2(u * 0.55 + seed * 2.0, lane * 19.0 + 4.0)));
+    // The hand's pressure, and where it slows.
+    amount += (wlBookNoise(float2(u * 0.6 + seed, 21.0)) - 0.5) * 0.30;
+    // Pooled along the rim, where it came down, and where it lifted.
+    amount += 0.42 * exp(-max(inside, 0.0) / 0.022);
+    amount += 0.50 * exp(-max(p.x - from, 0.0) / 0.07) + hand.y * 0.42 * exp(-max(to - p.x, 0.0) / 0.06);
+    // Wet behind the pen.
+    amount += 0.38 * smoothstep(hand.z, max(run.y, hand.z + 0.001), p.x) * (1.0 - hand.y * 0.4);
+    // In the paper's hollows there is more, on its tooth less.
+    amount *= 1.0 - clamp(grain, -1.0, 1.0) * 0.34;
+    half3 through = pow(max(ink.rgb, half3(0.02)), half3(half(max(0.0, amount) * hand.w)));
+    return half4(through * half(cover), half(cover));
+}
+
 /// How far one run of a line has come in (0...1), `since` seconds into the
 /// fade: `cell` tells it from the others, `along` is how far through it.
 static float wlBookRun(float2 cell, float along, float since, float spread, float soak) {
@@ -1165,29 +1212,19 @@ static float wlRibbonAt(device const float *values, int count, float u) {
     return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a)));
 }
 
-/// Book's ribbon as the page pulls it: moved by `dx` and `dy` (points on a
-/// stage 1118 high, at even steps from the top to its end; `scale` to this
-/// one's), its folds deepening and gleaming where it bunches (`crease`).
-[[ stitchable ]] half4 wlBookRibbon(float2 position, SwiftUI::Layer layer, float scale,
-                                    device const float *dx, int nx, device const float *dy, int ny, float crease) {
-    const float reach = 830.0;
-    float2 p = position / max(scale, 0.01);
-    // Which part of it is here now.
-    float y = p.y;
-    for (int i = 0; i < 6; i++) { y = p.y - wlRibbonAt(dy, ny, y / reach); }
-    float u = y / reach;
-    float x = p.x - wlRibbonAt(dx, nx, u);
-    half4 colour = layer.sample(float2(x, y) * scale);
-    if (colour.a < 0.002h) { return colour; }
-    const float e = 0.02;
-    float squeeze = -(wlRibbonAt(dy, ny, u + e) - wlRibbonAt(dy, ny, u - e)) / (2.0 * e * reach);
-    float slope = (wlRibbonAt(dx, nx, u + e) - wlRibbonAt(dx, nx, u - e)) / (2.0 * e * reach);
-    float bunch = clamp(max(squeeze, -0.22 * squeeze) * 2.6, 0.0, 0.7) * crease;
-    float turn = y * 0.052 + x * 0.012;
-    float light = 1.0 + sin(turn) * bunch * 0.62 - slope * 0.9;
-    float gleam = pow(max(0.0, sin(turn + 0.5)), 6.0) * bunch;
-    // Not on its shadow.
-    float cloth = smoothstep(0.85, 1.0, float(colour.a));
-    half3 lit = colour.rgb * half(mix(1.0, max(0.25, light), cloth)) + half3(0.30h, 0.17h, 0.16h) * half(gleam * cloth) * colour.a;
-    return half4(lit, colour.a);
+/// The shadow of Book's tag on the page: `size` the view's, `reach` half
+/// the tag's, `corners` the radii of its top and its foot. Long and soft
+/// away from the lamp, close and dark at its edge.
+[[ stitchable ]] half4 wlBookTagShadow(float2 position, float2 size, float2 reach, float2 corners) {
+    float dark = 1.0;
+    const float3 casts[2] = { float3(8.0, 12.0, 24.0), float3(1.6, 2.6, 4.0) };
+    const float strengths[2] = { 0.27, 0.26 };
+    for (int i = 0; i < 2; i++) {
+        float2 q = position - size / 2.0 - casts[i].xy;
+        float round = q.y < 0.0 ? corners.x : corners.y;
+        float2 d = abs(q) - reach + round;
+        float away = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round;
+        dark *= 1.0 - strengths[i] * (1.0 - smoothstep(-casts[i].z, casts[i].z, away));
+    }
+    return half4(0, 0, 0, half(1.0 - dark));
 }
