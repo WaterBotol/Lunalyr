@@ -1411,6 +1411,7 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testTheRibbonIsDrawnWithItsNamesAndTheCoversColour() throws {
         // The cover's strongest hue, deep; the bookbinder's red for a grey one.
         let blue = BookRibbon.colour(from: [SIMD3(0.2, 0.3, 0.8), SIMD3(0.5, 0.5, 0.5)])
@@ -1430,7 +1431,8 @@ final class BookLayoutTests: XCTestCase {
         for name in [short.title, short.artist, long.title, long.artist] {
             XCTAssertLessThanOrEqual(name.size().width, BookRibbon.nameLength + 0.5)
         }
-        let image = try XCTUnwrap(BookRibbon.draw(.init(title: "Half Past Nine", artist: "", colour: grey, scale: 0.5), detail: 1))
+        guard let device = VisualizerGPU.preferredDevice(for: nil) else { throw XCTSkip("no GPU") }
+        let image = try XCTUnwrap(BookRibbon.draw(.init(title: "Half Past Nine", artist: "", colour: grey, scale: 0.5), on: device, detail: 1))
         XCTAssertEqual(image.width, 210)
         XCTAssertEqual(image.height, 500)
         let drawn = NSBitmapImageRep(cgImage: image)

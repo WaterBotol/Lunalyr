@@ -126,9 +126,9 @@ enum BookRibbon {
 
     /// The ribbon and its shadow over nothing; nil where there is no GPU.
     /// Slow (some tenths of a second): never on the main thread.
+    /// `device`: the GPU in use (`VisualizerGPU.preferredDevice`);
     /// `detail`: texture pixels a point.
-    static func draw(_ spec: Spec, detail: Int = 4) -> CGImage? {
-        guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+    static func draw(_ spec: Spec, on device: MTLDevice, detail: Int = 4) -> CGImage? {
         var points: [SIMD3<Float>] = []
         points.reserveCapacity((down + 1) * (across + 1))
         for j in 0...down { for i in 0...across { points.append(point(i, j)) } }
@@ -392,10 +392,11 @@ final class BookRibbonMaker: ObservableObject {
     func hung(_ spec: BookRibbon.Spec, wall: Double) -> BookRibbon.Hung? {
         if asked != spec {
             asked = spec
+            guard let device = VisualizerGPU.preferredDevice(for: nil) else { return nil }
             Self.queue.async { [weak self] in
                 // (Overtaken while it waited.)
                 guard DispatchQueue.main.sync(execute: { MainActor.assumeIsolated { self?.asked == spec } }) else { return }
-                let drawn = autoreleasepool { BookRibbon.draw(spec) }
+                let drawn = autoreleasepool { BookRibbon.draw(spec, on: device) }
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.keep(drawn, spec) } }
             }
         }
