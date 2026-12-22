@@ -1168,8 +1168,31 @@ final class BookLayoutTests: XCTestCase {
         let opened = BookPageView.focusOpened(by: intro, at: Double(camera.centre.y))
         XCTAssertGreaterThan(opened + BookLook().focusBand, intro.height / 2)
         XCTAssertEqual(BookPageView.focusOpened(by: intro, at: Double(first.frame.midY)), 0)
-        let wall = try XCTUnwrap(page.wall)
-        XCTAssertTrue(wall.cleared.isDisjoint(with: wall.kept), "it never covers a lyric")
+        let rows = (intro.top - 1)...(intro.top + intro.height + 1)
+        for place in page.places { XCTAssertFalse(rows.overlaps(Double(place.frame.minY)...Double(place.frame.maxY)), "over no lyric") }
+        // The owner's "just fade the entire page using the same method for
+        // the rest of the text fading in book and then fade in the
+        // introduction": every word of the page fades out a letter at a
+        // time, the introduction comes in on the bare page, goes, and the
+        // page comes back for the first line.
+        let back = try XCTUnwrap(intro.back)
+        let gone = BookPage.Colophon.pageGone
+        let words = Array(0..<60).map { $0 &* 7919 &+ 3 }
+        func strengths(_ t: Double) -> [Double] { words.flatMap { w in (0..<6).map { intro.shown($0, of: 6, word: w, at: t) } } }
+        XCTAssertEqual(strengths(intro.hide - 0.01).min(), 1)
+        XCTAssertFalse(intro.veiled(at: intro.hide - 0.01))
+        XCTAssertEqual(strengths(intro.hide + gone).max(), 0, "a bare page")
+        XCTAssertTrue(intro.bare(at: intro.hide + gone))
+        XCTAssertLessThanOrEqual(intro.hide + gone, intro.title!.start, "the introduction on the bare page")
+        let mid = strengths(intro.hide + gone / 2)
+        XCTAssertTrue(mid.contains { $0 > 0.05 && $0 < 0.95 }, "letter by letter")
+        XCTAssertGreaterThan(Set(mid.map { ($0 * 20).rounded() }).count, 8, "not all at once")
+        XCTAssertEqual(intro.leaving(at: back), 0, "gone before the page comes back")
+        XCTAssertEqual(intro.leaving(at: back - BookPage.Colophon.leaving - 0.01), 1)
+        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving)
+        XCTAssertEqual(strengths(back + gone).min(), 1, "the page back")
+        XCTAssertFalse(intro.veiled(at: back + gone))
+        XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
         // A long title is set smaller to fit the column.
         let long = BookPage.compose(later, seed: 7, title: "If The Morning Asks For Us And The Evening Never Answers Back",
                                     metrics: metrics)
@@ -1187,6 +1210,9 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(end.top, Double(last.frame.maxY))
         XCTAssertLessThan(end.top, Double(last.frame.maxY) + 8)
         XCTAssertNil(soon.rests.last!.roam)
+        XCTAssertNil(end.back, "at the end, the page stays gone")
+        XCTAssertGreaterThan(end.hide, last.end)
+        XCTAssertTrue(end.bare(at: last.end + 60))
         let after = BookCamera.at(last.end + 4, page: soon, view: view, drift: false)
         XCTAssertLessThan(abs(Double(after.centre.y) - (end.top + end.height / 2)), 2, "the camera on it")
         // Just long enough an opening, or not.
@@ -1224,21 +1250,18 @@ final class BookLayoutTests: XCTestCase {
         // Inked one after another as the song opens, before the first line.
         XCTAssertEqual(colophon.credits.map(\.start), colophon.credits.map(\.start).sorted())
         XCTAssertLessThan(colophon.credits.last!.start, page.places[0].start - BookCamera.lead)
-        // The camera waits on it, and the wall is cleared around it.
+        // The camera waits on it (the page fading around it, not cut away).
         let rest = try XCTUnwrap(page.rests.first)
         XCTAssertLessThan(rest.set, 0)
         XCTAssertEqual(Double(rest.centre.x), colophon.centre, accuracy: 0.001)
-        let wall = try XCTUnwrap(page.wall)
-        let row = Int(round(colophon.credits[1].baseline / wall.metrics.leading))
-        XCTAssertTrue(wall.cleared.contains(BookWall.Cell(x: Int(floor(colophon.centre / wall.pitch)), y: row)))
-        // It never covers a lyric.
-        XCTAssertTrue(wall.cleared.isDisjoint(with: wall.kept))
+        XCTAssertTrue(try XCTUnwrap(page.wall).cleared.isEmpty)
         // Singing from the start: the colophon comes at the end instead.
         let atOnce = BookPage.compose(self.song, seed: 7, metrics: metrics, credits: credits)
         let late = try XCTUnwrap(atOnce.colophon)
         XCTAssertGreaterThan(late.start, atOnce.places.last!.end)
-        // Inked close together there, all in within a few seconds of the last line.
-        XCTAssertLessThan(late.credits.last!.start + BookInk.soak * 1.6 - atOnce.places.last!.end, 4)
+        // Inked close together there, all in within a few seconds of the
+        // last line (after the page has faded away for it, 1.5 s).
+        XCTAssertLessThan(late.credits.last!.start + BookInk.soak * 1.6 - atOnce.places.last!.end, 3 + BookPage.Colophon.pageGone)
         // No credits, no colophon.
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
         XCTAssertEqual(BookPage.Colophon.split("作词：林夕").role, "作词")
