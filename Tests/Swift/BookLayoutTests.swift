@@ -1184,29 +1184,21 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(intro.title?.text, "Half Past Nine")
         XCTAssertEqual(intro.artist?.text, "The Harbour Lights")
         XCTAssertEqual(intro.credits.map(\.names), ["Ada Fenwick", "Tom Hale"])
-        // Title, artist, rule, credits: top to bottom, and inked in that order.
-        let order = [intro.title!.baseline, intro.artist!.baseline, intro.rule!.baseline] + intro.credits.map(\.roleBaseline)
-        XCTAssertEqual(order, order.sorted())
-        let starts = [intro.title!.start, intro.artist!.start, intro.rule!.start] + intro.credits.map(\.start)
+        // Title, artist, credits: inked in that order.
+        let starts = [intro.title!.start, intro.artist!.start] + intro.credits.map(\.start)
         XCTAssertEqual(starts, starts.sorted())
         XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, page.places[0].start - BookCamera.lead)
-        // A title page just over the first line: the camera waits on it,
-        // all of it in view, then reads on down to the first line.
+        // Over the first line: the camera waits on it, all of it in focus,
+        // then reads on down to the first line.
         let first = page.places[0]
-        XCTAssertLessThan(intro.top + intro.height, Double(first.frame.minY) - 1)
-        XCTAssertGreaterThan(intro.top + intro.height, Double(first.frame.minY) - 12)
+        XCTAssertEqual(intro.middle, Double(first.frame.midY) - BookPage.Colophon.apart, accuracy: 1e-9)
         XCTAssertNil(page.rests[0].roam, "the camera comes to rest on it")
         let camera = BookCamera.at(2, page: page, view: view, drift: false)
-        for y in [intro.top - 0.5, intro.top + intro.height] {
-            let point = onStage(CGPoint(x: intro.centre, y: y), camera: camera, em: em, stage: stage)
-            XCTAssertTrue(point.y > 0 && point.y < stage.height, "all of it in view")
-        }
-        // In focus, all of it, while the camera rests on it; not on a line.
+        XCTAssertEqual(Double(camera.centre.y), intro.middle, accuracy: 0.01)
+        XCTAssertEqual(camera.zoom, BookPage.Colophon.zoom, accuracy: 0.01)
         let opened = BookPageView.focusOpened(by: intro, at: Double(camera.centre.y))
-        XCTAssertGreaterThan(opened + BookLook().focusBand, intro.height / 2)
-        XCTAssertEqual(BookPageView.focusOpened(by: intro, at: Double(first.frame.midY)), 0)
-        let rows = (intro.top - 1)...(intro.top + intro.height + 1)
-        for place in page.places { XCTAssertFalse(rows.overlaps(Double(place.frame.minY)...Double(place.frame.maxY)), "over no lyric") }
+        XCTAssertGreaterThan(opened + BookLook().focusBand, BookPage.Colophon.height / 2)
+        XCTAssertLessThan(BookPageView.focusOpened(by: intro, at: Double(first.frame.midY)), 3)
         // The owner's "just fade the entire page using the same method for
         // the rest of the text fading in book and then fade in the
         // introduction": every word of the page fades out a letter at a
@@ -1225,13 +1217,6 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(intro.level(at: back + gone), 1, "the page back")
         XCTAssertFalse(intro.veiled(at: back + gone))
         XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
-        // A long title is set smaller to fit the column.
-        let long = BookPage.compose(later, seed: 7, title: "If The Morning Asks For Us And The Evening Never Answers Back",
-                                    metrics: metrics)
-        let size = try XCTUnwrap(long.colophon?.title?.size)
-        XCTAssertLessThan(size, BookPage.Colophon.titleSize)
-        XCTAssertLessThanOrEqual(BookMeasure(metrics: metrics, italic: true).width(long.colophon!.title!.text) * size,
-                                 metrics.column * BookPage.Colophon.titleWidth + 0.01)
         // A song that opens too soon to read it: just under the last line,
         // where the camera comes to rest after the singing.
         let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
@@ -1239,9 +1224,8 @@ final class BookLayoutTests: XCTestCase {
         let end = try XCTUnwrap(soon.colophon)
         let last = soon.places.last!
         XCTAssertGreaterThan(end.title!.start, last.end)
-        XCTAssertGreaterThan(end.top, Double(last.frame.maxY))
-        XCTAssertLessThan(end.top, Double(last.frame.maxY) + 8)
-        XCTAssertNil(soon.rests.last { $0.fit != nil }?.roam, "the camera comes to rest on it")
+        XCTAssertEqual(end.middle, Double(last.frame.midY) + BookPage.Colophon.apart, accuracy: 1e-9)
+        XCTAssertNil(soon.rests.last { $0.zoom != nil }?.roam, "the camera comes to rest on it")
         // At the end it stays a while, once it is all there, and then the
         // page comes back and the camera drifts on.
         let over = try XCTUnwrap(end.back)
@@ -1253,7 +1237,7 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(end.hide, last.end)
         XCTAssertTrue(end.bare(at: over - 1))
         let after = BookCamera.at(last.end + 4, page: soon, view: view, drift: false)
-        XCTAssertLessThan(abs(Double(after.centre.y) - (end.top + end.height / 2)), 2, "the camera on it")
+        XCTAssertLessThan(abs(Double(after.centre.y) - end.middle), 2, "the camera on it")
         // Just long enough an opening, or not.
         let reading = BookPage.Colophon.reading(credits: credits.count, headed: true)
         for (shift, opens) in [(reading + BookCamera.lead + 0.2, true), (reading + BookCamera.lead - 0.6, false)] {
@@ -1294,34 +1278,17 @@ final class BookLayoutTests: XCTestCase {
         let plate = try XCTUnwrap(intro.plate)
         XCTAssertEqual(intro.album?.text, "Lanterns")
         XCTAssertEqual(intro.reading?.text, "Hāfu Pāsuto")
-        // Top to bottom: the cover, the title, its reading, the artist, the album, the rule, the credits.
-        XCTAssertEqual(plate.top, intro.top)
-        let order = [plate.top + plate.side, intro.title!.baseline - intro.title!.size * 0.8, intro.title!.baseline,
-                     intro.reading!.baseline, intro.artist!.baseline, intro.album!.baseline, intro.rule!.baseline]
-            + intro.credits.map(\.roleBaseline)
-        XCTAssertEqual(order, order.sorted())
         // The cover comes with the title, the reading and album just after:
         // the credits come no later than without them, so the same songs
         // open with it.
         XCTAssertEqual(plate.start, intro.title!.start)
         XCTAssertLessThan(intro.reading!.start, intro.artist!.start)
-        XCTAssertLessThan(intro.album!.start, intro.rule!.start)
+        XCTAssertLessThan(intro.album!.start, intro.credits[0].start)
         XCTAssertEqual(intro.credits.map(\.start), before.credits.map(\.start))
         XCTAssertEqual(intro.back, before.back)
         XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, try XCTUnwrap(intro.back) - BookPage.Colophon.leaving)
         // The lyrics are set where they were.
         XCTAssertEqual(page.places, plain.places)
-        // Still over no lyric, and all of it read in view.
-        let rows = (intro.top - 1)...(intro.top + intro.height + 1)
-        for place in page.places { XCTAssertFalse(rows.overlaps(Double(place.frame.minY)...Double(place.frame.maxY))) }
-        let stage = CGSize(width: 1728, height: 1117)
-        let em = BookCamera.typeSize(stage: stage, framing: .closeUp)
-        let view = CGSize(width: stage.width / em, height: stage.height / em)
-        let camera = BookCamera.at(intro.credits.last!.start + 1, page: page, view: view, drift: false)
-        for y in [intro.top - 0.3, intro.top + intro.height] {
-            let point = onStage(CGPoint(x: intro.centre, y: y), camera: camera, em: em, stage: stage)
-            XCTAssertTrue(point.y > 0 && point.y < stage.height, "all of it in view at \(y)")
-        }
         // Without a title or artist there is nothing to name: no cover,
         // reading or album over the credits alone.
         let bare = BookPage.compose(later, seed: 7, metrics: metrics, credits: credits, titlePage: full)
@@ -1334,7 +1301,6 @@ final class BookLayoutTests: XCTestCase {
         let end = try XCTUnwrap(soon.colophon)
         XCTAssertFalse(end.opens)
         XCTAssertEqual(end.plate?.start, end.title?.start)
-        XCTAssertGreaterThan(end.top, Double(soon.places.last!.frame.maxY))
         // In Book the introduction stands in for the usual card on the
         // desktop; floating lyrics and the title's own window keep it.
         XCTAssertTrue(LyricLayer.bookHoldsCard(book: true, framing: .closeUp, titleMode: .inline, floating: false))
@@ -1464,7 +1430,7 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertEqual(back, BookPage.Colophon.longest, accuracy: 0.5, "\(wait)")
             XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving - 0.9, "read before it goes")
             let resting = BookCamera.at(back - 1, page: page, view: view, drift: false).centre
-            XCTAssertEqual(Double(resting.y), intro.top + intro.height / 2, accuracy: 1, "on the introduction")
+            XCTAssertEqual(Double(resting.y), intro.middle, accuracy: 0.1, "on the introduction")
             // Moving on all the way, no faster than a drift, and down on the line in time.
             var last = BookCamera.at(back + 1.5, page: page, view: view, drift: false).centre
             for time in stride(from: back + 1.6, to: first.start - BookCamera.lead, by: 0.1) {

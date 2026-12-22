@@ -331,43 +331,31 @@ struct BookPage: Equatable {
     /// The song's credits, set apart in the wall.
     var colophon: Colophon?
 
-    /// The song's credits as a book sets its colophon: a block of its own
-    /// in the prose, centred under an asterism, each credit's role in small
-    /// capitals over the names. Where the camera waits before the singing
-    /// starts, or, when the singing starts at once, after it ends; each
-    /// credit is inked in as the camera gets there.
+    /// The song's introduction, two facing pages of a book
+    /// (`BookTitleSpread`): its cover, title, artist, album and credits.
+    /// Where the camera waits before the singing starts, or, when the
+    /// singing starts too soon to read it, after it ends; each part is inked
+    /// in in its own time.
     struct Colophon: Equatable {
         struct Credit: Equatable {
             /// "Produced by", or nil when the credit has no role apart.
             var role: String?
             var names: String
-            /// Its role's baseline and its names'.
-            var roleBaseline: Double
-            var baseline: Double
             var start: Double
         }
         var credits: [Credit]
-        /// The block's middle across, and the asterism's baseline.
+        /// Its middle on the wall (ems).
         var centre: Double
-        var top: Double
-        var width: Double
-        /// When the asterism is inked.
+        var middle: Double
+        /// When it starts to come in.
         var start: Double
-        /// The song's introduction: its title (in the italic, at a size
-        /// that fits the column) and artist over the credits, a rule
-        /// between; without either, an asterism heads the credits alone.
         var title: Heading? = nil
         var artist: Heading? = nil
-        var rule: Heading? = nil
-        /// What the app's title card shows besides, set as a book's title
-        /// page sets it: the album under the artist, in the italic; the
-        /// title's reading pencilled under it; the cover printed above the
-        /// title (`Plate`).
         var album: Heading? = nil
+        /// The title's reading, under it.
         var reading: Heading? = nil
+        /// The cover: when it comes in, and that there is one.
         var plate: Plate? = nil
-        /// Its height, top to the last line's foot (ems).
-        var height = 0.0
         /// When the page's words start fading out for it, and (before the
         /// singing) when they start fading back for the first line.
         var hide = 0.0
@@ -418,32 +406,16 @@ struct BookPage: Equatable {
 
         struct Heading: Equatable {
             var text: String
-            var baseline: Double
-            var start: Double
-            var size = 1.0
-        }
-
-        /// The album cover, printed on the page above the title: a square
-        /// `side` ems across from `top`, coming in with the title.
-        struct Plate: Equatable {
-            var top: Double
-            var side: Double
             var start: Double
         }
+        struct Plate: Equatable { var start: Double }
 
-        /// The cover's side and the room under it (ems).
-        static let plateSide = 3.8
-        static let plateGap = 1.1
-        /// The album, in the italic, a little smaller than the artist.
-        static let albumSize = 0.72
-        /// The title's reading, pencilled (`BookReading.size` of the type).
-        static let readingSize = 0.42
-
-        /// The title's size, and the most of the column it may take.
-        static let titleSize = 1.45
-        static let titleWidth = 0.86
-        /// The artist, in letter-spaced small capitals.
-        static let artistSize = 0.74
+        /// How close the camera is on it, and about how high it is (ems):
+        /// all of it is in focus.
+        static let zoom = 0.72
+        static let height = 20.0
+        /// How far over the first line (or under the last) its middle is.
+        static let apart = 7.0
 
         /// Seconds before the first line's move the song must open with
         /// for the introduction to be read there (else it comes at the end).
@@ -464,10 +436,6 @@ struct BookPage: Equatable {
             if role.isEmpty || names.isEmpty { return (nil, credit.trimmingCharacters(in: .whitespaces)) }
             return (role, names)
         }
-
-        /// Lines of type each credit takes: its role over its names.
-        static let roleGap = 1.0
-        static let creditGap = 2.3
     }
 
     /// A place on the wall away from every lyric, where the camera goes in
@@ -479,8 +447,9 @@ struct BookPage: Equatable {
         /// How the camera drifts on over the prose through the break,
         /// finding nothing; nil where it comes to rest on the credits.
         var roam: BookCamera.Roam? = nil
-        /// The size (ems) the camera frames whole there (the introduction).
-        var fit: CGSize? = nil
+        /// How close the camera is there, when it isn't at its usual (the
+        /// introduction).
+        var zoom: Double? = nil
         /// How long after a line it sets off (seconds).
         static let after = 0.3
     }
@@ -881,48 +850,11 @@ struct BookPage: Equatable {
         let opening = rests[0].set < 0
             && first.start - BookCamera.lead >= Colophon.reading(credits: split.count, headed: headed)
         let index = opening ? 0 : rests.count - 1
-        let rest = rests[index]
-        let leading = wall.metrics.leading
-        let column = wall.metrics.column
-        // The title at a size that fits the column.
-        let titleSize = title.map { title in
-            let wide = BookMeasure(metrics: wall.metrics, italic: true).width(title)
-            return min(Colophon.titleSize, column * Colophon.titleWidth / max(wide, 0.01))
-        } ?? Colophon.titleSize
-        // Laid out from its top (0), then moved into place.
-        var y = 0.0
-        var titleBaseline: Double?, artistBaseline: Double?, ruleY: Double?
-        var readingBaseline: Double?, albumBaseline: Double?
-        // The cover first, then the title under it.
-        if plated { y = Colophon.plateSide + Colophon.plateGap }
-        if title != nil { titleBaseline = y + titleSize * 0.95; y = titleBaseline! + 0.4 }
-        if reading != nil, let below = titleBaseline { readingBaseline = below + 0.72; y = readingBaseline! + 0.3 }
-        if artist != nil { artistBaseline = y + (title == nil ? 0.8 : 1.0); y = artistBaseline! }
-        if album != nil { albumBaseline = y + (artist == nil ? 1.0 : 0.95); y = albumBaseline! }
-        if headed, !split.isEmpty { ruleY = y + 1.0; y += 2.2 } else if !headed { y = 1.6 }
-        var credited: [(role: String?, names: String, roleBaseline: Double, baseline: Double)] = []
-        for credit in split {
-            let roleBaseline = y
-            if credit.role != nil { y += Colophon.roleGap }
-            credited.append((credit.role, credit.names, roleBaseline, y))
-            y += Colophon.creditGap
-        }
-        let height = (split.isEmpty ? y : y - Colophon.creditGap) + 0.5
-        let rows = Int(ceil(height / leading)) + 1
-        // Over the first line, or under the last, its column the one across from it.
+        let rest = rests[index], leading = wall.metrics.leading
+        // By the first line, or the last: nothing of the page shows while it
+        // is there, so it may be over anything.
         let near = opening ? first : last
-        let chunk = Int(floor(Double(near.frame.midX) / wall.pitch))
-        let firstRow = Int(round(Double(first.frame.maxY) / leading)), lastRow = Int(round(Double(last.frame.maxY) / leading))
-        var top = opening ? firstRow - 4 - rows : lastRow + 3
-        var cells: [BookWall.Cell] { (top - 1...top + rows + 1).map { BookWall.Cell(x: chunk, y: $0) } }
-        // Over no lyric (they fade with the page, but it reads clearer
-        // there): moved on up (or down) the wall clear of them.
-        var tries = 0
-        while !cells.allSatisfy({ !wall.kept.contains($0) }) {
-            guard tries < 80 else { return nil }
-            top += opening ? -1 : 1; tries += 1
-        }
-        var origin = wall.baseline(top), centre = wall.left(chunk) + column / 2
+        var centre = Double(near.frame.midX), middle = Double(near.frame.midY) + (opening ? -Colophon.apart : Colophon.apart)
         // As the camera comes to rest there, every word of the page fades
         // out; on the bare page the title comes in, then the artist and one
         // credit after another. Before the singing all are in and read in
@@ -944,35 +876,30 @@ struct BookPage: Equatable {
         if drifts {
             let run = way.offset(first.start - BookCamera.lead + BookCamera.move * BookCamera.Roam.landing - early)
             centre = Double(first.frame.midX - run.x)
-            top = Int(((Double(first.frame.midY - run.y) - height / 2 + BookPage.inkTop / 2) / leading).rounded())
-            origin = wall.baseline(top)
+            middle = Double(first.frame.midY - run.y)
         }
-        let heading = { (text: String, baseline: Double?, size: Double) -> Colophon.Heading? in
-            guard let baseline else { return nil }
+        let heading = { (text: String) -> Colophon.Heading in
             defer { at += opening ? 0.45 : 0.35 }
-            return Colophon.Heading(text: text, baseline: origin + baseline, start: at, size: size)
+            return Colophon.Heading(text: text, start: at)
         }
         // The cover comes in with the title, its reading just after it, and
         // the album just after the artist: no later than the credits came
         // without them, so the song needs no longer an opening for them.
-        let plate = plated ? Colophon.Plate(top: origin, side: Colophon.plateSide, start: at) : nil
-        let pencilled = reading.flatMap { text in readingBaseline.map {
-            Colophon.Heading(text: text, baseline: origin + $0, start: at + 0.2, size: Colophon.readingSize) } }
-        let titled = title.flatMap { heading($0, titleBaseline, titleSize) }
-        let named = artist.flatMap { heading($0, artistBaseline, Colophon.artistSize) }
+        let plate = plated ? Colophon.Plate(start: at) : nil
+        let pencilled = reading.map { Colophon.Heading(text: $0, start: at + 0.2) }
+        let titled = title.map(heading)
+        let named = artist.map(heading)
         let albumAt = named.map { $0.start + 0.2 } ?? at
-        let albumed = album.flatMap { text in albumBaseline.map {
-            Colophon.Heading(text: text, baseline: origin + $0, start: albumAt, size: Colophon.albumSize) } }
-        let ruled = heading("", ruleY, 1)
+        let albumed = album.map { Colophon.Heading(text: $0, start: albumAt) }
+        if headed, !split.isEmpty { at += opening ? 0.45 : 0.35 }
         let leaves = opening ? (drifts ? early : due) : nil
         let room = leaves.map { $0 - Colophon.leaving - 1.0 - BookInk.soak * 1.6 - at } ?? 0
         let stagger = opening ? min(0.8, max(0.15, room / Double(max(1, split.count - 1)))) : 0.25
-        let out = credited.enumerated().map { k, credit in
-            Colophon.Credit(role: credit.role, names: credit.names, roleBaseline: origin + credit.roleBaseline,
-                            baseline: origin + credit.baseline, start: at + (headed ? 0 : 0.2) + stagger * Double(k))
+        let out = split.enumerated().map { k, credit in
+            Colophon.Credit(role: credit.role, names: credit.names, start: at + (headed ? 0 : 0.2) + stagger * Double(k))
         }
-        rests[index].centre = CGPoint(x: centre, y: origin + height / 2 - BookPage.inkTop / 2)
-        rests[index].fit = CGSize(width: column, height: height + 1)
+        rests[index].centre = CGPoint(x: centre, y: middle)
+        rests[index].zoom = Colophon.zoom
         // The camera comes to rest on it, to read it, and then drifts on.
         let after = rests[index].roam
         rests[index].roam = nil
@@ -980,9 +907,8 @@ struct BookPage: Equatable {
         if drifts || !opening {
             rests.insert(Rest(set: back, centre: rests[index].centre, roam: drifts ? way : after ?? way), at: index + 1)
         }
-        return Colophon(credits: out, centre: centre, top: origin, width: column, start: arrive,
-                        title: titled, artist: named, rule: ruled, album: albumed, reading: pencilled, plate: plate,
-                        height: height, hide: hide, back: back, opens: opening)
+        return Colophon(credits: out, centre: centre, middle: middle, start: arrive, title: titled, artist: named, album: albumed,
+                        reading: pencilled, plate: plate, hide: hide, back: back, opens: opening)
     }
 
     /// A break long enough to leave the lyrics for: the app's own (between
@@ -2317,9 +2243,7 @@ struct BookCamera: Equatable {
         guard framing == .closeUp else { return stops }
         stops += page.rests.map { rest in
             Stop(set: rest.set, focus: rest.set + 0.6,
-                 camera: BookCamera(centre: rest.centre, zoom: rest.fit.map {
-                     min(1, Double(view.width) * 0.86 / Double($0.width), Double(view.height) * 0.78 / Double($0.height))
-                 } ?? 1, focus: Double(rest.centre.y)), roam: rest.roam)
+                 camera: BookCamera(centre: rest.centre, zoom: rest.zoom ?? 1, focus: Double(rest.centre.y)), roam: rest.roam)
         }
         stops.sort { $0.set < $1.set }
         // Landing from a drift: the drift has all but reached the line, and
@@ -2494,8 +2418,8 @@ struct BookPageView: View {
     /// camera on the song's introduction, to hold all of it sharp: most
     /// of its height there, nothing a block away.
     static func focusOpened(by intro: BookPage.Colophon, at y: Double) -> Double {
-        let near = max(0, 1 - abs(y - (intro.top + intro.height / 2)) / max(intro.height, 1))
-        return near * near * (3 - 2 * near) * intro.height * 0.6
+        let near = max(0, 1 - abs(y - intro.middle) / (BookPage.Colophon.height / 2))
+        return near * near * (3 - 2 * near) * BookPage.Colophon.height * 0.6
     }
 
     /// Action words move at this share of their strength on the page: the
@@ -2575,7 +2499,9 @@ struct BookPageView: View {
             // riding along with the camera.
             BookPaper(origin: CGPoint(x: stageSize.width / 2 - camera.centre.x * em - nudge.width,
                                       y: stageSize.height * BookCamera.focusHeight - camera.centre.y * em - nudge.height),
-                      scale: em, frame: frame)
+                      scale: em, frame: frame, focusY: focusY,
+                      band: CGFloat(look.focusBand + (page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0)) * em * zoom,
+                      rate: framing == .paragraph ? 0 : CGFloat(look.softness), softest: CGFloat(look.softest) * em * zoom)
                 .frame(width: stageSize.width, height: stageSize.height)
             // The verse as a paragraph is all in focus, and seen from above.
             let softness = framing == .paragraph ? 0 : look.softness
@@ -2660,7 +2586,7 @@ private struct Leaning: ViewModifier {
 }
 
 /// The paper, the type and the highlighter, framed by the camera.
-private struct BookSheet: View {
+struct BookSheet: View {
     static let ink = Color(red: 0.13, green: 0.115, blue: 0.10)
     let page: BookPage
     let time: Double
@@ -2830,69 +2756,24 @@ private struct BookSheet: View {
             }
             }
             .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
-            .modifier(BookVeil(intro: intro, time: time, origin: origin, scale: scale, leading: page.metrics.leading,
+            .modifier(BookVeil(intro: intro, time: time, origin: origin, scale: scale, leading: page.metrics.leading, lean: lean,
                                // (Pulled back, the camera shows more of the sheet than the stage.)
                                margin: SteadyEffect.stepped(max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3, by: 256)))
             }
-            if let colophon = page.colophon, abs(colophon.top + colophon.height / 2 - Double(camera.centre.y)) < reach + 20 + colophon.height / 2 {
-                if let plate = colophon.plate, let cover {
-                    let reveal = colophonReveal(colophon, from: plate.start) * coverLevel
-                    if reveal > 0.001 {
-                        BookPlate(cover: cover, side: CGFloat(plate.side) * scale, reveal: reveal)
-                            .offset(x: origin.x + CGFloat(colophon.centre - plate.side / 2) * scale, y: screenY(plate.top))
-                            .modifier(Leaning(lean: lean, y: screenY(plate.top + plate.side / 2), stage: stageSize))
-                    }
-                }
-                if let reading = colophon.reading {
-                    let reveal = colophonReveal(colophon, from: reading.start)
-                    if reveal > 0 {
-                        PencilNote(text: reading.text, reveal: reveal, scale: scale, size: reading.size, slant: -0.5)
-                            .frame(width: CGFloat(colophon.width) * scale)
-                            .offset(x: origin.x + CGFloat(colophon.centre - colophon.width / 2) * scale,
-                                    y: screenY(reading.baseline) - scale * CGFloat(reading.size) * 0.8)
-                            .modifier(Leaning(lean: lean, y: screenY(reading.baseline), stage: stageSize))
-                    }
-                }
-                ForEach(Array(colophonLines(colophon).enumerated()), id: \.offset) { _, item in
-                    ColophonLine(text: item.text, kind: item.kind, size: item.size, reveal: item.reveal, metrics: page.metrics, scale: scale)
-                        .frame(width: CGFloat(colophon.width) * scale)
-                        .offset(x: origin.x + CGFloat(colophon.centre - colophon.width / 2) * scale,
-                                y: screenY(item.baseline) - (item.kind == .rule ? 0 : page.metrics.ascent * scale * CGFloat(item.size)))
-                        .modifier(Leaning(lean: lean, y: screenY(item.baseline), stage: stageSize))
-                }
+            if let colophon = page.colophon, colophon.veiled(at: time) {
+                // As much of the stage as an open book fills, the camera on it.
+                let seen = BookPage.Colophon.zoom
+                let tall = stageSize.height / seen * 0.90, wide = min(stageSize.width / seen * 0.93, tall * 2.1)
+                BookTitleSpread(colophon: colophon, time: time, size: CGSize(width: wide, height: tall), scale: scale,
+                                metrics: page.metrics, cover: cover, coverLevel: coverLevel)
+                    .offset(x: origin.x + CGFloat(colophon.centre) * scale - wide / 2, y: screenY(colophon.middle) - tall / 2
+                            + stageSize.height * (0.5 - BookCamera.focusHeight) / seen)
             }
         }
         .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
     }
 
     private struct Note { let row: Int; let text: String; let x: Double; let y: Double; let reveal: Double }
-
-    /// How far a part of the introduction that starts at `start` has come
-    /// in: a letter at a time, and before the page comes back, out again.
-    private func colophonReveal(_ colophon: BookPage.Colophon, from start: Double) -> Double {
-        min(colophon.leaving(at: time), min(1, max(0, (time - start) / (BookInk.soak * 1.6))))
-    }
-
-    /// The introduction's lines: the title, the artist in small capitals
-    /// and a rule (or, without them, an asterism), then each role in small
-    /// capitals and its names, each inked in from its time.
-    private func colophonLines(_ colophon: BookPage.Colophon)
-        -> [(text: String, kind: ColophonLine.Kind, size: Double, baseline: Double, reveal: Double)] {
-        func reveal(_ start: Double) -> Double { colophonReveal(colophon, from: start) }
-        var lines: [(text: String, kind: ColophonLine.Kind, size: Double, baseline: Double, reveal: Double)] = []
-        if let title = colophon.title { lines.append((title.text, .title, title.size, title.baseline, reveal(title.start))) }
-        if let artist = colophon.artist { lines.append((artist.text, .artist, artist.size, artist.baseline, reveal(artist.start))) }
-        if let album = colophon.album { lines.append((album.text, .album, album.size, album.baseline, reveal(album.start))) }
-        if let rule = colophon.rule { lines.append(("", .rule, 1, rule.baseline, reveal(rule.start))) }
-        if colophon.title == nil, colophon.artist == nil {
-            lines.append(("⁂", .names, 1, colophon.top + 0.3, reveal(colophon.start)))
-        }
-        for credit in colophon.credits {
-            if let role = credit.role { lines.append((role, .role, Double(ColophonLine.roleSize), credit.roleBaseline, reveal(credit.start))) }
-            lines.append((credit.names, .names, 1, credit.baseline, reveal(credit.start + (credit.role == nil ? 0 : 0.25))))
-        }
-        return lines.filter { $0.reveal > 0 }
-    }
 
     /// The readings of the lyrics in view, written in word by word as the
     /// camera arrives, a little ahead of the singing.
@@ -3005,6 +2886,7 @@ private struct BookVeil: ViewModifier {
     let origin: CGPoint
     let scale: CGFloat
     let leading: Double
+    let lean: BookLean
     let margin: CGFloat
 
     func body(content: Content) -> some View {
@@ -3013,70 +2895,9 @@ private struct BookVeil: ViewModifier {
         content
             .steadyForShader(margin: margin, film: .white)
             .colorEffect(ShaderLibrary.wlBookVeil(.float2(origin), .float(scale), .float(leading), .float(since),
-                                                  .float(BookPage.Colophon.spread), .float(BookInk.soak), .float(coming ? 1 : 0)),
+                                                  .float(BookPage.Colophon.spread), .float(BookInk.soak), .float(coming ? 1 : 0),
+                                                  .float4(lean.focusY, lean.centreX, CGFloat(sin(lean.tilt * .pi / 180)), lean.distance)),
                          isEnabled: intro != nil)
-    }
-}
-
-/// A line of the colophon, centred: a role in letter-spaced small
-/// capitals, or names in the book's face; inked in a letter at a time.
-private struct ColophonLine: View {
-    enum Kind { case title, artist, album, rule, role, names }
-    let text: String
-    let kind: Kind
-    /// Of the type size.
-    let size: Double
-    let reveal: Double
-    let metrics: BookMetrics
-    let scale: CGFloat
-    static let roleSize: CGFloat = 0.62
-
-    var body: some View {
-        if kind == .rule {
-            // A short rule under the title and artist, drawn out from its middle.
-            Rectangle().fill(BookSheet.ink.opacity(0.45))
-                .frame(width: scale * 1.6 * CGFloat(Easing.smoothstep(reveal)), height: max(1, scale * 0.04))
-                .offset(y: -max(1, scale * 0.04) / 2)
-        } else {
-            letters
-        }
-    }
-
-    private var letters: some View {
-        let small = kind == .role || kind == .artist
-        let shown = small && metrics.language.spaced ? text.uppercased() : text
-        let count = shown.count
-        let strength = kind == .role || kind == .album ? 0.62 : kind == .artist ? 0.72 : 0.9
-        var run = Text("")
-        for (index, letter) in shown.enumerated() {
-            run = run + Text(String(letter))
-                .foregroundColor(BookSheet.ink.opacity(strength * BookInk.letter(index, of: count, progress: reveal)))
-        }
-        return run
-            .font(metrics.swiftUIFont(size: scale * CGFloat(size), italic: kind == .title || kind == .album))
-            .kerning(small ? scale * CGFloat(size) * 0.2 : 0)
-            .fixedSize()
-    }
-}
-
-/// The album cover printed on the introduction's page: the paper's tone
-/// in its whites, a printed picture's softer contrast, square, and
-/// coming up as the ink does.
-private struct BookPlate: View {
-    let cover: NSImage
-    let side: CGFloat
-    let reveal: Double
-
-    var body: some View {
-        Image(nsImage: cover)
-            .resizable()
-            .interpolation(.high)
-            .aspectRatio(contentMode: .fill)
-            .frame(width: side, height: side)
-            .clipped()
-            .saturation(0.9)
-            .contrast(0.92)
-            .opacity(0.94 * Easing.smoothstep(reveal))
     }
 }
 
@@ -3337,6 +3158,12 @@ struct BookPaper: View {
     /// stays put, the size of the stage, and its grain is moved in the shader:
     /// moved as a view it was a new size in every frame (`steadyForShader`).
     var frame = CGAffineTransform.identity
+    /// The lens the page is seen through (`BookLens`): the paper's grain goes
+    /// soft with the type, but gently, so no sharp strip of it rides along.
+    var focusY: CGFloat = 0
+    var band: CGFloat = 0
+    var rate: CGFloat = 0
+    var softest: CGFloat = 0
     static let colour = Color(red: 0.957, green: 0.932, blue: 0.874)
     /// A scan of real paper (ambientCG Paper001, CC0), its grain stretched
     /// 16× about mid-grey; nil if it is missing from the bundle.
@@ -3353,6 +3180,7 @@ struct BookPaper: View {
             .fill(Self.colour)
             .colorEffect(ShaderLibrary.wlBookPaper(.float2(origin), .float(scale),
                                                    .float4(back.a, back.b, back.c, back.d), .float2(back.tx, back.ty),
+                                                   .float4(focusY, band, rate, softest),
                                                    .image(Self.scan ?? Image(systemName: "circle")), .float(Self.tile),
                                                    .float(Self.scan == nil ? 0 : Self.grain)))
     }

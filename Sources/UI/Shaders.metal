@@ -1061,7 +1061,7 @@ static float wlBookFbm(float2 p) {
 /// tooth and the odd speck. `origin` is where the
 /// page's own origin is, `scale` its points to an em, so the texture
 /// travels with the page.
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move,
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move, float4 lens,
                                    texture2d<half> scan, float tile, float strength) {
     // Where on the sheet this is, the sheet being moved about on the stage.
     float2 on = float2(turn.x * position.x + turn.z * position.y, turn.y * position.x + turn.w * position.y) + move;
@@ -1075,6 +1075,19 @@ static float wlBookFbm(float2 p) {
     float2 size = float2(max(1.0, float(scan.get_width())), max(1.0, float(scan.get_height())));
     float2 uv = p / float2(tile, tile * size.y / size.x);
     float grain = float(scan.sample(mirror, uv).r) - 0.5;
+    // Out of focus with the type (`lens`: the line in focus, the sharp band
+    // about it, how fast it softens and the most it does, in points).
+    float soft = min(lens.w, max(0.0, abs(position.y - lens.x) - lens.y) * lens.z);
+    if (soft > 0.4) {
+        float2 reach = soft / max(scale, 1.0) / float2(tile, tile * size.y / size.x);
+        float sum = grain;
+        for (int i = 0; i < 12; i++) {
+            float angle = float(i) * 2.39996323;
+            sum += float(scan.sample(mirror, uv + sqrt((float(i) + 0.5) / 12.0) * reach * float2(cos(angle), sin(angle))).r) - 0.5;
+        }
+        // (A little of its tooth is left, as a photograph has.)
+        grain = mix(grain, sum / 13.0, 0.88 * smoothstep(0.4, 3.0, soft));
+    }
     float shade = 1.0 + clouds * 0.055 + grain * strength;
     return half4(half3(color.rgb) * half(shade), color.a);
 }
@@ -1091,8 +1104,13 @@ static float wlBookRun(float2 cell, float along, float since, float spread, floa
 /// The page's words fading out for the song's introduction (or, `coming`,
 /// back in after it): `leading` ems from line to line, `scale` points an em.
 [[ stitchable ]] half4 wlBookVeil(float2 position, half4 colour, float2 origin, float scale, float leading,
-                                  float since, float spread, float soak, float coming) {
-    float2 p = (position - origin) / max(scale, 1.0);
+                                  float since, float spread, float soak, float coming, float4 lean) {
+    // Where it was before the page leant back (`BookLean`: the height in
+    // focus, the middle across, the lean's sine and the camera's distance).
+    float away = position.y - lean.x, slope = lean.z / max(lean.w, 1.0);
+    float flat = away / max(0.05, sqrt(1.0 - lean.z * lean.z) + away * slope);
+    float2 at = float2(lean.y + (position.x - lean.y) * max(0.2, 1.0 - flat * slope), lean.x + flat);
+    float2 p = (at - origin) / max(scale, 1.0);
     // Its line, from the foot of the one above to its own.
     float row = floor(p.y / leading - 0.3) + 1.0;
     const float width = 2.7;
