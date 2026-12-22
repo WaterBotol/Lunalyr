@@ -45,6 +45,36 @@ final class BookClosingTests: XCTestCase {
         XCTAssertFalse(book.dressed.contains(1))
     }
 
+    func testThePoseBeginsAsThePageAndEndsAsTheCard() {
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 1920, height: 1080), CGSize(width: 3440, height: 1440)] {
+            let open = BookPose(shut: 0, stage: stage), top = BookPose.thick + open.right
+            let corner = open.seen(SIMD3(open.wide, BookPose.page.height / 2, top))
+            XCTAssertEqual(corner.x, stage.width / 2, accuracy: 0.5, "the open book fills the stage")
+            XCTAssertEqual(corner.y, stage.height / 2, accuracy: 0.5)
+            let shut = BookPose(shut: 1, stage: stage), face = BookPose.thick * 2 + shut.right
+            XCTAssertEqual(shut.cover, 0, accuracy: 1e-9)
+            XCTAssertEqual(shut.right, BookPose.block, accuracy: 1e-6, "every page is under the board")
+            XCTAssertEqual(shut.left, 0, accuracy: 1e-6)
+            for (x, y) in [(0.0, -280.0), (412.0, 280.0)] {
+                let at = shut.seen(SIMD3(x, y, face))
+                XCTAssertEqual(at.x, x - 206, accuracy: 0.5, "the board is the player's card")
+                XCTAssertEqual(at.y, y, accuracy: 0.5)
+            }
+            XCTAssertGreaterThan(shut.seen(SIMD3(412, 280, 0)).x, 206 + 30, "seen from the side of its pages")
+        }
+    }
+
+    func testEveryPoseOnTheWayCanBeDrawn() {
+        var flying = 0
+        for step in 0...200 {
+            let pose = BookPose(shut: Double(step) / 200, stage: CGSize(width: 1728, height: 1117))
+            XCTAssertTrue(pose.floats.allSatisfy(\.isFinite), "\(step)")
+            XCTAssertGreaterThan(pose.zoom, 0.5)
+            flying = max(flying, pose.air.count)
+        }
+        XCTAssertGreaterThan(flying, 6, "a flurry, not one page at a time")
+    }
+
     /// The closed book lies exactly where the player comes up.
     func testShutItIsTheCardInTheMiddle() throws {
         let stage = CGSize(width: 1000, height: 800)
@@ -62,7 +92,9 @@ final class BookClosingTests: XCTestCase {
             XCTAssertGreaterThan(shut(x, y), 0.98, "\(x) \(y)")
         }
         XCTAssertLessThan(shut(left - 12, 400), 0.8, "only its shadow beside it")
-        XCTAssertLessThan(shut(left + width + 14, 400), 0.8)
+        XCTAssertGreaterThan(shut(left + width + 24, 400), 0.98, "the thickness of its pages on the right")
+        XCTAssertGreaterThan(shut(500, top + height + 24), 0.98, "and at the foot")
+        XCTAssertLessThan(shut(left + width + 80, 400), 0.8)
         XCTAssertLessThan(shut(20, 20), 0.05, "the wallpaper shows around it")
         XCTAssertGreaterThan(open(20, 20), 0.98, "an open page fills the stage")
     }

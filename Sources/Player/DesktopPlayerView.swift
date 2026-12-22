@@ -312,8 +312,8 @@ struct DesktopPlayerView: View {
             guard !maskRender, !look.reduceMotion else { return }
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
-        .background(alignment: .topLeading) { if isBook, !maskRender { BookBlock() } }
-        .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
+        .background { if isBook, !maskRender, book.shut != displayID { BookBlock(board: BookBoard.picture(of: now.artwork)) } }
+        .shadow(color: maskRender || isBook ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
         .background(alignment: .top) {
             if !maskRender, !isBook {
                 PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)

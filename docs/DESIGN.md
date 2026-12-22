@@ -35,6 +35,7 @@ typography:
   window-caption: { font: "SF Pro", size: 11, weight: 400, colour: secondary }
   window-footnote: { font: "SF Pro", size: 10, weight: 400, colour: secondary }
   # Desktop player (LunalyrDesign.Player.TypeScale)
+  player-song: { font: "SF Pro", size: 30, weight: 700 }
   player-title: { font: "SF Pro", size: 24, weight: 600 }
   player-artist: { font: "SF Pro", size: 15, weight: 400, ink: secondary }
   player-meta: { font: "SF Pro", size: 12, weight: 400, ink: tertiary }
@@ -247,10 +248,12 @@ squircle-shaped badges or icon tiles as ornament).
   "Earlier" and "Up next" in tags aligned with the rows; earlier rows recede by their cover at 55 %
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
-- **Over Book** the player is the book itself (`BookClosing.swift`): the page creases, draws back and
-  closes in 1.05 s (`wlBookClose`), and the panel comes up over the shut book, same place, same
-  board: radius 6, the paper's tooth through the cover, a hinge groove, page edges on two sides,
-  the title and artist in Book's serif. It opens again in 0.85 s. Reduce Motion fades it in.
+- **Over Book** the player is the book itself (`BookClosing.swift`): a thick hardback, 96 pt of pages
+  between 6 pt boards. The page creases, the camera swings back round the open book, sixteen leaves
+  riffle over and the front board falls on them with one small bounce, in 1.75 s (`BookPose` works
+  out each moment, `wlBookClose` ray traces it). The panel comes up over the shut book, same place,
+  same board: the paper's tooth through the cover, a hinge groove, the title and artist in Book's
+  serif. It opens again in 1.2 s. Reduce Motion fades it in.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows
