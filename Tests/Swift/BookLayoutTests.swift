@@ -332,6 +332,40 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
+    /// The owner's "have romanisations animate in separately from the lead
+    /// line language (keep same location and final look)".
+    func testAReadingIsWrittenAfterItsWordAndSungALetterAtATime() throws {
+        var song = self.song
+        song[1] = line("海の 見える 町", song[1].start, step: 0.45)
+        let page = page(song), measure = BookMeasure(metrics: .book), place = try XCTUnwrap(page.place(row: 1))
+        let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == 1 }
+        let notes = BookReading.notes(.words(["umi no", "mieru", "machi"]), row: 1, page: page, width: { measure.width($0) })
+        for (note, lyric) in zip(notes, lyrics) {
+            // Nothing of it until its word is well on the way; all there before it is sung.
+            let begins = BookInk.begins(lyric, place: place)
+            XCTAssertEqual(note.written(at: begins + 0.35), 0)
+            XCTAssertGreaterThan(BookInk.progress(lyric, place: place, time: begins + 0.4), 0.5)
+            XCTAssertEqual(note.written(at: note.start - 0.19), 1)
+            // Darkening from the first letter to the last with the voice.
+            XCTAssertEqual(note.strength(0, of: 5, voice: 0), BookReading.Note.waiting)
+            let halfway = (0..<5).map { note.strength($0, of: 5, voice: note.voice(at: (note.start + note.end) / 2)) }
+            XCTAssertEqual(halfway, halfway.sorted(by: >))
+            XCTAssertGreaterThan(halfway[0], halfway[4] + 0.2)
+            XCTAssertEqual(note.strength(4, of: 5, voice: 1), BookReading.Note.inked, accuracy: 1e-9)
+            // Off its place only while it is sung.
+            XCTAssertEqual(note.lift(at: note.start), 0)
+            XCTAssertGreaterThan(note.lift(at: note.start + 0.12), 0.02)
+            XCTAssertEqual(note.lift(at: max(note.end, note.start + 0.24)), 0, accuracy: 1e-9)
+        }
+        // One over the whole line keeps to the words under it.
+        let whole = try XCTUnwrap(BookReading.notes(.whole("umi no mieru machi"), row: 1, page: page, width: { measure.width($0) }).first)
+        XCTAssertEqual(whole.voice(at: place.start - 0.1), 0)
+        XCTAssertEqual(whole.voice(at: lyrics[0].end), whole.beats[0].to, accuracy: 0.02)
+        XCTAssertEqual(whole.voice(at: lyrics.last!.end), 1)
+        let along = stride(from: place.start, to: place.end, by: 0.05).map(whole.voice)
+        XCTAssertEqual(along, along.sorted())
+    }
+
     func testCrowdedReadingsShareTheRoomOutEvenly() {
         // Two far too wide for their places are centred over both together.
         let spots = BookReading.spread([(0.5, 2), (1.5, 2)], gap: 0.1)

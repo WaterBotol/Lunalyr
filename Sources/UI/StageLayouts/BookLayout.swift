@@ -1549,8 +1549,12 @@ enum BookInk {
     /// begins as the camera sets off for it, a word after the word before,
     /// so that it can be read before it is sung.
     static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
-        let from = min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
-        return min(1, max(0, (time - from) / soak))
+        min(1, max(0, (time - begins(lyric, place: place)) / soak))
+    }
+
+    /// When a word of the lyric begins to come in.
+    static func begins(_ lyric: BookPage.Lyric, place: BookPage.Place) -> Double {
+        min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
     }
 
     /// 0...1: how far letter `index` of `count` of a line of small type has
@@ -2680,17 +2684,12 @@ struct BookSheet: View {
                 .modifier(Leaning(lean: lean, y: screenY(gloss.baseline), stage: stageSize))
             }
             ForEach(rows.sorted(), id: \.self) { row in
-                if let place = page.place(row: row), time >= place.start - BookCamera.lead {
-                    ForEach(Array((readings[row] ?? []).enumerated()), id: \.offset) { index, note in
-                        // Set in as the camera arrives, light, and inked with its word as it is sung.
-                        let reveal = min(1, max(0, (time - (place.start - BookCamera.lead + 0.2 + 0.05 * Double(index))) / BookInk.soak))
-                        let sung = Easing.smoothstep((time - note.start) / max(0.12, min(0.4, note.end - note.start)))
-                        if reveal > 0 {
-                            BookSmallType(text: note.text, reveal: reveal, strength: (0.62 + 0.32 * sung) * level,
-                                          font: BookMetrics.book.swiftUIFont(size: scale * CGFloat(note.size)))
-                                .offset(x: origin.x + CGFloat(note.x) * scale, y: screenY(note.baseline) - CGFloat(BookMetrics.book.ascent * note.size) * scale)
-                                .modifier(Leaning(lean: lean, y: screenY(note.baseline), stage: stageSize))
-                        }
+                if page.place(row: row) != nil {
+                    ForEach(Array((readings[row] ?? []).enumerated()), id: \.offset) { _, note in
+                        BookReadingNote(note: note, time: time, level: level, scale: scale)
+                            .offset(x: origin.x + CGFloat(note.x) * scale,
+                                    y: screenY(note.baseline) - CGFloat(BookMetrics.book.ascent * note.size) * scale)
+                            .modifier(Leaning(lean: lean, y: screenY(note.baseline), stage: stageSize))
                     }
                 }
             }
