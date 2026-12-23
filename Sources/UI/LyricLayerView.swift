@@ -1776,13 +1776,17 @@ struct LyricLayer: View {
                         // (`GlueParting`).
                         let parting = GlueParting(composition)
                         let glue = rolls ? [] : glue(index, words: words, scene: scene, live: live, parting: parting)
+                        // The runs its marks and readings go by.
+                        let marking = GlueParting(marking: composition)
+                        let runGlue = rolls || marking == parting ? glue
+                            : self.glue(index, words: words, scene: scene, live: live, parting: marking)
                         // Echo's repeats are the line as written, its
                         // phrases spaced only where the line spaces them.
                         let phraseGlue = composition == .echo && parting != .none
                             ? self.glue(index, words: words, scene: scene, live: live) : nil
                         let annotations = readingDisplay == .below
                             ? rolling?.readings ?? readingPairs(index, readings: readings, words: line.words,
-                                                                 glue: composition.fillsStage ? StageRun.glue(words, glue: glue) : glue,
+                                                                 glue: runGlue,
                                                                  byPart: composition.fillsStage, scene: scene, live: live) : [:]
                         // Reduce Motion: the line fades; it does not slide or swell.
                         let still = rolls || reduceMotion
@@ -1802,7 +1806,7 @@ struct LyricLayer: View {
                             glue: glue,
                             bottomInset: band, following: rolling?.following, ordinals: rolling?.ordinals ?? [:],
                             rollingLineEnds: rolling?.lineEnds ?? [:], parts: rolling?.parts ?? [:],
-                            accents: wordAccents(index, words: words, glue: glue, rolling: rolling, scene: scene),
+                            accents: wordAccents(index, words: words, glue: runGlue, rolling: rolling, scene: scene),
                             carry: carry, phraseGlue: phraseGlue)
                             .environment(\.lyricActionStrength, settings.actionWordStrength.amount)
                             // Echo quiets its repeats on the side a translation sits at.
@@ -2006,11 +2010,7 @@ struct LyricLayer: View {
         guard scene.lines.indices.contains(index) else { return [] }
         let line = scene.lines[index]
         let build = {
-            let glue = LyricRuns.glue(line: line, words: words)
-            switch parting {
-            case .none: return glue
-            case .longRuns: return LyricRuns.splittingWords(words, glue: glue, into: .words, longerThan: LyricRuns.longRun)
-            }
+            parting.glue(line: line, words: words)
         }
         guard live else { return build() }
         return cache.glue(line: index, fingerprint: scene.fingerprint, words: words, parting: parting, build: build)
@@ -2018,14 +2018,32 @@ struct LyricLayer: View {
 
     /// How a layout parts a line's unspaced runs: Scattered and Echo only a
     /// long run, into words (`LyricRuns.longRun`); the others not at all (a
-    /// stage layout parts its own, `StageRun`).
+    /// stage layout parts its own, `StageRun`, and `stageRuns` is how).
     enum GlueParting: Hashable {
-        case none, longRuns
+        case none, longRuns, stageRuns
 
         init(_ composition: LyricComposition) {
             switch composition {
             case .scattered, .echo: self = .longRuns
             default: self = .none
+            }
+        }
+
+        /// How a layout's action words and symbols, and the readings under
+        /// its words, are told apart: by the runs it draws. Planned on the
+        /// line's own glue in a stage layout, an unspaced line (Japanese,
+        /// Chinese, Thai) was one run, and its first word played the action
+        /// that belongs to a word further on.
+        init(marking composition: LyricComposition) {
+            self = composition.fillsStage ? .stageRuns : GlueParting(composition)
+        }
+
+        func glue(line: LyricsFetcher.Line, words: [LyricsFetcher.Word]) -> [Bool] {
+            let glue = LyricRuns.glue(line: line, words: words)
+            switch self {
+            case .none: return glue
+            case .longRuns: return LyricRuns.splittingWords(words, glue: glue, into: .words, longerThan: LyricRuns.longRun)
+            case .stageRuns: return StageRun.glue(words, glue: glue)
             }
         }
     }
