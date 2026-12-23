@@ -127,6 +127,10 @@ enum LivelyAction {
         return 1 + (min(cap, max(1, full / target)) - 1) * fade
     }
 
+    /// How long the action takes as it is played, a quick word's sooner
+    /// (`pace`): after this the word is the plain word.
+    static func length(_ action: WordAction, hold: Double) -> Double { duration(action, hold: hold) / pace(action, hold: hold) }
+
     /// Seconds from the onset; longer for a longer-held word. Every curve
     /// has come to rest (to well under a pixel) a little before this.
     static func duration(_ action: WordAction, hold rawHold: Double) -> Double {
@@ -428,6 +432,9 @@ struct LivelyGlyphs: Equatable {
     var rightToLeft = false
     /// Its letters move one by one.
     var lettersMove = false
+    /// It is drawn letter by letter, whether they move or, on a card, its
+    /// card does: a card comes and goes while the word stands there.
+    var lettersDrawn = false
     /// How its ink behaves, for an action that is a material.
     var material: LivelyMaterial? = nil
     /// The lyrics are ink on paper.
@@ -462,7 +469,12 @@ struct LivelyActionEffect: ViewModifier {
         // below runs on this sped-up clock, against the unchanged `duration`.
         let elapsed = self.elapsed * LivelyAction.pace(action, hold: hold)
         let active = elapsed > 0 && elapsed < duration
-        if !active {
+        let letters = LivelyGlyphHook.lettersCanMove && action.movesLetters && !(onCard && action.cardMovesWhole)
+        // (Drawn as in its action before and after it too, letter by letter
+        // or through its shader, at rest: type drawn plainly is set to the
+        // pixels its own way, and the word hopped by up to a pixel as its
+        // action ended. Hide only moves, and is cut off at its line.)
+        if !active && (reduceMotion || action == .hide) {
             content
         } else if reduceMotion {
             // Reduce Motion: a glow in the word's own ink (warmer, cooler
@@ -476,12 +488,12 @@ struct LivelyActionEffect: ViewModifier {
         } else {
             let intensity = LivelyAction.intensity(amount: amount, hold: hold)
             let steady = steadyAmount.map { LivelyAction.intensity(amount: $0, hold: hold) }
-            let letters = LivelyGlyphHook.lettersCanMove && action.movesLetters && !(onCard && action.cardMovesWhole)
+            let elapsed = active ? elapsed : 0
             let pose = LivelyPose.make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                        steady: steady, rightToLeft: rightToLeft, lettersMove: letters)
             let glyphs = LivelyGlyphs(action: action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                       size: size, seed: seed, steadyIntensity: steady, rightToLeft: rightToLeft,
-                                      lettersMove: letters,
+                                      lettersMove: letters, lettersDrawn: LivelyGlyphHook.lettersCanMove && action.movesLetters,
                                       material: .make(action, t: elapsed, duration: duration, intensity: intensity, hold: hold,
                                                       paper: paper, darkText: onCard ? 1 : ink.dark, rightToLeft: rightToLeft),
                                       paper: paper)
@@ -581,7 +593,7 @@ struct LivelyGlyphHook: ViewModifier {
             // (A held word's swell stays with the layout's own renderer.)
             content.modifier(LivelyMaterialEffect(material: material, time: glyphs.t, intensity: glyphs.intensity, size: glyphs.size,
                                                   paper: glyphs.paper, seed: glyphs.seed, backwards: glyphs.rightToLeft))
-        } else if #available(macOS 15.0, *), let glyphs, glyphs.lettersMove {
+        } else if #available(macOS 15.0, *), let glyphs, glyphs.lettersDrawn || glyphs.lettersMove {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
                                                      frame: LivelyGlyphFrame(), held: held))
         } else {
@@ -785,7 +797,7 @@ struct LivelyGlyphRenderer: TextRenderer {
                             along: slot.count > 1 ? Double(k) / Double(slot.count - 1) : 0.5, index: k)
             }
         }
-        let poses = LivelyLetters.poses(state.action, t: state.t, duration: state.duration, intensity: state.intensity, hold: state.hold,
+        let poses = !state.lettersMove ? [] : LivelyLetters.poses(state.action, t: state.t, duration: state.duration, intensity: state.intensity, hold: state.hold,
                                         steady: state.steadyIntensity ?? state.intensity, letters: places, seed: state.seed,
                                         rightToLeft: state.rightToLeft, paper: state.paper)
         let posed: [(glyph: Glyph, pose: LetterPose)] = glyphs.enumerated().map { k, glyph in

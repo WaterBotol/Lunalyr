@@ -362,12 +362,14 @@ static float waRip(float x, float seed) {
     float em = a.x, side = more.z > 0.5 ? -1.0 : 1.0;
     float2 way = float2(side * 0.92, -0.52) * em;
     half4 out = half4(0);
+    // (All in one place, they are one word: laid over it, they thickened its edges.)
+    half apart = half(smoothstep(0.0, 0.03, max(max(k.x, k.y), max(k.z, k.w))));
     // Between the moments kept there are others: no steps to be counted.
     for (int i = 9; i >= 0; i--) {
         float f = float(i) / 3.0, g = f - floor(f);
         int n = int(floor(f));
         float at = n >= 3 ? k.w : mix(n == 0 ? k.x : n == 1 ? k.y : k.z, n == 0 ? k.y : n == 1 ? k.z : k.w, g);
-        half much = i == 0 ? 1.0h : half(0.20 * pow(0.80, float(i - 1)));
+        half much = i == 0 ? 1.0h : apart * half(0.20 * pow(0.80, float(i - 1)));
         half4 ink = layer.sample(p - way * at) * much;
         out = ink + out * (1.0h - ink.a);
     }

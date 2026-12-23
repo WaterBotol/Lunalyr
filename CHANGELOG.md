@@ -52,6 +52,8 @@ When merging, keep every entry and combine duplicate headings.
 
 - **Book: the strip over the menu bar covers macOS's own shade.** macOS 27 darkens the wallpaper to some three times the menu bar's height, and the foot of that showed as a dark line under a brighter band. Over a Book page the strip now reaches past it, unless desktop icons, a widget or the floating lyrics are up there.
 - **Book: paper and type move as one.** In instrumental breaks the type slid a little over the paper as the camera went.
+- **Action words no longer twitch as they finish.** In Book the word stood up to a pixel off its place in the line and hopped back once its action was over; in other layouts it hopped as its letters came to rest. It now begins and ends exactly where the line has it. On a display that is not Retina every sung word in Book had a smaller hop of the same kind; that is gone too.
+- **Book: the right word acts in Japanese, Chinese and Thai.** A line without spaces was taken as one word, and its first character moved instead of the action word; a word timed in parts moved only its first part. The whole action word now moves, and nothing else.
 - **Book: Japanese and other words timed in parts no longer twitch.** The letters of a word being sung were set apart from the line they stand in, and jumped by up to a fifteenth of a letter; a word timed character by character moves as one.
 - A songwriter's name that QQ Music puts before the lyrics with no label ("Kevin Parker") is a credit, not a sung line.
 - **The welcome and the guide show Lunalyr with invented songs.** Their pictures and clips had real songs' words, and frames of a music video, in them. The welcome's picture of the menu-bar panel is no longer cut off at the sides.

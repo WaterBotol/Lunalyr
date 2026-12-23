@@ -1221,7 +1221,9 @@ struct LyricLayer: View {
         if !replaced {
             for row in lines.indices where lines[row].wordTimed && lines[row].start < time + 3 && lines[row].end > time - 5 {
                 let words = lines[row].words
-                let plan = wordAccents(row, words: words, glue: glue(row, words: words, scene: scene, live: false),
+                // (Parted into words as the page is: a Japanese line has no
+                // spaces, and taken as one word its first character moved.)
+                let plan = wordAccents(row, words: words, glue: LyricRuns.rollingGlue(line: scene.lines[row], words: words),
                                        rolling: nil, scene: scene)
                 guard !plan.isEmpty else { continue }
                 // Indexed as Book indexes a line's words: the ones with text.
@@ -1237,7 +1239,10 @@ struct LyricLayer: View {
         if cut == nil, strip == nil {
             cache.bookActing = actions.flatMap { row, words in
                 let kept = lines[row].words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-                return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...Self.actionEnds(start: kept[$0].start, end: kept[$0].end) }
+                return words.keys.filter(kept.indices.contains).map { index in
+                    let sung = page.voice(row: row, index: index) ?? kept[index].start...max(kept[index].start, kept[index].end)
+                    return sung.lowerBound - 0.1...Self.actionEnds(start: sung.lowerBound, end: sung.upperBound)
+                }
             }
             // Nor at half the frames while a backing vocal or a reading burns in.
             for place in page.places where place.start < time + 3 && place.end > time - 3 {

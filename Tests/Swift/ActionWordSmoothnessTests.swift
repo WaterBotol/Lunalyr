@@ -96,6 +96,121 @@ final class ActionWordSmoothnessTests: XCTestCase {
         }
     }
 
+    // MARK: Back in the line
+
+    /// The grey picture of a view.
+    private func grey(_ view: some View, scale: CGFloat = 2) throws -> (pixels: [UInt8], width: Int) {
+        let renderer = ImageRenderer(content: view.environment(\.displayScale, scale))
+        renderer.scale = scale
+        let image = try XCTUnwrap(renderer.cgImage), width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return (pixels, width)
+    }
+    private func worst(_ a: [UInt8], _ b: [UInt8]) -> Int { zip(a, b).map { abs(Int($0) - Int($1)) }.max() ?? 0 }
+
+    /// The owner's "the twitching can still occur with action words after
+    /// the action word finishes" (23 Dec 2026): set apart from its line in
+    /// Book, the word stood up to a pixel off and hopped back. It begins and
+    /// ends as the plain line has it, all of the word together, however many
+    /// parts it is timed in; and so does a word that is only sung. (Where a
+    /// point is one pixel it stood out most.)
+    func testAnActionWordInBookIsBackInItsPlaceAsItEnds() throws {
+        func line(_ parts: [String], _ text: String, _ step: Double) -> LyricsFetcher.Line {
+            let words = parts.enumerated().map { LyricsFetcher.Word(text: $1, start: 6 + Double($0) * step, end: 6 + Double($0 + 1) * step) }
+            return .init(start: 6, end: words.last!.end, text: text, words: words, isInstrumental: false, wordTimed: true)
+        }
+        let size = CGSize(width: 1728, height: 1117)
+        var look = BookLook(); look.shake = 0; look.tilt = 0; look.softness = 0
+        for (song, first, whole) in [(line(["we", "leave", "the", "kettle", "sing", "ing", "low"], "we leave the kettle singing low", 0.45), 4, 4...5),
+                                     (line("古い窓辺で涙が落ちる".map(String.init), "古い窓辺で涙が落ちる", 0.25), 7, 7...9)] {
+            let page = BookPage.compose([song], glue: [0: LyricRuns.glue(line: song, words: song.words)], seed: 41)
+            let voice = try XCTUnwrap(page.voice(row: 0, index: first)), hold = voice.upperBound - voice.lowerBound
+            for index in song.words.indices {
+                let acts = page.acting(.init(row: 0, index: index, start: song.words[index].start, end: song.words[index].end),
+                                       [0: [first: WordAccent(action: .hop)]])
+                XCTAssertEqual(acts != nil, whole.contains(index), "\(song.words[index].text)")
+                if let acts { XCTAssertEqual(acts.voice, song.words[whole.lowerBound].start...song.words[whole.upperBound].end) }
+            }
+            // (The words beside it do not come up under the voice here.)
+            var alone = page, plain = page
+            alone.voices[0] = page.voices[0]?.map { $0 == voice ? $0 : -100 ... -99 }
+            plain.voices[0] = page.voices[0]?.map { _ in -100 ... -99 }
+            func shot(_ page: BookPage, _ time: Double, _ action: WordAction?, _ scale: CGFloat) throws -> [UInt8] {
+                try grey(BookPageView(page: page, time: time, stageSize: size, look: look, scale: 1.2,
+                                      actions: action.map { [0: [first: WordAccent(action: $0)]] } ?? [:])
+                    .frame(width: size.width, height: size.height).environment(\.lyricReduceMotion, false), scale: scale).pixels
+            }
+            for scale in [1.0, 2.0] {
+                for action in [WordAction.dip, .flip, .slow, .cry, .shatter] {
+                    let end = voice.lowerBound + L.length(action, hold: hold)
+                    for time in [voice.lowerBound + 0.001, end - 0.001, end + 0.001] {
+                        XCTAssertLessThan(worst(try shot(alone, time, action, scale), try shot(plain, time, nil, scale)), 24,
+                                          "\(action) at \(time - voice.lowerBound), \(scale)")
+                    }
+                    let middle = voice.lowerBound + L.length(action, hold: hold) * 0.4
+                    XCTAssertGreaterThan(worst(try shot(alone, middle, action, scale), try shot(plain, middle, nil, scale)), 60, "\(action) acts")
+                }
+                for time in [voice.lowerBound + 0.001, max(voice.upperBound, voice.lowerBound + BookVoice.rise) + BookVoice.settle - 0.001] {
+                    XCTAssertLessThan(worst(try shot(alone, time, nil, scale), try shot(plain, time, nil, scale)), 8, "sung, \(scale)")
+                }
+            }
+        }
+    }
+
+    /// And in the other layouts: from the frame before an action ends to the
+    /// frame after, the picture changes as it does with no action.
+    func testAnActionWordInOtherLayoutsEndsWithoutAHop() throws {
+        typealias P = ActionWordsPreviewTests
+        let size = CGSize(width: 1100, height: 620)
+        for (layout, actions) in [(LyricComposition.hinge, [WordAction.pulse, .flip]), (.portal, [.flip]), (.road, [.flip, .grow]),
+                                  (.mosaic, [.shatter, .pulse]), (.spoken, [.pulse])] {
+            for action in actions {
+                let clip = try XCTUnwrap(P.clips.first { $0.action == action }), (words, onset) = P.words(clip)
+                let plan = WordAccentPlan.make(words: words, glue: words.map { _ in false }, symbols: nil, actions: P.actionList)
+                let word = try XCTUnwrap(words.first { $0.start == onset })
+                let end = onset + L.length(action, hold: word.end - word.start)
+                func shot(_ time: Double, _ accents: WordAccentPlan) throws -> [UInt8] {
+                    try grey(LyricLineView(words: words, time: time, stageSize: size, baseSize: 78, mood: .neutral, composition: layout, seed: 3,
+                                           accent: .orange, lineEnd: words[words.count - 1].end + 6, accents: accents)
+                        .frame(width: size.width, height: size.height).background(.black)
+                        .environment(\.lyricReduceMotion, false).environment(\.lyricInk, LyricInk()).environment(\.colorScheme, .dark)).pixels
+                }
+                let hop = worst(try shot(end - 0.001, plan), try shot(end + 0.001, plan))
+                let own = worst(try shot(end - 0.001, .none), try shot(end + 0.001, .none))
+                XCTAssertLessThan(hop, own + 25, "\(layout) \(action)")
+            }
+        }
+    }
+
+    /// A highlight tile comes and goes behind a word that stands still (Text
+    /// messages): the word is drawn the same with it and without.
+    func testATileComingOrGoingDoesNotMoveAWordAtRest() throws {
+        for action in WordAction.allCases {
+            for elapsed in [-0.5, 6.0] {
+                func shot(_ card: Bool) throws -> [UInt8] {
+                    try grey(Text("paper lantern").font(.system(size: 41.3, weight: .bold)).foregroundStyle(.white).livelyLetters()
+                        .modifier(WordActionEffect(action: action, elapsed: elapsed, size: 41.3, hold: 0.8, start: 10))
+                        .environment(\.lyricActionOnCard, card).environment(\.lyricReduceMotion, false)
+                        .offset(x: 0.37, y: 0.29).frame(width: 420, height: 120).background(.black)).pixels
+                }
+                XCTAssertLessThan(worst(try shot(true), try shot(false)), 3, "\(action) at \(elapsed)")
+            }
+        }
+    }
+
+    /// A Japanese line has no spaces: the word that moves is the action's,
+    /// not the line's first character.
+    func testAJapaneseLinesActionFallsOnItsOwnWord() {
+        let text = "君と踊りたい夜の駅"
+        let words = text.enumerated().map { LyricsFetcher.Word(text: String($1), start: Double($0) * 0.25, end: Double($0 + 1) * 0.25) }
+        let line = LyricsFetcher.Line(start: 0, end: 2.25, text: text, words: words, isInstrumental: false, wordTimed: true)
+        let plan = WordAccentPlan.make(words: words, glue: LyricRuns.rollingGlue(line: line, words: words), symbols: nil,
+                                       actions: ActionWordsPreviewTests.actionList)
+        XCTAssertEqual(words.indices.filter { plan[words[$0].presentationID]?.action != nil }.map { words[$0].text }, ["踊"])
+    }
+
     /// Grow and Stretch fill out no further than the gap beside them, in a
     /// long word as in a short one, and less far in a line of a book.
     func testAWordThatWidensKeepsOutOfItsNeighbours() {

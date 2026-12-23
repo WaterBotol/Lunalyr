@@ -47,7 +47,8 @@ struct BookVoicedWord: ViewModifier {
 struct BookVoiceRenderer: TextRenderer {
     let up: CGFloat
 
-    var displayPadding: EdgeInsets { EdgeInsets(top: up + 1, leading: 0, bottom: 0, trailing: 0) }
+    // (Room for what stands out of its line: a tall accent, an italic's end.)
+    var displayPadding: EdgeInsets { EdgeInsets(top: up + 12, leading: 12, bottom: 12, trailing: 12) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         context.translateBy(x: 0, y: -up)
