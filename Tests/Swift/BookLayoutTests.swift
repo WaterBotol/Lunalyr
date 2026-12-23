@@ -1300,7 +1300,7 @@ final class BookLayoutTests: XCTestCase {
         // Title, artist, credits: inked in that order.
         let starts = [intro.title!.start, intro.artist!.start] + intro.credits.map(\.start)
         XCTAssertEqual(starts, starts.sorted())
-        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, page.places[0].start - BookCamera.lead)
+        XCTAssertLessThan(intro.credits.last!.start + BookPage.Colophon.enters, page.places[0].start - BookCamera.lead)
         // Over the first line: the camera waits on it, all of it in focus,
         // then reads on down to the first line.
         let first = page.places[0]
@@ -1312,31 +1312,33 @@ final class BookLayoutTests: XCTestCase {
         let opened = BookPageView.focusOpened(by: intro, at: Double(camera.centre.y))
         XCTAssertGreaterThan(opened + BookLook().focusBand, BookPage.Colophon.height / 2)
         XCTAssertLessThan(BookPageView.focusOpened(by: intro, at: Double(first.frame.midY)), 3)
-        // The owner's "just fade the entire page using the same method for
-        // the rest of the text fading in book and then fade in the
-        // introduction": every word of the page fades out a letter at a
-        // time, the introduction comes in on the bare page, goes, and the
-        // page comes back for the first line.
+        // The song before burnt its words off as it ended, so this one opens
+        // on a bare page; the introduction burns in on it, and off, and then
+        // the page comes back for the first line.
         let back = try XCTUnwrap(intro.back)
-        let gone = BookPage.Colophon.pageGone
-        XCTAssertEqual(intro.level(at: intro.hide - 0.01), 1)
-        XCTAssertFalse(intro.veiled(at: intro.hide - 0.01))
-        XCTAssertEqual(intro.level(at: intro.hide + gone), 0, accuracy: 1e-9, "a bare page")
-        XCTAssertTrue(intro.bare(at: intro.hide + gone))
-        XCTAssertLessThanOrEqual(intro.hide + gone, intro.title!.start, "the introduction on the bare page")
-        XCTAssertEqual(intro.leaving(at: back), 0, "gone before the page comes back")
-        XCTAssertEqual(intro.leaving(at: back - BookPage.Colophon.leaving - 0.01), 1)
-        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving)
-        XCTAssertEqual(intro.level(at: back + gone), 1, "the page back")
-        XCTAssertFalse(intro.veiled(at: back + gone))
+        let gone = BookPage.Colophon.pageGone, leaving = BookPage.Colophon.leaving, enters = BookPage.Colophon.enters
+        XCTAssertTrue(page.bare(at: 0)); XCTAssertTrue(page.bare(at: back - 0.01))
+        XCTAssertFalse(page.introduces(at: 0.1), "bare for a moment first")
+        let title = intro.title!.start
+        XCTAssertTrue(page.introduction(from: title, at: title).isGone)
+        XCTAssertFalse(page.introduction(from: title, at: title + enters - 0.05).isWhole)
+        XCTAssertTrue(page.introduction(from: title, at: title + enters + 0.001).isWhole)
+        XCTAssertTrue(page.introduction(from: title, at: back - leaving).isWhole)
+        XCTAssertFalse(page.introduction(from: title, at: back - leaving + 0.1).coming)
+        XCTAssertTrue(page.introduction(from: title, at: back + 0.001).isGone, "gone before the page comes back")
+        XCTAssertFalse(page.introduces(at: back + 0.001))
+        XCTAssertLessThan(intro.credits.last!.start + enters, back - leaving)
+        XCTAssertEqual(page.level(at: back + gone / 2), 0.5, accuracy: 0.01)
+        XCTAssertEqual(page.level(at: back + gone), 1, "the page back")
+        XCTAssertNil(page.fading(at: back + gone))
         XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
         // Held still while it is up; by hand again with the page.
         let still = BookCamera.at(2, page: page, view: view)
         for time in stride(from: 0.0, to: back, by: 0.1) {
-            XCTAssertEqual(intro.sway(at: time), 0)
+            XCTAssertEqual(page.sway(at: time), 0)
             XCTAssertEqual(BookCamera.at(time, page: page, view: view), still, "at \(time)")
         }
-        XCTAssertEqual(intro.sway(at: back + gone), 1)
+        XCTAssertEqual(page.sway(at: back + gone), 1)
         // A song that opens too soon to read it: just under the last line,
         // where the camera comes to rest after the singing.
         let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
@@ -1353,9 +1355,9 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertLessThan(over, last.end + 16)
         XCTAssertNotNil(soon.rests.last { $0.set == over }?.roam)
         XCTAssertFalse(end.opens)
-        XCTAssertEqual(end.marking(at: last.end), 1, "the tag is there all song before it")
+        XCTAssertEqual(soon.level(at: last.end), 1, "the tag is there all song before it")
         XCTAssertGreaterThan(end.hide, last.end)
-        XCTAssertTrue(end.bare(at: over - 1))
+        XCTAssertTrue(soon.bare(at: over - 1))
         let after = BookCamera.at(last.end + 4, page: soon, view: view, drift: false)
         XCTAssertLessThan(abs(Double(after.centre.y) - end.middle), 2, "the camera on it")
         // Just long enough an opening, or not.
@@ -1374,6 +1376,94 @@ final class BookLayoutTests: XCTestCase {
         }
         // Nothing to introduce: none.
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
+    }
+
+    /// The owner's "when a song ends, fade out the words the same as how the
+    /// intro fades them so the next intro gets a nice animation in": they
+    /// are gone just before the song is over, never while it still sings,
+    /// and go too when it is given up part of the way through.
+    func testThePagesWordsBurnOffAsTheSongEnds() throws {
+        let later = song.map { line -> LyricsFetcher.Line in
+            var line = line
+            line.start += 9; line.end += 9
+            line.words = line.words.map { LyricsFetcher.Word(text: $0.text, start: $0.start + 9, end: $0.end + 9) }
+            return line
+        }
+        let gone = BookPage.farewell.length
+        let page = BookPage.compose(later, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
+        let sung = page.places.map(\.end).max()!, length = sung + 20
+        let closes = try XCTUnwrap(page.closing(duration: length))
+        XCTAssertEqual(closes + gone, length - BookPage.bareBefore, accuracy: 1e-9)
+        let ending = page.closing(at: closes)
+        XCTAssertNil(ending.fading(at: closes - 0.01), "all there until then")
+        XCTAssertEqual(ending.level(at: closes + gone / 2), 0.5, accuracy: 0.01)
+        XCTAssertTrue(ending.bare(at: length - BookPage.bareBefore + 0.001), "bare for the next song")
+        XCTAssertFalse(ending.introduces(at: length - 0.1))
+        // Sung to the very end: not before the last word is over.
+        XCTAssertGreaterThan(try XCTUnwrap(page.closing(duration: sung + 0.2)), sung)
+        XCTAssertGreaterThan(try XCTUnwrap(page.closing(duration: 5)), sung, "nor by a length that is wrong")
+        XCTAssertNil(page.closing(duration: 0), "not known: never")
+        XCTAssertEqual(page.closing(at: nil).fading(at: 1e5), nil)
+
+        // An introduction at the end stays until the words would have gone,
+        // rather than the page coming back for a moment.
+        let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
+        let end = try XCTUnwrap(soon.colophon), back = try XCTUnwrap(end.back)
+        let short = soon.closing(at: back + 1)
+        XCTAssertNil(short.colophon?.back)
+        XCTAssertEqual(short.rests.count, soon.rests.count - 1, "and the camera with it")
+        for time in stride(from: end.hide + gone, to: back + 6, by: 0.1) { XCTAssertTrue(short.bare(at: time), "\(time)") }
+        XCTAssertTrue(short.introduction(from: end.title!.start, at: back + 0.9).isWhole)
+        XCTAssertFalse(short.introduces(at: back + 1 + BookPage.Colophon.leaving + 0.001), "and burns off then")
+        XCTAssertEqual(soon.closing(at: back + 60).colophon, end, "time for both")
+        XCTAssertNil(soon.closing(at: end.start + 0.5).colophon, "no time to read it: not shown")
+
+        // Given up for another song, wherever it is: from just as it was,
+        // and all gone in a moment.
+        for (whole, times) in [(ending, [0.5, 1.4, 5, 7.5, 9, sung, closes + 1]), (short, [sung, end.hide + 0.5, end.start + 0.4, back])] {
+            for time in times {
+                var page = whole
+                let level = page.level(at: time), title = page.colophon.map { page.introduction(from: $0.start, at: time).level }
+                page.cut = .init(at: time, age: 0)
+                XCTAssertEqual(page.level(at: time), level, accuracy: 1e-6, "\(time)")
+                XCTAssertEqual(page.colophon.map { page.introduction(from: $0.start, at: time).level } ?? 0, title ?? 0, accuracy: 1e-6, "\(time)")
+                var before = level
+                for step in 1...20 {
+                    page.cut = .init(at: time, age: Double(step) / 20 * BookPage.Cut.gone + 1e-6)
+                    let now = page.level(at: time)
+                    XCTAssertLessThanOrEqual(now, before + 1e-9); XCTAssertGreaterThan(now, before - 0.06)
+                    before = now
+                }
+                XCTAssertTrue(page.bare(at: time)); XCTAssertFalse(page.introduces(at: time))
+            }
+        }
+    }
+
+    /// From one song's page to the next's: the old one stays on its paper
+    /// while its words go, and only then does the next come in over it.
+    @MainActor
+    func testOnePageGivesWayToTheNext() {
+        func content(_ layout: LyricComposition) -> LyricSceneContent {
+            var content = LyricSceneContent(lines: song)
+            content.layout = layout
+            return content
+        }
+        func key(_ track: Int, _ kind: LyricSceneKey.Kind = .synced) -> LyricSceneKey { .init(kind: kind, track: track, fingerprint: track) }
+        for (kind, from, to, turns, page) in [(LyricSceneKey.Kind.synced, LyricComposition.book, LyricComposition.book, true, true),
+                                              (.loading, .book, .book, true, true), (.synced, .book, .torque, true, false),
+                                              (.synced, .torque, .book, true, false), (.synced, .book, .book, false, false), (.idle, .book, .book, true, false)] {
+            let memory = LyricSceneMemory()
+            _ = memory.observe(key: key(1), content: content(from), time: 20, wall: 100, jump: nil, turnsPages: turns)
+            _ = memory.observe(key: key(1), content: content(from), time: 24, wall: 104, jump: nil, turnsPages: turns)
+            let first = memory.observe(key: key(2, kind), content: content(to), time: 0, wall: 104.01, jump: nil, turnsPages: turns)
+            XCTAssertEqual(first.outgoing?.fade, page ? .page : .song, "\(kind) \(from) \(to)")
+            guard page else { continue }
+            let burning = memory.observe(key: key(2, kind), content: content(to), time: 0.4, wall: 104.41, jump: nil, turnsPages: turns)
+            XCTAssertEqual(burning.incomingPresence, 0); XCTAssertEqual(burning.outgoingPresence, 1)
+            let bare = memory.observe(key: key(2, kind), content: content(to), time: 1.1, wall: 105.11, jump: nil, turnsPages: turns)
+            XCTAssertEqual(bare.incomingPresence, 1); XCTAssertEqual(bare.outgoingPresence, 1)
+            XCTAssertTrue(memory.observe(key: key(2, kind), content: content(to), time: 2.2, wall: 106.21, jump: nil, turnsPages: turns).leaving.isEmpty)
+        }
     }
 
     /// The owner's "add the stuff the card should have a rework
@@ -1406,7 +1496,7 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertLessThan(intro.album!.start, intro.credits[0].start)
         XCTAssertEqual(intro.credits.map(\.start), before.credits.map(\.start))
         XCTAssertEqual(intro.back, before.back)
-        XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, try XCTUnwrap(intro.back) - BookPage.Colophon.leaving)
+        XCTAssertLessThan(intro.credits.last!.start + BookPage.Colophon.enters, try XCTUnwrap(intro.back) - BookPage.Colophon.leaving)
         // The lyrics are set where they were.
         XCTAssertEqual(page.places, plain.places)
         // Without a title or artist there is nothing to name: no cover,
@@ -1456,9 +1546,9 @@ final class BookLayoutTests: XCTestCase {
             }
         }
         let intro = try XCTUnwrap(page.colophon), back = try XCTUnwrap(intro.back)
-        XCTAssertEqual(intro.marking(at: 0), 0, "not over the introduction")
-        XCTAssertEqual(intro.marking(at: back), 0)
-        XCTAssertEqual(intro.marking(at: back + BookPage.Colophon.pageGone), 1)
+        XCTAssertEqual(page.level(at: 0), 0, "not over the introduction")
+        XCTAssertEqual(page.level(at: back), 0)
+        XCTAssertEqual(page.level(at: back + BookPage.Colophon.pageGone), 1)
     }
 
     /// The tag answers to the camera's speeding up and slowing down: left
@@ -1528,7 +1618,7 @@ final class BookLayoutTests: XCTestCase {
                                         credits: ["Written by: Ada Fenwick", "Produced by: Tom Hale"])
             let intro = try XCTUnwrap(page.colophon), back = try XCTUnwrap(intro.back), first = page.places[0]
             XCTAssertEqual(back, BookPage.Colophon.longest, accuracy: 0.5, "\(wait)")
-            XCTAssertLessThan(intro.credits.last!.start + BookInk.soak * 1.6, back - BookPage.Colophon.leaving - 0.9, "read before it goes")
+            XCTAssertLessThan(intro.credits.last!.start + BookPage.Colophon.enters, back - BookPage.Colophon.leaving - 0.9, "read before it goes")
             let resting = BookCamera.at(back - 1, page: page, view: view, drift: false).centre
             XCTAssertEqual(Double(resting.y), intro.middle, accuracy: 0.1, "on the introduction")
             // Moving on all the way, no faster than a drift, and down on the line in time.
@@ -1653,7 +1743,7 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(late.start, atOnce.places.last!.end)
         // Inked close together there, all in within a few seconds of the
         // last line (after the page has faded away for it, 1.5 s).
-        XCTAssertLessThan(late.credits.last!.start + BookInk.soak * 1.6 - atOnce.places.last!.end, 3 + BookPage.Colophon.pageGone)
+        XCTAssertLessThan(late.credits.last!.start + BookPage.Colophon.enters - atOnce.places.last!.end, 3.5 + BookPage.Colophon.pageGone)
         // No credits, no colophon.
         XCTAssertNil(BookPage.compose(song, seed: 7, metrics: metrics).colophon)
         XCTAssertEqual(BookPage.Colophon.split("作词：林夕").role, "作词")

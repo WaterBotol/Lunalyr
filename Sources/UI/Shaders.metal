@@ -1238,6 +1238,42 @@ static half4 wlBookEmber(half4 ink, float s, float4 burn) {
     return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
 }
 
+/// Fire taking something as wide as it is high (a picture, a border, a line
+/// of the introduction): as `wlBookFire`, but catching at points all over.
+static float wlBookBlaze(float2 p, float time, float seed, float4 shape) {
+    const float apart = 1.1;
+    float2 pull = float2(wlBookFbm(p * 2.7 + seed), wlBookFbm(p * 2.7 + seed + 41.0)) - 0.5;
+    float2 at = p + pull * 0.75 * shape.x;
+    float torn = ((wlBookFbm(p * 6.5 + seed * 1.3) - 0.5) * 0.42 + (wlBookNoise(p * 21.0 + seed) - 0.5) * 0.12) * shape.x;
+    float2 cell = floor(at / apart);
+    float reached = -9.0;
+    for (int j = -2; j <= 2; j++) {
+        for (int i = -2; i <= 2; i++) {
+            float2 own = cell + float2(float(i), float(j)), key = own + seed;
+            float late = shape.z * wlBookHash(key + 53.0);
+            float grown = clamp((time - late) / (1.0 - late), 0.0, 1.0);
+            if (grown <= 0.0) { continue; }
+            float2 spot = (own + 0.15 + 0.7 * float2(wlBookHash(key), wlBookHash(key + 17.0))) * apart;
+            float far = (apart + 0.95) * grown * (0.35 + 0.65 * grown);
+            reached = max(reached, far - length(at - spot));
+        }
+    }
+    return time <= 0.0 ? -9.0 : time >= 1.0 ? 9.0 : reached - torn - 0.03;
+}
+
+/// A part of the song's introduction burning onto the page, or off it.
+/// `run`: seconds since it began, within how many every place catches, how
+/// many each then takes, and whether it is coming.
+[[ stitchable ]] half4 wlBookLeaf(float2 position, half4 colour, float scale, float4 run, float seed, float4 shape, float4 burn) {
+    if (colour.a <= 0.006h) { return colour; }
+    float2 p = position / max(scale, 1.0);
+    float when = run.y * wlBookNoise(p * 0.31 + seed);
+    float s = wlBookBlaze(p, clamp((run.x - when) / run.z, 0.0, 1.0), seed, shape);
+    if (run.w < 0.5) { s = -s; }
+    float fine = max(0.010, 0.7 / max(scale, 1.0));
+    return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
+}
+
 /// The Book layout's lens: the depth of field, each pixel gathering a disc
 /// whose radius grows with the distance from `focusY` past `band` (`far`
 /// points a point above, `near` below, at most `softest`), weighted to its

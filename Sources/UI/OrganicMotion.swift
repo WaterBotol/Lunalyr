@@ -119,6 +119,15 @@ final class LyricSceneMemory: ObservableObject {
         /// `WallpaperMotion.styleSwitch`, instead of cutting.
         case restyle
 
+        /// A song given up for another while Book shows it: its page's
+        /// words burn off (`BookPage.Cut`) and the next song's page comes in
+        /// over the bare paper.
+        case page
+
+        /// When the next page starts to come in, and how long it takes; how
+        /// long the old one stays under it, and takes to go.
+        static let pageAfter = 0.5, pageIn = 0.5, pageStays = 1.3, pageOut = 0.6
+
         /// A source upgrade's cross-fade, both ways.
         static let upgradeDuration = 0.25
 
@@ -130,6 +139,7 @@ final class LyricSceneMemory: ObservableObject {
                 return 1 - Easing.smoothstep((age - WallpaperMotion.seekOutDelay) / WallpaperMotion.seekOut)
             case .upgrade: return 1 - Easing.smoothstep(age / Self.upgradeDuration)
             case .restyle: return 1 - Self.restyled(age)
+            case .page: return 1 - Easing.smoothstep((age - Self.pageStays) / Self.pageOut)
             }
         }
 
@@ -147,6 +157,7 @@ final class LyricSceneMemory: ObservableObject {
             case .seek: return Easing.smoothstep(age / WallpaperMotion.seekIn)
             case .upgrade: return Easing.smoothstep(age / Self.upgradeDuration)
             case .restyle: return Self.restyled(age)
+            case .page: return Easing.smoothstep((age - Self.pageAfter) / Self.pageIn)
             }
         }
     }
@@ -343,7 +354,7 @@ final class LyricSceneMemory: ObservableObject {
     }
 
     func observe(key: LyricSceneKey, content: @autoclosure () -> LyricSceneContent, time: Double,
-                 wall: Double, jump: LyricClock.Jump?) -> Transition {
+                 wall: Double, jump: LyricClock.Jump?, turnsPages: Bool = false) -> Transition {
         // The system clock stepped back during a cross-fade: it is finished
         // rather than held for as long as the clock went back.
         if let arriving, arriving.wall > wall + 1 { self.arriving = nil }
@@ -369,10 +380,15 @@ final class LyricSceneMemory: ObservableObject {
                     arriving = (wall, .upgrade)
                 }
             } else {
+                // From Book to Book (or to its lyrics being looked up, which
+                // shows nothing yet), page to page.
+                let page = turnsPages && last.key.kind == .synced && last.content.layout == .book
+                    && (key.kind == .loading || key.kind == .synced && content().layout == .book)
+                let fade = page ? Fade.page : .song
                 if Self.isVisible(last.key.kind), shown > Self.gone {
-                    push(last.key, last.content, time: last.time, wall: wall, fade: .song, presence: shown, now: wall)
+                    push(last.key, last.content, time: last.time, wall: wall, fade: fade, presence: shown, now: wall)
                 }
-                arriving = (wall, .song)
+                arriving = (wall, fade)
                 // The same lyrics coming back while they are still leaving
                 // (the song's lookup ran again and found them): that scene
                 // returns from where it had got to rather than a second copy

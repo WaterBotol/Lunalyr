@@ -11,6 +11,7 @@ import SwiftUI
 /// The page, `size` on a sheet drawn at `scale` points an em, as it is at
 /// `time`.
 struct BookTitlePage: View {
+    let page: BookPage
     let colophon: BookPage.Colophon
     let time: Double
     let size: CGSize
@@ -41,10 +42,10 @@ struct BookTitlePage: View {
         return min(1, max(0.4, (Double(size.height / max(scale, 1)) - 3.0) / tall))
     }
 
-    /// How far a part that starts at `start` has come in: a letter at a
-    /// time, and before the prose comes back, out again.
-    private func reveal(_ start: Double, over seconds: Double = BookInk.soak * 1.6) -> Double {
-        min(colophon.leaving(at: time), min(1, max(0, (time - start) / seconds)))
+    /// A part that starts to come in at `start`: burning onto the page as
+    /// the lyrics' own words do, and off it again.
+    private func burn(_ start: Double, seed: Int) -> BookPartBurn {
+        BookPartBurn(fading: page.introduction(from: start, at: time), scale: scale, seed: seed)
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct BookTitlePage: View {
             if colophon.plate != nil {
                 plate.padding(.bottom, em(0.95))
             } else {
-                BookOrnament(kind: .leaf, size: em(1.9)).opacity(0.7 * reveal(colophon.start)).padding(.bottom, em(0.9))
+                BookOrnament(kind: .leaf, size: em(1.9)).opacity(0.7).modifier(burn(colophon.start, seed: 5)).padding(.bottom, em(0.9))
             }
             if let title = colophon.title {
                 line(title.text, size: long ? 1.2 : 1.45, italic: true, strength: 0.92, title.start, lines: 2)
@@ -67,20 +68,20 @@ struct BookTitlePage: View {
                 line(album.text, size: 0.72, italic: true, strength: 0.66, album.start).padding(.top, em(0.12))
             }
             if !colophon.credits.isEmpty {
-                Rectangle().frame(width: em(1.7), height: max(1, em(0.03))).opacity(0.45 * reveal(colophon.credits[0].start)).padding(.vertical, em(0.75))
+                Rectangle().frame(width: em(1.7), height: max(1, em(0.03))).opacity(0.45).modifier(burn(colophon.credits[0].start, seed: 7)).padding(.vertical, em(0.75))
                 credits
             }
         }
         .frame(maxWidth: em(19))
         .frame(width: size.width, height: size.height)
-        .background { border(reveal(colophon.start - 0.35, over: 1.3)) }
+        .background { border }
         .foregroundStyle(ink)
     }
 
     /// The cover as a printed picture: its own colours, the paper's tooth
     /// showing through the ink, and a fine rule round it.
     private var plate: some View {
-        let side = em(3.8), shown = Easing.smoothstep(reveal(colophon.plate?.start ?? colophon.start))
+        let side = em(3.8)
         return ZStack {
             if let cover {
                 Image(nsImage: cover)
@@ -95,7 +96,8 @@ struct BookTitlePage: View {
             Rectangle().stroke(ink.opacity(0.5), lineWidth: em(0.03)).padding(-em(0.2))
         }
         .frame(width: side, height: side)
-        .opacity(shown)
+        .compositingGroup()
+        .modifier(burn(colophon.plate?.start ?? colophon.start, seed: 11))
     }
 
     /// One under another; more than three in two columns.
@@ -118,34 +120,25 @@ struct BookTitlePage: View {
 
     // MARK: Parts
 
-    /// A line of type, centred, inked in a letter at a time.
+    /// A line of type, centred.
     private func line(_ text: String, size: Double, italic: Bool = false, small: Bool = false, strength: Double, _ start: Double,
                       lines: Int = 1) -> some View {
-        let shown = small && metrics.language.spaced ? text.uppercased() : text
-        let progress = reveal(start), count = shown.count
-        var run = Text("")
-        if progress >= 1 {
-            run = Text(shown).foregroundColor(ink.opacity(strength))
-        } else {
-            for (index, letter) in shown.enumerated() {
-                run = run + Text(String(letter)).foregroundColor(ink.opacity(strength * BookInk.letter(index, of: count, progress: progress)))
-            }
-        }
-        return run
+        Text(small && metrics.language.spaced ? text.uppercased() : text)
+            .foregroundStyle(ink.opacity(strength))
             .font(metrics.swiftUIFont(size: em(size), italic: italic))
             .kerning(small ? em(size) * 0.18 : 0)
             .multilineTextAlignment(.center)
             .lineLimit(lines)
             .minimumScaleFactor(0.5)
+            .modifier(burn(start, seed: text.count + Int(size * 10)))
     }
 
-    /// A fine rule round the page with a flourish in each corner, faint,
-    /// drawn on from the middle of the top and the foot.
-    private func border(_ drawn: Double) -> some View {
+    /// A fine rule round the page with a flourish in each corner, faint.
+    private var border: some View {
         let corner = sheet(1.9)
         return ZStack {
-            BookBorderLine(drawn: drawn).stroke(lineWidth: sheet(0.045))
-            BookBorderLine(drawn: drawn).stroke(lineWidth: sheet(0.022)).padding(sheet(0.26))
+            Rectangle().stroke(lineWidth: sheet(0.045))
+            Rectangle().stroke(lineWidth: sheet(0.022)).padding(sheet(0.26))
             ForEach(0..<4, id: \.self) { index in
                 let right = index % 2 == 1, low = index > 1
                 BookOrnament(kind: .corner, size: corner)
@@ -153,28 +146,10 @@ struct BookTitlePage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: low ? (right ? .bottomTrailing : .bottomLeading) : (right ? .topTrailing : .topLeading))
                     .padding(sheet(0.62))
-                    .opacity(Easing.smoothstep((drawn - 0.45) / 0.55))
             }
         }
         .foregroundStyle(ink.opacity(0.42))
-    }
-}
-
-/// A rule round the page, drawn both ways at once from the middle of the top
-/// and of the foot.
-private struct BookBorderLine: Shape {
-    let drawn: Double
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for from in [rect.minY, rect.maxY] {
-            for side in [rect.minX, rect.maxX] {
-                var part = Path()
-                part.addLines([CGPoint(x: rect.midX, y: from), CGPoint(x: side, y: from), CGPoint(x: side, y: rect.midY)])
-                path.addPath(drawn >= 1 ? part : part.trimmedPath(from: 0, to: CGFloat(Easing.smoothstep(drawn))))
-            }
-        }
-        return path
+        .modifier(burn(colophon.start - BookPage.Colophon.borderFirst, seed: 3))
     }
 }
 

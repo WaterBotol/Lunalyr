@@ -106,6 +106,7 @@ final class BookTagPath {
         var first: CGRect?
         var last: CGRect?
         var end: Double?
+        var rests: Int
         var view: CGSize
     }
     private var key: Key?
@@ -115,7 +116,7 @@ final class BookTagPath {
     /// `em`: points an em, on a stage 1118 high.
     func swing(at time: Double, page: BookPage, view: CGSize, em: Double) -> Swing {
         let now = Key(places: page.places.count, first: page.places.first?.frame, last: page.places.last?.frame,
-                      end: page.places.last?.end, view: view)
+                      end: page.places.last?.end, rests: page.rests.count, view: view)
         if key != now {
             key = now
             stops = BookCamera.stops(page, view: view, framing: .closeUp)
