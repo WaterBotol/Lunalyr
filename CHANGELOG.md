@@ -20,6 +20,7 @@ When merging, keep every entry and combine duplicate headings.
 - **Book: a title page.** A song opens on a page of its own with its cover, title, artist, album and credits, in a fine printed border, the camera held still on it: the prose fades away for it and comes back for the first line. It stays eight seconds at most. A song that starts too soon ends with it. It takes the title card's place in Book.
 
 - **Fifteen more action words.** *Rain* sends rings through the letters, or makes the ink run on a page; *cry* runs down; *smoke* drifts off; *wind* bends the letters like grass; *mirror* stands over still water; *drunk* sees double; *swing*, *climb*, *slam*, *wrote*, *sleep*, *heavy*, *backwards*, *seconds* and *closer* do as they say. Over a hundred new words and phrases set them off in English, and more in the other languages. All of them play in Book.
+- **Hide is on.** *Hide*, *hidden*, *burrow* and *underground* duck out of sight, peek up and come back.
 - **Player over Book.** Settings › General › On screen chooses between the book on its desk and the usual player.
 
 ### Changed

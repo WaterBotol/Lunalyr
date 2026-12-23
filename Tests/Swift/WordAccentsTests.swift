@@ -150,18 +150,17 @@ final class WordAccentsTests: XCTestCase {
     }
 
     /// The actions added on 23 Nov 2026, from their default words.
-    /// Hide (the owner's idea, 25 Nov) is a candidate: it moves only a word
-    /// the user lists, and its words aren't in the default list.
-    func testHideIsACandidateOnly() {
-        let listed = Dictionary(WordAction.defaultList.map { ($0.word, $0.action) }, uniquingKeysWith: { a, _ in a })
-        for (word, _) in WordAction.candidateList { XCTAssertNil(listed[word], word) }
+    /// Hide (the owner's idea, 25 Nov) is on since their yes of 23 Dec 2026.
+    func testHideIsInTheDefaultList() {
+        for word in ["hide", "hidden", "burrow", "underground"] { XCTAssertEqual(WordAction.defaults[word], "hide") }
         XCTAssertEqual(WordAction(listValue: "hide"), .hide)
         XCTAssertEqual(WordAction(listValue: "Hide"), .hide)
         let words = Self.line(["I", "want", "to", "hide"])
         let mine = WordAccentPlan.make(words: words, glue: [], symbols: nil, actions: ["hide": .hide])
         XCTAssertEqual(mine[words[3].presentationID]?.action, .hide, "a listed word hides")
         let defaults = WordAccentPlan.make(words: words, glue: [], symbols: nil, actions: Self.actions)
-        XCTAssertNil(defaults[words[3].presentationID]?.action, "not with the default list")
+        XCTAssertEqual(defaults[words[3].presentationID]?.action, .hide, "and with the default list")
+        XCTAssertEqual(actionIn("we were hiding all night"), .hide)
         XCTAssertEqual(LivelyAction.hideDepth(0, duration: 2, intensity: 1), 0)
         XCTAssertEqual(LivelyAction.hideDepth(2, duration: 2, intensity: 1), 0)
         XCTAssertGreaterThan(LivelyAction.hideDepth(0.6, duration: 2, intensity: 1), 1.3, "out of sight while hidden")
@@ -176,7 +175,7 @@ final class WordAccentsTests: XCTestCase {
         for (line, action) in hits {
             XCTAssertEqual(actionIn(line), action, line)
         }
-        XCTAssertEqual(WordAction.candidates, [.hide], "only Hide waits for the owner's yes")
+        XCTAssertTrue(WordAction.candidates.isEmpty, "none waits for the owner's yes")
         // Dropped on 3 Dec 2026: a list that names it just doesn't move the word.
         XCTAssertNil(WordAction(listValue: "Sunlight"))
         XCTAssertNil(actionIn("here comes the sun"))

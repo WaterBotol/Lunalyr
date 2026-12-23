@@ -261,7 +261,7 @@ final class ActionWordSmoothnessTests: XCTestCase {
     // MARK: Picker (N2)
 
     func testCandidatesAreMarkedInThePicker() {
-        XCTAssertEqual(WordAction.hide.pickerTitle, "Hide (candidate)")
+        XCTAssertEqual(WordAction.hide.pickerTitle, "Hide", "on since 23 Dec 2026")
         for action in WordAction.allCases where !WordAction.candidates.contains(action) {
             XCTAssertEqual(action.pickerTitle, action.title)
         }

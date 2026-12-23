@@ -171,7 +171,7 @@ enum WordAction: String, CaseIterable, Identifiable {
     case free
     /// The type is pulled wide by both ends, and let go.
     case stretch
-    // Candidate, 26 Nov 2026 (the owner's idea).
+    // The owner's idea, 25 Nov 2026.
     /// Ducks under its line, looks out over the edge, and comes up.
     case hide
     // Added 23 Dec 2026 ("more action words!!").
@@ -367,6 +367,9 @@ enum WordAction: String, CaseIterable, Identifiable {
         ("clock", .tick), ("tick", .tick), ("tock", .tick), ("countdown", .tick), ("seconds", .tick), ("running out of time", .tick),
         ("closer", .closer), ("hug", .closer), ("embrace", .closer), ("cuddle", .closer), ("kiss", .closer), ("hold me close", .closer),
         ("magnet", .closer),
+        // The owner's own idea of 25 Nov, turned on with their yes of 23 Dec 2026
+        // ("disappear", "vanish" and "gone" stay Dissolve).
+        ("hide", .hide), ("hidden", .hide), ("burrow", .hide), ("underground", .hide),
     ]
 
     static let defaults: [String: String] =
@@ -375,12 +378,9 @@ enum WordAction: String, CaseIterable, Identifiable {
     /// New actions and their words, shown to the owner as renders before
     /// they join `defaultList` (the other languages' built-in lists leave
     /// them out, and they move only the user's own words). A word here is
-    /// in no other list. The seven before were approved on 23 Nov 2026;
-    /// Hide is the owner's idea of 25 Nov ("disappear", "vanish" and "gone"
-    /// stay Dissolve).
-    static let candidateList: [(word: String, action: WordAction)] = [
-        ("hide", .hide), ("hidden", .hide), ("burrow", .hide), ("underground", .hide),
-    ]
+    /// in no other list. None is waiting now: Hide, the last, was turned on
+    /// on 23 Dec 2026.
+    static let candidateList: [(word: String, action: WordAction)] = []
 
     /// The actions still waiting for the owner's yes.
     static let candidates: Set<WordAction> = Set(candidateList.map(\.action))
