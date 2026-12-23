@@ -413,7 +413,7 @@ struct LyricLayer: View {
     /// nothing left to change needs none (`LyricPace.quietLevel`).
     private func level(key: LyricSceneKey, transition: LyricSceneMemory.Transition, shown: Double,
                        target: Double, ink: LyricInk, wall: Double) -> LyricPace.Level {
-        if shown > 0.001, !transition.leaving.isEmpty || transition.incomingPresence < 1 { return .active }
+        if shown > 0.001, !transition.leaving.isEmpty || transition.incomingPresence < 1 { return settings.boosts ? .turning : .active }
         // The loading notice fading in, after its delay.
         if key.kind == .loading, let since = cache.loadingSince,
            (WallpaperMotion.loadingDelay - 0.1)...(WallpaperMotion.loadingDelay + WallpaperMotion.loadingIn + 0.05)
@@ -2700,6 +2700,10 @@ final class LyricPace: ObservableObject {
     enum Level: Equatable {
         /// Something is entering, being sung, swelling or leaving.
         case active
+        /// One song giving way to the next with "Full performance when
+        /// plugged in" on: two and more stages are drawn at once, and at 120
+        /// frames a second they were more than the graphics chip could do.
+        case turning
         /// Words come in and are sung, but nothing travels across the
         /// stage: Book between its camera's moves. 30 frames a second.
         case steady
@@ -2745,6 +2749,7 @@ final class LyricPace: ObservableObject {
     func interval(full: Double) -> Double {
         switch level {
         case .active: return full
+        case .turning: return max(full, 1.0 / 60)
         // (Faster than 60 only with "Full performance when plugged in",
         // which gives the quiet stretches every other frame too.)
         case .steady: return full < 1.0 / 61 ? 1.0 / 60 : max(full, 1.0 / 30)

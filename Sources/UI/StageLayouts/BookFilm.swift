@@ -119,7 +119,7 @@ final class BookFilm: @unchecked Sendable {
     private let work = DispatchQueue(label: "local.verso.custom.book-film", qos: .userInteractive)
     private let lock = NSLock()
     private var ready: [Int: CVPixelBuffer] = [:]
-    private var wanted = (number: 0, closing: true)
+    private var wanted = (number: 0, closing: true, ahead: 1)
     private var busy = false
     /// The frame last asked for and shown.
     private var given: Frame?
@@ -130,7 +130,12 @@ final class BookFilm: @unchecked Sendable {
     private static let ahead = 5, behind = 2
 
     /// Has the first frames of a closing (or of an opening) ready.
-    func prepare(shut: Bool) { ask(shut ? BookShot.last : 0, closing: !shut) }
+    /// (One, while it waits: each is some seventeen megabytes.)
+    /// The other reel, and what reading it takes, goes meanwhile.
+    func prepare(shut: Bool) {
+        ask(shut ? BookShot.last : 0, closing: !shut, ahead: 1)
+        work.async { if shut { self.closing = nil } else { self.opening = nil } }
+    }
 
     /// No page and no player: the film's memory goes.
     func forget() {
@@ -155,9 +160,9 @@ final class BookFilm: @unchecked Sendable {
         work.sync { read(number, closing: true) }.map { Frame(number: number, picture: $0) }
     }
 
-    private func ask(_ number: Int, closing: Bool) {
+    private func ask(_ number: Int, closing: Bool, ahead: Int = BookFilm.ahead) {
         lock.lock()
-        wanted = (number, closing)
+        wanted = (number, closing, ahead)
         let idle = !busy
         busy = true
         lock.unlock()
@@ -167,9 +172,9 @@ final class BookFilm: @unchecked Sendable {
     private func fill() {
         while true {
             lock.lock()
-            let (number, closing) = wanted, way = closing ? 1 : -1
-            let next = (0...Self.ahead).map { number + way * $0 }.first { (0...BookShot.last).contains($0) && ready[$0] == nil }
-            ready = ready.filter { ((-Self.behind)...Self.ahead).contains(($0.key - number) * way) || next == nil && $0.key == number }
+            let (number, closing, ahead) = wanted, way = closing ? 1 : -1
+            let next = (0...ahead).map { number + way * $0 }.first { (0...BookShot.last).contains($0) && ready[$0] == nil }
+            ready = ready.filter { ((-Self.behind)...ahead).contains(($0.key - number) * way) }
             if next == nil { busy = false }
             lock.unlock()
             guard let next else { return }

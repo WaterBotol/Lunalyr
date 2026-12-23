@@ -30,6 +30,8 @@ final class BookOnDesktop: ObservableObject {
     @Published private(set) var dressed: Set<CGDirectDisplayID> = []
     /// Whether the player over a page is the book (`BookPlayerLook`), as it comes up.
     var dresses: () -> Bool = { DesktopOptions.shared.bookPlayer == .book }
+    /// Counts the front boards painted aside, for the player's card to take the new one.
+    @Published var boards = 0
     /// Where the player is up.
     @Published private(set) var player: CGDirectDisplayID?
 
@@ -205,14 +207,32 @@ enum BookBoard {
     /// if another was asked for meanwhile.
     static func prepared(of artwork: NSImage?) async -> CGImage? {
         if let last, last.cover === artwork { return last.plain }
-        asked += 1
-        let turn = asked, cover = BookCover(palette: .of(artwork))
-        let drawn = await Task.detached(priority: .utility) { cover.picture(artwork: artwork) }.value
-        guard turn == asked, let drawn else { return nil }
-        last = (artwork, drawn)
+        // (The page and the player both ask: painted once for the two.)
+        let task: Task<CGImage?, Never>
+        if let making, making.cover === artwork { task = making.task } else {
+            let cover = BookCover(palette: .of(artwork))
+            task = Task.detached(priority: .userInitiated) { cover.picture(artwork: artwork) }
+            making = (artwork, task)
+        }
+        let drawn = await task.value
+        guard let making, making.cover === artwork, let drawn else { return nil }
+        if last?.plain !== drawn { last = (artwork, drawn) }
         return drawn
     }
-    private static var asked = 0
+    private static var making: (cover: NSImage?, task: Task<CGImage?, Never>)?
+
+    /// The board for the player's card: the last song's until this one's has
+    /// been painted, off the main thread (`BookOnDesktop.boards`).
+    static func shown(of artwork: NSImage?) -> CGImage? {
+        guard let lit, last?.cover !== artwork || last?.plain !== lit.plain else { return shut(of: artwork) }
+        if let last, last.cover === artwork { return shut(of: artwork) }
+        Task {
+            guard let plain = await prepared(of: artwork) else { return }
+            await BookTableRenderer.shared.prepare(board: plain)
+            BookOnDesktop.shared.boards += 1
+        }
+        return lit.picture
+    }
 
     /// The board shut on its desk, for the player's card.
     static func shut(of artwork: NSImage?) -> CGImage? {
@@ -225,5 +245,5 @@ enum BookBoard {
         return picture
     }
 
-    static func forget() { last = nil; lit = nil }
+    static func forget() { last = nil; lit = nil; making = nil }
 }

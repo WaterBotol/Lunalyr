@@ -101,6 +101,10 @@ final class PlayerSwipeTests: XCTestCase {
             next = PlayerFaces.Song(title: "Paper Petals", artist: "The Harbour Lights")
         faces.plays(last.key); faces.plays(now.key); faces.plays(now.key)
         XCTAssertEqual(faces.last, last.key, "the song before, not the same one again")
+        // Gone back to, a song's own song before is not the one just left.
+        faces.plays(last.key)
+        XCTAssertNil(faces.last, "not known, so no guess"); faces.plays(now.key); faces.plays(next.key); faces.plays(now.key)
+        XCTAssertEqual(faces.last, last.key, "one, two, three, back to two: one")
         await faces.prepare([last, now, next], scale: 1, look: PlayerLook()) { _ in cover }
         let face = try XCTUnwrap(faces.face(next.key))
         XCTAssertEqual(face.picture.width, Int(DesktopPlayerView.width)); XCTAssertEqual(face.picture.height, Int(DesktopPlayerView.height))

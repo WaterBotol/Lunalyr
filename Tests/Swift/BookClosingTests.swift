@@ -95,6 +95,17 @@ final class BookClosingTests: XCTestCase {
         }
     }
 
+    /// Wherever it is, the open book fills the stage at first, and the cover
+    /// is the card at the end.
+    func testTheFilmFillsAnyStage() throws {
+        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 1920, height: 1080), CGSize(width: 2560, height: 1440), CGSize(width: 3440, height: 1440), CGSize(width: 3008, height: 1692)] {
+            let first = BookTableRenderer.closer(0, stage: stage)
+            XCTAssertGreaterThanOrEqual(2600 * first + 0.01, stage.width); XCTAssertGreaterThanOrEqual(1500 * first + 0.01, stage.height)
+            XCTAssertEqual(BookTableRenderer.closer(1, stage: stage), 1)
+        }
+        XCTAssertEqual(BookTableRenderer.closer(0, stage: CGSize(width: 2560, height: 1440)), 1)
+    }
+
     /// Both reels are whole, and any frame can be had, whichever way it goes.
     func testTheFilmCanBeReadEitherWay() throws {
         let film = BookFilm()
@@ -171,6 +182,28 @@ final class BookClosingTests: XCTestCase {
         XCTAssertTrue(book.rests(on: 1), "its desk stays under the player")
         book.playerMoves(to: nil)
         XCTAssertFalse(book.rests(on: 1))
+    }
+
+    /// A new cover under the shut book is painted aside: the player's card
+    /// keeps the last one until then, and takes next to no time to ask.
+    func testANewCoverDoesNotHoldThePlayerUp() async throws {
+        func tile(_ hue: CGFloat) -> NSImage {
+            let image = NSImage(size: CGSize(width: 900, height: 900)); image.lockFocus()
+            NSColor(hue: hue, saturation: 0.8, brightness: 0.8, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 900, height: 900).fill(); image.unlockFocus()
+            return image
+        }
+        BookBoard.forget()
+        let one = tile(0.02), two = tile(0.6), first = try XCTUnwrap(BookBoard.shown(of: one)), before = BookOnDesktop.shared.boards
+        let asked = Date(), waiting = BookBoard.shown(of: two)
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 0.03)
+        XCTAssertTrue(waiting === first, "the last song's until this one's is there")
+        let end = Date().addingTimeInterval(5)
+        while BookOnDesktop.shared.boards == before, Date() < end { try await Task.sleep(nanoseconds: 5_000_000) }
+        let now = try XCTUnwrap(BookBoard.shown(of: two))
+        XCTAssertFalse(now === first)
+        let c = try XCTUnwrap(NSBitmapImageRep(cgImage: now).colorAt(x: 80, y: 960)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(c.blueComponent, c.redComponent)
+        BookBoard.forget()
     }
 
     /// The closed book lies exactly where the player comes up: the board's

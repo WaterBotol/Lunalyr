@@ -41,7 +41,8 @@ final class BookTableRenderer {
     private var reading: BookAtmosphere?
     static let format = MTLPixelFormat.bgra8Unorm_srgb
 
-    init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
+    init() {
+        let device = VisualizerGPU.preferredDevice(for: nil)
         self.device = device
         queue = device?.makeCommandQueue()
         let d = MTLRenderPipelineDescriptor(), library = device?.makeDefaultLibrary()
@@ -117,14 +118,16 @@ final class BookTableRenderer {
     func draw(_ book: BookOnTable, part: CGRect, into target: MTLTexture, waits: Bool = false, then: ((MTLCommandBuffer) -> Void)? = nil) -> Int? {
         guard let device, let queue, let pipeline, !BookShot.all.isEmpty else { return nil }
         if waits || desk == nil {
-            if desk?.atmosphere != book.atmosphere { desk = Self.read(Self.name(book.atmosphere), device).map { (book.atmosphere, $0) } }
+            if desk == nil || !(waits && part.width < 500), desk?.atmosphere != book.atmosphere { desk = Self.read(Self.name(book.atmosphere), device).map { (book.atmosphere, $0) } }
             if still == nil { still = Self.read("BookShut", device) }
         } else if desk?.atmosphere != book.atmosphere {
             // The last song's desk until this one's has been read.
             Task { await prepare(book.atmosphere) }
         }
         let number = BookShot.number(book.shut), rests = number == BookShot.last && still != nil
-        let frame = waits ? BookFilm.shared.exactly(number) : BookFilm.shared.frame(number, closing: book.closing)
+        // (Close about the cover the still is all there is to see.)
+        let close = CGRect(x: book.stage.width / 2 - 300, y: book.stage.height / 2 - 340, width: 600, height: 680)
+        let frame = rests && close.contains(part) ? nil : waits ? BookFilm.shared.exactly(number) : BookFilm.shared.frame(number, closing: book.closing)
         let shot = BookShot.all[rests ? number : frame?.number ?? number]
         guard let wood = desk?.texture, let painted = texture(of: book.board), let shutBook = still ?? desk?.texture,
               let buffer = queue.makeCommandBuffer() else { return nil }
@@ -143,9 +146,10 @@ final class BookTableRenderer {
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        let closer = Self.closer(book.shut, stage: book.stage)
         var uniforms = Uniforms(cover: BookShot.flat(shot.cover), desk: BookShot.flat(shot.desk),
-                                size: SIMD2(Float(part.width), Float(part.height)),
-                                corner: SIMD2(Float(part.minX - book.stage.width / 2), Float(part.minY - book.stage.height / 2)),
+                                size: SIMD2(Float(part.width / closer), Float(part.height / closer)),
+                                corner: SIMD2(Float((part.minX - book.stage.width / 2) / closer), Float((part.minY - book.stage.height / 2) / closer)),
                                 angle: Float(shot.angle), still: luma == nil ? (rests ? 2 : 3) : rests ? 1 : 0, soft: Float(BookClosing.soft(book.shut)))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -159,6 +163,13 @@ final class BookTableRenderer {
         buffer.commit()
         if waits { buffer.waitUntilCompleted() }
         return frame?.number
+    }
+
+    /// The film is 2600 points by 1500. A larger stage sees it closer as it
+    /// starts, so that the open book fills it, and at its size by the end.
+    static func closer(_ shut: Double, stage: CGSize) -> CGFloat {
+        let most = max(1, stage.width / 2600, stage.height / 1500), t = min(1, max(0, shut / 0.6))
+        return 1 + (most - 1) * CGFloat(1 - t * t * (3 - 2 * t))
     }
 
     /// The stage's `part` as a picture, at `scale` dots to the point.

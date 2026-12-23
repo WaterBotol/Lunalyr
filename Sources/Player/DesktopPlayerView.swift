@@ -288,7 +288,7 @@ struct DesktopPlayerView: View {
             } else {
                 PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: pane != .song, moving: alive)
                 // Over Book, its board; search and the queue are on a sheet over it.
-                if isBook, let board = BookBoard.shut(of: now.track == nil ? nil : now.artwork) {
+                if isBook, let board = BookBoard.shown(of: now.track == nil ? nil : now.artwork) {
                     let cloth = BookCover(palette: palette).cloth
                     Image(decorative: board, scale: 2)
                         .overlay { Color(red: cloth.red * 0.62, green: cloth.green * 0.62, blue: cloth.blue * 0.62).opacity(pane == .song ? 0 : 0.975) }
@@ -342,7 +342,7 @@ struct DesktopPlayerView: View {
 
     private func facesKey(shown: Bool, isBook: Bool) -> [String] {
         guard shown, !isBook, !maskRender, !look.reduceMotion else { return [] }
-        return [trackKey, now.artwork == nil ? "" : "cover"] + sleeves.map(\.id)
+        return [trackKey, now.artwork == nil ? "" : "cover", model.shuffleOn ? "" : "in order"] + sleeves.map(\.id)
     }
 
     /// The song playing, the next two, and what a swipe finds of them.
@@ -352,17 +352,21 @@ struct DesktopPlayerView: View {
         let current = PlayerFaces.Song(title: track.title, artist: track.artist, album: track.album.flatMap { $0.isEmpty || $0 == track.title ? nil : $0 })
         faces.plays(current.key)
         let next = sleeves, ahead = next.map { PlayerFaces.Song(title: $0.title, artist: $0.artist, persistentID: $0.persistentID) }
-        PlayerSwipe.shared.brings[displayID] = { [first = ahead.first?.key] forward in
+        // The song before: the one above it in a list played in order, else
+        // the one it came on after.
+        let back = model.shuffleOn ? nil : model.queue.firstIndex(where: \.isCurrent).flatMap { $0 > 0 ? model.queue[$0 - 1] : nil }
+        let before = back.map { PlayerFaces.Song(title: $0.title, artist: $0.artist, persistentID: $0.persistentID) }
+        PlayerSwipe.shared.brings[displayID] = { [first = ahead.first?.key, before = before?.key] forward in
             // (Music goes to the song before; the others may only start this one over.)
-            forward ? faces.face(first) : playingKind == .appleMusic || preview != nil ? faces.face(faces.last) : nil
+            forward ? faces.face(first) : playingKind == .appleMusic || preview != nil ? faces.face(before ?? faces.last) : nil
         }
         // Once the player is up, or the song has come in.
         try? await Task.sleep(nanoseconds: 450_000_000)
         guard !Task.isCancelled else { return }
         let scale = NSScreen.screens.first { $0.versoDisplayID == displayID }?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        await faces.prepare([current] + ahead, scale: scale, look: look) { song in
+        await faces.prepare([current] + ahead + [before].compactMap { $0 }, scale: scale, look: look) { song in
             if song.key == current.key { return artwork }
-            if let covers { return next.first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }
+            if let covers { return (next + [back].compactMap { $0 }).first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }
             return await PlayerFaces.cover(of: song)
         }
     }

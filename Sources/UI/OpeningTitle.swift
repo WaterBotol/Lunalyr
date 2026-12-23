@@ -620,7 +620,7 @@ extension OpeningTitle {
     /// stays with no exit due is only looked at, for its ease to rest.
     static func pace(_ level: LyricPace.Level, phase: Phase?, playing: Bool) -> LyricPace.Level {
         guard let phase else { return level }
-        if phase.moving { return playing ? .active : (level == .resting ? .waiting : level) }
+        if phase.moving { return playing ? (level == .turning ? .turning : .active) : (level == .resting ? .waiting : level) }
         return level == .resting ? (playing && !phase.stays ? .still : .waiting) : level
     }
 

@@ -73,6 +73,11 @@ final class PowerSavingTests: XCTestCase {
         // Quiet stretches get more frames, and only then.
         let pace = LyricPace()
         XCTAssertEqual(pace.interval(full: 1.0 / 120), 1.0 / 120, accuracy: 1e-9)
+        func interval(_ level: LyricPace.Level, full: Double) -> Double {
+            let pace = LyricPace(); pace.report(level); RunLoop.main.run(until: Date().addingTimeInterval(0.02)); return pace.interval(full: full)
+        }
+        XCTAssertEqual(interval(.turning, full: 1.0 / 120), 1.0 / 60, accuracy: 1e-9, "a song change draws two stages")
+        XCTAssertEqual(interval(.steady, full: 1.0 / 120), 1.0 / 60, accuracy: 1e-9); XCTAssertEqual(interval(.steady, full: 1.0 / 60), 1.0 / 30, accuracy: 1e-9)
         for style in ShaderStyle.allCases {
             XCTAssertGreaterThan(ShaderRenderBudget.pixels(for: style, preview: false, economical: false, boosted: true),
                                  2 * ShaderRenderBudget.pixels(for: style, preview: false, economical: false))

@@ -35,20 +35,24 @@ final class PlayerFaces {
 
     private var made: [PlayerFace] = []
     private static let kept = 6
-    /// The song before the one playing, once one has been seen.
-    private(set) var last: String?
+    /// The songs played before this one, as one after another came on.
+    private var played: [String] = []
     private var playing: String?
+    /// The song before the one playing, once one has been seen.
+    var last: String? { played.last }
 
     func face(_ key: String?) -> PlayerFace? { key.flatMap { key in made.first { $0.song == key } } }
 
-    /// What is playing now; what played until now is the song before.
+    /// What is playing now; what played until now is the song before, unless
+    /// this is that one again: gone back to, its own song before is the one
+    /// before it (or not known).
     func plays(_ key: String?) {
         guard let key, key != playing else { return }
-        last = playing
+        if played.last == key { played.removeLast() } else if let playing { played = played.suffix(20) + [playing] }
         playing = key
     }
 
-    func forget() { made = []; last = nil; playing = nil }
+    func forget() { made = []; played = []; playing = nil }
 
     /// Makes the cards that are missing, one at a time and with a pause
     /// between: each takes the main thread a few milliseconds.
