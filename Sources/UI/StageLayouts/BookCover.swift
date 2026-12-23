@@ -10,15 +10,15 @@ import SwiftUI
 
 /// What the album's colours make of the room: a desk, its light and a cover design.
 enum BookAtmosphere: String, CaseIterable {
-    /// Reds, oranges, yellows: walnut by lamplight; rays pressed in the cloth.
+    /// Reds, oranges, yellows: a dark, streaked hardwood; rays pressed in the cloth.
     case ember
-    /// Blues: blue-black ash and a moon lamp; orbits.
+    /// Blues: blue-black stained ash; orbits.
     case night
-    /// Greens: dark oak by a window; leaves.
+    /// Greens: olive-brown oak; leaves.
     case grove
-    /// Pinks and purples: plum-stained cherry and candles; a quilted lattice.
+    /// Pinks and purples: rosewood; a quilted lattice.
     case rose
-    /// Greys: ebony and one lamp; fine ribs.
+    /// Greys: ebonised ash; fine ribs.
     case noir
 
     init(_ palette: ArtworkPalette) {
@@ -33,7 +33,7 @@ enum BookAtmosphere: String, CaseIterable {
 }
 
 /// Draws a board. Its alpha says how much of it is foil (0.5 is all foil),
-/// which the light on the desk needs to know (`wlBookBoardLit`).
+/// which the light on the desk needs to know (`wlTableFragment`).
 struct BookCover {
     static let size = CGSize(width: DesktopPlayerView.width, height: DesktopPlayerView.height), scale = 2
     static let middle = CGPoint(x: 212, y: 180)

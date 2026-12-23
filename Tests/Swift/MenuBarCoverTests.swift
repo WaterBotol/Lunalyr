@@ -595,7 +595,7 @@ final class MenuBarCoverTests: XCTestCase {
         let stage = CGSize(width: 1280, height: 800), height: CGFloat = 143, bar = 61
         let board = try XCTUnwrap(BookBoard.picture(of: nil)), desk = BookBoard.desk(for: nil)
         let sheet = BookPageView(page: page, time: 13, stageSize: stage)
-        func pixels(_ view: some View) throws -> NSBitmapImageRep { NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: view).cgImage)) }
+        func pixels(_ view: some View) throws -> NSBitmapImageRep { NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: view.environment(\.bookTableStill, true)).cgImage)) }
         for amount in [0.03, 0.08, 0.15, 0.3, 0.5, 0.8, 1] {
             let whole = try pixels(sheet.modifier(BookClosing(shut: amount, board: board, desk: desk, stage: stage)).frame(width: stage.width, height: stage.height))
             MenuBarBook.shared.follow(amount, on: 4346)

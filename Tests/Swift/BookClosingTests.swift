@@ -1,3 +1,4 @@
+import simd
 import SwiftUI
 import XCTest
 @testable import VersoCustom
@@ -69,78 +70,70 @@ final class BookClosingTests: XCTestCase {
         XCTAssertFalse(book.dressed.contains(1))
     }
 
-    func testThePoseBeginsAsThePageAndEndsAsTheCard() {
-        for stage in [CGSize(width: 1728, height: 1117), CGSize(width: 1920, height: 1080), CGSize(width: 3440, height: 1440)] {
-            let open = BookPose(shut: 0, stage: stage), top = BookPose.thick + open.right
-            let corner = open.seen(SIMD3(open.wide, BookPose.page.height / 2, top))
-            XCTAssertEqual(corner.x, stage.width / 2, accuracy: 0.5, "the open book fills the stage")
-            XCTAssertEqual(corner.y, stage.height / 2, accuracy: 0.5)
-            let shut = BookPose(shut: 1, stage: stage), face = BookPose.thick * 2 + shut.right
-            XCTAssertEqual(shut.cover, 0, accuracy: 1e-9)
-            XCTAssertEqual(shut.right, BookPose.block, accuracy: 1e-6, "every page is under the board")
-            XCTAssertEqual(shut.left, 0, accuracy: 1e-6)
-            for (x, y) in [(0.0, -280.0), (412.0, 280.0)] {
-                let at = shut.seen(SIMD3(x, y, face))
-                XCTAssertEqual(at.x, x - 206, accuracy: 0.5, "the board is the player's card")
-                XCTAssertEqual(at.y, y, accuracy: 0.5)
-            }
-            let foot = shut.seen(SIMD3(412, 280, 0))
-            XCTAssertGreaterThan(foot.y, 280 + 30, "the thickness of its pages shows at the foot")
-            XCTAssertGreaterThan(foot.x, 206 + 10)
-            XCTAssertEqual(shut.desk.middle.x, 0, accuracy: 0.5, "the desk lies as its picture has it")
-            XCTAssertEqual(shut.desk.middle.y, 0, accuracy: 0.5)
-            XCTAssertEqual(shut.desk.scale, 1, accuracy: 0.001)
+    /// The film ends with the cover exactly where the player comes up, seen
+    /// square on (the owner, 24 Dec 2026: "the 3d book in the middle is kinda
+    /// uh weird angle looking").
+    func testTheFilmBeginsOnThePageAndEndsAsTheCard() throws {
+        let shots = BookShot.all
+        XCTAssertEqual(shots.count, 205, "3.4 seconds at 60, and the first")
+        let first = try XCTUnwrap(shots.first), last = try XCTUnwrap(shots.last)
+        XCTAssertEqual(first.angle, .pi, accuracy: 1e-4); XCTAssertEqual(last.angle, 0, accuracy: 1e-6)
+        XCTAssertEqual(first.near, 1); XCTAssertLessThan(last.near, 0.4)
+        for (corner, wanted) in zip(last.cover, [(-206.0, -280.0), (206, -280), (206, 280), (-206, 280)]) {
+            XCTAssertEqual(corner[0], wanted.0, accuracy: 0.01); XCTAssertEqual(corner[1], wanted.1, accuracy: 0.01)
+        }
+        // No jump anywhere: the board and the eye go from each frame to the next.
+        for (a, b) in zip(shots, shots.dropFirst()) {
+            XCTAssertLessThan(abs(a.angle - b.angle), 0.09); XCTAssertLessThan(abs(a.near / b.near - 1), 0.03)
+            for (p, q) in zip(a.desk, b.desk) { XCTAssertLessThan(hypot(p[0] - q[0], p[1] - q[1]), 120) }
+        }
+        // And from the stage back to the cover.
+        let flat = BookShot.flat(last.cover)
+        for (point, wanted) in [(SIMD3<Float>(-206, -280, 1), SIMD2<Float>(0, 0)), (SIMD3(206, 280, 1), SIMD2(1, 1)), (SIMD3(0, 0, 1), SIMD2(0.5, 0.5))] {
+            let at = simd_mul(flat, point)
+            XCTAssertEqual(at.x / at.z, wanted.x, accuracy: 1e-4); XCTAssertEqual(at.y / at.z, wanted.y, accuracy: 1e-4)
         }
     }
 
-    func testEveryPoseOnTheWayCanBeDrawn() {
-        var flying = 0
-        for step in 0...200 {
-            let pose = BookPose(shut: Double(step) / 200, stage: CGSize(width: 1728, height: 1117))
-            XCTAssertTrue(pose.floats.allSatisfy(\.isFinite), "\(step)")
-            XCTAssertGreaterThan(pose.zoom, 0.5)
-            flying = max(flying, pose.air.count)
+    /// Both reels are whole, and any frame can be had, whichever way it goes.
+    func testTheFilmCanBeReadEitherWay() throws {
+        let film = BookFilm()
+        for number in [0, 100, 101, 60, 204] { XCTAssertEqual(try XCTUnwrap(film.exactly(number), "\(number)").number, number) }
+        for closing in [true, false] {
+            let last = closing ? 40 : 164
+            for number in closing ? Array(0...40) : Array((164...204).reversed()) { _ = film.frame(number, closing: closing); usleep(8000) }
+            let end = Date().addingTimeInterval(3)
+            while film.frame(last, closing: closing)?.number != last, Date() < end { usleep(5000) }
+            XCTAssertEqual(film.frame(last, closing: closing)?.number, last)
         }
-        XCTAssertGreaterThan(flying, 2, "one page after another, overlapping")
+        // Asked for faster than it can be read, there is always a book.
+        for number in stride(from: 204, through: 0, by: -3) { XCTAssertNotNil(film.frame(number, closing: false), "\(number)") }
+        // Turned round half way.
+        let end = Date().addingTimeInterval(3)
+        while film.frame(90, closing: true)?.number != 90, Date() < end { usleep(5000) }
+        XCTAssertEqual(film.frame(90, closing: true)?.number, 90)
+        film.forget()
     }
 
-    /// The board never leaves the pages it is bound to: its hinge is level
-    /// with the gutter, it goes up without a jump, and until the board is
-    /// lifted its other edge lies on the desk.
-    func testTheBoardHangsOnItsSpine() {
-        let board = Double(DesktopPlayerView.width)
-        var before = BookPose(shut: 0, stage: CGSize(width: 1728, height: 1117))
-        for step in 1...400 {
-            let pose = BookPose(shut: Double(step) / 400, stage: CGSize(width: 1728, height: 1117))
-            XCTAssertGreaterThanOrEqual(pose.hinge.y, before.hinge.y - 1.5, "\(step)")
-            XCTAssertEqual(pose.hinge.y, before.hinge.y, accuracy: 4, "no jump at \(step)")
-            XCTAssertEqual(pose.cover, before.cover, accuracy: 0.09, "no jump at \(step)")
-            let edge = pose.hinge.y + board * sin(pose.cover)
-            if step <= 234 { XCTAssertEqual(edge, BookPose.thick, accuracy: 0.01, "on the desk at \(step)") }
-            XCTAssertGreaterThanOrEqual(edge, BookPose.thick - 0.01, "never through it")
-            before = pose
+    /// The page gives way once, and is gone before the book is lifted.
+    func testThePageGivesWayToTheFilm() {
+        XCTAssertEqual(BookClosing.fade(0), 1); XCTAssertEqual(BookClosing.fade(BookShot.page), 0, accuracy: 1e-9)
+        XCTAssertEqual(BookClosing.scale(0), 1, accuracy: 1e-9)
+        var before = (1.0, 1.0)
+        for step in 1...100 {
+            let shut = BookShot.page * Double(step) / 100, now = (BookClosing.scale(shut), BookClosing.fade(shut))
+            XCTAssertLessThanOrEqual(now.0, before.0 + 1e-9); XCTAssertLessThanOrEqual(now.1, before.1 + 1e-9)
+            before = now
         }
-        XCTAssertEqual(before.hinge.y, BookPose.thick + BookPose.block, accuracy: 1e-6)
-    }
-
-    func testEveryLanguageHasItsSmallPrint() throws {
-        for language in BookLanguage.allCases {
-            let page = NSBitmapImageRep(cgImage: try XCTUnwrap(BookPrint.page(in: language)))
-            func ink(_ y: Double) -> Double {
-                stride(from: 50, to: 360, by: 1).map { Double(page.colorAt(x: $0 * BookPrint.scale, y: Int(y * Double(BookPrint.scale)))?.whiteComponent ?? 0) }.reduce(0, +)
-            }
-            XCTAssertEqual(ink(20), 0, "a margin at the head")
-            XCTAssertGreaterThan((0..<8).map { ink(BookPrint.head + Double($0) * 1.8) }.max() ?? 0, 5, language.rawValue)
-            XCTAssertGreaterThan((0..<8).map { ink(BookPrint.head + Double(BookPrint.rows - 2) * BookPrint.pitch + Double($0) * 1.8) }.max() ?? 0, 2, "set to the foot")
-        }
-        XCTAssertNotNil(BookBoard.picture(of: nil, language: .japanese))
+        XCTAssertTrue(BookShot.readsPage(0)); XCTAssertFalse(BookShot.readsPage(BookShot.page))
+        XCTAssertGreaterThan(BookShot.all[BookShot.number(BookShot.page)].angle, .pi - 0.02)
     }
 
     func testEveryAtmosphereHasItsDeskAndCover() throws {
         for room in BookAtmosphere.allCases {
-            let picture = try XCTUnwrap(BookDesk(atmosphere: room).picture, room.rawValue)
-            XCTAssertEqual(Double(picture.width) / Double(picture.height), BookDesk.area.width / BookDesk.area.height, accuracy: 0.01)
-            XCTAssertEqual(BookDesk(atmosphere: room).floats.count, 30, "as wlDeskFloats")
+            let url = try XCTUnwrap(Bundle.main.url(forResource: "BookDesk-\(room.rawValue)", withExtension: "heic"), room.rawValue)
+            let picture = try XCTUnwrap(NSBitmapImageRep(data: try Data(contentsOf: url)))
+            XCTAssertEqual(Double(picture.pixelsWide) / Double(picture.pixelsHigh), 34.0 / 24, accuracy: 0.01)
         }
         func room(_ degrees: Double) -> BookAtmosphere {
             BookAtmosphere(ArtworkPalette(accent: .hsb(degrees / 360, 0.7, 0.7), deep: .init(0, 0, 0), fromArtwork: true))
@@ -180,23 +173,30 @@ final class BookClosingTests: XCTestCase {
         XCTAssertFalse(book.rests(on: 1))
     }
 
-    /// The closed book lies exactly where the player comes up.
+    /// The closed book lies exactly where the player comes up: the board's
+    /// colours there, the desk's beside it, and a shadow between.
     func testShutItIsTheCardInTheMiddle() throws {
         let stage = CGSize(width: 1000, height: 800)
-        let board = try XCTUnwrap(BookBoard.picture(of: nil))
-        func alpha(_ shut: Double) throws -> (CGFloat, CGFloat) -> CGFloat {
-            let renderer = ImageRenderer(content: Color.white.frame(width: stage.width, height: stage.height)
-                .modifier(BookClosing(shut: shut, board: board, desk: BookDesk(atmosphere: .noir), stage: stage)))
-            let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
-            return { picture.colorAt(x: Int($0), y: Int($1))?.alphaComponent ?? -1 }
+        let artwork = NSImage(size: CGSize(width: 24, height: 24), flipped: false) { NSColor(hue: 0.58, saturation: 0.8, brightness: 0.8, alpha: 1).setFill(); $0.fill(); return true }
+        let board = try XCTUnwrap(BookBoard.picture(of: artwork))
+        let book = BookOnTable(board: board, atmosphere: .ember, stage: stage)
+        let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(BookTableRenderer.shared.picture(book, part: CGRect(origin: .zero, size: stage), scale: 1)))
+        func colour(_ x: CGFloat, _ y: CGFloat) throws -> NSColor { try XCTUnwrap(picture.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB)) }
+        let left = (stage.width - DesktopPlayerView.width) / 2, top = (stage.height - DesktopPlayerView.height) / 2
+        for (x, y) in [(left + 40, top + 470), (left + 370, top + 470), (left + 40, top + 540)] {
+            let c = try colour(x, y); XCTAssertGreaterThan(c.blueComponent, c.redComponent, "blue cloth at \(x) \(y)")
         }
-        let width = DesktopPlayerView.width, height = DesktopPlayerView.height
-        let left = (stage.width - width) / 2, top = (stage.height - height) / 2
-        let shut = try alpha(1), open = try alpha(0)
-        for (x, y) in [(left + 6, top + 12), (left + width - 6, top + 12), (left + 6, top + height - 12), (left + width - 6, top + height - 12)] {
-            XCTAssertGreaterThan(shut(x, y), 0.98, "\(x) \(y)")
+        let wood = try colour(80, 700); XCTAssertGreaterThan(wood.redComponent, wood.blueComponent, "a brown desk")
+        XCTAssertLessThan(try colour(left + 412 + 10, 500).brightnessComponent, try colour(80, 500).brightnessComponent, "the book's shadow on it")
+        // The player's card is the same picture.
+        let card = NSBitmapImageRep(cgImage: try XCTUnwrap(BookBoard.shut(of: artwork)))
+        XCTAssertEqual(card.pixelsWide, 824); XCTAssertEqual(card.pixelsHigh, 1120)
+        // The strip's top is the stage's.
+        let strip = NSBitmapImageRep(cgImage: try XCTUnwrap(BookTableRenderer.shared.picture(book, part: CGRect(x: 0, y: 0, width: 1000, height: 40), scale: 1)))
+        for x in [100, 500, 900] {
+            let a = try XCTUnwrap(strip.colorAt(x: x, y: 20)), b = try XCTUnwrap(picture.colorAt(x: x, y: 20))
+            XCTAssertEqual(a.redComponent, b.redComponent, accuracy: 0.02)
         }
-        XCTAssertGreaterThan(shut(500, top + height + 24), 0.98, "the thickness of its pages at the foot")
-        XCTAssertGreaterThan(open(20, 20), 0.98, "an open page fills the stage")
+        BookTableRenderer.shared.forget()
     }
 }

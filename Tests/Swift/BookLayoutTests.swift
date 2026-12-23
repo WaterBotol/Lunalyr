@@ -1316,19 +1316,12 @@ final class BookLayoutTests: XCTestCase {
                                                            fingerprint: 7, title: "Song 7", prose: true) { [:] })
     }
 
-    /// The shut book waiting unseen under the page reads no desk from disk.
+    /// A book with nothing to show for it reads no desk from disk.
     @MainActor func testAnUnseenShutBookReadsNoDesk() {
-        BookDesk.forget()
-        let desk = BookDesk(atmosphere: .grove), board = BookBoard.picture(of: nil)
-        func draw(seen: Bool) {
-            let renderer = ImageRenderer(content: BookAtRest(board: board, desk: desk, stage: CGSize(width: 640, height: 400), seen: seen))
-            _ = renderer.cgImage
-        }
-        draw(seen: false)
-        XCTAssertNil(desk.known)
-        draw(seen: true)
-        XCTAssertNotNil(desk.known)
-        BookDesk.forget()
+        BookTableRenderer.shared.forget()
+        let view = NSHostingView(rootView: BookAtRest(board: nil, desk: .grove, stage: CGSize(width: 640, height: 400)))
+        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400); view.layoutSubtreeIfNeeded()
+        XCTAssertFalse(BookTableRenderer.shared.knows(.grove))
     }
 
     /// The owner, 24 Dec 2026: "the introduction can be fitted into a long

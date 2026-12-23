@@ -18,7 +18,7 @@ struct NowPlayingView: View {
     /// Its front board, drawn when the page comes up and with each new cover.
     @State private var bookBoard: CGImage?
     /// The desk the book is shut on, by the song's colours.
-    @State private var bookDesk = BookDesk(atmosphere: .noir)
+    @State private var bookDesk = BookAtmosphere.noir
     /// Counts the closings and openings, so one cut short ends nothing.
     @State private var bookTurn = 0
     /// The app's settings; a test passes its own, which then stand for
@@ -156,34 +156,44 @@ struct NowPlayingView: View {
         if bookBoard == nil { drawBookBoard() }
         // A page that arrives under the player is a shut book from the start.
         if shut, book.arrivedShut { bookShut = 1; return }
-        withAnimation(shut ? .linear(duration: BookShut.closing) : .linear(duration: BookShut.opening).delay(BookShut.openingAfter)) {
+        withAnimation(shut ? .linear(duration: BookShut.closes) : .linear(duration: BookShut.opens).delay(BookShut.openingAfter)) {
             bookShut = shut ? 1 : 0
         } completion: {
             guard turn == bookTurn else { return }
             if !shut { bookAway = false }
+            // The first frames of the way back.
+            BookFilm.shared.prepare(shut: shut)
         }
     }
 
     private func drawBookBoard() {
         guard !isSettingsPreview else { return }
-        guard bookCovers || bookRests else {
+        let seen = bookRests || closesBook || bookAway
+        guard seen || bookCovers && book.dresses() else {
             bookBoard = nil
-            // Thirty megabytes, wanted again only with the next page.
-            if book.pages.isEmpty, book.player == nil { BookDesk.forget() }
+            // The film and its pictures, wanted again only with a book to shut.
+            if book.pages.isEmpty || !book.dresses(), book.player == nil {
+                BookTableRenderer.shared.forget(); BookFilm.shared.forget(); BookBoard.forget()
+            }
             return
         }
-        let artwork = nowPlaying.currentTrackArtwork, language = BookLanguage.of(LyricsViewModel.shared.lines)
-        bookDesk = BookBoard.desk(for: artwork)
-        if bookRests || closesBook || bookAway {
-            bookBoard = BookBoard.picture(of: artwork, language: language)
+        let artwork = nowPlaying.currentTrackArtwork, desk = BookBoard.desk(for: artwork)
+        if seen, bookBoard == nil {
+            bookDesk = desk
+            bookBoard = BookBoard.picture(of: artwork)
         } else {
-            // Nobody is looking at it: painted aside (`BookBoard.prepared`).
+            // Painted and read aside (`BookBoard.prepared`), and then both at once.
             Task {
-                if let board = await BookBoard.prepared(of: artwork, language: language), nowPlaying.currentTrackArtwork === artwork,
-                   bookCovers || bookRests { bookBoard = board }
+                async let board = BookBoard.prepared(of: artwork)
+                await BookTableRenderer.shared.prepare(desk)
+                guard let board = await board else { return }
+                await BookTableRenderer.shared.prepare(board: board)
+                guard nowPlaying.currentTrackArtwork === artwork, bookCovers || bookRests else { return }
+                bookDesk = desk
+                bookBoard = board
             }
         }
-        Task { [bookDesk] in await bookDesk.prepare() }
+        BookFilm.shared.prepare(shut: seen && (closesBook || bookRests))
     }
 
     /// The player is up here as a book: its desk covers the wallpaper.
@@ -686,7 +696,8 @@ struct NowPlayingView: View {
                   ZStack {
                     // The shut book on its desk, under the page that closed
                     // into it, and on its own where none did.
-                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area, seen: bookRests)
+                    // (Only with a board to show: none is painted for the usual player.)
+                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area)
                         .opacity(bookRests ? 1 : 0)
                         .animation(.easeInOut(duration: 0.4), value: bookRests)
                     // The lyrics run on their own clock (see LyricStage), so
@@ -721,7 +732,7 @@ struct NowPlayingView: View {
                     // With Reduce Motion the page gives way to the desk instead.
                     .opacity(bookRests && reduceMotion ? 0 : 1)
                     .animation(.easeInOut(duration: 0.4), value: bookRests && reduceMotion)
-                    .environment(\.bookShut, BookShut(amount: bookShut, board: bookBoard, desk: bookDesk))
+                    .environment(\.bookShut, BookShut(amount: bookShut, closing: closesBook, board: bookBoard, desk: bookDesk))
                     .environment(\.menuBarPage, chat ? nil : stripHeight.map {
                         // (All of it that shows: under a page the strip's foot is the short one.)
                         .init(displayID: displayID, height: $0 - MenuBarCoverMotion.longestTail + MenuBarCoverMotion.tail,

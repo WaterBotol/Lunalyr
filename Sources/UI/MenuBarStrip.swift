@@ -156,14 +156,14 @@ struct MenuBarPage: View {
     @ObservedObject private var book = MenuBarBook.shared
 
     var body: some View {
-        let amount = book.shut[displayID] ?? 0, past = shut.board != nil && amount > 0.0005 && !BookPose(shut: amount, stage: stage).readsPage
+        let amount = book.shut[displayID] ?? 0, past = shut.board != nil && amount > 0.0005 && !BookShot.readsPage(amount)
         ZStack(alignment: .top) {
             // Kept for the opening: setting it afresh took a quarter of a second.
-            page.environment(\.bookShut, BookShut(amount: past ? 0 : amount, board: shut.board, desk: shut.desk))
+            page.environment(\.bookShut, BookShut(amount: past ? 0 : amount, closing: shut.closing, board: shut.board, desk: shut.desk))
                 .opacity(past ? 0 : 1)
             // The closing of the whole stage, for a strip of it, took as much
             // from the graphics card as the wallpaper's own.
-            if past { BookAtRest(board: shut.board, desk: shut.desk, stage: stage, shut: amount, top: reach) }
+            if past { BookAtRest(board: shut.board, desk: shut.desk, stage: stage, shut: amount, closing: shut.closing, top: reach) }
         }
             // (From nothing: a page taller than the strip, as one closing is,
             // was set by its middle.)
