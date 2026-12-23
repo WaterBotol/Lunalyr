@@ -5,15 +5,15 @@ import VideoToolbox
 
 // MARK: - The film of a book closing
 //
-// Book's own player is a real book: bound, lit and filmed in Blender
-// (Tools/book-player), frame by frame, on no desk and in no colour of its own.
-// Each frame of the film has the picture above, and below it, at half the
-// size, how much of the desk it covers (its shadow too) and where it is
-// bookcloth. `BookTable` lays it on the album's desk, in the album's cloth,
-// with the album's cover on its front.
+// Book's own player is a real book on a real desk: bound, laid among a few
+// things, lit and filmed in Blender (Tools/book-player), once for each desk
+// (`BookAtmosphere`). Its cloth is filmed in a middling grey. Each frame of a
+// film has the picture above and, below it at half the size, where it is
+// bookcloth: `BookTable` puts the album's cloth there, and the album's cover on
+// the front.
 //
-// There are two reels, the book closing and the same backwards, as a film is
-// quick to read only forwards.
+// Every desk has two reels, the book closing and the same backwards, as a
+// film is quick to read only forwards.
 
 /// Where everything is in a frame of the film, in points of the stage from
 /// its middle.
@@ -21,7 +21,7 @@ struct BookShot: Decodable, Equatable {
     /// The front cover's corners: the spine's at the head, round to the
     /// spine's at the foot.
     var cover: [[Double]]
-    /// Four places on the desk, twenty units by sixteen about its middle.
+    /// Four places on the desk, twenty units by sixteen about its middle (for tests).
     var desk: [[Double]]
     /// How far the front board is from shut (radians).
     var angle: Double
@@ -123,8 +123,10 @@ final class BookFilm: @unchecked Sendable {
     private var busy = false
     /// The frame last asked for and shown.
     private var given: Frame?
+    /// Whose film `ready` and `given` are of.
+    private var desk = BookAtmosphere.noir
     // On `work` alone.
-    private var closing: Reel?, opening: Reel?
+    private var closing: Reel?, opening: Reel?, reels = BookAtmosphere.noir
 
     /// How many frames are made ready ahead, and kept behind.
     private static let ahead = 5, behind = 2
@@ -132,8 +134,8 @@ final class BookFilm: @unchecked Sendable {
     /// Has the first frames of a closing (or of an opening) ready.
     /// (One, while it waits: each is some seventeen megabytes.)
     /// The other reel, and what reading it takes, goes meanwhile.
-    func prepare(shut: Bool) {
-        ask(shut ? BookShot.last : 0, closing: !shut, ahead: 1)
+    func prepare(shut: Bool, on desk: BookAtmosphere) {
+        ask(shut ? BookShot.last : 0, closing: !shut, on: desk, ahead: 1)
         work.async { if shut { self.closing = nil } else { self.opening = nil } }
     }
 
@@ -144,8 +146,8 @@ final class BookFilm: @unchecked Sendable {
     }
 
     /// The film at `number`, as the book is closing or opening.
-    func frame(_ number: Int, closing: Bool) -> Frame? {
-        ask(number, closing: closing)
+    func frame(_ number: Int, closing: Bool, on desk: BookAtmosphere) -> Frame? {
+        ask(number, closing: closing, on: desk)
         lock.lock(); defer { lock.unlock() }
         if let picture = ready[number] { given = Frame(number: number, picture: picture); return given }
         // Behind it on its way: a frame late, never one too far.
@@ -156,12 +158,14 @@ final class BookFilm: @unchecked Sendable {
     }
 
     /// The same, waited for (stills, tests).
-    func exactly(_ number: Int) -> Frame? {
-        work.sync { read(number, closing: true) }.map { Frame(number: number, picture: $0) }
+    func exactly(_ number: Int, on desk: BookAtmosphere) -> Frame? {
+        work.sync { read(number, closing: true, on: desk) }.map { Frame(number: number, picture: $0) }
     }
 
-    private func ask(_ number: Int, closing: Bool, ahead: Int = BookFilm.ahead) {
+    private func ask(_ number: Int, closing: Bool, on desk: BookAtmosphere, ahead: Int = BookFilm.ahead) {
         lock.lock()
+        // (Another desk: nothing of the last one's film is of use.)
+        if desk != self.desk { self.desk = desk; ready = [:]; given = nil }
         wanted = (number, closing, ahead)
         let idle = !busy
         busy = true
@@ -172,23 +176,24 @@ final class BookFilm: @unchecked Sendable {
     private func fill() {
         while true {
             lock.lock()
-            let (number, closing, ahead) = wanted, way = closing ? 1 : -1
+            let (number, closing, ahead) = wanted, desk = self.desk, way = closing ? 1 : -1
             let next = (0...ahead).map { number + way * $0 }.first { (0...BookShot.last).contains($0) && ready[$0] == nil }
             ready = ready.filter { ((-Self.behind)...ahead).contains(($0.key - number) * way) }
             if next == nil { busy = false }
             lock.unlock()
             guard let next else { return }
-            guard let picture = read(next, closing: closing) else { lock.lock(); busy = false; lock.unlock(); return }
-            lock.lock(); ready[next] = picture; lock.unlock()
+            guard let picture = read(next, closing: closing, on: desk) else { lock.lock(); busy = false; lock.unlock(); return }
+            lock.lock(); if desk == self.desk { ready[next] = picture }; lock.unlock()
         }
     }
 
-    private func read(_ number: Int, closing way: Bool) -> CVPixelBuffer? {
+    private func read(_ number: Int, closing way: Bool, on desk: BookAtmosphere) -> CVPixelBuffer? {
+        if desk != reels { reels = desk; closing = nil; opening = nil }
         if way {
-            if closing == nil { closing = Reel("BookClosing") }
+            if closing == nil { closing = Reel("BookClosing-\(desk.rawValue)") }
             return closing?.read(number)
         }
-        if opening == nil { opening = Reel("BookOpening") }
+        if opening == nil { opening = Reel("BookOpening-\(desk.rawValue)") }
         return opening?.read(BookShot.last - number)
     }
 }

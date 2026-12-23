@@ -106,23 +106,53 @@ final class BookClosingTests: XCTestCase {
         XCTAssertEqual(BookTableRenderer.closer(0, stage: CGSize(width: 2560, height: 1440)), 1)
     }
 
+    /// The film takes over from the page in the page's own light, whatever the
+    /// desk's is, and is in the desk's alone well before the book is shut.
+    func testEveryDeskTakesOverInThePagesLight() throws {
+        let stage = CGSize(width: 1728, height: 1117), board = try XCTUnwrap(BookBoard.picture(of: nil))
+        for desk in BookAtmosphere.allCases {
+            let picture = try XCTUnwrap(BookTableRenderer.shared.picture(BookOnTable(shut: 0.09, board: board, atmosphere: desk, stage: stage), part: CGRect(origin: .zero, size: stage), scale: 0.1))
+            let bitmap = NSBitmapImageRep(cgImage: picture)
+            var mean = SIMD3<Double>()
+            for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
+                let c = try XCTUnwrap(bitmap.colorAt(x: x, y: y)); mean += SIMD3(c.redComponent, c.greenComponent, c.blueComponent)
+            } }
+            mean /= Double(bitmap.pixelsHigh * bitmap.pixelsWide)
+            for (it, page) in [(mean.x, 0.80), (mean.y, 0.77), (mean.z, 0.71)] { XCTAssertEqual(it, page, accuracy: 0.07, "\(desk) \(mean)") }
+            XCTAssertEqual(BookTableRenderer.light(0.5, on: desk), SIMD4(1, 1, 1, 0))
+        }
+    }
+
     /// Both reels are whole, and any frame can be had, whichever way it goes.
     func testTheFilmCanBeReadEitherWay() throws {
         let film = BookFilm()
-        for number in [0, 100, 101, 60, 204] { XCTAssertEqual(try XCTUnwrap(film.exactly(number), "\(number)").number, number) }
+        for number in [0, 100, 101, 60, 204] { XCTAssertEqual(try XCTUnwrap(film.exactly(number, on: .night), "\(number)").number, number) }
         for closing in [true, false] {
             let last = closing ? 40 : 164
-            for number in closing ? Array(0...40) : Array((164...204).reversed()) { _ = film.frame(number, closing: closing); usleep(8000) }
+            for number in closing ? Array(0...40) : Array((164...204).reversed()) { _ = film.frame(number, closing: closing, on: .night); usleep(8000) }
             let end = Date().addingTimeInterval(3)
-            while film.frame(last, closing: closing)?.number != last, Date() < end { usleep(5000) }
-            XCTAssertEqual(film.frame(last, closing: closing)?.number, last)
+            while film.frame(last, closing: closing, on: .night)?.number != last, Date() < end { usleep(5000) }
+            XCTAssertEqual(film.frame(last, closing: closing, on: .night)?.number, last)
         }
         // Asked for faster than it can be read, there is always a book.
-        for number in stride(from: 204, through: 0, by: -3) { XCTAssertNotNil(film.frame(number, closing: false), "\(number)") }
+        for number in stride(from: 204, through: 0, by: -3) { XCTAssertNotNil(film.frame(number, closing: false, on: .night), "\(number)") }
+        // Another desk's film is never taken for this one's.
+        let changed = Date().addingTimeInterval(3)
+        while film.frame(90, closing: true, on: .rose)?.number != 90, Date() < changed { usleep(5000) }
+        let rose = try XCTUnwrap(film.frame(90, closing: true, on: .rose)), night = try XCTUnwrap(BookFilm().exactly(90, on: .night))
+        func light(_ picture: CVPixelBuffer) throws -> [Double] {
+            CVPixelBufferLockBaseAddress(picture, .readOnly); defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+            let base = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(picture, 0)), row = CVPixelBufferGetBytesPerRowOfPlane(picture, 0)
+            return stride(from: 20, to: 1480, by: 73).flatMap { y in stride(from: 20, to: 2560, by: 97).map { x in Double(base.load(fromByteOffset: y * row + x * 2, as: UInt16.self)) / 65535 } }
+        }
+        func apart(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).map { abs($0 - $1) }.reduce(0, +) / Double(a.count) }
+        let same = try XCTUnwrap(BookFilm().exactly(90, on: .rose))
+        XCTAssertLessThan(apart(try light(rose.picture), try light(same.picture)), 0.001)
+        XCTAssertGreaterThan(apart(try light(rose.picture), try light(night.picture)), 0.01, "each desk its own")
         // Turned round half way.
         let end = Date().addingTimeInterval(3)
-        while film.frame(90, closing: true)?.number != 90, Date() < end { usleep(5000) }
-        XCTAssertEqual(film.frame(90, closing: true)?.number, 90)
+        while film.frame(90, closing: true, on: .night)?.number != 90, Date() < end { usleep(5000) }
+        XCTAssertEqual(film.frame(90, closing: true, on: .night)?.number, 90)
         film.forget()
     }
 
@@ -144,7 +174,8 @@ final class BookClosingTests: XCTestCase {
         for room in BookAtmosphere.allCases {
             let url = try XCTUnwrap(Bundle.main.url(forResource: "BookDesk-\(room.rawValue)", withExtension: "heic"), room.rawValue)
             let picture = try XCTUnwrap(NSBitmapImageRep(data: try Data(contentsOf: url)))
-            XCTAssertEqual(Double(picture.pixelsWide) / Double(picture.pixelsHigh), 34.0 / 24, accuracy: 0.01)
+            XCTAssertEqual(Double(picture.pixelsWide) / Double(picture.pixelsHigh), 2600.0 / 2250, accuracy: 0.01, "the picture, and its cloth under it")
+            XCTAssertNotNil(BookFilm().exactly(100, on: room), "\(room.rawValue) has its film")
         }
         func room(_ degrees: Double) -> BookAtmosphere {
             BookAtmosphere(ArtworkPalette(accent: .hsb(degrees / 360, 0.7, 0.7), deep: .init(0, 0, 0), fromArtwork: true))

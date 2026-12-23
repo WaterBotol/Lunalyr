@@ -162,7 +162,7 @@ struct NowPlayingView: View {
             guard turn == bookTurn else { return }
             if !shut { bookAway = false }
             // The first frames of the way back.
-            BookFilm.shared.prepare(shut: shut)
+            BookFilm.shared.prepare(shut: shut, on: bookDesk)
         }
     }
 
@@ -191,9 +191,10 @@ struct NowPlayingView: View {
                 guard nowPlaying.currentTrackArtwork === artwork, bookCovers || bookRests else { return }
                 bookDesk = desk
                 bookBoard = board
+                BookFilm.shared.prepare(shut: closesBook || bookRests, on: desk)
             }
         }
-        BookFilm.shared.prepare(shut: seen && (closesBook || bookRests))
+        if seen { BookFilm.shared.prepare(shut: closesBook || bookRests, on: bookDesk) }
     }
 
     /// The player is up here as a book: its desk covers the wallpaper.

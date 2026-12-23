@@ -253,12 +253,14 @@ squircle-shaped badges or icon tiles as ornament).
   tenths of a second as the eye draws up over the open book; it leans back 27 degrees to watch the
   pages and the front board come over, and comes to rest straight above the cover, square on, with a
   little of the pages' foot showing. 3.4 s, and 2 s to open again, the same film backwards
-  (`BookFilm`). `BookTable` lays each frame on the album's desk in the album's cloth. The panel comes up
+  (`BookFilm`). `BookTable` puts the album's cloth and cover on the book in each frame. The panel comes up
   over the shut book in the same place, the same picture. Reduce Motion fades it in.
 - **Its cover and desk** follow the album's colours (`BookAtmosphere`): ember, night, grove, rose, noir.
   Every cover is plain cloth with the album's cover square and whole in it, two fine lines of foil and
   one pattern pressed in without foil. Nothing more: full designs were tried and were too much.
-  The desks are bare wood by a window, no objects (`Tools/book-player`).
+  Each desk has six to ten real objects round its edges, clear of the book as it opens, and one light that says
+  when it is (`Tools/book-player/desks.py`): scanned things and photographs, nothing drawn.
+  The film starts in the page's own light and the desk's comes up as the eye draws away.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows

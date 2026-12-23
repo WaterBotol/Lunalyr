@@ -2,16 +2,18 @@
 using namespace metal;
 
 // Book's own player: a frame of the film of a book closing (BookFilm.swift)
-// on the album's desk, bound in its cloth, its cover on the front.
+// on its desk, bound in the album's cloth, the album's cover on the front.
 
 struct WLTable {
-    // From the stage's points to the front cover, and to the desk.
-    float3x3 cover, desk;
+    // From the stage's points to the front cover.
+    float3x3 cover;
     // The stage's points across and down the drawable, and of its corner from the stage's middle.
     float2 size, corner;
-    // The front board's angle from shut; and 1 with the still of the shut book laid over the film, 2 without a film, 3 the desk alone.
+    // The front board's angle from shut; and 1 with the desk's still in place of its film.
     // How far out of focus the film is (points), as it takes over from the page.
     float angle, still, soft;
+    // The page's light over the desk's, as one takes over from the other, and how much of it there still is.
+    float4 light;
 };
 
 struct WLTableOut { float4 position [[position]]; float2 at; };
@@ -33,50 +35,36 @@ static float3 wlTableFilm(texture2d<float> luma, texture2d<float> chroma, float2
 
 fragment float4 wlTableFragment(WLTableOut in [[stage_in]], constant WLTable &t [[buffer(0)]],
                                 texture2d<float> luma [[texture(0)]], texture2d<float> chroma [[texture(1)]],
-                                texture2d<float> shut [[texture(2)]], texture2d<float> wood [[texture(3)]], texture2d<float> board [[texture(4)]]) {
+                                texture2d<float> shut [[texture(2)]], texture2d<float> board [[texture(3)]]) {
     constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);
-    constexpr sampler tiled(filter::linear, mip_filter::linear, address::mirrored_repeat);
     float2 p = t.corner + in.at * t.size;
-    // The desk: twenty units by sixteen of its thirty-four by twenty-four.
-    float3 d = t.desk * float3(p, 1);
-    float2 on = float2(7.0 / 34.0, 4.0 / 24.0) + d.xy / d.z * float2(20.0 / 34.0, 16.0 / 24.0);
-    float3 colour = wlTableLinear(wood.sample(tiled, on).rgb);
-
+    // The picture is two thirds of a frame, and under it where it is cloth.
+    float2 whole = p / float2(2600, 1500) + 0.5, uv = clamp(whole, 0.0006, 0.9994), below = float2(uv.x * 0.5, (2.0 + uv.y) / 3.0);
     float3 book = 0;
-    float over = 0, cloth = 0;
-    float2 uv = p / float2(2600, 1500) + 0.5;
-    if (t.still < 1.5 && all(uv > 0.0) && all(uv < 1.0)) {
+    float cloth = 0;
+    if (t.still > 0.5) {
+        book = wlTableLinear(shut.sample(smooth, float2(uv.x, uv.y * 2.0 / 3.0)).rgb);
+        cloth = shut.sample(smooth, below).g;
+    } else {
         if (t.soft > 0.05) {
             // Points evenly over the lens.
             for (int i = 0; i < 20; i++) {
                 float r = sqrt((float(i) + 0.5) / 20.0) * t.soft, a = float(i) * 2.39996;
-                float2 at = saturate(uv + r * float2(cos(a), sin(a)) / float2(2600, 1500));
-                book += wlTableLinear(wlTableFilm(luma, chroma, float2(at.x, min(at.y, 0.9992) * 2.0 / 3.0))) / 20.0;
+                float2 at = clamp(uv + r * float2(cos(a), sin(a)) / float2(2600, 1500), 0.0006, 0.9994);
+                book += wlTableLinear(wlTableFilm(luma, chroma, float2(at.x, at.y * 2.0 / 3.0))) / 20.0;
             }
         } else {
-            book = wlTableLinear(wlTableFilm(luma, chroma, float2(uv.x, min(uv.y, 0.9992) * 2.0 / 3.0)));
+            book = wlTableLinear(wlTableFilm(luma, chroma, float2(uv.x, uv.y * 2.0 / 3.0)));
         }
-        float2 half_ = float2(clamp(uv.x, 0.0006, 0.9994) * 0.5, 2.0 / 3.0 + clamp(uv.y, 0.001, 0.999) / 3.0);
-        over = wlTableFilm(luma, chroma, half_).g;
-        cloth = wlTableFilm(luma, chroma, half_ + float2(0.5, 0)).g;
+        cloth = wlTableFilm(luma, chroma, below).g;
     }
-    // The shut book close: 760 points by 840, its three pictures side by side.
-    uv = p / float2(760, 840) + 0.5;
-    if (t.still > 0.5 && t.still < 2.5 && all(uv > 0.0) && all(uv < 1.0)) {
-        float2 in3 = float2(clamp(uv.x, 0.001, 0.999) / 3.0, uv.y), edge = min(uv, 1.0 - uv);
-        float w = smoothstep(0.0, 0.07, min(edge.x, edge.y));
-        book = mix(book, wlTableLinear(shut.sample(smooth, in3).rgb), w);
-        over = mix(over, wlTableLinear(shut.sample(smooth, in3 + float2(1.0 / 3.0, 0)).rgb).g, w);
-        cloth = mix(cloth, wlTableLinear(shut.sample(smooth, in3 + float2(2.0 / 3.0, 0)).rgb).g, w);
-    }
-    colour *= 1.0 - over;
 
     // Filmed in a middling grey: the light on it is the picture over that grey.
     float4 plain = board.sample(smooth, float2(560.0 / 824.0, 900.0 / 1120.0), level(3));
     float3 bound = wlTableLinear(plain.rgb / max(plain.a, 0.01));
     // (The cloth a little under the light on it, for the player's small type:
     // seven to one at its brightest.)
-    float dim = 0.76;
+    float dim = 0.63;
     float3 dressed = book * mix(float3(1), bound / 0.5 * dim, cloth);
     float3 c = t.cover * float3(p, 1);
     float2 face = c.xy / c.z;
@@ -93,5 +81,10 @@ fragment float4 wlTableFragment(WLTableOut in [[stage_in]], constant WLTable &t 
         float2 edge = min(face * float2(412, 560), (1.0 - face) * float2(412, 560));
         dressed = mix(dressed, book / 0.5 * cover, cloth * smoothstep(0.5, 2.5, min(edge.x, edge.y)));
     }
-    return float4(colour + dressed, 1);
+    // (Brightened, its lightest parts keep their drawing.)
+    float3 lit = dressed * t.light.rgb;
+    dressed = mix(lit, select(lit, 0.7 + 0.3 * (1.0 - exp((0.7 - lit) / 0.3)), lit > 0.7), t.light.a);
+    // A stage larger than the picture: the light falls away beyond it.
+    float2 past = max(abs(p) - float2(1300, 750), 0.0);
+    return float4(dressed * exp(-max(past.x, past.y) / 240.0), 1);
 }

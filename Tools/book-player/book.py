@@ -1,8 +1,7 @@
-# The book of Book's own player, and its desks (see README.md beside this file).
-#   Blender -b --factory-startup -P book.py -- book  OUT FROM TO STEP WIDTH SAMPLES
-#   Blender -b --factory-startup -P book.py -- still OUT WIDTH SAMPLES          (the shut book, close)
-#   Blender -b --factory-startup -P book.py -- desk  OUT NAME WIDTH SAMPLES TEXTURES
-#   Blender -b --factory-startup -P book.py -- path  OUT                        (where everything is, as JSON)
+# The book of Book's own player on its five desks (see README.md beside this file).
+#   Blender -b --factory-startup -P book.py -- film DESK OUT FROM TO STEP WIDTH SAMPLES   (DESK: ember night grove rose noir)
+#   Blender -b --factory-startup -P book.py -- path OUT                                   (where everything is, as JSON)
+# BOOK_PRINT, BOOK_WOODS and BOOK_MODELS say where the pages' print, the woods and the objects are.
 # One unit is 100 points of the app's stage. x right, y away from the reader, z up; the shut cover's middle is over 0, 0.
 import bpy, bmesh, json, math, os, sys
 from mathutils import Matrix, Vector
@@ -184,9 +183,9 @@ def material(name, colour, rough, build=None, mask=None):
     b.inputs['Base Color'].default_value = (*colour, 1); b.inputs['Roughness'].default_value = rough
     b.inputs['Specular IOR Level'].default_value = 0.25
     if build: build(t, b)
-    for aov in ('cloth', 'cover', 'rest'):
+    for aov in ('cloth',):
         n = t.nodes.new('ShaderNodeOutputAOV'); n.aov_name = aov
-        n.inputs['Value'].default_value = 1.0 if (mask or 'rest') == aov else 0.0
+        n.inputs['Value'].default_value = 1.0 if mask else 0.0
     return m
 
 def materials():
@@ -222,18 +221,20 @@ def materials():
 
 # ---------------------------------------------------------------- light, camera, pictures
 
-def light(name, at_, to, size, watts, colour):
+def light(name, at_, to, size, watts, colour, seen=True):
     l = bpy.data.lights.new(name, 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = size; l.energy = watts; l.color = colour
     o = bpy.data.objects.new(name, l); bpy.context.collection.objects.link(o)
-    o.visible_glossy = name == 'window'
+    o.visible_glossy = seen and name != 'room'
     o.location = at_; o.rotation_euler = (Vector(to) - Vector(at_)).to_track_quat('-Z', 'Y').to_euler()
 
-def room():
-    # A window up on the left, and what the room gives back.
-    light('window', (-13, 10, 15), (0, 0, 0), (8, 10), 4300, (1.0, 0.97, 0.93))
-    light('room', (12, -9, 14), (0, 0, 0), (16, 16), 1250, (1.0, 0.94, 0.88))
+def world(colour, strength):
     w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[0].default_value = (0.95, 0.97, 1.0, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.24
+    w.node_tree.nodes['Background'].inputs[0].default_value = (*colour, 1); w.node_tree.nodes['Background'].inputs[1].default_value = strength
+
+def bulb(at_, watts, colour, size=0.12):
+    l = bpy.data.lights.new('bulb', 'POINT'); l.energy = watts; l.color = colour; l.shadow_soft_size = size
+    o = bpy.data.objects.new('bulb', l); bpy.context.collection.objects.link(o); o.location = at_; o.visible_glossy = False
+    return o
 
 def setup(width, high, samples):
     s = bpy.context.scene
@@ -243,13 +244,12 @@ def setup(width, high, samples):
     for d in p.devices: d.use = d.type == 'METAL'
     s.cycles.device = 'GPU'; s.cycles.samples = samples; s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = 0.02
     s.cycles.use_denoising = True; s.cycles.denoiser = 'OPENIMAGEDENOISE'; s.cycles.denoising_use_gpu = True; s.cycles.max_bounces = 6; s.cycles.caustics_reflective = s.cycles.caustics_refractive = False
-    s.render.use_persistent_data = False
+    s.render.use_persistent_data = True
     s.view_settings.view_transform = 'Standard'; s.view_settings.look = 'None'
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = width, high, 100
     s.render.image_settings.media_type = 'MULTI_LAYER_IMAGE'; s.render.image_settings.file_format = 'OPEN_EXR_MULTILAYER'; s.render.image_settings.color_depth = '16'; s.render.image_settings.exr_codec = 'DWAA'
     c = bpy.data.cameras.new('eye'); o = bpy.data.objects.new('eye', c); bpy.context.collection.objects.link(o); s.camera = o
     c.sensor_fit = 'HORIZONTAL'; c.sensor_width = 36; c.lens = 36 * EYE / AREA[0]; c.clip_end = 500
-    room()
     return s, o
 
 def aim(o, u):
@@ -265,14 +265,8 @@ def seen(u, point):
     k = EYE / -z
     return (x * k * 100, -(y * k - shift * AREA[0]) * 100)
 
-def catcher():
-    bpy.ops.mesh.primitive_plane_add(size=200); o = bpy.context.object; o.name = 'table'; o.is_shadow_catcher = True
-    m = material('table', (0.16, 0.10, 0.07), 0.6); o.data.materials.append(m)
-    for n in m.node_tree.nodes:
-        if n.type == 'OUTPUT_AOV': n.inputs['Value'].default_value = 0.0
-
 def aovs(s):
-    for n in ('cloth', 'cover', 'rest'):
+    for n in ('cloth',):
         a = s.view_layers[0].aovs.add(); a.name = n; a.type = 'VALUE'
 
 mode, out = A[0], A[1]
@@ -285,42 +279,13 @@ if mode == 'path':
         rows.append({'cover': [face(0, H / 2), face(W, H / 2), face(W, -H / 2), face(0, -H / 2)], 'angle': a, 'near': near,
                      'desk': [seen(u, p) for p in ((-10, 8, 0), (10, 8, 0), (10, -8, 0), (-10, -8, 0))]})
     json.dump(rows, open(out, 'w'))
-elif mode == 'book':
-    first, last, step, width, samples = map(int, A[2:7])
-    s, o = setup(width, round(width * AREA[1] / AREA[0] / 8) * 8, samples); s.render.film_transparent = True; catcher(); aovs(s); m = materials()
+elif mode == 'film':
+    desk, out = A[1], A[2]; first, last, step, width, samples = map(int, A[3:8])
+    s, o = setup(width, round(width * AREA[1] / AREA[0] / 8) * 8, samples); aovs(s)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import desks
+    desks.lay(desk, sys.modules['__main__']); m = materials()
     for f in range(first, last + 1, step):
         name = f'{out}{f:03d}'
         if os.path.exists(name + '.exr'): continue
         build(f / FRAMES, m); aim(o, f / FRAMES)
         s.render.filepath = name; bpy.ops.render.render(write_still=True)
-elif mode == 'still':
-    width, samples = int(A[2]), int(A[3])
-    # The shut book and its shadow, close: 7.6 by 8.4 units about the cover.
-    s, o = setup(width, round(width * 8.4 / 7.6), samples); s.render.film_transparent = True; catcher(); aovs(s); m = materials()
-    build(1.0, m); aim(o, 1.0); o.data.lens = 36 * EYE / 7.6; o.data.shift_y = LOOKS / 7.6
-    s.render.filepath = out; bpy.ops.render.render(write_still=True)
-elif mode == 'desk':
-    name, width, samples, tex = A[2], int(A[3]), int(A[4]), A[5]
-    # wood, how many units its picture is wide, turned, its saturation and brightness, and its stain
-    woods = {'ember': ('dark_wood', 30, 0, 0.95, 0.62, (1.08, 0.95, 0.80)), 'rose': ('rosewood_veneer1', 40, 90, 0.72, 0.40, (1.0, 0.80, 0.92)),
-             'grove': ('oak_veneer_01', 30, 90, 0.80, 0.27, (0.95, 1.0, 0.80)), 'night': ('wood_table_001', 26, 90, 0.10, 0.85, (0.52, 0.74, 1.22)),
-             'noir': ('wood_table_001', 26, 90, 0.10, 0.72, (1.0, 0.97, 0.94))}
-    wood, wide, turn, strong, bright, stain = woods[name]
-    s, o = setup(width, round(width * 24 / 34), samples); s.render.image_settings.media_type = 'IMAGE'; s.render.image_settings.file_format = 'OPEN_EXR'
-    def grain(t, b):
-        c = t.nodes.new('ShaderNodeTexCoord'); p = t.nodes.new('ShaderNodeMapping'); p.inputs['Scale'].default_value = (1 / wide,) * 3; p.inputs['Rotation'].default_value = (0, 0, math.radians(turn)); p.inputs['Location'].default_value = (0.37, 0.23, 0)
-        t.links.new(c.outputs['Object'], p.inputs[0])
-        def picture(kind, data):
-            i = t.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f'{tex}/{wood}_{kind}.jpg')
-            if data: i.image.colorspace_settings.name = 'Non-Color'
-            t.links.new(p.outputs[0], i.inputs[0]); return i
-        d = picture('Diffuse', False); h = t.nodes.new('ShaderNodeHueSaturation'); g = t.nodes.new('ShaderNodeMix')
-        h.inputs['Saturation'].default_value, h.inputs['Value'].default_value = strong, bright; g.data_type = 'RGBA'; g.blend_type = 'MULTIPLY'; g.inputs[0].default_value = 1; g.inputs[7].default_value = (*stain, 1)
-        t.links.new(d.outputs[0], h.inputs['Color']); t.links.new(h.outputs[0], g.inputs[6]); t.links.new(g.outputs[2], b.inputs['Base Color'])
-        t.links.new(picture('Rough', True).outputs[0], b.inputs['Roughness'])
-        n = t.nodes.new('ShaderNodeNormalMap'); n.inputs['Strength'].default_value = 0.6; t.links.new(picture('nor_gl', True).outputs[0], n.inputs['Color']); t.links.new(n.outputs[0], b.inputs['Normal'])
-        b.inputs['Specular IOR Level'].default_value = 0.17
-    bpy.ops.mesh.primitive_plane_add(size=200); bpy.context.object.data.materials.append(material('wood', (0.2, 0.1, 0.05), 0.5, grain))
-    # Straight down: the camera's own moves are laid on it afterwards, as it is flat.
-    o.data.type = 'ORTHO'; o.data.ortho_scale = 34; o.location = (0, 0, 40); o.rotation_euler = (0, 0, 0); o.data.shift_y = 0
-    s.render.filepath = out; bpy.ops.render.render(write_still=True)

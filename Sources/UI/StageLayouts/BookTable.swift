@@ -6,8 +6,8 @@ import SwiftUI
 
 // MARK: - The desk with the book on it
 //
-// One picture of the album's desk, a frame of the film (`BookFilm`) or the
-// still of the shut book, and the album's front board (`BookCover`), put
+// A frame of the desk's film (`BookFilm`), or its still once the book is shut,
+// and the album's cloth and front board (`BookCover`) on the book in it, put
 // together on the graphics chip in one go (BookTable.metal).
 
 /// What a book on a table is drawn from.
@@ -26,9 +26,10 @@ final class BookTableRenderer {
     static let shared = BookTableRenderer()
 
     private struct Uniforms {
-        var cover, desk: simd_float3x3
+        var cover: simd_float3x3
         var size, corner: SIMD2<Float>
         var angle, still, soft: Float
+        var light: SIMD4<Float>
     }
 
     private let device: MTLDevice?
@@ -37,7 +38,6 @@ final class BookTableRenderer {
     private var cache: CVMetalTextureCache?
     private var board: (picture: CGImage, texture: MTLTexture)?
     private var desk: (atmosphere: BookAtmosphere, texture: MTLTexture)?
-    private var still: MTLTexture?
     private var reading: BookAtmosphere?
     static let format = MTLPixelFormat.bgra8Unorm_srgb
 
@@ -57,25 +57,20 @@ final class BookTableRenderer {
 
     // MARK: Its pictures
 
-    /// Reads the desk's picture and the shut book's off the main thread, for
-    /// when the book shuts.
+    /// Reads the desk's still off the main thread, for when the book is shut on it.
     func prepare(_ atmosphere: BookAtmosphere) async {
-        guard let device, desk?.atmosphere != atmosphere || still == nil, reading != atmosphere else { return }
+        guard let device, desk?.atmosphere != atmosphere, reading != atmosphere else { return }
         reading = atmosphere
-        let wantsStill = still == nil
-        let made = await Task.detached(priority: .utility) {
-            (Self.read(Self.name(atmosphere), device), wantsStill ? Self.read("BookShut", device) : nil)
-        }.value
-        reading = nil
-        if let wood = made.0 { desk = (atmosphere, wood) }
-        if let shut = made.1 { still = shut }
+        let made = await Task.detached(priority: .utility) { Self.read(Self.name(atmosphere), device) }.value
+        if reading == atmosphere { reading = nil }
+        if let made { desk = (atmosphere, made) }
     }
 
-    /// Whether everything for `atmosphere` has been read.
-    func knows(_ atmosphere: BookAtmosphere) -> Bool { desk?.atmosphere == atmosphere && still != nil }
+    /// Whether the still for `atmosphere` has been read.
+    func knows(_ atmosphere: BookAtmosphere) -> Bool { desk?.atmosphere == atmosphere }
 
     /// No page and no player: the pictures' memory goes.
-    func forget() { desk = nil; still = nil; board = nil; if let cache { CVMetalTextureCacheFlush(cache, 0) } }
+    func forget() { desk = nil; board = nil; if let cache { CVMetalTextureCacheFlush(cache, 0) } }
 
     private nonisolated static func name(_ atmosphere: BookAtmosphere) -> String { "BookDesk-\(atmosphere.rawValue)" }
 
@@ -117,20 +112,22 @@ final class BookTableRenderer {
     @discardableResult
     func draw(_ book: BookOnTable, part: CGRect, into target: MTLTexture, waits: Bool = false, then: ((MTLCommandBuffer) -> Void)? = nil) -> Int? {
         guard let device, let queue, let pipeline, !BookShot.all.isEmpty else { return nil }
-        if waits || desk == nil {
-            if desk == nil || !(waits && part.width < 500), desk?.atmosphere != book.atmosphere { desk = Self.read(Self.name(book.atmosphere), device).map { (book.atmosphere, $0) } }
-            if still == nil { still = Self.read("BookShut", device) }
-        } else if desk?.atmosphere != book.atmosphere {
-            // The last song's desk until this one's has been read.
-            Task { await prepare(book.atmosphere) }
+        let number = BookShot.number(book.shut), rests = number == BookShot.last
+        if rests, desk?.atmosphere != book.atmosphere {
+            if waits || desk == nil {
+                desk = Self.read(Self.name(book.atmosphere), device).map { (book.atmosphere, $0) } ?? desk
+            } else {
+                // The last song's desk until this one's has been read.
+                Task { await prepare(book.atmosphere) }
+            }
         }
-        let number = BookShot.number(book.shut), rests = number == BookShot.last && still != nil
-        // (Close about the cover the still is all there is to see.)
-        let close = CGRect(x: book.stage.width / 2 - 300, y: book.stage.height / 2 - 340, width: 600, height: 680)
-        let frame = rests && close.contains(part) ? nil : waits ? BookFilm.shared.exactly(number) : BookFilm.shared.frame(number, closing: book.closing)
-        let shot = BookShot.all[rests ? number : frame?.number ?? number]
-        guard let wood = desk?.texture, let painted = texture(of: book.board), let shutBook = still ?? desk?.texture,
-              let buffer = queue.makeCommandBuffer() else { return nil }
+        let still = rests ? desk?.texture : nil
+        let frame = still != nil ? nil : waits ? BookFilm.shared.exactly(number, on: book.atmosphere)
+            : BookFilm.shared.frame(number, closing: book.closing, on: book.atmosphere)
+        // (Nothing to show yet: what is there stays.)
+        guard still != nil || frame != nil else { return nil }
+        let shot = BookShot.all[frame?.number ?? number]
+        guard let painted = texture(of: book.board), let buffer = queue.makeCommandBuffer() else { return nil }
         var held: [CVMetalTexture] = []
         func plane(_ index: Int, _ format: MTLPixelFormat) -> MTLTexture? {
             guard let picture = frame?.picture, let cache else { return nil }
@@ -147,13 +144,14 @@ final class BookTableRenderer {
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         let closer = Self.closer(book.shut, stage: book.stage)
-        var uniforms = Uniforms(cover: BookShot.flat(shot.cover), desk: BookShot.flat(shot.desk),
+        var uniforms = Uniforms(cover: BookShot.flat(shot.cover),
                                 size: SIMD2(Float(part.width / closer), Float(part.height / closer)),
                                 corner: SIMD2(Float((part.minX - book.stage.width / 2) / closer), Float((part.minY - book.stage.height / 2) / closer)),
-                                angle: Float(shot.angle), still: luma == nil ? (rests ? 2 : 3) : rests ? 1 : 0, soft: Float(BookClosing.soft(book.shut)))
+                                angle: Float(shot.angle), still: still == nil ? 0 : 1, soft: Float(BookClosing.soft(book.shut)),
+                                light: still == nil ? Self.light(book.shut, on: book.atmosphere) : SIMD4(1, 1, 1, 0))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        for (n, texture) in [luma ?? wood, chroma ?? wood, shutBook, wood, painted].enumerated() { encoder.setFragmentTexture(texture, index: n) }
+        for (n, texture) in [luma ?? painted, chroma ?? painted, still ?? painted, painted].enumerated() { encoder.setFragmentTexture(texture, index: n) }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         // (Kept until it has been drawn from.)
@@ -162,7 +160,23 @@ final class BookTableRenderer {
         then?(buffer)
         buffer.commit()
         if waits { buffer.waitUntilCompleted() }
-        return frame?.number
+        return frame?.number ?? number
+    }
+
+    /// The page is lit alike in every song and each desk in its own way: the
+    /// film starts in the page's light, and the desk's comes up as the eye
+    /// draws away. (Cut straight to, moonlight was a lamp going out.)
+    static func light(_ shut: Double, on desk: BookAtmosphere) -> SIMD4<Float> {
+        let t = min(1, max(0, (shut - 0.1) / 0.38)), page = Float(1 - t * t * (3 - 2 * t))
+        // The page's mean light over that of the film's first frame.
+        let over: SIMD3<Float> = switch desk {
+        case .ember: SIMD3(1.05, 1.41, 2.24)
+        case .night: SIMD3(2.43, 2.13, 1.63)
+        case .grove: SIMD3(0.89, 0.94, 1.12)
+        case .rose: SIMD3(1.89, 2.39, 2.28)
+        case .noir: SIMD3(1.44, 1.48, 1.63)
+        }
+        return SIMD4(pow(over.x, page), pow(over.y, page), pow(over.z, page), page)
     }
 
     /// The film is 2600 points by 1500. A larger stage sees it closer as it
