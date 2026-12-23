@@ -388,6 +388,14 @@ struct BookPage: Equatable {
             return 1 - min(1, max(0, (time - hide) / Self.pageGone))
         }
 
+        /// How much the hand holding the camera moves it (0...1): not at all
+        /// on the introduction, easing off and on again with the page.
+        func sway(at time: Double) -> Double {
+            if opens, back.map({ time < $0 }) ?? true { return 0 }
+            let t = level(at: time)
+            return t * t * (3 - 2 * t)
+        }
+
         /// How far the page's tag is down (0...1): it goes with the
         /// page's words, and where the song opens on the introduction, not
         /// there until they come back.
@@ -1995,13 +2003,13 @@ struct BookCamera: Equatable {
         camera.focus = focus
         camera.zoom *= 1 - dip
         guard drift else { return camera }
-        let hand = self.hand(time, shake: shake)
+        let sway = page.colophon?.sway(at: time) ?? 1, hand = self.hand(time, shake: shake * sway)
         camera.centre.x += hand.x
         camera.centre.y += hand.y
         camera.zoom *= hand.zoom
         camera.roll += hand.roll
         // The lens hunts a little around the line.
-        camera.focus += 0.05 * wander(time * 0.21, 10)
+        camera.focus += 0.05 * sway * wander(time * 0.21, 10)
         return camera
     }
 
@@ -2342,7 +2350,8 @@ struct BookPageView: View {
         // the roll move the whole picture at once, so no word ever shifts
         // against its neighbours.
         let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: false, roams: !reduceMotion)
-        let hand = reduceMotion || framing == .paragraph ? BookCamera.Hand() : BookCamera.hand(time, shake: look.shake)
+        let sway = page.colophon?.sway(at: time) ?? 1
+        let hand = reduceMotion || framing == .paragraph ? BookCamera.Hand() : BookCamera.hand(time, shake: look.shake * sway)
         let zoom = CGFloat(camera.zoom * hand.zoom)
         let scale = em * zoom
         let handShift = CGSize(width: -CGFloat(hand.x) * scale, height: -CGFloat(hand.y) * scale)
@@ -2358,7 +2367,7 @@ struct BookPageView: View {
         let pivot = stageSize.height * BookCamera.focusHeight
         // The line in focus on screen: where the lean puts it, then the zoom and the hand.
         let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3)
-        let hunt = reduceMotion ? 0 : 0.05 * BookCamera.wander(time * 0.21, 10)
+        let hunt = reduceMotion ? 0 : 0.05 * sway * BookCamera.wander(time * 0.21, 10)
         let unleaned = pivot + CGFloat(camera.focus + hunt - Double(camera.centre.y)) * em
         let focusY = pivot + (unleaned + lean.shift(at: unleaned) - pivot) * zoom + handShift.height
         let anchor = UnitPoint(x: 0.5, y: BookCamera.focusHeight)

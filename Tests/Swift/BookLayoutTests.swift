@@ -1252,6 +1252,13 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(intro.level(at: back + gone), 1, "the page back")
         XCTAssertFalse(intro.veiled(at: back + gone))
         XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
+        // Held still while it is up; by hand again with the page.
+        let still = BookCamera.at(2, page: page, view: view)
+        for time in stride(from: 0.0, to: back, by: 0.1) {
+            XCTAssertEqual(intro.sway(at: time), 0)
+            XCTAssertEqual(BookCamera.at(time, page: page, view: view), still, "at \(time)")
+        }
+        XCTAssertEqual(intro.sway(at: back + gone), 1)
         // A song that opens too soon to read it: just under the last line,
         // where the camera comes to rest after the singing.
         let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics,
