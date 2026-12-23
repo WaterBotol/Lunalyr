@@ -192,6 +192,24 @@ final class MachineTranslationTests: XCTestCase {
         XCTAssertEqual(again.translations[0], "[en] 月が綺麗ですね")
     }
 
+    /// The owner's "jap songs with english lines have english and then translated english".
+    func testLinesAlreadyInAnotherLanguageAreLeftAsTheyAre() async {
+        let fake = FakeTranslator(), subject = translator(fake: fake)
+        subject.update(lines: japanese + [line("I'll wait for the morning", at: 10), line("夜の midnight train", at: 12)], enabled: true, target: "en")
+        await settle(subject)
+        XCTAssertEqual(fake.calls.first?.texts, ["月が綺麗ですね", "走り出す夜", "夜の midnight train"])
+        XCTAssertNil(subject.translations[5])
+        XCTAssertNotNil(subject.translations[6], "a line partly in Japanese is still translated")
+
+        let left = { TranslationLineMap.leaves($0, source: $1, target: "en") }
+        XCTAssertTrue(left("Baby, don't go", "ko"))
+        XCTAssertFalse(left("가지 마 baby", "ko"))
+        // Between languages in the same letters, only a line plainly in the listener's own.
+        XCTAssertTrue(left("I will wait for you until the morning comes", "es"))
+        XCTAssertFalse(left("recuerdo el olor de la lluvia en tu ventana", "es"))
+        XCTAssertFalse(TranslationLineMap.leaves("I will wait for you", source: "es", target: "ja"))
+    }
+
     func testOffSettingAndSourceTranslationsNeverAskTheTranslator() async {
         let fake = FakeTranslator()
         let subject = translator(fake: fake)
@@ -218,12 +236,12 @@ final class MachineTranslationTests: XCTestCase {
         let subject = translator(fake: fake)
         subject.update(lines: japanese, enabled: true, target: "en")
         for _ in 0..<100 where fake.calls.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-        let next = [line("다음 노래", at: 0)]
+        let next = [line("次の歌", at: 0)]
         fake.delay = .zero
         subject.update(lines: next, enabled: true, target: "en")
         await settle(subject)
         try? await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(subject.translations, [0: "[en] 다음 노래"], "The earlier song's answer never shows")
+        XCTAssertEqual(subject.translations, [0: "[en] 次の歌"], "The earlier song's answer never shows")
         subject.update(lines: [], enabled: true, target: "en")
         XCTAssertTrue(subject.translations.isEmpty)
         XCTAssertEqual(subject.state, .idle)

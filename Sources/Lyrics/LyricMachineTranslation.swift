@@ -166,10 +166,11 @@ enum MachineTranslationPolicy {
 enum TranslationLineMap {
     /// The distinct sung lines to translate, in order of first appearance.
     /// Instrumental breaks, credits and lines without letters are left out.
-    static func texts(for lines: [LyricsFetcher.Line]) -> [String] {
+    /// So are those `reads` says the listener can already read.
+    static func texts(for lines: [LyricsFetcher.Line], reads: (String) -> Bool = { _ in false }) -> [String] {
         var seen = Set<String>(), result: [String] = []
         for line in lines {
-            guard let text = translatable(line), seen.insert(text).inserted else { continue }
+            guard let text = translatable(line), !reads(text), seen.insert(text).inserted else { continue }
             result.append(text)
         }
         return result
@@ -188,6 +189,21 @@ enum TranslationLineMap {
             result[index] = answer
         }
         return result
+    }
+
+    /// Whether a line of a song in `source` is not in that language, so it
+    /// is left as it is: an English line in a Japanese song came back as
+    /// other English. For a language with letters of its own that is a line
+    /// with none of them; between two in Latin letters, one that is plainly
+    /// in the `target` already.
+    static func leaves(_ text: String, source: String, target: String) -> Bool {
+        let own = TranslationLanguages.scripts(ofLanguage: source)
+        if !own.contains(.latin) { return own.isDisjoint(with: TranslationLanguages.scripts(of: text)) }
+        guard TranslationLanguages.scripts(ofLanguage: target).contains(.latin) else { return false }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = [NLLanguage(MachineTranslationPolicy.key(source)), NLLanguage(MachineTranslationPolicy.key(target))]
+        recognizer.processString(text)
+        return recognizer.languageHypotheses(withMaximum: 2)[NLLanguage(MachineTranslationPolicy.key(target)), default: 0] > 0.9
     }
 
     /// `texts` paired with the answers that came back in the same order.
@@ -344,11 +360,13 @@ final class LyricMachineTranslator: ObservableObject {
         state = .idle
         task = Task { [weak self] in
             let prepare = Task.detached(priority: .utility) { () -> (MachineTranslationPolicy.Decision, [String], [String: String]?) in
-                let texts = TranslationLineMap.texts(for: lines)
+                var texts = TranslationLineMap.texts(for: lines)
                 let decision = MachineTranslationPolicy.decide(lines: lines, enabled: true, available: true,
                                                                detected: detector.language(of: texts),
                                                                target: target, preferred: preferred)
                 guard case .translate(let source, let target) = decision else { return (decision, texts, nil) }
+                texts = TranslationLineMap.texts(for: lines) { TranslationLineMap.leaves($0, source: source, target: target) }
+                if texts.isEmpty { return (.skip(.readsLanguage), texts, nil) }
                 let key = TranslationLineMap.cacheKey(texts: texts, source: source, target: target)
                 return (decision, texts, cache.translations(for: key))
             }
