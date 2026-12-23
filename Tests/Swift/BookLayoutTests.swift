@@ -332,29 +332,30 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    /// The owner's "add the word by word ghost preview thing from normal layouts in there".
-    func testAReadingShowsFaintlyWhenItsWordIsNextAndIsWrittenAlongWithTheVoice() throws {
+    /// The owner's "romanisation should just have the word burn fade in as
+    /// its sung": nothing of one before its word, then all of it at once,
+    /// in the word's own time.
+    func testAReadingBurnsInAsItsWordIsSung() throws {
         var song = self.song
         song[1] = line("海の 見える 町", song[1].start, step: 0.45)
         let page = page(song), measure = BookMeasure(metrics: .book), place = try XCTUnwrap(page.place(row: 1))
         let notes = BookReading.notes(.words(["umi no", "mieru", "machi"]), row: 1, page: page, width: { measure.width($0) })
-        XCTAssertEqual(notes.map(\.after), [nil, notes[0].start, notes[1].start])
-        for note in notes {
-            let lead = 0.4
-            XCTAssertEqual(note.preview(at: note.start - lead - 0.01, lead: lead), 0)
-            XCTAssertEqual(note.preview(at: note.start, lead: lead), 1)
-            XCTAssertEqual(note.preview(at: note.start, lead: nil), 0, "none with the setting off")
-            // Only ever the next word's.
-            if let after = note.after { XCTAssertEqual(note.preview(at: after, lead: 1.2), 0) }
+        // One over the whole line comes word by word too, along with the
+        // words under it.
+        let whole = BookReading.notes(.whole("umi no mieru machi"), row: 1, page: page, width: { measure.width($0) })
+        XCTAssertEqual(whole.map(\.text), ["umi", "no", "mieru", "machi"])
+        XCTAssertEqual(whole.map(\.start), whole.map(\.start).sorted()); XCTAssertEqual(whole[0].start, place.start, accuracy: 1e-9)
+        XCTAssertEqual(whole.last!.end, place.end, accuracy: 0.01)
+        for (a, b) in zip(whole, whole.dropFirst()) {
+            XCTAssertEqual(b.x - a.x, (measure.width(a.text) + measure.width(" ")) * a.size, accuracy: 1e-9)
+            XCTAssertLessThan(a.start, b.start)
         }
-        // One over the whole line keeps to the words under it.
-        let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == 1 }
-        let whole = try XCTUnwrap(BookReading.notes(.whole("umi no mieru machi"), row: 1, page: page, width: { measure.width($0) }).first)
-        XCTAssertEqual(whole.voice(at: place.start - 0.1), 0)
-        XCTAssertEqual(whole.voice(at: lyrics[0].end), whole.beats[0].to, accuracy: 0.02)
-        XCTAssertEqual(whole.voice(at: lyrics.last!.end), 1)
-        let along = stride(from: place.start, to: place.end, by: 0.05).map(whole.voice)
-        XCTAssertEqual(along, along.sorted())
+        for note in notes + whole {
+            func burnt(_ t: Double) -> Double { BookInk.burnt(start: note.start, end: note.end, time: t) }
+            XCTAssertEqual(burnt(note.start - 0.1), 0)
+            XCTAssertGreaterThan(burnt(note.start + 0.05), 0); XCTAssertLessThan(burnt(note.start + 0.2), 1, "slow enough to be seen")
+            XCTAssertEqual(burnt(max(note.end, note.start + BookInk.sung.lowerBound)), 1)
+        }
     }
 
     /// The owner's "highlighting variation in non-english songs is kinda bad they all use the same thing".
@@ -1157,28 +1158,41 @@ final class BookLayoutTests: XCTestCase {
 
     // MARK: Backing vocals, duets and credits
 
-    /// "background vocals should only fade in right before its sung for
-    /// book" (the owner, 23 Dec 2026): nothing of one until half a second
-    /// before its own word, and all of it as the word begins.
-    func testABackingVocalFadesInOnlyJustBeforeItIsSung() throws {
-        var song = self.song
-        song[1] = line("hold me tonight (hold me)", 4, step: 0.7)
-        let page = BookPage.compose(song, seed: 7, metrics: metrics)
-        let place = try XCTUnwrap(page.place(row: 1))
-        let backing = page.lines.flatMap(\.parts).compactMap(\.lyric).filter { $0.row == 1 && $0.backing }
-        XCTAssertEqual(backing.count, 2)
-        for lyric in backing {
-            func shown(_ t: Double) -> Double { BookInk.faded(BookInk.progress(lyric, place: place, time: t)) }
-            XCTAssertEqual(shown(lyric.start - 0.53), 0, "nothing while the line before it is sung")
-            XCTAssertLessThan(shown(lyric.start - 0.3), 0.15)
-            XCTAssertEqual(shown(lyric.start), 1, accuracy: 1e-9, "all there as it is sung")
-            var last = 0.0
-            for t in stride(from: lyric.start - 0.6, through: lyric.start, by: 1.0 / 120) {
-                XCTAssertGreaterThanOrEqual(shown(t), last)
-                XCTAssertLessThan(shown(t) - last, 0.05, "a fade")
-                last = shown(t)
+    /// "background vocals ... should just have the word burn fade in as its
+    /// sung" (the owner, 23 Dec 2026): nothing of one until its own word is
+    /// sung, and all of it there by the end of a word of any length.
+    func testABackingVocalBurnsInAsItIsSung() throws {
+        for step in [0.2, 0.7, 2.5] {
+            var song = self.song
+            song[1] = line("hold me tonight (hold me)", 4, step: step)
+            let page = BookPage.compose(song, seed: 7, metrics: metrics)
+            let place = try XCTUnwrap(page.place(row: 1))
+            let backing = page.lines.flatMap(\.parts).compactMap(\.lyric).filter { $0.row == 1 && $0.backing }
+            XCTAssertEqual(backing.count, 2)
+            for lyric in backing {
+                func shown(_ t: Double) -> Double { BookInk.progress(lyric, place: place, time: t) }
+                XCTAssertEqual(shown(lyric.start - 0.07), 0, "nothing while the word before it is sung")
+                XCTAssertGreaterThan(shown(lyric.start + 0.1), 0.1); XCTAssertLessThan(shown(lyric.start + 0.2), 0.7)
+                XCTAssertEqual(shown(max(lyric.end, lyric.start + 0.45)), 1, "\(step)")
+                XCTAssertEqual(shown(lyric.start + 1), 1, "a long one can be read while it is held")
             }
         }
+    }
+
+    /// The owner's "twitching words in other languages": a word timed character by
+    /// character, or by its syllables, moves as one.
+    func testAWordTimedInPartsMovesAsOne() {
+        func timed(_ parts: [String], _ text: String) -> LyricsFetcher.Line {
+            let words = parts.enumerated().map { LyricsFetcher.Word(text: $1, start: 4 + Double($0) * 0.2, end: 4.18 + Double($0) * 0.2) }
+            return .init(start: 4, end: words.last!.end, text: text, words: words, isInstrumental: false, wordTimed: true)
+        }
+        let japanese = timed("窓辺に座って海を見ていた".map(String.init), "窓辺に座って海を見ていた")
+        let voices = BookPage.voices([japanese, timed(["to", "mor", "row", "I", "go"], "tomorrow I go")], glue: [:])
+        let words = Dictionary(grouping: voices[0]!.indices) { voices[0]![$0] }.sorted { $0.value[0] < $1.value[0] }
+            .map { $0.value.map { String(Array("窓辺に座って海を見ていた")[$0]) }.joined() }
+        XCTAssertEqual(words, ["窓辺に", "座って", "海を", "見ていた"])
+        XCTAssertEqual(voices[1]!.map(\.lowerBound), [4, 4, 4, 4.6, 4.8])
+        for (index, voice) in voices[0]!.enumerated() { XCTAssertTrue(voice.contains(japanese.words[index].start)) }
     }
 
     // MARK: The word being sung
@@ -1193,7 +1207,7 @@ final class BookLayoutTests: XCTestCase {
             func up(_ t: Double) -> Double { BookVoice.raised(start: start, end: end, time: t) }
             XCTAssertGreaterThan(times.map(up).max()!, 0.99, "all the way up, however quick")
             for (a, b) in zip(times, times.dropFirst()) { XCTAssertLessThan(abs(up(b) - up(a)), 0.03) }
-            for t in times where !BookVoice.moves(lyric, at: t) { XCTAssertLessThan(up(t), 0.001, "at \(t)") }
+            for t in times where !BookVoice.moves(lyric.start...lyric.end, at: t) { XCTAssertLessThan(up(t), 0.001, "at \(t)") }
         }
         XCTAssertEqual(BookVoice.raised(start: 10, end: 13, time: 12.5), 1, accuracy: 1e-9, "a held word stays up")
     }
@@ -1332,12 +1346,17 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(page.level(at: back + gone), 1, "the page back")
         XCTAssertNil(page.fading(at: back + gone))
         XCTAssertLessThanOrEqual(back + gone, page.places[0].start - BookCamera.lead + 0.001, "back before the first line")
-        // Held still while it is up; by hand again with the page.
-        let still = BookCamera.at(2, page: page, view: view)
+        // Held by hand while it is up too, only steadier than on the page
+        // (the owner: "add back introduction camera shake just reduce it").
+        XCTAssertEqual(page.leans(at: 2), 0, "seen straight on")
+        var least = CGPoint(x: Double.infinity, y: .infinity), most = CGPoint(x: -Double.infinity, y: -.infinity)
         for time in stride(from: 0.0, to: back, by: 0.1) {
-            XCTAssertEqual(page.sway(at: time), 0)
-            XCTAssertEqual(BookCamera.at(time, page: page, view: view), still, "at \(time)")
+            XCTAssertEqual(page.sway(at: time), BookPage.introductionSway, accuracy: 1e-9)
+            let at = BookCamera.at(time, page: page, view: view).centre
+            least = CGPoint(x: min(least.x, at.x), y: min(least.y, at.y)); most = CGPoint(x: max(most.x, at.x), y: max(most.y, at.y))
         }
+        XCTAssertGreaterThan(most.x - least.x, 0.02); XCTAssertGreaterThan(most.y - least.y, 0.02)
+        XCTAssertLessThan(most.x - least.x, 0.8); XCTAssertLessThan(most.y - least.y, 0.8)
         XCTAssertEqual(page.sway(at: back + gone), 1)
         // A song that opens too soon to read it: just under the last line,
         // where the camera comes to rest after the singing.
@@ -1405,22 +1424,47 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertNil(page.closing(duration: 0), "not known: never")
         XCTAssertEqual(page.closing(at: nil).fading(at: 1e5), nil)
 
-        // An introduction at the end stays until the words would have gone,
-        // rather than the page coming back for a moment.
+        // An introduction at the end comes at the very end, and is still up
+        // when the song is over, to burn off as the next one's burns on (the
+        // owner: "introduction at end should appear at very end and should
+        // fade into next introduction").
         let soon = BookPage.compose(song, seed: 7, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics)
-        let end = try XCTUnwrap(soon.colophon), back = try XCTUnwrap(end.back)
-        let short = soon.closing(at: back + 1)
-        XCTAssertNil(short.colophon?.back)
-        XCTAssertEqual(short.rests.count, soon.rests.count - 1, "and the camera with it")
-        for time in stride(from: end.hide + gone, to: back + 6, by: 0.1) { XCTAssertTrue(short.bare(at: time), "\(time)") }
-        XCTAssertTrue(short.introduction(from: end.title!.start, at: back + 0.9).isWhole)
-        XCTAssertFalse(short.introduces(at: back + 1 + BookPage.Colophon.leaving + 0.001), "and burns off then")
-        XCTAssertEqual(soon.closing(at: back + 60).colophon, end, "time for both")
-        XCTAssertNil(soon.closing(at: end.start + 0.5).colophon, "no time to read it: not shown")
+        let end = try XCTUnwrap(soon.colophon), last = try XCTUnwrap(soon.places.map(\.end).max())
+        XCTAssertFalse(end.opens)
+        for extra in [12.0, 30, 90] {
+            let over = last + extra, late = soon.ending(duration: over)
+            let moved = try XCTUnwrap(late.colophon, "\(extra)")
+            XCTAssertNil(moved.back); XCTAssertNil(late.closes)
+            XCTAssertGreaterThan(moved.hide, last)
+            XCTAssertEqual(moved.last - moved.hide, end.last - end.hide, accuracy: 1e-9, "the same, only later")
+            XCTAssertGreaterThanOrEqual(moved.hide, end.hide)
+            if extra > 20 {
+                XCTAssertEqual(moved.last + BookPage.Colophon.enters + BookPage.Colophon.stays, over, accuracy: 0.01)
+                XCTAssertNil(late.fading(at: moved.hide - 0.01), "the page there until then")
+            }
+            XCTAssertTrue(late.introduction(from: moved.title!.start, at: over).isWhole)
+            XCTAssertTrue(late.introduces(at: over + 5), "whenever the next song comes")
+            // The camera is on it, wherever it had drifted to.
+            let camera = BookCamera.at(over, page: late, view: CGSize(width: 28, height: 18), drift: false)
+            XCTAssertEqual(Double(camera.centre.x), moved.centre, accuracy: 0.05); XCTAssertEqual(Double(camera.centre.y), moved.middle, accuracy: 0.05)
+            // And comes to it without a jump.
+            var before = BookCamera.at(last, page: late, view: CGSize(width: 28, height: 18), drift: false).centre
+            for time in stride(from: last, to: over, by: 1.0 / 60) {
+                let at = BookCamera.at(time, page: late, view: CGSize(width: 28, height: 18), drift: false).centre
+                XCTAssertLessThan(hypot(at.x - before.x, at.y - before.y), 0.35, "\(extra) at \(time)")
+                before = at
+            }
+        }
+        let hurried = soon.ending(duration: last + 2)
+        XCTAssertNil(hurried.colophon, "no time to read it: not shown")
+        XCTAssertNotNil(hurried.closes)
+        XCTAssertEqual(soon.ending(duration: 0), soon, "not known: as it was")
+        XCTAssertEqual(page.ending(duration: length), ending, "one that opened on it burns off")
+        let short = soon.ending(duration: last + 14), up = try XCTUnwrap(short.colophon)
 
         // Given up for another song, wherever it is: from just as it was,
         // and all gone in a moment.
-        for (whole, times) in [(ending, [0.5, 1.4, 5, 7.5, 9, sung, closes + 1]), (short, [sung, end.hide + 0.5, end.start + 0.4, back])] {
+        for (whole, times) in [(ending, [0.5, 1.4, 5, 7.5, 9, sung, closes + 1]), (short, [last, up.hide + 0.5, up.start + 0.4, last + 14])] {
             for time in times {
                 var page = whole
                 let level = page.level(at: time), title = page.colophon.map { page.introduction(from: $0.start, at: time).level }
@@ -1439,10 +1483,12 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    /// From one song's page to the next's: the old one stays on its paper
-    /// while its words go, and only then does the next come in over it.
+    /// From one song's page to the next's: the new one's paper comes in at
+    /// once under the old one's words as they burn off. While its lyrics are
+    /// looked for the old paper waits, bare.
     @MainActor
     func testOnePageGivesWayToTheNext() {
+        typealias Fade = LyricSceneMemory.Fade
         func content(_ layout: LyricComposition) -> LyricSceneContent {
             var content = LyricSceneContent(lines: song)
             content.layout = layout
@@ -1455,14 +1501,44 @@ final class BookLayoutTests: XCTestCase {
             let memory = LyricSceneMemory()
             _ = memory.observe(key: key(1), content: content(from), time: 20, wall: 100, jump: nil, turnsPages: turns)
             _ = memory.observe(key: key(1), content: content(from), time: 24, wall: 104, jump: nil, turnsPages: turns)
-            let first = memory.observe(key: key(2, kind), content: content(to), time: 0, wall: 104.01, jump: nil, turnsPages: turns)
+            func then(_ kind: LyricSceneKey.Kind, _ layout: LyricComposition, _ age: Double) -> LyricSceneMemory.Transition {
+                memory.observe(key: key(2, kind), content: content(layout), time: age, wall: 104.01 + age, jump: nil, turnsPages: turns)
+            }
+            let first = then(kind, to, 0)
             XCTAssertEqual(first.outgoing?.fade, page ? .page : .song, "\(kind) \(from) \(to)")
             guard page else { continue }
-            let burning = memory.observe(key: key(2, kind), content: content(to), time: 0.4, wall: 104.41, jump: nil, turnsPages: turns)
-            XCTAssertEqual(burning.incomingPresence, 0); XCTAssertEqual(burning.outgoingPresence, 1)
-            let bare = memory.observe(key: key(2, kind), content: content(to), time: 1.1, wall: 105.11, jump: nil, turnsPages: turns)
-            XCTAssertEqual(bare.incomingPresence, 1); XCTAssertEqual(bare.outgoingPresence, 1)
-            XCTAssertTrue(memory.observe(key: key(2, kind), content: content(to), time: 2.2, wall: 106.21, jump: nil, turnsPages: turns).leaving.isEmpty)
+            XCTAssertEqual(first.incomingPresence, 0); XCTAssertEqual(first.outgoingPresence, 1)
+            guard kind == .loading else {
+                let coming = then(.synced, .book, Fade.pageIn / 2)
+                XCTAssertEqual(coming.incomingPresence, 0.5, accuracy: 0.01); XCTAssertEqual(coming.outgoingPresence, 1, "never through to the wallpaper")
+                XCTAssertEqual(then(.synced, .book, Fade.pageIn + 0.01).incomingPresence, 1)
+                XCTAssertTrue(coming.outgoing!.burns(at: 104.01 + BookPage.Cut.gone))
+                XCTAssertFalse(coming.outgoing!.burns(at: 104.02 + Fade.pageStays))
+                XCTAssertTrue(then(.synced, .book, Fade.pageStays + 0.1).leaving.isEmpty)
+                continue
+            }
+            // Its paper waits, and then the next page comes in over it.
+            for age in stride(from: 0.2, through: 3, by: 0.2) { XCTAssertEqual(then(.loading, .book, age).outgoingPresence, 1, "\(age)") }
+            let found = then(.synced, .book, 3.2)
+            XCTAssertEqual(found.incomingPresence, 0); XCTAssertEqual(found.leaving.map(\.scene.key.track), [1], "no notice of the looking among them")
+            XCTAssertEqual(then(.synced, .book, 3.2 + Fade.pageIn / 2).outgoingPresence, 1)
+            let done = then(.synced, .book, 3.21 + Fade.pageIn)
+            XCTAssertEqual(done.incomingPresence, 1); XCTAssertTrue(done.leaving.isEmpty)
+        }
+        // Not for ever; and not where no page comes after it.
+        for after in [LyricSceneKey.Kind.loading, .missing] {
+            let memory = LyricSceneMemory()
+            _ = memory.observe(key: key(1), content: content(.book), time: 24, wall: 100, jump: nil, turnsPages: true)
+            _ = memory.observe(key: key(1), content: content(.book), time: 24, wall: 104, jump: nil, turnsPages: true)
+            for age in stride(from: 0.01, to: 2, by: 0.1) {
+                _ = memory.observe(key: key(2, .loading), content: content(.book), time: age, wall: 104 + age, jump: nil, turnsPages: true)
+            }
+            var last = 1.0
+            for age in stride(from: 2.0, to: 8, by: 0.1) {
+                last = memory.observe(key: key(2, after), content: content(.book), time: age, wall: 104 + age, jump: nil, turnsPages: true).outgoingPresence
+                XCTAssertEqual(last > 0.99, after == .loading ? age < Fade.pageWaits + 0.05 : age < 2.05, "\(after) \(age)")
+            }
+            XCTAssertEqual(last, 0)
         }
     }
 

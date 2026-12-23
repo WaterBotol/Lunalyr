@@ -63,6 +63,8 @@ struct LyricLayer: View {
     /// Room the karaoke corner title keeps clear at the top (the menu bar).
     @Environment(\.karaokeTopInset) private var karaokeTopInset
     @Environment(\.textThreadDocked) private var threadDocked
+    @Environment(\.bookShut) private var bookShut
+    @Environment(\.menuBarPage) private var menuBarPage
     @ObservedObject private var memory = StyleMemory.shared
     @StateObject private var scenes = LyricSceneMemory()
     @StateObject private var cache = LyricLayerCache()
@@ -315,7 +317,16 @@ struct LyricLayer: View {
             } else if shown > 0.001 {
                 ZStack {
                     ForEach(transition.leaving, id: \.scene.id) { leaving in
-                        if leaving.presence > 0.001 {
+                        if leaving.presence > 0.001, turnsPage(leaving.scene, wall: wall, layer: layer) {
+                            if leaving.scene.followed?.page != true || transition.incomingPresence < 1 {
+                            // Its bare paper, under the next song's page.
+                            drawing(leaving.scene.content).songPage(
+                                leaving.scene.content, key: leaving.scene.key, time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
+                                layer: layer, cut: Self.cut(leaving.scene, wall: wall), layers: .paper)
+                                .preference(key: BookCoversWallpaper.self, value: true)
+                                .opacity(leaving.presence)
+                            }
+                        } else if leaving.presence > 0.001 {
                             // A song change dissolves softly; a seek or a
                             // source upgrade redraws the same place and
                             // only fades.
@@ -339,8 +350,7 @@ struct LyricLayer: View {
                                 drawer.scene(leaving.scene.content, key: leaving.scene.key,
                                              time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
                                              energy: energy, ink: ink, layer: layer,
-                                             cut: leaving.scene.fade == .page || leaving.scene.fade == .song
-                                                 ? .init(at: leaving.scene.time, age: max(0, wall - leaving.scene.wall)) : nil)
+                                             cut: Self.cut(leaving.scene, wall: wall))
                                 if drawsCard {
                                     drawer.openingTitle(leaving.scene.content, key: leaving.scene.key,
                                                         time: leaving.scene.renderTime(at: wall), staying: false)
@@ -351,13 +361,24 @@ struct LyricLayer: View {
                                 .scaleEffect(1 - 0.012 * dissolve)
                         }
                     }
+                    // (On the last song's page nothing says that this one's
+                    // lyrics are being looked for.)
+                    let waits = key.kind == .loading && transition.leaving.contains { $0.scene.fade == .page && $0.scene.followed == nil }
                     scene(content, key: key, time: time, wall: wall, live: true, energy: energy, ink: ink, layer: layer)
-                        .opacity(transition.incomingPresence)
+                        .opacity(waits ? 0 : transition.incomingPresence)
+                    // What was on that page burns off over this one's as
+                    // this one's introduction burns on.
+                    ForEach(transition.leaving.filter { $0.scene.burns(at: wall) && turnsPage($0.scene, wall: wall, layer: layer) }, id: \.scene.id) { leaving in
+                        drawing(leaving.scene.content).songPage(
+                            leaving.scene.content, key: leaving.scene.key, time: leaving.scene.renderTime(at: wall), wall: wall, live: false,
+                            layer: layer, cut: Self.cut(leaving.scene, wall: wall), layers: .ink)
+                            .allowsHitTesting(false)
+                    }
                     // The song's card, at one place in the view tree whether
                     // it stays or not, so a fade never builds it (or its
                     // moving cover) afresh.
                     // In Book, its own introduction page stands in for it.
-                    if !bookHoldsCard(content, key: key, time: time, live: true, layer: layer) {
+                    if !waits, !bookHoldsCard(content, key: key, time: time, live: true, layer: layer) {
                         openingTitle(content, key: key, time: time, coverFade: coverFade)
                             .opacity(Self.liveCardLevel(staying: staying != nil, key: key, transition: transition))
                     }
@@ -365,6 +386,14 @@ struct LyricLayer: View {
                 // Hiding the lyrics dissolves them softly rather than cutting.
                 .opacity(shown)
                 .blur(radius: reduceMotion ? 0 : (1 - shown) * 9)
+            }
+        }
+        .background {
+            // The page's own top, for the strip over the menu bar.
+            if let menuBarPage {
+                MenuBarPageFeed(displayID: menuBarPage.displayID, page: pageStrip(menuBarPage, content, key: key, time: time, wall: wall,
+                                                                                  transition: transition, shown: shown, layer: layer))
+                    .frame(width: 0, height: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -597,9 +626,7 @@ struct LyricLayer: View {
                     textThread(lines, time: time, live: live, credits: cues)
                 } else if book {
                     // Book: the song as a page, over the whole layer.
-                    bookPage(lines, title: content.title, artist: content.artist, credits: cues.map(\.text), time: time, layer: layer,
-                             titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall),
-                             tag: bookTag(content, layer: layer), duration: content.duration, cut: cut)
+                    songPage(content, key: key, time: time, wall: wall, live: live, layer: layer, cut: cut)
                 } else {
                     currentLine(lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
@@ -1048,12 +1075,69 @@ struct LyricLayer: View {
         composition(at: shownIndex(scene, time: time, live: live) ?? 0) == .book
     }
 
+    /// Whether a leaving scene goes as a page: its paper and its ink apart
+    /// (`Fade.page`). Not where the book is shut on the desk.
+    private func turnsPage(_ scene: LyricSceneMemory.Outgoing, wall: Double, layer: CGSize) -> Bool {
+        guard scene.fade == .page, bookShut.amount <= 0.0005 else { return false }
+        return drawing(scene.content).bookHoldsCard(scene.content, key: scene.key, time: scene.renderTime(at: wall), live: false, layer: layer)
+    }
+
+    /// Where a leaving song's page was given up.
+    private static func cut(_ scene: LyricSceneMemory.Outgoing, wall: Double) -> BookPage.Cut? {
+        scene.fade == .page || scene.fade == .song ? .init(at: scene.time, age: max(0, wall - scene.wall)) : nil
+    }
+
+    /// A song's Book page with everything on it, or only its paper or ink.
+    private func songPage(_ content: LyricSceneContent, key: LyricSceneKey, time: Double, wall: Double, live: Bool, layer: CGSize,
+                          cut: BookPage.Cut?, layers: BookPageView.Layers = .all, strip: CGFloat? = nil) -> some View {
+        let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
+                               machineTranslations: content.machineTranslations)
+        let cues = style.creditCues
+            ? LyricCreditCues.cues(in: lines.lines, title: content.title, artist: content.artist,
+                                   notBefore: openingSchedule(content, key: key)?.clears ?? 0) : []
+        return bookPage(lines, title: content.title, artist: content.artist, credits: cues.map(\.text), time: time, layer: layer,
+                        titlePage: bookTitlePage(content), cover: bookCover(content, key: key, wall: wall),
+                        tag: bookTag(content, layer: layer), duration: content.duration, cut: cut, layers: layers, strip: strip)
+    }
+
+    /// The top of the page, for the strip over the menu bar: what `stage`
+    /// draws of it now, in the same order. Nil where no page is up.
+    private func pageStrip(_ request: MenuBarPageFeed.Request, _ content: LyricSceneContent, key: LyricSceneKey, time: Double, wall: Double,
+                           transition: LyricSceneMemory.Transition, shown: Double, layer: CGSize) -> AnyView? {
+        guard request.draws, shown > 0.001, !extras.karaoke else { return nil }
+        let live = key.kind == .synced && bookHoldsCard(content, key: key, time: time, live: true, layer: layer)
+        let leaving = transition.leaving.filter { leaving in
+            leaving.presence > 0.001 && leaving.scene.key.kind == .synced && drawing(leaving.scene.content)
+                .bookHoldsCard(leaving.scene.content, key: leaving.scene.key, time: leaving.scene.renderTime(at: wall), live: false, layer: layer)
+        }
+        guard live || !leaving.isEmpty else { return nil }
+        // (Closing into its book it is drawn whole: what was at its middle
+        // comes up to its top.)
+        let height = request.whole ? nil : Optional(request.height)
+        func old(_ scene: LyricSceneMemory.Outgoing, _ layers: BookPageView.Layers) -> some View {
+            drawing(scene.content).songPage(scene.content, key: scene.key, time: scene.renderTime(at: wall), wall: wall, live: false, layer: layer,
+                                            cut: Self.cut(scene, wall: wall), layers: layers, strip: height)
+        }
+        return AnyView(MenuBarPage(displayID: request.displayID, shut: bookShut, page: AnyView(ZStack(alignment: .topLeading) {
+            ForEach(leaving, id: \.scene.id) { leaving in
+                old(leaving.scene, turnsPage(leaving.scene, wall: wall, layer: layer) ? .paper : .all).opacity(leaving.presence)
+            }
+            if live {
+                songPage(content, key: key, time: time, wall: wall, live: true, layer: layer, cut: nil, strip: height)
+                    .opacity(transition.incomingPresence)
+            }
+            ForEach(leaving.filter { $0.scene.burns(at: wall) && turnsPage($0.scene, wall: wall, layer: layer) }, id: \.scene.id) { old($0.scene, .ink) }
+        }
+        .opacity(shown)
+        .environment(\.lyricReduceMotion, reduceMotion))))
+    }
+
     /// Book (`BookPageView`): the whole song set into the prose of a page,
     /// the camera on the line being sung. A small stage shows the verse as a
     /// paragraph instead of a close-up.
     private func bookPage(_ scene: SceneLines, title: String?, artist: String?, credits: [String], time: Double, layer: CGSize,
                           titlePage: BookPage.TitlePage = .init(), cover: (image: NSImage?, level: Double) = (nil, 1),
-                          tag: BookTag.Held? = nil, duration: Double = 0, cut: BookPage.Cut? = nil) -> some View {
+                          tag: BookTag.Held? = nil, duration: Double = 0, cut: BookPage.Cut? = nil, layers: BookPageView.Layers = .all, strip: CGFloat? = nil) -> some View {
         let framing = BookCamera.Framing.automatic(stage: layer)
         // Readings in place of the lyric are set into the prose instead of it.
         let replaced = readingDisplay == .replace
@@ -1067,7 +1151,7 @@ struct LyricLayer: View {
         }
         // Its words burn off as the song ends, or as it is given up for another.
         if framing == .closeUp {
-            page = page.closing(at: page.closing(duration: duration))
+            page = page.ending(duration: duration, roams: !reduceMotion)
             page.cut = cut
         }
         let readings = readingDisplay == .below
@@ -1096,17 +1180,29 @@ struct LyricLayer: View {
                 if !byWord.isEmpty { actions[row] = byWord }
             }
         }
-        cache.bookActing = actions.flatMap { row, words in
-            let kept = lines[row].words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-            return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...Self.actionEnds(start: kept[$0].start, end: kept[$0].end) }
+        // (The page being sung, not the ink of one burning off over it.)
+        if cut == nil, strip == nil {
+            cache.bookActing = actions.flatMap { row, words in
+                let kept = lines[row].words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+                return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...Self.actionEnds(start: kept[$0].start, end: kept[$0].end) }
+            }
+            // Nor at half the frames while a backing vocal or a reading burns in.
+            for place in page.places where place.start < time + 3 && place.end > time - 3 {
+                if readings[place.row] != nil {
+                    cache.bookActing.append(place.start - 0.1...max(place.start, place.end) + BookInk.sung.upperBound)
+                } else {
+                    cache.bookActing += place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == place.row && $0.backing }
+                        .map { $0.start - 0.1...$0.start + BookInk.sung.upperBound }
+                }
+            }
         }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
                             look: BookLook(pastels: cache.bookPastels(palette)),
                             scale: userScale, translations: translations, readings: readings,
-                            readingLead: settings.previewsNextWord(in: .book) ? settings.nextWordPreviewLead : nil, actions: actions,
-                            cover: cover.image, coverLevel: cover.level, tag: tag)
-            .modifier(BookCloses(stage: layer))
+                            actions: actions,
+                            cover: cover.image, coverLevel: cover.level, tag: tag, layers: layers, strip: strip)
+            .modifier(BookCloses(stage: layer, closes: layers == .all))
     }
 
     /// With the title kept for the whole song (Song title › Whole song),
@@ -1981,6 +2077,7 @@ final class LyricLayerCache: ObservableObject {
     /// Two songs' each, for while one page gives way to the next.
     private var bookMemo: [(key: [Double], title: String?, artist: String?, credits: [String], titlePage: BookPage.TitlePage,
                             value: BookPage)] = []
+    private var barePages: [(key: [Double], value: BookPage)] = []
     private var bookReadingsMemo: [(key: [Int], value: [Int: BookReading.Line])] = []
 
     /// Book's readings under the line, worked out once a song (and again as
@@ -2005,8 +2102,21 @@ final class LyricLayerCache: ObservableObject {
             && $0.titlePage == titlePage }) {
             return known.value
         }
-        let value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, artist: artist, prose: prose,
-                                     credits: credits, titlePage: titlePage)
+        let value: BookPage
+        if !prose {
+            value = BookPage.compose(lines, glue: glue(), seed: fingerprint, title: title, artist: artist, prose: false)
+        } else {
+            // The page is set once a song; its introduction again as the
+            // credits, the cover and the title's reading come in.
+            let bare: BookPage
+            if let known = barePages.first(where: { $0.key == key }) {
+                bare = known.value
+            } else {
+                bare = BookPage.compose(lines, glue: glue(), seed: fingerprint)
+                barePages = [(key, bare)] + barePages.prefix(1)
+            }
+            value = bare.introduced(credits, title: title, artist: artist, titlePage: titlePage)
+        }
         bookMemo = [(key, title, artist, credits, titlePage, value)] + bookMemo.prefix(1)
         return value
     }

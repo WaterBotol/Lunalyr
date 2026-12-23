@@ -15,8 +15,8 @@ enum BookVoice {
     /// How long it takes to come up, and to ease back.
     static let rise = 0.34, settle = 0.65
 
-    static func moves(_ lyric: BookPage.Lyric, at time: Double) -> Bool {
-        time > lyric.start && time < max(lyric.end, lyric.start + rise) + settle
+    static func moves(_ voice: ClosedRange<Double>, at time: Double) -> Bool {
+        time > voice.lowerBound && time < max(voice.upperBound, voice.lowerBound + rise) + settle
     }
 
     /// 0...1: how far up the word is.
@@ -25,23 +25,19 @@ enum BookVoice {
     }
 }
 
-/// A word of the lyric while it is being sung.
-struct BookVoicedWord: View {
-    let text: String
-    let font: Font
-    let scale: CGFloat
-    let start: Double
-    let end: Double
+/// A word of the lyric while it is being sung (its line of type, with only
+/// that word shown).
+struct BookVoicedWord: ViewModifier {
+    let voice: ClosedRange<Double>
     let time: Double
-    let strength: Double
+    let scale: CGFloat
 
-    var body: some View {
-        let up = CGFloat(BookVoice.lift * BookVoice.raised(start: start, end: end, time: time)) * scale
-        let word = Text(text).font(font).foregroundStyle(BookSheet.ink.opacity(strength))
+    func body(content: Content) -> some View {
+        let up = CGFloat(BookVoice.lift * BookVoice.raised(start: voice.lowerBound, end: voice.upperBound, time: time)) * scale
         if #available(macOS 15.0, *) {
-            word.textRenderer(BookVoiceRenderer(up: up)).fixedSize()
+            content.textRenderer(BookVoiceRenderer(up: up))
         } else {
-            word.fixedSize().offset(y: -up)
+            content.offset(y: -up)
         }
     }
 }

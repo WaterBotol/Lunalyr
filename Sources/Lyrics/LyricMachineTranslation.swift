@@ -222,7 +222,7 @@ enum TranslationLineMap {
 
     /// The cache key for one song's lines in one language pair.
     static func cacheKey(texts: [String], source: String, target: String) -> String {
-        let material = (["v1", source, target] + texts).joined(separator: "\u{1F}")
+        let material = (["v2", source, target] + texts).joined(separator: "\u{1F}")
         return SHA256.hash(data: Data(material.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
@@ -327,7 +327,10 @@ final class LyricMachineTranslator: ObservableObject {
     static func systemTranslator() -> LyricTranslating? {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }
         #if canImport(Translation)
-        if #available(macOS 15.0, *) { return AppleLyricTranslator() }
+        #if canImport(FoundationModels) && compiler(>=6.2)
+        if #available(macOS 26.0, *) { return LyricSongTranslator(model: AppleSongModel(), lines: AppleLyricTranslator()) }
+        #endif
+        if #available(macOS 15.0, *) { return LyricSongTranslator(model: nil, lines: AppleLyricTranslator()) }
         #endif
         return nil
     }

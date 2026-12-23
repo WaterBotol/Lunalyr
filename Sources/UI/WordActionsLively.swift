@@ -117,6 +117,7 @@ enum LivelyAction {
         switch action {
         case .shake, .pulse, .glitch, .slam: cap = 1
         case .tick, .flip: cap = 1.7
+        case .crazy, .lock: cap = 1.8
         case .shatter: cap = 1.4
         case .flicker: cap = 1.4
         case .spin: cap = 1.5
@@ -172,6 +173,16 @@ enum LivelyAction {
         case .flip: return max(2.0, h + 1.3)
         case .tick: return max(1.7, h + 0.6)
         case .closer: return max(1.8, h + 0.8)
+        case .breathe: return max(2.2, h + 1.0)
+        case .cut: return max(1.7, h + 0.8)
+        case .tear: return max(1.9, h + 0.9)
+        case .stop: return max(1.7, h + 0.7)
+        case .slow: return max(2.4, h + 1.2)
+        case .crazy: return max(2.0, h + 0.8)
+        case .lost: return max(2.2, h + 1.0)
+        case .alone: return max(2.2, h + 1.0)
+        case .follow: return max(1.8, h + 0.7)
+        case .lock: return max(1.6, h + 0.5)
         }
     }
 
@@ -317,7 +328,7 @@ struct LivelyPose: Equatable {
             let up: Double = L.ss5(t / 0.9) * (1 - L.ss5((t - (D - 0.8)) / 0.7))
             pose.dy = -0.35 * A * up; pose.dx = (rightToLeft ? -1 : 1) * 0.3 * A * up
             pose.tilt = (rightToLeft ? 1 : -1) * 5 * A * up
-        case .swing, .climb, .slam, .sleep, .flip, .tick:
+        case .swing, .climb, .slam, .sleep, .flip, .tick, .breathe, .stop, .crazy, .lost, .alone, .follow, .lock:
             let one = LivelyLetters.poses(action, t: t, duration: D, intensity: A, hold: hold, steady: A, letters: [whole],
                                           seed: 11, rightToLeft: rightToLeft)[0]
             pose.dx = one.dx; pose.dy = one.dy; pose.sx = one.sx; pose.sy = one.sy; pose.opacity = one.opacity
@@ -338,7 +349,7 @@ extension WordAction {
     /// leave it, dark on a dark stage.
     var cardMovesWhole: Bool {
         switch self {
-        case .spin, .float, .dip, .hop, .shake, .wave, .swing, .slam, .flip, .tick: return true
+        case .spin, .float, .dip, .hop, .shake, .wave, .swing, .slam, .flip, .tick, .stop, .follow, .lock: return true
         default: return false
         }
     }

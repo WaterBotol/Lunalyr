@@ -89,9 +89,16 @@ extension EnvironmentValues {
 /// A Book page that closes with `bookShut`.
 struct BookCloses: ViewModifier {
     let stage: CGSize
+    /// Not a page's paper or ink alone, as it gives way to the next song's.
+    var closes = true
     @Environment(\.bookShut) private var shut
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if closes { closing(content) } else { content }
+    }
+
+    private func closing(_ content: Content) -> some View {
         content.modifier(BookClosing(shut: shut.amount, board: shut.board, desk: shut.desk, stage: stage))
     }
 }
@@ -263,31 +270,58 @@ struct BookPose {
 @MainActor
 enum BookBoard {
     static let radius: CGFloat = 2
-    /// The last one drawn, for every display showing the song.
-    private static var last: (cover: NSImage?, plain: CGImage, lit: CGImage)?
+    /// The last one drawn, for every display showing the song; and lit, once asked for.
+    private static var last: (cover: NSImage?, plain: CGImage)?
+    private static var lit: (plain: CGImage, picture: CGImage)?
     private static var sheet: (plain: CGImage, language: BookLanguage, picture: CGImage)?
 
-    private static func board(of artwork: NSImage?) -> (plain: CGImage, lit: CGImage)? {
-        if let last, last.cover === artwork { return (last.plain, last.lit) }
+    private static func plain(of artwork: NSImage?) -> CGImage? {
+        if let last, last.cover === artwork { return last.plain }
         guard let plain = BookCover(palette: .of(artwork)).picture(artwork: artwork) else { return nil }
-        let eye = BookDesk.eye, face = BookPose.thick * 2 + BookPose.block
-        let renderer = ImageRenderer(content: Image(decorative: plain, scale: 2)
-            .colorEffect(ShaderLibrary.wlBookBoardLit(.floatArray(desk(for: artwork).floats + [Float(face), Float(eye.x), Float(eye.y), Float(eye.z)]))))
-        renderer.scale = 2
-        guard let lit = renderer.cgImage else { return nil }
-        last = (artwork, plain, lit)
-        return (plain, lit)
+        last = (artwork, plain)
+        return plain
     }
 
     static func desk(for artwork: NSImage?) -> BookDesk { BookDesk(atmosphere: BookAtmosphere(.of(artwork))) }
     /// The board as it is and a page of the book, for it to close with.
     static func picture(of artwork: NSImage?, language: BookLanguage = .english) -> CGImage? {
-        guard let plain = board(of: artwork)?.plain else { return nil }
+        guard let plain = plain(of: artwork) else { return nil }
         if let sheet, sheet.plain === plain, sheet.language == language { return sheet.picture }
-        guard let picture = BookPrint.sheet(board: plain, language: language) else { return nil }
+        guard let page = BookPrint.page(in: language), let picture = BookPrint.sheet(board: plain, page: page) else { return nil }
         sheet = (plain, language, picture)
         return picture
     }
+
+    /// The same, drawn off the main thread: painting it takes some forty
+    /// milliseconds, just as one song's page gives way to the next's. Nil
+    /// if another was asked for meanwhile.
+    static func prepared(of artwork: NSImage?, language: BookLanguage) async -> CGImage? {
+        let known = last.flatMap { $0.cover === artwork ? $0.plain : nil }
+        if let sheet, let known, sheet.plain === known, sheet.language == language { return sheet.picture }
+        asked += 1
+        let turn = asked, cover = BookCover(palette: .of(artwork))
+        guard let page = BookPrint.page(in: language) else { return nil }
+        let drawn = await Task.detached(priority: .utility) { () -> (CGImage, CGImage)? in
+            guard let plain = known ?? cover.picture(artwork: artwork), let picture = BookPrint.sheet(board: plain, page: page) else { return nil }
+            return (plain, picture)
+        }.value
+        guard turn == asked, let drawn else { return nil }
+        last = (artwork, drawn.0)
+        sheet = (drawn.0, language, drawn.1)
+        return drawn.1
+    }
+    private static var asked = 0
+
     /// The board shut on its desk, for the player's card.
-    static func shut(of artwork: NSImage?) -> CGImage? { board(of: artwork)?.lit }
+    static func shut(of artwork: NSImage?) -> CGImage? {
+        guard let plain = plain(of: artwork) else { return nil }
+        if let lit, lit.plain === plain { return lit.picture }
+        let eye = BookDesk.eye, face = BookPose.thick * 2 + BookPose.block
+        let renderer = ImageRenderer(content: Image(decorative: plain, scale: 2)
+            .colorEffect(ShaderLibrary.wlBookBoardLit(.floatArray(desk(for: artwork).floats + [Float(face), Float(eye.x), Float(eye.y), Float(eye.z)]))))
+        renderer.scale = 2
+        guard let picture = renderer.cgImage else { return nil }
+        lit = (plain, picture)
+        return picture
+    }
 }

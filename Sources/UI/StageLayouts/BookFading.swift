@@ -39,8 +39,9 @@ extension BookPage {
     struct Cut: Equatable {
         var at: Double
         var age: Double
-        /// How long the page then takes to burn off.
-        static let gone = 1.0
+        /// How long the page then takes to burn off, as the next song's
+        /// introduction burns on.
+        static let gone = 1.2
     }
 
     /// The page is bare this long before the song is over.
@@ -59,21 +60,45 @@ extension BookPage {
         return max(duration - Self.bareBefore - Self.farewell.length, sung + Self.lastRead)
     }
 
-    /// The page of a song whose words burn off at `time`. An introduction
-    /// at the song's end stays until then, rather than the page coming back
-    /// for a moment; with no time to read it, it isn't shown.
+    /// The page of a song whose words burn off at `time`.
     func closing(at time: Double?) -> BookPage {
         guard let time else { return self }
         var page = self
         page.closes = time
-        if let intro = colophon, !intro.opens {
-            if time < intro.last + Colophon.enters + 0.6 {
-                page.colophon = nil
-            } else if let back = intro.back, time < back + Colophon.pageGone + 3 {
-                page.colophon?.back = nil
-                page.rests.removeAll { $0.set == back }
-            }
+        return page
+    }
+
+    /// The page of a song `duration` long, as it ends: on a bare page, or
+    /// with the introduction, where the song did not open on it, at the very
+    /// end. The camera drifts on over the prose until the last moment the
+    /// introduction can still be read; it then stays up, to burn off as the
+    /// next song's comes in (`cut`). With no time to read it, it isn't
+    /// shown. (`roams` false: the camera does not drift, `BookCamera.at`.)
+    func ending(duration: Double, roams: Bool = true) -> BookPage {
+        guard let closes = closing(duration: duration) else { return self }
+        guard let intro = colophon, !intro.opens, let last = places.last,
+              let back = intro.back, let index = rests.lastIndex(where: { $0.set == back }), index > 0 else { return closing(at: closes) }
+        var page = self
+        // The drift off the last line, as in any break.
+        let away = rests[index - 1].set
+        page.rests[index - 1].roam = rests[index].roam
+        page.rests[index - 1].zoom = nil
+        let whole = intro.last - intro.hide + Colophon.enters
+        let from = max(intro.hide, duration - whole - Colophon.stays)
+        guard from + whole + 0.6 <= duration else {
+            page.rests.remove(at: index)
+            page.colophon = nil
+            return page.closing(at: closes)
         }
+        var moved = intro.later(by: from - intro.hide)
+        moved.back = nil
+        if roams, let roam = rests[index].roam {
+            let run = roam.offset(from - away + BookCamera.move * BookCamera.Roam.landing)
+            moved.centre = Double(last.frame.midX + run.x)
+            moved.middle = Double(last.frame.midY + run.y)
+        }
+        page.colophon = moved
+        page.rests[index] = Rest(set: from, centre: CGPoint(x: moved.centre, y: moved.middle), zoom: Colophon.zoom)
         return page
     }
 
@@ -82,9 +107,7 @@ extension BookPage {
     func fading(at time: Double) -> BookFading? {
         let time = cut?.at ?? time
         var fading: BookFading?
-        // (A page gone already for an introduction at the end stays gone.)
-        let left = closes.map { closes in colophon.map { closes > $0.hide && closes < $0.back ?? .infinity } ?? false } ?? false
-        if let closes, time > closes, !left {
+        if let closes, time > closes {
             fading = Self.farewell.cut(time - closes)
         } else if let colophon, colophon.veiled(at: time) {
             let coming = colophon.back.map { time >= $0 } ?? false
@@ -100,16 +123,29 @@ extension BookPage {
     /// Whether the page is bare but for the introduction.
     func bare(at time: Double) -> Bool { fading(at: time)?.isGone == true }
 
+    /// 0...1: how much of a bare page is set again, unseen, for it to come
+    /// back at once: over the last seconds of the introduction.
+    func wakes(at time: Double) -> Double {
+        guard cut == nil, let back = colophon?.back, time < back else { return 0 }
+        return min(1, max(0, 1 - (back - 0.2 - time) / 1.6))
+    }
+
     /// How much of the page shows (0...1), for what does not burn
     /// (highlighters, pencil notes, the tag).
     func level(at time: Double) -> Double { fading(at: time)?.level ?? 1 }
 
-    /// How much the hand holding the camera moves it (0...1): not at all on
-    /// the introduction, easing off and on again with the page.
-    func sway(at time: Double) -> Double {
+    /// How much of a page in a book it is (0...1), leaning back from the
+    /// camera: the introduction is seen straight on, the page easing up to
+    /// it and back again.
+    func leans(at time: Double) -> Double {
         let t = level(at: time)
         return t * t * (3 - 2 * t)
     }
+
+    /// How much the hand holding the camera moves it (0...1): on the
+    /// introduction only a little (the owner, 23 Dec 2026).
+    static let introductionSway = 0.4
+    func sway(at time: Double) -> Double { Self.introductionSway + (1 - Self.introductionSway) * leans(at: time) }
 
     /// A part of the introduction that starts to come in at `start`.
     func introduction(from start: Double, at time: Double) -> BookFading {
@@ -150,5 +186,29 @@ struct BookPartBurn: ViewModifier {
                          isEnabled: !fading.isWhole && !fading.isGone)
             .padding(-room)
             .opacity(fading.isGone ? 0 : 1)
+    }
+}
+
+/// Book's shaders, made ready as its first page comes up: each was otherwise
+/// put together in the frame that first wanted it, which then took several
+/// times as long, in the middle of a page burning.
+@MainActor
+enum BookShaders {
+    private static var warmed = false
+
+    static func warm() {
+        guard !warmed else { return }
+        warmed = true
+        guard #available(macOS 15.0, *) else { return }
+        let nothing = Shader.Argument.float(1), two = Shader.Argument.float2(1, 1), four = Shader.Argument.float4(1, 1, 1, 1)
+        let colours = [ShaderLibrary.wlBookVeil(two, nothing, nothing, nothing, nothing, nothing, nothing, four, four),
+                       ShaderLibrary.wlBookLeaf(nothing, four, nothing, four, four),
+                       ShaderLibrary.wlBookBurn(nothing, four, four, four)]
+        let layers = [ShaderLibrary.wlBookLens(nothing, nothing, nothing, nothing, nothing, two, four, .float3(1, 1, 1), four, two, two),
+                      ShaderLibrary.wlBookSettle(nothing, nothing, nothing, nothing, nothing, nothing, nothing)]
+        Task(priority: .utility) {
+            for shader in colours { try? await shader.compile(as: .colorEffect) }
+            for shader in layers { try? await shader.compile(as: .layerEffect) }
+        }
     }
 }

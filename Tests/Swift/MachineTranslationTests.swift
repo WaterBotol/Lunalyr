@@ -265,6 +265,86 @@ final class MachineTranslationTests: XCTestCase {
         XCTAssertFalse(subject.translations.isEmpty)
     }
 
+    // MARK: Whole verses
+
+    private struct FakeModel: LyricSongModel {
+        var languages: Set<String> = ["ja", "ko", "en"]
+        var says: @Sendable (String) throws -> String
+        func reads(_ language: String) -> Bool { languages.contains(language) }
+        func answer(to prompt: String, instructions: String) async throws -> String { try says(prompt) }
+    }
+
+    /// Lines are translated together ("translated general syntax is pretty
+    /// bad", the owner, 23 Dec 2026), and one by one only where that fails.
+    func testAVerseIsTranslatedTogetherAndWhatFailsLineByLine() async throws {
+        let fake = FakeTranslator()
+        let whole = LyricSongTranslator(model: FakeModel { _ in "1. The letter you gave me,\n2. still unread" }, lines: fake)
+        let answers = try await whole.translate(["네가 준 편지를", "아직 읽지 못한 채"], from: "ko", to: "en")
+        XCTAssertEqual(answers, ["The letter you gave me", "still unread"], "without the comma the lyric has not")
+        XCTAssertTrue(fake.calls.isEmpty)
+        // Twenty lines are two verses; the model refuses the second.
+        let song = (1...20).map { "노래 \($0)째 줄" }
+        let half = LyricSongTranslator(model: FakeModel { prompt in
+            if prompt.contains("노래 11째 줄") { throw LyricTranslationError.unsupported }
+            return (1...prompt.split(separator: "\n").count).map { "\($0). line \($0)" }.joined(separator: "\n")
+        }, lines: fake)
+        let both = try await half.translate(song, from: "ko", to: "en")
+        XCTAssertEqual(both.count, 20)
+        XCTAssertEqual(both[9], "line 10")
+        XCTAssertEqual(fake.calls.count, 1, "the rest in one batch")
+        XCTAssertEqual(fake.calls.last?.texts.count, 5, "and only the half it would not do")
+        XCTAssertFalse(both[10].isEmpty)
+        // A language it has not: line by line.
+        _ = try await LyricSongTranslator(model: FakeModel { _ in "" }, lines: fake).translate(["Привет"], from: "ru", to: "en")
+        XCTAssertEqual(fake.calls.count, 2)
+    }
+
+    /// The lines of one Japanese sentence go together, and its translation
+    /// is shared out over them.
+    func testJapaneseLinesAreTranslatedAsSentences() async throws {
+        let song = ["君がくれた手紙を", "まだ読めないまま", "机の奥にしまった", "雨が止んだ", "窓は開けないから", "ここにいて", "どうするの", "Oh oh", "君の (君の)", "声が聞こえる"]
+        XCTAssertEqual(LyricSentences.groups(song), [0..<3, 3..<4, 4..<6, 6..<7, 7..<8, 8..<10])
+        XCTAssertEqual(LyricSentences.sentence(song[8..<10]), "君の声が聞こえる")
+        let long = [String](repeating: "君と", count: 9)
+        XCTAssertEqual(LyricSentences.groups(long).map(\.count), [4, 4, 1], "never more than four")
+        XCTAssertFalse(LyricSentences.joins(source: "ja", target: "zh-Hans"))
+        XCTAssertFalse(LyricSentences.joins(source: "es", target: "en"))
+        // Without a model too, and one answer for every line.
+        let fake = FakeTranslator()
+        let answers = try await LyricSongTranslator(model: nil, lines: fake).translate(song, from: "ja", to: "en")
+        XCTAssertEqual(answers.count, song.count)
+        XCTAssertEqual(fake.calls.first?.texts.first, "君がくれた手紙をまだ読めないまま机の奥にしまった")
+    }
+
+    func testASentenceIsCutWhereAReaderWouldBreathe() {
+        XCTAssertEqual(LyricSentences.share("I put the letter you gave me away, still unread, at the back of my desk", over: [8, 8, 8]),
+                       ["I put the letter you gave me away,", "still unread,", "at the back of my desk"])
+        XCTAssertEqual(LyricSentences.share("I realize", over: [3, 3, 3]), ["I realize", "", ""])
+        XCTAssertEqual(LyricSentences.share("one", over: [1]), ["one"])
+        for text in ["Every time I touch the world next to me, I realize it", "What I've been searching for has always been close to me"] {
+            for n in 2...4 {
+                let parts = LyricSentences.share(text, over: [Double](repeating: 1, count: n))
+                XCTAssertEqual(parts.count, n)
+                XCTAssertEqual(parts.joined(separator: " "), text, "not a word lost")
+                for part in parts.dropLast() { XCTAssertFalse(part.hasSuffix(" the") || part.hasSuffix(" to"), part) }
+            }
+        }
+    }
+
+    func testAnAnswerThatIsNotOneLineForEachIsNotUsed() {
+        func lines(_ answer: String) -> [String]? {
+            LyricSongTranslator.lines(in: answer, for: ["窓を開けて", "雨を待つ"], source: "ja", target: "en")
+        }
+        XCTAssertEqual(lines("1. I open the window\n\n2. and wait for rain.  "), ["I open the window", "and wait for rain"])
+        for bad in ["", "I can't help with that.", "1. I open the window and wait for rain", "1. I open the window\n3. rain",
+                    "1. I open the window\n2. ", "1. I open the 窓\n2. and wait", "1. a\n2. b\n3. c", "1. a\n2. " + String(repeating: "rain ", count: 60)] {
+            XCTAssertNil(lines(bad), bad)
+        }
+        XCTAssertEqual(LyricSongTranslator.parts(15), [0..<7, 7..<15])
+        XCTAssertEqual(LyricSongTranslator.parts(14), [0..<14])
+        XCTAssertEqual(LyricSongTranslator.parts(0), [])
+    }
+
     func testTheTestHostNeverGetsTheRealTranslator() {
         XCTAssertNil(LyricMachineTranslator.systemTranslator())
     }

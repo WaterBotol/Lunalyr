@@ -71,6 +71,73 @@ struct MenuBarStripFeed: NSViewRepresentable {
     }
 }
 
+/// The top of the Book page on the wallpaper, for the same window: over the
+/// wallpaper's own strip, which a page covers. With the album's colours there
+/// the page ended in a coloured band under the menu bar (the owner, 23 Dec
+/// 2026: "better hide the menu bar"). Handed over in the same update that
+/// draws the page, as the wallpaper's strip is.
+struct MenuBarPageFeed: NSViewRepresentable {
+    /// What the wallpaper asks its lyrics for.
+    struct Request: Equatable {
+        let displayID: CGDirectDisplayID
+        /// How much of the page's top.
+        var height: CGFloat
+        /// The page is closing into its book, or opening from it.
+        var whole = false
+        /// Not while the book lies shut: the wallpaper's strip has that.
+        var draws = true
+    }
+
+    let displayID: CGDirectDisplayID
+    /// Nil with no page up.
+    let page: AnyView?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        context.coordinator.displayID = displayID
+        MenuBarCoverState.shared.pageReceiver?(page, displayID)
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        guard let id = coordinator.displayID else { return }
+        MenuBarCoverState.shared.pageReceiver?(nil, id)
+    }
+
+    final class Coordinator { var displayID: CGDirectDisplayID? }
+}
+
+private struct MenuBarPageKey: EnvironmentKey { static let defaultValue: MenuBarPageFeed.Request? = nil }
+extension EnvironmentValues {
+    /// The strip over this display's menu bar wants the page's top.
+    var menuBarPage: MenuBarPageFeed.Request? {
+        get { self[MenuBarPageKey.self] }
+        set { self[MenuBarPageKey.self] = newValue }
+    }
+}
+
+/// How far each display's book is shut, for the strip's copy of the page:
+/// it is in another window, which the wallpaper's own animation does not
+/// reach.
+@MainActor
+final class MenuBarBook: ObservableObject {
+    static let shared = MenuBarBook()
+    @Published var shut: [CGDirectDisplayID: Double] = [:]
+}
+
+/// A page in the strip, closing as the wallpaper's does.
+struct MenuBarPage: View {
+    let displayID: CGDirectDisplayID
+    let shut: BookShut
+    let page: AnyView
+    @ObservedObject private var book = MenuBarBook.shared
+
+    var body: some View {
+        page.environment(\.bookShut, BookShut(amount: book.shut[displayID] ?? 0, board: shut.board, desk: shut.desk))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 /// One surface's frames, for the strip: the wallpaper's renderer copies the
 /// top rows of each frame it presents into the strip's own layer.
 @MainActor

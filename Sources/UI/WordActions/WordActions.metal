@@ -295,6 +295,85 @@ static float waCrack(float y, float at, float seed) {
     return mix(layer.sample(p), out, half(smoothstep(0.0, 0.06, k.z)));
 }
 
+/// Cut: one clean slice, a little off the level, and the top slides along
+/// it. `k.x` how far (ems), `k.y` how far through the blade is, `k.z` 0...1
+/// for the hair of light between.
+[[ stitchable ]] half4 wlActCut(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, A = a.z, seed = more.x, side = more.z > 0.5 ? -1.0 : 1.0;
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    // Through the middle of the small letters, falling a little as it goes.
+    float lean = side * min(0.16, 0.20 / max(1.0, size.x));
+    float2 mid = float2(size.x * 0.5, size.y * (0.54 + 0.05 * (waHash(float2(seed, 4.0)) - 0.5)));
+    float2 way = normalize(float2(1.0, lean)), off = float2(-way.y, way.x);
+    float gap = (0.016 * k.y + 0.030 * k.z) * min(1.0, A * 1.6);
+    float2 slide = way * side * k.x * A - off * gap;
+    float soft = 0.55 / em;
+    // Behind the blade only.
+    float along = side > 0.0 ? u.x / size.x : 1.0 - u.x / size.x;
+    float done = smoothstep(0.0, 0.10, k.y * 1.12 - clamp(along, 0.0, 1.0));
+    float2 top = u - slide;
+    float over = dot(top - mid, off), under = dot(u - mid, off);
+    half4 upper = layer.sample(word.xy + top * em) * half(smoothstep(soft, -soft, over));
+    half4 lower = layer.sample(p) * half(smoothstep(-soft, soft, under - gap * 0.5));
+    half4 out = upper + lower * (1.0h - upper.a);
+    return mix(layer.sample(p), out, half(done));
+}
+
+/// Tear: it is ripped along its length, from the first letter to the last:
+/// the two halves curl away from each other behind the rip, their edges
+/// ragged, with the ink gone from the torn fibre. `k.x` how far along,
+/// `k.y` how wide it hangs open, `k.z` whether the edge shows.
+static float waRip(float x, float seed) {
+    return (waNoise(float2(x * 1.3 + seed, 2.0)) - 0.5) * 0.30 + (waNoise(float2(x * 5.0 + seed, 9.0)) - 0.5) * 0.10
+        + (waNoise(float2(x * 21.0 + seed, 5.0)) - 0.5) * 0.034;
+}
+[[ stitchable ]] half4 wlActTear(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, A = a.z, seed = more.x;
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    bool back = more.z > 0.5;
+    float x = back ? size.x - u.x : u.x;
+    float reach = k.x * (size.x + 0.9), mid = size.y * 0.55;
+    // Widest where it began, shut where the rip has got to.
+    float behind = max(0.0, reach - x) / (size.x + 0.9);
+    float open = 0.27 * A * k.y * pow(behind, 1.35) * (1.0 + 0.25 * size.x / (size.x + 1.5));
+    half4 out = half4(0);
+    float soft = 0.55 / em;
+    for (int i = 0; i < 2; i++) {
+        float way = i == 0 ? -1.0 : 1.0;
+        // Each half bends away, and a little back along itself.
+        float2 q = u - float2((back ? 1.0 : -1.0) * 0.10 * open, way * open);
+        float rip = mid + waRip(q.x, seed), past = (q.y - rip) * way;
+        // The fibre: a pale ragged margin on the lower half, a hair on the upper.
+        float torn = (i == 0 ? 0.016 : 0.050) * (0.45 + 1.1 * waNoise(float2(q.x * 15.0 + seed, 31.0))) * k.z * smoothstep(0.0, 0.16, behind) * min(1.0, A * 1.6);
+        half cover = half(smoothstep(-soft, soft, past));
+        half inked = half(mix(0.22, 1.0, smoothstep(torn - 0.012, torn + 0.012, past + 0.0001)));
+        if (torn < 0.0005) { inked = 1.0h; }
+        half4 ink = layer.sample(word.xy + q * em) * cover * inked;
+        out = ink + out * (1.0h - ink.a);
+    }
+    return mix(layer.sample(p), out, half(smoothstep(0.0, 0.05, behind) * smoothstep(0.0, 0.05, k.y)));
+}
+
+/// Slow: as slow motion looks: it goes, and where it has just been is still
+/// there, fainter and fainter. `k` how far off its place it is now, and was.
+[[ stitchable ]] half4 wlActSlow(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, side = more.z > 0.5 ? -1.0 : 1.0;
+    float2 way = float2(side * 0.92, -0.52) * em;
+    half4 out = half4(0);
+    // Between the moments kept there are others: no steps to be counted.
+    for (int i = 9; i >= 0; i--) {
+        float f = float(i) / 3.0, g = f - floor(f);
+        int n = int(floor(f));
+        float at = n >= 3 ? k.w : mix(n == 0 ? k.x : n == 1 ? k.y : k.z, n == 0 ? k.y : n == 1 ? k.z : k.w, g);
+        half much = i == 0 ? 1.0h : half(0.20 * pow(0.80, float(i - 1)));
+        half4 ink = layer.sample(p - way * at) * much;
+        out = ink + out * (1.0h - ink.a);
+    }
+    return out;
+}
+
 /// Melt: the letters go soft as warm wax: they slump, their corners round
 /// off, their feet run together, and they set again. `k.x` how soft.
 [[ stitchable ]] half4 wlActMelt(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {

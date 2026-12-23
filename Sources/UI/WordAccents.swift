@@ -205,6 +205,27 @@ enum WordAction: String, CaseIterable, Identifiable {
     case tick
     /// The letters draw together until they touch.
     case closer
+    // Added 23 Dec 2026 ("More action words yes do them").
+    /// Fills and empties, as a chest does.
+    case breathe
+    /// One clean slice, and the top slides along it.
+    case cut
+    /// Rips along its length, and hangs open.
+    case tear
+    /// Pulls up short: the letters rock on their feet, and stand.
+    case stop
+    /// Moves as in slow motion, leaving itself behind.
+    case slow
+    /// The letters change places, and change again.
+    case crazy
+    /// The letters turn this way and that, looking for the way.
+    case lost
+    /// Every letter goes but one.
+    case alone
+    /// The letters go round one loop, each after the one in front.
+    case follow
+    /// The letters roll round like a combination lock's, and click home.
+    case lock
 
     var id: String { rawValue }
 
@@ -224,7 +245,8 @@ enum WordAction: String, CaseIterable, Identifiable {
             "moon": .moonlight, "run": .rush, "speed": .rush,
             "static": .glitch, "shine": .sparkle, "twinkle": .sparkle, "fly away": .free, "freedom": .free,
             "far": .stretch, "tears": .cry, "storm": .rain, "fog": .smoke, "reflection": .mirror, "drunk": .woozy, "stairs": .climb,
-            "punch": .slam, "type": .write, "upside down": .flip, "clock": .tick, "hug": .closer,
+            "punch": .slam, "breath": .breathe, "slice": .cut, "rip": .tear, "halt": .stop, "slow motion": .slow, "insane": .crazy,
+            "wander": .lost, "lonely": .alone, "follow the leader": .follow, "padlock": .lock, "type": .write, "upside down": .flip, "clock": .tick, "hug": .closer,
         ]
         guard let action = aliases[name] else { return nil }
         self = action
@@ -272,6 +294,16 @@ enum WordAction: String, CaseIterable, Identifiable {
         case .flip: return "Flip"
         case .tick: return "Tick"
         case .closer: return "Closer"
+        case .breathe: return "Breathe"
+        case .cut: return "Cut"
+        case .tear: return "Tear"
+        case .stop: return "Stop"
+        case .slow: return "Slow"
+        case .crazy: return "Crazy"
+        case .lost: return "Lost"
+        case .alone: return "Alone"
+        case .follow: return "Follow"
+        case .lock: return "Lock"
         }
     }
 
@@ -367,6 +399,21 @@ enum WordAction: String, CaseIterable, Identifiable {
         ("clock", .tick), ("tick", .tick), ("tock", .tick), ("countdown", .tick), ("seconds", .tick), ("running out of time", .tick),
         ("closer", .closer), ("hug", .closer), ("embrace", .closer), ("cuddle", .closer), ("kiss", .closer), ("hold me close", .closer),
         ("magnet", .closer),
+        // The ten the owner said yes to on 23 Dec 2026. (A tear is wept, but
+        // to tear is not; "tears" is Cry's own word.)
+        ("breathe", .breathe), ("breath", .breathe), ("breathless", .breathe), ("inhale", .breathe), ("exhale", .breathe), ("oxygen", .breathe),
+        ("cut", .cut), ("knife", .cut), ("knives", .cut), ("scissors", .cut), ("razor", .cut), ("blade", .cut), ("slice", .cut),
+        ("sword", .cut), ("dagger", .cut),
+        ("tear", .tear), ("tore", .tear), ("torn", .tear), ("rip", .tear), ("shred", .tear),
+        ("a tear", .cry), ("single tear", .cry), ("every tear", .cry), ("last tear", .cry), ("one tear", .cry),
+        ("stop", .stop), ("halt", .stop), ("standstill", .stop), ("brakes", .stop), ("pause", .stop),
+        ("slow", .slow), ("slower", .slow), ("slowly", .slow),
+        ("crazy", .crazy), ("crazier", .crazy), ("insane", .crazy), ("insanity", .crazy), ("madness", .crazy), ("lunatic", .crazy), ("maniac", .crazy),
+        ("lost", .lost), ("maze", .lost), ("labyrinth", .lost), ("wander", .lost), ("astray", .lost), ("nowhere", .lost),
+        ("alone", .alone), ("lonely", .alone), ("lonesome", .alone), ("loneliness", .alone), ("solitude", .alone), ("solo", .alone),
+        ("by myself", .alone), ("on my own", .alone),
+        ("follow", .follow), ("footsteps", .follow), ("footprints", .follow), ("trail", .follow), ("parade", .follow),
+        ("lock", .lock), ("padlock", .lock), ("vault", .lock), ("handcuffs", .lock), ("shackles", .lock),
         // The owner's own idea of 25 Nov, turned on with their yes of 23 Dec 2026
         // ("disappear", "vanish" and "gone" stay Dissolve).
         ("hide", .hide), ("hidden", .hide), ("burrow", .hide), ("underground", .hide),

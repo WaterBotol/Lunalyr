@@ -121,15 +121,19 @@ struct AnimationPage: View {
             if let reason = WorkspaceCopy.revealLockReason(s.wordRevealLock(in: style)) {
                 DisabledReason(reason)
             }
-            Toggle("Faint next-word preview", isOn: Binding(get: { s.previewsNextWord(in: style) },
-                                                             set: { s.nextWordPreviewByStyle[s.wordControlsKey] = $0 }))
-                .toggleStyle(StudioCheckboxStyle())
+            // (Book has the whole line on the page before it is sung.)
+            let previews = style != .book && s.previewsNextWord(in: style)
+            if style != .book {
+                Toggle("Faint next-word preview", isOn: Binding(get: { s.previewsNextWord(in: style) },
+                                                                 set: { s.nextWordPreviewByStyle[s.wordControlsKey] = $0 }))
+                    .toggleStyle(StudioCheckboxStyle())
+            }
             InspectorCaption(automatic ? "Reveal and preview apply to every layout Custom Mix picks; a layout you choose keeps its own."
                                        : "Reveal and preview apply to this layout only; each layout keeps its own.")
-            if s.previewsNextWord(in: style) || showsEcho {
-                MoreOptions(Self.tuningTitle(preview: s.previewsNextWord(in: style),
+            if previews || showsEcho {
+                MoreOptions(Self.tuningTitle(preview: previews,
                                              layouts: showsEcho)) {
-                    if s.previewsNextWord(in: style) {
+                    if previews {
                         ValueSlider("Preview lead", value: $s.nextWordPreviewLead, in: 0.15...1.25, step: 0.05,
                                     format: SettingsFormat.seconds,
                                     spoken: { SettingsFormat.spokenSeconds($0) + " before the next word" })

@@ -106,7 +106,7 @@ final class BookTagPath {
         var first: CGRect?
         var last: CGRect?
         var end: Double?
-        var rests: Int
+        var rests: [BookPage.Rest]
         var view: CGSize
     }
     private var key: Key?
@@ -116,7 +116,7 @@ final class BookTagPath {
     /// `em`: points an em, on a stage 1118 high.
     func swing(at time: Double, page: BookPage, view: CGSize, em: Double) -> Swing {
         let now = Key(places: page.places.count, first: page.places.first?.frame, last: page.places.last?.frame,
-                      end: page.places.last?.end, rests: page.rests.count, view: view)
+                      end: page.places.last?.end, rests: page.rests, view: view)
         if key != now {
             key = now
             stops = BookCamera.stops(page, view: view, framing: .closeUp)
@@ -192,6 +192,11 @@ struct BookTagView: View {
         let up = CGPoint(x: hole.x + sin(turn) * BookTag.eyelet * scale, y: hole.y - cos(turn) * BookTag.eyelet * scale)
         let top = CGPoint(x: rest.x, y: -60 * scale), bow = CGFloat(swing.bow) * scale
         ZStack(alignment: .topLeading) {
+            BookTagShadow(turn: swing.turn)
+                .frame(width: BookTag.size.width, height: BookTag.size.height)
+                .scaleEffect(scale)
+                .rotationEffect(.degrees(swing.turn), anchor: UnitPoint(x: 0.5, y: 0.5 + (BookTag.eyelet / BookTag.size.height - 0.5) * scale))
+                .position(x: hole.x, y: hole.y + (BookTag.size.height / 2 - BookTag.eyelet) * scale)
             // The half of the loop behind the card.
             thread(from: CGPoint(x: top.x + 3 * scale, y: top.y), to: CGPoint(x: up.x + 4.5 * scale, y: up.y + 6 * scale), bow: bow, scale: scale)
             BookTagCard(held: held, cover: cover, coverLevel: coverLevel)
@@ -215,8 +220,8 @@ struct BookTagView: View {
             var path = Path()
             path.move(to: top)
             path.addQuadCurve(to: end, control: CGPoint(x: (top.x + end.x) / 2 + bow, y: (top.y + end.y) / 2))
-            for (width, strength) in [(5.5, 0.05), (3.6, 0.08), (2.0, 0.12)] {
-                context.stroke(path.offsetBy(dx: 2.6 * scale, dy: 3.6 * scale), with: .color(.black.opacity(strength)),
+            for (width, strength) in [(7.0, 0.05), (4.6, 0.09), (2.6, 0.13)] {
+                context.stroke(path.offsetBy(dx: 5 * scale, dy: 7 * scale), with: .color(.black.opacity(strength)),
                                style: StrokeStyle(lineWidth: width * scale, lineCap: .round))
             }
             context.stroke(path, with: .color(Color(red: 0.42, green: 0.36, blue: 0.29)), style: StrokeStyle(lineWidth: 2.3 * scale, lineCap: .round))
@@ -226,6 +231,37 @@ struct BookTagView: View {
         .frame(width: stage.width, height: stage.height)
     }
 
+}
+
+/// The card's shadow on the page. It hangs a little off the paper, its foot
+/// furthest, so its shadow falls down and to the right of it, away from the
+/// lamp, whichever way the card is turned; and further, and softer, as it is
+/// flung out and swings clear of the page.
+struct BookTagShadow: View {
+    /// The card's turn, in degrees.
+    let turn: Double
+    static let room: CGFloat = 130
+    /// How far its shadow falls hanging still, on a stage 1118 high.
+    static let cast = CGSize(width: 17, height: 24)
+
+    /// 0...1: how far off the page the swing has it.
+    static func lift(turn: Double) -> Double { 1 - exp(-abs(turn) / 7) }
+
+    /// Where its shadow falls, in the card's own turned space.
+    static func cast(turn: Double) -> CGSize {
+        let a = turn * .pi / 180, far = 1 + 0.55 * lift(turn: turn)
+        let x = Double(cast.width) * far, y = Double(cast.height) * far
+        return CGSize(width: x * cos(a) + y * sin(a), height: -x * sin(a) + y * cos(a))
+    }
+
+    var body: some View {
+        let size = BookTag.size, cast = Self.cast(turn: turn)
+        Rectangle()
+            .fill(ShaderLibrary.wlBookTagShadow(.float2(size.width + 2 * Self.room, size.height + 2 * Self.room), .float2(size.width / 2, size.height / 2),
+                                                .float2(3.5, 3.5), .float3(cast.width, cast.height, 1 + 0.45 * Self.lift(turn: turn))))
+            .frame(width: size.width + 2 * Self.room, height: size.height + 2 * Self.room)
+            .frame(width: size.width, height: size.height)
+    }
 }
 
 /// The card on the thread: the same in every frame, wherever it swings.
@@ -247,10 +283,6 @@ private struct BookTagCard: View, Equatable {
     var body: some View {
         let size = BookTag.size
         return ZStack(alignment: .top) {
-            Rectangle()
-                .fill(ShaderLibrary.wlBookTagShadow(.float2(size.width + 160, size.height + 160), .float2(size.width / 2, size.height / 2), .float2(3.5, 3.5)))
-                .frame(width: size.width + 160, height: size.height + 160)
-                .frame(width: size.width, height: size.height)
             ZStack(alignment: .top) {
                 Self.paper
                 printed

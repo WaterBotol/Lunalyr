@@ -102,6 +102,19 @@ struct LivelyMaterial: Equatable {
         case .woozy:
             let gone: Double = L.ss5(t / 0.70) * (1 - L.ss5((t - (D - 0.75)) / 0.70))
             return .init(shader: "wlActWoozy", k: [gone * A, 0, 0, 0], reach: 0.45)
+        case .cut:
+            // The blade goes through; the top slides off along the cut, and back.
+            let through: Double = L.ss(t / 0.20), back: Double = 1 - L.ss5((t - (D - 0.72)) / 0.62)
+            let slid: Double = L.spring(t - 0.17, peak: 0.52, overshoot: 0.04) * back
+            return .init(shader: "wlActCut", k: [slid * (paper ? 0.22 : 0.30), through * min(1, max(0, back) * 6), slid, 0], reach: 0.6)
+        case .tear:
+            let run: Double = L.ss(t / 0.62), back: Double = 1 - L.ss5((t - (D - 0.80)) / 0.72)
+            return .init(shader: "wlActTear", k: [run, back * (L.ss5(t / 0.7) + 0.12 * L.ss5((t - 0.6) / 0.9)), min(1, max(0, back) * 5), 0], reach: 0.8)
+        case .slow:
+            // Where it is, and where it was.
+            let far: Double = (paper ? 0.26 : 0.36) * A
+            func at(_ n: Double) -> Double { far * LivelyLetters.slowTravel(t - 0.15 * n, duration: D) }
+            return .init(shader: "wlActSlow", k: [at(0), at(1), at(2), at(3)], reach: 0.6)
         default:
             return nil
         }

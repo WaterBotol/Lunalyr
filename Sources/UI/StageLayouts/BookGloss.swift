@@ -61,36 +61,9 @@ enum BookReading {
         var size: Double
         var start: Double
         var end: Double
-        /// When the word before it on its line is sung, if there is one.
-        var after: Double? = nil
-        /// One reading for a whole line: when each word under it is sung,
-        /// and how far along the line that word ends (0...1).
-        var beats: [Beat] = []
 
-        struct Beat: Equatable { var start: Double, end: Double, to: Double }
-
-        /// Its strength once sung, and the share of it the faint preview
-        /// shows, as the other layouts' next word (`vc_word_visibility`).
-        static let inked = 0.94, ghost = 0.25
-
-        /// 0...1: how far its faint preview has come up, over the last
-        /// `lead` seconds before it is sung, once it is the next word.
-        func preview(at time: Double, lead: Double?) -> Double {
-            guard let lead, lead > 0 else { return 0 }
-            let from = max(after ?? -.infinity, start - lead)
-            return Easing.smoothstep((time - from) / max(0.05, (start - from) * 0.8))
-        }
-
-        /// 0...1: how far along it the voice is.
-        func voice(at time: Double) -> Double {
-            guard !beats.isEmpty else { return min(1, max(0, (time - start) / max(0.12, end - start))) }
-            var from = 0.0
-            for beat in beats {
-                guard time < beat.end else { from = beat.to; continue }
-                return from + (beat.to - from) * min(1, max(0, (time - beat.start) / max(0.05, beat.end - beat.start)))
-            }
-            return 1
-        }
+        /// Its strength on the page.
+        static let inked = 0.94
     }
 
     /// Where a line's readings go: each over the middle of its word. Where
@@ -105,13 +78,28 @@ enum BookReading {
         let lift = lift(page.metrics)
         switch reading {
         case .whole(let text):
-            let whole = parts.reduce(0) { $0 + $1.1.width }
-            var along = 0.0
-            let beats = parts.compactMap { _, part -> Note.Beat? in
-                along += part.width
-                return part.lyric.map { .init(start: $0.start, end: $0.end, to: along / max(whole, 0.001)) }
+            // Word by word all the same: each as the voice gets as far along
+            // the line as it stands.
+            let whole = max(parts.reduce(0) { $0 + $1.1.width }, 0.001)
+            func sung(_ share: Double) -> Double {
+                var along = 0.0
+                for (_, part) in parts {
+                    let wide = part.width / whole
+                    if let lyric = part.lyric, share <= along + wide {
+                        return lyric.start + (lyric.end - lyric.start) * min(1, max(0, (share - along) / max(wide, 0.001)))
+                    }
+                    along += wide
+                }
+                return place.end
             }
-            return [Note(text: text, x: first.0.x + first.1.x, baseline: first.0.baseline + lift, size: size, start: place.start, end: place.end, beats: beats)]
+            let pieces = text.split(separator: " ").map(String.init), space = width(" "), all = max(width(text), 0.001)
+            var at = 0.0
+            return pieces.map { piece in
+                let wide = width(piece)
+                defer { at += wide + space }
+                return Note(text: piece, x: first.0.x + first.1.x + at * size, baseline: first.0.baseline + lift, size: size,
+                            start: sung(at / all), end: sung((at + wide) / all))
+            }
         case .words(let texts):
             var notes: [Note] = []
             for number in place.lines {
@@ -129,8 +117,7 @@ enum BookReading {
                 let spots = spread(read.map { ($0.part.x + $0.part.width / 2, width($0.text) * set) }, gap: space * set)
                 for (item, x) in zip(read, spots) {
                     notes.append(Note(text: item.text, x: line.x + x, baseline: line.baseline + lift, size: set,
-                                      start: item.lyric.start, end: item.lyric.end,
-                                      after: page.sung(before: item.lyric, in: place)))
+                                      start: item.lyric.start, end: item.lyric.end))
                 }
             }
             return notes
@@ -307,15 +294,12 @@ struct BookSmallType: View {
     }
 }
 
-/// A reading at one moment. It comes onto the page as Book's own words do
-/// (the owner, 23 Dec 2026): once its word is next, a faint print of it burns
-/// in; and as it is sung a small fire runs along it with the voice, leaving
-/// it fully inked behind.
+/// A reading at one moment: it burns onto the page as its word is sung, as
+/// the page's own words do (the owner, 23 Dec 2026: "should just have the word
+/// burn fade in as its sung").
 struct BookReadingNote: View {
     let note: BookReading.Note
     let time: Double
-    /// How long before its word the preview shows; nil with it off.
-    let lead: Double?
     let level: Double
     let scale: CGFloat
 
@@ -324,23 +308,13 @@ struct BookReadingNote: View {
     static let burn = BookBurn(glow: 1, edge: 0.13, ragged: 0.5, apart: 0.8, uneven: 0.45)
 
     var body: some View {
-        let voice = note.voice(at: time), preview = note.preview(at: time, lead: lead)
-        if voice > 0 || preview > 0.004 {
-            let writing = (voice > 0 && voice < 1) || (voice <= 0 && preview < 1)
-            let size = scale * CGFloat(note.size)
-            let type = Text(note.text).font(BookMetrics.book.swiftUIFont(size: size)).fixedSize()
-            // (Set in one ink for all of it while it is written, and as it then stays.)
-            let ink = BookSheet.ink.opacity(BookReading.Note.inked * (writing || voice >= 1 ? 1 : BookReading.Note.ghost) * level)
-            if writing {
-                type.foregroundStyle(ink)
-                    .visualEffect { [preview, seed, burn = Self.burn] type, place in
-                        type.colorEffect(ShaderLibrary.wlBookWrite(
-                            .float(size), .float4(voice, preview, seed, BookMetrics.book.ascent),
-                            .float2(place.size.width / max(1, size), BookReading.Note.ghost), burn.shape, burn.colour))
-                    }
-            } else {
-                type.foregroundStyle(ink)
-            }
+        let progress = BookInk.burnt(start: note.start, end: note.end, time: time)
+        if progress > 0 {
+            let size = scale * CGFloat(note.size), burn = Self.burn
+            Text(note.text).font(BookMetrics.book.swiftUIFont(size: size)).fixedSize()
+                .foregroundStyle(BookSheet.ink.opacity(BookReading.Note.inked * level))
+                .colorEffect(ShaderLibrary.wlBookBurn(.float(size), .float4(progress, 1, seed, BookMetrics.book.ascent), burn.shape, burn.colour),
+                             isEnabled: progress < 1)
         }
     }
 

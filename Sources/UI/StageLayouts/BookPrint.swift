@@ -56,8 +56,8 @@ enum BookPrint {
 
     /// The board and the page side by side, as `wlBookClose` takes them: it
     /// is given one picture.
-    static func sheet(board: CGImage, language: BookLanguage) -> CGImage? {
-        guard let page = page(in: language), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    nonisolated static func sheet(board: CGImage, page: CGImage) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         guard let g = CGContext(data: nil, width: board.width + page.width, height: max(board.height, page.height), bitsPerComponent: 8, bytesPerRow: 0,
                                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         g.setBlendMode(.copy)

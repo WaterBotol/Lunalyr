@@ -46,7 +46,7 @@ final class ActionWordsPreviewTests: XCTestCase {
         Clip(action: .flicker, texts: ["let", "it", "burn", "all", "night"], hue: 0.04),
         Clip(action: .frost, texts: ["my", "heart", "is", "frozen", "still"], hue: 0.56),
         Clip(action: .bleed, texts: ["I", "would", "bleed", "for", "you"], hue: 0.95),
-        Clip(action: .dark, texts: ["lost", "inside", "the", "dark", "again"], hue: 0.7),
+        Clip(action: .dark, texts: ["caught", "inside", "the", "dark", "again"], hue: 0.7),
         Clip(action: .shatter, texts: ["this", "heart", "is", "broken", "now"], hue: 0.88),
         Clip(action: .melt, texts: ["I", "melt", "when", "you're", "near"], hue: 0.08),
         Clip(action: .echo, texts: ["your", "name", "will", "echo", "on"], hue: 0.62),
@@ -56,7 +56,7 @@ final class ActionWordsPreviewTests: XCTestCase {
         // Candidates (`WordAction.candidateList`), for the owner to judge.
         Clip(action: .moonlight, texts: ["staring", "at", "the", "moon"], hue: 0.66),
         Clip(action: .rush, texts: ["we", "chase", "the", "night"], hue: 0.08),
-        Clip(action: .glitch, texts: ["lost", "in", "the", "static", "tonight"], hue: 0.75),
+        Clip(action: .glitch, texts: ["caught", "in", "the", "static", "tonight"], hue: 0.75),
         Clip(action: .sparkle, texts: ["watch", "the", "diamonds", "shine"], hue: 0.7),
         Clip(action: .free, texts: ["finally", "I", "break", "free"], hue: 0.55),
         Clip(action: .stretch, texts: ["I", "reach", "across", "the", "distance"], hue: 0.45),
@@ -76,6 +76,16 @@ final class ActionWordsPreviewTests: XCTestCase {
         Clip(action: .flip, texts: ["we", "ran", "it", "backwards", "again"], hue: 0.78),
         Clip(action: .tick, texts: ["counting", "seconds", "until", "you"], hue: 0.48),
         Clip(action: .closer, texts: ["come", "a", "little", "closer", "now"], hue: 0.93),
+        Clip(action: .breathe, texts: ["give", "me", "room", "to", "breathe", "again"], hue: 0.5),
+        Clip(action: .cut, texts: ["the", "wire", "was", "cut", "clean"], hue: 0.01),
+        Clip(action: .tear, texts: ["we", "tear", "the", "map", "in", "two"], hue: 0.09),
+        Clip(action: .stop, texts: ["somebody", "stop", "the", "carousel"], hue: 0.98),
+        Clip(action: .slow, texts: ["the", "road", "goes", "slow", "tonight"], hue: 0.57),
+        Clip(action: .crazy, texts: ["you", "sound", "crazy", "to", "me"], hue: 0.85),
+        Clip(action: .lost, texts: ["a", "little", "lost", "without", "a", "map"], hue: 0.24),
+        Clip(action: .alone, texts: ["sitting", "here", "alone", "again"], hue: 0.63),
+        Clip(action: .follow, texts: ["I", "will", "follow", "the", "lights"], hue: 0.4),
+        Clip(action: .lock, texts: ["turn", "and", "lock", "the", "door"], hue: 0.13),
     ]
 
     /// A symbol on each action word, so the reel shows the symbol's

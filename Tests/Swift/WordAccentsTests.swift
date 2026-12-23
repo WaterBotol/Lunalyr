@@ -169,7 +169,7 @@ final class WordAccentsTests: XCTestCase {
     func testTheNewActionsAreInTheDefaultList() {
         let hits: [(String, WordAction)] = [
             ("under the moonlight", .moonlight), ("we chase the night", .rush),
-            ("my heart is racing", .rush), ("lost in the static", .glitch), ("watch the diamonds", .sparkle),
+            ("my heart is racing", .rush), ("caught in the static", .glitch), ("watch the diamonds", .sparkle),
             ("I want to break free", .free), ("reach for me", .stretch), ("so far away", .stretch),
         ]
         for (line, action) in hits {
@@ -198,6 +198,25 @@ final class WordAccentsTests: XCTestCase {
         for (line, action) in hits { XCTAssertEqual(actionIn(line), action, line) }
         XCTAssertNil(actionIn("そんな風に"), "a manner, not the wind")
         for action in WordAction.allCases { XCTAssertEqual(WordAction(listValue: action.title), action) }
+    }
+
+    /// "More action words yes do them" (the owner, 23 Dec 2026): the ten
+    /// offered, with their words.
+    func testTheTenTheOwnerSaidYesToHaveTheirWords() {
+        let hits: [(String, WordAction)] = [
+            ("room to breathe", .breathe), ("I'm breathing in", .breathe), ("respira conmigo", .breathe), ("숨을 쉬어", .breathe),
+            ("the wire was cut", .cut), ("cutting the wire", .cut), ("un cuchillo", .cut), ("we tear the map", .tear), ("torn in two", .tear),
+            ("she cried a tear", .cry), ("wipe away a tear", .cry), ("all these tears", .cry), ("引き裂かれた", .tear),
+            ("stop right there", .stop), ("立ち止まって", .stop), ("멈춰줘", .stop), ("take it slow", .slow), ("ゆっくりと", .slow),
+            ("you drive me crazy", .crazy), ("estoy loco", .crazy), ("미쳐가", .crazy), ("lost without you", .lost), ("迷子の", .lost),
+            ("all alone tonight", .alone), ("ganz allein", .alone), ("혼자 남아", .alone), ("孤独な", .alone), ("follow the light", .follow),
+            ("lock the door", .lock), ("鍵を", .lock), ("把门锁上", .lock),
+        ]
+        for (line, action) in hits { XCTAssertEqual(actionIn(line), action, line) }
+        XCTAssertNil(actionIn("大切な人"), "dear, not cut")
+        XCTAssertNil(actionIn("切ない"), "nor this")
+        XCTAssertEqual(actionIn("狂奔"), .rush)
+        XCTAssertEqual(WordAction.allCases.count, 50)
     }
 
     func testBlockingPhrasesKeepTheirWordsStill() {
@@ -464,7 +483,7 @@ final class WordAccentsTests: XCTestCase {
             ("we twirl till dawn", .spin), ("I soar above it", .float), ("we dive in", .dip),
             ("so nervous tonight", .shake), ("let's dance again", .hop), ("watch it bloom", .grow),
             ("it's all gone now", .dissolve), ("strike a flame", .flicker), ("cold as winter snow", .frost),
-            ("an open wound", .bleed), ("lost in the midnight", .dark), ("in a million pieces", .shatter),
+            ("an open wound", .bleed), ("out in the midnight", .dark), ("lost in the midnight", .lost), ("in a million pieces", .shatter),
             ("the candle drips", .melt), ("I hear the voices", .echo), ("I'm alive again", .pulse),
             ("down by the river", .wave), ("in the deep end", .sink),
             ("just let it go", .float), ("you see right through the glass", .shatter),
@@ -574,6 +593,8 @@ final class WordAccentsTests: XCTestCase {
                     let t = Double(step) / 240
                     let p = pose(t)
                     let label = "\(action) hold \(hold) t \(t)"
+                    // (Lock's letter goes round behind its wheel, unseen.)
+                    guard p.opacity > 0.02 || last.opacity > 0.02 else { last = p; continue }
                     // A tremor (shake) moves sideways fastest: ~0.035 em a frame.
                     XCTAssertLessThan(abs(p.dx - last.dx), 0.045, label)
                     XCTAssertLessThan(abs(p.dy - last.dy), 0.05, label)

@@ -119,14 +119,19 @@ final class LyricSceneMemory: ObservableObject {
         /// `WallpaperMotion.styleSwitch`, instead of cutting.
         case restyle
 
-        /// A song given up for another while Book shows it: its page's
-        /// words burn off (`BookPage.Cut`) and the next song's page comes in
-        /// over the bare paper.
+        /// From one song's Book page to the next's: the new page's paper
+        /// comes in at once, over the old one's, while what is on the old
+        /// page burns off over both (`BookPage.Cut`, `BookPageView.Layers`).
         case page
 
-        /// When the next page starts to come in, and how long it takes; how
-        /// long the old one stays under it, and takes to go.
-        static let pageAfter = 0.5, pageIn = 0.5, pageStays = 1.3, pageOut = 0.6
+        /// How long the next page's paper takes to come in over the old
+        /// one's; how long the old one is kept (until its ink has burnt
+        /// off), and how long its bare paper takes to go where no page
+        /// follows it.
+        static let pageIn = 0.6, pageStays = BookPage.Cut.gone + 0.1, pageOut = 0.6
+        /// How long the bare paper waits for the next song's lyrics to be
+        /// found, before the wallpaper comes back.
+        static let pageWaits = 6.0
 
         /// A source upgrade's cross-fade, both ways.
         static let upgradeDuration = 0.25
@@ -139,7 +144,7 @@ final class LyricSceneMemory: ObservableObject {
                 return 1 - Easing.smoothstep((age - WallpaperMotion.seekOutDelay) / WallpaperMotion.seekOut)
             case .upgrade: return 1 - Easing.smoothstep(age / Self.upgradeDuration)
             case .restyle: return 1 - Self.restyled(age)
-            case .page: return 1 - Easing.smoothstep((age - Self.pageStays) / Self.pageOut)
+            case .page: return 1 - Easing.smoothstep(age / Self.pageOut)
             }
         }
 
@@ -157,7 +162,7 @@ final class LyricSceneMemory: ObservableObject {
             case .seek: return Easing.smoothstep(age / WallpaperMotion.seekIn)
             case .upgrade: return Easing.smoothstep(age / Self.upgradeDuration)
             case .restyle: return Self.restyled(age)
-            case .page: return Easing.smoothstep((age - Self.pageAfter) / Self.pageIn)
+            case .page: return Easing.smoothstep(age / Self.pageIn)
             }
         }
     }
@@ -174,6 +179,10 @@ final class LyricSceneMemory: ObservableObject {
         let startPresence: Double
         /// Tells two leaving scenes apart.
         let id: Int
+        /// When the scene its page waited for came (`Fade.page`), and
+        /// whether that is a page too, which then covers it; nil while the
+        /// next song's lyrics are still being looked for.
+        var followed: (wall: Double, page: Bool)?
         private let nextLineStart: Double
 
         init(key: LyricSceneKey, content: LyricSceneContent, time: Double, wall: Double,
@@ -197,8 +206,21 @@ final class LyricSceneMemory: ObservableObject {
 
         /// 0...1 presence at `wall`.
         func presence(at wall: Double) -> Double {
-            startPresence * min(1, max(0, fade.outgoing(wall - self.wall)))
+            guard fade == .page else { return startPresence * min(1, max(0, fade.outgoing(wall - self.wall))) }
+            // Its words burn off first; then the bare paper waits.
+            let bare = self.wall + Fade.pageStays
+            let goes: Double
+            if let followed {
+                if followed.page { return wall < max(bare, followed.wall + Fade.pageIn) ? startPresence : 0 }
+                goes = max(bare, followed.wall)
+            } else {
+                goes = self.wall + Fade.pageWaits
+            }
+            return startPresence * min(1, max(0, fade.outgoing(wall - goes)))
         }
+
+        /// Whether its ink is still burning off.
+        func burns(at wall: Double) -> Bool { fade == .page && wall < self.wall + Fade.pageStays }
 
         /// A song change dissolves softly; a seek or a source upgrade, which
         /// redraw much the same lines in place, must not blur them.
@@ -367,6 +389,14 @@ final class LyricSceneMemory: ObservableObject {
         if let last, last.key != key {
             SongStartLog.note("layer #\(instance) scene \(Self.trace(last.key)) → \(Self.trace(key)) at "
                 + "\(String(format: "%.2f", time)) s, incoming was \(String(format: "%.2f", shown)), leaving \(leaving.count)")
+            // A page that waited for this song's lyrics (`Fade.page`).
+            let waits = leaving.contains { $0.fade == .page && $0.followed == nil && $0.presence(at: wall) > Self.gone }
+            let paged = turnsPages && key.kind == .synced && content().layout == .book
+            if key.kind != .loading {
+                for index in leaving.indices where leaving[index].fade == .page && leaving[index].followed == nil {
+                    leaving[index].followed = (wall, paged)
+                }
+            }
             if last.key.track == key.track && last.key.kind == .synced && key.kind == .synced {
                 // A better timing source for the current recording takes
                 // over the stage in place: both sheets usually show this
@@ -382,11 +412,11 @@ final class LyricSceneMemory: ObservableObject {
             } else {
                 // From Book to Book (or to its lyrics being looked up, which
                 // shows nothing yet), page to page.
-                let page = turnsPages && last.key.kind == .synced && last.content.layout == .book
-                    && (key.kind == .loading || key.kind == .synced && content().layout == .book)
-                let fade = page ? Fade.page : .song
-                if Self.isVisible(last.key.kind), shown > Self.gone {
-                    push(last.key, last.content, time: last.time, wall: wall, fade: fade, presence: shown, now: wall)
+                let page = turnsPages && last.key.kind == .synced && last.content.layout == .book && (key.kind == .loading || paged)
+                let fade = page || waits && paged ? Fade.page : .song
+                if Self.isVisible(last.key.kind), shown > Self.gone, !(waits && last.key.kind == .loading) {
+                    push(last.key, last.content, time: last.time, wall: wall, fade: page ? .page : .song, presence: shown, now: wall)
+                    if page, paged { leaving[leaving.count - 1].followed = (wall, true) }
                 }
                 arriving = (wall, fade)
                 // The same lyrics coming back while they are still leaving

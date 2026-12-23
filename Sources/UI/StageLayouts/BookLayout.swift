@@ -294,6 +294,11 @@ struct BookPage: Equatable {
     }
 
     var lines: [Line]
+    /// When the word each timed part is of is sung (`voices(_:glue:)`).
+    var voices: [Int: [ClosedRange<Double>]] = [:]
+    func voice(_ lyric: Lyric) -> ClosedRange<Double> {
+        voices[lyric.row].flatMap { $0.indices.contains(lyric.index) ? $0[lyric.index] : nil } ?? lyric.start...max(lyric.start, lyric.end)
+    }
     /// The song's title set as the chapter's, and its number.
     var title: String?
     var chapter: String?
@@ -371,6 +376,10 @@ struct BookPage: Equatable {
         /// end of a song it stays this long once it is all there.
         static let longest = 8.0
         static let lingers = 6.0
+        /// How long it stays, all of it there, at the end of a song whose
+        /// length is known: until the next one (which may come early, the
+        /// player fading from one to the other).
+        static let stays = 4.0
         /// A wait shorter than this for the first line isn't worth a drift.
         static let drift = 3.0
         /// Where the song opens on it, the page is bare from the start (the
@@ -399,6 +408,20 @@ struct BookPage: Equatable {
         var last: Double {
             ([start] + [title?.start, artist?.start, album?.start, reading?.start, plate?.start].compactMap { $0 }
                 + credits.map(\.start)).max() ?? start
+        }
+
+        /// The same, all of it `seconds` later.
+        func later(by seconds: Double) -> Colophon {
+            var moved = self
+            moved.start += seconds
+            moved.hide += seconds
+            moved.title?.start += seconds
+            moved.artist?.start += seconds
+            moved.album?.start += seconds
+            moved.reading?.start += seconds
+            moved.plate?.start += seconds
+            for index in credits.indices { moved.credits[index].start += seconds }
+            return moved
         }
 
         struct Heading: Equatable {
@@ -453,10 +476,6 @@ struct BookPage: Equatable {
 
     var width: Double { metrics.column + 2 * metrics.margin }
     func place(row: Int) -> Place? { places.first { $0.row == row } }
-    /// When the word before `lyric` on its line starts, if there is one.
-    func sung(before lyric: Lyric, in place: Place) -> Double? {
-        place.lines.flatMap { lines[$0].parts.compactMap(\.lyric) }.last { $0.row == lyric.row && $0.index < lyric.index }?.start
-    }
 
     /// The ink of a line of type around its baseline: from the cap height to
     /// the descenders.
@@ -486,6 +505,23 @@ struct BookPage: Equatable {
         }
     }
 
+    /// When the whole word each timed part belongs to is sung, by line of the
+    /// song: they move as one (`BookVoice`). Japanese and Chinese are often
+    /// timed character by character, and an English word by its syllables; a
+    /// character going up while its neighbours came down was a twitch.
+    static func voices(_ song: [LyricsFetcher.Line], glue: [Int: [Bool]]) -> [Int: [ClosedRange<Double>]] {
+        var out: [Int: [ClosedRange<Double>]] = [:]
+        for row in song.indices where sung(song[row]) {
+            let words = timedWords(song[row])
+            let glued = glue[row].flatMap { $0.count == words.count ? $0 : nil } ?? LyricRuns.glue(line: song[row], words: words)
+            out[row] = LyricRuns.ranges(LyricRuns.splittingWords(words, glue: glued, into: .words), count: words.count).flatMap { range in
+                let from = words[range].map(\.start).min() ?? 0, to = words[range].map(\.end).max() ?? 0
+                return range.map { _ in from...max(from, to) }
+            }
+        }
+        return out
+    }
+
     /// Whether a line of the song is set on the page.
     static func sung(_ line: LyricsFetcher.Line) -> Bool {
         !line.isInstrumental && line.credit != true && !timedWords(line).isEmpty
@@ -502,8 +538,10 @@ struct BookPage: Equatable {
         let metrics = metrics.written(in: language)
         let measure = measure ?? BookWallCache.shared.measure(metrics)
         if prose {
-            return wall(song, glue: glue, seed: seed, metrics: metrics, measure: measure, title: title, artist: artist, credits: credits,
-                        titlePage: titlePage)
+            var page = wall(song, glue: glue, seed: seed, metrics: metrics, measure: measure, title: title, artist: artist, credits: credits,
+                            titlePage: titlePage)
+            page.voices = voices(song, glue: glue)
+            return page
         }
         var random = BookRandom(seed: seed)
         let proseBridges = language.bridges, proseLeads = language.leads
@@ -754,12 +792,8 @@ struct BookPage: Equatable {
             leadAt += 1
         }
         let places = places(lines, song: song)
-        var rests = rests(places, seed: seed, drifts: drifts)
-        let colophon = Self.colophon(credits, title: title, artist: artist, titlePage: titlePage, wall: &wall, rests: &rests,
-                                     places: places)
         var page = BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
-                            places: places, height: 0, wall: wall, rests: rests)
-        page.colophon = colophon
+                            places: places, height: 0, wall: wall, rests: rests(places, seed: seed, drifts: drifts))
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
         page.covers = covers(page.lines, language: language, measure: measure, seed: seed)
         for place in places {
@@ -770,6 +804,18 @@ struct BookPage: Equatable {
                 }
             }
         }
+        return page.introduced(credits, title: title, artist: artist, titlePage: titlePage)
+    }
+
+    /// The page with the song's introduction on it (`colophon`): apart from
+    /// setting the page, which takes many times as long and need not be done
+    /// over when a credit or the cover comes in after the lyrics.
+    func introduced(_ credits: [String], title: String?, artist: String?, titlePage: TitlePage) -> BookPage {
+        guard var wall else { return self }
+        var page = self
+        page.colophon = Self.colophon(credits, title: title, artist: artist, titlePage: titlePage, wall: &wall, rests: &page.rests,
+                                      places: places)
+        page.wall = wall
         return page
     }
 
@@ -1580,24 +1626,28 @@ enum BookInk {
     /// How long before the line its first word begins to come in, and how
     /// long after each word the next does.
     static let early = 1.4, wave = 0.05
-    /// A backing vocal comes in only just before it is sung (the owner, 23
-    /// Dec 2026): a plain fade, this long, over as its word begins.
-    static let backing = 0.5
+    /// A backing vocal, and a reading over its word, burn in as they are
+    /// sung (the owner, 23 Dec 2026): over the word itself, but no quicker
+    /// than can be seen, and there to be read before a long one is over.
+    static let sung = 0.45...0.95, before = 0.06
+    static func burning(_ start: Double, _ end: Double) -> Double { min(sung.upperBound, max(sung.lowerBound, end - start)) }
+
+    /// 0...1: how far something that burns in with the voice has come.
+    static func burnt(start: Double, end: Double, time: Double) -> Double {
+        min(1, max(0, (time - (start - before)) / burning(start, end)))
+    }
 
     /// 0...1: how far a word of the lyric has inked in at `time`. The line
     /// begins as the camera sets off for it, a word after the word before,
     /// so that it can be read before it is sung.
     static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
-        min(1, max(0, (time - begins(lyric, place: place)) / (lyric.backing ? backing : soak)))
+        if lyric.backing { return burnt(start: lyric.start, end: lyric.end, time: time) }
+        return min(1, max(0, (time - begins(lyric, place: place)) / soak))
     }
-
-    /// A backing vocal's strength, `progress` of the way in: once the prose
-    /// standing there has all but gone (`covered`).
-    static func faded(_ progress: Double) -> Double { smooth((progress - 0.3) / 0.7) }
 
     /// When a word of the lyric begins to come in.
     static func begins(_ lyric: BookPage.Lyric, place: BookPage.Place) -> Double {
-        if lyric.backing { return lyric.start - backing - 0.02 }
+        if lyric.backing { return lyric.start - before }
         return min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
     }
 
@@ -2062,7 +2112,7 @@ struct BookCamera: Equatable {
         camera.zoom *= hand.zoom
         camera.roll += hand.roll
         // The lens hunts a little around the line.
-        camera.focus += 0.05 * sway * wander(time * 0.21, 10)
+        camera.focus += 0.05 * page.leans(at: time) * wander(time * 0.21, 10)
         return camera
     }
 
@@ -2206,7 +2256,7 @@ struct BookCamera: Equatable {
         guard framing == .closeUp else { return stops }
         stops += page.rests.map { rest in
             Stop(set: rest.set, focus: rest.set + 0.6,
-                 camera: BookCamera(centre: rest.centre, zoom: rest.zoom ?? 1, focus: Double(rest.centre.y)), roam: rest.roam)
+                 camera: BookCamera(centre: rest.centre, zoom: rest.zoom ?? 1, focus: Double(rest.centre.y)), roam: rest.roam, mid: rest.centre)
         }
         stops.sort { $0.set < $1.set }
         // Landing from a drift: the drift has all but reached the line, and
@@ -2401,9 +2451,6 @@ struct BookPageView: View {
     var translations: [Int: String] = [:]
     /// Romanised readings, by line of the song: pencilled under the words.
     var readings: [Int: BookReading.Line] = [:]
-    /// How long before its word a reading's faint preview shows (Faint
-    /// next-word preview); nil with it off.
-    var readingLead: Double? = 0.45
     /// Action words, by line of the song and word of the line (as
     /// `BookPage.timedWords` gives them): they move as they are sung.
     var actions: [Int: [Int: WordAccent]] = [:]
@@ -2414,12 +2461,21 @@ struct BookPageView: View {
     var coverLevel = 1.0
     /// The tag with the song's title, when it is kept all song.
     var tag: BookTag.Held? = nil
+    /// What of it is drawn. Of a page given up for another's, the paper
+    /// lies under the new page while that comes in, and the ink over it,
+    /// burning off as the new one's burns on: one sheet of paper to the eye.
+    enum Layers { case all, paper, ink }
+    var layers = Layers.all
+    /// Only this much of its top, for the strip over the menu bar
+    /// (`MenuBarPageFeed`): the same picture, cut off below.
+    var strip: CGFloat? = nil
     @State private var tagPath = BookTagPath()
     @State private var glossary = BookGlossary()
     @State private var route = BookRoute()
     @Environment(\.lyricReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 
+    @ViewBuilder
     var body: some View {
         let em = BookCamera.typeSize(stage: stageSize, framing: framing, scale: scale, column: page.metrics.column)
         let view = CGSize(width: stageSize.width / em, height: stageSize.height / em)
@@ -2428,7 +2484,7 @@ struct BookPageView: View {
         // against its neighbours.
         let stops = route.stops(page, view: view, framing: framing)
         let camera = BookCamera.at(time, page: page, view: view, framing: framing, drift: false, roams: !reduceMotion, stops: stops)
-        let sway = page.sway(at: time)
+        let sway = page.sway(at: time), leans = page.leans(at: time)
         let hand = reduceMotion || framing == .paragraph ? BookCamera.Hand() : BookCamera.hand(time, shake: look.shake * sway)
         let zoom = CGFloat(camera.zoom * hand.zoom)
         let scale = em * zoom
@@ -2446,11 +2502,11 @@ struct BookPageView: View {
         let motion = reduceMotion || framing == .paragraph || length < 0.5 ? CGSize.zero
             : CGSize(width: travel.width * min(1, longest / length), height: travel.height * min(1, longest / length))
         // (The introduction is a page of its own, seen straight on.)
-        let tilt = framing == .paragraph ? 0 : look.tilt * sway
+        let tilt = framing == .paragraph ? 0 : look.tilt * leans
         let pivot = stageSize.height * BookCamera.focusHeight
         // The line in focus on screen: where the lean puts it, then the zoom and the hand.
         let lean = BookLean(focusY: pivot, centreX: stageSize.width / 2, tilt: tilt, distance: stageSize.height * 1.3 * base)
-        let hunt = reduceMotion ? 0 : 0.05 * sway * BookCamera.wander(time * 0.21, 10)
+        let hunt = reduceMotion ? 0 : 0.05 * leans * BookCamera.wander(time * 0.21, 10)
         let unleaned = pivot + CGFloat(camera.focus + hunt - Double(camera.centre.y)) * set
         let focusY = pivot + (unleaned + lean.shift(at: unleaned) - pivot) * pull + handShift.height
         let anchor = UnitPoint(x: 0.5, y: BookCamera.focusHeight)
@@ -2473,46 +2529,63 @@ struct BookPageView: View {
         let notes = glossary.notes(readings, page: page)
         // In focus with the lyric: its readings, and its translation under it.
         let taken = (glosses.isEmpty ? 0 : 0.8) + (notes.isEmpty ? 0 : 0.2)
-        ZStack {
-            BookPaper.colour
-            // The paper under the type, not through the depth of field: its
-            // grain sharp only in the band in focus read as a shiny strip
-            // riding along with the camera.
-            BookPaper(origin: CGPoint(x: raw.x - nudge.width, y: raw.y - nudge.height),
-                      scale: set, frame: frame, focusY: focusY,
-                      band: CGFloat(look.focusBand + taken + (page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0)) * em * zoom,
-                      rate: framing == .paragraph ? 0 : CGFloat(look.softness), softest: CGFloat(look.softest) * em * zoom)
-                .frame(width: stageSize.width, height: stageSize.height)
-            // The verse as a paragraph is all in focus, and seen from above.
-            let softness = framing == .paragraph ? 0 : look.softness
-            // On the song's introduction the focus opens out to hold all of it.
-            let opened = page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0
-            BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
-                      look: look, glosses: glosses, readings: notes, readingLead: readingLead, actions: actions,
-                      nudge: CGSize(width: nudge.width / base, height: nudge.height / base), cover: cover, coverLevel: coverLevel)
-                .transformEffect(BookCamera.frame(zoom: base, shift: .zero, roll: 0,
-                                                  about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
-                .modifier(BookLens(frame: frame, lean: lean, rows: (raw.y - nudge.height, CGFloat(page.metrics.leading) * set), stage: stageSize, pixel: grid,
-                                   focusY: focusY, band: CGFloat(look.focusBand + taken + opened) * scale, rate: CGFloat(softness),
-                                   near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
-                                   motion: motion))
-                // Ink soaks into the paper: its grain shows through a
-                // highlighter as it does beside it.
-                .blendMode(.multiply)
-            // Under the light and shade the page is in.
-            // On the page, it moves with the hand that holds the camera.
-            hangingTag(at: time, page: page, view: view, em: em)
-                .transformEffect(BookCamera.frame(zoom: CGFloat(hand.zoom), shift: handShift, roll: camera.roll + hand.roll,
-                                                  about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
-            if framing == .closeUp {
-                BookBends(centre: camera.centre, width: Double(view.width / zoom)).allowsHitTesting(false)
+        // The verse as a paragraph is all in focus, and seen from above.
+        let softness = framing == .paragraph ? 0 : CGFloat(look.softness)
+        // On the song's introduction the focus opens out to hold all of it.
+        let opened = page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0
+        let box = CGSize(width: stageSize.width, height: min(stageSize.height, strip ?? .infinity))
+        let drawn = ZStack(alignment: .topLeading) {
+            if layers != .ink {
+                BookPaper.colour
+                // The paper under the type, not through the depth of field: its
+                // grain sharp only in the band in focus read as a shiny strip
+                // riding along with the camera.
+                BookPaper(origin: CGPoint(x: raw.x - nudge.width, y: raw.y - nudge.height),
+                          scale: set, frame: frame, lean: lean, motion: motion, focusY: focusY,
+                          band: CGFloat(look.focusBand + taken + opened) * scale,
+                          rate: softness, softest: CGFloat(look.softest) * scale)
+                    .frame(width: box.width, height: box.height)
             }
-            BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
-                .allowsHitTesting(false)
+            if layers != .paper {
+                BookSheet(page: page, time: time, stageSize: stageSize, em: em, camera: camera, zoom: zoom, framing: framing,
+                          look: look, glosses: glosses, readings: notes, actions: actions,
+                          nudge: CGSize(width: nudge.width / base, height: nudge.height / base), cover: cover, coverLevel: coverLevel, height: box.height)
+                    .transformEffect(BookCamera.frame(zoom: base, shift: .zero, roll: 0,
+                                                      about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
+                    .modifier(BookLens(frame: frame, lean: lean, rows: (raw.y - nudge.height, CGFloat(page.metrics.leading) * set), stage: stageSize, pixel: grid,
+                                       focusY: focusY, band: CGFloat(look.focusBand + taken + opened) * scale, rate: softness,
+                                       near: CGFloat(look.near), softest: CGFloat(look.softest) * scale,
+                                       motion: motion))
+                    // Ink soaks into the paper: its grain shows through a
+                    // highlighter as it does beside it.
+                    .blendMode(.multiply)
+                // Under the light and shade the page is in.
+                // On the page, it moves with the hand that holds the camera.
+                hangingTag(at: time, page: page, view: view, em: em)
+                    .transformEffect(BookCamera.frame(zoom: CGFloat(hand.zoom), shift: handShift, roll: camera.roll + hand.roll,
+                                                      about: CGPoint(x: stageSize.width * anchor.x, y: stageSize.height * anchor.y)))
+            }
+            if layers != .ink {
+                if framing == .closeUp {
+                    // (Bends of the page itself: they go with it, the hand's sway and all.)
+                    BookBends(centre: CGPoint(x: camera.centre.x + CGFloat(hand.x), y: camera.centre.y + CGFloat(hand.y)), width: Double(view.width / zoom))
+                        .frame(width: stageSize.width, height: stageSize.height)
+                        .allowsHitTesting(false)
+                }
+                BookLight(stageSize: stageSize, time: reduceMotion ? 0 : time)
+                    .frame(width: stageSize.width, height: stageSize.height)
+                    .allowsHitTesting(false)
+            }
         }
-        .frame(width: stageSize.width, height: stageSize.height)
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
         .clipped()
-        .drawnAsOne(opaque: true)
+        .onAppear { BookShaders.warm() }
+        if layers == .ink {
+            // (Not drawn as one: it is laid on the page under it.)
+            drawn
+        } else {
+            drawn.drawnAsOne(opaque: true)
+        }
     }
 
     /// The tag as it hangs now: it goes, and comes back, with the page's
@@ -2559,6 +2632,12 @@ struct BookLean: Equatable {
     /// The camera's distance from the page, in points.
     var distance: CGFloat
 
+    /// As the shaders take it: the height in focus, the middle across, the
+    /// lean's sine over the camera's distance, and its cosine.
+    var argument: Shader.Argument {
+        .float4(focusY, centreX, CGFloat(sin(tilt * .pi / 180)) / max(distance, 1), CGFloat(cos(tilt * .pi / 180)))
+    }
+
     /// How much smaller (or larger) something at screen height `y` is drawn.
     func scale(at y: CGFloat) -> CGFloat {
         let lean = CGFloat(sin(tilt * .pi / 180))
@@ -2592,7 +2671,6 @@ struct BookSheet: View {
     let look: BookLook
     let glosses: [BookGloss]
     let readings: [Int: [BookReading.Note]]
-    let readingLead: Double?
     let actions: [Int: [Int: WordAccent]]
     /// The part of the camera's travel the view moves the whole sheet by
     /// (less than a pixel), so the sheet itself sits on whole pixels.
@@ -2600,6 +2678,8 @@ struct BookSheet: View {
     /// The introduction's printed cover, and how far a late one has faded in.
     var cover: NSImage? = nil
     var coverLevel = 1.0
+    /// How much of the stage it is drawn for, from its top (`BookPageView.strip`).
+    let height: CGFloat
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -2611,8 +2691,11 @@ struct BookSheet: View {
         let seen = Double(scale * max(zoom, 0.05))
         let reach = Double(stageSize.height) / seen + 1.5
         let across = Double(stageSize.width) / seen * 0.62 + 1.5
+        // (For a strip of the top, only the lines near it.)
+        let foot = height < stageSize.height
+            ? Double(camera.centre.y) + Double(height + stageSize.height * (0.25 - BookCamera.focusHeight)) / seen : .infinity
         let inView = { (line: BookPage.Line) -> Bool in
-            abs(line.baseline - camera.centre.y) < reach * 0.95
+            line.baseline < foot && abs(line.baseline - camera.centre.y) < reach * 0.95
                 && (page.wall == nil || (line.x < camera.centre.x + across && line.x + page.metrics.column > camera.centre.x - across))
         }
         let visible = page.lines.indices.filter { inView(page.lines[$0]) }
@@ -2637,6 +2720,12 @@ struct BookSheet: View {
         let fading = page.fading(at: time)
         let bare = fading?.isGone == true
         let level = fading?.level ?? 1
+        // Set a few lines at a time, unseen, before it comes back: all of it
+        // in one frame took the time of two.
+        let set = bare ? page.wakes(at: time) : 1
+        let some = { (of: Int, share: Double) -> Int in max(0, min(of, Int((Double(of) * share).rounded(.up)))) }
+        let shownFiller = Array(filler.prefix(some(filler.count, set * 2)))
+        let shownLines = Array(visible.prefix(some(visible.count, set * 2 - 1)))
         // Everything is set where it is on the page, and the page moved as
         // one: from frame to frame only that move changes.
         let screenY = { (y: Double) -> CGFloat in CGFloat(y) * scale }
@@ -2645,14 +2734,14 @@ struct BookSheet: View {
                 && gloss.x < Double(camera.centre.x) + across && gloss.x + gloss.width > Double(camera.centre.x) - across
         }
         ZStack(alignment: .topLeading) {
-            if !bare {
+            if set > 0 {
             ZStack(alignment: .topLeading) {
             if let title = page.title {
                 BookTitle(title: title, chapter: page.chapter, page: page, scale: scale)
                     .foregroundStyle(ink)
                     .opacity(level)
             }
-            ForEach(filler, id: \.id) { item in
+            ForEach(shownFiller, id: \.id) { item in
                 // The prose gives way to a translation set there.
                 let giving = shownGlosses.first { gloss in item.line.parts.contains { gloss.covers($0, of: item.line) } }
                 let gone = giving.map { gloss in item.line.parts.indices.map { index in
@@ -2675,7 +2764,7 @@ struct BookSheet: View {
                 }
                     .offset(x: CGFloat(item.line.x) * scale, y: screenY(item.line.baseline) - page.metrics.ascent * scale)
             }
-            ForEach(visible, id: \.self) { number in
+            ForEach(shownLines, id: \.self) { number in
                 let line = page.lines[number]
                 let lineOrigin = CGPoint(x: CGFloat(line.x) * scale, y: 0)
                 // How far each word is inked in (the prose is printed).
@@ -2690,12 +2779,16 @@ struct BookSheet: View {
                           actions[lyric.row]?[lyric.index]?.action?.playsInBook == true else { return false }
                     return time >= lyric.start - 0.05 && time <= LyricLayer.actionEnds(start: lyric.start, end: lyric.end)
                 }
-                // And the word being sung, up a little under the voice.
+                // And the word being sung, up a little under the voice: all of
+                // it, however many parts it is timed in. (A backing vocal is
+                // burning in then.)
                 let voiced = reduceMotion ? [] : line.parts.indices.filter { index in
-                    guard let lyric = line.parts[index].lyric, inked[index] >= 1,
-                          lyric.backing || actions[lyric.row]?[lyric.index]?.action?.playsInBook != true else { return false }
-                    return BookVoice.moves(lyric, at: time)
+                    guard let lyric = line.parts[index].lyric, !lyric.backing, inked[index] >= 1,
+                          actions[lyric.row]?[lyric.index]?.action?.playsInBook != true else { return false }
+                    return BookVoice.moves(page.voice(lyric), at: time)
                 }
+                let voices = Dictionary(grouping: voiced) { index in line.parts[index].lyric.map(page.voice) ?? 0...0 }
+                    .sorted { $0.value[0] < $1.value[0] }
                 ZStack(alignment: .topLeading) {
                     // The prose the lyric's place holds until it inks in,
                     // fading out word by word as the lyric's words come.
@@ -2708,14 +2801,7 @@ struct BookSheet: View {
                                              shown: fades.map { $0 >= 0.999 }).equatable()
                                     .foregroundStyle(ink.opacity(0.94))
                                 let going = fades.indices.filter { fades[$0] > 0.001 && fades[$0] < 0.999 }
-                                // (For a backing vocal it only fades, as that does.)
-                                let faint = line.parts.allSatisfy { $0.lyric?.row != cover.row || $0.lyric?.backing == true }
-                                ForEach(faint ? going : [], id: \.self) { index in
-                                    BookLineText(line: covering, font: font, scale: scale, space: page.space, tight: tight,
-                                                 shown: BookLineText.only(index, of: covering)).equatable()
-                                        .foregroundStyle(ink.opacity(0.94)).opacity(fades[index])
-                                }
-                                ForEach(faint ? [] : going, id: \.self) { index in
+                                ForEach(going, id: \.self) { index in
                                     BookBurningWord(part: cover.parts[index], progress: 1 - fades[index], coming: false,
                                                     seed: cover.row &* 53 &+ index, scale: scale,
                                                     ascent: page.metrics.ascent,
@@ -2731,22 +2817,16 @@ struct BookSheet: View {
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     let coming = inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }
-                    ForEach(coming.filter { line.parts[$0].lyric?.backing == true }, id: \.self) { index in
+                    // (The same line of type as the rest is in, so it cannot
+                    // stand anywhere but where it stood.)
+                    ForEach(voices, id: \.value[0]) { voice, parts in
                         BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
-                                     shown: BookLineText.only(index, of: line), italic: italic).equatable()
-                            .foregroundStyle(ink.opacity(0.94)).opacity(BookInk.faded(inked[index]))
+                                     shown: line.parts.indices.map(parts.contains), italic: italic).equatable()
+                            .foregroundStyle(ink.opacity(0.94))
+                            .modifier(BookVoicedWord(voice: voice, time: time, scale: scale))
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     }
-                    ForEach(voiced, id: \.self) { index in
-                        if let lyric = line.parts[index].lyric {
-                            BookVoicedWord(text: line.parts[index].text, font: lyric.backing ? italic : font, scale: scale,
-                                           start: lyric.start, end: lyric.end, time: time,
-                                           strength: lyric.backing ? BookLineText.backingStrength : 0.94)
-                                .offset(x: lineOrigin.x + CGFloat(line.parts[index].x) * scale,
-                                        y: screenY(line.baseline) - page.metrics.ascent * scale)
-                        }
-                    }
-                    ForEach(coming.filter { line.parts[$0].lyric?.backing != true }, id: \.self) { index in
+                    ForEach(coming, id: \.self) { index in
                         let lyric = line.parts[index].lyric
                         BookBurningWord(part: line.parts[index], progress: inked[index], coming: true,
                                         seed: (lyric?.row ?? 0) &* 97 &+ (lyric?.index ?? index), scale: scale, ascent: page.metrics.ascent,
@@ -2813,7 +2893,7 @@ struct BookSheet: View {
             ForEach(rows.sorted(), id: \.self) { row in
                 if page.place(row: row) != nil {
                     ForEach(Array((readings[row] ?? []).enumerated()), id: \.offset) { _, note in
-                        BookReadingNote(note: note, time: time, lead: readingLead, level: level, scale: scale)
+                        BookReadingNote(note: note, time: time, level: level, scale: scale)
                             .offset(x: CGFloat(note.x) * scale,
                                     y: screenY(note.baseline) - CGFloat(BookMetrics.book.ascent * note.size) * scale)
                     }
@@ -2821,10 +2901,11 @@ struct BookSheet: View {
             }
             }
             .offset(x: origin.x, y: origin.y)
-            .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+            .frame(width: stageSize.width, height: height, alignment: .topLeading)
             .modifier(BookVeil(fading: fading, origin: origin, scale: scale, leading: page.metrics.leading,
                                // (Pulled back, the camera shows more of the sheet than the stage.)
                                margin: SteadyEffect.stepped(max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3, by: 256)))
+            .opacity(bare ? 0 : 1)
             }
             if let colophon = page.colophon, page.introduces(at: time) {
                 // All of the stage but a margin, the camera on it.
@@ -2836,7 +2917,7 @@ struct BookSheet: View {
                             + stageSize.height * (0.5 - BookCamera.focusHeight) / seen)
             }
         }
-        .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+        .frame(width: stageSize.width, height: height, alignment: .topLeading)
     }
 
     /// The pen a line is marked with.
@@ -3130,6 +3211,10 @@ struct BookPaper: View {
     /// stays put, the size of the stage, and its grain is moved in the shader:
     /// moved as a view it was a new size in every frame (`steadyForShader`).
     var frame = CGAffineTransform.identity
+    /// How the page leans back from the camera: the paper with its type.
+    var lean = BookLean(focusY: 0, centreX: 0, tilt: 0, distance: 1)
+    /// The smear of the camera's travel (`BookLens.motion`).
+    var motion: CGSize = .zero
     /// The lens the page is seen through (`BookLens`): the paper's grain goes
     /// soft with the type, but gently, so no sharp strip of it rides along.
     var focusY: CGFloat = 0
@@ -3151,8 +3236,8 @@ struct BookPaper: View {
         Rectangle()
             .fill(Self.colour)
             .colorEffect(ShaderLibrary.wlBookPaper(.float2(origin), .float(scale),
-                                                   .float4(back.a, back.b, back.c, back.d), .float2(back.tx, back.ty),
-                                                   .float4(focusY, band, rate, softest),
+                                                   .float4(back.a, back.b, back.c, back.d), .float2(back.tx, back.ty), lean.argument,
+                                                   .float4(focusY, band, rate, softest), .float2(motion),
                                                    .image(Self.scan ?? Image(systemName: "circle")), .float(Self.tile),
                                                    .float(Self.scan == nil ? 0 : Self.grain)))
     }
@@ -3252,10 +3337,12 @@ struct BookLens: ViewModifier {
         content.compositingGroup().steadyForShader(margin: max(reach.width, reach.height), film: BookPaper.colour)
             .layerEffect(ShaderLibrary.wlBookLens(.float(focusY), .float(band), .float(rate), .float(rate * near), .float(softest), .float2(motion),
                                                   .float4(back.a, back.b, back.c, back.d), .float3(back.tx, back.ty, pixel),
-                                                  .float4(lean.focusY, lean.centreX, CGFloat(sin(lean.tilt * .pi / 180)) / max(lean.distance, 1),
-                                                          CGFloat(cos(lean.tilt * .pi / 180))),
+                                                  lean.argument,
                                                   .float2(rows.origin, max(rows.leading, 1)), .float2(stage)),
                          maxSampleOffset: reach)
+            .layerEffect(ShaderLibrary.wlBookSettle(.float(focusY), .float(band), .float(rate), .float(rate * near), .float(softest),
+                                                    .float(hypot(motion.width, motion.height)), .float(pixel)),
+                         maxSampleOffset: CGSize(width: 2, height: 2), isEnabled: rate > 0)
             .compositingGroup()
     }
 }

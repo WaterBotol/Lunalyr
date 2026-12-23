@@ -160,6 +160,17 @@ enum ActionLexicon {
         words(.heavy, ["pesado", "pesada"]),
         words(.tick, ["reloj", "segundos"]),
         words(.closer, ["abrazo", "abrazame", "besos", "besame"]),
+        // The ten added last.
+        words(.breathe, ["respirar", "respira", "respiro", "respirando", "aliento"]),
+        words(.cut, ["cortar", "corta", "cuchillo", "tijeras"]),
+        words(.tear, ["rasgar", "rasga", "desgarra", "desgarrar"]),
+        words(.stop, ["parar", "detente", "detener"]),
+        words(.slow, ["lento", "lenta", "despacio", "despacito"]),
+        words(.crazy, ["loco", "loca", "locos", "locura"]),
+        words(.lost, ["perdido", "perdida", "perdidos"]),
+        words(.alone, ["sola", "soledad", "solito", "solita"]),
+        words(.follow, ["sigueme", "seguirte"]),
+        words(.lock, ["candado", "cerrojo"]),
     ], stems: [
         ("tembl", .shake), ("tiembl", .shake), ("sacud", .shake),
         ("crece", .grow), ("crezc", .grow), ("creci", .grow),
@@ -204,6 +215,17 @@ enum ActionLexicon {
         words(.heavy, ["pesado", "pesada"]),
         words(.tick, ["relogio", "segundos"]),
         words(.closer, ["abraco", "abraca", "beijo", "beijos"]),
+        // The ten added last.
+        words(.breathe, ["respirar", "respira", "respiro", "respirando"]),
+        words(.cut, ["cortar", "corta", "faca", "tesoura"]),
+        words(.tear, ["rasgar", "rasga", "rasgado"]),
+        words(.stop, ["parar", "parou"]),
+        words(.slow, ["devagar", "lento", "lenta"]),
+        words(.crazy, ["louco", "louca", "loucos", "loucura"]),
+        words(.lost, ["perdido", "perdida", "perdidos"]),
+        words(.alone, ["sozinho", "sozinha", "solidao"]),
+        words(.follow, ["seguir"]),
+        words(.lock, ["cadeado", "trancado", "trancada"]),
     ], stems: [
         ("flutu", .float), ("encolh", .shrink), ("desapare", .dissolve),
         ("queim", .flicker), ("congel", .frost), ("sangr", .bleed), ("escur", .dark),
@@ -246,6 +268,17 @@ enum ActionLexicon {
         words(.heavy, ["lourd", "lourde", "lourds"]),
         words(.tick, ["horloge", "secondes"]),
         words(.closer, ["embrasse", "embrasser", "enlace"]),
+        // The ten added last.
+        words(.breathe, ["respirer", "respire", "respires", "souffle"]),
+        words(.cut, ["couper", "coupe", "couteau", "ciseaux"]),
+        words(.tear, ["dechirer", "dechire", "dechiree"]),
+        words(.stop, ["arreter", "arrete", "arretez"]),
+        words(.slow, ["lentement", "lent", "lente"]),
+        words(.crazy, ["fou", "folle", "folie"]),
+        words(.lost, ["perdu", "perdue", "perdus"]),
+        words(.alone, ["seul", "seule", "solitude"]),
+        words(.follow, ["suivre"]),
+        words(.lock, ["cadenas", "verrou"]),
     ], stems: [
         ("envol", .float), ("flott", .float), ("trembl", .shake), ("saut", .hop),
         ("retreci", .shrink), ("disparai", .dissolve), ("disparu", .dissolve),
@@ -289,6 +322,17 @@ enum ActionLexicon {
         words(.heavy, ["schwer", "schwere"]),
         words(.tick, ["sekunden"]),
         words(.closer, ["umarmen", "umarmung", "kuss", "kussen"]),
+        // The ten added last.
+        words(.breathe, ["atmen", "atme", "atmet", "atem"]),
+        words(.cut, ["schneiden", "schnitt", "messer", "schere"]),
+        words(.tear, ["zerrissen", "zerreissen"]),
+        words(.stop, ["anhalten", "stopp"]),
+        words(.slow, ["langsam", "langsamer"]),
+        words(.crazy, ["verruckt", "wahnsinn"]),
+        words(.lost, ["verloren", "verirrt"]),
+        words(.alone, ["allein", "alleine", "einsam", "einsamkeit"]),
+        words(.follow, ["folgen", "folge", "folgt"]),
+        words(.lock, ["verriegelt", "eingesperrt"]),
     ], stems: [
         ("flieg", .float), ("schweb", .float), ("dreh", .spin), ("zitter", .shake),
         ("hupf", .hop), ("wachs", .grow), ("schrumpf", .shrink), ("verschw", .dissolve), ("verblass", .dissolve),
@@ -337,6 +381,17 @@ enum ActionLexicon {
         words(.heavy, ["pesante"]),
         words(.tick, ["orologio", "secondi"]),
         words(.closer, ["abbraccio", "abbracciami", "bacio", "baciami"]),
+        // The ten added last.
+        words(.breathe, ["respirare", "respiro", "respira"]),
+        words(.cut, ["tagliare", "taglia", "coltello", "forbici"]),
+        words(.tear, ["strappare", "strappa", "strappato"]),
+        words(.stop, ["fermati", "fermare", "ferma"]),
+        words(.slow, ["lento", "lenta", "lentamente"]),
+        words(.crazy, ["pazzo", "pazza", "follia", "impazzire"]),
+        words(.lost, ["perso", "persa", "smarrito"]),
+        words(.alone, ["sola", "solitudine"]),
+        words(.follow, ["seguimi", "seguire"]),
+        words(.lock, ["lucchetto"]),
     ], stems: [ ("svani", .dissolve), ("scompar", .dissolve), ("bruci", .flicker), ("congel", .frost),
         ("oscur", .dark), ("spezz", .shatter), ("sciogl", .melt), ("sciolt", .melt),
         ("affond", .sink), ("annega", .sink),
@@ -378,6 +433,17 @@ enum ActionLexicon {
         words(.sleep, ["tidur", "tertidur"]),
         words(.tick, ["detik"]),
         words(.closer, ["peluk", "memeluk"]),
+        // The ten added last.
+        words(.breathe, ["bernapas", "napas", "nafas"]),
+        words(.cut, ["potong", "pisau", "gunting"]),
+        words(.tear, ["robek", "sobek"]),
+        words(.stop, ["berhenti", "hentikan"]),
+        words(.slow, ["perlahan", "lambat", "pelan"]),
+        words(.crazy, ["gila"]),
+        words(.lost, ["tersesat"]),
+        words(.alone, ["sendiri", "sendirian", "kesepian", "sepi"]),
+        words(.follow, ["ikuti", "mengikuti"]),
+        words(.lock, ["kunci", "terkunci"]),
     ], stems: [])
 
     static let tagalog: Latin = latinList("tl", words: [
@@ -416,6 +482,16 @@ enum ActionLexicon {
         words(.heavy, ["mabigat"]),
         words(.tick, ["segundo", "orasan"]),
         words(.closer, ["yakap", "yakapin", "halik"]),
+        // The ten added last.
+        words(.breathe, ["huminga", "hininga"]),
+        words(.cut, ["putol", "kutsilyo"]),
+        words(.tear, ["punit", "napunit"]),
+        words(.stop, ["tumigil", "huminto"]),
+        words(.slow, ["mabagal", "marahan"]),
+        words(.crazy, ["baliw", "nababaliw"]),
+        words(.lost, ["naliligaw", "naligaw"]),
+        words(.follow, ["sundan", "sumunod"]),
+        words(.lock, ["kandado"]),
     ], stems: [])
 
     /// Vietnamese: whole syllables with their tone marks (the marks tell
@@ -424,6 +500,7 @@ enum ActionLexicon {
         "xoay": .spin, "bay": .float, "rơi": .dip, "run": .shake, "nhảy": .hop,
         "cháy": .flicker, "lửa": .flicker, "băng": .frost, "lạnh": .frost, "máu": .bleed,
         "mưa": .rain, "khóc": .cry, "khói": .smoke, "gió": .wind, "gương": .mirror, "ngủ": .sleep, "nặng": .heavy, "ôm": .closer,
+        "thở": .breathe, "cắt": .cut, "xé": .tear, "dừng": .stop, "chậm": .slow, "điên": .crazy, "lạc": .lost, "khóa": .lock,
         "vỡ": .shatter, "sóng": .wave, "biển": .wave, "chìm": .sink,
     ]
 
@@ -498,6 +575,17 @@ enum ActionLexicon {
         words(.flip, ["逆さ", "裏返"]),
         words(.tick, ["時計", "秒針", "カウントダウン"]),
         words(.closer, ["抱きしめ", "抱き寄せ", "キス", "くちづけ"]),
+        // The ten added last.
+        words(.breathe, ["息を", "呼吸", "吐息", "ため息"]),
+        words(.cut, ["切り裂", "断ち切", "ナイフ", "ハサミ", "刃"]),
+        words(.tear, ["引き裂", "破れ", "破り", "裂け"]),
+        words(.stop, ["止まれ", "止まる", "止まっ", "止まら", "止めて", "立ち止ま"]),
+        words(.slow, ["ゆっくり", "スロー"]),
+        words(.crazy, ["狂っ", "狂い", "狂う", "狂お", "狂わ", "狂気", "クレイジー"]),
+        words(.lost, ["迷子", "迷い", "迷っ", "迷路", "彷徨", "さまよ"]),
+        words(.alone, ["ひとりぼっち", "一人ぼっち", "独り", "孤独"]),
+        words(.follow, ["ついて来", "ついておいで", "後を追"]),
+        words(.lock, ["鍵"]),
     ], exclude: ["影響", "暗記", "暗号", "落ち着", "回答", "今回", "一回", "毎回", "前回", "海外", "暗恋", "暗戀", "沈黙", "風邪", "風呂", "風景", "風船", "な風に", "いう風に", "禁煙", "音楽", "辞書", "秘書", "読書"])
 
     static let chinese = Contained("zh", [
@@ -544,6 +632,17 @@ enum ActionLexicon {
         words(.flip, ["颠倒", "顛倒"]),
         words(.tick, ["时钟", "時鐘", "倒数", "倒數"]),
         words(.closer, ["拥抱", "擁抱", "亲吻", "親吻"]),
+        // The ten added last.
+        words(.breathe, ["呼吸"]),
+        words(.cut, ["剪断", "剪斷", "刀"]),
+        words(.tear, ["撕"]),
+        words(.stop, ["停止", "停下", "停住"]),
+        words(.slow, ["慢慢", "缓缓", "緩緩", "放慢"]),
+        words(.crazy, ["疯", "瘋"]),
+        words(.lost, ["迷路", "迷失", "迷茫"]),
+        words(.alone, ["孤单", "孤單", "孤独", "孤獨", "寂寞"]),
+        words(.follow, ["跟随", "跟隨", "追随", "追隨"]),
+        words(.lock, ["锁", "鎖"]),
     ], exclude: ["暗恋", "暗戀", "飞机", "飛機", "海报", "海報", "火车", "火車", "雪碧"])
 
     static let korean = Contained("ko", [
@@ -591,5 +690,16 @@ enum ActionLexicon {
         words(.flip, ["거꾸로"]),
         words(.tick, ["시계"]),
         words(.closer, ["안아", "키스"]),
+        // The ten added last.
+        words(.breathe, ["숨을", "숨이", "숨쉬"]),
+        words(.cut, ["잘라", "칼날", "가위"]),
+        words(.tear, ["찢"]),
+        words(.stop, ["멈춰", "멈추", "멈췄", "멈출"]),
+        words(.slow, ["천천히", "느리게", "느린"]),
+        words(.crazy, ["미쳐", "미친", "미치"]),
+        words(.lost, ["헤매", "헤맨"]),
+        words(.alone, ["혼자", "외로"]),
+        words(.follow, ["따라와", "따라가"]),
+        words(.lock, ["자물쇠", "잠긴"]),
     ], exclude: ["커피", "멈춤"])
 }

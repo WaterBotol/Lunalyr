@@ -441,6 +441,40 @@ final class MenuBarCoverTests: XCTestCase {
         }
     }
 
+    /// Over Book the strip is the page's own top, not the album's colours
+    /// (the owner: "better hide the menu bar"): drawn for the strip alone,
+    /// and the same to the eye wherever the camera is.
+    @MainActor
+    func testAPagesStripIsItsOwnTop() throws {
+        func line(_ text: String, _ start: Double) -> LyricsFetcher.Line {
+            let words = text.split(separator: " ").enumerated().map { index, part in
+                LyricsFetcher.Word(text: String(part), start: start + Double(index) * 0.4, end: start + Double(index) * 0.4 + 0.36)
+            }
+            return .init(start: start, end: words.last!.end, text: text, words: words, isInstrumental: false, wordTimed: true)
+        }
+        let page = BookPage.compose([line("the kettle hums at a quarter to", 12), line("I kept your jacket by the door", 16), line("leave the window open wide", 34)],
+                                    seed: 5, title: "Half Past Nine", artist: "The Harbour Lights")
+        let stage = CGSize(width: 1280, height: 800), height: CGFloat = 65
+        let tag = BookTag.Held(title: "Half Past Nine", artist: "The Harbour Lights", colour: SIMD3(0.2, 0.4, 0.5))
+        // The introduction, a line, on the way to the next, in a break.
+        for time in [4.0, 13, 15.3, 24] {
+            func pixels(_ strip: CGFloat?) throws -> NSBitmapImageRep {
+                let view = BookPageView(page: page, time: time, stageSize: stage, tag: tag, strip: strip)
+                let renderer = ImageRenderer(content: view.frame(width: stage.width, height: height, alignment: .top).clipped())
+                return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            }
+            let whole = try pixels(nil), top = try pixels(height)
+            XCTAssertEqual(whole.pixelsHigh, top.pixelsHigh); XCTAssertEqual(whole.pixelsHigh, 65)
+            var worst = 0.0, darkest = 1.0
+            for y in stride(from: 0, to: 65, by: 2) { for x in stride(from: 0, to: 1280, by: 3) {
+                let a = try XCTUnwrap(whole.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)), b = try XCTUnwrap(top.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                worst = max(worst, abs(a.greenComponent - b.greenComponent)); darkest = min(darkest, a.greenComponent)
+            } }
+            XCTAssertLessThan(worst, 0.03, "at \(time)")
+            if time > 5 { XCTAssertLessThan(darkest, 0.6, "with its type") }
+        }
+    }
+
     // MARK: The window and the switch
 
     @MainActor

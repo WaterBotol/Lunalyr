@@ -1061,10 +1061,15 @@ static float wlBookFbm(float2 p) {
 /// tooth and the odd speck. `origin` is where the
 /// page's own origin is, `scale` its points to an em, so the texture
 /// travels with the page.
-[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move, float4 lens,
+[[ stitchable ]] half4 wlBookPaper(float2 position, half4 color, float2 origin, float scale, float4 turn, float2 move, float4 lean, float4 lens, float2 motion,
                                    texture2d<half> scan, float tile, float strength) {
-    // Where on the sheet this is, the sheet being moved about on the stage.
+    // Where on the sheet this is, the sheet being moved about on the stage
+    // and leaning back from the camera just as its type does
+    // (`wlBookSheetAt`): on a flat sheet the paper went by at one pace and
+    // the lines at another.
     float2 on = float2(turn.x * position.x + turn.z * position.y, turn.y * position.x + turn.w * position.y) + move;
+    float away = on.y - lean.x, flat = away / max(0.05, lean.w + away * lean.z);
+    on = float2(lean.y + (on.x - lean.y) * max(0.2, 1.0 - flat * lean.z), lean.x + flat);
     float2 p = (on - origin) / max(scale, 1.0);
     // Formation: soft clouds at two sizes, broader than one scan.
     float clouds = (wlBookFbm(p * 0.22) - 0.5) + (wlBookFbm(p * 1.1 + 9.0) - 0.5) * 0.6;
@@ -1078,15 +1083,18 @@ static float wlBookFbm(float2 p) {
     // Out of focus with the type (`lens`: the line in focus, the sharp band
     // about it, how fast it softens and the most it does, in points).
     float soft = min(lens.w, max(0.0, abs(position.y - lens.x) - lens.y) * lens.z);
-    if (soft > 0.4) {
-        float2 reach = soft / max(scale, 1.0) / float2(tile, tile * size.y / size.x);
+    float smear = length(motion), both = max(soft, 0.5 * smear);
+    if (both > 0.4) {
+        // (And smeared with it, as the camera goes by.)
+        float2 ems = 1.0 / max(scale, 1.0) / float2(tile, tile * size.y / size.x), reach = soft * ems, along = motion * ems;
         float sum = grain;
         for (int i = 0; i < 12; i++) {
             float angle = float(i) * 2.39996323;
-            sum += float(scan.sample(mirror, uv + sqrt((float(i) + 0.5) / 12.0) * reach * float2(cos(angle), sin(angle))).r) - 0.5;
+            float2 off = sqrt((float(i) + 0.5) / 12.0) * reach * float2(cos(angle), sin(angle)) + (fract(float(i) * 0.6180340) - 0.5) * along;
+            sum += float(scan.sample(mirror, uv + off).r) - 0.5;
         }
         // (A little of its tooth is left, as a photograph has.)
-        grain = mix(grain, sum / 13.0, 0.88 * smoothstep(0.4, 3.0, soft));
+        grain = mix(grain, sum / 13.0, 0.88 * smoothstep(0.4, 3.0, both));
     }
     float shade = 1.0 + clouds * 0.055 + grain * strength;
     return half4(half3(color.rgb) * half(shade), color.a);
@@ -1185,27 +1193,6 @@ static half4 wlBookEmber(half4 ink, float s, float4 burn) {
     if (state.y < 0.5) { s = -s; }
     float fine = max(0.010, 0.7 / max(scale, 1.0));
     return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
-}
-
-/// A reading being written over its word: `state` how far along it the voice
-/// is, how much of its faint print has burnt in, its seed, and the face's
-/// ascent; `run` its length (ems) and how strong the print is. A small fire
-/// goes along it with the voice, leaving the ink whole behind it.
-[[ stitchable ]] half4 wlBookWrite(float2 position, half4 colour, float size, float4 state, float2 run, float4 shape, float4 burn) {
-    if (colour.a <= 0.0h) { return colour; }
-    float2 p = position / max(size, 1.0) - float2(0.0, state.w);
-    float fine = max(0.02, 0.7 / max(size, 1.0));
-    // The faint print, taken by fire as a word of the lyric is.
-    float s = wlBookFire(p, state.y, state.z, shape);
-    half4 print = wlBookEmber(colour, s, float4(burn.x * 0.8, burn.yzw)) * half(smoothstep(-fine, fine, s));
-    half hot = half(1.0 - smoothstep(0.5, 2.0, s / burn.y));
-    print *= mix(half(run.y), 0.62h, state.y < 1.0 ? hot : 0.0h);
-    if (state.x <= 0.0) { return print; }
-    // The front: ragged, and a little ahead at the foot.
-    float torn = (wlBookFbm(p * 2.4 + state.z) - 0.5) * 0.75 + (wlBookNoise(p * 9.0 + state.z) - 0.5) * 0.22;
-    float in = -0.5 + state.x * (run.x + 1.0) - p.x + torn * shape.x * 1.6 + p.y * 0.12;
-    half4 written = wlBookEmber(colour, in, burn) * half(smoothstep(-fine, fine, in));
-    return written + print * (1.0h - half(smoothstep(-fine, fine, in)));
 }
 
 /// The paper beside a burning word, scorched (`BookBurn.scorch`; none as it
@@ -1345,7 +1332,8 @@ constant float2 wlBookSeeds[48] = {
     // As many samples as the disc or the smear needs and no more, and as
     // little sum for each as there can be: this is most of what Book asks
     // of the graphics chip.
-    const int taps = int(clamp(max(7.0 + 0.5 * radius / shift.z, 0.3 * smear / shift.z), 8.0, 48.0));
+    // (`wlBookSettle` then has nine pixels' together.)
+    const int taps = int(clamp(max(6.0 + 0.25 * radius / shift.z, 0.3 * smear / shift.z), 8.0, 48.0));
     float turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
     float c, si = sincos(turn, c);
     float each = 1.0 / float(taps), out = radius * sqrt(each);
@@ -1372,6 +1360,27 @@ constant float2 wlBookSeeds[48] = {
     return sum / half(weights);
 }
 
+/// The lens's last step: every pixel out of focus with the eight about it.
+/// The lens turns its samples differently in each pixel of a block of three
+/// by three (interleaved gradient noise), so that nine together have the
+/// disc nine times as finely sampled: the grain it left in the blur goes,
+/// and the blur is as wide as it was. What is in focus is left alone.
+[[ stitchable ]] half4 wlBookSettle(float2 position, SwiftUI::Layer layer, float focusY, float band, float far, float near,
+                                    float softest, float smear, float pixel) {
+    float distance = position.y - focusY;
+    float radius = min(softest, max(0.0, abs(distance) - band) * (distance < 0 ? far : near));
+    float much = smoothstep(1.2, 4.0, max(radius, 0.3 * smear) / pixel);
+    half4 own = layer.sample(position);
+    if (much <= 0.0) { return own; }
+    // Three pixels each way, alike, in four reads: half way between two
+    // of them, and on the third.
+    const float2 at = float2(-0.5, 1.0) * pixel;
+    const half2 weight = half2(2.0h / 3.0h, 1.0h / 3.0h);
+    half4 all = (layer.sample(position + at.xx) * weight.x + layer.sample(position + at.yx) * weight.y) * weight.x
+        + (layer.sample(position + at.xy) * weight.x + layer.sample(position + at.yy) * weight.y) * weight.y;
+    return mix(own, all, half(much));
+}
+
 /// A value from `count` along a length (`u` 0...1), smoothly between them.
 static float wlRibbonAt(device const float *values, int count, float u) {
     float x = clamp(u, 0.0, 1.0) * float(count - 1);
@@ -1382,18 +1391,23 @@ static float wlRibbonAt(device const float *values, int count, float u) {
 }
 
 /// The shadow of Book's tag on the page: `size` the view's, `reach` half
-/// the tag's, `corners` the radii of its top and its foot. Long and soft
-/// away from the lamp, close and dark at its edge.
-[[ stitchable ]] half4 wlBookTagShadow(float2 position, float2 size, float2 reach, float2 corners) {
-    float dark = 1.0;
-    const float3 casts[2] = { float3(8.0, 12.0, 24.0), float3(1.6, 2.6, 4.0) };
-    const float strengths[2] = { 0.27, 0.26 };
-    for (int i = 0; i < 2; i++) {
-        float2 q = position - size / 2.0 - casts[i].xy;
+/// the tag's, `corners` the radii of its top and its foot, `cast` where it
+/// falls (points) and how much softer than hanging still. Three together: the
+/// long soft one, its core, and the dark right under the card's edge; each
+/// longer and softer to the foot, which hangs further off the page.
+[[ stitchable ]] half4 wlBookTagShadow(float2 position, float2 size, float2 reach, float2 corners, float3 cast) {
+    float2 from = position - size / 2.0;
+    float down = clamp(0.5 + 0.5 * from.y / reach.y, 0.0, 1.2), dark = 1.0;
+    // How far each falls and softens, against `cast`; and its strength.
+    const float3 casts[3] = { float3(1.45, 34.0, 0.24), float3(0.80, 15.0, 0.27), float3(0.16, 4.0, 0.30) };
+    for (int i = 0; i < 3; i++) {
+        float hangs = i == 2 ? 1.0 : 0.45 + 0.75 * down, soft = casts[i].y * hangs * cast.z;
+        float2 q = from - cast.xy * casts[i].x * hangs;
         float round = q.y < 0.0 ? corners.x : corners.y;
         float2 d = abs(q) - reach + round;
         float away = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round;
-        dark *= 1.0 - strengths[i] * (1.0 - smoothstep(-casts[i].z, casts[i].z, away));
+        float t = clamp(0.5 - away / (2.0 * soft), 0.0, 1.0);
+        dark *= 1.0 - casts[i].z * t * t * (3.0 - 2.0 * t);
     }
     return half4(0, 0, 0, half(1.0 - dark));
 }

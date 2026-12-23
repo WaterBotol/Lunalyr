@@ -19,6 +19,8 @@ final class MenuBarCoverState: ObservableObject {
     func dropsShade(on display: CGDirectDisplayID) -> Bool { covered.contains(display) && !black.contains(display) }
     /// Takes the strips the wallpapers hand over: the controller, or a test.
     var receiver: (@MainActor (MenuBarStripFeed.Strip, CGDirectDisplayID) -> Void)?
+    /// Takes the page's own top, over that (`MenuBarPageFeed`).
+    var pageReceiver: (@MainActor (AnyView?, CGDirectDisplayID) -> Void)?
 }
 
 /// Hides the menu bar on every display with no app window over the desktop,
@@ -84,6 +86,7 @@ final class MenuBarCoverController {
         guard !started else { return }
         started = true
         state.receiver = { MenuBarCoverController.shared.feed($0, for: $1) }
+        state.pageReceiver = { MenuBarCoverController.shared.surfaces[$1]?.view.showPage($0) }
         DesktopOptions.shared.$hidesMenuBar.removeDuplicates()
             .combineLatest(DesktopCoverageMonitor.shared.$systemHidden.removeDuplicates())
             .sink { on, asleep in
@@ -334,6 +337,8 @@ final class MenuBarCoverController {
 /// carries the fade too: the view's own layer is AppKit's to change.
 final class MenuBarCoverView: NSView {
     private let hosting = NSHostingView(rootView: AnyView(EmptyView()))
+    /// The Book page's top, over the wallpaper's.
+    private let page = NSHostingView(rootView: AnyView(EmptyView()))
     private let edge = CAGradientLayer()
     private var covering = false
     private var tail = MenuBarCoverMotion.tail
@@ -344,11 +349,14 @@ final class MenuBarCoverView: NSView {
         wantsLayer = true
         edge.opacity = 0
         // The notch's safe area must not push the picture down.
-        hosting.safeAreaRegions = []
-        hosting.sizingOptions = []
-        hosting.frame = bounds
-        hosting.autoresizingMask = [.width, .height]
-        addSubview(hosting)
+        for host in [hosting, page] {
+            host.safeAreaRegions = []
+            host.sizingOptions = []
+            host.frame = bounds
+            host.autoresizingMask = [.width, .height]
+            addSubview(host)
+        }
+        page.isHidden = true
         edge.anchorPoint = CGPoint(x: 0.5, y: 0.5)
         // Layers run bottom to top here; the stops run top to bottom.
         edge.startPoint = CGPoint(x: 0.5, y: 1)
@@ -366,6 +374,13 @@ final class MenuBarCoverView: NSView {
         guard tail != self.tail else { return }
         self.tail = tail
         shapeEdge()
+    }
+
+    /// Nil: no page is up.
+    func showPage(_ content: AnyView?) {
+        guard content != nil || !page.isHidden else { return }
+        page.rootView = content ?? AnyView(EmptyView())
+        page.isHidden = content == nil
     }
 
     override func layout() {

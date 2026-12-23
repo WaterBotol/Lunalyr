@@ -44,7 +44,8 @@ extension WordAction {
     var movesLetters: Bool {
         switch self {
         case .spin, .float, .dip, .shake, .hop, .grow, .shrink, .echo, .pulse, .wave, .free, .stretch,
-             .swing, .climb, .slam, .write, .sleep, .heavy, .flip, .tick, .closer: return true
+             .swing, .climb, .slam, .write, .sleep, .heavy, .flip, .tick, .closer,
+             .breathe, .stop, .crazy, .lost, .alone, .follow, .lock: return true
         default: return false
         }
     }
@@ -94,6 +95,20 @@ enum LivelyLetters {
             return letters.map { _ in tick(t: t, D: D, A: A) }
         case .closer:
             return letters.map { closer($0, t: t, D: D, A: A, half: half) }
+        case .breathe:
+            return letters.map { breathe($0, t: t, D: D, A: A, half: half, room: paper ? 0.08 : 0.11) }
+        case .stop:
+            return letters.map { stop($0, t: t, D: D, A: A, half: half, side: rightToLeft ? -1 : 1, far: paper ? 0.18 : 0.30) }
+        case .crazy:
+            return crazy(letters, t: t, D: D, A: A, seed: seed)
+        case .lost:
+            return letters.map { lost($0, t: t, D: D, A: A, seed: seed) }
+        case .alone:
+            return alone(letters, t: t, D: D, A: A, half: half)
+        case .follow:
+            return letters.map { follow($0, t: t, D: D, A: A, side: rightToLeft ? -1 : 1, round: paper ? 0.20 : 0.27) }
+        case .lock:
+            return letters.map { lock($0, t: t, D: D, A: A) }
         case .grow, .shrink, .pulse, .stretch, .heavy:
             // The type set again at each letter's own size, closing up or
             // pushing its neighbours along, against the whole word's (`LivelyPose`).
@@ -445,6 +460,154 @@ enum LivelyLetters {
         pose.turn = -side * 7 * A * near
         pose.sy = 1 + 0.035 * A * near * (1 - abs(side))
         return pose
+    }
+
+    /// Breathe: the word fills, its letters making room for each other, and
+    /// empties, slower than it filled. (A long one breathes twice.)
+    static func breathe(_ letter: LetterPlace, t: Double, D: Double, A: Double, half: Double, room: Double) -> LetterPose {
+        let times: Double = D > 3 ? 2 : 1, long: Double = D / times
+        let u: Double = t.truncatingRemainder(dividingBy: long) / long
+        let full: Double = u < 0.44 ? L.ss5(u / 0.44) : 1 - L.ss5((u - 0.44) / 0.56)
+        var pose = LetterPose()
+        pose.middle = true
+        pose.sx = 1 + 0.08 * A * full
+        pose.sy = 1 + 0.17 * A * full
+        pose.dx = letter.x * min(0.15, room / half) * A * full
+        // The ribs open.
+        pose.turn = letter.x / half * 4 * A * full
+        return pose
+    }
+
+    /// Stop: under way, then the brakes: what is behind runs up on what is in
+    /// front, all of it rocks on its feet, and it stands.
+    static func stop(_ letter: LetterPlace, t: Double, D: Double, A: Double, half: Double, side: Double, far: Double) -> LetterPose {
+        let halt = 0.40, u: Double = t - halt
+        let go: Double = pow(L.clamp01(t / halt), 2) * (1 - L.ss5((t - (D - 0.62)) / 0.56))
+        // Leaning back as it gathers way, thrown forward as it stops.
+        let back: Double = -7 * L.bump(t, halt + 0.12)
+        let rock: Double = u > 0 ? 24 * exp(-4.2 * u) * sin(2 * .pi * 1.55 * u) : 0
+        let behind: Double = (1 - side * letter.x / half) / 2
+        let shunt: Double = u > 0 ? L.bump(u, 0.46) : 0
+        var pose = LetterPose()
+        pose.dx = side * A * (far * go + 0.13 * behind * shunt)
+        pose.turn = side * A * (back + rock) * (1 - L.ss5((t - (D - 0.3)) / 0.28))
+        return pose
+    }
+
+    /// Crazy: the letters change places with the ones beside them, over and
+    /// under each other, and again, and end up as they were.
+    static func crazy(_ letters: [LetterPlace], t: Double, D: Double, A: Double, seed: Int) -> [LetterPose] {
+        let moves = max(3, Int((D - 0.12) / 0.46)), long: Double = (D - 0.06) / Double(moves)
+        let n = min(moves - 1, Int(t / long)), u: Double = L.ss5((t - Double(n) * long) / (long * 0.86))
+        let order = letters.indices.sorted { letters[$0].x < letters[$1].x }
+        // Where each stands after so many moves, how it is turned, and its size.
+        func stand(_ move: Int) -> [(x: Double, turn: Double, size: Double)] {
+            guard move > 0, move < moves else { return letters.map { ($0.x, 0, 1) } }
+            let mixed = order.enumerated().map { (letter: $1, at: Double($0) + 3.0 * L.rnd(seed + move, $0 + 1, 121)) }.sorted { $0.at < $1.at }
+            var out = letters.map { (x: $0.x, turn: 0.0, size: 1.0) }
+            var edge: Double = letters[order[0]].x - letters[order[0]].width / 2
+            for (letter, _) in mixed {
+                let r = { (k: Int) in L.rnd(seed + move, letter + 1, k) }
+                out[letter] = (edge + letters[letter].width / 2, (r(122) - 0.5) * 44, 0.86 + 0.34 * r(123))
+                edge += letters[letter].width
+            }
+            return out
+        }
+        let from = stand(n), to = stand(n + 1)
+        // (Half way is no place to stand: at a low strength they go all the
+        // same, only straighter.)
+        let much: Double = min(1, A * 3)
+        return letters.indices.map { i in
+            let step: Double = to[i].x - from[i].x
+            var pose = LetterPose()
+            pose.middle = true
+            pose.dx = (from[i].x + step * u - letters[i].x) * much
+            pose.dy = -0.44 * L.soft(step, 0.9) * 4 * u * (1 - u) * much
+            pose.turn = (from[i].turn + (to[i].turn - from[i].turn) * u) * A
+            pose.sx = 1 + (from[i].size + (to[i].size - from[i].size) * u - 1) * A
+            pose.sy = pose.sx
+            pose.depth = step < 0 ? -1 : 0
+            return pose
+        }
+    }
+
+    /// Lost: each letter turns this way and that by itself, like a compass
+    /// with no north, small and unsure, until all of them find it.
+    static func lost(_ letter: LetterPlace, t: Double, D: Double, A: Double, seed: Int) -> LetterPose {
+        let r = { (n: Int) in L.rnd(seed, letter.index + 1, 140 + n) }
+        let e: Double = L.ss5((t - 0.10 * r(1)) / 0.60)
+        let found: Double = D - 0.95 + 0.20 * r(2), v: Double = t - found
+        let phase: Double = 6.3 * r(3), pace: Double = 0.42 + 0.22 * r(4)
+        let hunt: Double = 0.72 * sin(2 * .pi * pace * t + phase) + 0.38 * sin(2 * .pi * pace * 2.3 * t + 2.1 * phase)
+        // North: it swings past, and back, and is still.
+        let left: Double = v > 0 ? 1 - L.spring(v, peak: 0.34, overshoot: 0.16) : 1
+        let last: Double = 1 - L.ss5((t - (D - 0.24)) / 0.22), out: Double = 1 - L.ss5(v / 0.6)
+        var pose = LetterPose()
+        pose.middle = true
+        pose.turn = 78 * A * e * hunt * left * last
+        pose.sx = 1 - 0.13 * A * e * out
+        pose.sy = pose.sx
+        pose.dx = 0.07 * A * e * out * sin(2 * .pi * 0.31 * t + 2 * phase)
+        pose.dy = 0.07 * A * e * out * cos(2 * .pi * 0.37 * t + phase)
+        pose.opacity = 1 - 0.30 * A * e * out
+        return pose
+    }
+
+    /// Alone: the others draw off to either side and are gone, the furthest
+    /// first, and one letter is left standing where it was.
+    static func alone(_ letters: [LetterPlace], t: Double, D: Double, A: Double, half: Double) -> [LetterPose] {
+        let one = letters.indices.min { abs(letters[$0].x) < abs(letters[$1].x) } ?? 0
+        return letters.indices.map { i in
+            var pose = LetterPose()
+            guard i != one || letters.count == 1 else { return pose }
+            let away: Double = letters[i].x - letters[one].x, far: Double = min(1, abs(away) / half)
+            let gone: Double = L.ss5((t - 0.05 - 0.30 * (1 - far)) / 0.62) * (1 - L.ss5((t - (D - 0.98) - 0.26 * far) / 0.66))
+            pose.middle = true
+            pose.dx = (away < 0 ? -1 : 1) * (letters.count == 1 ? 0 : 0.30) * A * gone
+            pose.sx = 1 - 0.16 * A * gone
+            pose.sy = pose.sx
+            pose.opacity = 1 - (letters.count == 1 ? 0.5 : 0.95) * min(1, A * 1.3) * gone
+            return pose
+        }
+    }
+
+    /// Follow: the letter in front goes once round a loop, up, over and down,
+    /// and every other takes the same way after it.
+    static func follow(_ letter: LetterPlace, t: Double, D: Double, A: Double, side: Double, round: Double) -> LetterPose {
+        let long = 1.02, lag: Double = min(0.62, D - long - 0.14)
+        let u: Double = L.ss((t - 0.03 - lag * (1 - letter.along)) / long), angle: Double = 2 * .pi * u
+        var pose = LetterPose()
+        pose.middle = true
+        pose.dx = side * 1.15 * round * A * sin(angle)
+        pose.dy = -round * 1.25 * A * (1 - cos(angle))
+        // Nose up as it climbs, nose down as it comes off.
+        pose.turn = -side * 17 * A * sin(angle)
+        pose.height = 0.22 * A * (1 - cos(angle)) / 2
+        return pose
+    }
+
+    /// Lock: each letter is on a wheel: it rolls up and over, comes round from
+    /// underneath, and clicks home, one after another.
+    static func lock(_ letter: LetterPlace, t: Double, D: Double, A: Double) -> LetterPose {
+        let long = 0.74, u: Double = t - 0.04 - min(0.56, D - 1.02) * letter.along
+        // Past its notch, and back in it.
+        let angle: Double = .pi * L.ss(u / long) + 0.34 * L.bump(u - long * 0.80, 0.16) - 0.10 * L.bump(u - long * 0.80 - 0.14, 0.13)
+        // Round the back, where it is not seen, it is the next one up.
+        let seen: Double = angle > .pi / 2 ? angle - .pi : angle
+        var pose = LetterPose()
+        pose.middle = true
+        pose.dy = -0.46 * sin(seen)
+        pose.sy = max(0, cos(seen))
+        pose.opacity = L.ss(cos(seen) / 0.8)
+        // (Part way round is no letter at all: it goes round at any strength,
+        // and clicks the harder for more.)
+        pose.sx = 1 + 0.07 * A * L.bump(u - long * 0.86, 0.22)
+        return pose
+    }
+
+    /// Slow: how far off its place the word is (ems) at `t`.
+    static func slowTravel(_ t: Double, duration D: Double) -> Double {
+        L.bump(t, D - 0.66)
     }
 
     /// Echo: the word again and again behind itself, as type is stacked on a
