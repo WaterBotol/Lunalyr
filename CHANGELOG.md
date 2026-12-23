@@ -25,7 +25,7 @@ When merging, keep every entry and combine duplicate headings.
 ### Changed
 
 - **Action words, all redone.** They now move with nothing but their own letters: no sparkles, flakes, halos or whirlwinds drawn beside them. Letters turn, float, fall and hop one by one, with weight and shadows; or the word itself burns like hot iron, freezes over in furry frost, soaks out red, snaps in three, melts, sinks or slips out of tune. They play fully in Book as well, in the page's own ink (Dark alone does not).
-- **Book: each word darkens as it is sung.** A line waits in pale ink, and each word deepens to black as the voice crosses it, coming up a very little and easing back.
+- **Book: each word moves as it is sung.** It comes up a little under the voice, stays up while it is held, and eases back.
 - **Book: backing vocals come in just before they are sung**, over the half second before each word, not along with the line.
 - **Book: readings are burned in.** The small print over a word shows faintly, then a line of ember writes it along with the voice.
 - **The desktop player is the album cover.** The artwork fills the card and melts into its own colours, with the song, the seek bar and the controls at its foot. The colours drift while the music plays and glow on the wallpaper, light follows the pointer, and the next two songs' covers stand behind the card. Search and the queue open in the same card, the cover drawn up into its corner, so nothing changes size or place. The record and the coloured box are gone.

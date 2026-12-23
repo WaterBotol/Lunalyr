@@ -1183,40 +1183,19 @@ final class BookLayoutTests: XCTestCase {
 
     // MARK: The word being sung
 
-    /// "each word should still animate as sung in book", and then "ion like
-    /// the way book words animate" of letters that lifted (the owner, 23 Dec
-    /// 2026): a word waits in paler ink, which deepens as the voice crosses
-    /// it, start to end, without a jump and never back.
-    func testEachWordsInkDeepensAsItIsSung() {
+    /// "each word should still animate as sung in book" (the owner, 23 Dec
+    /// 2026), but neither letter by letter nor out of a paler ink: the whole
+    /// word comes up a little, and eases back without a jump.
+    func testEachWordComesUpAsItIsSungAndEasesBack() {
         for (start, end) in [(10.0, 10.12), (10, 10.4), (10, 13)] {
-            for width in [0.4, 2, 7] {
-                for along in [0.0, 0.5, 1] {
-                    func deep(_ t: Double) -> Double {
-                        BookVoice.soaked(along, width: width, crossed: BookVoice.crossed(start: start, end: end, time: t))
-                    }
-                    XCTAssertEqual(deep(start), 0, "it waits until it is sung")
-                    XCTAssertEqual(deep(max(end, start + 0.2)), 1, accuracy: 1e-9, "all there once sung")
-                    var last = 0.0
-                    for t in stride(from: start, to: end + 1, by: 1.0 / 240) {
-                        XCTAssertGreaterThanOrEqual(deep(t), last - 1e-9)
-                        XCTAssertLessThan(deep(t) - last, 0.1)
-                        last = deep(t)
-                    }
-                }
-            }
-            let half = (start + max(end, start + 0.2)) / 2, crossed = BookVoice.crossed(start: start, end: end, time: half)
-            XCTAssertGreaterThan(BookVoice.soaked(0, width: 3, crossed: crossed), BookVoice.soaked(1, width: 3, crossed: crossed))
-            // The word as a whole comes up a little, and is back when it joins the page again.
             let lyric = BookPage.Lyric(row: 0, index: 0, start: start, end: end)
             let times = Array(stride(from: start - 0.5, to: end + 2, by: 1.0 / 240))
             func up(_ t: Double) -> Double { BookVoice.raised(start: start, end: end, time: t) }
+            XCTAssertGreaterThan(times.map(up).max()!, 0.99, "all the way up, however quick")
             for (a, b) in zip(times, times.dropFirst()) { XCTAssertLessThan(abs(up(b) - up(a)), 0.03) }
             for t in times where !BookVoice.moves(lyric, at: t) { XCTAssertLessThan(up(t), 0.001, "at \(t)") }
         }
         XCTAssertEqual(BookVoice.raised(start: 10, end: 13, time: 12.5), 1, accuracy: 1e-9, "a held word stays up")
-        XCTAssertFalse(BookVoice.waits(BookPage.Lyric(row: 0, index: 0, start: 10, end: 11, backing: true), at: 9), "a backing vocal fades in instead")
-        XCTAssertEqual(BookVoice.deepened(start: 10, time: 10), BookVoice.waiting)
-        XCTAssertEqual(BookVoice.deepened(start: 10, time: 10.3), BookVoice.sung)
     }
 
     /// The owner's "ensure backing vocals do the same thing just not
