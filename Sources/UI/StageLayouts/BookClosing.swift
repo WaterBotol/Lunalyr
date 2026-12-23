@@ -92,6 +92,7 @@ struct BookCloses: ViewModifier {
     /// Not a page's paper or ink alone, as it gives way to the next song's.
     var closes = true
     @Environment(\.bookShut) private var shut
+    @Environment(\.menuBarPage) private var strip
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -99,7 +100,7 @@ struct BookCloses: ViewModifier {
     }
 
     private func closing(_ content: Content) -> some View {
-        content.modifier(BookClosing(shut: shut.amount, board: shut.board, desk: shut.desk, stage: stage))
+        content.modifier(BookClosing(shut: shut.amount, board: shut.board, desk: shut.desk, stage: stage, strip: strip?.displayID))
     }
 }
 
@@ -108,6 +109,8 @@ struct BookClosing: ViewModifier, Animatable {
     let board: CGImage?
     var desk = BookDesk(atmosphere: .noir)
     let stage: CGSize
+    /// Whose menu-bar strip follows it.
+    var strip: CGDirectDisplayID? = nil
 
     var animatableData: Double {
         get { shut }
@@ -116,25 +119,32 @@ struct BookClosing: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let on = shut > 0.0005 && board != nil, pose = BookPose(shut: shut, stage: stage)
-        content.layerEffect(
+        // Past its first moments the closing draws its own small print and
+        // takes nothing from the page (`wlPageInk`): the page is not drawn.
+        content.opacity(on && !pose.readsPage ? 0 : 1).background(Color.black.opacity(on ? 0.004 : 0)).layerEffect(
             ShaderLibrary.wlBookClose(.float2(stage), .image(board.map { Image(decorative: $0, scale: 2) } ?? Image(systemName: "circle")),
                                       .floatArray(desk.floats + pose.floats)),
             maxSampleOffset: CGSize(width: stage.width * 0.6, height: stage.height), isEnabled: on)
-            .background { if on { BookDeskPicture(picture: desk.picture, pose: pose, stage: stage) } }
+            .background(alignment: .top) { if on { BookDeskPicture(picture: desk.picture, pose: pose, stage: stage) } }
+            .background { if let strip { MenuBarBookFeed(displayID: strip, shut: shut).frame(width: 0, height: 0) } }
     }
 }
 
 /// The shut book on its desk where no page closed: under Reduce Motion, and
-/// between two songs.
+/// between two songs. Or at any moment of a closing past `readsPage`, and
+/// only the top of the stage, for the strip over the menu bar.
 struct BookAtRest: View {
     let board: CGImage?
     let desk: BookDesk
     let stage: CGSize
+    var shut = 1.0
+    var top: CGFloat? = nil
 
     var body: some View {
         Color.black.opacity(0.004)
-            .frame(width: stage.width, height: stage.height)
-            .modifier(BookClosing(shut: 1, board: board, desk: desk, stage: stage))
+            .frame(width: stage.width, height: min(stage.height, top ?? .infinity))
+            .modifier(BookClosing(shut: shut, board: board, desk: desk, stage: stage))
+            .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -156,6 +166,8 @@ struct BookPose {
     /// How much smaller the page's own type has become (`BookPrint`), and how
     /// far from the middle the page on the stage still shows.
     var type = 1.0, close = 1.4
+    /// Whether any of the page on the stage still shows.
+    var readsPage: Bool { close >= 0.005 || type < 1.0005 }
     static let small = 3.5
     var left = 0.0, right = 0.0, cover = Double.pi, hinge = SIMD2(0.0, 0.0)
     var gone = 0, landed = 0, shade = 1.0, highest = 0.0

@@ -475,6 +475,128 @@ final class MenuBarCoverTests: XCTestCase {
         }
     }
 
+    /// The whole way there: a wallpaper in Book hands its page to a window of
+    /// its own, which has none of the wallpaper's environment, and that
+    /// window shows what the wallpaper does.
+    @MainActor
+    func testTheWallpapersPageReachesTheStripsWindow() throws {
+        let music = FakeMusicApp()
+        music.queue = [FakeMusicApp.Song(id: "00000000000000D7", name: "Half Past Nine", artist: "The Harbour Lights", album: "Lanterns")]
+        music.position = 13
+        let harness = PlayerHarness(music: music)
+        harness.start()
+        let model = LyricsViewModel.shared, settings = Settings.shared, extras = LunalyrExtras.shared, state = MenuBarCoverState.shared
+        let saved = (lines: model.lines, plain: model.plainLines, notFound: model.notFound, loading: model.isLoading,
+                     composition: settings.lyricComposition, hidden: extras.lyricsHidden)
+        let display: CGDirectDisplayID = 4344, size = CGSize(width: 1280, height: 800), height: CGFloat = 58
+        var page: AnyView?, handed = 0
+        state.receiver = { _, _ in }
+        state.pageReceiver = { if $1 == display { page = $0; handed += 1 } }
+        state.feeding = [display: height + MenuBarCoverMotion.longestTail]
+        let activity = WindowRenderActivity(surfaces: RenderSurfaces())
+        let wallpaper = NSWindow(contentRect: CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let tall = height + MenuBarCoverMotion.longestTail
+        let cover = NSWindow(contentRect: CGRect(x: -6000, y: -5000, width: size.width, height: tall), styleMask: .borderless, backing: .buffered, defer: false)
+        defer {
+            activity.stop()
+            for window in [wallpaper, cover] { window.contentView = nil; window.close() }
+            state.receiver = nil; state.pageReceiver = nil; state.feeding = [:]
+            model.lines = saved.lines; model.plainLines = saved.plain; model.notFound = saved.notFound; model.isLoading = saved.loading
+            settings.lyricComposition = saved.composition; extras.lyricsHidden = saved.hidden
+        }
+        func line(_ text: String, _ start: Double) -> LyricsFetcher.Line {
+            let words = text.split(separator: " ").enumerated().map { index, part in
+                LyricsFetcher.Word(text: String(part), start: start + Double(index) * 0.4, end: start + Double(index) * 0.4 + 0.36)
+            }
+            return .init(start: start, end: words.last!.end, text: text, words: words, isInstrumental: false, wordTimed: true)
+        }
+        model.plainLines = []; model.notFound = false; model.isLoading = false; extras.lyricsHidden = false
+        model.lines = [line("the kettle hums at a quarter to", 12), line("I kept your jacket by the door", 16), line("leave the window open wide", 34)]
+        settings.lyricComposition = .book
+        wallpaper.isReleasedWhenClosed = false; cover.isReleasedWhenClosed = false
+        let whole = NSHostingView(rootView: NowPlayingView(displayID: display, renderActivity: activity, settings: settings).environmentObject(harness.monitor))
+        whole.frame = CGRect(origin: .zero, size: size); wallpaper.contentView = whole
+        func settle(_ seconds: Double) { let end = Date().addingTimeInterval(seconds); while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
+        func picture(_ view: NSView) throws -> NSBitmapImageRep {
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return rep
+        }
+        settle(2)
+        XCTAssertGreaterThan(handed, 0, "the wallpaper hands its page over")
+        // The controller's own view, as the page reaches it.
+        let strip = MenuBarCoverView(frame: CGRect(x: 0, y: 0, width: size.width, height: tall))
+        cover.contentView = strip
+        strip.showPage(try XCTUnwrap(page, "a page is up"))
+        strip.layoutSubtreeIfNeeded()
+        settle(0.4)
+        strip.showPage(page)
+        let host = try XCTUnwrap(strip.subviews.last)
+        let a = try picture(whole), b = try picture(host), scale = a.pixelsWide / Int(size.width)
+        if let dir = ProcessInfo.processInfo.environment["LUNALYR_PLAYER_PREVIEW_DIR"] {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            for (name, rep) in [("wallpaper", a), ("strip", b)] { try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/bar-\(name).png")) }
+        }
+        var off = 0, seen = 0, darkest = 1.0
+        for y in stride(from: 1, to: Int(height), by: 3) { for x in stride(from: 2, to: Int(size.width), by: 5) {
+            let one = try XCTUnwrap(a.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB)), two = try XCTUnwrap(b.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB))
+            seen += 1; darkest = min(darkest, two.greenComponent)
+            if abs(one.greenComponent - two.greenComponent) > 0.06 { off += 1 }
+        } }
+        XCTAssertLessThan(Double(off) / Double(seen), 0.03, "\(off) of \(seen) points differ")
+        XCTAssertLessThan(darkest, 0.6, "with its type")
+        // Another layout: the page goes, and the strip with it.
+        settings.lyricComposition = .echo
+        settle(1.5)
+        XCTAssertNil(page)
+    }
+
+    /// All the way through the page's closing, and with the book shut, the
+    /// strip is the wallpaper's own top: as dark, and in the same place.
+    @MainActor
+    func testTheStripClosesWithTheBook() throws {
+        let words = "the kettle hums at a quarter to".split(separator: " ").enumerated().map { LyricsFetcher.Word(text: String($1), start: 12 + Double($0) * 0.4, end: 12.36 + Double($0) * 0.4) }
+        let page = BookPage.compose([.init(start: 12, end: 15, text: "the kettle hums at a quarter to", words: words, isInstrumental: false, wordTimed: true)],
+                                    seed: 5, title: "Half Past Nine", artist: "The Harbour Lights")
+        let stage = CGSize(width: 1280, height: 800), height: CGFloat = 143, bar = 61
+        let board = try XCTUnwrap(BookBoard.picture(of: nil)), desk = BookBoard.desk(for: nil)
+        let sheet = BookPageView(page: page, time: 13, stageSize: stage)
+        func pixels(_ view: some View) throws -> NSBitmapImageRep { NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: view).cgImage)) }
+        for amount in [0.03, 0.08, 0.15, 0.3, 0.5, 0.8, 1] {
+            let whole = try pixels(sheet.modifier(BookClosing(shut: amount, board: board, desk: desk, stage: stage)).frame(width: stage.width, height: stage.height))
+            MenuBarBook.shared.follow(amount, on: 4346)
+            let copy = MenuBarPage(displayID: 4346, shut: BookShut(amount: amount, board: board, desk: desk), stage: stage,
+                                   page: AnyView(sheet.modifier(BookCloses(stage: stage)).frame(width: stage.width, height: stage.height)))
+            var strips = [("page", try pixels(copy.frame(width: stage.width, height: height).clipped()))]
+            if amount == 1 { strips.append(("at rest", try pixels(BookAtRest(board: board, desk: desk, stage: stage).frame(width: stage.width, height: height, alignment: .top).clipped()))) }
+            for (name, strip) in strips {
+                var off = 0.0, light = (0.0, 0.0), count = 0.0
+                for y in stride(from: 1, to: bar, by: 2) { for x in stride(from: 2, to: 1278, by: 7) {
+                    let a = try XCTUnwrap(whole.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)).greenComponent, b = try XCTUnwrap(strip.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)).greenComponent
+                    off += abs(a - b); light.0 += a; light.1 += b; count += 1
+                } }
+                if ProcessInfo.processInfo.environment["LUNALYR_PLAYER_PREVIEW_DIR"] != nil { print(String(format: "STRIP %.2f %@ wall %.3f strip %.3f apart %.4f", amount, name, light.0 / count, light.1 / count, off / count)) }
+                XCTAssertLessThan(off / count, 0.01, "\(name) at \(amount)")
+            }
+        }
+        MenuBarBook.shared.follow(0, on: 4346)
+    }
+
+    /// A page closing into its book is handed over whole: its top is still
+    /// the strip's.
+    @MainActor
+    func testAPageTallerThanTheStripKeepsItsTop() throws {
+        let page = VStack(spacing: 0) { Color.red.frame(height: 100); Color.blue.frame(height: 700) }.frame(width: 300)
+        let strip = MenuBarCoverView(frame: CGRect(x: 0, y: 0, width: 300, height: 168))
+        strip.showPage(AnyView(MenuBarPage(displayID: 4345, shut: BookShut(), page: AnyView(page))))
+        strip.layoutSubtreeIfNeeded()
+        let host = try XCTUnwrap(strip.subviews.last), rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = rep.pixelsHigh / 168
+        XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: 150 * scale, y: 90 * scale)?.usingColorSpace(.sRGB)).redComponent, 0.8)
+        XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: 150 * scale, y: 110 * scale)?.usingColorSpace(.sRGB)).blueComponent, 0.8)
+    }
+
     // MARK: The window and the switch
 
     @MainActor

@@ -45,7 +45,7 @@ When merging, keep every entry and combine duplicate headings.
 - **Book: one song gives way to the next on the same page.** An introduction at the end of a song comes at the very end, and its ink burns off as the next song's burns in. The change no longer drops frames: the next page is set, and the shut book painted, out of sight and a little at a time.
 - **Book: the title card has a real shadow**, sharp where the card is near the page and soft where it hangs off it.
 - **Book: softer, truer blur** away from the line being sung, as a lens gives, with the same strength and in the same place as before.
-- **Hide the menu bar shows the page's own top over Book**, its type and all, moving with the camera. It was a band of the album's colours. (Settings › General › On screen.)
+- **Hide the menu bar shows the page's own top over Book**, its type and all, moving with the camera. It was a band of the album's colours. As the book closes for the player and opens again, it closes and opens with it. (Settings › General › On screen.)
 - **Book: backing vocals don't move the camera.** It stays with the line being sung, and the backing words are set by it.
 
 ### Fixed

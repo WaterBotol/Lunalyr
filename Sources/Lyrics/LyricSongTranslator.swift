@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -24,24 +25,26 @@ struct LyricSongTranslator: LyricTranslating {
     let model: LyricSongModel?
     /// For what the model leaves.
     let lines: LyricTranslating
+    /// How long the model waits first: a new song's page is still coming in,
+    /// and it takes frames from that.
+    var waits: Duration = .zero
     /// Lines at a time: a verse or two, which the model keeps count of.
     static let verse = 14
     /// Or sentences, where they are joined.
     static let sentences = 8
 
-    func translate(_ texts: [String], from source: String, to target: String) async throws -> [String] {
-        guard LyricSentences.joins(source: source, target: target) else {
-            return try await read(texts, at: Self.verse, joined: false, from: source, to: target)
-        }
-        let groups = LyricSentences.groups(texts)
-        let said = try await read(groups.map { LyricSentences.sentence(texts[$0]) }, at: Self.sentences, joined: true, from: source, to: target)
-        return zip(groups, said).flatMap { group, answer in LyricSentences.share(Self.plain(answer, as: texts[group.upperBound - 1]), over: texts[group].map { Double($0.count) }) }
-    }
+    private static let logger = Logger(subsystem: "local.verso.custom", category: "translation")
 
-    /// `texts` by the model, `size` at a time, and the rest by the translator.
-    private func read(_ texts: [String], at size: Int, joined: Bool, from source: String, to target: String) async throws -> [String] {
-        guard let model, model.reads(source), model.reads(target) else { return try await lines.translate(texts, from: source, to: target) }
-        let told = joined ? Self.sentenceInstructions(target: target) : Self.instructions(target: target)
+    /// `texts`, lines or whole sentences (`TranslationLineMap.units`), by the
+    /// model a part at a time, and the rest by the translator.
+    func translate(_ texts: [String], from source: String, to target: String) async throws -> [String] {
+        let sentences = LyricSentences.joins(source: source, target: target), size = sentences ? Self.sentences : Self.verse, began = Date()
+        guard let model, model.reads(source), model.reads(target) else {
+            let answers = try await lines.translate(texts, from: source, to: target)
+            return sentences ? zip(answers, texts).map { Self.plain($0, as: $1) } : answers
+        }
+        try await Task.sleep(for: waits)
+        let told = sentences ? Self.sentenceInstructions(target: target) : Self.instructions(target: target)
         var answers = [String](repeating: "", count: texts.count), left: [Int] = []
         // A part it fails is asked again in halves: one line it will not
         // touch does not cost the verse.
@@ -60,8 +63,12 @@ struct LyricSongTranslator: LyricTranslating {
             }
         }
         try Task.checkCancellation()
+        // (Never the words themselves.)
+        Self.logger.notice("\(source, privacy: .public) to \(target, privacy: .public): \(texts.count - left.count) of \(texts.count) by the language model, \(Date().timeIntervalSince(began), format: .fixed(precision: 1), privacy: .public) s")
         guard !left.isEmpty else { return answers }
-        for (index, line) in zip(left, try await lines.translate(left.map { texts[$0] }, from: source, to: target)) { answers[index] = line }
+        for (index, line) in zip(left, try await lines.translate(left.map { texts[$0] }, from: source, to: target)) {
+            answers[index] = sentences ? Self.plain(line, as: texts[index]) : line
+        }
         return answers
     }
 

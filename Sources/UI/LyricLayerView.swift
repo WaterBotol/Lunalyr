@@ -1104,7 +1104,7 @@ struct LyricLayer: View {
     /// draws of it now, in the same order. Nil where no page is up.
     private func pageStrip(_ request: MenuBarPageFeed.Request, _ content: LyricSceneContent, key: LyricSceneKey, time: Double, wall: Double,
                            transition: LyricSceneMemory.Transition, shown: Double, layer: CGSize) -> AnyView? {
-        guard request.draws, shown > 0.001, !extras.karaoke else { return nil }
+        guard shown > 0.001, !extras.karaoke else { return nil }
         let live = key.kind == .synced && bookHoldsCard(content, key: key, time: time, live: true, layer: layer)
         let leaving = transition.leaving.filter { leaving in
             leaving.presence > 0.001 && leaving.scene.key.kind == .synced && drawing(leaving.scene.content)
@@ -1118,7 +1118,7 @@ struct LyricLayer: View {
             drawing(scene.content).songPage(scene.content, key: scene.key, time: scene.renderTime(at: wall), wall: wall, live: false, layer: layer,
                                             cut: Self.cut(scene, wall: wall), layers: layers, strip: height)
         }
-        return AnyView(MenuBarPage(displayID: request.displayID, shut: bookShut, page: AnyView(ZStack(alignment: .topLeading) {
+        return AnyView(MenuBarPage(displayID: request.displayID, shut: bookShut, dimmed: request.dimmed, stage: layer, page: AnyView(ZStack(alignment: .topLeading) {
             ForEach(leaving, id: \.scene.id) { leaving in
                 old(leaving.scene, turnsPage(leaving.scene, wall: wall, layer: layer) ? .paper : .all).opacity(leaving.presence)
             }

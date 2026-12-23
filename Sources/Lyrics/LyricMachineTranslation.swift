@@ -176,17 +176,41 @@ enum TranslationLineMap {
         return result
     }
 
+    /// What is sent as one, and the lines it is sung on.
+    struct Unit: Equatable {
+        var lines: Range<Int>
+        var text: String
+    }
+
+    /// The song in the order it is sung: a line each, or `joined`, the lines
+    /// of a sentence together. A break, a credit, a line the listener
+    /// `reads` or one with a translation of its own is never sung across.
+    static func units(for lines: [LyricsFetcher.Line], joined: Bool, reads: (String) -> Bool = { _ in false }) -> [Unit] {
+        let sung = lines.map { line -> String in
+            guard line.translation == nil, let text = translatable(line), !reads(text) else { return "" }
+            return text
+        }
+        let groups = joined ? LyricSentences.groups(sung) : sung.indices.map { $0..<$0 + 1 }
+        return groups.filter { !sung[$0.lowerBound].isEmpty }.map { Unit(lines: $0, text: LyricSentences.sentence(sung[$0])) }
+    }
+
+    /// The distinct texts of `units`, in order of first appearance.
+    static func texts(of units: [Unit]) -> [String] {
+        var seen = Set<String>()
+        return units.map(\.text).filter { seen.insert($0).inserted }
+    }
+
     /// Each line's machine translation by index, from `translations` keyed
-    /// by source text. A line that already has a translation, or whose
-    /// answer is blank or just repeats it, gets none.
-    static func lineTranslations(for lines: [LyricsFetcher.Line], translations: [String: String]) -> [Int: String] {
+    /// by what was sent: a sentence's is shared out over its lines. A line
+    /// that already has a translation, or whose answer is blank or just
+    /// repeats it, gets none.
+    static func lineTranslations(for lines: [LyricsFetcher.Line], units: [Unit]? = nil, translations: [String: String]) -> [Int: String] {
         var result: [Int: String] = [:]
-        for (index, line) in lines.enumerated() where line.translation == nil {
-            guard let text = translatable(line),
-                  let answer = translations[text]?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !answer.isEmpty, answer.compare(text, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame
-            else { continue }
-            result[index] = answer
+        for unit in units ?? Self.units(for: lines, joined: false) {
+            guard let answer = translations[unit.text]?.trimmingCharacters(in: .whitespacesAndNewlines), !answer.isEmpty,
+                  answer.compare(unit.text, options: [.caseInsensitive, .diacriticInsensitive]) != .orderedSame else { continue }
+            let shares = LyricSentences.share(answer, over: unit.lines.map { Double(lines[$0].text.count) })
+            for (index, share) in zip(unit.lines, shares) where !share.isEmpty { result[index] = share }
         }
         return result
     }
@@ -222,7 +246,7 @@ enum TranslationLineMap {
 
     /// The cache key for one song's lines in one language pair.
     static func cacheKey(texts: [String], source: String, target: String) -> String {
-        let material = (["v2", source, target] + texts).joined(separator: "\u{1F}")
+        let material = (["v3", source, target] + texts).joined(separator: "\u{1F}")
         return SHA256.hash(data: Data(material.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
@@ -328,7 +352,7 @@ final class LyricMachineTranslator: ObservableObject {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return nil }
         #if canImport(Translation)
         #if canImport(FoundationModels) && compiler(>=6.2)
-        if #available(macOS 26.0, *) { return LyricSongTranslator(model: AppleSongModel(), lines: AppleLyricTranslator()) }
+        if #available(macOS 26.0, *) { return LyricSongTranslator(model: AppleSongModel(), lines: AppleLyricTranslator(), waits: .seconds(2.5)) }
         #endif
         if #available(macOS 15.0, *) { return LyricSongTranslator(model: nil, lines: AppleLyricTranslator()) }
         #endif
@@ -362,18 +386,20 @@ final class LyricMachineTranslator: ObservableObject {
         let detector = detector, cache = cache, translator = translator, preferred = preferredLanguages()
         state = .idle
         task = Task { [weak self] in
-            let prepare = Task.detached(priority: .utility) { () -> (MachineTranslationPolicy.Decision, [String], [String: String]?) in
-                var texts = TranslationLineMap.texts(for: lines)
+            let prepare = Task.detached(priority: .utility) { () -> (MachineTranslationPolicy.Decision, [TranslationLineMap.Unit], [String: String]?) in
+                let texts = TranslationLineMap.texts(for: lines)
                 let decision = MachineTranslationPolicy.decide(lines: lines, enabled: true, available: true,
                                                                detected: detector.language(of: texts),
                                                                target: target, preferred: preferred)
-                guard case .translate(let source, let target) = decision else { return (decision, texts, nil) }
-                texts = TranslationLineMap.texts(for: lines) { TranslationLineMap.leaves($0, source: source, target: target) }
-                if texts.isEmpty { return (.skip(.readsLanguage), texts, nil) }
-                let key = TranslationLineMap.cacheKey(texts: texts, source: source, target: target)
-                return (decision, texts, cache.translations(for: key))
+                guard case .translate(let source, let target) = decision else { return (decision, [], nil) }
+                let units = TranslationLineMap.units(for: lines, joined: LyricSentences.joins(source: source, target: target)) {
+                    TranslationLineMap.leaves($0, source: source, target: target)
+                }
+                if units.isEmpty { return (.skip(.readsLanguage), [], nil) }
+                let key = TranslationLineMap.cacheKey(texts: TranslationLineMap.texts(of: units), source: source, target: target)
+                return (decision, units, cache.translations(for: key))
             }
-            let (decision, texts, cached) = await withTaskCancellationHandler(operation: { await prepare.value },
+            let (decision, units, cached) = await withTaskCancellationHandler(operation: { await prepare.value },
                                                                            onCancel: { prepare.cancel() })
             guard let self, !Task.isCancelled, self.generation == ticket else { return }
             guard case .translate(let source, let target) = decision else {
@@ -381,10 +407,11 @@ final class LyricMachineTranslator: ObservableObject {
                 return
             }
             if let cached {
-                self.show(TranslationLineMap.lineTranslations(for: lines, translations: cached), source: source, target: target)
+                self.show(TranslationLineMap.lineTranslations(for: lines, units: units, translations: cached), source: source, target: target)
                 return
             }
             guard let translator else { return }
+            let texts = TranslationLineMap.texts(of: units)
             self.state = .translating(source: source, target: target)
             do {
                 let answers = try await translator.translate(texts, from: source, to: target)
@@ -392,7 +419,7 @@ final class LyricMachineTranslator: ObservableObject {
                 let pairs = TranslationLineMap.pairs(texts, answers)
                 let key = TranslationLineMap.cacheKey(texts: texts, source: source, target: target)
                 Task.detached(priority: .utility) { cache.store(pairs, for: key) }
-                self.show(TranslationLineMap.lineTranslations(for: lines, translations: pairs), source: source, target: target)
+                self.show(TranslationLineMap.lineTranslations(for: lines, units: units, translations: pairs), source: source, target: target)
             } catch LyricTranslationError.needsDownload {
                 guard self.generation == ticket else { return }
                 self.state = .needsDownload(source: source, target: target)

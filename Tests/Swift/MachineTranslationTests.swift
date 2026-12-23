@@ -301,7 +301,7 @@ final class MachineTranslationTests: XCTestCase {
 
     /// The lines of one Japanese sentence go together, and its translation
     /// is shared out over them.
-    func testJapaneseLinesAreTranslatedAsSentences() async throws {
+    func testJapaneseLinesAreTranslatedAsSentences() {
         let song = ["君がくれた手紙を", "まだ読めないまま", "机の奥にしまった", "雨が止んだ", "窓は開けないから", "ここにいて", "どうするの", "Oh oh", "君の (君の)", "声が聞こえる"]
         XCTAssertEqual(LyricSentences.groups(song), [0..<3, 3..<4, 4..<6, 6..<7, 7..<8, 8..<10])
         XCTAssertEqual(LyricSentences.sentence(song[8..<10]), "君の声が聞こえる")
@@ -309,11 +309,26 @@ final class MachineTranslationTests: XCTestCase {
         XCTAssertEqual(LyricSentences.groups(long).map(\.count), [4, 4, 1], "never more than four")
         XCTAssertFalse(LyricSentences.joins(source: "ja", target: "zh-Hans"))
         XCTAssertFalse(LyricSentences.joins(source: "es", target: "en"))
-        // Without a model too, and one answer for every line.
-        let fake = FakeTranslator()
-        let answers = try await LyricSongTranslator(model: nil, lines: fake).translate(song, from: "ja", to: "en")
-        XCTAssertEqual(answers.count, song.count)
-        XCTAssertEqual(fake.calls.first?.texts.first, "君がくれた手紙をまだ読めないまま机の奥にしまった")
+    }
+
+    /// Sentences are joined in the order the song is sung, not across a break
+    /// or a line left out, and a line sung again in another sentence shows
+    /// that sentence's words.
+    func testSentencesFollowTheSongAndNotItsListOfLines() async {
+        let song = [line("君がくれた手紙を", at: 0), line("机の奥にしまった", at: 3), line("♪", at: 6, instrumental: true),
+                    line("君がくれた手紙を", at: 9), line("今日も読んでいる", at: 12), line("雨の音は", at: 15), line("Hold on", at: 18), line("消えていく", at: 21),
+                    line("窓の外に", at: 24), line("♪", at: 27, instrumental: true), line("夜が明けた", at: 30), line("君がくれた手紙を", at: 33), line("机の奥にしまった", at: 36)]
+        let units = TranslationLineMap.units(for: song, joined: true) { $0 == "Hold on" }
+        XCTAssertEqual(units.map(\.lines), [0..<2, 3..<5, 5..<6, 7..<8, 8..<9, 10..<11, 11..<13])
+        XCTAssertEqual(TranslationLineMap.texts(of: units).count, 6, "a sentence sung twice is sent once")
+        let fake = FakeTranslator(), cache = MemoryCache(), subject = translator(fake: fake, cache: cache)
+        subject.update(lines: song, enabled: true, target: "en")
+        await settle(subject)
+        XCTAssertEqual(fake.calls.first?.texts, ["君がくれた手紙を机の奥にしまった", "君がくれた手紙を今日も読んでいる", "雨の音は", "消えていく", "窓の外に", "夜が明けた"])
+        let shown = TranslationLineMap.lineTranslations(for: song, units: units, translations: [
+            "君がくれた手紙を机の奥にしまった": "I put your letter away, at the back of my desk", "君がくれた手紙を今日も読んでいる": "Your letter to me, I am reading it again today"])
+        XCTAssertEqual(shown[0], "I put your letter away,"); XCTAssertEqual(shown[3], "Your letter to me,"); XCTAssertEqual(shown[11], shown[0])
+        XCTAssertNil(shown[2]); XCTAssertNil(shown[6])
     }
 
     func testASentenceIsCutWhereAReaderWouldBreathe() {

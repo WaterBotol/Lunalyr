@@ -15,8 +15,6 @@ struct NowPlayingView: View {
     @State private var bookShut = 0.0
     /// The book is shut, closing or opening: the wallpaper shows around it.
     @State private var bookAway = false
-    /// It lies shut, and still.
-    @State private var bookLies = false
     /// Its front board, drawn when the page comes up and with each new cover.
     @State private var bookBoard: CGImage?
     /// The desk the book is shut on, by the song's colours.
@@ -153,18 +151,16 @@ struct NowPlayingView: View {
     private func turnBook(shut: Bool) {
         bookTurn += 1
         let turn = bookTurn
-        bookLies = false
-        guard bookCovers else { bookShut = 0; MenuBarBook.shared.shut[displayID] = nil; bookAway = false; return }
+        guard bookCovers else { bookShut = 0; bookAway = false; return }
         bookAway = true
         if bookBoard == nil { drawBookBoard() }
         // A page that arrives under the player is a shut book from the start.
-        if shut, book.arrivedShut { bookShut = 1; MenuBarBook.shared.shut[displayID] = 1; bookLies = true; return }
+        if shut, book.arrivedShut { bookShut = 1; return }
         withAnimation(shut ? .linear(duration: BookShut.closing) : .linear(duration: BookShut.opening).delay(BookShut.openingAfter)) {
             bookShut = shut ? 1 : 0
-            if !isSettingsPreview { MenuBarBook.shared.shut[displayID] = bookShut }
         } completion: {
             guard turn == bookTurn else { return }
-            if shut { bookLies = true } else { bookAway = false }
+            if !shut { bookAway = false }
         }
     }
 
@@ -726,7 +722,7 @@ struct NowPlayingView: View {
                     .environment(\.menuBarPage, chat ? nil : stripHeight.map {
                         // (All of it that shows: under a page the strip's foot is the short one.)
                         .init(displayID: displayID, height: $0 - MenuBarCoverMotion.longestTail + MenuBarCoverMotion.tail,
-                              whole: bookAway, draws: !bookLies)
+                              whole: bookAway, dimmed: isHovered && !closesBook)
                     })
                     // The chat screen's chat: the thread docked as a chat
                     // app's conversation, the song's cover as the singer's picture.
@@ -954,7 +950,8 @@ struct NowPlayingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // A Book page covers all of it (its own top is laid over this strip,
         // `MenuBarPageFeed`), and the shut book's desk does.
-        if bookHides || bookRests {
+        // (Closing and opening too.)
+        if bookCovers || bookRests {
             return .init(available: true, tail: MenuBarCoverMotion.tail, content: AnyView(ZStack(alignment: .top) {
                 BookPaper.colour
                 if bookRests {
