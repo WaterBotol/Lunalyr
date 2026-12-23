@@ -1526,17 +1526,22 @@ enum BookHighlight {
 // MARK: - Ink
 
 /// The lyric is not on the page until its line comes: each word is inked
-/// into its gap in the prose just ahead of being sung, its ink catching and
+/// into its gap in the prose well before it is sung, its ink catching and
 /// spreading as fire does (`BookBurn`), in a quick wave along the line.
 enum BookInk {
     /// How long a word takes to soak in, in seconds.
     static let soak = 0.7
+    /// How long a word is there to be read before it is sung, at the least.
+    static let ahead = 0.4
+    /// How long before the line its first word begins to come in, and how
+    /// long after each word the next does.
+    static let early = 1.15, wave = 0.05
 
     /// 0...1: how far a word of the lyric has inked in at `time`. The line
-    /// starts a little before it is sung, a word after the word before; a
-    /// word is always fully in by the time it is sung.
+    /// begins as the camera sets off for it, a word after the word before,
+    /// so that it can be read before it is sung.
     static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
-        let from = min(lyric.start - soak - 0.05, place.start - 0.4 + 0.07 * Double(lyric.index))
+        let from = min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
         return min(1, max(0, (time - from) / soak))
     }
 

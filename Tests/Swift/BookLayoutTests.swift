@@ -374,14 +374,14 @@ final class BookLayoutTests: XCTestCase {
         if !same.isEmpty { XCTAssertNil(BookReading.lines(song, romanized: [0: same])[0]) }
     }
 
-    func testEachWordInksInJustAheadOfBeingSungInAWaveAlongTheLine() throws {
+    func testEachWordInksInWellBeforeItIsSungInAWaveAlongTheLine() throws {
         let page = page()
         for place in page.places {
             let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == place.row }
             var last = -Double.infinity
             for lyric in lyrics {
                 XCTAssertEqual(BookInk.progress(lyric, place: place, time: place.start - 2), 0, "not there before the line comes")
-                XCTAssertEqual(BookInk.progress(lyric, place: place, time: lyric.start), 1, "in by the time it is sung")
+                XCTAssertEqual(BookInk.progress(lyric, place: place, time: lyric.start - BookInk.ahead + 0.001), 1, accuracy: 1e-6, "in with time to read it before it is sung")
                 // Each word starts after the one before.
                 let from = stride(from: place.start - 2, to: lyric.start, by: 0.01)
                     .first { BookInk.progress(lyric, place: place, time: $0) > 0 } ?? lyric.start
