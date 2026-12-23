@@ -13,11 +13,18 @@ struct PerformancePage: View {
             ThemedSection("Power") {
                 ChoiceSegments("Frame rate", selection: $s.animationRate,
                                cases: Array(Settings.AnimationRate.allCases), label: \.title)
-                if s.effectiveAnimationRate != s.animationRate {
+                if !s.boosts, s.effectiveAnimationRate != s.animationRate {
                     PowerCaption("Power saving is holding animation at \(s.effectiveAnimationRate.title) for now.")
                 }
                 ChoiceMenu("On battery", selection: $s.onBattery, selectedTitle: \.title) {
                     ForEach(Settings.PowerBehaviour.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Full performance when plugged in", isOn: $s.pluggedInBoost)
+                if s.pluggedInBoost {
+                    InspectorCaption(s.boosts ? "On now: lyrics at up to 120 frames a second, effects drawn finer."
+                                              : "Waiting: it starts when your Mac is plugged in and nothing is saving power.",
+                                     more: "While your Mac is plugged in, lyrics move at up to 120 frames a second on displays that can show it, and GPU effects are drawn with about twice the pixels, whatever the frame rate above. On battery, or in Low Power Mode, everything goes back to your choices here at once. It makes your Mac work harder and run warmer.")
+                        .revealRow()
                 }
                 Toggle("Follow macOS Low Power Mode", isOn: $s.respectLowPower)
                 if let constraint = s.powerConstraint {
@@ -41,6 +48,7 @@ struct PerformancePage: View {
             }
         }
         .lunalyrReveal(s.pauseWhenCovered)
+        .lunalyrReveal(s.pluggedInBoost)
     }
 }
 

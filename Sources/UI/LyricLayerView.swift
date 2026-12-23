@@ -2706,8 +2706,10 @@ final class LyricPace: ObservableObject {
     func interval(full: Double) -> Double {
         switch level {
         case .active: return full
-        case .steady: return max(full, 1.0 / 30)
-        case .ambient: return max(full, 1.0 / 24)
+        // (Faster than 60 only with "Full performance when plugged in",
+        // which gives the quiet stretches every other frame too.)
+        case .steady: return full < 1.0 / 61 ? 1.0 / 60 : max(full, 1.0 / 30)
+        case .ambient: return full < 1.0 / 61 ? 1.0 / 60 : max(full, 1.0 / 24)
         case .still: return max(full, 1.0 / 12)
         case .waiting: return max(full, 0.5)
         case .resting: return max(full, 1)

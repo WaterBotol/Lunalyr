@@ -642,6 +642,8 @@ enum SettingsCatalogue {
               keywords: ["fps", "animation rate", "smooth", "rendering"]),
         .init(.performance, "Power", "On battery", .choice, keys: ["onBattery"],
               keywords: ["power", "battery", "light effects"]),
+        .init(.performance, "Power", "Full performance when plugged in", .toggle, keys: ["custom.pluggedInBoost"],
+              keywords: ["mains", "charger", "120 fps", "promotion", "quality", "boost", "faster", "smoother"]),
         // Also found as "Low power visuals", the switch it replaced (C3).
         .init(.performance, "Power", "Follow macOS Low Power Mode", .toggle, keys: ["respectLowPower"],
               keywords: ["battery", "energy", "low power", "low power visuals", "30 fps"]),

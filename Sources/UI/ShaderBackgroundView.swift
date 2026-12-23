@@ -240,6 +240,8 @@ struct ShaderBackgroundView: NSViewRepresentable {
     var preview = false
     /// Spend fewer pixels while power is being saved.
     var economical = false
+    /// Spend more: plugged in, with full performance on (`Settings.boosts`).
+    var boosted = false
     /// The display this surface is on, whose GPU draws it; nil for the
     /// Settings preview, which takes the GPU the visualisers prefer.
     var displayID: CGDirectDisplayID?
@@ -259,7 +261,7 @@ struct ShaderBackgroundView: NSViewRepresentable {
         let renderer = context.coordinator
         renderer.displayID = displayID
         renderer.frame = .init(style: style, time: time, flow: flow, palette: palette,
-            vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical))
+            vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical, boosted: boosted))
         renderer.paused = paused
         renderer.meter.onReading = onStageMeasured
         renderer.mirror = mirror
@@ -318,10 +320,13 @@ enum ShaderRenderBudget {
     static let heavy = 1_200_000.0
     static let preview = 220_000.0
 
-    static func pixels(for style: ShaderStyle, preview: Bool, economical: Bool) -> Double {
+    /// Plugged in, with full performance on: a 1440p display's own pixels.
+    static let boost = 2.05
+
+    static func pixels(for style: ShaderStyle, preview: Bool, economical: Bool, boosted: Bool = false) -> Double {
         if preview { return Self.preview }
         let budget = style.cost == .heavy ? heavy : standard
-        return economical ? budget * 0.6 : budget
+        return economical ? budget * 0.6 : boosted ? budget * boost : budget
     }
 
     /// The drawable for a view of `points` at `backingScale`: native pixels

@@ -338,7 +338,24 @@ final class Settings: ObservableObject {
     private var systemObservers: [NSObjectProtocol] = []
     /// Power saving caps the frame rate at 30 fps; it never raises a slower
     /// choice to meet it.
-    var effectiveAnimationRate: AnimationRate { Self.effectiveRate(animationRate, sparingGPU: sparesGPU) }
+    var effectiveAnimationRate: AnimationRate { boosts ? .smooth : Self.effectiveRate(animationRate, sparingGPU: sparesGPU) }
+    /// "Full performance when plugged in" (the owner, 24 Dec 2026: "a way to
+    /// give the app more performance from device when plugged in").
+    @Published var pluggedInBoost: Bool { didSet { store(pluggedInBoost, Self.pluggedInBoostKey) } }
+    static let pluggedInBoostKey = "custom.pluggedInBoost"
+    /// It is in force: on mains power, with nothing asking for restraint.
+    var boosts: Bool {
+        Self.boosts(pluggedInBoost, isOnBattery: pluggedInBoost && (onBatteryOverride ?? PowerSource.isOnBattery), constrained: pluggedInBoost && sparesGPU)
+    }
+    static func boosts(_ on: Bool, isOnBattery: Bool, constrained: Bool) -> Bool { on && !isOnBattery && !constrained }
+    /// Stands in for the Mac's power source, for tests only.
+    var onBatteryOverride: Bool?
+    /// The lyrics' frame interval. Boosted, they take every frame a
+    /// ProMotion display has, up to 120 a second, as type travelling across
+    /// the stage is where more frames show; the slow wallpaper behind them
+    /// stays at 60 and is drawn finer instead (`ShaderRenderBudget`).
+    var lyricInterval: Double { boosts ? Self.boostedInterval : effectiveAnimationRate.interval }
+    static let boostedInterval = 1.0 / 120
     @Published var respectLowPower: Bool { didSet { store(respectLowPower, "respectLowPower") } }
     @Published var onBattery: PowerBehaviour { didSet { store(onBattery.rawValue, "onBattery") } }
     @Published var noLyrics: NoLyricsBehaviour { didSet { store(noLyrics.rawValue, "noLyrics") } }
@@ -543,6 +560,7 @@ final class Settings: ObservableObject {
         pauseWhenCovered = d.object(forKey: "custom.pauseWhenCovered") as? Bool ?? true
         hasOnboarded = d.bool(forKey: "hasOnboarded")
         respectLowPower = d.object(forKey: "respectLowPower") as? Bool ?? true
+        pluggedInBoost = d.bool(forKey: Self.pluggedInBoostKey)
         onBattery = PowerBehaviour(rawValue: d.string(forKey: "onBattery") ?? "") ?? ShippedDefaults.onBattery
         noLyrics = NoLyricsBehaviour(rawValue: d.string(forKey: "noLyrics") ?? "") ?? ShippedDefaults.noLyrics
         launchAtLogin = Self.launchesAtLogin(loginItem.status)
@@ -697,6 +715,7 @@ final class Settings: ObservableObject {
         }
         set(\.respectLowPower)
         set(\.onBattery)
+        set(\.pluggedInBoost)
         set(\.animationRate)
         set(\.pauseWhenCovered)
         set(\.noLyrics)

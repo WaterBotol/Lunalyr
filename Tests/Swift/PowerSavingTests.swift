@@ -42,6 +42,45 @@ final class PowerSavingTests: XCTestCase {
         XCTAssertEqual(settings.effectiveBackgroundMode, .visualizer)
     }
 
+    /// "A way to give the app more performance from device when plugged in"
+    /// (the owner, 24 Dec 2026): off until chosen, only on mains power, and
+    /// gone the moment the plug is.
+    func testFullPerformanceOnlyWhilePluggedInAndNothingSavesPower() {
+        let (settings, defaults) = isolatedSettings()
+        settings.animationRate = .balanced
+        settings.onBatteryOverride = false
+        XCTAssertFalse(settings.pluggedInBoost, "off until chosen")
+        XCTAssertFalse(settings.boosts)
+        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9)
+        settings.pluggedInBoost = true
+        XCTAssertEqual(defaults.object(forKey: "custom.pluggedInBoost") as? Bool, true)
+        XCTAssertTrue(settings.boosts)
+        XCTAssertEqual(settings.lyricInterval, 1.0 / 120, accuracy: 1e-9)
+        XCTAssertEqual(settings.effectiveAnimationRate, .smooth, "the wallpaper at 60, drawn finer")
+        settings.onBatteryOverride = true
+        XCTAssertFalse(settings.boosts)
+        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9, "back to the chosen rate on battery")
+        XCTAssertEqual(settings.effectiveAnimationRate, .balanced)
+        settings.onBatteryOverride = false
+        settings.respectLowPower = true; settings.lowPowerModeOverride = true
+        XCTAssertFalse(settings.boosts, "Low Power Mode wins")
+        XCTAssertEqual(settings.lyricInterval, 1.0 / 30, accuracy: 1e-9)
+        settings.lowPowerModeOverride = false
+        // Another monitor's own settings follow the app's.
+        let (other, _) = isolatedSettings()
+        other.follow(appSettingsOf: settings)
+        XCTAssertTrue(other.pluggedInBoost)
+        // Quiet stretches get more frames, and only then.
+        let pace = LyricPace()
+        XCTAssertEqual(pace.interval(full: 1.0 / 120), 1.0 / 120, accuracy: 1e-9)
+        for style in ShaderStyle.allCases {
+            XCTAssertGreaterThan(ShaderRenderBudget.pixels(for: style, preview: false, economical: false, boosted: true),
+                                 2 * ShaderRenderBudget.pixels(for: style, preview: false, economical: false))
+            XCTAssertEqual(ShaderRenderBudget.pixels(for: style, preview: false, economical: true, boosted: true),
+                           ShaderRenderBudget.pixels(for: style, preview: false, economical: true))
+        }
+    }
+
     func testStrictestConstraintWinsAndBatteryRulesNeedTheBattery() {
         func constraint(follows: Bool = true, lowPowerMode: Bool = false,
                         rule: Settings.PowerBehaviour = .full, battery: Bool = false) -> Settings.PowerConstraint? {

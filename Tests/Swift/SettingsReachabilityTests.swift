@@ -345,6 +345,7 @@ private enum SourceKeys {
         "custom.openingTitleStrength",
         "custom.openingTitleTitleColour",
         "custom.pauseWhenCovered",
+        "custom.pluggedInBoost",
         "custom.player",
         "custom.player.localPlayers",
         "custom.player.lookAhead",

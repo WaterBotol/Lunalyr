@@ -56,7 +56,7 @@ struct FloatingLyricsView: View {
                                     margin: margin) {
                     // Laid out in the box; drawn wherever it reaches.
                     LyricStage(size: box, mood: look.mood, accent: look.accent, trackSeed: look.seed,
-                               palette: look.cover.artworkStops, interval: settings.effectiveAnimationRate.interval,
+                               palette: look.cover.artworkStops, interval: settings.lyricInterval,
                                paused: !state.active, textSize: CGFloat(options.textSize),
                                // The title card has a window of its own.
                                titleMode: .none)
@@ -113,7 +113,7 @@ struct FloatingTitleCardView: View {
                                                                     videoDim: wallpaper.settings.musicVideoDim),
                                     margin: margin) {
                     LyricStage(size: box, mood: look.mood, accent: look.accent, trackSeed: look.seed,
-                               palette: look.cover.artworkStops, interval: settings.effectiveAnimationRate.interval,
+                               palette: look.cover.artworkStops, interval: settings.lyricInterval,
                                paused: !state.active, textSize: CGFloat(options.textSize), titleMode: .only)
                         .equatable()
                         .frame(width: box.width, height: box.height)

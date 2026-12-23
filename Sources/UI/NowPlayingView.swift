@@ -698,7 +698,7 @@ struct NowPlayingView: View {
                         accent: lyricAccent,
                         trackSeed: trackSeed,
                         palette: cover.artworkStops,
-                        interval: frameInterval,
+                        interval: isSettingsPreview ? frameInterval : wall.lyricInterval,
                         paused: renderingPaused,
                         // The measured brightness behind the lyrics, so text
                         // colours over Your wallpaper or an imported picture
@@ -1119,7 +1119,7 @@ struct NowPlayingView: View {
                 // effect's own pass, at a bounded resolution.
                 ShaderBackgroundView(style: style, time: phases.colour, flow: phases.flow, palette: cover,
                                      vividness: wall.vividness, paused: backgroundPaused,
-                                     preview: isSettingsPreview, economical: phases.economical,
+                                     preview: isSettingsPreview, economical: phases.economical, boosted: wall.boosts,
                                      displayID: effectDisplay, onStageMeasured: stageMeasured(layer),
                                      mirror: feedsStrip(layer))
                     .ignoresSafeArea()

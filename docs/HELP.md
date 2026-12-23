@@ -209,6 +209,8 @@ Make sure Lunalyr is in your Applications folder and was opened from there. An a
 
 In **Settings › Performance**, choose 30 fps, keep **Follow macOS Low Power Mode** on and set what happens **On battery**, and consider **Pause fully covered wallpapers**. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you are not using it, because its live preview renders too.
 
+For the opposite, turn on **Full performance when plugged in**: up to 120 frames a second and finer effects on mains power, and your usual choices on battery.
+
 </details>
 
 Still stuck? [Open a bug report](https://github.com/WaterBotol/Lunalyr/issues/new/choose).
