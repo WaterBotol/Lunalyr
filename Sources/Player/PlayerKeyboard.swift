@@ -17,6 +17,8 @@ final class PlayerKeyboard {
         var hasResults: () -> Bool
         var moveSelection: (Int) -> Void
         var playSelection: () -> Void
+        /// A two-finger swipe skips here: a song shows, with no list over it.
+        var takesSwipes: () -> Bool = { false }
     }
 
     private var handlers: [CGDirectDisplayID: Handlers] = [:]
@@ -28,6 +30,9 @@ final class PlayerKeyboard {
     func unregister(_ displayID: CGDirectDisplayID) {
         handlers[displayID] = nil
     }
+
+    func takesSwipes(on displayID: CGDirectDisplayID) -> Bool { handlers[displayID]?.takesSwipes() ?? false }
+    func skip(forward: Bool, on displayID: CGDirectDisplayID) { handlers[displayID]?.track(forward) }
 
     /// True when the key was the player's.
     func handle(_ event: NSEvent, on displayID: CGDirectDisplayID) -> Bool {

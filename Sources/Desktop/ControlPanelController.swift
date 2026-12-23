@@ -7,12 +7,15 @@ import SwiftUI
 private final class PlayerPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    var displayID: CGDirectDisplayID?
 
     /// A click anywhere on the player gives it the keyboard (still without
     /// activating Lunalyr), so its keys work: Space, the arrows, Esc.
     /// Handed back when the player goes away (`releaseKeyboard`).
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
+        // Two fingers up or down: the next song, or the last one.
+        if event.type == .scrollWheel, let displayID, PlayerSwipe.shared.take(event, on: displayID) { return }
         super.sendEvent(event)
     }
 }
@@ -117,6 +120,7 @@ final class ControlPanelController {
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered, defer: false, screen: screen
             )
+            panel.displayID = displayID
             panel.setFrame(frame, display: false)
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
             panel.isOpaque = false

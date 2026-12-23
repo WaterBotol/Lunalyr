@@ -561,6 +561,7 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .notes([
                 GuideNote("Rest the pointer", "On an uncovered part of the desktop to see what’s playing, with its controls."),
+                GuideNote("Swipe for another song", "Two fingers up on the card for the next song, down for the one before."),
                 GuideNote("The real Up Next", "Music’s own queue: what played earlier and what’s next."),
                 GuideNote("Search", "Find a song and play it next."),
                 GuideNote("What’s next", "The next two songs’ covers stand behind the card when their order is known."),

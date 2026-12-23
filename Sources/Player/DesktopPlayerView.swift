@@ -333,6 +333,7 @@ struct DesktopPlayerView: View {
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
                 .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
+        .modifier(PlayerSwipeLean(displayID: displayID, on: !maskRender && !look.reduceMotion && preview == nil))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lunalyr player")
     }
@@ -552,7 +553,11 @@ struct DesktopPlayerView: View {
             },
             hasResults: { model.isSearching && !model.results.isEmpty },
             moveSelection: { model.moveSelection(by: $0) },
-            playSelection: { model.playSelection() }), for: displayID)
+            playSelection: { model.playSelection() },
+            takesSwipes: {
+                model.pane == .song && !BookOnDesktop.shared.dressed.contains(displayID)
+                    && HoverState.shared.activeDisplayID == displayID && NowPlayingMonitor.shared.current != nil
+            }), for: displayID)
     }
 
     // MARK: Search and the queue
