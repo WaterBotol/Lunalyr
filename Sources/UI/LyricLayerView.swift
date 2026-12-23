@@ -298,6 +298,9 @@ struct LyricLayer: View {
         // How far into the song its page came, after the last one's.
         let _ = cache.bookLate = transition.leaving.compactMap { $0.scene.fade == .page && $0.scene.followed?.page == true ? $0.scene.followed?.wall : nil }
             .max().map { max(0, time - (wall - $0)) } ?? 0
+        // While the last song's page is all but whole, the next one's may be
+        // set aside, out of the frame's way.
+        let _ = cache.bookSetsAside = !transition.leaving.isEmpty && transition.incomingPresence < 0.3
         let energy = cache.liveEnergy(wall: wall)
         let ink = ink(wall: wall)
         let shown = animating ? extras.visibility.presence(at: wall) : (extras.lyricsVisible ? 1 : 0)
@@ -2059,9 +2062,9 @@ struct LyricLayer: View {
         guard lists.symbols != nil || lists.actions != nil else { return .none }
         guard readingDisplay != .replace || scene.romanized[index] == nil else { return .none }
         // A song's repeats of an action word move gently every other time.
-        let gentle = lists.actions == nil ? []
-            : WordAccentPlan.gentleLines(scene.lines, fingerprint: scene.fingerprint, settings: settings,
-                                             liftsBacking: style.backingVocals)
+        let gentle = lists.actions == nil ? [] : pace == nil
+            ? WordAccentPlan.gentleLines(scene.lines, fingerprint: scene.fingerprint, settings: settings, liftsBacking: style.backingVocals)
+            : WordAccentPlan.gentleLinesAside(scene.lines, fingerprint: scene.fingerprint, settings: settings, liftsBacking: style.backingVocals)
         guard let rolling else {
             return WordAccentPlan.line(words, glue: glue, settings: settings, liftsBacking: style.backingVocals,
                                        gentle: gentle.contains(index))
@@ -2150,7 +2153,11 @@ final class LyricLayerCache: ObservableObject {
     /// rather than every frame.
     private var threadSidesMemo: (key: [Double], value: TextThread.Sides)?
 
-    /// Two songs' each, for while one page gives way to the next.
+    /// The songs' pages last set. Skipping quickly has several of them
+    /// giving way to each other at once: with room for only two, each was set
+    /// all over again in every frame, a hundred milliseconds and more a frame
+    /// (the owner, 24 Dec 2026: "it feels laggy when skipping songs").
+    private static let bookPagesKept = 6
     private var bookMemo: [(key: [Double], title: String?, artist: String?, credits: [String], titlePage: BookPage.TitlePage,
                             value: BookPage)] = []
     private var barePages: [(key: [Double], value: BookPage)] = []
@@ -2163,7 +2170,7 @@ final class LyricLayerCache: ObservableObject {
         let key = [fingerprint, lines.count, romanized.count, romanized.values.reduce(0) { $0 + $1.count }]
         if let known = bookReadingsMemo.first(where: { $0.key == key }) { return known.value }
         let value = BookReading.lines(lines, romanized: romanized)
-        bookReadingsMemo = [(key, value)] + bookReadingsMemo.prefix(1)
+        bookReadingsMemo = [(key, value)] + bookReadingsMemo.prefix(Self.bookPagesKept - 1)
         return value
     }
 
@@ -2187,14 +2194,46 @@ final class LyricLayerCache: ObservableObject {
             let bare: BookPage
             if let known = barePages.first(where: { $0.key == key }) {
                 bare = known.value
+            } else if bookSetsAside {
+                setAside(lines, glue: glue(), seed: fingerprint, key: key)
+                return BookPage.unwritten
             } else {
                 bare = BookPage.compose(lines, glue: glue(), seed: fingerprint)
-                barePages = [(key, bare)] + barePages.prefix(1)
+                keep(bare, key: key)
             }
             value = bare.introduced(credits, title: title, artist: artist, titlePage: titlePage)
         }
-        bookMemo = [(key, title, artist, credits, titlePage, value)] + bookMemo.prefix(1)
+        bookMemo = [(key, title, artist, credits, titlePage, value)] + bookMemo.prefix(Self.bookPagesKept - 1)
         return value
+    }
+
+    /// Whether a page may be a moment late: nobody can see it yet.
+    var bookSetsAside = false
+    private var beingSet: [Double]?
+    /// How many pages have been set, for tests.
+    private(set) var bookPagesSet = 0
+
+    private func keep(_ page: BookPage, key: [Double]) {
+        guard !barePages.contains(where: { $0.key == key }) else { return }
+        bookPagesSet += 1
+        barePages = [(key, page)] + barePages.prefix(Self.bookPagesKept - 1)
+    }
+
+    /// Sets a page off the main thread: some 25 ms of measuring, just as one
+    /// song gives way to the next. It is there a frame or two later.
+    private func setAside(_ lines: [LyricsFetcher.Line], glue: [Int: [Bool]], seed: Int, key: [Double]) {
+        guard beingSet != key else { return }
+        beingSet = key
+        Task { @MainActor [weak self] in
+            let page = await Task.detached(priority: .userInitiated) {
+                // (With a measure of its own: the shared one is the frames'.)
+                BookPage.compose(lines, glue: glue, seed: seed,
+                                 measure: BookMeasure(metrics: BookMetrics.book.written(in: BookLanguage.of(lines))))
+            }.value
+            guard let self else { return }
+            self.keep(page, key: key)
+            if self.beingSet == key { self.beingSet = nil }
+        }
     }
 
     func threadSides(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> TextThread.Sides {

@@ -644,6 +644,37 @@ struct WordAccentPlan: Equatable {
         guard let actions = settings.wordAccentLists.actions else { return [] }
         let key = RepeatKey(fingerprint: fingerprint, version: settings.wordAccentLists.version, lifts: liftsBacking)
         if let cached = repeatMemo[key] { return cached }
+        let gentle = gentle(lines, actions: actions, liftsBacking: liftsBacking)
+        keep(gentle, key: key)
+        return gentle
+    }
+
+    /// The same for a stage in motion: a new song's are worked out off the
+    /// main thread (up to some fifteen milliseconds, in the frame before its
+    /// first line), and are there long before a word is sung twice.
+    @MainActor
+    static func gentleLinesAside(_ lines: [LyricsFetcher.Line], fingerprint: Int, settings: Settings,
+                                 liftsBacking: Bool) -> Set<Int> {
+        guard let actions = settings.wordAccentLists.actions else { return [] }
+        let key = RepeatKey(fingerprint: fingerprint, version: settings.wordAccentLists.version, lifts: liftsBacking)
+        if let cached = repeatMemo[key] { return cached }
+        guard !repeatsAside.contains(key) else { return [] }
+        repeatsAside.insert(key)
+        Task { @MainActor in
+            keep(await Task.detached(priority: .userInitiated) { gentle(lines, actions: actions, liftsBacking: liftsBacking) }.value, key: key)
+            repeatsAside.remove(key)
+        }
+        return []
+    }
+    @MainActor private static var repeatsAside: Set<RepeatKey> = []
+
+    @MainActor
+    private static func keep(_ gentle: Set<Int>, key: RepeatKey) {
+        if repeatMemo.count > 8 { repeatMemo.removeAll(keepingCapacity: true) }
+        repeatMemo[key] = gentle
+    }
+
+    private static func gentle(_ lines: [LyricsFetcher.Line], actions: [String: WordAction], liftsBacking: Bool) -> Set<Int> {
         var heard: [String: Int] = [:]
         var gentle = Set<Int>()
         for (index, line) in lines.enumerated() where !line.words.isEmpty {
@@ -658,8 +689,6 @@ struct WordAccentPlan: Equatable {
             if !count.isMultiple(of: 2) { gentle.insert(index) }
             heard[found] = count + 1
         }
-        if repeatMemo.count > 8 { repeatMemo.removeAll(keepingCapacity: true) }
-        repeatMemo[key] = gentle
         return gentle
     }
     private struct RepeatKey: Hashable {

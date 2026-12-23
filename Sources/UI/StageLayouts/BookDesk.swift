@@ -61,6 +61,10 @@ struct BookDesk: Equatable {
 
     @MainActor private static var last: (atmosphere: BookAtmosphere, picture: CGImage)?
 
+    /// Its picture, if it has been read.
+    @MainActor
+    var known: CGImage? { Self.last.flatMap { $0.atmosphere == atmosphere ? $0.picture : nil } }
+
     /// The desk's picture; decoded now if it was not asked for before.
     @MainActor
     var picture: CGImage? {

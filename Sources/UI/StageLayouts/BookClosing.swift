@@ -111,6 +111,8 @@ struct BookClosing: ViewModifier, Animatable {
     let stage: CGSize
     /// Whose menu-bar strip follows it.
     var strip: CGDirectDisplayID? = nil
+    /// Somebody can see it: its desk's picture is read if need be.
+    var seen = true
 
     var animatableData: Double {
         get { shut }
@@ -125,7 +127,7 @@ struct BookClosing: ViewModifier, Animatable {
             ShaderLibrary.wlBookClose(.float2(stage), .image(board.map { Image(decorative: $0, scale: 2) } ?? Image(systemName: "circle")),
                                       .floatArray(desk.floats + pose.floats)),
             maxSampleOffset: CGSize(width: stage.width * 0.6, height: stage.height), isEnabled: on)
-            .background(alignment: .top) { if on { BookDeskPicture(picture: desk.picture, pose: pose, stage: stage) } }
+            .background(alignment: .top) { if on { BookDeskPicture(picture: seen ? desk.picture : desk.known, pose: pose, stage: stage) } }
             .background { if let strip { MenuBarBookFeed(displayID: strip, shut: shut).frame(width: 0, height: 0) } }
     }
 }
@@ -139,11 +141,15 @@ struct BookAtRest: View {
     let stage: CGSize
     var shut = 1.0
     var top: CGFloat? = nil
+    /// Not while it waits, unseen, for the player to come up over it: with
+    /// every new cover it read its desk's picture, some sixty milliseconds in
+    /// one frame, as the songs changed.
+    var seen = true
 
     var body: some View {
         Color.black.opacity(0.004)
             .frame(width: stage.width, height: min(stage.height, top ?? .infinity))
-            .modifier(BookClosing(shut: shut, board: board, desk: desk, stage: stage))
+            .modifier(BookClosing(shut: shut, board: board, desk: desk, stage: stage, seen: seen))
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

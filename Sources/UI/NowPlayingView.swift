@@ -292,6 +292,9 @@ struct NowPlayingView: View {
         // Read once: on battery each read asks IOKit for the power source.
         let mode = wall.effectiveBackgroundMode
         if mode == .musicVideo {
+            // Under a Book page, which hides all of it, no video is loaded:
+            // a player starting up, unseen, just as each song did.
+            if bookCovers, musicVideoHere != nil || awaitsMusicVideo { return .musicVideoPending }
             if let source = musicVideoHere { return .musicVideo(source) }
             if awaitsMusicVideo { return .musicVideoPending }
             // No video for this song, or kept off this display: whatever
@@ -683,7 +686,7 @@ struct NowPlayingView: View {
                   ZStack {
                     // The shut book on its desk, under the page that closed
                     // into it, and on its own where none did.
-                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area)
+                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area, seen: bookRests)
                         .opacity(bookRests ? 1 : 0)
                         .animation(.easeInOut(duration: 0.4), value: bookRests)
                     // The lyrics run on their own clock (see LyricStage), so

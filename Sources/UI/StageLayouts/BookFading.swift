@@ -56,6 +56,13 @@ extension BookPage {
         var credits: [Double] = []
     }
 
+    /// A bare page, for a song whose own is still being set.
+    static let unwritten: BookPage = {
+        var page = compose([], seed: 0)
+        page.closes = -100
+        return page
+    }()
+
     /// The page is bare this long before the song is over.
     static let bareBefore = 0.35
     /// How long the last word is left before the page goes.
