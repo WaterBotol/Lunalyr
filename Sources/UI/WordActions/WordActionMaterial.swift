@@ -42,7 +42,7 @@ struct LivelyMaterial: Equatable {
             return .init(shader: "wlActBurn", k: [climb, alight, 0, 0], reach: 0.1)
         case .frost:
             let thaw: Double = 1 - L.ss5((t - (D - 0.75)) / 0.70)
-            return .init(shader: "wlActFrost", k: [L.easeOutSine(t / 1.05), thaw, 0, 0], reach: 0.1)
+            return .init(shader: "wlActFrost", k: [L.easeOutSine(t / 1.05), thaw, 0, 0], reach: 0.35)
         case .bleed:
             let left: Double = 1 - L.ss5((t - (D - 0.70)) / 0.65)
             let run: Double = 1 - exp(-max(0, t - 0.12) * 1.5)
@@ -83,6 +83,25 @@ struct LivelyMaterial: Equatable {
         case .sparkle:
             let quiet: Double = L.ss5(t / 0.35) * (1 - L.ss5((t - (D - 0.55)) / 0.50))
             return .init(shader: "wlActShine", k: [L.ss((t - 0.10) / (D * 0.52)), quiet, L.ss((t - D * 0.40) / (D * 0.45)), 0], reach: 0.25)
+        case .rain:
+            let wet: Double = L.ss5(t / 0.45) * (1 - L.ss5((t - (D - 0.75)) / 0.70))
+            return .init(shader: "wlActRain", k: [wet * min(1, A * 1.3), 0, 0, 0], reach: 0.4)
+        case .cry:
+            let left: Double = 1 - L.ss5((t - (D - 0.75)) / 0.70)
+            let run: Double = L.ss(t / 0.4) * (1 - exp(-t * 1.5))
+            return .init(shader: "wlActCry", k: [run * (0.2 + 0.8 * A) * min(1, A * 4), left, 0, 0], reach: 1.15)
+        case .smoke:
+            let gone: Double = L.ss5(t / 0.95) * (1 - L.ss5((t - (D - 0.90)) / 0.85))
+            return .init(shader: "wlActSmoke", k: [gone * min(1, A * 1.4), 0.40 + 0.75 * L.easeOutSine(t / 1.8), 0, 0], reach: 1.35)
+        case .wind:
+            let blows: Double = L.ss5(t / 0.55) * (1 - L.ss5((t - (D - 0.80)) / 0.75))
+            return .init(shader: "wlActWind", k: [blows * A, 0, 0, 0], reach: 0.95)
+        case .mirror:
+            let there: Double = L.ss5(t / 0.75) * (1 - L.ss5((t - (D - 0.75)) / 0.70))
+            return .init(shader: "wlActMirror", k: [there * min(1, A * 1.5), 0.5 + 0.5 * exp(-t * 0.9), 0, 0], reach: 0.8)
+        case .woozy:
+            let gone: Double = L.ss5(t / 0.70) * (1 - L.ss5((t - (D - 0.75)) / 0.70))
+            return .init(shader: "wlActWoozy", k: [gone * A, 0, 0, 0], reach: 0.45)
         default:
             return nil
         }

@@ -43,7 +43,8 @@ extension WordAction {
     /// moves as one, `LivelyPose`).
     var movesLetters: Bool {
         switch self {
-        case .spin, .float, .dip, .shake, .hop, .grow, .shrink, .echo, .pulse, .wave, .free, .stretch: return true
+        case .spin, .float, .dip, .shake, .hop, .grow, .shrink, .echo, .pulse, .wave, .free, .stretch,
+             .swing, .climb, .slam, .write, .sleep, .heavy, .flip, .tick, .closer: return true
         default: return false
         }
     }
@@ -77,7 +78,23 @@ enum LivelyLetters {
             return letters.map { wave($0, t: t, D: D, A: A) }
         case .free:
             return free(letters, t: t, D: D, A: A, seed: seed, side: rightToLeft ? -1 : 1)
-        case .grow, .shrink, .pulse, .stretch:
+        case .swing:
+            return letters.map { swing($0, t: t, D: D, A: A, half: half) }
+        case .climb:
+            return letters.map { climb($0, t: t, D: D, A: A, count: letters.count) }
+        case .slam:
+            return letters.map { slam($0, t: t, D: D, A: A, half: half, seed: seed) }
+        case .write:
+            return letters.map { write($0, t: t, D: D, A: A, hold: hold, seed: seed) }
+        case .sleep:
+            return letters.map { sleep($0, t: t, D: D, A: A, seed: seed) }
+        case .flip:
+            return letters.map { flip($0, t: t, D: D) }
+        case .tick:
+            return letters.map { _ in tick(t: t, D: D, A: A) }
+        case .closer:
+            return letters.map { closer($0, t: t, D: D, A: A, half: half) }
+        case .grow, .shrink, .pulse, .stretch, .heavy:
             // The type set again at each letter's own size, closing up or
             // pushing its neighbours along, against the whole word's (`LivelyPose`).
             let whole = L.wordSize(action, t: t, duration: D, intensity: A, hold: hold)
@@ -88,13 +105,14 @@ enum LivelyLetters {
                 case .grow: late = 0.16 * letter.along
                 case .shrink: late = 0.12 * (1 - from)
                 case .pulse: late = 0.05 * from
+                case .heavy: late = 0.05 * from
                 default: late = 0.09 * from
                 }
                 return L.wordSize(action, t: t - late, duration: D, intensity: A, hold: hold)
             }
             // Never far into the words either side: a long word fills out
             // less than a short one, and a line of a book has less room.
-            let room: Double = (action == .stretch ? (paper ? 0.17 : 0.27) : (paper ? 0.13 : 0.20)) / half
+            let room: Double = (action == .stretch || action == .heavy ? (paper ? 0.17 : 0.27) : (paper ? 0.13 : 0.20)) / half
             let wide: [Double] = sizes.map { $0.x > 1 ? 1 + L.soft($0.x - 1, action == .pulse ? 1 : room) : $0.x }
             let places = reset(letters, widths: wide)
             return zip(letters, zip(zip(wide, sizes).map { (x: $0, y: $1.y) }, places)).map { letter, set in
@@ -302,6 +320,133 @@ enum LivelyLetters {
         }
     }
 
+    /// Swing: the word is a sign on two chains: it swings from a point over
+    /// it, all of a piece, and hangs still again.
+    static func swing(_ letter: LetterPlace, t: Double, D: Double, A: Double, half: Double) -> LetterPose {
+        // A long word's ends would go far: it swings less.
+        let widest: Double = min(15, 13 / max(0.6, half))
+        let e: Double = L.ss5(t / 0.45) * exp(-0.55 * t) * (1 - L.ss5((t - (D - 0.7)) / 0.65))
+        let turn: Double = 1.35 * widest * A * e * sin(2 * .pi * 0.85 * t), angle: Double = turn * .pi / 180
+        let chain = 1.5
+        var pose = LetterPose()
+        pose.turn = turn
+        pose.dx = letter.x * (cos(angle) - 1) - chain * sin(angle)
+        pose.dy = letter.x * sin(angle) + chain * (cos(angle) - 1)
+        return pose
+    }
+
+    /// Climb: the letters go up a stair, each a step above the one before,
+    /// and come down again the same way.
+    static func climb(_ letter: LetterPlace, t: Double, D: Double, A: Double, count: Int) -> LetterPose {
+        let step: Double = min(0.14, 0.48 / Double(max(1, count - 1)))
+        let start: Double = 0.12 + 0.60 * letter.along
+        let up: Double = L.spring(t - start, peak: 0.26, overshoot: 0.10)
+        let down: Double = L.ss5((t - (D - 0.72) - 0.22 * (1 - letter.along)) / 0.42)
+        let high: Double = count > 1 ? step * (Double(letter.index) - 0.42 * Double(count - 1)) : 0.3
+        var pose = LetterPose()
+        pose.dy = -high * A * up * (1 - down)
+        // It gathers itself, and lands on its step.
+        let crouch: Double = L.bump(t - start + 0.10, 0.18), land: Double = L.bump(t - start - 0.20, 0.20)
+        pose.sy = 1 - (0.10 * crouch + 0.06 * land) * A
+        pose.sx = 1 + (0.05 * crouch + 0.03 * land) * A
+        return pose
+    }
+
+    /// Slam: up toward the eye, and down hard: the letters jump where it hits.
+    static func slam(_ letter: LetterPlace, t: Double, D: Double, A: Double, half: Double, seed: Int) -> LetterPose {
+        let hit = 0.31
+        let raise: Double = L.ss5(t / 0.19), fall: Double = pow(L.clamp01((t - 0.19) / (hit - 0.19)), 2)
+        let near: Double = raise * (1 - fall)
+        let u: Double = t - hit, r = { (n: Int) in L.rnd(seed, letter.index + 1, 60 + n) }
+        let struck: Double = L.bump(u, 0.20)
+        // Each comes down a little after, from as high as it was thrown.
+        let thrown: Double = (0.05 + 0.15 * r(1)) * L.bump(u - 0.01, 0.24 + 0.10 * r(2)) + 0.035 * L.bump(u - 0.30, 0.16)
+        // (A long word comes up less far: its ends would sweep past.)
+        let size: Double = 1 + 0.40 * min(1, 1.7 / max(0.5, half)) * A * near
+        var pose = LetterPose()
+        pose.sx = size * (1 + 0.07 * A * struck)
+        pose.sy = size * (1 - 0.15 * A * struck)
+        pose.dx = letter.x * (size - 1)
+        pose.dy = -0.10 * A * near - A * thrown
+        pose.turn = (r(3) - 0.5) * 20 * A * L.bump(u, 0.42)
+        pose.height = 0.42 * A * near + A * thrown
+        return pose
+    }
+
+    /// Write: the word is taken off the page and typed again, a key at a time,
+    /// each a little out of true, as an old machine sets it.
+    static func write(_ letter: LetterPlace, t: Double, D: Double, A: Double, hold: Double, seed: Int) -> LetterPose {
+        let r = { (n: Int) in L.rnd(seed, letter.index + 1, 80 + n) }
+        let span: Double = min(1.0, max(0.40, hold * 0.75))
+        let key: Double = 0.15 + span * letter.along, u: Double = t - key
+        let off: Double = L.ss(t / 0.13), home: Double = 1 - L.ss5((t - (D - 0.45)) / 0.40)
+        let faint: Double = 1 - 0.24 * r(1) * off * home
+        var pose = LetterPose()
+        pose.middle = true
+        pose.opacity = u > 0 ? L.ss(u / 0.12) * faint : 1 - off
+        let press: Double = off * (u > 0 ? exp(-u / 0.045) * (1 + u / 0.045) : 1)
+        pose.sx = 1 + 0.20 * A * press
+        pose.sy = pose.sx
+        pose.dy = (r(2) - 0.5) * 0.085 * A * off * home
+        pose.dx = (r(3) - 0.5) * 0.04 * A * off * home
+        pose.turn = (r(4) - 0.5) * 7 * A * off * home
+        // Low strengths leave some of the letter there.
+        pose.opacity = 1 - (1 - pose.opacity) * min(1, A * 2)
+        return pose
+    }
+
+    /// Sleep: the letters nod off one after another, each against the next,
+    /// and breathe slowly until they are woken.
+    static func sleep(_ letter: LetterPlace, t: Double, D: Double, A: Double, seed: Int) -> LetterPose {
+        let r = { (n: Int) in L.rnd(seed, letter.index + 1, 100 + n) }
+        let asleep: Double = L.ss5((t - 0.06 - 0.38 * letter.along) / 0.62) * (1 - L.ss5((t - (D - 0.58) - 0.12 * letter.along) / 0.42))
+        let breath: Double = sin(2 * .pi * 0.62 * (t - 0.3) - 0.5 * letter.along)
+        var pose = LetterPose()
+        pose.turn = (15 + 9 * r(1)) * A * asleep
+        pose.sy = 1 - (0.17 - 0.045 * breath) * A * asleep
+        pose.sx = 1 + (0.02 - 0.012 * breath) * A * asleep
+        pose.dx = -0.04 * A * asleep
+        pose.opacity = 1 - 0.42 * A * asleep
+        return pose
+    }
+
+    /// Flip: every letter turns over on its own middle, first to last, stands
+    /// on its head, and turns back. (Half over is no word at all, so it goes
+    /// all the way at any strength.)
+    static func flip(_ letter: LetterPlace, t: Double, D: Double) -> LetterPose {
+        let over: Double = L.ss5((t - 0.02 - 0.24 * letter.along) / 0.88) - L.ss5((t - (D - 1.16) - 0.24 * letter.along) / 0.88)
+        let angle: Double = .pi * over
+        var pose = LetterPose()
+        pose.middle = true
+        pose.sy = cos(angle)
+        pose.opacity = 1 - 0.45 * abs(sin(angle))
+        return pose
+    }
+
+    /// Tick: the letters go to and fro together like the hands of a clock, a
+    /// beat at a time, and wait for the next.
+    static func tick(t: Double, D: Double, A: Double) -> LetterPose {
+        let beat = 0.42, n: Double = (t / beat).rounded(.down), u: Double = t - n * beat
+        func side(_ n: Double) -> Double { n < 0 ? 0 : Int(n) % 2 == 0 ? 1 : -1 }
+        let swing: Double = side(n - 1) + (side(n) - side(n - 1)) * L.spring(u, peak: 0.10, overshoot: 0.16)
+        var pose = LetterPose()
+        pose.middle = true
+        pose.turn = 9 * A * swing * (1 - L.ss5((t - (D - 0.38)) / 0.34))
+        return pose
+    }
+
+    /// Closer: the letters draw together until they touch, lean on each
+    /// other, and are held a moment tighter.
+    static func closer(_ letter: LetterPlace, t: Double, D: Double, A: Double, half: Double) -> LetterPose {
+        let near: Double = (L.spring(t - 0.04, peak: 0.42, overshoot: 0.05) + 0.28 * L.bump(t - 0.55, 0.62)) * (1 - L.ss5((t - (D - 0.72)) / 0.66))
+        let side: Double = letter.x / half
+        var pose = LetterPose()
+        pose.dx = -letter.x * 0.10 * A * near
+        pose.turn = -side * 7 * A * near
+        pose.sy = 1 + 0.035 * A * near * (1 - abs(side))
+        return pose
+    }
+
     /// Echo: the word again and again behind itself, as type is stacked on a
     /// poster: each copy comes up from behind the one before, a little higher
     /// and fainter, and only what shows over it is drawn. The furthest goes
@@ -386,6 +531,11 @@ extension LivelyAction {
             }
             s *= A * rest(t, D)
             return (1 + s, 1 + s)
+        case .heavy:
+            // It comes down on the word, and goes on pressing.
+            let load: Double = 0.78 * spring(t - 0.03, peak: 0.24, overshoot: 0.10) + 0.22 * ss5((t - 0.35) / 1.0)
+            let borne: Double = load * (1 - ss5((t - (D - 0.78)) / 0.70)) * rest(t, D)
+            return (1 + 0.05 * A * borne, 1 - 0.42 * A * borne)
         case .stretch:
             // Pulled by both ends, giving a little, and let go.
             let open: Double = ss5(t / 0.55) + 0.10 * ss((t - 0.5) / 1.4) * (1 - ss5((t - (D - 0.95)) / 0.3))

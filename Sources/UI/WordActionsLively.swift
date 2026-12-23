@@ -115,7 +115,8 @@ enum LivelyAction {
         let target = max(0.7, 0.35 + 1.6 * h)
         let cap: Double
         switch action {
-        case .shake, .pulse, .glitch: cap = 1
+        case .shake, .pulse, .glitch, .slam: cap = 1
+        case .tick, .flip: cap = 1.7
         case .shatter: cap = 1.4
         case .flicker: cap = 1.4
         case .spin: cap = 1.5
@@ -155,6 +156,22 @@ enum LivelyAction {
         case .free: return max(2.4, h + 1.2)
         case .stretch: return max(1.8, h + 0.9)
         case .hide: return max(1.9, h + 1.0)
+        case .rain: return max(2.2, h + 1.1)
+        case .cry: return max(2.3, h + 1.1)
+        case .smoke: return max(2.4, h + 1.2)
+        case .wind: return max(2.0, h + 0.9)
+        case .mirror: return max(2.2, h + 1.0)
+        case .woozy: return max(2.0, h + 1.0)
+        case .swing: return max(2.3, h + 1.0)
+        case .climb: return max(1.9, h + 0.9)
+        // (As long as it is held, so that the held word's own glow keeps out of it.)
+        case .slam: return max(1.0, h + 0.3)
+        case .write: return max(1.6, h + 0.7)
+        case .sleep: return max(2.2, h + 1.0)
+        case .heavy: return max(1.8, h + 0.9)
+        case .flip: return max(2.0, h + 1.3)
+        case .tick: return max(1.7, h + 0.6)
+        case .closer: return max(1.8, h + 0.8)
         }
     }
 
@@ -266,12 +283,12 @@ struct LivelyPose: Equatable {
         typealias L = LivelyAction
         var pose = LivelyPose()
         switch action {
-        case .grow, .shrink, .pulse, .stretch:
+        case .grow, .shrink, .pulse, .stretch, .heavy:
             let size = L.wordSize(action, t: t, duration: D, intensity: A, hold: hold)
             pose.sx = size.x
             pose.sy = size.y
             // Grow from the root; the others about the middle.
-            pose.anchorY = action == .grow ? 1 : 0.5
+            pose.anchorY = action == .grow || action == .heavy ? 1 : 0.5
         case .hide:
             pose.dy = L.hideDepth(t, duration: D, intensity: A)
         case .rush:
@@ -300,6 +317,11 @@ struct LivelyPose: Equatable {
             let up: Double = L.ss5(t / 0.9) * (1 - L.ss5((t - (D - 0.8)) / 0.7))
             pose.dy = -0.35 * A * up; pose.dx = (rightToLeft ? -1 : 1) * 0.3 * A * up
             pose.tilt = (rightToLeft ? 1 : -1) * 5 * A * up
+        case .swing, .climb, .slam, .sleep, .flip, .tick:
+            let one = LivelyLetters.poses(action, t: t, duration: D, intensity: A, hold: hold, steady: A, letters: [whole],
+                                          seed: 11, rightToLeft: rightToLeft)[0]
+            pose.dx = one.dx; pose.dy = one.dy; pose.sx = one.sx; pose.sy = one.sy; pose.opacity = one.opacity
+            pose.tilt = one.turn * (action == .swing ? 0.8 : 0.45); pose.anchorY = one.middle ? 0.5 : 1
         default:
             // The materials: the word stays where it is.
             break
@@ -316,7 +338,7 @@ extension WordAction {
     /// leave it, dark on a dark stage.
     var cardMovesWhole: Bool {
         switch self {
-        case .spin, .float, .dip, .hop, .shake, .wave: return true
+        case .spin, .float, .dip, .hop, .shake, .wave, .swing, .slam, .flip, .tick: return true
         default: return false
         }
     }
@@ -807,7 +829,8 @@ struct LivelyGlyphRenderer: TextRenderer {
         context.rotate(by: .degrees(pose.turn))
         // (Edge on, a letter has no width: a hair, never nothing.)
         let across: Double = abs(pose.sx) < 0.004 ? 0.004 : pose.sx
-        context.scaleBy(x: CGFloat(across), y: CGFloat(pose.sy))
+        let tall: Double = abs(pose.sy) < 0.004 ? 0.004 : pose.sy
+        context.scaleBy(x: CGFloat(across), y: CGFloat(tall))
         context.translateBy(x: -x, y: -y)
     }
 

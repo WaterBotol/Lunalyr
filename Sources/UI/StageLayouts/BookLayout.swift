@@ -2698,11 +2698,18 @@ struct BookSheet: View {
                           actions[lyric.row]?[lyric.index]?.action?.playsInBook == true else { return false }
                     return time >= lyric.start - 0.05 && time <= LyricLayer.actionEnds(start: lyric.start, end: lyric.end)
                 }
-                // And the word being sung, lifting off the page as the voice crosses it.
-                let voiced = reduceMotion ? [] : line.parts.indices.filter { index in
+                // And the word being sung, its ink deepening as the voice crosses it.
+                let voiced = line.parts.indices.filter { index in
                     guard let lyric = line.parts[index].lyric, inked[index] >= 1,
                           lyric.backing || actions[lyric.row]?[lyric.index]?.action?.playsInBook != true else { return false }
                     return BookVoice.moves(lyric, at: time)
+                }
+                // The words still to be sung, in a paler ink.
+                // (And the stop or comma set against the last of them.)
+                let waiting = line.parts.indices.map { index -> Bool in
+                    if let lyric = line.parts[index].lyric { return BookVoice.waits(lyric, at: time) }
+                    guard index > 0, !line.parts[index].spaced, let last = line.parts[index - 1].lyric else { return false }
+                    return !last.backing && time < last.end
                 }
                 ZStack(alignment: .topLeading) {
                     // The prose the lyric's place holds until it inks in,
@@ -2735,7 +2742,7 @@ struct BookSheet: View {
                         }
                     }
                     BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
-                                 shown: line.parts.indices.map { inked[$0] >= 1 && !acting.contains($0) && !voiced.contains($0) }, italic: italic).equatable()
+                                 shown: line.parts.indices.map { inked[$0] >= 1 && !acting.contains($0) && !voiced.contains($0) }, italic: italic, waiting: waiting).equatable()
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     let coming = inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }
@@ -2748,8 +2755,9 @@ struct BookSheet: View {
                     ForEach(voiced, id: \.self) { index in
                         if let lyric = line.parts[index].lyric {
                             BookVoicedWord(text: line.parts[index].text, font: lyric.backing ? italic : font, scale: scale,
-                                           start: lyric.start, end: lyric.end, time: time,
-                                           strength: lyric.backing ? BookLineText.backingStrength : 0.94)
+                                           width: line.parts[index].width, start: lyric.start, end: lyric.end, time: time,
+                                           strength: lyric.backing ? BookLineText.backingStrength : nil,
+                                           rightToLeft: LyricScript.isRightToLeft(line.parts[index].text), reduceMotion: reduceMotion)
                                 .opacity(level)
                                 .offset(x: lineOrigin.x + CGFloat(line.parts[index].x) * scale,
                                         y: screenY(line.baseline) - page.metrics.ascent * scale)
@@ -2760,14 +2768,14 @@ struct BookSheet: View {
                         BookBurningWord(part: line.parts[index], progress: inked[index], coming: true,
                                         seed: (lyric?.row ?? 0) &* 97 &+ (lyric?.index ?? index), scale: scale, ascent: page.metrics.ascent,
                                         word: BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
-                                                           shown: BookLineText.only(index, of: line), italic: italic).equatable().foregroundStyle(ink.opacity(0.94)))
+                                                           shown: BookLineText.only(index, of: line), italic: italic, waiting: waiting).equatable().foregroundStyle(ink.opacity(0.94)))
                             .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
                     }
                     ForEach(acting, id: \.self) { index in
                         let part = line.parts[index]
                         if let lyric = part.lyric, let accent = actions[lyric.row]?[lyric.index], let action = accent.action {
                             Text(part.text).font(font)
-                                .foregroundStyle(ink.opacity(0.94))
+                                .foregroundStyle(ink.opacity(BookVoice.deepened(start: lyric.start, time: time)))
                                 .livelyLetters()
                                 .fixedSize()
                                 .modifier(WordActionEffect(action: action, elapsed: time - lyric.start, size: scale, glow: ink,
@@ -2875,6 +2883,8 @@ private struct BookLineText: View, Equatable {
     var shown: [Bool]? = nil
     /// The face's italic, for backing vocals (`BookPage.Lyric.backing`).
     var italic: Font? = nil
+    /// Which parts are still to be sung (`BookVoice.waiting`).
+    var waiting: [Bool]? = nil
     /// A backing vocal's strength.
     static let backingStrength = 0.5
 
@@ -2882,7 +2892,7 @@ private struct BookLineText: View, Equatable {
     /// the camera and stays as it is.)
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.scale == b.scale && a.space == b.space && a.tight == b.tight && a.shown == b.shown
-            && a.line.parts == b.line.parts && a.font == b.font && a.italic == b.italic
+            && a.line.parts == b.line.parts && a.font == b.font && a.italic == b.italic && a.waiting == b.waiting
     }
 
     /// `shown` for one part alone.
@@ -2899,7 +2909,8 @@ private struct BookLineText: View, Equatable {
                 let piece = face(Text(string))
                 let set = kern.map { piece.kerning($0) } ?? piece
                 if !visible { return set.foregroundColor(.clear) }
-                return backing ? set.foregroundColor(BookSheet.ink.opacity(Self.backingStrength)) : set
+                if backing { return set.foregroundColor(BookSheet.ink.opacity(Self.backingStrength)) }
+                return waiting?[index] == true ? set.foregroundColor(BookSheet.ink.opacity(BookVoice.waiting)) : set
             }
             // The room before the next part: a widened space, or for parts
             // set close up (syllables; Japanese and Chinese, spread to the

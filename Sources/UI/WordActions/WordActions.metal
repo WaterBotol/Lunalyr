@@ -130,44 +130,77 @@ static half3 waHeat(float h) {
     return half4(mix(ink.rgb, burning * ink.a, much), ink.a);
 }
 
-/// Freeze: the letters turn to clear ice from the first to the last: seen
-/// through, bright along their edges where the light bends, clouded and
-/// cracked a little inside. `k.x` how far it has spread, `k.y` how much is left.
+/// The two nearest of a scatter of points: how near the border between them
+/// is (x), and the nearest one's own number (y).
+static float2 waCrystal(float2 u, float seed) {
+    float2 cell = floor(u), near = float2(9.0), who = float2(0);
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float2 at = cell + float2(x, y);
+            float d = length(at + 0.1 + 0.8 * waHash2(at + seed) - u);
+            if (d < near.x) { near.y = near.x; near.x = d; who = at; } else if (d < near.y) { near.y = d; }
+        }
+    }
+    return float2(near.y - near.x, waHash(who + seed + 5.0));
+}
+
+/// Freeze (the owner's pick of two, 23 Dec 2026): ice takes the letters from the first to the last, setting into
+/// facets, and hoar grows off their edges in needles. `k.x` how far it has
+/// spread, `k.y` how much of it is left.
 [[ stitchable ]] half4 wlActFrost(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
     float em = a.x, A = a.z, seed = more.x;
     bool paper = a.w > 0.5;
     float4 word = waWord(box, more.y);
     float2 u = (p - word.xy) / em;
-    half4 ink = layer.sample(p);
-    if (ink.a <= 0.0h) { return ink; }
     float along = (p.x - word.x) / max(1.0, word.z - word.x);
     if (more.z > 0.5) { along = 1.0 - along; }
-    float front = k.x * 1.7 - along - 0.40 * waFbm(u * 3.2 + seed) - 0.10 * waNoise(u * 26.0);
-    float set = smoothstep(0.0, 0.16, front) * k.y * min(1.0, A * 1.5);
+    float set = smoothstep(0.0, 0.20, k.x * 1.75 - along - 0.45 * waFbm(u * 3.0 + seed)) * k.y;
+    half4 ink = layer.sample(p);
     if (set <= 0.001) { return ink; }
-    float2 n = waSlope(layer, p, em * 0.055);
-    float edge = smoothstep(0.10, 0.85, length(n));
-    // Light from above, bent through: bright where it enters and leaves.
-    float lit = pow(clamp(dot(n, normalize(float2(-0.45, -0.9))), 0.0, 1.0), 1.5) + 0.65 * pow(clamp(dot(n, normalize(float2(0.45, 0.9))), 0.0, 1.0), 2.0);
-    float cloud = waFbm(float2(u.x * 2.6 + u.y * 1.1, u.y * 1.7) + seed);
-    float2 bent = u * 1.5 + (float2(waFbm(u * 2.0 + 3.0), waFbm(u * 2.0 + 8.0)) - 0.5) * 0.5 + seed;
-    float crack = smoothstep(0.965, 0.995, 1.0 - abs(2.0 * waNoise(bent) - 1.0));
-    // The rime where it is just setting.
-    float rime = smoothstep(0.0, 0.05, front) * (1.0 - smoothstep(0.05, 0.30, front)) * k.y;
-    float body, shine;
-    half3 ice;
-    if (paper) {
-        // On a page: water-clear, its outline drawn by its own shadow.
-        body = 0.26 + 0.20 * cloud + 0.42 * edge * (1.0 - 0.6 * lit) + 0.30 * crack;
-        ice = mix(half3(0.24, 0.42, 0.56), half3(0.12, 0.24, 0.36), half(edge));
-        shine = 0.0;
-    } else {
-        body = 0.16 + 0.26 * cloud * cloud + 0.18 * edge + 0.35 * crack + 0.5 * rime;
-        shine = clamp(lit * 1.05 + 0.22 * edge, 0.0, 1.0);
-        ice = mix(half3(0.72, 0.87, 0.97), half3(1.0), half(clamp(shine + crack, 0.0, 1.0)));
+    half4 out = ink;
+    if (ink.a > 0.0h) {
+        // Long facets, a few times as tall as they are wide, leaning.
+        float2 slant = float2(u.x * 1.0 + u.y * 0.35, u.y * 0.55 - u.x * 0.12);
+        float2 large = waCrystal(slant * 6.0, seed), fine = waCrystal(slant * 15.0, seed + 9.0);
+        float seam = 1.0 - smoothstep(0.0, 0.07, large.x), small = 1.0 - smoothstep(0.0, 0.10, fine.x);
+        float facet = large.y * 0.7 + fine.y * 0.3;
+        half cover = half(set * A);
+        if (paper) {
+            // The ink goes cold, and the ice lets the page through it.
+            half3 cold = mix(half3(0.20, 0.33, 0.47), half3(0.44, 0.60, 0.73), half(facet));
+            half open = half(clamp(seam * 0.85 + small * 0.28, 0.0, 1.0));
+            half4 ice = half4(cold * ink.a, ink.a) * (1.0h - open * 0.85h);
+            out = mix(ink, ice, cover);
+        } else {
+            // Lit through: brighter toward the light, white along its seams.
+            float light = 0.5 + 0.5 * float(layer.sample(p + float2(0.03, 0.05) * em).a - layer.sample(p - float2(0.03, 0.05) * em).a);
+            half3 ice = mix(half3(0.36, 0.60, 0.80), half3(0.90, 0.97, 1.0), half(clamp(facet * 0.62 + light * 0.45 - 0.05, 0.0, 1.0)));
+            ice = mix(ice, half3(1.0), half(clamp(seam * 0.75 + small * 0.2, 0.0, 1.0)));
+            out = mix(ink, half4(ice * ink.a, ink.a), cover);
+        }
     }
-    half cover = ink.a * half(clamp(body + shine * 0.85, 0.0, 1.0));
-    return mix(ink, half4(ice * cover, cover), half(set));
+    // Hoar: needles off the letters' edges, as long as they have had time for.
+    if (out.a < 0.99h) {
+        float grown = 0.0;
+        for (int i = 0; i < 10; i++) {
+            float angle = float(i) * 0.62832 + 0.3;
+            float2 way = float2(cos(angle), sin(angle));
+            // A needle every few degrees of its own length.
+            float across = dot(u, float2(-way.y, way.x));
+            float lane = floor(across * 26.0), mid = abs(fract(across * 26.0) - 0.5) * 2.0;
+            float length_ = (0.035 + 0.135 * pow(waHash(float2(lane, float(i) + seed)), 2.0)) * set * A;
+            for (int j = 1; j <= 3; j++) {
+                float d = float(j) / 3.0;
+                half edge = layer.sample(p - way * length_ * d * em).a;
+                grown = max(grown, float(edge) * (1.0 - smoothstep(1.0 - d * 0.9, 1.15 - d * 0.75, mid)) * (1.0 - 0.35 * d));
+            }
+        }
+        half hoar = half(smoothstep(0.25, 0.8, grown) * set);
+        half3 white = paper ? half3(0.42, 0.57, 0.70) : half3(0.90, 0.96, 1.0);
+        half much = hoar * (paper ? 0.55h : 0.85h);
+        out = out + half4(white * much, much) * (1.0h - out.a);
+    }
+    return out;
 }
 
 /// Bleed: the ink lets go of its letters and soaks out round them, as red in
@@ -438,4 +471,167 @@ static float waCrack(float y, float at, float seed) {
         out += near * half(0.30 * spill) * (1.0h - out.a);
     }
     return out;
+}
+
+/// Rain. Light letters lie in a puddle: each drop that lands sends rings out
+/// through them, and they bend as the rings go by. Ink on a page is rained
+/// on: where a drop lands the ink runs, and dries with an edge.
+/// `k.x` how wet it all is.
+[[ stitchable ]] half4 wlActRain(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, seed = more.x, wet = k.x;
+    bool paper = a.w > 0.5;
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    half4 plain = layer.sample(p);
+    if (wet <= 0.001) { return plain; }
+    if (paper) {
+        float in = 0.0, tide = 0.0;
+        for (int i = 0; i < 9; i++) {
+            float2 luck = waHash2(float2(float(i) * 3.1, seed));
+            float age = t - 0.02 - 0.15 * float(i);
+            if (age <= 0.0) { continue; }
+            float2 at = float2((fract(float(i) * 0.618 + luck.x * 0.2)) * size.x, size.y * (0.30 + 0.48 * luck.y));
+            float2 d = u - at;
+            float r = (0.15 + 0.16 * luck.x) * (1.0 - exp(-age * 6.0));
+            float rim = r * (1.0 + 0.30 * (waFbm(u * 5.0 + float(i) * 7.0) - 0.5)) - length(d);
+            in = max(in, smoothstep(0.0, 0.035, rim));
+            tide = max(tide, smoothstep(-0.008, 0.004, rim) * (1.0 - smoothstep(0.004, 0.035, rim)));
+        }
+        in *= wet; tide *= wet;
+        half4 run = waSoft(layer, p + float2(0.0, -0.02) * em * in, em * 0.085 * in + 0.01);
+        half4 ink = mix(plain, run * 0.92h, half(in));
+        half damp = half(0.07 * in + 0.13 * tide);
+        return ink + half4(half3(0.34, 0.36, 0.42) * damp, damp) * (1.0h - ink.a);
+    }
+    // Rings from each drop, one after another, wider and weaker as they go.
+    float2 bend = float2(0);
+    float shade = 0.0;
+    for (int i = 0; i < 12; i++) {
+        float2 luck = waHash2(float2(float(i) * 3.1, seed));
+        float age = t - 0.04 - 0.19 * float(i);
+        if (age <= 0.0) { continue; }
+        float2 at = float2(fract(float(i) * 0.618 + luck.x * 0.25) * size.x, size.y * (0.22 + 0.56 * luck.y));
+        float2 d = u - at;
+        float l = max(0.001, length(d)), front = age * 0.95;
+        float behind = front - l;
+        float ring = smoothstep(-0.05, 0.05, behind) * exp(-max(0.0, behind) * 5.0);
+        float high = ring * sin(behind * 30.0) * exp(-age * 1.7) * min(1.0, age * 9.0);
+        bend += d / l * high;
+        shade += high;
+    }
+    half4 out = layer.sample(p + bend * em * 0.085 * wet);
+    out.rgb *= half(1.0 - 0.34 * wet * clamp(shade, -0.4, 1.0));
+    return out;
+}
+
+/// Cry: the ink runs. Every letter lets its ink down the page in long thin
+/// washes, here more and there less. `k.x` how far they have run (0...1),
+/// `k.y` how much of it is left.
+[[ stitchable ]] half4 wlActCry(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, seed = more.x, run = k.x, left = k.y;
+    bool paper = a.w > 0.5;
+    float4 word = waWord(box, more.y);
+    float2 u = (p - word.xy) / em;
+    half4 ink = layer.sample(p);
+    if (run * left <= 0.002) { return ink; }
+    float x = u.x + (waNoise(float2(u.x * 3.0 + seed, u.y * 2.2)) - 0.5) * 0.05;
+    float many = pow(waNoise(float2(x * 8.5 + seed, 2.0)), 1.6) * 0.75 + 0.25 * waNoise(float2(x * 21.0, seed));
+    float far = run * (0.10 + 0.95 * many);
+    half4 sum = half4(0);
+    float jitter = waHash(p), weights = 0.0;
+    for (int i = 0; i < 22; i++) {
+        float d = (float(i) + jitter) / 22.0, w = pow(1.0 - d, 0.7);
+        sum += layer.sample(p - float2((u.x - x) * d, d * far) * em) * half(w);
+        weights += w;
+    }
+    half4 wash = sum / half(weights);
+    // Fullest near the letter, thin at the end of its run.
+    wash *= half((paper ? 1.25 : 1.35) * left * (0.35 + 0.65 * many) * smoothstep(0.0, 0.12, run));
+    wash = wash / max(1.0h, wash.a);
+    // What has run is gone from the letter.
+    ink *= half(1.0 - 0.34 * run * left * waNoise(float2(u.x * 7.0 + seed, u.y * 3.0)));
+    return ink + wash * (1.0h - ink.a);
+}
+
+/// Smoke: the word goes up in it: the letters thin from the top and drift
+/// off upward in slow folds. `k.x` how much of them has gone, `k.y` how high
+/// the smoke stands (ems).
+[[ stitchable ]] half4 wlActSmoke(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, seed = more.x, gone = k.x;
+    bool paper = a.w > 0.5;
+    half4 ink = layer.sample(p);
+    if (gone <= 0.002) { return ink; }
+    float4 word = waWord(box, more.y);
+    float2 u = (p - word.xy) / em;
+    float high = (word.w - word.y) / em;
+    float eaten = smoothstep(0.15, 0.85, gone * 1.25 - 0.55 * u.y / high + 0.5 * (waFbm(u * 2.2 + float2(seed, t * 0.5)) - 0.5) + 0.15);
+    half4 letters = ink * half(1.0 - 0.80 * eaten * gone);
+    // Softened further the higher it has got, and drifting as it goes.
+    float dense = 0.0, weights = 0.0, jitter = waHash(p) - 0.5;
+    for (int i = 0; i < 30; i++) {
+        float d = (float(i) + 0.5 + jitter) / 30.0, angle = float(i) * 2.39996 + jitter * 2.0;
+        float2 drift = float2(waNoise(float2(u.x * 0.8 + seed, u.y * 1.1 + t * 0.8)) - 0.42, 0.0) * 0.75 * d;
+        float2 round_ = float2(cos(angle), sin(angle)) * (0.02 + 0.24 * d) * sqrt(fract(float(i) * 0.618));
+        float w = pow(1.0 - d, 1.4);
+        dense += float(layer.sample(p + (drift + round_ + float2(0.0, d * k.y)) * em).a) * w;
+        weights += w;
+    }
+    dense /= weights;
+    // Torn into wisps, thinner the higher.
+    float2 fold = float2(waNoise(float2(u.x * 1.4 + seed, u.y * 1.2 + t * 0.9)), waNoise(float2(u.x * 1.4 + 20.0, u.y * 1.2 + t * 0.7 + seed))) - 0.5;
+    float wisp = waFbm(float2(u.x * 1.9, u.y * 1.15 + t * 0.95) + fold * 1.7 + seed);
+    float aloft = clamp(1.0 - u.y / high, 0.0, 2.0);
+    float veil = smoothstep(0.22 + 0.16 * aloft, 0.72 + 0.10 * aloft, wisp);
+    half much = half(clamp((1.0 - exp(-dense * 3.4)) * veil * gone * (paper ? 0.66 : 0.80), 0.0, 1.0));
+    half3 grey = paper ? half3(0.30, 0.28, 0.27) : half3(0.86, 0.88, 0.92);
+    return letters + half4(grey * much, much) * (1.0h - letters.a);
+}
+
+/// Wind: a gust goes through the letters as through long grass: they are
+/// held at the foot and bend over, one after another. `k.x` how hard it blows.
+[[ stitchable ]] half4 wlActWind(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, seed = more.x;
+    float4 word = waWord(box, more.y);
+    float2 u = (p - word.xy) / em;
+    float high = (word.w - word.y) / em, up = clamp((high * 0.80 - u.y) / 0.72, 0.0, 1.6);
+    float way = more.z > 0.5 ? -1.0 : 1.0;
+    float gust = 0.35 + 1.05 * waNoise(float2(u.x * 0.85 * way - t * 2.3 + seed, seed));
+    float flutter = 0.16 * sin(u.x * 5.0 * way - t * 15.0) * waNoise(float2(u.x * way - t * 3.0, 4.0));
+    float lean = k.x * (gust + flutter);
+    float2 off = float2(way * 0.36 * lean * pow(up, 1.45), 0.075 * lean * lean * up * up);
+    return layer.sample(p - off * em);
+}
+
+/// Mirror: the word stands at the edge of still water. `k.x` how far its
+/// reflection has come (0...1), `k.y` how much the water moves.
+[[ stitchable ]] half4 wlActMirror(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y;
+    bool paper = a.w > 0.5;
+    half4 ink = layer.sample(p);
+    if (k.x <= 0.002) { return ink; }
+    float4 word = waWord(box, more.y);
+    float2 u = (p - word.xy) / em;
+    float line = (word.w - word.y) / em * 0.815, down = u.y - line;
+    if (down <= 0.0) { return ink; }
+    float deep = down / (0.78 * k.x);
+    if (deep >= 1.0) { return ink; }
+    float ripple = sin(down * 34.0 - t * 4.2) * 0.6 + sin(down * 19.0 + u.x * 2.4 - t * 2.7) * 0.4;
+    float2 from = float2(u.x + ripple * k.y * (0.006 + 0.075 * down), line - down * 1.06 - 0.01);
+    half4 back = waSoft(layer, word.xy + from * em, em * (0.008 + 0.055 * down));
+    back *= half((paper ? 0.46 : 0.52) * pow(1.0 - deep, 1.25) * smoothstep(0.0, 0.25, k.x));
+    if (paper) { back.rgb = mix(back.rgb, half3(0.16, 0.24, 0.34) * back.a, 0.6h); }
+    return ink + back * (1.0h - ink.a);
+}
+
+/// Woozy: seen double, and swimming. `k.x` how far gone.
+[[ stitchable ]] half4 wlActWoozy(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, far = k.x;
+    if (far <= 0.001) { return layer.sample(p); }
+    float2 u = (p - waWord(box, more.y).xy) / em;
+    float2 swim = float2(sin(u.y * 3.1 + t * 2.3) * 0.045, sin(u.x * 1.7 + t * 1.9) * 0.075) * far;
+    float2 apart = float2(0.155 * (0.75 + 0.25 * sin(t * 1.5)), 0.055 * sin(t * 2.1)) * far;
+    half much = half(mix(1.0, 0.60, smoothstep(0.0, 0.5, far)));
+    half4 one = waSoft(layer, p + (swim - apart) * em, em * 0.014 * far) * much;
+    half4 two = waSoft(layer, p + (swim + apart) * em, em * 0.014 * far) * much;
+    return one + two * (1.0h - one.a);
 }

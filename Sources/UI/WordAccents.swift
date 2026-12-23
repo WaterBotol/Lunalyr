@@ -174,6 +174,37 @@ enum WordAction: String, CaseIterable, Identifiable {
     // Candidate, 26 Nov 2026 (the owner's idea).
     /// Ducks under its line, looks out over the edge, and comes up.
     case hide
+    // Added 23 Dec 2026 ("more action words!!").
+    /// Drops land in it and rings go out; on a page the ink runs where they land.
+    case rain
+    /// Its ink runs down the page in long washes.
+    case cry
+    /// Goes up in smoke, and comes back out of it.
+    case smoke
+    /// A gust bends the letters over like grass.
+    case wind
+    /// Stands over still water, with its reflection under it.
+    case mirror
+    /// Seen double, and swimming.
+    case woozy
+    /// Swings like a hanging sign.
+    case swing
+    /// The letters go up a stair, a step each.
+    case climb
+    /// Comes up to the eye and down hard; the letters jump.
+    case slam
+    /// Taken off and typed again, a key at a time.
+    case write
+    /// The letters nod off against each other and breathe.
+    case sleep
+    /// Pressed down flat by a weight.
+    case heavy
+    /// Each letter turns over and stands on its head.
+    case flip
+    /// To and fro, a beat at a time.
+    case tick
+    /// The letters draw together until they touch.
+    case closer
 
     var id: String { rawValue }
 
@@ -192,7 +223,8 @@ enum WordAction: String, CaseIterable, Identifiable {
             "turn": .spin, "rotate": .spin, "fly": .float, "tremble": .shake, "ocean": .wave,
             "moon": .moonlight, "run": .rush, "speed": .rush,
             "static": .glitch, "shine": .sparkle, "twinkle": .sparkle, "fly away": .free, "freedom": .free,
-            "far": .stretch,
+            "far": .stretch, "tears": .cry, "storm": .rain, "fog": .smoke, "reflection": .mirror, "drunk": .woozy, "stairs": .climb,
+            "punch": .slam, "type": .write, "upside down": .flip, "clock": .tick, "hug": .closer,
         ]
         guard let action = aliases[name] else { return nil }
         self = action
@@ -225,6 +257,21 @@ enum WordAction: String, CaseIterable, Identifiable {
         case .free: return "Free"
         case .stretch: return "Stretch"
         case .hide: return "Hide"
+        case .rain: return "Rain"
+        case .cry: return "Cry"
+        case .smoke: return "Smoke"
+        case .wind: return "Wind"
+        case .mirror: return "Mirror"
+        case .woozy: return "Woozy"
+        case .swing: return "Swing"
+        case .climb: return "Climb"
+        case .slam: return "Slam"
+        case .write: return "Write"
+        case .sleep: return "Sleep"
+        case .heavy: return "Heavy"
+        case .flip: return "Flip"
+        case .tick: return "Tick"
+        case .closer: return "Closer"
         }
     }
 
@@ -239,7 +286,7 @@ enum WordAction: String, CaseIterable, Identifiable {
         // "night", "heart", "high" and "rain", are left out: measured on
         // a few hundred songs, they made action words constant).
         ("spin", .spin), ("twirl", .spin), ("whirl", .spin), ("whirlwind", .spin), ("spiral", .spin),
-        ("tornado", .spin), ("dizzy", .spin), ("carousel", .spin), ("revolve", .spin),
+        ("tornado", .spin), ("carousel", .spin), ("revolve", .spin),
         ("swirl", .spin), ("orbit", .spin), ("turn around", .spin),
         ("levitate", .float), ("float", .float), ("fly", .float), ("flying", .float), ("flew", .float),
         ("soar", .float), ("drift", .float), ("heaven", .float), ("clouds", .float), ("weightless", .float),
@@ -259,7 +306,7 @@ enum WordAction: String, CaseIterable, Identifiable {
         ("erase", .dissolve), ("evaporate", .dissolve), ("dissolve", .dissolve), ("blur", .dissolve), ("haze", .dissolve),
         ("mist", .dissolve),
         ("burn", .flicker), ("burnt", .flicker), ("fire", .flicker), ("flame", .flicker), ("blaze", .flicker),
-        ("ignite", .flicker), ("spark", .flicker), ("embers", .flicker), ("smoke", .flicker), ("heat", .flicker),
+        ("ignite", .flicker), ("spark", .flicker), ("embers", .flicker), ("heat", .flicker),
         ("freeze", .frost), ("frozen", .frost), ("froze", .frost), ("cold", .frost), ("colder", .frost),
         ("ice", .frost), ("icy", .frost), ("winter", .frost), ("snow", .frost), ("numb", .frost), ("chill", .frost),
         ("frost", .frost),
@@ -296,6 +343,30 @@ enum WordAction: String, CaseIterable, Identifiable {
         ("fly away", .free),
         ("stretch", .stretch), ("reach", .stretch), ("distance", .stretch), ("endless", .stretch),
         ("far away", .stretch), ("miles away", .stretch),
+        // Added 23 Dec 2026 with their actions.
+        ("rain", .rain), ("rainy", .rain), ("raindrops", .rain), ("rainfall", .rain), ("downpour", .rain), ("pouring rain", .rain),
+        ("storm", .rain), ("stormy", .rain), ("thunderstorm", .rain), ("umbrella", .rain), ("puddles", .rain),
+        ("cry", .cry), ("cried", .cry), ("tears", .cry), ("teardrops", .cry), ("weep", .cry), ("wept", .cry), ("sob", .cry),
+        ("smoke", .smoke), ("smoky", .smoke), ("cigarette", .smoke), ("fog", .smoke), ("foggy", .smoke), ("steam", .smoke),
+        ("vapor", .smoke), ("perfume", .smoke), ("incense", .smoke), ("ashes", .smoke),
+        ("wind", .wind), ("windy", .wind), ("breeze", .wind), ("hurricane", .wind), ("tailwind", .wind), ("blown away", .wind),
+        ("mirror", .mirror), ("reflection", .mirror), ("reflect", .mirror), ("lake", .mirror),
+        ("dizzy", .woozy), ("drunk", .woozy), ("tipsy", .woozy), ("seeing double", .woozy), ("hungover", .woozy), ("woozy", .woozy),
+        ("intoxicated", .woozy), ("whiskey", .woozy), ("tequila", .woozy), ("vodka", .woozy),
+        ("swing", .swing), ("swung", .swing), ("pendulum", .swing), ("dangle", .swing), ("hanging by a thread", .swing), ("hammock", .swing), ("chandelier", .swing),
+        ("climb", .climb), ("stairs", .climb), ("staircase", .climb), ("stairway", .climb), ("ladder", .climb), ("mountain", .climb),
+        ("uphill", .climb), ("step by step", .climb),
+        ("slam", .slam), ("punch", .slam), ("kick", .slam), ("knock", .slam), ("stomp", .slam), ("bang", .slam), ("boom", .slam),
+        ("thunder", .slam), ("hammer", .slam), ("smack", .slam),
+        ("write", .write), ("wrote", .write), ("written", .write), ("typewriter", .write), ("scribble", .write), ("diary", .write),
+        ("poem", .write), ("love letter", .write),
+        ("sleep", .sleep), ("asleep", .sleep), ("slept", .sleep), ("sleepy", .sleep), ("lullaby", .sleep), ("pillow", .sleep),
+        ("tired", .sleep), ("yawn", .sleep),
+        ("heavy", .heavy), ("heavier", .heavy), ("weight", .heavy), ("burden", .heavy), ("pressure", .heavy),
+        ("flip", .flip), ("upside down", .flip), ("inside out", .flip), ("backwards", .flip), ("reverse", .flip), ("somersault", .flip),
+        ("clock", .tick), ("tick", .tick), ("tock", .tick), ("countdown", .tick), ("seconds", .tick), ("running out of time", .tick),
+        ("closer", .closer), ("hug", .closer), ("embrace", .closer), ("cuddle", .closer), ("kiss", .closer), ("hold me close", .closer),
+        ("magnet", .closer),
     ]
 
     static let defaults: [String: String] =
@@ -341,6 +412,8 @@ enum ActionPhrases {
     static let blocking: [[String]] = [
         ["take", "a", "break"], ["give", "me", "a", "break"], ["out", "cold"], ["ice", "cream"],
         ["glass", "of"], ["raise", "a", "glass"], ["raise", "your", "glass"], ["raise", "our", "glass"],
+        ["knocked", "out", "cold"], ["knocked", "out"], ["knock", "out"], ["knocked", "up"], ["kick", "it"], ["kick", "back"],
+        ["wind", "up"], ["wind", "down"], ["closer", "look"],
     ]
 
     /// `text` as a phrase key: its words one space apart, each as

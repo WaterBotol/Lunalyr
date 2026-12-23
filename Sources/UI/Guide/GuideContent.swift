@@ -390,7 +390,7 @@ enum GuideBook {
                 GuideNote("Sung sweep",
                           "The default colour: words wait in grey, then fill with two soft colours from the album cover and lift a little as they’re sung. Colours you pick are drawn exactly as picked."),
                 GuideNote("Action words",
-                          "Words act out what they mean: burn glows like hot iron, frozen turns to ice, broken snaps, free blows away. They play in Book too, in ink; only dark stays still there. Phrases like fall apart play as one, paced to how long they’re sung."),
+                          "Words act out what they mean: burn glows like hot iron, frozen grows frost, rain ripples, broken snaps, free blows away. They play in Book too, in ink; only dark stays still there. Phrases like fall apart play as one, paced to how long they’re sung."),
                 GuideNote("Word symbols",
                           "A small symbol beside words such as heart, rain or fire."),
                 GuideNote("Instrumental breaks",

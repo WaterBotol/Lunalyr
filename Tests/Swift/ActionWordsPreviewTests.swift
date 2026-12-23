@@ -61,6 +61,21 @@ final class ActionWordsPreviewTests: XCTestCase {
         Clip(action: .free, texts: ["finally", "I", "break", "free"], hue: 0.55),
         Clip(action: .stretch, texts: ["I", "reach", "across", "the", "distance"], hue: 0.45),
         Clip(action: .hide, texts: ["I", "just", "want", "to", "hide", "away"], hue: 0.32),
+        Clip(action: .rain, texts: ["waiting", "in", "the", "rain", "again"], hue: 0.58),
+        Clip(action: .cry, texts: ["you", "never", "saw", "me", "cry", "before"], hue: 0.62),
+        Clip(action: .smoke, texts: ["we", "went", "up", "in", "smoke", "together"], hue: 0.07),
+        Clip(action: .wind, texts: ["leaning", "into", "the", "wind", "alone"], hue: 0.42),
+        Clip(action: .mirror, texts: ["a", "stranger", "in", "the", "mirror", "smiles"], hue: 0.55),
+        Clip(action: .woozy, texts: ["a", "little", "dizzy", "on", "the", "stairs"], hue: 0.83),
+        Clip(action: .swing, texts: ["the", "lanterns", "swing", "above", "us"], hue: 0.11),
+        Clip(action: .climb, texts: ["watch", "me", "climb", "over", "it"], hue: 0.33),
+        Clip(action: .slam, texts: ["and", "the", "doors", "slam", "shut"], hue: 0.99),
+        Clip(action: .write, texts: ["what", "I", "wrote", "on", "the", "wall"], hue: 0.14),
+        Clip(action: .sleep, texts: ["let", "the", "city", "sleep", "tonight"], hue: 0.68),
+        Clip(action: .heavy, texts: ["it", "was", "heavy", "to", "carry"], hue: 0.03),
+        Clip(action: .flip, texts: ["we", "ran", "it", "backwards", "again"], hue: 0.78),
+        Clip(action: .tick, texts: ["counting", "seconds", "until", "you"], hue: 0.48),
+        Clip(action: .closer, texts: ["come", "a", "little", "closer", "now"], hue: 0.93),
     ]
 
     /// A symbol on each action word, so the reel shows the symbol's

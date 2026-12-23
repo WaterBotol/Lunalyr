@@ -184,6 +184,23 @@ final class WordAccentsTests: XCTestCase {
         XCTAssertEqual(WordAction(listValue: "moon"), .moonlight)
     }
 
+    /// "more action words!!" (the owner, 23 Dec 2026): each new action has
+    /// its own words, in English and in the languages people sing in.
+    func testTheActionsOf23DecemberHaveTheirWords() {
+        let hits: [(String, WordAction)] = [
+            ("walking in the rain", .rain), ("bajo la lluvia", .rain), ("雨の匂い", .rain),
+            ("you never saw me cry", .cry), ("ta larme", .cry), ("涙が", .cry), ("눈물이 나", .cry),
+            ("up in smoke", .smoke), ("im Nebel", .smoke), ("into the wind", .wind), ("바람이 불어", .wind),
+            ("a face in the mirror", .mirror), ("dans le miroir", .mirror), ("a little drunk", .woozy),
+            ("we swing all night", .swing), ("up the stairs", .climb), ("I hear the thunder", .slam),
+            ("every word I wrote", .write), ("let me sleep", .sleep), ("오늘 밤 잠들", .sleep), ("carry the weight", .heavy),
+            ("my world is upside down", .flip), ("counting the seconds", .tick), ("come closer", .closer), ("抱きしめて", .closer),
+        ]
+        for (line, action) in hits { XCTAssertEqual(actionIn(line), action, line) }
+        XCTAssertNil(actionIn("そんな風に"), "a manner, not the wind")
+        for action in WordAction.allCases { XCTAssertEqual(WordAction(listValue: action.title), action) }
+    }
+
     func testBlockingPhrasesKeepTheirWordsStill() {
         let words = Self.line(["take", "a", "break", "then", "we", "fall"])
         let plan = WordAccentPlan.make(words: words, glue: [], symbols: nil, actions: Self.actions)
@@ -395,7 +412,7 @@ final class WordAccentsTests: XCTestCase {
             // Japanese
             ("空を飛んで行く", .float), ("闇の中で", .dark), ("胸が燃えている", .flicker), ("涙が落ちる", .dip),
             // Korean
-            ("어둠 속에서", .dark), ("눈물이 떨어져", .dip), ("파도처럼", .wave), ("피가 흘러", .bleed),
+            ("어둠 속에서", .dark), ("별이 떨어져", .dip), ("파도처럼", .wave), ("피가 흘러", .bleed),
             // Chinese (simplified and traditional)
             ("我的心跳", .pulse), ("一起飞翔", .float), ("在黑暗中", .dark), ("心碎了", .shatter), ("我們一起飛", .float),
             // The actions added on 23 Nov 2026.
@@ -458,7 +475,8 @@ final class WordAccentsTests: XCTestCase {
         for (line, action) in hits {
             XCTAssertEqual(actionIn(line), action, line)
         }
-        for line in ["all night long", "you have my heart", "dancing in the rain".replacingOccurrences(of: "dancing", with: "walking"),
+        for line in ["all night long", "you have my heart", "walking in the park", "knocked out on the sofa",
+                     "wind down with me",
                      "so high", "a rose for you", "a glass of wine", "raise a glass tonight", "멈춤 없이", "坐火车回家"] {
             XCTAssertNil(actionIn(line), line)
         }
