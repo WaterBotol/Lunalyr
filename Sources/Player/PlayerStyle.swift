@@ -44,7 +44,7 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
     static let framedRadius: CGFloat = P.Radius.card - 14
 
     /// How deep the ground under a framed cover is over the blurred one.
-    static let framedGround = 0.95
+    static let framedGround = 0.98
 
     // Under the framed cover there is a little less room for the song.
     var songGap: CGFloat { self == .framed ? 6 : 10 }
