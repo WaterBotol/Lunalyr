@@ -61,26 +61,24 @@ enum BookReading {
         var size: Double
         var start: Double
         var end: Double
-        /// When its word itself begins to come onto the page.
-        var word: Double
+        /// When the word before it on its line is sung, if there is one.
+        var after: Double? = nil
         /// One reading for a whole line: when each word under it is sung,
         /// and how far along the line that word ends (0...1).
         var beats: [Beat] = []
 
         struct Beat: Equatable { var start: Double, end: Double, to: Double }
 
-        /// How long it takes to be written, how long after its word it
-        /// begins, and how long it is there before it is sung.
-        static let writing = 0.5, after = 0.4, ahead = 0.2
-        /// Its strength waiting to be sung, and once it has been.
-        static let waiting = 0.62, inked = 0.94
-        /// How far it rises off its place as it is sung, in ems.
-        static let rise = 0.045
+        /// Its strength once sung, and the share of it the faint preview
+        /// shows, as the other layouts' next word (`vc_word_visibility`).
+        static let inked = 0.94, ghost = 0.25
 
-        /// 0...1: how far it has been written, letter by letter, over a
-        /// word already on the page.
-        func written(at time: Double) -> Double {
-            min(1, max(0, (time - min(word + Self.after, start - Self.ahead - Self.writing)) / Self.writing))
+        /// 0...1: how far its faint preview has come up, over the last
+        /// `lead` seconds before it is sung, once it is the next word.
+        func preview(at time: Double, lead: Double?) -> Double {
+            guard let lead, lead > 0 else { return 0 }
+            let from = max(after ?? -.infinity, start - lead)
+            return Easing.smoothstep((time - from) / max(0.05, (start - from) * 0.8))
         }
 
         /// 0...1: how far along it the voice is.
@@ -94,20 +92,12 @@ enum BookReading {
             return 1
         }
 
-        /// How strong letter `index` of `count` is: it darkens as the voice
-        /// reaches it.
-        func strength(_ index: Int, of count: Int, voice: Double) -> Double {
+        /// How strong letter `index` of `count` is: from the preview's
+        /// (`from`) to all there, as the voice reaches it.
+        static func strength(_ index: Int, of count: Int, voice: Double, from: Double) -> Double {
             let soft = 1.6
             let x = voice * (Double(count) - 1 + soft) - Double(index)
-            return Self.waiting + (Self.inked - Self.waiting) * Easing.smoothstep(x / soft)
-        }
-
-        /// How far it is off its place, up, in ems: up with the voice, and
-        /// down again by the time the word is over.
-        func lift(at time: Double) -> Double {
-            guard beats.isEmpty, time > start else { return 0 }
-            let length = max(0.24, end - start), t = time - start
-            return Self.rise * Easing.smoothstep(t / min(0.14, length / 2)) * (1 - Easing.smoothstep((t - length * 0.45) / (length * 0.55)))
+            return from + (inked - from) * Easing.smoothstep(x / soft)
         }
     }
 
@@ -129,8 +119,7 @@ enum BookReading {
                 along += part.width
                 return part.lyric.map { .init(start: $0.start, end: $0.end, to: along / max(whole, 0.001)) }
             }
-            return [Note(text: text, x: first.0.x + first.1.x, baseline: first.0.baseline + lift, size: size, start: place.start, end: place.end,
-                         word: first.1.lyric.map { BookInk.begins($0, place: place) } ?? place.start - BookInk.early, beats: beats)]
+            return [Note(text: text, x: first.0.x + first.1.x, baseline: first.0.baseline + lift, size: size, start: place.start, end: place.end, beats: beats)]
         case .words(let texts):
             var notes: [Note] = []
             for number in place.lines {
@@ -148,7 +137,8 @@ enum BookReading {
                 let spots = spread(read.map { ($0.part.x + $0.part.width / 2, width($0.text) * set) }, gap: space * set)
                 for (item, x) in zip(read, spots) {
                     notes.append(Note(text: item.text, x: line.x + x, baseline: line.baseline + lift, size: set,
-                                      start: item.lyric.start, end: item.lyric.end, word: BookInk.begins(item.lyric, place: place)))
+                                      start: item.lyric.start, end: item.lyric.end,
+                                      after: page.sung(before: item.lyric, in: place)))
                 }
             }
             return notes
@@ -266,7 +256,7 @@ final class BookGlossary {
     private var glossed: (key: Int, translations: [Int: String], value: [BookGloss])?
     private var read: [Int: (reading: BookReading.Line, key: Int, notes: [BookReading.Note])] = [:]
 
-    private static func key(_ page: BookPage) -> Int {
+    static func key(_ page: BookPage) -> Int {
         var hash = Hasher()
         hash.combine(page.wall?.seed); hash.combine(page.places.count); hash.combine(page.lines.count)
         hash.combine(page.places.first?.start); hash.combine(page.metrics.face); hash.combine(page.metrics.column)
@@ -280,6 +270,18 @@ final class BookGlossary {
         let value = BookGloss.set(translations, page: page, width: { self.book.italic.width($0) })
         glossed = (key, translations, value)
         return value
+    }
+
+    private var song: (key: Int, readings: [Int: BookReading.Line], notes: [Int: [BookReading.Note]])?
+
+    /// Every line's, kept while the song's readings are the same ones.
+    func notes(_ readings: [Int: BookReading.Line], page: BookPage) -> [Int: [BookReading.Note]] {
+        guard !readings.isEmpty else { return [:] }
+        let key = Self.key(page)
+        if let song, song.key == key, song.readings == readings { return song.notes }
+        let notes = Dictionary(uniqueKeysWithValues: readings.map { ($0.key, self.notes($0.value, row: $0.key, page: page)) })
+        song = (key, readings, notes)
+        return notes
     }
 
     func notes(_ reading: BookReading.Line, row: Int, page: BookPage) -> [BookReading.Note] {
@@ -315,25 +317,25 @@ struct BookSmallType: View {
     }
 }
 
-/// A reading at one moment: written in over its word once that is on the
-/// page, light; then inked a letter at a time as it is sung, rising a
-/// little off the page while the voice is on it.
+/// A reading at one moment: not there until its word is next, then a faint
+/// preview of it, as the other layouts show their next word, and inked a
+/// letter at a time as it is sung.
 struct BookReadingNote: View {
     let note: BookReading.Note
     let time: Double
+    /// How long before its word the preview shows; nil with it off.
+    let lead: Double?
     let level: Double
     let scale: CGFloat
-    @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
-        let reveal = note.written(at: time), voice = note.voice(at: time)
-        if reveal > 0 {
+        let voice = note.voice(at: time)
+        let ghost = BookReading.Note.inked * BookReading.Note.ghost * note.preview(at: time, lead: lead)
+        if voice > 0 || ghost > 0.004 {
             let singing = voice > 0 && voice < 1
-            let strength = singing ? 1 : voice >= 1 ? BookReading.Note.inked : BookReading.Note.waiting
-            BookSmallType(text: note.text, reveal: reveal, strength: strength * level,
+            BookSmallType(text: note.text, reveal: 1, strength: (singing ? 1 : voice >= 1 ? BookReading.Note.inked : ghost) * level,
                           font: BookMetrics.book.swiftUIFont(size: scale * CGFloat(note.size)),
-                          letters: singing ? { note.strength($0, of: $1, voice: voice) } : nil)
-                .offset(y: reduceMotion ? 0 : -CGFloat(note.lift(at: time)) * scale)
+                          letters: singing ? { BookReading.Note.strength($0, of: $1, voice: voice, from: ghost) } : nil)
         }
     }
 }

@@ -6,8 +6,8 @@ import SwiftUI
 // With the title kept for the whole song (Song title › Whole song), a thread
 // lies down the page with a card tag at its end: the cover printed across it
 // to its edges, a hole punched through, and the title and artist under it in
-// the book's own ink. The page drags the tag along as the camera moves, and
-// it swings back on its thread and settles.
+// the book's own ink. The tag is left behind as the camera sets off, thrown
+// on as it stops, and swings on its thread until it settles.
 
 enum BookTag {
     struct Held: Equatable {
@@ -57,29 +57,49 @@ enum BookTag {
 
 /// How the page has set the tag swinging, from the camera's own path: the
 /// same at a time however it is reached, forwards, back or in a still.
+///
+/// It is a card hung on a cord and it answers to how the camera speeds up
+/// and slows down, as a hung thing does, not to how fast it goes: left
+/// behind as a move sets off, thrown on past where it hangs as the move
+/// brakes, then back and forth, less each time. Carried along at a steady
+/// pace it hangs straight. The card is a second, quicker pendulum on the
+/// end of the first, and is flicked by it.
 @MainActor
 final class BookTagPath {
     struct Swing: Equatable {
         /// Points from where it hangs at rest, on a stage 1118 high; how far
-        /// across it was a moment before (the cord bows after it); and its
-        /// turn, in degrees.
+        /// the middle of its cord is off the straight; and its turn, in
+        /// degrees (clockwise: its foot to the left).
         var x = 0.0
         var y = 0.0
-        var late = 0.0
+        var bow = 0.0
         var turn = 0.0
-        var isStill: Bool { abs(x) < 0.1 && abs(y) < 0.1 && abs(turn) < 0.03 }
+        /// How far to the side its foot goes, by its turn and with its hole.
+        var foot: Double { x - sin(turn * .pi / 180) * Double(BookTag.size.height - BookTag.eyelet) }
+        var isStill: Bool { abs(x) < 0.1 && abs(y) < 0.1 && abs(turn) < 0.03 && abs(bow) < 0.1 }
     }
 
-    /// The most it goes, across and down, and turns.
-    static let most = (x: 62.0, y: 14.0, turn: 8.0)
+    /// The most its foot goes to the side, and the tag up or down.
+    static let most = (foot: 100.0, y: 16.0)
     private static let step = 1.0 / 40
-    private static let count = 150
-    /// The swing: its pace (radians a second) and how soon it dies away, and
-    /// how much of the page's travel the tag takes up.
-    private static let pace = 4.7, dying = 1.0, share = 0.36
-    /// How much of the page's travel up and down sets it swinging too: drawn
-    /// up, it drops back a little to one side.
-    private static let aside = 0.38
+    /// How far back its swing is followed from, in steps: gone by then.
+    private static let count = 220
+    /// Its paces (radians a second) and how soon each dies away: on its
+    /// cord, the card about its hole, and the cord itself.
+    private static let cord = (pace: 5.2, dying: 0.9), card = (pace: 10.6, dying: 1.9), string = (pace: 15.0, dying: 4.0)
+    /// How much of the camera's push it takes, and the push past which it
+    /// takes less and less (points a second a second): a leap across the
+    /// page is some thirty times a step along a line.
+    private static let share = 0.6, hard = 2200.0
+    /// The card's turn against its cord's: drawn larger than life, as a cord
+    /// this long would turn it by four degrees.
+    private static let flick = 2.1
+    /// The cord's length, and the card's as a pendulum.
+    private static let length = 836.0
+    private static var short: Double { cord.pace * cord.pace * length / (card.pace * card.pace) }
+    /// How much of a push up or down sets it swinging too: no hand draws a
+    /// page quite straight.
+    private static let aside = 0.35
 
     private struct Key: Equatable {
         var places: Int
@@ -102,32 +122,55 @@ final class BookTagPath {
             path = [:]
         }
         let tick = Int((time / Self.step).rounded(.down))
-        if path.count > 900 { path = path.filter { abs($0.key - tick) < 220 } }
+        if path.count > 900 { path = path.filter { abs($0.key - tick) < Self.count + 80 } }
         func camera(_ tick: Int) -> CGPoint {
             if let known = path[tick] { return known }
             let point = BookCamera.at(Double(tick) * Self.step, page: page, view: view, drift: false, stops: stops).centre
             path[tick] = point
             return point
         }
-        // On a cord it swings; up and down it is only drawn along and drops back.
-        func swung(_ ago: Double) -> Double { ago > 0 ? exp(-Self.dying * ago) * sin(Self.pace * ago) : 0 }
-        func drawn(_ ago: Double) -> Double { exp(-3.4 * ago) - exp(-15 * ago) }
-        var x = 0.0, late = 0.0, later = 0.0, y = 0.0
-        for back in 0..<Self.count {
-            let to = camera(tick - back), from = camera(tick - back - 1)
-            let down = Double(to.y - from.y), across = Double(to.x - from.x) + down * Self.aside
-            guard abs(across) + abs(down) > 1e-6 else { continue }
-            let ago = time - Double(tick - back) * Self.step
+        // The hole across and up and down, the card's turn from hanging
+        // (to the right), the cord's bow: each where it is and its pace.
+        var x = (0.0, 0.0), y = (0.0, 0.0), turn = (0.0, 0.0), bow = (0.0, 0.0)
+        var before = camera(tick - Self.count - 1), here = camera(tick - Self.count)
+        for k in (tick - Self.count)...tick {
+            let next = camera(k + 1)
+            var push = CGPoint(x: Double(next.x - 2 * here.x + before.x), y: Double(next.y - 2 * here.y + before.y))
+            (before, here) = (here, next)
             // (On screen the page goes the other way to the camera.)
-            x -= across * swung(ago)
-            late -= across * swung(ago - 0.07)
-            later -= across * swung(ago - 0.13)
-            y -= down * drawn(ago)
+            let gain = -em / (Self.step * Self.step)
+            push = CGPoint(x: gain * (push.x + push.y * Self.aside), y: gain * push.y)
+            let force = Self.share / (1 + hypot(push.x, push.y) / Self.hard), across = push.x * force, down = push.y * force
+            let long = k < tick ? Self.step : time - Double(tick) * Self.step
+            let parts = 4, dt = long / Double(parts)
+            guard dt > 0 else { continue }
+            for _ in 0..<parts {
+                // The cord's own pull on the hole is what turns the card.
+                let pull = Self.cord.pace * Self.cord.pace * x.0 + 2 * Self.cord.dying * x.1
+                x.1 += (across - pull) * dt
+                turn.1 += (pull / Self.short - Self.card.pace * Self.card.pace * turn.0 - 2 * Self.card.dying * turn.1) * dt
+                bow.1 += (across - Self.string.pace * Self.string.pace * bow.0 - 2 * Self.string.dying * bow.1) * dt
+                // Thrown up, the cord goes slack; dropped, it is brought up short.
+                let taut = y.0 > 0 ? 17.0 : 8.5
+                y.1 += (down * 0.6 - taut * taut * y.0 - 6.4 * y.1) * dt
+                x.0 += x.1 * dt; turn.0 += turn.1 * dt; bow.0 += bow.1 * dt; y.0 += y.1 * dt
+            }
         }
-        func held(_ value: Double, _ most: Double) -> Double { most * tanh(value * em * Self.share / most) }
-        // The tag turns with its cord, a little after it.
-        return Swing(x: held(x, Self.most.x), y: held(y * 0.6, Self.most.y), late: held(late, Self.most.x),
-                     turn: -Self.most.turn * tanh(later * em * Self.share / Self.most.x))
+        var swing = Swing(x: x.0, y: Self.held(y.0, Self.most.y), bow: Self.held(bow.0 * 2.2, 26), turn: -turn.0 * Self.flick * 180 / .pi)
+        // It stays on the page however hard it is thrown.
+        let foot = abs(swing.foot)
+        if foot > 1 {
+            let kept = Self.held(foot, Self.most.foot) / foot
+            swing.x *= kept
+            swing.turn *= kept
+        }
+        return swing
+    }
+
+    /// `value` as it is up to about half of `most`, then ever more held back.
+    private static func held(_ value: Double, _ most: Double) -> Double {
+        let free = most * 0.55, over = abs(value) - free
+        return over <= 0 ? value : (value < 0 ? -1 : 1) * (free + (most - free) * tanh(over / (most - free)))
     }
 }
 
@@ -140,20 +183,18 @@ struct BookTagView: View {
     let level: Double
     let stage: CGSize
 
-    /// The card: cotton paper, a little whiter than the book's.
-    private static let paper = Color(red: 0.962, green: 0.950, blue: 0.922)
-
     var body: some View {
         let scale = BookTag.scale(on: stage), rest = BookTag.rest(held.place, on: stage)
         let hole = CGPoint(x: rest.x + CGFloat(swing.x) * scale, y: rest.y + CGFloat(swing.y) * scale)
         let turn = CGFloat(swing.turn * .pi / 180)
         // Where the thread goes over the card's top edge, and behind it.
         let up = CGPoint(x: hole.x + sin(turn) * BookTag.eyelet * scale, y: hole.y - cos(turn) * BookTag.eyelet * scale)
-        let top = CGPoint(x: rest.x, y: -60 * scale), bow = CGFloat(swing.late - swing.x) * scale
+        let top = CGPoint(x: rest.x, y: -60 * scale), bow = CGFloat(swing.bow) * scale
         ZStack(alignment: .topLeading) {
             // The half of the loop behind the card.
             thread(from: CGPoint(x: top.x + 3 * scale, y: top.y), to: CGPoint(x: up.x + 4.5 * scale, y: up.y + 6 * scale), bow: bow, scale: scale)
-            tag
+            BookTagCard(held: held, cover: cover, coverLevel: coverLevel)
+                .equatable()
                 .frame(width: BookTag.size.width, height: BookTag.size.height)
                 .scaleEffect(scale)
                 .rotationEffect(.degrees(swing.turn), anchor: UnitPoint(x: 0.5, y: 0.5 + (BookTag.eyelet / BookTag.size.height - 0.5) * scale))
@@ -184,10 +225,25 @@ struct BookTagView: View {
         .frame(width: stage.width, height: stage.height)
     }
 
+}
+
+/// The card on the thread: the same in every frame, wherever it swings.
+private struct BookTagCard: View, Equatable {
+    let held: BookTag.Held
+    let cover: NSImage?
+    let coverLevel: Double
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.held == b.held && a.cover === b.cover && a.coverLevel == b.coverLevel
+    }
+
+    /// The card: cotton paper, a little whiter than the book's.
+    private static let paper = Color(red: 0.962, green: 0.950, blue: 0.922)
+
     private static let shape = RoundedRectangle(cornerRadius: 3.5)
 
     /// The tag, as on a stage 1118 high.
-    private var tag: some View {
+    var body: some View {
         let size = BookTag.size
         return ZStack(alignment: .top) {
             Rectangle()

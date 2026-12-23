@@ -409,8 +409,15 @@ struct LyricLayer: View {
             let lines = lyricsVM.lines
             let index = lyricsVM.activeLineIndex(at: time) ?? 0
             let lead = max(0.9, settings.nextWordPreviewLead + 0.15)
+            var sings = false
             for row in max(0, index - 3)...max(0, min(lines.count - 1, index + 1)) where lines.indices.contains(row) {
                 let line = lines[row]
+                if composition(at: row) == .book {
+                    // Every frame while the camera is on its way to a line.
+                    if !reduceMotion, BookCamera.travels(to: line, at: time) || cache.bookActing.contains(where: { $0.contains(time) }) { return .active }
+                    if time >= line.start - lead, time <= line.end + Self.wordActiveTail { sings = true }
+                    continue
+                }
                 if time >= line.start - lead, time <= line.start + 0.8 { return .active }
                 // Where the renderer starts the exit, which for most layouts
                 // is earlier than the phrase's: measured from the phrase's,
@@ -435,8 +442,8 @@ struct LyricLayer: View {
             if composition(at: index) == .book {
                 // The camera drifts over the page the whole time; in a break
                 // it pans across the prose, which steps at a low frame rate.
-                if reduceMotion { return .still }
-                return BookPage.roams(lines, at: time) ? .active : .ambient
+                if reduceMotion { return sings ? .steady : .still }
+                return BookPage.roams(lines, at: time) ? .active : sings ? .steady : .ambient
             }
             if composition(at: index) == .textMessages {
                 if settings.showInterludes && TextThread.typing(lines, at: time) { return .active }
@@ -1079,10 +1086,15 @@ struct LyricLayer: View {
                 if !byWord.isEmpty { actions[row] = byWord }
             }
         }
+        cache.bookActing = actions.flatMap { row, words in
+            let kept = lines[row].words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+            return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...kept[$0].start + Self.actionWordSpan }
+        }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,
                             look: BookLook(pastels: cache.bookPastels(palette)),
-                            scale: userScale, translations: translations, readings: readings, actions: actions,
+                            scale: userScale, translations: translations, readings: readings,
+                            readingLead: settings.previewsNextWord(in: .book) ? settings.nextWordPreviewLead : nil, actions: actions,
                             cover: cover.image, coverLevel: cover.level, tag: tag)
             .modifier(BookCloses(stage: layer))
     }
@@ -2338,6 +2350,9 @@ final class LyricLayerCache: ObservableObject {
     private var accentLab: OKLab?
 
     /// The album accent in OKLab, converted once per accent.
+    /// When Book's action words around now move: every frame is drawn then.
+    var bookActing: [ClosedRange<Double>] = []
+
     /// The highlighters for Book, from the wallpaper's colours, kept while
     /// they stay the same.
     func bookPastels(_ wallpaper: [SIMD3<Float>]) -> [OKLab] {
@@ -2447,6 +2462,9 @@ final class LyricPace: ObservableObject {
     enum Level: Equatable {
         /// Something is entering, being sung, swelling or leaving.
         case active
+        /// Words come in and are sung, but nothing travels across the
+        /// stage: Book between its camera's moves. 30 frames a second.
+        case steady
         /// Only slow motion: the interlude dots, drifting colour,
         /// scrolling unsynced lyrics.
         case ambient
@@ -2489,6 +2507,7 @@ final class LyricPace: ObservableObject {
     func interval(full: Double) -> Double {
         switch level {
         case .active: return full
+        case .steady: return max(full, 1.0 / 30)
         case .ambient: return max(full, 1.0 / 24)
         case .still: return max(full, 1.0 / 12)
         case .waiting: return max(full, 0.5)

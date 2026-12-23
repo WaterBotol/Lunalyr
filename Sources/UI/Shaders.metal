@@ -1202,14 +1202,9 @@ static half4 wlBookEmber(half4 ink, float s, float4 burn) {
 /// back in after it), taken by fire as a lyric's words are: `leading` ems
 /// from line to line, `scale` points an em.
 [[ stitchable ]] half4 wlBookVeil(float2 position, half4 colour, float2 origin, float scale, float leading,
-                                  float since, float spread, float soak, float coming, float4 lean, float4 shape, float4 burn) {
+                                  float since, float spread, float soak, float coming, float4 shape, float4 burn) {
     if (colour.a <= 0.006h) { return colour; }
-    // Where it was before the page leant back (`BookLean`: the height in
-    // focus, the middle across, the lean's sine and the camera's distance).
-    float away = position.y - lean.x, slope = lean.z / max(lean.w, 1.0);
-    float flat = away / max(0.05, sqrt(1.0 - lean.z * lean.z) + away * slope);
-    float2 at = float2(lean.y + (position.x - lean.y) * max(0.2, 1.0 - flat * slope), lean.x + flat);
-    float2 p = (at - origin) / max(scale, 1.0);
+    float2 p = (position - origin) / max(scale, 1.0);
     // Its line, from the foot of the one above to its own.
     float row = floor(p.y / leading - 0.3) + 1.0;
     // Every place on the page catches within `spread`, and is gone `soak`
@@ -1229,26 +1224,93 @@ static half4 wlBookEmber(half4 ink, float s, float4 burn) {
 /// camera's travel while the shutter is open. The taps are turned per
 /// pixel by interleaved gradient noise, which spreads their gaps evenly
 /// rather than as grain.
+///
+/// The camera is in it too: `back` and `shift.xy` undo its zoom, sway and
+/// turn, and `lean` (the height in focus, the middle across, the lean's sine
+/// over the camera's distance, its cosine) the page's leaning back. Type in
+/// focus is taken from the sheet sharply (`shift.z`, a pixel in points).
+/// Each line leans as one (`rows`: the page's top and the way from line to
+/// line), so its letters stand straight: leant point by point, those at the
+/// sides of the page slanted like italics.
+static float2 wlBookSheetAt(float2 p, float4 back, float2 shift, float4 lean, float2 rows) {
+    float2 q = float2(back.x * p.x + back.z * p.y, back.y * p.x + back.w * p.y) + shift;
+    float away = q.y - lean.x;
+    float flat = away / max(0.05, lean.w + away * lean.z);
+    float line = rows.x + (floor((lean.x + flat - rows.x) / rows.y - 0.3) + 1.0) * rows.y - lean.x;
+    float small = max(0.2, 1.0 - line * lean.z);
+    return float2(lean.y + (q.x - lean.y) * small, lean.x + line + (away - line * lean.w / small) * small);
+}
+
+/// The sheet between its pixels by Catmull-Rom, in nine reads: plain
+/// averaging softened small type.
+static half4 wlBookSharp(SwiftUI::Layer layer, float2 at, float pixel) {
+    float2 p = at / pixel, middle = floor(p - 0.5) + 0.5, f = p - middle;
+    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    float2 w12 = w1 + w2;
+    float2 where[3] = { middle - 1.0, middle + w2 / w12, middle + 2.0 };
+    float2 much[3] = { w0, w12, w3 };
+    half4 sum = half4(0);
+    for (int y = 0; y < 3; y++) {
+        for (int x = 0; x < 3; x++) {
+            sum += layer.sample(float2(where[x].x, where[y].y) * pixel) * half(much[x].x * much[y].y);
+        }
+    }
+    half a = clamp(sum.a, 0.0h, 1.0h);
+    return half4(clamp(sum.rgb, half3(0), half3(a)), a);
+}
+
+/// The lens's samples over its disc, a sunflower's seeds (√(i + ½) out, a
+/// golden angle on each time).
+constant float2 wlBookSeeds[48] = {
+    float2(0.7071, 0.0000), float2(-0.9031, 0.8273), float2(0.1382, -1.5751), float2(1.1383, 1.4847), float2(-2.0889, -0.3695), float2(1.9788, -1.2587),
+    float2(-0.6619, 2.4621), float2(-1.2622, -2.4304), float2(2.7386, 1.0001), float2(-2.8490, 1.1760), float2(1.3734, -2.9349), float2(1.0149, 3.2357),
+    float2(-3.0590, -1.7727), float2(3.5885, -0.7889), float2(-2.1900, 3.1151), float2(-0.5059, -3.9044), float2(3.1060, 2.6178), float2(-4.1797, 0.1728),
+    float2(3.0488, -3.0340), float2(-0.2040, 4.4112), float2(-2.9009, -3.4763), float2(4.5954, 0.6183), float2(-3.8937, 2.7091), float2(1.0640, -4.7295),
+    float2(2.4609, 4.2946), float2(-4.8109, -1.5348), float2(4.6731, -2.1591), float2(-2.0245, 4.8375), float2(-1.8068, -5.0235), float2(4.8078, 2.5268),
+    float2(-5.3403, 1.4077), float2(3.0354, -4.7208), float2(0.9656, 5.6185), float2(-4.5761, -3.5440), float2(5.8536, -0.4850), float2(-4.0461, 4.3737),
+    float2(0.0295, -6.0415), float2(4.1144, 4.5356), float2(-6.1784, -0.5726), float2(5.0063, -3.7996), float2(-1.1390, 6.2612), float2(-3.4311, -5.4523),
+    float2(6.2874, 1.7231), float2(-5.8679, 3.0113), float2(2.3189, -6.2548), float2(2.5433, 6.2475), float2(-6.1621, -2.9203), float2(6.5861, -2.0306)
+};
+
 [[ stitchable ]] half4 wlBookLens(float2 position, SwiftUI::Layer layer,
-                                  float focusY, float band, float far, float near, float softest, float2 motion) {
+                                  float focusY, float band, float far, float near, float softest, float2 motion,
+                                  float4 back, float3 shift, float4 lean, float2 rows, float2 stage) {
+    // (The sheet is larger than the stage, for the lens to reach into.)
+    if (any(position < -1.0) || any(position > stage + 1.0)) { return half4(0); }
     float distance = position.y - focusY;
     float beyond = max(0.0, abs(distance) - band);
     float radius = min(softest, beyond * (distance < 0 ? far : near));
-    if (radius < 0.35 && length(motion) < 0.75) { return layer.sample(position); }
-    const int taps = 48;
-    float ign = fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
-    float turn = ign * 6.2831853;
+    float smear = length(motion);
+    if (radius < 0.35 && smear < 0.75) {
+        return wlBookSharp(layer, wlBookSheetAt(position, back, shift.xy, lean, rows), shift.z);
+    }
+    // As many samples as the disc or the smear needs and no more, and as
+    // little sum for each as there can be: this is most of what Book asks
+    // of the graphics chip.
+    const int taps = int(clamp(max(7.0 + 0.5 * radius / shift.z, 0.3 * smear / shift.z), 8.0, 48.0));
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(position), float2(0.06711056, 0.00583715))));
+    float c, si = sincos(turn, c);
+    float each = 1.0 / float(taps), out = radius * sqrt(each);
+    float2 across = float2(c, -si) * out, down = float2(si, c) * out;
+    // Where the pixel is on the leant page; round about it the lean is
+    // taken as even, but for each line's own size (`wlBookSheetAt`).
+    float2 q = float2(back.x * position.x + back.z * position.y, back.y * position.x + back.w * position.y) + shift.xy - float2(lean.y, lean.x);
+    float under = 1.0 / max(0.05, lean.w + q.y * lean.z), flat = q.y * under, slope = lean.w * under * under;
+    float top = rows.x - lean.x, less = 1.0 / rows.y, rest = 1.0 - lean.w;
+    float w = exp(-0.8 * each), fade = w * w, weights = 0.0;
     half4 sum = half4(0);
-    float weights = 0;
     for (int i = 0; i < taps; i++) {
-        float k = (float(i) + 0.5) / float(taps);
-        float angle = float(i) * 2.39996323 + turn;
+        float2 seed = wlBookSeeds[i];
         // Along the travel at even steps, the same for every pixel: a
         // per-pixel scatter here left moving type in scratchy stripes.
-        float along = fract(float(i) * 0.6180340) - 0.5;
-        float w = exp(-1.6 * k);
-        sum += layer.sample(position + sqrt(k) * radius * float2(cos(angle), sin(angle)) + along * motion) * half(w);
+        float2 off = float2(dot(across, seed), dot(down, seed)) + (fract(float(i) * 0.6180340) - 0.5) * motion;
+        off = float2(back.x * off.x + back.z * off.y, back.y * off.x + back.w * off.y);
+        float line = top + (floor((flat + off.y * slope - top) * less - 0.3) + 1.0) * rows.y;
+        float small = 1.0 - line * lean.z;
+        sum += layer.sample(float2(lean.y + (q.x + off.x) * small, lean.x + (q.y + off.y) * small + line * rest)) * half(w);
         weights += w;
+        w *= fade;
     }
     return sum / half(weights);
 }

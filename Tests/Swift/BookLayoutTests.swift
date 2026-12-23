@@ -332,38 +332,47 @@ final class BookLayoutTests: XCTestCase {
         }
     }
 
-    /// The owner's "have romanisations animate in separately from the lead
-    /// line language (keep same location and final look)".
-    func testAReadingIsWrittenAfterItsWordAndSungALetterAtATime() throws {
+    /// The owner's "add the word by word ghost preview thing from normal layouts in there".
+    func testAReadingShowsFaintlyWhenItsWordIsNextAndIsSungALetterAtATime() throws {
         var song = self.song
         song[1] = line("海の 見える 町", song[1].start, step: 0.45)
         let page = page(song), measure = BookMeasure(metrics: .book), place = try XCTUnwrap(page.place(row: 1))
-        let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == 1 }
         let notes = BookReading.notes(.words(["umi no", "mieru", "machi"]), row: 1, page: page, width: { measure.width($0) })
-        for (note, lyric) in zip(notes, lyrics) {
-            // Nothing of it until its word is well on the way; all there before it is sung.
-            let begins = BookInk.begins(lyric, place: place)
-            XCTAssertEqual(note.written(at: begins + 0.35), 0)
-            XCTAssertGreaterThan(BookInk.progress(lyric, place: place, time: begins + 0.4), 0.5)
-            XCTAssertEqual(note.written(at: note.start - 0.19), 1)
-            // Darkening from the first letter to the last with the voice.
-            XCTAssertEqual(note.strength(0, of: 5, voice: 0), BookReading.Note.waiting)
-            let halfway = (0..<5).map { note.strength($0, of: 5, voice: note.voice(at: (note.start + note.end) / 2)) }
+        XCTAssertEqual(notes.map(\.after), [nil, notes[0].start, notes[1].start])
+        for note in notes {
+            let lead = 0.4
+            XCTAssertEqual(note.preview(at: note.start - lead - 0.01, lead: lead), 0)
+            XCTAssertEqual(note.preview(at: note.start, lead: lead), 1)
+            XCTAssertEqual(note.preview(at: note.start, lead: nil), 0, "none with the setting off")
+            // Only ever the next word's.
+            if let after = note.after { XCTAssertEqual(note.preview(at: after, lead: 1.2), 0) }
+            let ghost = BookReading.Note.inked * BookReading.Note.ghost
+            let halfway = (0..<5).map { BookReading.Note.strength($0, of: 5, voice: note.voice(at: (note.start + note.end) / 2), from: ghost) }
             XCTAssertEqual(halfway, halfway.sorted(by: >))
-            XCTAssertGreaterThan(halfway[0], halfway[4] + 0.2)
-            XCTAssertEqual(note.strength(4, of: 5, voice: 1), BookReading.Note.inked, accuracy: 1e-9)
-            // Off its place only while it is sung.
-            XCTAssertEqual(note.lift(at: note.start), 0)
-            XCTAssertGreaterThan(note.lift(at: note.start + 0.12), 0.02)
-            XCTAssertEqual(note.lift(at: max(note.end, note.start + 0.24)), 0, accuracy: 1e-9)
+            XCTAssertGreaterThan(halfway[0], halfway[4] + 0.4)
+            XCTAssertEqual(BookReading.Note.strength(0, of: 5, voice: 0, from: ghost), ghost, "no blink as it is taken up")
+            XCTAssertEqual(BookReading.Note.strength(4, of: 5, voice: 1, from: ghost), BookReading.Note.inked, accuracy: 1e-9)
         }
         // One over the whole line keeps to the words under it.
+        let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == 1 }
         let whole = try XCTUnwrap(BookReading.notes(.whole("umi no mieru machi"), row: 1, page: page, width: { measure.width($0) }).first)
         XCTAssertEqual(whole.voice(at: place.start - 0.1), 0)
         XCTAssertEqual(whole.voice(at: lyrics[0].end), whole.beats[0].to, accuracy: 0.02)
         XCTAssertEqual(whole.voice(at: lyrics.last!.end), 1)
         let along = stride(from: place.start, to: place.end, by: 0.05).map(whole.voice)
         XCTAssertEqual(along, along.sorted())
+    }
+
+    /// The owner's "highlighting variation in non-english songs is kinda bad they all use the same thing".
+    func testLinesWithReadingsAndTranslationsAreMarkedInManyWays() {
+        let texts = ["古い 駅の 時計", "雨の 匂い", "窓を あけて", "君の 名前", "遠い 海の 音", "白い 息が", "窓を あけて", "靴を ぬいで", "手紙は まだ"]
+        let song = texts.enumerated().map { line($1, 5 + Double($0) * 4) }
+        for seed in [1, 7, 41, 977] {
+            let ways = page(song, seed: seed).places.map { page(song, seed: seed).marks[$0.row]!.annotated }
+            for (a, b) in zip(ways, ways.dropFirst()) { XCTAssertNotEqual(a, b, "no two lines running marked alike") }
+            XCTAssertEqual(ways[2], ways[6], "a line that comes back is marked as before")
+            for k in ways.indices.dropLast(5) where k == 0 { XCTAssertEqual(Set(ways[k..<k + 6].map { "\($0)" }).count, 6, "each way before any twice") }
+        }
     }
 
     func testCrowdedReadingsShareTheRoomOutEvenly() {
@@ -1405,10 +1414,9 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertGreaterThan(eyelet.y - (BookTag.eyelet + CGFloat(BookTagPath.most.y)) * scale,
                                  stage.height * BookCamera.focusHeight + em * CGFloat(metrics.leading + 0.5), "\(stage)")
             XCTAssertLessThan(eyelet.y + (BookTag.size.height - BookTag.eyelet + CGFloat(BookTagPath.most.y)) * scale, stage.height)
-            // Its foot swings the furthest, the other way to its turn.
-            let turned = sin(BookTagPath.most.turn * .pi / 180) * Double(BookTag.size.height)
+            // Its foot swings the furthest.
             for place in [BookTag.Place.lowerRight, .upperRight, .upperLeft] {
-                let x = BookTag.rest(place, on: stage).x, reach = (BookTag.size.width / 2 + CGFloat(BookTagPath.most.x + turned)) * scale
+                let x = BookTag.rest(place, on: stage).x, reach = (BookTag.size.width / 2 + CGFloat(BookTagPath.most.foot)) * scale
                 XCTAssertGreaterThan(x - reach, 0); XCTAssertLessThan(x + reach, stage.width)
             }
         }
@@ -1418,8 +1426,9 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertEqual(intro.marking(at: back + BookPage.Colophon.pageGone), 1)
     }
 
-    /// The page sets the tag swinging as the camera goes: on its cord, past
-    /// where it hangs and back, less each time, until it is still.
+    /// The tag answers to the camera's speeding up and slowing down: left
+    /// behind as a move sets off, thrown past where it hangs as it brakes,
+    /// then back and forth, less each time, until it is still.
     @MainActor
     func testThePageSwingsTheTagAndItSettles() throws {
         let page = BookPage.compose(song, seed: 7, title: nil, metrics: metrics)
@@ -1428,21 +1437,34 @@ final class BookLayoutTests: XCTestCase {
         let path = BookTagPath()
         func swing(_ time: Double) -> BookTagPath.Swing { path.swing(at: time, page: page, view: view, em: Double(em)) }
         XCTAssertTrue(swing(page.places[0].start - 1).isStill, "at rest before anything moves")
+        let stops = BookCamera.stops(page, view: view, framing: .closeUp).filter { $0.roam == nil }
+        var tried = 0
+        for (last, stop) in zip(stops, stops.dropFirst()) {
+            // Eased onto a line out of a break's drift, there is little to feel.
+            guard !stop.lands else {
+                let most = stride(from: stop.set, to: stop.set + 1.8, by: 0.02).map { abs(swing($0).foot) }.max()
+                XCTAssertLessThan(try XCTUnwrap(most), 40, "hardly stirred")
+                continue
+            }
+            let push = abs((stop.camera.centre.x - last.camera.centre.x) + 0.35 * (stop.camera.centre.y - last.camera.centre.y))
+            guard push > 3 else { continue }
+            tried += 1
+            let moving = stride(from: stop.set, to: stop.set + 1.8, by: 0.02).map(swing)
+            XCTAssertGreaterThan(try XCTUnwrap(moving.map { abs($0.foot) }.max()), 20, "it swings")
+            XCTAssertGreaterThan(try XCTUnwrap(moving.map(\.x).max()), 4, "one way")
+            XCTAssertLessThan(try XCTUnwrap(moving.map(\.x).min()), -4, "and the other")
+            for swing in moving {
+                XCTAssertLessThan(abs(swing.foot), BookTagPath.most.foot); XCTAssertLessThan(abs(swing.x), BookTagPath.most.foot)
+                XCTAssertLessThan(abs(swing.y), BookTagPath.most.y)
+            }
+            for (a, b) in zip(moving, moving.dropFirst()) {
+                XCTAssertLessThan(abs(a.x - b.x), 10, "smoothly"); XCTAssertLessThan(abs(a.turn - b.turn), 3)
+            }
+        }
+        XCTAssertGreaterThan(tried, 0)
         let second = page.places[1]
-        let moving = stride(from: second.start - BookCamera.lead, to: second.start + 1.4, by: 0.02).map(swing)
-        let furthest = try XCTUnwrap(moving.max { abs($0.x) < abs($1.x) })
-        XCTAssertGreaterThan(abs(furthest.x), 8, "it swings")
-        for swing in moving {
-            XCTAssertLessThan(abs(swing.x), BookTagPath.most.x); XCTAssertLessThan(abs(swing.y), BookTagPath.most.y)
-            XCTAssertLessThan(abs(swing.turn), BookTagPath.most.turn)
-        }
-        for (a, b) in zip(moving, moving.dropFirst()) {
-            XCTAssertLessThan(abs(a.x - b.x), 10, "smoothly"); XCTAssertLessThan(abs(a.turn - b.turn), 1.4)
-        }
-        // Across to one side, the tag turns to hang along its cord.
-        let out = try XCTUnwrap(moving.max { abs($0.late) < abs($1.late) })
-        XCTAssertLessThan(out.late * out.turn, 0)
         XCTAssertEqual(BookTagPath().swing(at: second.start, page: page, view: view, em: Double(em)), swing(second.start), "the same however it is reached")
+        XCTAssertTrue(BookTagPath().swing(at: page.places.last!.end + 1, page: page, view: view, em: Double(em)).x.isFinite)
     }
 
     func testTheTagTakesTheCoversColour() {
