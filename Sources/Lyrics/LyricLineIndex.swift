@@ -28,11 +28,19 @@ struct LyricLineIndex {
     }
     /// Some mixed files carry a line-timed copy just ahead of a word-timed
     /// cue. Resolve that occurrence before either version can reach the stage.
+    /// Lyrics saved while two files were put together without pairing their
+    /// lines (Lyrimuse's, before 8 Nov 2026) hold some lines twice with
+    /// neither copy timed by the word: those are shown once too.
     static func removingMixedTimingCopies(_ lines: [LyricsFetcher.Line]) -> [LyricsFetcher.Line] {
-        guard lines.contains(where: \.wordTimed),
-              lines.contains(where: { !$0.wordTimed && !$0.isInstrumental }) else { return lines }
+        guard lines.contains(where: { !$0.wordTimed && !$0.isInstrumental }),
+              lines.contains(where: { $0.wordTimed || $0.endFromNextLine != true }) else { return lines }
         var result = lines
         var copies = Set<Int>()
+        func drop(_ duplicate: Int, for index: Int) {
+            copies.insert(duplicate)
+            if result[index].romanization == nil { result[index].romanization = lines[duplicate].romanization }
+            if result[index].translation == nil { result[index].translation = lines[duplicate].translation }
+        }
         for (index, timed) in lines.enumerated() where timed.wordTimed {
             let key = timingKey(timed.text)
             let main = timingKey(timed.text.replacingOccurrences(
@@ -62,9 +70,12 @@ struct LyricLineIndex {
             guard let duplicate = matching.min(by: {
                 abs(lines[$0].start - timed.start) < abs(lines[$1].start - timed.start)
             }) else { continue }
-            copies.insert(duplicate)
-            if result[index].romanization == nil { result[index].romanization = lines[duplicate].romanization }
-            if result[index].translation == nil { result[index].translation = lines[duplicate].translation }
+            drop(duplicate, for: index)
+        }
+        for index in lines.indices.dropLast() where !copies.contains(index) && !copies.contains(index + 1) {
+            guard isDouble(lines[index], lines[index + 1]) else { continue }
+            // The one whose end its source gave is kept.
+            if lines[index].endFromNextLine == true { drop(index, for: index + 1) } else { drop(index + 1, for: index) }
         }
         guard !copies.isEmpty else { return lines }
         let keep = lines.indices.filter { !copies.contains($0) }
@@ -77,6 +88,20 @@ struct LyricLineIndex {
             }
         }
         return keep.map { result[$0] }
+    }
+
+    /// Whether two neighbouring lines, neither timed by the word, are one line
+    /// from two files: the same words over the same time, one with an end
+    /// its source gave and one that only runs to the next line of its file.
+    /// Within one file a line without an end stops where the next begins, so
+    /// it cannot overlap that line: such a pair was never one source's. An
+    /// echo sung over a line has its own end, as the line has, and a repeat
+    /// starts once the line is over: both stay.
+    private static func isDouble(_ a: LyricsFetcher.Line, _ b: LyricsFetcher.Line) -> Bool {
+        guard !a.wordTimed, !b.wordTimed, !a.isInstrumental, !b.isInstrumental,
+              (a.endFromNextLine == true) != (b.endFromNextLine == true), timingKey(a.text) == timingKey(b.text) else { return false }
+        let shared = min(a.end, b.end) - max(a.start, b.start)
+        return shared > 0 && shared >= 0.5 * min(a.end - a.start, b.end - b.start)
     }
 
     /// The same words, give or take punctuation, a dropped "yeah" or a split

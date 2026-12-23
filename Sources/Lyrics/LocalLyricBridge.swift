@@ -93,23 +93,36 @@ enum LocalLyricBridge {
             return key.isEmpty ? line.text : key
         }
         let keys = sidecar.rows.map(lyricKey)
-        var paired: [Int: Int] = [:]
-        var used = Set<Int>()
         // Exact text first, then near copies up to two seconds apart: files from
         // two services are rarely synced to the same instant, and an unpaired
         // line-timed copy would show the whole line before the word-timed one.
-        for (tolerance, fuzzy) in [(0.18, false), (1.0, false), (2.0, true)] {
-            for (index, line) in lrc.enumerated() where !line.isInstrumental && paired[index] == nil {
-                let key = lyricKey(line)
-                if let row = sidecar.matchingIndex(at: line.start, within: tolerance, where: {
-                    !used.contains($0) && !sidecar.rows[$0].isInstrumental
-                        && (keys[$0] == key || (fuzzy && LyricLineIndex.sameLyric(line.text, sidecar.rows[$0].text)))
-                }) {
-                    paired[index] = row
-                    used.insert(row)
+        func pairing(late shift: Double) -> [Int: Int] {
+            var paired: [Int: Int] = [:]
+            var used = Set<Int>()
+            for (tolerance, fuzzy) in [(0.18, false), (1.0, false), (2.0, true)] {
+                for (index, line) in lrc.enumerated() where !line.isInstrumental && paired[index] == nil {
+                    let key = lyricKey(line)
+                    if let row = sidecar.matchingIndex(at: line.start - shift, within: tolerance, where: {
+                        !used.contains($0) && !sidecar.rows[$0].isInstrumental
+                            && (keys[$0] == key || (fuzzy && LyricLineIndex.sameLyric(line.text, sidecar.rows[$0].text)))
+                    }) {
+                        paired[index] = row
+                        used.insert(row)
+                    }
                 }
             }
+            return paired
         }
+        var paired = pairing(late: 0)
+        // One file often runs a steady part of a second behind the other. A
+        // line sung twice in a row then paired its first time with the
+        // second one, and its second time, left over, was kept as a double.
+        let apart = paired.map { lrc[$0.key].start - sidecar.rows[$0.value].start }.sorted()
+        if apart.count >= 4, abs(apart[apart.count / 2]) > 0.1 {
+            let inStep = pairing(late: apart[apart.count / 2])
+            if inStep.count >= paired.count { paired = inStep }
+        }
+        var used = Set(paired.values)
         guard !paired.isEmpty else { return native }
 
         var result = sidecar.rows

@@ -80,4 +80,62 @@ final class MixedTimingCopyTests: XCTestCase {
         XCTAssertFalse(sung[1].isInstrumental)
         XCTAssertEqual(sung[1].text, "Drop it low and pick it up just like this (Yeah)")
     }
+
+    /// A line timed only by the line, with an end its source gave.
+    private func ended(_ text: String, _ start: Double, _ end: Double) -> LyricsFetcher.Line {
+        var line = LyricsFetcher.makeLine(text: text, start: start, end: end)
+        line.endFromNextLine = nil; line.wordTimed = false
+        return line
+    }
+
+    /// Two files put together line by line without pairing them: neither
+    /// copy is timed by the word (a choice saved on 5 Nov 2026).
+    @MainActor func testASavedLineFromTwoFilesShowsOnce() {
+        let saved = [ended("Kettle on the window sill", 10.43, 13.76), lineTimed("Kettle on the window sill", 10.81, 13.79),
+                     ended("Lanterns down the lane", 13.79, 17.42), lineTimed("Lanterns down the lane", 14.23, 17.51),
+                     wordTimed("Nobody told the tide", 17.51, 20.75), lineTimed("Kettle on the window sill", 40.2, 40.5),
+                     ended("Kettle on the window sill", 40.25, 43)]
+        let shown = LyricLineIndex.removingMixedTimingCopies(saved)
+        XCTAssertEqual(shown.map(\.text), ["Kettle on the window sill", "Lanterns down the lane", "Nobody told the tide", "Kettle on the window sill"])
+        XCTAssertEqual(shown.map(\.start), [10.43, 13.79, 17.51, 40.25])
+        // As a saved choice is shown.
+        let loaded = LyricsViewModel.presentation(of: .synced(saved, .init(precision: "mixed", source: "Lyrimuse local files")), repairingGaps: true)
+        XCTAssertEqual(loaded.lines.filter { !$0.isInstrumental }.map(\.text), shown.map(\.text))
+    }
+
+    func testRepeatsAndEchoesWithoutWordTimingStay() {
+        // Sung twice in a row, one after the other.
+        let repeated = [ended("Round and round again", 10, 12), lineTimed("Round and round again", 12, 14), wordTimed("Home", 15, 16)]
+        XCTAssertEqual(LyricLineIndex.removingMixedTimingCopies(repeated).count, 3)
+        // Lines that only just touch.
+        let touching = [ended("Round and round again", 10, 12.2), lineTimed("Round and round again", 12, 14)]
+        XCTAssertEqual(LyricLineIndex.removingMixedTimingCopies(touching).count, 2)
+        // A second singer's echo over the line, in one source.
+        let echo = [ended("Round and round again", 10, 14), ended("Round and round again", 11, 14.5), wordTimed("Home", 15, 16)]
+        XCTAssertEqual(LyricLineIndex.removingMixedTimingCopies(echo).count, 3)
+        let sung = [wordTimed("Round and round again", 10, 14), wordTimed("Round and round again", 11, 14.5)]
+        XCTAssertEqual(LyricLineIndex.removingMixedTimingCopies(sung).count, 2)
+    }
+
+    /// Lyrimuse's two files, one a steady 0.6 s behind the other, and a line
+    /// sung twice in a row: every line once, nothing left over.
+    func testTwoFilesALittleApartArePairedLineByLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lyrimuse-pairs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let song: [(String, Double)] = [("Kettle on the window sill", 10), ("Lanterns down the lane", 14), ("Nobody told the tide", 18),
+                                        ("Call it off", 22), ("Call it off", 23.6), ("Paper boats and harbour lights", 26), ("Leave the door ajar", 30)]
+        func stamp(_ t: Double) -> String { String(format: "[%02d:%05.2f]", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
+        let lrc = "[ti:Harbour Song]\n[ar:The Lanterns]\n" + song.map { stamp($0.1 + 1) + $0.0 }.joined(separator: "\n")
+        let yrc = song.map { text, start -> String in
+            let words = text.split(separator: " "), step = 1400 / words.count, from = Int(start * 1000)
+            return "[\(from),1400]" + words.enumerated().map { "(\(from + $0 * step),\(step),0)\($1) " }.joined()
+        }.joined(separator: "\n")
+        try lrc.write(to: folder.appendingPathComponent("The Lanterns - Harbour Song.lrc"), atomically: true, encoding: .utf8)
+        try yrc.write(to: folder.appendingPathComponent("The Lanterns - Harbour Song.yrc"), atomically: true, encoding: .utf8)
+        let found = try XCTUnwrap(LocalLyricBridge.candidate(LyricQuery(title: "Harbour Song", artist: "The Lanterns", album: nil, duration: 40), folder: folder.path))
+        guard case .synced(let lines, _) = found.result else { return XCTFail("synced") }
+        XCTAssertEqual(lines.filter { !$0.isInstrumental }.map(\.text), song.map(\.0))
+        XCTAssertTrue(lines.filter { !$0.isInstrumental }.allSatisfy(\.wordTimed))
+    }
 }
