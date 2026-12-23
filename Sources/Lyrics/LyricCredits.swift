@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// Production credits that lyric services publish as timed lines, e.g.
 /// "作词 : 方文山", "人声录音室 : 雅旺录音室", "词版权管理方：…" or "Producer: …".
@@ -67,6 +68,8 @@ enum LyricCredits {
             // The opening line is the artist alone, or the title alone when
             // the title is not sung as a line later on: a header ("周杰伦").
             if !credit, !sungYet, names.isLeadingHeader(text, later: result[(index + 1)...].lazy.map(\.text)) { credit = true }
+            // The song's writer by name alone ("Kevin Parker"), before the singing.
+            if !credit, !sungYet, isWriterAlone(at: index, in: result, title: names.title) { credit = true }
             if credit { inCredits = true; convert(index) } else { inCredits = false; sungYet = true }
         }
         // Credits closing the song ("吉他：张三" after the last lyric).
@@ -78,6 +81,47 @@ enum LyricCredits {
             index -= 1
         }
         return markingTitleHeader(result)
+    }
+
+    /// QQ Music heads some songs with who wrote them and no label, timed
+    /// over the intro like a sung line. Before the first lyric, a line that
+    /// is people's names and nothing else is that, when the words wait a
+    /// while after it (`writerPause`), are not written in capitals like it,
+    /// and never sing it, nor does the title have it.
+    private static func isWriterAlone(at index: Int, in lines: [LyricsFetcher.Line], title: String) -> Bool {
+        let text = lines[index].text
+        guard isPeople(text) else { return false }
+        let name = TrackNames.normalize(text)
+        let later = lines[(index + 1)...].filter { !$0.isInstrumental }
+        guard !name.isEmpty, !" \(title) ".contains(" \(name) "),
+              let next = later.first(where: { !isPeople($0.text) }), next.start - lines[index].start >= writerPause,
+              next.text.split(whereSeparator: \.isWhitespace).contains(where: { $0.first?.isLowercase == true }) else { return false }
+        return !later.contains { " \(TrackNames.normalize($0.text)) ".contains(" \(name) ") }
+    }
+
+    private static let writerPause = 4.0
+
+    /// Whether the line is the full names of people, in Latin letters, and
+    /// nothing else: "Kevin Parker", "Max Martin / Tove Lo"; not "Hey Mama".
+    static func isPeople(_ text: String) -> Bool {
+        let names = text.split(whereSeparator: { "/／、,，&＆;；|".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !names.isEmpty, names.count <= 8 else { return false }
+        return names.allSatisfy { name in
+            let words = name.split(whereSeparator: \.isWhitespace)
+            guard (2...4).contains(words.count), words.allSatisfy({ word in
+                (word.first?.isUppercase == true || particles.contains(word.lowercased()))
+                    && word.allSatisfy { ($0.isLetter && !LyricScript.keepsSyllables(String($0))) || ".'’-".contains($0) }
+            }) else { return false }
+            let tagger = NLTagger(tagSchemes: [.nameType]), whole = name.startIndex..<name.endIndex
+            tagger.string = name
+            tagger.setLanguage(.english, range: whole)
+            var person = false, other = false
+            tagger.enumerateTags(in: whole, unit: .word, scheme: .nameType, options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, _ in
+                if tag == .personalName { person = true } else { other = true }
+                return true
+            }
+            return person && !other
+        }
     }
 
     private static let sectionWords = "verse|chorus|pre-?chorus|post-?chorus|bridge|intro|outro|hook|refrain|interlude|instrumental|solo|breakdown|drop|ad-?libs?"

@@ -44,6 +44,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- A songwriter's name that QQ Music puts before the lyrics with no label ("Kevin Parker") is a credit, not a sung line.
 - **The welcome and the guide show Lunalyr with invented songs.** Their pictures and clips had real songs' words, and frames of a music video, in them. The welcome's picture of the menu-bar panel is no longer cut off at the sides.
 - **Layouts: clean type.** A word no longer breaks in two (lef|t) in Scattered and Echo. Road's words keep clear of each other and of the screen's edges; Torque leaves room beside a big word; Mosaic's small words stack upwards instead of crossing; a Cutout label casts one shadow, not one per letter.
 - **Lunalyr no longer gets heavier the longer it runs.** With Book or Text messages up, macOS's drawing system was left with more and more clean-up timers, until after a day they kept two processor cores busy and took hundreds of megabytes. Each of those layouts is now drawn as one layer, which leaves none behind.

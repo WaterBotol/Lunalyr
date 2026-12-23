@@ -34,6 +34,31 @@ final class CreditBlockTests: XCTestCase {
         }
     }
 
+    /// The owner's "kevin parker seems to be part of the lyrics": QQ Music
+    /// times a song's writer over the intro, with no label.
+    func testAWriterNamedAloneBeforeTheSingingIsACredit() {
+        let rest = [line("When the kettle hums at a quarter to", 16), line("I kept your jacket by the door", 24)]
+        func first(_ text: String, at start: Double = 8.4, then: [LyricsFetcher.Line]? = nil, title: String = "Half Past Nine") -> [String] {
+            sung([line(text, start)] + (then ?? rest), title: title, artist: "The Harbour Lights")
+        }
+        let words = rest.map(\.text)
+        for name in ["Kevin Parker", "Max Martin / Tove Lo", "Dylan Minnette"] { XCTAssertEqual(first(name), words, name) }
+        XCTAssertEqual(first("Max Martin", then: [line("Tove Lo", 10)] + rest), words, "one to a line")
+        // Kept with the song's credits.
+        let flagged = LyricCredits.flagging([line("Kevin Parker", 8.4)] + rest, title: "Half Past Nine", artist: "The Harbour Lights")
+        XCTAssertEqual(flagged[0].credit, true)
+        // Sung openings stay.
+        for text in ["Hey Mama", "Sweet Caroline", "Oh Baby", "Good Morning", "New York", "Hello", "Kevin", "Kevin Parker said so"] {
+            XCTAssertEqual(first(text), [text] + words, text)
+        }
+        XCTAssertEqual(first("Kevin Parker", at: 14), ["Kevin Parker"] + words, "sung straight on")
+        XCTAssertEqual(first("Kevin Parker", title: "Kevin Parker's Boat").count, 3, "what the song is called")
+        XCTAssertEqual(first("Kevin Parker", then: rest + [line("Oh, Kevin Parker, come home", 30)]).count, 4, "sung again later")
+        XCTAssertEqual(first("Kevin Parker", then: [line("When The Kettle Hums", 16)]).count, 2, "every line in capitals")
+        // Only before the singing.
+        XCTAssertEqual(sung(rest + [line("Kevin Parker", 40), line("and then it rains", 50)], title: "Half Past Nine", artist: "The Harbour Lights").count, 4)
+    }
+
     func testKugouAndQQOpenWithAGuitarCredit() {
         let lrc = """
         [00:00.00]晴天 - 周杰伦
