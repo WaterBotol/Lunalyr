@@ -450,6 +450,8 @@ extension StageLyricView {
         .padding(.horizontal, size * 0.5).padding(.vertical, size * 0.26)
         .background { portalBackground(pill, size: size, live: live, eased: eased, burst: burst, tile: tile, outlined: outlined, salt: index) }
         .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
+        // On its tile or pill, that moves, not the letters off it.
+        .environment(\.lyricActionOnCard, tile)
         .scaleEffect(scale)
         .lyricShadow(outlined ? 0 : 0.2 * live, radius: 9, y: 4)
         // It squashes as it lands, then settles.

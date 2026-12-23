@@ -1003,17 +1003,20 @@ private struct ThreadWordView: View {
         let tile = arrival.highlightsSungWords
             ? LyricHighlightTiming.pose(time: time, onset: word.start, release: release, reduceMotion: reduceMotion) : .hidden
         let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
+        // An action's letters may leave the word's place, or its ink run past it.
+        let acts = word.accent?.action != nil && !reduceMotion && time > word.start && time < LyricLayer.actionEnds(start: word.start, end: word.end)
         VStack(spacing: size * 0.02) {
             ZStack {
-                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).modifier(FitWord())
+                Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).livelyLetters().modifier(FitWord())
                 if style.sweeps {
-                    Text(word.text).font(font).foregroundStyle(style.sung).modifier(FitWord())
-                        .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
+                    Text(word.text).font(font).foregroundStyle(style.sung).livelyLetters(particles: false).modifier(FitWord())
+                        .livelySweepMask(progress: progress, rightToLeft: false, feather: LyricSweepMask.colourFeather,
+                                         active: acts, pad: size * 2)
                         // A soft glow round what is sung (owner, 30 Nov).
                         .shadow(color: style.sung.opacity(TextThread.glowOpacity), radius: size * TextThread.glowRadius)
                 }
                 if onTile > 0.001 {
-                    Text(word.text).font(font).foregroundStyle(ink.tileText).modifier(FitWord()).opacity(onTile)
+                    Text(word.text).font(font).foregroundStyle(ink.tileText).livelyLetters(particles: false).modifier(FitWord()).opacity(onTile)
                 }
             }
             .background {
@@ -1028,6 +1031,7 @@ private struct ThreadWordView: View {
                 }
             }
             .wordAction(word.accent, start: word.start, end: word.end, time: time, size: size, glow: style.sung)
+            .environment(\.lyricActionOnCard, tile.isVisible)
             if let reading = word.reading {
                 // Swept with its word: what is still to be sung waits as
                 // faint as the lyric over it, instead of standing lit from

@@ -19,8 +19,14 @@ When merging, keep every entry and combine duplicate headings.
 - **Book: its own player.** Rest the pointer in the middle of the desktop and the view draws up from the page to a thick hardback on a dark wooden desk, by lamp and candle light. Its pages turn over, the front cover comes down on them, and the shut book is the player: the album cover let into cloth of its own colour. There are five desks and covers, chosen by the album's colours. Move away and it opens again at the line being sung. With Reduce Motion it fades in instead.
 - **Book: a title page.** A song opens on a page of its own with its cover, title, artist, album and credits, in a fine printed border, the camera held still on it: the prose fades away for it and comes back for the first line. It stays eight seconds at most. A song that starts too soon ends with it. It takes the title card's place in Book.
 
+- **Player over Book.** Settings › General › On screen chooses between the book on its desk and the usual player.
+
 ### Changed
 
+- **Action words, all redone.** All 25 now move with nothing but their own letters: no sparkles, flakes, halos or whirlwinds drawn beside them. Letters turn, float, fall and hop one by one, with weight and shadows; or the word itself burns like hot iron, turns to clear ice, soaks out red, snaps in three, melts, sinks or slips out of tune. They play fully in Book as well, in the page's own ink (Dark alone does not).
+- **Book: each word lifts as it is sung.** Its letters rise off the page as the voice crosses them, their ink fresh, and settle back.
+- **Book: backing vocals come in just before they are sung**, over the half second before each word, not along with the line.
+- **Book: readings are burned in.** The small print over a word shows faintly, then a line of ember writes it along with the voice.
 - **The desktop player is the album cover.** The artwork fills the card and melts into its own colours, with the song, the seek bar and the controls at its foot. The colours drift while the music plays and glow on the wallpaper, light follows the pointer, and the next two songs' covers stand behind the card. Search and the queue open in the same card, the cover drawn up into its corner, so nothing changes size or place. The record and the coloured box are gone.
 - **A simpler menu-bar panel**, half the height. Lyrics, Wallpaper, Karaoke and Floating are round buttons, lit when on; the lyrics' source, a fresh search and tap to sync are one row; Settings, Guide, More and Quit are one line at the foot, with the player to follow, Discord and Check for Updates… under More.
 - **Settings, easier to find your way in.** Look has a **Layout** tab (it was Animation) with a real picture of every layout; typefaces are big specimens under the preview; the sidebar has symbols; the lyric sources are one line until you open them.

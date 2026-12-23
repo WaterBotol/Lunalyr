@@ -1588,17 +1588,25 @@ enum BookInk {
     /// How long before the line its first word begins to come in, and how
     /// long after each word the next does.
     static let early = 1.15, wave = 0.05
+    /// A backing vocal comes in only just before it is sung (the owner, 23
+    /// Dec 2026): a plain fade, this long, over as its word begins.
+    static let backing = 0.5
 
     /// 0...1: how far a word of the lyric has inked in at `time`. The line
     /// begins as the camera sets off for it, a word after the word before,
     /// so that it can be read before it is sung.
     static func progress(_ lyric: BookPage.Lyric, place: BookPage.Place, time: Double) -> Double {
-        min(1, max(0, (time - begins(lyric, place: place)) / soak))
+        min(1, max(0, (time - begins(lyric, place: place)) / (lyric.backing ? backing : soak)))
     }
+
+    /// A backing vocal's strength, `progress` of the way in: once the prose
+    /// standing there has all but gone (`covered`).
+    static func faded(_ progress: Double) -> Double { smooth((progress - 0.3) / 0.7) }
 
     /// When a word of the lyric begins to come in.
     static func begins(_ lyric: BookPage.Lyric, place: BookPage.Place) -> Double {
-        min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
+        if lyric.backing { return lyric.start - backing - 0.02 }
+        return min(lyric.start - soak - ahead, place.start - early + wave * Double(lyric.index))
     }
 
     /// 0...1: how far letter `index` of `count` of a line of small type has
@@ -2386,8 +2394,10 @@ struct BookPageView: View {
     }
 
     /// Action words move at this share of their strength on the page: the
-    /// type is set close, and a word at full size runs into its neighbours.
-    static let actionShare = 0.6
+    /// type is set close, and letters moving at full size run into the lines
+    /// around them. One whose ink burns, freezes or runs has all of it.
+    /// (Rush, which goes toward the next word, has least.)
+    static func actionShare(_ action: WordAction) -> Double { action == .rush ? 0.6 : action.movesLetters ? 0.8 : 1 }
     let page: BookPage
     let time: Double
     let stageSize: CGSize
@@ -2598,6 +2608,7 @@ struct BookSheet: View {
     /// The introduction's printed cover, and how far a late one has faded in.
     var cover: NSImage? = nil
     var coverLevel = 1.0
+    @Environment(\.lyricReduceMotion) private var reduceMotion
 
     var body: some View {
         // Set at the layout's size: the view zooms the whole sheet.
@@ -2683,8 +2694,15 @@ struct BookSheet: View {
                 }
                 // Action words in motion are drawn on their own, over their places.
                 let acting = line.parts.indices.filter { index in
-                    guard let lyric = line.parts[index].lyric, !lyric.backing, actions[lyric.row]?[lyric.index]?.action != nil else { return false }
-                    return time >= lyric.start - 0.05 && time <= lyric.start + LyricLayer.actionWordSpan
+                    guard let lyric = line.parts[index].lyric, !lyric.backing,
+                          actions[lyric.row]?[lyric.index]?.action?.playsInBook == true else { return false }
+                    return time >= lyric.start - 0.05 && time <= LyricLayer.actionEnds(start: lyric.start, end: lyric.end)
+                }
+                // And the word being sung, lifting off the page as the voice crosses it.
+                let voiced = reduceMotion ? [] : line.parts.indices.filter { index in
+                    guard let lyric = line.parts[index].lyric, inked[index] >= 1,
+                          lyric.backing || actions[lyric.row]?[lyric.index]?.action?.playsInBook != true else { return false }
+                    return BookVoice.moves(lyric, at: time)
                 }
                 ZStack(alignment: .topLeading) {
                     // The prose the lyric's place holds until it inks in,
@@ -2697,7 +2715,15 @@ struct BookSheet: View {
                                 BookLineText(line: covering, font: font, scale: scale, space: page.space, tight: tight,
                                              shown: fades.map { $0 >= 0.999 }).equatable()
                                     .foregroundStyle(ink.opacity(0.94))
-                                ForEach(fades.indices.filter { fades[$0] > 0.001 && fades[$0] < 0.999 }, id: \.self) { index in
+                                let going = fades.indices.filter { fades[$0] > 0.001 && fades[$0] < 0.999 }
+                                // (For a backing vocal it only fades, as that does.)
+                                let faint = line.parts.allSatisfy { $0.lyric?.row != cover.row || $0.lyric?.backing == true }
+                                ForEach(faint ? going : [], id: \.self) { index in
+                                    BookLineText(line: covering, font: font, scale: scale, space: page.space, tight: tight,
+                                                 shown: BookLineText.only(index, of: covering)).equatable()
+                                        .foregroundStyle(ink.opacity(0.94)).opacity(fades[index])
+                                }
+                                ForEach(faint ? [] : going, id: \.self) { index in
                                     BookBurningWord(part: cover.parts[index], progress: 1 - fades[index], coming: false,
                                                     seed: cover.row &* 53 &+ index, scale: scale,
                                                     ascent: page.metrics.ascent,
@@ -2709,10 +2735,27 @@ struct BookSheet: View {
                         }
                     }
                     BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
-                                 shown: line.parts.indices.map { inked[$0] >= 1 && !acting.contains($0) }, italic: italic).equatable()
+                                 shown: line.parts.indices.map { inked[$0] >= 1 && !acting.contains($0) && !voiced.contains($0) }, italic: italic).equatable()
                         .foregroundStyle(ink.opacity(0.94))
                         .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
-                    ForEach(inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }, id: \.self) { index in
+                    let coming = inked.indices.filter { inked[$0] > 0 && inked[$0] < 1 }
+                    ForEach(coming.filter { line.parts[$0].lyric?.backing == true }, id: \.self) { index in
+                        BookLineText(line: line, font: font, scale: scale, space: page.space, tight: tight,
+                                     shown: BookLineText.only(index, of: line), italic: italic).equatable()
+                            .foregroundStyle(ink.opacity(0.94)).opacity(BookInk.faded(inked[index]))
+                            .offset(x: lineOrigin.x, y: screenY(line.baseline) - page.metrics.ascent * scale)
+                    }
+                    ForEach(voiced, id: \.self) { index in
+                        if let lyric = line.parts[index].lyric {
+                            BookVoicedWord(text: line.parts[index].text, font: lyric.backing ? italic : font, scale: scale,
+                                           start: lyric.start, end: lyric.end, time: time,
+                                           strength: lyric.backing ? BookLineText.backingStrength : 0.94)
+                                .opacity(level)
+                                .offset(x: lineOrigin.x + CGFloat(line.parts[index].x) * scale,
+                                        y: screenY(line.baseline) - page.metrics.ascent * scale)
+                        }
+                    }
+                    ForEach(coming.filter { line.parts[$0].lyric?.backing != true }, id: \.self) { index in
                         let lyric = line.parts[index].lyric
                         BookBurningWord(part: line.parts[index], progress: inked[index], coming: true,
                                         seed: (lyric?.row ?? 0) &* 97 &+ (lyric?.index ?? index), scale: scale, ascent: page.metrics.ascent,
@@ -2723,11 +2766,14 @@ struct BookSheet: View {
                     ForEach(acting, id: \.self) { index in
                         let part = line.parts[index]
                         if let lyric = part.lyric, let accent = actions[lyric.row]?[lyric.index], let action = accent.action {
-                            Text(part.text).font(font).fixedSize()
+                            Text(part.text).font(font)
                                 .foregroundStyle(ink.opacity(0.94))
+                                .livelyLetters()
+                                .fixedSize()
                                 .modifier(WordActionEffect(action: action, elapsed: time - lyric.start, size: scale, glow: ink,
                                                            hold: lyric.end - lyric.start, gentle: accent.gentle, start: lyric.start,
-                                                           rightToLeft: accent.rightToLeft, share: accent.share * BookPageView.actionShare))
+                                                           rightToLeft: accent.rightToLeft, share: accent.share * BookPageView.actionShare(action)))
+                                .environment(\.lyricActionOnPaper, true)
                                 .opacity(level)
                                 .offset(x: lineOrigin.x + CGFloat(part.x) * scale,
                                         y: screenY(line.baseline) - page.metrics.ascent * scale)

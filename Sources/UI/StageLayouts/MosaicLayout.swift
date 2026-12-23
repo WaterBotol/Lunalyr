@@ -403,6 +403,8 @@ extension StageLyricView {
                 // Sized as the big word is set (the per-letter travel is in its ems).
                 .wordAction(accent(run), start: run.start, end: run.end, time: time,
                             size: unit * bigSize, glow: sample.glow)
+                // On its bar or tile, that moves, not the letters off it.
+                .environment(\.lyricActionOnCard, tile || kinds[run.id] == 1)
             }
         }
         .opacity(1 - leaving)

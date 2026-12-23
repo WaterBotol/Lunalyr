@@ -1187,6 +1187,27 @@ static half4 wlBookEmber(half4 ink, float s, float4 burn) {
     return wlBookEmber(colour, s, burn) * half(smoothstep(-fine, fine, s));
 }
 
+/// A reading being written over its word: `state` how far along it the voice
+/// is, how much of its faint print has burnt in, its seed, and the face's
+/// ascent; `run` its length (ems) and how strong the print is. A small fire
+/// goes along it with the voice, leaving the ink whole behind it.
+[[ stitchable ]] half4 wlBookWrite(float2 position, half4 colour, float size, float4 state, float2 run, float4 shape, float4 burn) {
+    if (colour.a <= 0.0h) { return colour; }
+    float2 p = position / max(size, 1.0) - float2(0.0, state.w);
+    float fine = max(0.02, 0.7 / max(size, 1.0));
+    // The faint print, taken by fire as a word of the lyric is.
+    float s = wlBookFire(p, state.y, state.z, shape);
+    half4 print = wlBookEmber(colour, s, float4(burn.x * 0.8, burn.yzw)) * half(smoothstep(-fine, fine, s));
+    half hot = half(1.0 - smoothstep(0.5, 2.0, s / burn.y));
+    print *= mix(half(run.y), 0.62h, state.y < 1.0 ? hot : 0.0h);
+    if (state.x <= 0.0) { return print; }
+    // The front: ragged, and a little ahead at the foot.
+    float torn = (wlBookFbm(p * 2.4 + state.z) - 0.5) * 0.75 + (wlBookNoise(p * 9.0 + state.z) - 0.5) * 0.22;
+    float in = -0.5 + state.x * (run.x + 1.0) - p.x + torn * shape.x * 1.6 + p.y * 0.12;
+    half4 written = wlBookEmber(colour, in, burn) * half(smoothstep(-fine, fine, in));
+    return written + print * (1.0h - half(smoothstep(-fine, fine, in)));
+}
+
 /// The paper beside a burning word, scorched (`BookBurn.scorch`; none as it
 /// is set).
 [[ stitchable ]] half4 wlBookScorch(float2 position, float2 corner, float scale, float2 word, float4 state, float4 shape, float4 burn) {

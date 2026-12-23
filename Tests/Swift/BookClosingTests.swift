@@ -21,6 +21,30 @@ final class BookClosingTests: XCTestCase {
         XCTAssertTrue(book.dressed.contains(1), "still a book while it fades")
     }
 
+    /// Settings › General › Player over Book.
+    func testTheStandardPlayerLeavesThePageOpen() throws {
+        let book = BookOnDesktop()
+        var look = BookPlayerLook.standard
+        book.dresses = { look == .book }
+        book.setPage(true, on: 1)
+        book.playerMoves(to: 1)
+        XCTAssertNil(book.shut)
+        XCTAssertFalse(book.dressed.contains(1))
+        XCTAssertFalse(book.rests(on: 1))
+        look = .book
+        XCTAssertNil(book.shut, "not midway: the next time it comes up")
+        book.playerMoves(to: nil)
+        book.playerMoves(to: 1)
+        XCTAssertEqual(book.shut, 1)
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "BookPlayerLook"))
+        defaults.removePersistentDomain(forName: "BookPlayerLook")
+        let options = DesktopOptions(defaults: defaults)
+        XCTAssertEqual(options.bookPlayer, .book, "as it was before there was a choice")
+        options.bookPlayer = .standard
+        XCTAssertEqual(DesktopOptions(defaults: defaults).bookPlayer, .standard)
+    }
+
     func testASongChangeUnderThePlayer() {
         let book = BookOnDesktop()
         book.setPage(true, on: 1)

@@ -71,6 +71,7 @@ final class SettingsReachabilityTests: XCTestCase {
         XCTAssertEqual(page("Hide lyrics"), [.general])
         XCTAssertEqual(page("Player"), [.general])
         XCTAssertEqual(page("Show player on hover"), [.general])
+        XCTAssertEqual(page(DesktopInteractionRows.bookPlayerTitle), [.general])
         XCTAssertEqual(page(DesktopInteractionRows.hideMenuBarTitle), [.general])
         XCTAssertEqual(page("View Bundled Licences"), [.general])
         XCTAssertEqual(page("Copy Audio Diagnostics"), [.performance])
@@ -173,7 +174,7 @@ final class SettingsReachabilityTests: XCTestCase {
 
     private static let names: Set<String> = [
         "Discord", "YouTube", "Google", "Fonts", "Lunalyr", "Editorial", "Mac", "macOS", "Low", "Power", "Mode",
-        "Play", "Get", "Join", "Lyrimuse", "Swinsian", "I’m", "I'm", "AirPlay",
+        "Play", "Get", "Join", "Lyrimuse", "Swinsian", "I’m", "I'm", "AirPlay", "Book",
     ]
 
     private static func allowedInSentence(_ word: String) -> Bool {
@@ -211,6 +212,7 @@ private enum SourceKeys {
         "custom.audioSensitivity",
         "custom.backingVocalStyle",
         "custom.backingVocalsLayer",
+        "custom.bookPlayer",
         "custom.creditsLayer",
         "custom.defaults.layoutCuts",
         "custom.defaults.ownerDefaults2026",

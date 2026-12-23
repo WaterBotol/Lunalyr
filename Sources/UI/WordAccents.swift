@@ -122,57 +122,57 @@ extension LyricWordIcons {
 
 /// A motion an action word makes once, as it is sung.
 enum WordAction: String, CaseIterable, Identifiable {
-    /// One turn about the word's upright axis.
+    /// Each letter goes round on its own upright pin, one after another.
     case spin
-    /// Drifts up, hovers, settles back.
+    /// The letters come up off the page, each its own way, over their shadows.
     case float
-    /// Dips down and comes back.
+    /// The letters drop out of line, bounce, and are set back.
     case dip
-    /// A small, quickly fading shake.
+    /// A shiver in bursts, too quick to follow.
     case shake
-    /// A hop and a small rebound.
+    /// The letters jump one after another, and land.
     case hop
-    /// Swells and settles.
+    /// The type grows up from its foot, taller than it is wide.
     case grow
-    /// Draws in and settles.
+    /// The type closes up small, and lets go.
     case shrink
-    /// Fades most of the way out and back.
+    /// Goes out of focus and thins to a breath of itself, and gathers again.
     case dissolve
-    /// A warm flickering glow.
+    /// Fire climbs it: hot iron where the type is light, embers in ink.
     case flicker
-    /// Frost spreads over the word ("Freeze"; stored as "frost").
+    /// Turns to clear ice, first letter to last ("Freeze"; stored as "frost").
     case frost
-    /// Red soaks into the letters and runs from them.
+    /// The ink turns red and soaks out round the letters, as in wet paper.
     case bleed
-    /// A shadow swallows the word from one edge, then light returns.
+    /// Its light goes out from one end, then comes back. Not in Book.
     case dark
-    /// Letters crack into shards and snap back.
+    /// Snaps across in two places; the three pieces hang apart and close.
     case shatter
-    /// Letters droop and drip, then firm up.
+    /// The letters slump and round off like warm wax, then set.
     case melt
-    /// Fading copies trail behind the word.
+    /// Fainter copies stack up behind the word.
     case echo
-    /// A double thump like a heartbeat.
+    /// The type beats twice, as a heart does.
     case pulse
-    /// A sine wave rolls through the letters.
+    /// One long swell goes under the letters.
     case wave
-    /// Sinks below the line with a few bubbles.
+    /// Water closes over it: it wavers, drifts down and dims.
     case sink
     // Added 23 Nov 2026.
-    /// A cool silver sheen sweeps across the letters; no rays.
+    /// Pale in a cold light, its long shadow swinging round.
     case moonlight
-    /// Slides forward with a motion streak, letters bunching, then eases back.
+    /// Dashes ahead in a blur, and glides home.
     case rush
-    /// Slices shift sideways with a brief colour split for a few frames.
+    /// Bands of it slip out of place for a few frames at a time.
     case glitch
-    /// Small four-point twinkles light on a few letters in turn.
+    /// Goes quiet while a band of light passes along it.
     case sparkle
-    /// The last letters lift off and drift up and away, then come home.
+    /// The wind takes its last letters, and it is written whole again.
     case free
-    /// The letter spacing widens slowly, then closes.
+    /// The type is pulled wide by both ends, and let go.
     case stretch
     // Candidate, 26 Nov 2026 (the owner's idea).
-    /// Drops into a hole that opens in the ground, then pops back up.
+    /// Ducks under its line, looks out over the edge, and comes up.
     case hide
 
     var id: String { rawValue }
@@ -646,13 +646,17 @@ struct WordActionEffect: ViewModifier {
         return 1 - Easing.smoothstep((time - lineExit) / settle)
     }
 
+    /// From where in the song the word is, so it is the same each time that
+    /// moment is played.
+    static func seed(_ start: Double) -> Int { start.isFinite ? 11 + Int((abs(start) * 100).rounded().truncatingRemainder(dividingBy: 99_991)) : 11 }
+
     func body(content: Content) -> some View {
         let settling = Self.settling(at: start + elapsed, lineExit: lineExit)
         let steady = strength * share * (gentle ? LivelyAction.gentleShare : 1)
         content.modifier(LivelyActionEffect(action: action, elapsed: elapsed, hold: hold ?? 0.6,
                                             amount: steady * settling,
                                             size: size, glow: glow, reduceMotion: reduceMotion, gentle: gentle,
-                                            settling: settling, steadyAmount: steady, rightToLeft: rightToLeft))
+                                            steadyAmount: steady, rightToLeft: rightToLeft, seed: Self.seed(start)))
     }
 }
 

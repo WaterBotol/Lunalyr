@@ -462,6 +462,8 @@ extension StageLyricView {
         // dipped off the stage and leapt onto the line above.
         .wordAction(accent(run), start: run.start, end: run.end, time: time,
                     size: hingeDrawnSize(run, size: size, room: room, shrink: shrink), glow: sample.glow)
+        // On its tile or pill, that moves, not the letters off it.
+        .environment(\.lyricActionOnCard, tile)
         // Word presence, about the word's centre with its action; a word Hinge
         // swings or flips in keeps only its swell and leave.
         .modifier(entrance == .ink ? presence(run, size: size, speed: speed, live: live && !phrasing.lineTimed)

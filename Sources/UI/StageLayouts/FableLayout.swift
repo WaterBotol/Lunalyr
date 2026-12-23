@@ -142,6 +142,8 @@ extension StageLyricView {
         .background { tileBackground(tile, size: size, run: run) }
         .highlightLayer(tile)
         .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
+        // On its tile or pill, that moves, not the letters off it.
+        .environment(\.lyricActionOnCard, tile)
         // Word presence, about the word's centre with its action; a word Fable
         // lands itself (hero, focal, content) keeps only its swell and leave.
         .modifier(landsItself ? landedPresence(run, size: size, live: !lineTimed)

@@ -91,14 +91,6 @@ enum BookReading {
             }
             return 1
         }
-
-        /// How strong letter `index` of `count` is: from the preview's
-        /// (`from`) to all there, as the voice reaches it.
-        static func strength(_ index: Int, of count: Int, voice: Double, from: Double) -> Double {
-            let soft = 1.6
-            let x = voice * (Double(count) - 1 + soft) - Double(index)
-            return from + (inked - from) * Easing.smoothstep(x / soft)
-        }
     }
 
     /// Where a line's readings go: each over the middle of its word. Where
@@ -299,27 +291,26 @@ struct BookSmallType: View {
     let reveal: Double
     let strength: Double
     let font: Font
-    /// Each letter's strength of its own, in place of the one for all.
-    var letters: ((_ index: Int, _ count: Int) -> Double)? = nil
 
     var body: some View {
         written.font(font).fixedSize()
     }
 
     private var written: Text {
-        guard reveal < 1 || letters != nil else { return Text(text).foregroundColor(BookSheet.ink.opacity(strength)) }
+        guard reveal < 1 else { return Text(text).foregroundColor(BookSheet.ink.opacity(strength)) }
         let count = text.count
         var run = Text("")
         for (index, letter) in text.enumerated() {
-            run = run + Text(String(letter)).foregroundColor(BookSheet.ink.opacity((letters?(index, count) ?? 1) * strength * BookInk.letter(index, of: count, progress: reveal)))
+            run = run + Text(String(letter)).foregroundColor(BookSheet.ink.opacity(strength * BookInk.letter(index, of: count, progress: reveal)))
         }
         return run
     }
 }
 
-/// A reading at one moment: not there until its word is next, then a faint
-/// preview of it, as the other layouts show their next word, and inked a
-/// letter at a time as it is sung.
+/// A reading at one moment. It comes onto the page as Book's own words do
+/// (the owner, 23 Dec 2026): once its word is next, a faint print of it burns
+/// in; and as it is sung a small fire runs along it with the voice, leaving
+/// it fully inked behind.
 struct BookReadingNote: View {
     let note: BookReading.Note
     let time: Double
@@ -328,14 +319,30 @@ struct BookReadingNote: View {
     let level: Double
     let scale: CGFloat
 
+    /// Its fire: finer than the lyric's, as the type is smaller, and hotter
+    /// at the edge, to be seen at that size.
+    static let burn = BookBurn(glow: 1, edge: 0.13, ragged: 0.5, apart: 0.8, uneven: 0.45)
+
     var body: some View {
-        let voice = note.voice(at: time)
-        let ghost = BookReading.Note.inked * BookReading.Note.ghost * note.preview(at: time, lead: lead)
-        if voice > 0 || ghost > 0.004 {
-            let singing = voice > 0 && voice < 1
-            BookSmallType(text: note.text, reveal: 1, strength: (singing ? 1 : voice >= 1 ? BookReading.Note.inked : ghost) * level,
-                          font: BookMetrics.book.swiftUIFont(size: scale * CGFloat(note.size)),
-                          letters: singing ? { BookReading.Note.strength($0, of: $1, voice: voice, from: ghost) } : nil)
+        let voice = note.voice(at: time), preview = note.preview(at: time, lead: lead)
+        if voice > 0 || preview > 0.004 {
+            let writing = (voice > 0 && voice < 1) || (voice <= 0 && preview < 1)
+            let size = scale * CGFloat(note.size)
+            let type = Text(note.text).font(BookMetrics.book.swiftUIFont(size: size)).fixedSize()
+            // (Set in one ink for all of it while it is written, and as it then stays.)
+            let ink = BookSheet.ink.opacity(BookReading.Note.inked * (writing || voice >= 1 ? 1 : BookReading.Note.ghost) * level)
+            if writing {
+                type.foregroundStyle(ink)
+                    .visualEffect { [preview, seed, burn = Self.burn] type, place in
+                        type.colorEffect(ShaderLibrary.wlBookWrite(
+                            .float(size), .float4(voice, preview, seed, BookMetrics.book.ascent),
+                            .float2(place.size.width / max(1, size), BookReading.Note.ghost), burn.shape, burn.colour))
+                    }
+            } else {
+                type.foregroundStyle(ink)
+            }
         }
     }
+
+    private var seed: Double { Double((note.text.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) & 0xffff }) % 997) * 0.71 }
 }

@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// How the desktop player looks over a Book page (the owner, 23 Dec 2026).
+enum BookPlayerLook: String, CaseIterable, Identifiable {
+    /// The usual card, over the open page.
+    case standard
+    /// The page closes into its book, and the shut book is the player.
+    case book
+    var id: String { rawValue }
+    var title: String { self == .book ? "Book" : "Standard" }
+}
+
 /// Desktop-surface preferences that are not part of the main `Settings`
 /// store. Keys are new, so no existing preference changes meaning.
 @MainActor
@@ -8,6 +18,7 @@ final class DesktopOptions: ObservableObject {
 
     enum Keys {
         static let controlsOnHover = "custom.showControlsOnHover"
+        static let bookPlayer = "custom.bookPlayer"
         static let automaticTextBacking = "custom.textBackingAutomatic"
         static let textBacking = "custom.textBacking"
         static let menuBarShade = "custom.menuBarShade"
@@ -18,6 +29,10 @@ final class DesktopOptions: ObservableObject {
     /// an exposed desktop.
     @Published var showsControlsOnHover: Bool {
         didSet { defaults.set(showsControlsOnHover, forKey: Keys.controlsOnHover) }
+    }
+    /// The player over a Book page: the usual card, or the book shut.
+    @Published var bookPlayer: BookPlayerLook {
+        didSet { defaults.set(bookPlayer.rawValue, forKey: Keys.bookPlayer) }
     }
     /// Let the backdrop's own brightness decide how much to darken behind
     /// the lyrics.
@@ -48,6 +63,7 @@ final class DesktopOptions: ObservableObject {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         showsControlsOnHover = defaults.object(forKey: Keys.controlsOnHover) as? Bool ?? true
+        bookPlayer = BookPlayerLook(rawValue: defaults.string(forKey: Keys.bookPlayer) ?? "") ?? .book
         hidesMenuBar = defaults.object(forKey: Keys.hidesMenuBar) as? Bool ?? false
         shadesMenuBar = Self.storedShadesMenuBar(defaults)
         automaticTextBacking = Self.storedAutomaticTextBacking(defaults)
@@ -88,6 +104,7 @@ final class DesktopOptions: ObservableObject {
     /// Takes on the app's choices that no monitor keeps for itself.
     func follow(appOptionsOf source: DesktopOptions) {
         if showsControlsOnHover != source.showsControlsOnHover { showsControlsOnHover = source.showsControlsOnHover }
+        if bookPlayer != source.bookPlayer { bookPlayer = source.bookPlayer }
         if hidesMenuBar != source.hidesMenuBar { hidesMenuBar = source.hidesMenuBar }
     }
 
@@ -98,6 +115,7 @@ final class DesktopOptions: ObservableObject {
 /// General › On screen › More options: how the desktop answers the pointer.
 @MainActor
 struct DesktopInteractionRows: View {
+    nonisolated static let bookPlayerTitle = "Player over Book"
     nonisolated static let hideMenuBarTitle = "Hide the menu bar when no windows are open"
     nonisolated static let hideMenuBarMore = "On each display with no app windows open, the wallpaper runs to the top of the screen. The menu bar comes back while the pointer or an open menu is there, and as soon as an app window opens. The microphone, camera and screen recording dots are hidden with it. Over music videos, Wavefield Original, Wavecore, Light 3D and Karaoke\u{2019}s own backgrounds the top is black, fading into the picture. Your wallpaper keeps the menu bar."
     @Model(\.desktop) private var options
@@ -107,6 +125,15 @@ struct DesktopInteractionRows: View {
         InspectorCaption(options.showsControlsOnHover
              ? "Rest the pointer in the middle of an uncovered desktop to show the player: what played, what plays now and next, and a search. Clicks elsewhere reach the desktop."
              : "The desktop never shows the player. Use the menu bar to control playback.")
+        if options.showsControlsOnHover {
+            Picker(Self.bookPlayerTitle, selection: $options.bookPlayer) {
+                ForEach(BookPlayerLook.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            InspectorCaption(options.bookPlayer == .book
+                 ? "Over the Book layout the page closes into its book, and the shut book is the player."
+                 : "Over the Book layout the page stays open, with the usual player on it.")
+        }
         Toggle(Self.hideMenuBarTitle, isOn: $options.hidesMenuBar)
         InspectorCaption("Move the pointer to the top edge to bring it back.", more: Self.hideMenuBarMore)
     }

@@ -1,0 +1,154 @@
+import SwiftUI
+
+// MARK: - Action words whose ink is a material
+//
+// Burn burns, Freeze freezes, Bleed runs: each is one shader over the word's
+// own letters (`WordActions.metal`), so it looks the same whatever layout set
+// the word, and leaves the card a word is on clean. On paper (Book) the
+// word is ink multiplied into the page, and the shaders work in ink too.
+
+private struct ActionOnPaperKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// True where the lyrics are ink on paper (Book): nothing can be lighter
+    /// than the page.
+    var lyricActionOnPaper: Bool {
+        get { self[ActionOnPaperKey.self] }
+        set { self[ActionOnPaperKey.self] = newValue }
+    }
+}
+
+/// One action's shader, at one moment.
+struct LivelyMaterial: Equatable {
+    var shader: String
+    /// What it moves by (see each shader).
+    var k = SIMD4<Double>(repeating: 0)
+    /// How far past the word it reaches, in ems.
+    var reach = 0.6
+
+    typealias L = LivelyAction
+
+    // swiftlint:disable:next cyclomatic_complexity
+    static func make(_ action: WordAction, t: Double, duration D: Double, intensity A: Double, hold: Double,
+                     paper: Bool, darkText: Double, rightToLeft: Bool) -> LivelyMaterial? {
+        guard t > 0, t < D, A > 0.001 else { return nil }
+        switch action {
+        case .dissolve:
+            let gone: Double = L.ss5(t / (D * 0.52)) * (1 - L.ss5((t - D * 0.56) / (D * 0.43)))
+            return .init(shader: "wlActFade", k: [gone * min(1, A * 1.6), 0, 0, 0], reach: 1.1)
+        case .flicker:
+            let climb: Double = 0.10 + 0.90 * L.easeOutSine(t / (D * 0.62))
+            let alight: Double = L.ss(t / 0.14) * (1 - L.ss5((t - (D - 0.85)) / 0.80))
+            return .init(shader: "wlActBurn", k: [climb, alight, 0, 0], reach: 0.1)
+        case .frost:
+            let thaw: Double = 1 - L.ss5((t - (D - 0.75)) / 0.70)
+            return .init(shader: "wlActFrost", k: [L.easeOutSine(t / 1.05), thaw, 0, 0], reach: 0.1)
+        case .bleed:
+            let left: Double = 1 - L.ss5((t - (D - 0.70)) / 0.65)
+            let run: Double = 1 - exp(-max(0, t - 0.12) * 1.5)
+            return .init(shader: "wlActBleed", k: [L.ss5(t / 0.9), (paper ? 0.24 : 0.46) * A * run, left, 0], reach: 1.0)
+        case .dark:
+            let dark: Double = 1 - L.ss5((t - (D - 0.80)) / 0.75)
+            return .init(shader: "wlActDark", k: [1.6 * L.ss5(t / 0.95), 0.94 * min(1, A * 1.5) * dark, darkText > 0.5 ? 1 : 0, 0], reach: 0.1)
+        case .shatter:
+            // Struck; the cracks run; it goes; it hangs; it is whole again.
+            let crack: Double = L.easeOutSine((t - 0.01) / 0.14)
+            let back: Double = 1 - L.ss5((t - (D - 0.66)) / 0.58)
+            let burst: Double = L.spring(t - 0.12, peak: 0.24, overshoot: 0.05) + 0.10 * max(0, t - 0.4)
+            let fall: Double = 0.16 * pow(max(0, t - 0.13), 2)
+            return .init(shader: "wlActShatter", k: [burst * back, fall * back * back, crack * L.ss(back * 9), 0], reach: 0.7)
+        case .melt:
+            let soft: Double = L.ss5(t / (D * 0.62)) * (1 - L.ss5((t - (D - 0.62)) / 0.58))
+            return .init(shader: "wlActMelt", k: [soft * (0.25 + 0.75 * A) * min(1, A * 4), 0, 0, 0], reach: 1.4)
+        case .sink:
+            let over: Double = L.ss5(t / 0.85) * (1 - L.ss5((t - (D - 0.85)) / 0.75))
+            let down: Double = 0.24 * A * L.ss5((t - 0.25) / 1.0) * (1 - L.ss5((t - (D - 0.80)) / 0.70))
+            return .init(shader: "wlActSink", k: [over, down, 0, 0], reach: 0.55)
+        case .moonlight:
+            // From low on one side, over, to low on the other. (y up is negative.)
+            let across: Double = L.ss((t + 0.1) / (D + 0.2)), angle: Double = .pi * (0.14 + 0.72 * across)
+            let side: Double = rightToLeft ? 1 : -1
+            let lit: Double = L.ss5(t / 0.5) * (1 - L.ss5((t - (D - 0.70)) / 0.65))
+            return .init(shader: "wlActMoon", k: [side * cos(angle), -sin(angle), lit, 0.62 + 0.5 * abs(cos(angle))], reach: 1.25)
+        case .rush:
+            let way: Double = rightToLeft ? -1 : 1
+            // Only a dash blurs it: gliding home it is sharp.
+            let fast: Double = L.rushSpeed(t, duration: D)
+            let speed: Double = (fast < 0 ? -1 : 1) * max(0, abs(fast) - 0.75) * A * way
+            return .init(shader: "wlActRush", k: [L.soft(speed * 0.27, 0.80), L.soft(speed * 0.075, 0.24), 0, 0], reach: 0.95)
+        case .glitch:
+            let step: Double = (t * L.glitchSteps).rounded(.down)
+            let lost: Double = L.glitchLoss(step: Int(step), duration: D)
+            return .init(shader: "wlActGlitch", k: [step, lost * min(1, A * 2.5), 0, 0], reach: 0.85)
+        case .sparkle:
+            let quiet: Double = L.ss5(t / 0.35) * (1 - L.ss5((t - (D - 0.55)) / 0.50))
+            return .init(shader: "wlActShine", k: [L.ss((t - 0.10) / (D * 0.52)), quiet, L.ss((t - D * 0.40) / (D * 0.45)), 0], reach: 0.25)
+        default:
+            return nil
+        }
+    }
+}
+
+extension LivelyAction {
+    static func easeOutSine(_ x: Double) -> Double { sin(clamp01(x) * .pi / 2) }
+
+    /// Glitch: how many moments a second the picture has: whole frames at 60
+    /// and at 120 Hz.
+    static let glitchSteps = 20.0
+    /// Glitch: how much of the picture is lost at a moment: in three spells,
+    /// each worse and then better, with a clean picture between.
+    static func glitchLoss(step: Int, duration D: Double) -> Double {
+        let total = D * glitchSteps
+        guard step >= 1, Double(step) < total - 2 else { return 0 }
+        let spells: [(at: Double, long: Int, much: Double)] = [(0.06, 5, 1.0), (0.42, 4, 0.72), (0.72, 3, 0.5)]
+        for spell in spells {
+            let first = Int((spell.at * total).rounded(.up)), n = step - first
+            if n >= 0, n < spell.long { return spell.much * [0.7, 1.0, 0.85, 0.5, 0.3][n] }
+        }
+        return 0
+    }
+}
+
+/// Runs an action's shader over the word, with room round it.
+struct LivelyMaterialEffect: ViewModifier {
+    let material: LivelyMaterial
+    let time: Double
+    let intensity: Double
+    let size: CGFloat
+    let paper: Bool
+    let seed: Int
+    let backwards: Bool
+
+    func body(content: Content) -> some View {
+        // Whole steps of room, so the picture under the shader is one size.
+        let room = SteadyEffect.stepped(size * CGFloat(material.reach) + 4, by: 8)
+        content
+            .padding(room)
+            .layerEffect(Shader(function: ShaderFunction(library: .default, name: material.shader), arguments: [
+                .boundingRect,
+                .float4(Double(size), time, intensity, paper ? 1 : 0),
+                .float4(material.k.x, material.k.y, material.k.z, material.k.w),
+                .float4(Double(abs(seed) % 211) * 0.37, Double(room), backwards ? 1 : 0, 0),
+            ]), maxSampleOffset: CGSize(width: room, height: room))
+            .padding(-room)
+    }
+}
+
+/// Hide: everything below the word's line is out of sight.
+struct LivelyDuck: ViewModifier {
+    let hides: Bool
+    /// How far down the word is (ems).
+    let depth: Double
+    let size: CGFloat
+
+    func body(content: Content) -> some View {
+        if hides {
+            // The edge is the line the word stands on. (At rest it is lower,
+            // clear of what hangs under the line, as in "why".)
+            let line = CGFloat(0.26 * LivelyAction.ss5(depth / 0.4) - 0.1) * size
+            content.mask { Rectangle().padding(.horizontal, -size * 2).padding(.top, -size * 3).padding(.bottom, line) }
+        } else {
+            content
+        }
+    }
+}

@@ -2,8 +2,10 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Action words: the 27 Nov 2026 audit fixes (smoothness, Hide, phrases in
-/// other languages, right-to-left Rush, Reduce Motion cues, Dark).
+/// Action words, redone 23 Dec 2026: every letter and every material moves
+/// without a jump, begins and ends as the plain word, and keeps to its room;
+/// with the 27 Nov audit's phrases in other languages, right-to-left words
+/// and Reduce Motion cues.
 @MainActor
 final class ActionWordSmoothnessTests: XCTestCase {
     typealias L = LivelyAction
@@ -32,64 +34,173 @@ final class ActionWordSmoothnessTests: XCTestCase {
         }
     }
 
-    /// After the turn, the lift no longer bobs with the swing past: it
-    /// rises once and comes down once.
-    func testSpinLiftRisesOnceAndSettlesOnce() {
-        for hold in [0.6, 1.2, 2.5] {
-            let D = L.duration(.spin, hold: hold)
-            let A = L.intensity(amount: 1, hold: hold)
-            var reversals = 0, lastSign = 0
-            var previous = LivelyPose.make(.spin, t: 0.4, duration: D, intensity: A, hold: hold).dy
-            for k in 1...Int((D - 0.4) * 240) {
-                let dy = LivelyPose.make(.spin, t: 0.4 + Double(k) / 240, duration: D, intensity: A, hold: hold).dy
-                let d = dy - previous
-                if abs(d) > 1e-6 {
-                    let sign = d > 0 ? 1 : -1
-                    if lastSign != 0, sign != lastSign { reversals += 1 }
-                    lastSign = sign
+    // MARK: Letters
+
+    /// A word of `count` letters about 0.55 em wide, in reading order.
+    static func letters(_ count: Int) -> [LetterPlace] {
+        (0..<count).map { k in
+            LetterPlace(x: (Double(k) + 0.5 - Double(count) / 2) * 0.55, width: 0.55,
+                        along: count > 1 ? Double(k) / Double(count - 1) : 0.5, index: k)
+        }
+    }
+
+    static func poses(_ action: WordAction, t: Double, hold: Double, count: Int, amount: Double = L.wild,
+                      rightToLeft: Bool = false, paper: Bool = false) -> [LetterPose] {
+        LivelyLetters.poses(action, t: t, duration: L.duration(action, hold: hold), intensity: L.intensity(amount: amount, hold: hold),
+                            hold: hold, steady: L.intensity(amount: amount, hold: hold), letters: letters(count), seed: 11,
+                            rightToLeft: rightToLeft, paper: paper)
+    }
+
+    /// Every letter starts and ends in its own place, and none jumps from
+    /// one frame to the next, for quick and held words, short and long.
+    func testEveryLetterMovesWithoutAJumpAndComesHome() {
+        for action in WordAction.allCases where action.movesLetters {
+            for hold in [0.3, 1.2, 2.5] {
+                for count in [1, 4, 11] {
+                    let D = L.duration(action, hold: hold), steps = Int(D * 240)
+                    for t in [0.002, D - 0.002] {
+                        for pose in Self.poses(action, t: t, hold: hold, count: count) {
+                            let label = "\(action) hold \(hold), \(count) letters, t \(t)"
+                            XCTAssertEqual(pose.dx, 0, accuracy: 0.012, label)
+                            XCTAssertEqual(pose.dy, 0, accuracy: 0.012, label)
+                            XCTAssertEqual(pose.sx, 1, accuracy: 0.012, label)
+                            XCTAssertEqual(pose.sy, 1, accuracy: 0.012, label)
+                            XCTAssertEqual(pose.turn, 0, accuracy: 0.6, label)
+                            XCTAssertEqual(pose.opacity, 1, accuracy: 0.02, label)
+                            XCTAssertEqual(pose.height, 0, accuracy: 0.012, label)
+                        }
+                    }
+                    var last = Self.poses(action, t: 0, hold: hold, count: count)
+                    var worst = [Double](repeating: 0, count: 6)
+                    for step in 1...steps + 1 {
+                        let now = Self.poses(action, t: Double(step) / 240, hold: hold, count: count)
+                        for (a, b) in zip(last, now) {
+                            // (A letter blown away is brought back unseen.)
+                            guard a.opacity > 0.02 || b.opacity > 0.02 else { continue }
+                            worst[0] = max(worst[0], abs(a.dx - b.dx)); worst[1] = max(worst[1], abs(a.dy - b.dy))
+                            worst[2] = max(worst[2], abs(a.sx - b.sx)); worst[3] = max(worst[3], abs(a.sy - b.sy))
+                            worst[4] = max(worst[4], abs(a.turn - b.turn)); worst[5] = max(worst[5], abs(a.opacity - b.opacity))
+                        }
+                        last = now
+                    }
+                    // Ems (or a share, or degrees) in 1/240 s.
+                    let label = "\(action) hold \(hold), \(count) letters"
+                    XCTAssertLessThan(worst[0], 0.05, label + " sideways")
+                    XCTAssertLessThan(worst[1], 0.05, label + " up and down")
+                    XCTAssertLessThan(worst[2], 0.09, label + " width")
+                    XCTAssertLessThan(worst[3], 0.03, label + " height")
+                    XCTAssertLessThan(worst[4], 3.5, label + " turn")
+                    XCTAssertLessThan(worst[5], 0.06, label + " opacity")
                 }
-                previous = dy
             }
-            XCTAssertLessThanOrEqual(reversals, 1, "hold \(hold)")
         }
     }
 
-    // MARK: Shatter, Dip
-
-    func testShatterGlowRisesFromNothing() {
-        let D = L.duration(.shatter, hold: 1.2)
-        let A = L.intensity(amount: 1, hold: 1.2)
-        XCTAssertLessThan(LivelyPose.make(.shatter, t: 1.0 / 960, duration: D, intensity: A, hold: 1.2).glow, 0.01)
-        var last = 0.0
-        for k in 1...Int(D * 960) {
-            let glow = LivelyPose.make(.shatter, t: Double(k) / 960, duration: D, intensity: A, hold: 1.2).glow
-            // It rises over 40 ms (0.155 in one step before).
-            XCTAssertLessThan(abs(glow - last), 0.03, "t \(Double(k) / 960)")
-            last = glow
+    /// Grow and Stretch fill out no further than the gap beside them, in a
+    /// long word as in a short one, and less far in a line of a book.
+    func testAWordThatWidensKeepsOutOfItsNeighbours() {
+        for action in [WordAction.grow, .stretch] {
+            let D = L.duration(action, hold: 1.2), A = L.intensity(amount: L.wild, hold: 1.2)
+            for (paper, room) in [(false, 0.28), (true, 0.18)] {
+                for count in [2, 5, 12] {
+                    let places = Self.letters(count), half = 0.55 * Double(count) / 2
+                    var past = 0.0
+                    for step in 0...Int(D * 120) {
+                        let t = Double(step) / 120
+                        let whole = L.wordSize(action, t: t, duration: D, intensity: A, hold: 1.2).x
+                        let set = Self.poses(action, t: t, hold: 1.2, count: count, paper: paper)
+                        for (place, pose) in zip(places, set) {
+                            let middle = (place.x + pose.dx) * whole, wide = place.width * pose.sx * whole / 2
+                            past = max(past, abs(middle) + wide - half)
+                        }
+                    }
+                    XCTAssertLessThan(past, room, "\(action), \(count) letters, paper \(paper)")
+                    XCTAssertGreaterThan(past, 0.05, "\(action) still widens")
+                }
+            }
         }
     }
 
-    /// Dip's squash and stretch changes speed smoothly as the word crosses
-    /// the line (its speed jumped 1.2 a second at 0.32 s and 0.83 s), and
-    /// the stretch coming back up peaks about where it did.
-    func testDipStretchHasNoKink() {
-        let D = L.duration(.dip, hold: 1.2)
-        let A = L.intensity(amount: 1, hold: 1.2)
-        func sy(_ t: Double) -> Double { LivelyPose.make(.dip, t: t, duration: D, intensity: A, hold: 1.2).sy }
-        let h = 1.0 / 960
-        var peak = 1.0, rise = 0.0
-        for k in 2...Int(D * 960) - 2 {
-            let t = Double(k) * h
-            let ahead: Double = (sy(t + h) - sy(t)) / h
-            let behind: Double = (sy(t) - sy(t - h)) / h
-            let kink: Double = abs(ahead - behind)
-            // The audit's floor for a dead stop in size: 0.5 a second.
-            XCTAssertLessThan(kink, 0.5, "t \(t)")
-            peak = max(peak, sy(t))
-            rise = max(rise, -L.dip(t, A: A, duration: D) / (0.1 * A))
+    /// Echo's copies come up behind the word and go back, the furthest the
+    /// faintest.
+    func testEchoesStackUpBehindTheWord() {
+        let D = L.duration(.echo, hold: 1.2)
+        let up = LivelyLetters.echoes(t: 1.0, duration: D, intensity: 1)
+        XCTAssertEqual(up.count, 3)
+        for (near, far) in zip(up, up.dropFirst()) {
+            XCTAssertLessThan(far.dy, near.dy)
+            XCTAssertLessThan(far.opacity, near.opacity)
         }
-        // Until 27 Nov the stretch was 0.03·A·u, u = the rise over 0.1·A.
-        XCTAssertEqual(peak, 1 + 0.03 * A * rise, accuracy: 0.004, "the rebound's stretch")
+        for t in [0.01, D - 0.01] {
+            for call in LivelyLetters.echoes(t: t, duration: D, intensity: 1) { XCTAssertEqual(call.opacity, 0, accuracy: 0.01) }
+        }
+    }
+
+    // MARK: Materials
+
+    /// Each action is letters that move, or a material, or a word that moves
+    /// as one (Hide); Dark alone has no place in Book.
+    func testEveryActionIsDrawnOneWay() {
+        for action in WordAction.allCases {
+            let material = LivelyMaterial.make(action, t: 0.5, duration: L.duration(action, hold: 1.2), intensity: 1, hold: 1.2,
+                                               paper: false, darkText: 0, rightToLeft: false)
+            XCTAssertEqual(material != nil, !action.movesLetters && action != .hide, "\(action)")
+            XCTAssertEqual(action.playsInBook, action != .dark, "\(action)")
+        }
+    }
+
+    /// A shader's numbers never jump (Glitch, which is all jumps, apart).
+    func testMaterialsChangeSmoothly() {
+        for action in WordAction.allCases where !action.movesLetters && action != .hide && action != .glitch {
+            for hold in [0.3, 1.2, 2.5] {
+                let D = L.duration(action, hold: hold), A = L.intensity(amount: 1, hold: hold)
+                func k(_ t: Double) -> SIMD4<Double> {
+                    LivelyMaterial.make(action, t: t, duration: D, intensity: A, hold: hold, paper: false, darkText: 0,
+                                        rightToLeft: false)?.k ?? .zero
+                }
+                var last = k(1.0 / 240)
+                for step in 2..<Int(D * 240) {
+                    let now = k(Double(step) / 240)
+                    let jump = (0..<4).map { abs(now[$0] - last[$0]) }.max() ?? 0
+                    XCTAssertLessThan(jump, 0.09, "\(action) hold \(hold) t \(Double(step) / 240)")
+                    last = now
+                }
+            }
+        }
+    }
+
+    /// The word as drawn in its first and last moments under an action is
+    /// the plain word: nothing pops in or out. White on black, and as ink on
+    /// a page.
+    func testEveryActionBeginsAndEndsAsThePlainWord() throws {
+        guard #available(macOS 15.0, *) else { throw XCTSkip("Letters move on macOS 15 and later") }
+        for paper in [false, true] {
+            func draw(_ action: WordAction, _ t: Double) throws -> [UInt8] {
+                let view = Text("Hold").font(.system(size: 80, weight: .bold)).foregroundStyle(paper ? Color.black : .white)
+                    .livelyLetters()
+                    .modifier(LivelyActionEffect(action: action, elapsed: t, hold: 1.2, amount: 1, size: 80, reduceMotion: false))
+                    .environment(\.lyricActionOnPaper, paper)
+                    .frame(width: 420, height: 260)
+                    .background(paper ? Color.white : Color.black)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 1
+                let image = try XCTUnwrap(renderer.cgImage), data = try XCTUnwrap(image.dataProvider?.data as Data?)
+                var out: [UInt8] = []
+                for y in 0..<image.height { for x in 0..<image.width { out.append(data[y * image.bytesPerRow + x * 4 + 1]) } }
+                return out
+            }
+            let plain = try draw(.dip, 0)
+            let ink = plain.reduce(0.0) { $0 + abs(Double($1) - (paper ? 255 : 0)) }
+            for action in WordAction.allCases {
+                let D = L.duration(action, hold: 1.2)
+                for t in [0.004, D - 0.004] {
+                    let off = zip(try draw(action, t), plain).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) }
+                    XCTAssertLessThan(off / ink, 0.06, "\(action) at \(t), paper \(paper)")
+                }
+                let middle = zip(try draw(action, action == .glitch ? 0.125 : D * 0.45), plain).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) }
+                if action != .pulse { XCTAssertGreaterThan(middle / ink, 0.03, "\(action) is seen, paper \(paper)") }
+            }
+        }
     }
 
     // MARK: Symbols
@@ -121,11 +232,14 @@ final class ActionWordSmoothnessTests: XCTestCase {
     func testGlitchStepsHoldEvenly() {
         XCTAssertEqual(L.glitchSteps, 20)
         XCTAssertEqual((60 / L.glitchSteps).truncatingRemainder(dividingBy: 1), 0)
-        let bursts = L.glitchBursts(duration: 1.45)
-        XCTAssertEqual(bursts.map(\.first), [4, 10, 16])
-        XCTAssertEqual(bursts.map { $0.last + 1 - $0.first }, [4, 3, 2], "four, three and two cuts")
-        XCTAssertEqual(Double(bursts[0].first) / L.glitchSteps, 0.2, accuracy: 0.01)
-        XCTAssertEqual(L.glitchBursts(duration: 0.9).count, 2)
+        for hold in [0.3, 1.2] {
+            let D = L.duration(.glitch, hold: hold)
+            let lost = (0...Int(D * L.glitchSteps)).map { L.glitchLoss(step: $0, duration: D) }
+            XCTAssertEqual(lost.first, 0)
+            XCTAssertEqual(lost.last, 0, "a clean picture at the end")
+            XCTAssertGreaterThan(lost.filter { $0 == 0 }.count, 3, "and between its spells")
+            XCTAssertGreaterThan(lost.max() ?? 0, 0.9)
+        }
     }
 
     // MARK: Hide (N1)
@@ -134,57 +248,14 @@ final class ActionWordSmoothnessTests: XCTestCase {
     /// leaves the word comes back up.
     func testHideFollowsStrengthAndTheSettle() {
         let hold = 1.2, D = L.duration(.hide, hold: hold)
-        let wild = L.hideDepth(1.0, duration: D, intensity: L.intensity(amount: L.wild, hold: hold))
-        let subtle = L.hideDepth(1.0, duration: D, intensity: L.intensity(amount: L.subtle, hold: hold))
+        let wild = L.hideDepth(0.6, duration: D, intensity: L.intensity(amount: L.wild, hold: hold))
+        let subtle = L.hideDepth(0.6, duration: D, intensity: L.intensity(amount: L.subtle, hold: hold))
         XCTAssertEqual(subtle / wild, L.subtle, accuracy: 0.001)
-        XCTAssertEqual(L.hideDepth(1.0, duration: D, intensity: 0), 0)
+        XCTAssertEqual(L.hideDepth(0.6, duration: D, intensity: 0), 0)
         let exit = 0.6
         let after = L.hideDepth(exit + 0.4, duration: D,
                                 intensity: L.intensity(amount: WordActionEffect.settling(at: exit + 0.4, lineExit: exit), hold: hold))
         XCTAssertEqual(after, 0, accuracy: 0.001, "back up as the line leaves (was 1.05 em down)")
-    }
-
-    /// Review 2, #4: as its line left, the hole shrank with the settle
-    /// while the word was still down in it, and the mask (everything above
-    /// the ground, plus the hole) cut the word's sides off along a straight,
-    /// invisible ground line. Whenever any of the word is below the ground,
-    /// the hole now spans the whole word; and it is shut once the line has gone.
-    func testHidesWordIsNeverCutOutsideItsHole() {
-        let size: CGFloat = 40
-        for hold in [0.3, 1.2, 2.5] {
-            let D = L.duration(.hide, hold: hold)
-            for strength in [L.subtle, L.middle, L.wild] {
-                for exit in [Double.infinity, 0.2, 0.45, 0.6, 0.8, 1.0, D - 0.9, D - 0.5] {
-                    for letters in [1, 4, 12] {
-                        // A word `letters` wide (about 0.55 em a letter).
-                        let frame = CGRect(x: 0, y: 0, width: size * 0.55 * CGFloat(letters), height: size * 1.2)
-                        for step in 0...Int(D * 240) {
-                            let t = Double(step) / 240
-                            let settling = WordActionEffect.settling(at: t, lineExit: exit)
-                            let hide = LivelyActionEffect.hideFrame(elapsed: t, duration: D, hold: hold, steady: strength,
-                                                                    settling: settling)
-                            // The word's foot (anchored at its bottom) against the ground.
-                            let below = CGFloat(hide.depth) * size - LivelyHole.ground * size
-                            guard below > 0.5 else { continue }
-                            let rim = LivelyHole.rim(frame: frame, open: hide.open, size: size)
-                            XCTAssertGreaterThanOrEqual(rim.width, frame.width,
-                                "hold \(hold), strength \(strength), exit \(exit), \(letters) letters, t \(t): "
-                                + "\(below) pt under the ground, the hole \(rim.width) wide")
-                            if rim.width < frame.width { return }
-                        }
-                        if exit.isFinite {
-                            let gone = exit + WordActionEffect.settle
-                            if gone < D {
-                                let hide = LivelyActionEffect.hideFrame(elapsed: gone, duration: D, hold: hold,
-                                    steady: strength, settling: WordActionEffect.settling(at: gone, lineExit: exit))
-                                XCTAssertEqual(hide.open, 0, accuracy: 0.0001, "The hole is shut once the line has gone")
-                                XCTAssertEqual(hide.depth, 0, accuracy: 0.0001, "and the word is back")
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // MARK: Picker (N2)
@@ -260,7 +331,7 @@ final class ActionWordSmoothnessTests: XCTestCase {
             XCTAssertEqual(rtl.tilt, -ltr.tilt, accuracy: 1e-12)
             XCTAssertEqual(rtl.sx, ltr.sx); XCTAssertEqual(rtl.sy, ltr.sy)
         }
-        XCTAssertGreaterThan(LivelyPose.make(.rush, t: 0.5, duration: D, intensity: A, hold: 1.2).dx, 0.2)
+        XCTAssertGreaterThan(LivelyPose.make(.rush, t: 0.45, duration: D, intensity: A, hold: 1.2).dx, 0.2)
         let hebrew = Self.line(["אני", "rush"])
         let plan = WordAccentPlan.make(words: hebrew, glue: [false, false], symbols: nil, actions: ["rush": .rush, "מהר": .rush])
         XCTAssertEqual(plan[hebrew[1].presentationID]?.rightToLeft, false)
@@ -272,11 +343,9 @@ final class ActionWordSmoothnessTests: XCTestCase {
 
     // MARK: Right to left for the other directed actions (D11)
 
-    /// Dark, Freeze, Moonlight and Free run from a
-    /// right-to-left word's right; Free's whole word leans the other way.
-    /// Nothing changes for a left-to-right word.
+    /// Every action runs from a right-to-left word's right; Free's whole
+    /// word leans the other way. Nothing changes for a left-to-right word.
     func testDirectedActionsFollowTheReadingDirection() {
-        XCTAssertEqual(WordAction.allCases.filter(\.followsReadingDirection), [.frost, .dark, .moonlight, .free])
         let D = L.duration(.free, hold: 1.2), A = L.intensity(amount: 1, hold: 1.2)
         for t in stride(from: 0.05, to: D, by: 0.05) {
             let ltr = LivelyPose.make(.free, t: t, duration: D, intensity: A, hold: 1.2)
@@ -289,11 +358,11 @@ final class ActionWordSmoothnessTests: XCTestCase {
         if #available(macOS 15.0, *) {
             func renderer(_ action: WordAction, rtl: Bool) -> LivelyGlyphRenderer {
                 LivelyGlyphRenderer(state: LivelyGlyphs(action: action, t: 0.5, duration: 2, intensity: 1, hold: 1.2, size: 40,
-                                                        glow: .white, seed: 11, lift: 0, rightToLeft: rtl), particles: true)
+                                                        seed: 11, rightToLeft: rtl, lettersMove: true), particles: true)
             }
             for action in WordAction.allCases {
                 XCTAssertFalse(renderer(action, rtl: false).readsBackwards, "\(action) left to right is unchanged")
-                XCTAssertEqual(renderer(action, rtl: true).readsBackwards, action.followsReadingDirection)
+                XCTAssertTrue(renderer(action, rtl: true).readsBackwards)
             }
         }
     }
@@ -316,21 +385,6 @@ final class ActionWordSmoothnessTests: XCTestCase {
                 let distance = zip(signature(action), signature(other)).map { abs($0 - $1) }.max() ?? 0
                 XCTAssertGreaterThan(distance, 0.1, "\(action) against \(other)")
             }
-        }
-    }
-
-    // MARK: Dark
-
-    func testDarkVignetteFadesOverBrightBackdrops() {
-        XCTAssertEqual(L.vignetteShare(backdrop: LyricInk().backdrop, darkText: 0), 1, "unchanged over a dark backdrop")
-        XCTAssertEqual(L.vignetteShare(backdrop: 0.12, darkText: 0), 1)
-        XCTAssertEqual(L.vignetteShare(backdrop: 0.35, darkText: 0), 0)
-        XCTAssertEqual(L.vignetteShare(backdrop: 0.08, darkText: 1), 0, "none with dark text")
-        var last = 1.0
-        for k in 0...100 {
-            let share = L.vignetteShare(backdrop: Double(k) / 100, darkText: 0)
-            XCTAssertLessThanOrEqual(share, last)
-            last = share
         }
     }
 }

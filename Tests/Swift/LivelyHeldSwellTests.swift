@@ -3,12 +3,9 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// A held word (Scattered, Constellation, Echo) keeps its layout's swell,
-/// dim and glow while an action draws its letters (`LivelyHeldSwell`).
-/// Review 2, #2: Dissolve and Sink set their letters' opacity outright,
-/// so a letter the sweep had not reached (dimmed to 0.28 when the ink has
-/// no separate sung colour) came up to about full in one frame mid-action,
-/// and Dissolve gave each of a letter's ~70 dust cells its own glow.
+/// A held word (Scattered, Constellation, Echo) keeps its layout's swell and
+/// dim while an action draws its letters (`LivelyHeldSwell`), and loses its
+/// glow for as long, so the letters are seen as they are.
 @MainActor
 final class LivelyHeldSwellTests: XCTestCase {
     static let size: CGFloat = 120
@@ -20,7 +17,7 @@ final class LivelyHeldSwellTests: XCTestCase {
 
     static func glyphs(_ action: WordAction, t: Double) -> LivelyGlyphs {
         LivelyGlyphs(action: action, t: t, duration: LivelyAction.duration(action, hold: 1.2), intensity: 1, hold: 1.2,
-                     size: size, glow: .white, seed: 11, lift: action == .sink ? 0.5 : 0)
+                     size: size, seed: 11, lettersMove: action.movesLetters)
     }
 
     /// The total ink (green channel) of the word drawn white on black.
@@ -40,29 +37,25 @@ final class LivelyHeldSwellTests: XCTestCase {
         return total
     }
 
-    /// Dissolve starts on the first letter between these two frames (its
-    /// centre is about 1/8 across, so its `d` crosses 0.005 at about
-    /// 0.22 s; the second letter's at 0.33 s); nothing has drifted yet.
-    static let beforeDissolve = 0.20, afterDissolve = 0.245
-
-    func testAnUnsweptLetterStaysDimAsDissolveStarts() throws {
+    /// A letter the sweep has not reached stays as dim as the layout has it.
+    func testAnUnsweptLetterStaysDimUnderAnAction() throws {
         guard #available(macOS 15.0, *) else { throw XCTSkip("Letters move on macOS 15 and later") }
-        let held = Self.swell(progress: 0, glow: 0)
-        let before = try XCTUnwrap(Self.ink(.dissolve, t: Self.beforeDissolve, held: held))
-        let after = try XCTUnwrap(Self.ink(.dissolve, t: Self.afterDissolve, held: held))
-        XCTAssertGreaterThan(before, 0)
-        XCTAssertEqual(after / before, 1, accuracy: 0.06, "The dim letter does not jump up as its dust starts")
+        let still = try XCTUnwrap(Self.ink(.wave, t: 0.001, held: Self.swell(progress: 0, glow: 0)))
+        XCTAssertGreaterThan(still, 0)
+        for action in [WordAction.wave, .float, .dip, .hop] {
+            let moving = try XCTUnwrap(Self.ink(action, t: 0.6, held: Self.swell(progress: 0, glow: 0)))
+            XCTAssertLessThan(moving, still * 1.15, "\(action)")
+            XCTAssertGreaterThan(moving, still * 0.7, "\(action)")
+        }
     }
 
-    /// A guard as much as a probe: each cell's glow is clipped to its cell,
-    /// so the ~70 extra shadows barely showed (this passed before the fix);
-    /// the letter now takes its glow once, as a layer.
-    func testDissolveGlowsEachLetterOnce() throws {
-        guard #available(macOS 15.0, *) else { throw XCTSkip("Letters move on macOS 15 and later") }
-        let held = Self.swell(progress: 1, glow: 1)
-        let before = try XCTUnwrap(Self.ink(.dissolve, t: Self.beforeDissolve, held: held))
-        let after = try XCTUnwrap(Self.ink(.dissolve, t: Self.afterDissolve, held: held))
-        XCTAssertEqual(after / before, 1, accuracy: 0.06, "The dust cells do not each add a glow")
+    /// The layout's glow goes as an action begins and is back as it ends.
+    func testTheGlowGivesWayToTheAction() {
+        XCTAssertEqual(LivelyGlyphHook.glowShare(nil), 1)
+        let D = LivelyAction.duration(.shatter, hold: 1.2)
+        XCTAssertEqual(LivelyGlyphHook.glowShare(Self.glyphs(.shatter, t: 0.001)), 1, accuracy: 0.01)
+        XCTAssertEqual(LivelyGlyphHook.glowShare(Self.glyphs(.shatter, t: D / 2)), 0, accuracy: 0.001)
+        XCTAssertEqual(LivelyGlyphHook.glowShare(Self.glyphs(.shatter, t: D - 0.001)), 1, accuracy: 0.01)
     }
 
     /// The layer keeps the swell's growth about each letter's foot (27 Nov
@@ -92,15 +85,5 @@ final class LivelyHeldSwellTests: XCTestCase {
         let grown = try XCTUnwrap(box(sustain: 1))
         XCTAssertEqual(grown.height / still.height, 1.05, accuracy: 0.015)
         XCTAssertEqual(grown.maxY, still.maxY, accuracy: 1.5, "about the foot")
-    }
-
-    /// Sink: a letter's part under the water line (half the word, as when
-    /// the word has gone half under) was drawn at 0.7 to 1, not dimmed.
-    func testAnUnsweptLetterStaysDimAsItSinks() throws {
-        guard #available(macOS 15.0, *) else { throw XCTSkip("Letters move on macOS 15 and later") }
-        let held = Self.swell(progress: 0, glow: 0)
-        let still = try XCTUnwrap(Self.ink(.dissolve, t: Self.beforeDissolve, held: held))
-        let sinking = try XCTUnwrap(Self.ink(.sink, t: 0.9, held: held))
-        XCTAssertLessThan(sinking, still * 1.1, "Under the water line the letter is no brighter than it was")
     }
 }

@@ -333,7 +333,7 @@ final class BookLayoutTests: XCTestCase {
     }
 
     /// The owner's "add the word by word ghost preview thing from normal layouts in there".
-    func testAReadingShowsFaintlyWhenItsWordIsNextAndIsSungALetterAtATime() throws {
+    func testAReadingShowsFaintlyWhenItsWordIsNextAndIsWrittenAlongWithTheVoice() throws {
         var song = self.song
         song[1] = line("海の 見える 町", song[1].start, step: 0.45)
         let page = page(song), measure = BookMeasure(metrics: .book), place = try XCTUnwrap(page.place(row: 1))
@@ -346,12 +346,6 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertEqual(note.preview(at: note.start, lead: nil), 0, "none with the setting off")
             // Only ever the next word's.
             if let after = note.after { XCTAssertEqual(note.preview(at: after, lead: 1.2), 0) }
-            let ghost = BookReading.Note.inked * BookReading.Note.ghost
-            let halfway = (0..<5).map { BookReading.Note.strength($0, of: 5, voice: note.voice(at: (note.start + note.end) / 2), from: ghost) }
-            XCTAssertEqual(halfway, halfway.sorted(by: >))
-            XCTAssertGreaterThan(halfway[0], halfway[4] + 0.4)
-            XCTAssertEqual(BookReading.Note.strength(0, of: 5, voice: 0, from: ghost), ghost, "no blink as it is taken up")
-            XCTAssertEqual(BookReading.Note.strength(4, of: 5, voice: 1, from: ghost), BookReading.Note.inked, accuracy: 1e-9)
         }
         // One over the whole line keeps to the words under it.
         let lyrics = place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == 1 }
@@ -1162,6 +1156,57 @@ final class BookLayoutTests: XCTestCase {
     }
 
     // MARK: Backing vocals, duets and credits
+
+    /// "background vocals should only fade in right before its sung for
+    /// book" (the owner, 23 Dec 2026): nothing of one until half a second
+    /// before its own word, and all of it as the word begins.
+    func testABackingVocalFadesInOnlyJustBeforeItIsSung() throws {
+        var song = self.song
+        song[1] = line("hold me tonight (hold me)", 4, step: 0.7)
+        let page = BookPage.compose(song, seed: 7, metrics: metrics)
+        let place = try XCTUnwrap(page.place(row: 1))
+        let backing = page.lines.flatMap(\.parts).compactMap(\.lyric).filter { $0.row == 1 && $0.backing }
+        XCTAssertEqual(backing.count, 2)
+        for lyric in backing {
+            func shown(_ t: Double) -> Double { BookInk.faded(BookInk.progress(lyric, place: place, time: t)) }
+            XCTAssertEqual(shown(lyric.start - 0.53), 0, "nothing while the line before it is sung")
+            XCTAssertLessThan(shown(lyric.start - 0.3), 0.15)
+            XCTAssertEqual(shown(lyric.start), 1, accuracy: 1e-9, "all there as it is sung")
+            var last = 0.0
+            for t in stride(from: lyric.start - 0.6, through: lyric.start, by: 1.0 / 120) {
+                XCTAssertGreaterThanOrEqual(shown(t), last)
+                XCTAssertLessThan(shown(t) - last, 0.05, "a fade")
+                last = shown(t)
+            }
+        }
+    }
+
+    // MARK: The word being sung
+
+    /// "each word should still animate as sung in book" (the owner, 23 Dec
+    /// 2026): its letters rise as the voice crosses them, first to last, and
+    /// settle again, without a jump.
+    func testEachWordLiftsAsItIsSungAndSettlesAgain() {
+        for (start, end) in [(10.0, 10.12), (10, 10.4), (10, 13)] {
+            for along in [0.0, 0.5, 1] {
+                func up(_ t: Double) -> Double { BookVoice.raised(along, start: start, end: end, time: t) }
+                XCTAssertEqual(up(start - 0.05), 0)
+                XCTAssertEqual(up(max(end, start + 0.12) + BookVoice.settle + 0.7), 0, accuracy: 1e-9)
+                let times = Array(stride(from: start - 0.1, to: end + 1.5, by: 1.0 / 240))
+                XCTAssertGreaterThan(times.map(up).max()!, 0.95, "it comes all the way up, however quick")
+                for (a, b) in zip(times, times.dropFirst()) { XCTAssertLessThan(abs(up(b) - up(a)), 0.05) }
+            }
+            // First to last.
+            let t = start + 0.1
+            XCTAssertGreaterThan(BookVoice.raised(0, start: start, end: end, time: t), BookVoice.raised(1, start: start, end: end, time: t))
+            // Drawn apart for as long as any letter is off the page.
+            let lyric = BookPage.Lyric(row: 0, index: 0, start: start, end: end)
+            for t in stride(from: start - 0.5, to: end + 2, by: 1.0 / 60) where !BookVoice.moves(lyric, at: t) {
+                for along in [0.0, 1] { XCTAssertLessThan(BookVoice.raised(along, start: start, end: end, time: t), 0.01, "at \(t)") }
+            }
+        }
+        XCTAssertGreaterThan(BookVoice.raised(0.5, start: 10, end: 13, time: 12.5), 0.99, "a held word stays up")
+    }
 
     /// The owner's "ensure backing vocals do the same thing just not
     /// highlighted and fades the words above the current line": sung within

@@ -27,6 +27,8 @@ final class BookOnDesktop: ObservableObject {
     /// Displays whose player is dressed as a book. Settled as it comes up and
     /// kept until the next time, through a song change and as it fades.
     @Published private(set) var dressed: Set<CGDirectDisplayID> = []
+    /// Whether the player over a page is the book (`BookPlayerLook`), as it comes up.
+    var dresses: () -> Bool = { DesktopOptions.shared.bookPlayer == .book }
     /// Where the player is up.
     @Published private(set) var player: CGDirectDisplayID?
 
@@ -52,7 +54,7 @@ final class BookOnDesktop: ObservableObject {
     /// Called just before the player moves to `display` (nil: goes away).
     func playerMoves(to display: CGDirectDisplayID?) {
         player = display
-        let next = display.flatMap { pages.contains($0) ? $0 : nil }
+        let next = display.flatMap { pages.contains($0) && dresses() ? $0 : nil }
         if let display, dressed.contains(display) != (next != nil) {
             if next != nil { dressed.insert(display) } else { dressed.remove(display) }
         }

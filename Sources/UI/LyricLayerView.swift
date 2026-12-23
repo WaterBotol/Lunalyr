@@ -100,6 +100,8 @@ struct LyricLayer: View {
         }
         return longest + 0.05
     }()
+    /// When an action word, held however long, has come to rest.
+    static func actionEnds(start: Double, end: Double) -> Double { max(end + wordActiveTail, start + actionWordSpan) }
 
     /// What the stage shows on this frame. Looking the lyrics up again for
     /// a song already showing "no lyrics" (a reconnect, a change of source
@@ -433,7 +435,7 @@ struct LyricLayer: View {
                 // after a short word's end: its tail ran at 12 or 24 fps
                 // as the last word of a held line.
                 for word in line.words where time >= word.start - lead
-                    && time <= max(word.end + Self.wordActiveTail, word.start + Self.actionWordSpan) {
+                    && time <= Self.actionEnds(start: word.start, end: word.end) {
                     return .active
                 }
             }
@@ -1081,14 +1083,14 @@ struct LyricLayer: View {
                 let kept = words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
                 var byWord: [Int: WordAccent] = [:]
                 for (index, word) in kept.enumerated() {
-                    if let accent = plan[word.presentationID], accent.action != nil { byWord[index] = accent }
+                    if let accent = plan[word.presentationID], accent.action?.playsInBook == true { byWord[index] = accent }
                 }
                 if !byWord.isEmpty { actions[row] = byWord }
             }
         }
         cache.bookActing = actions.flatMap { row, words in
             let kept = lines[row].words.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-            return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...kept[$0].start + Self.actionWordSpan }
+            return words.keys.filter(kept.indices.contains).map { kept[$0].start - 0.1...Self.actionEnds(start: kept[$0].start, end: kept[$0].end) }
         }
         let userScale = CGFloat(min(1.5, max(0.7, settings.lyricScale)))
         return BookPageView(page: page, time: time, stageSize: layer, framing: framing,

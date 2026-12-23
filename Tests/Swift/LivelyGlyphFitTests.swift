@@ -24,8 +24,8 @@ final class LivelyGlyphFitTests: XCTestCase {
     /// layout sets well below its origin (Georgia), on a Hinge page.
     func testAShrunkWordIsDrawnInItsOwnPlaceWhileItsLettersMove() throws {
         guard #available(macOS 15.0, *) else { throw XCTSkip("Letters move on macOS 15 and later") }
-        let moving = LivelyGlyphs(action: .dip, t: 0.001, duration: 1.7, intensity: 1, hold: 1.2, size: 200, glow: .white,
-                                  seed: 1, lift: 0)
+        let moving = LivelyGlyphs(action: .dip, t: 0.001, duration: 1.7, intensity: 1, hold: 1.2, size: 200,
+                                  seed: 1, lettersMove: true)
         let faces = [LyricFace.sans, .serif, .slab, .soft].map { $0.font(size: 200, hero: true) } + [.custom("Georgia", size: 200)]
         for font in faces {
             for width: CGFloat in [200, 2000] {

@@ -164,7 +164,7 @@ final class WordAccentsTests: XCTestCase {
         XCTAssertNil(defaults[words[3].presentationID]?.action, "not with the default list")
         XCTAssertEqual(LivelyAction.hideDepth(0, duration: 2, intensity: 1), 0)
         XCTAssertEqual(LivelyAction.hideDepth(2, duration: 2, intensity: 1), 0)
-        XCTAssertGreaterThan(LivelyAction.hideDepth(1.0, duration: 2, intensity: 1), 1.5, "under the ground while hidden")
+        XCTAssertGreaterThan(LivelyAction.hideDepth(0.6, duration: 2, intensity: 1), 1.3, "out of sight while hidden")
     }
 
     func testTheNewActionsAreInTheDefaultList() {
@@ -261,7 +261,7 @@ final class WordAccentsTests: XCTestCase {
                 let pose = LivelyAction.reduceMotionCue(action, elapsed: duration * Double(step) / 100, duration: duration)
                 XCTAssertEqual(pose.dx, 0); XCTAssertEqual(pose.dy, 0); XCTAssertEqual(pose.turn, 0)
                 XCTAssertEqual(pose.tilt, 0); XCTAssertEqual(pose.sx, 1); XCTAssertEqual(pose.sy, 1)
-                XCTAssertEqual(pose.opacity, 1); XCTAssertEqual(pose.twister, 0); XCTAssertEqual(pose.vignette, 0)
+                XCTAssertEqual(pose.opacity, 1)
                 let rgb = NSColor(pose.multiply).usingColorSpace(.sRGB)!
                 for channel in [rgb.redComponent, rgb.greenComponent, rgb.blueComponent] {
                     XCTAssertLessThanOrEqual(channel, 1.0001, "\(action): multiplying never lightens")
@@ -571,30 +571,6 @@ final class WordAccentsTests: XCTestCase {
         }
     }
 
-    /// Spin's whirlwind and glow are at rest on every frame near the end,
-    /// however the frame falls (a speed measured across the end once read
-    /// the settled 720° as a jump and flashed the whole funnel for a frame).
-    func testSpinWhirlwindIsAtRestAtTheEnd() {
-        for hold in [0.3, 0.6, 1.2, 2.5] {
-            let D = LivelyAction.duration(.spin, hold: hold)
-            let A = LivelyAction.intensity(amount: LivelyAction.wild, hold: hold)
-            for k in 0...400 {
-                let t = D - 0.02 + Double(k) * 0.00005
-                let pose = LivelyPose.make(.spin, t: t, duration: D, intensity: A, hold: hold)
-                XCTAssertLessThan(pose.twister, 0.02, "hold \(hold) t \(t)")
-                XCTAssertLessThan(pose.glow, 0.05, "hold \(hold) t \(t)")
-                XCTAssertLessThan(LivelyAction.spinSpeed(t, A: A, hold: hold, duration: D), 0.02, "hold \(hold) t \(t)")
-            }
-            var last = 0.0
-            for step in 0...Int(D * 2000) {
-                let t = Double(step) / 2000
-                let twister = LivelyPose.make(.spin, t: t, duration: D, intensity: A, hold: hold).twister
-                XCTAssertLessThan(abs(twister - last), 0.05, "hold \(hold) t \(t)")
-                last = twister
-            }
-        }
-    }
-
     /// The lively symbol entrance starts still (at its from-pose, unseen)
     /// and is exactly at rest once done, for every action and none.
     func testSymbolEntranceStartsAndEndsAtRest() {
@@ -620,27 +596,6 @@ final class WordAccentsTests: XCTestCase {
         }
         XCTAssertNil(WordSymbolMark.entering(elapsed: SymbolEntrancePose.duration))
         XCTAssertNil(WordSymbolMark.entering(elapsed: -1))
-    }
-
-    func testLivelyLetterCurvesAreContinuous() {
-        for hold in [0.3, 1.2, 2.5] {
-            for (name, D, curve) in [
-                ("hop", LivelyAction.duration(.hop, hold: hold), { (t: Double, D: Double) in LivelyAction.hop(t, A: 1, hold: hold, duration: D).dy }),
-                ("dip", LivelyAction.duration(.dip, hold: hold), { LivelyAction.dip($0, A: 1, duration: $1) }),
-                ("melt", LivelyAction.duration(.melt, hold: hold), { LivelyAction.melt($0, delay: 0.2, duration: $1) }),
-                ("sink", LivelyAction.duration(.sink, hold: hold), { LivelyAction.sink($0, delay: 0.3, duration: $1) }),
-                ("shrink", LivelyAction.duration(.shrink, hold: hold), { LivelyAction.shrink($0, A: 1, duration: $1) }),
-            ] as [(String, Double, (Double, Double) -> Double)] {
-                XCTAssertEqual(curve(0.002, D), 0, accuracy: 0.01, name)
-                XCTAssertEqual(curve(D - 0.002, D), 0, accuracy: 0.01, name)
-                var last = 0.0
-                for step in 1...Int(D * 240) + 1 {
-                    let value = curve(Double(step) / 240, D)
-                    XCTAssertLessThan(abs(value - last), 0.05, "\(name) hold \(hold) step \(step)")
-                    last = value
-                }
-            }
-        }
     }
 
     /// Owner, 3 Dec: a whole Japanese line, set as one run, was pulled wide

@@ -26,7 +26,7 @@ final class ActionPaceTests: XCTestCase {
     func testRatesThatWouldStrobeAreCapped() {
         XCTAssertEqual(LivelyAction.pace(.spin, hold: 0.2), 1.5, accuracy: 1e-9)
         XCTAssertEqual(LivelyAction.pace(.flicker, hold: 0.2), 1.4, accuracy: 1e-9)
-        XCTAssertEqual(LivelyAction.pace(.shatter, hold: 0.2), 1.2, accuracy: 1e-9)
+        XCTAssertEqual(LivelyAction.pace(.shatter, hold: 0.2), 1.4, accuracy: 1e-9)
         for action in [WordAction.shake, .pulse, .glitch] {
             XCTAssertEqual(LivelyAction.pace(action, hold: 0.2), 1, "\(action)")
         }

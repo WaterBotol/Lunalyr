@@ -71,7 +71,9 @@ private struct OptionalGlow: ViewModifier {
     let colour: Color
     let strength: Double
     let radius: CGFloat
+    @Environment(\.lyricLivelyGlyphs) private var lively
     func body(content: Content) -> some View {
+        let strength = strength * LivelyGlyphHook.glowShare(lively)
         if strength > 0.002 {
             content.shadow(color: colour.opacity(strength), radius: radius)
         } else {
@@ -564,10 +566,10 @@ private struct HeldWordText: View {
                 // The action's renderer carries the held swell on, so the
                 // word doesn't change size where the action starts or ends.
                 Text(label).font(font).foregroundStyle(ink.rest)
-                    .livelyLetters(held: LivelyHeldSwell(progress: progress, sustain: reduceMotion ? 0 : sustain, glow: glow,
+                    .livelyLetters(held: LivelyHeldSwell(progress: progress, sustain: reduceMotion ? 0 : sustain, glow: glow * LivelyGlyphHook.glowShare(lively),
                         rightToLeft: rightToLeft, glowColour: ink.glow, dim: ink.sweeps ? 1 : ink.dim, scale: Self.glyphScale))
                     .textRenderer(HeldGlyphRenderer(progress: progress, sustain: reduceMotion ? 0 : sustain,
-                        glow: glow, rightToLeft: rightToLeft, pointSize: pointSize, glowColour: ink.glow,
+                        glow: glow * LivelyGlyphHook.glowShare(lively), rightToLeft: rightToLeft, pointSize: pointSize, glowColour: ink.glow,
                         dim: ink.sweeps ? 1 : ink.dim))
                 if ink.sweeps && tint > 0 {
                     Text(label).font(font).foregroundStyle(ink.sung)
@@ -585,7 +587,7 @@ private struct HeldWordText: View {
             // the light sweeps through it in reading order.
             SungText(label: label, font: font, fill: progress, tint: tint, rightToLeft: rightToLeft, ink: ink)
                 .scaleEffect(reduceMotion ? 1 : 1 + Self.letterScale * sustain * Easing.smoothstep(progress), anchor: .bottom)
-                .shadow(color: ink.glow.opacity(0.55 * glow * progress), radius: 6 + 18 * glow * progress)
+                .shadow(color: ink.glow.opacity(0.55 * glow * progress * LivelyGlyphHook.glowShare(lively)), radius: 6 + 18 * glow * progress)
         }
     }
 }
@@ -828,6 +830,8 @@ struct ScatteredLyricText: View {
             .equatable()
             // An action word's motion, over its entrance and inside its slot.
             .wordAction(accent, start: onset, end: run.source.end, time: time, size: run.metrics.size, glow: frame.ink.glow)
+            // On its tile, that moves, not the letters off it.
+            .environment(\.lyricActionOnCard, tiles)
             .modifier(WordFloat(drift: vc_idle_drift(run.seed, floatTime, idle), leave: leave,
                                 size: run.metrics.size, seed: run.seed, reduceMotion: reduceMotion,
                                 presence: presence))
