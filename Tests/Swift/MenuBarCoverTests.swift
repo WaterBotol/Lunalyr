@@ -106,6 +106,29 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertEqual(MenuBarCover.readings([second], windows: none, ownWindows: [11])[1]?.barHeight, 0)
     }
 
+    /// macOS 27's own shade behind the menu bar reaches below it: the strip
+    /// covers all of it, unless something of the user's is up there.
+    func testTheStripGoesAsDeepAsTheSystemsShade() {
+        let over = levels.icons + 1
+        func shade(_ more: [DesktopWindowRecord] = [], own: Set<CGWindowID> = [], floating: Set<CGWindowID> = [], covers: Bool = true) -> [CGFloat?] {
+            let deep = [window(70, over, CGRect(x: main.frame.minX, y: main.frame.minY, width: main.frame.width, height: 122)),
+                        window(71, over, CGRect(x: notched.frame.minX, y: notched.frame.minY, width: notched.frame.width, height: 94))]
+            let read = MenuBarCover.readings([main, notched], windows: desktop + deep + more, ownWindows: own.union([11, 12]), floating: floating, coversShade: covers)
+            return [read[1]?.shade, read[2]?.shade]
+        }
+        XCTAssertEqual(shade(), [122, 94])
+        XCTAssertEqual(readings()[1]?.shade, 0, "an older macOS has none")
+        XCTAssertEqual(shade(covers: false), [0, 0], "the desktop's icons are showing")
+        let corner = window(72, over, CGRect(x: 0, y: 0, width: 28, height: 28))
+        XCTAssertEqual(shade([corner]), [122, 94], "the screen's rounded corners are nobody's")
+        let widget = window(73, over, CGRect(x: 40, y: 60, width: 170, height: 170))
+        XCTAssertEqual(shade([widget]), [0, 94])
+        XCTAssertEqual(shade([window(73, over, CGRect(x: 40, y: 130, width: 170, height: 170))]), [122, 94], "clear of it")
+        let lyrics = window(74, levels.normal + 3, CGRect(x: 900, y: 40, width: 700, height: 120))
+        XCTAssertEqual(shade([lyrics], own: [74], floating: [74]), [0, 94], "the floating lyrics")
+        XCTAssertEqual(shade([lyrics], own: [74]), [122, 94], "the player's panel, mostly empty")
+    }
+
     func testTheStripsFrame() {
         let screen = CGRect(x: -1728, y: -448, width: 1728, height: 1117)
         let strip = MenuBarCover.frame(on: screen, barHeight: 33, tail: 28)
@@ -286,6 +309,17 @@ final class MenuBarCoverTests: XCTestCase {
             let mask = try XCTUnwrap(view.layer?.mask as? CAGradientLayer)
             XCTAssertEqual(mask.frame.maxY, height, accuracy: 0.001, "at the top of the screen")
             XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
+            // As deep as the system's shade with a Book page on it; other
+            // wallpapers' lyrics can be up there, and black is no picture.
+            view.shade = 94
+            view.layoutSubtreeIfNeeded()
+            XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
+            view.showPage(AnyView(Color.white))
+            XCTAssertEqual(mask.frame.height, tail == MenuBarCoverMotion.tail ? 94 + tail : bar + tail, accuracy: 0.001)
+            view.showPage(nil)
+            XCTAssertEqual(mask.frame.height, bar + tail, accuracy: 0.001)
+            view.shade = 0
+            view.layoutSubtreeIfNeeded()
             let picture = try XCTUnwrap(CGContext(data: nil, width: 1, height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
                                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -565,7 +599,7 @@ final class MenuBarCoverTests: XCTestCase {
         for amount in [0.03, 0.08, 0.15, 0.3, 0.5, 0.8, 1] {
             let whole = try pixels(sheet.modifier(BookClosing(shut: amount, board: board, desk: desk, stage: stage)).frame(width: stage.width, height: stage.height))
             MenuBarBook.shared.follow(amount, on: 4346)
-            let copy = MenuBarPage(displayID: 4346, shut: BookShut(amount: amount, board: board, desk: desk), stage: stage,
+            let copy = MenuBarPage(displayID: 4346, shut: BookShut(amount: amount, board: board, desk: desk), stage: stage, reach: height,
                                    page: AnyView(sheet.modifier(BookCloses(stage: stage)).frame(width: stage.width, height: stage.height)))
             var strips = [("page", try pixels(copy.frame(width: stage.width, height: height).clipped()))]
             if amount == 1 { strips.append(("at rest", try pixels(BookAtRest(board: board, desk: desk, stage: stage).frame(width: stage.width, height: height, alignment: .top).clipped()))) }

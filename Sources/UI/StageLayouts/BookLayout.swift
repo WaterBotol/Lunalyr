@@ -386,7 +386,7 @@ struct BookPage: Equatable {
         /// song before burnt its words off as it ended), and it starts to
         /// come in this long after.
         /// (Nothing of it shows for the first half second of that.)
-        static let opening = 0.4
+        static let opening = 0.1
 
         /// The page's words burn off, and on again, as a word of a lyric
         /// comes in (`BookFading`), each place starting up to `spread`
@@ -394,12 +394,17 @@ struct BookPage: Equatable {
         static let spread = 1.0
         static var pageGone: Double { spread + BookInk.soak }
         /// How long each part of the introduction takes to burn in, and
-        /// all of it to burn off before the page comes back.
-        static let enters = 1.8, leaving = 1.4
+        /// all of it to burn off as the page comes back: it starts `after`
+        /// the page's words do, which show little at first, so that one
+        /// turns into the other with no bare page between (the owner, 23 Dec
+        /// 2026: "so it feels less like two events").
+        static let enters = 1.8, leaving = 1.4, after = 0.15
         /// Within how long every place in a part catches, of that.
         static let catching = 0.4
         /// The border catches this long before the first part.
         static let borderFirst = 0.2
+        /// A credit's name, this long after what they did.
+        static let nameAfter = 0.2
 
         /// Whether the page's words are fading or gone at `time`.
         func veiled(at time: Double) -> Bool { time > hide && (back.map { time < $0 + Self.pageGone } ?? true) }
@@ -442,7 +447,7 @@ struct BookPage: Equatable {
         /// (The introduction coming in on the bare page and being read,
         /// going again, and the page coming back.)
         static func reading(credits: Int, headed: Bool) -> Double {
-            opening + enters + 0.8 + leaving + pageGone + (headed ? 1.05 : 0.3) + 0.3 * Double(credits)
+            opening + enters + 0.8 + pageGone + (headed ? 1.05 : 0.3) + 0.3 * Double(credits)
         }
 
         /// "Produced by: Someone" as its role and names; a credit without a
@@ -943,7 +948,7 @@ struct BookPage: Equatable {
         let albumed = album.map { Colophon.Heading(text: $0, start: albumAt) }
         if headed, !split.isEmpty { at += 0.35 }
         let leaves = opening ? (drifts ? early : due) : nil
-        let room = leaves.map { $0 - Colophon.leaving - 0.8 - Colophon.enters - at } ?? 0
+        let room = leaves.map { $0 - 0.8 - Colophon.enters - at } ?? 0
         let stagger = opening ? min(0.8, max(0.15, room / Double(max(1, split.count - 1)))) : 0.25
         let out = split.enumerated().map { k, credit in
             Colophon.Credit(role: credit.role, names: credit.names, start: at + (headed ? 0 : 0.2) + stagger * Double(k))

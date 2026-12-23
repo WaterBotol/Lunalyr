@@ -129,6 +129,9 @@ final class LyricSceneMemory: ObservableObject {
         /// off), and how long its bare paper takes to go where no page
         /// follows it.
         static let pageIn = 0.6, pageStays = BookPage.Cut.gone + 0.1, pageOut = 0.6
+        /// The longest its ink can take once the next page is there: an
+        /// introduction goes as the next song's comes in, part by part.
+        static let inkStays = 7.5
         /// How long the bare paper waits for the next song's lyrics to be
         /// found, before the wallpaper comes back.
         static let pageWaits = 6.0
@@ -211,8 +214,8 @@ final class LyricSceneMemory: ObservableObject {
             let bare = self.wall + Fade.pageStays
             let goes: Double
             if let followed {
-                if followed.page { return wall < max(bare, followed.wall + Fade.pageIn) ? startPresence : 0 }
-                goes = max(bare, followed.wall)
+                if followed.page { return burns(at: wall) ? startPresence : 0 }
+                goes = max(bare, followed.wall, min(followed.wall, self.wall + BookPage.Cut.holds) + Fade.pageStays)
             } else {
                 goes = self.wall + Fade.pageWaits
             }
@@ -220,7 +223,14 @@ final class LyricSceneMemory: ObservableObject {
         }
 
         /// Whether its ink is still burning off.
-        func burns(at wall: Double) -> Bool { fade == .page && wall < self.wall + Fade.pageStays }
+        func burns(at wall: Double) -> Bool {
+            guard fade == .page else { return false }
+            guard let followed else { return wall < self.wall + BookPage.Cut.holds + Fade.pageStays }
+            return wall < (followed.page ? followed.wall + Fade.inkStays : self.wall + held(at: wall) + Fade.pageStays)
+        }
+
+        /// How long an introduction on its page waited for the next song's.
+        func held(at wall: Double) -> Double { min(BookPage.Cut.holds, max(0, (followed?.wall ?? wall) - self.wall)) }
 
         /// A song change dissolves softly; a seek or a source upgrade, which
         /// redraw much the same lines in place, must not blur them.

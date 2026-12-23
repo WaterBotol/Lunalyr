@@ -30,6 +30,9 @@ enum MenuBarCover {
         var bare = false
         /// 0 when it has no menu bar to cover.
         var barHeight: CGFloat = 0
+        /// How far down macOS shades the wallpaper behind the menu bar
+        /// (`shade`); 0 where it doesn't, or the strip must not go so far.
+        var shade: CGFloat = 0
         /// Open menus hanging from its menu bar.
         var menus: Set<CGWindowID> = []
         /// Other things there: a status item's panel, Control Center, but
@@ -39,6 +42,7 @@ enum MenuBarCover {
 
     /// Window levels, as CoreGraphics numbers them.
     struct Levels: Equatable, Sendable {
+        var icons = Int(CGWindowLevelForKey(.desktopIconWindow))
         var normal = Int(CGWindowLevelForKey(.normalWindow))
         var dock = Int(CGWindowLevelForKey(.dockWindow))
         var menuBar = Int(CGWindowLevelForKey(.mainMenuWindow))
@@ -47,11 +51,12 @@ enum MenuBarCover {
     }
 
     /// Every display's reading. `ownWindows` are Lunalyr's desktop surfaces
-    /// and floating lyrics; its Settings window is a window like any other.
+    /// and floating lyrics (`floating`: those alone); its Settings window is a
+    /// window like any other.
     /// Nothing is bare in an empty or failed list.
     static func readings(_ displays: [DesktopDisplayRecord], windows: [DesktopWindowRecord],
                          ownWindows: Set<CGWindowID>, stageManager: Bool = false,
-                         levels: Levels = Levels()) -> [CGDirectDisplayID: Reading] {
+                         floating: Set<CGWindowID> = [], coversShade: Bool = true, levels: Levels = Levels()) -> [CGDirectDisplayID: Reading] {
         let others = windows.filter { !ownWindows.contains($0.number) && $0.alpha >= faintest }
         // Stage Manager lists the windows in its strip somewhere other than
         // where they show, so there no display is bare until no display has one.
@@ -65,6 +70,10 @@ enum MenuBarCover {
             let app = stageManager ? anyApp : showsApp(display, windows: others, levels: levels)
             reading.bare = wallpaperShows && !app
             reading.barHeight = barHeight(display, windows: others, levels: levels)
+            if coversShade, reading.barHeight > 0 {
+                reading.shade = shade(display, windows: windows.filter { !ownWindows.contains($0.number) || floating.contains($0.number) },
+                                      barHeight: reading.barHeight, levels: levels)
+            }
             for window in others where hangs(window, from: display, barHeight: reading.barHeight, levels: levels) {
                 if window.layer >= levels.menu { reading.menus.insert(window.number) } else { reading.panels.insert(window.number) }
             }
@@ -103,6 +112,29 @@ enum MenuBarCover {
         if left <= 0 { return listed }
         return abs(listed - left) <= 4 ? max(listed, left) : left
     }
+
+    /// How far down `display` macOS 27 shades the wallpaper for its menu bar
+    /// to be read on: a window of its own just over the desktop icons, some
+    /// three or four times as deep as the bar. A strip only as deep as the
+    /// bar left the foot of that shade showing, a dark line under a brighter
+    /// band (the owner, 23 Dec 2026). 0 where a widget or the floating
+    /// lyrics are up there, which the strip would lie over.
+    static func shade(_ display: DesktopDisplayRecord, windows: [DesktopWindowRecord], barHeight: CGFloat, levels: Levels) -> CGFloat {
+        let deep = windows.filter { window in
+            window.layer > levels.icons && window.layer < levels.normal && abs(window.bounds.minY - display.frame.minY) <= 1
+                && abs(window.bounds.minX - display.frame.minX) <= 1 && abs(window.bounds.width - display.frame.width) <= 2
+                && window.bounds.height > barHeight && window.bounds.height <= deepestShade
+        }.map(\.bounds.height).max() ?? 0
+        let top = CGRect(x: display.frame.minX, y: display.frame.minY, width: display.frame.width, height: deep)
+        let taken = windows.contains { window in
+            guard window.layer >= levels.icons, window.layer < levels.dock, window.alpha >= faintest,
+                  window.bounds.width < display.frame.width * 0.9 else { return false }
+            let there = window.bounds.intersection(top)
+            return !there.isNull && there.width >= smallestWindow && there.height > 0 && window.bounds.height >= smallestWindow
+        }
+        return taken ? 0 : deep
+    }
+    static let deepestShade: CGFloat = 200
 
     /// Whether `window` hangs from the menu bar, as a menu or a status
     /// item's panel does. The menu bar and other full-width strips don't,

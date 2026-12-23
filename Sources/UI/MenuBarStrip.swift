@@ -150,10 +150,10 @@ struct MenuBarPage: View {
     let shut: BookShut
     var dimmed = false
     var stage = CGSize.zero
+    /// How much of the stage's top the strip shows.
+    var reach: CGFloat = 0
     let page: AnyView
     @ObservedObject private var book = MenuBarBook.shared
-    /// More than any menu bar and the fade under it.
-    static let reach: CGFloat = 96
 
     var body: some View {
         let amount = book.shut[displayID] ?? 0, past = shut.board != nil && amount > 0.0005 && !BookPose(shut: amount, stage: stage).readsPage
@@ -163,7 +163,7 @@ struct MenuBarPage: View {
                 .opacity(past ? 0 : 1)
             // The closing of the whole stage, for a strip of it, took as much
             // from the graphics card as the wallpaper's own.
-            if past { BookAtRest(board: shut.board, desk: shut.desk, stage: stage, shut: amount, top: Self.reach) }
+            if past { BookAtRest(board: shut.board, desk: shut.desk, stage: stage, shut: amount, top: reach) }
         }
             // (From nothing: a page taller than the strip, as one closing is,
             // was set by its middle.)

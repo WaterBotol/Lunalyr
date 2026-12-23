@@ -42,6 +42,18 @@ extension BookPage {
         /// How long the page then takes to burn off, as the next song's
         /// introduction burns on.
         static let gone = 1.2
+        /// How long its introduction was left up, waiting for the next
+        /// song's page, and the longest it is.
+        var held = 0.0
+        static let holds = 2.5
+        /// Seconds since the next song's introduction started to come in,
+        /// where it opens on one: this one goes as that comes, each part
+        /// under the other's, one fire going through both (the owner, 23 Dec
+        /// 2026: "fade them into eachother rather than fade one out then one in").
+        var next: Double? = nil
+        /// When that one's credits start, from its own start: they can come
+        /// further apart than this one's did, which wait for them.
+        var credits: [Double] = []
     }
 
     /// The page is bare this long before the song is over.
@@ -102,6 +114,19 @@ extension BookPage {
         return page
     }
 
+    /// The page of a song whose lyrics were found only `late` seconds into
+    /// it, the last one's introduction still up: its own starts to come in
+    /// as the page does, in step with that one going, as far as there is
+    /// time to read it.
+    func arriving(late: Double) -> BookPage {
+        guard late > 0, late <= Cut.holds, let intro = colophon, intro.opens, let back = intro.back else { return self }
+        let spare = back + Colophon.after - 0.6 - Colophon.enters - Colophon.nameAfter - intro.last
+        var page = self
+        page.colophon = intro.later(by: min(late, max(0, spare)))
+        page.colophon?.hide = intro.hide
+        return page
+    }
+
     /// The page's words, while they are not simply there: burning off for
     /// the introduction, gone, burning back, or going as the song ends.
     func fading(at time: Double) -> BookFading? {
@@ -150,7 +175,7 @@ extension BookPage {
     /// A part of the introduction that starts to come in at `start`.
     func introduction(from start: Double, at time: Double) -> BookFading {
         let time = cut?.at ?? time
-        let goes = min(colophon?.back.map { $0 - Colophon.leaving } ?? .infinity, closes ?? .infinity)
+        let goes = min(colophon?.back.map { $0 + Colophon.after } ?? .infinity, closes ?? .infinity)
         let coming = BookFading(since: min(time, goes) - start, spread: Colophon.catching, soak: Colophon.enters - Colophon.catching, coming: true)
         let going = BookFading(since: 0, spread: Colophon.catching, soak: Colophon.leaving - Colophon.catching, coming: false)
         var fading = coming
@@ -158,14 +183,22 @@ extension BookPage {
             fading = coming.isWhole ? going.cut(time - goes) : coming.cut(time - goes)
         }
         guard let cut else { return fading }
-        if fading.coming, fading.isWhole { fading = going }
-        return fading.cut(cut.age * fading.length / Cut.gone)
+        guard fading.coming, fading.isWhole else { return fading.cut(cut.age * fading.length / Cut.gone) }
+        if let next = cut.next, let colophon {
+            var part = start - colophon.start
+            if let own = colophon.credits.lastIndex(where: { $0.start <= start + 1e-6 }), !cut.credits.isEmpty {
+                part = cut.credits[min(own, cut.credits.count - 1)] + start - colophon.credits[own].start
+            }
+            return BookFading(since: next - part, spread: coming.spread, soak: coming.soak, coming: false)
+        }
+        return going.cut(max(0, cut.age - cut.held) * going.length / Cut.gone)
     }
 
     /// Whether any of the introduction is on the page.
     func introduces(at time: Double) -> Bool {
         guard let colophon else { return false }
-        return !introduction(from: colophon.start - Colophon.borderFirst, at: time).isGone
+        // The first part of it to come, and the last to go.
+        return [colophon.start - Colophon.borderFirst, colophon.last + Colophon.nameAfter].contains { !introduction(from: $0, at: time).isGone }
     }
 }
 

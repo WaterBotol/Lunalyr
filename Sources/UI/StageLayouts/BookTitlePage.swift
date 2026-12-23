@@ -109,7 +109,7 @@ struct BookTitlePage: View {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, credit in
                         VStack(spacing: 0) {
                             if let role = credit.role { line(role, size: 0.62, small: true, strength: 0.58, credit.start) }
-                            line(credit.names, size: 1.0, strength: 0.86, credit.start + (credit.role == nil ? 0 : 0.2), lines: 2)
+                            line(credit.names, size: 1.0, strength: 0.86, credit.start + (credit.role == nil ? 0 : BookPage.Colophon.nameAfter), lines: 2)
                         }
                         .frame(maxWidth: .infinity)
                     }

@@ -163,12 +163,16 @@ final class MenuBarCoverController {
         let own = DesktopWallpaperController.shared.windowIDs.union(ControlPanelController.shared.windowIDs)
             .union(FloatingLyricsController.shared.windowIDs).union(ChatChromeController.shared.windowIDs)
             .union(surfaces.values.compactMap(\.window.windowServerID))
+        let floating = FloatingLyricsController.shared.windowIDs
         generation += 1
         let token = generation
         queue.async {
             let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
             let readings = MenuBarCover.readings(displays, windows: DesktopCoverage.records(from: list), ownWindows: own,
-                                                 stageManager: DesktopCoverage.stageManagerEnabled)
+                                                 stageManager: DesktopCoverage.stageManagerEnabled,
+                                                 floating: floating,
+                                                 // (The strip lies over the desktop's icons too.)
+                                                 coversShade: DesktopCoverage.desktopIconsHidden)
             Task { @MainActor in
                 let controller = MenuBarCoverController.shared
                 guard controller.running, controller.generation == token else { return }
@@ -193,8 +197,8 @@ final class MenuBarCoverController {
             // The wallpaper hands its strip over before it is needed, and
             // says whether it can.
             if bare {
-                feeding[id] = reading.barHeight + MenuBarCoverMotion.longestTail
-                prepare(id, on: screen, barHeight: reading.barHeight)
+                feeding[id] = max(reading.barHeight, reading.shade) + MenuBarCoverMotion.longestTail
+                prepare(id, on: screen, barHeight: reading.barHeight, shade: reading.shade)
             }
             session.step(now: now, eligible: bare && available.contains(id),
                          pointerInBar: MenuBarCover.pointerInBar(pointer, frame: screen.frame, barHeight: reading.barHeight,
@@ -280,11 +284,12 @@ final class MenuBarCoverController {
         DispatchQueue.main.async { MainActor.assumeIsolated { MenuBarCoverController.shared.step() } }
     }
 
-    private func prepare(_ id: CGDirectDisplayID, on screen: NSScreen, barHeight: CGFloat) {
-        let frame = MenuBarCover.frame(on: screen.frame, barHeight: barHeight, tail: MenuBarCoverMotion.longestTail)
+    private func prepare(_ id: CGDirectDisplayID, on screen: NSScreen, barHeight: CGFloat, shade: CGFloat) {
+        let frame = MenuBarCover.frame(on: screen.frame, barHeight: max(barHeight, shade), tail: MenuBarCoverMotion.longestTail)
         if let surface = surfaces[id] {
             surface.retiring = false
             surface.view.barHeight = barHeight
+            surface.view.shade = shade
             if surface.window.frame != frame { surface.window.setFrame(frame, display: true) }
             return
         }
@@ -308,6 +313,7 @@ final class MenuBarCoverController {
         window.setAccessibilityElement(false)
         let view = MenuBarCoverView(frame: NSRect(origin: .zero, size: frame.size))
         view.barHeight = barHeight
+        view.shade = shade
         view.autoresizingMask = [.width, .height]
         window.contentView = view
         window.orderFrontRegardless()
@@ -343,6 +349,12 @@ final class MenuBarCoverView: NSView {
     private var covering = false
     private var tail = MenuBarCoverMotion.tail
     var barHeight: CGFloat = 0 { didSet { if barHeight != oldValue { needsLayout = true; shapeEdge() } } }
+    /// How far down macOS's own shade reaches (`MenuBarCover.shade`).
+    var shade: CGFloat = 0 { didSet { if shade != oldValue { needsLayout = true; shapeEdge() } } }
+    /// How far down it is solid: past that shade only with the page on it,
+    /// which is then all there is up there. (Over another wallpaper it would
+    /// hide what a layout draws so high.)
+    private var solid: CGFloat { !page.isHidden && tail == MenuBarCoverMotion.tail ? max(barHeight, shade) : barHeight }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -380,7 +392,20 @@ final class MenuBarCoverView: NSView {
     func showPage(_ content: AnyView?) {
         guard content != nil || !page.isHidden else { return }
         page.rootView = content ?? AnyView(EmptyView())
+        guard page.isHidden != (content == nil) else { return }
+        let from = edge.presentation() ?? edge
+        let before = (from.bounds, from.position, from.locations, from.colors)
         page.isHidden = content == nil
+        shapeEdge()
+        guard shade > barHeight, covering, !still else { return }
+        // The edge goes down with the page as it comes, and up again.
+        for (key, value) in [("bounds", NSValue(rect: before.0) as Any), ("position", NSValue(point: before.1)), ("locations", before.2 as Any), ("colors", before.3 as Any)] {
+            let move = CABasicAnimation(keyPath: key)
+            move.fromValue = value
+            move.duration = LyricSceneMemory.Fade.pageIn
+            move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            edge.add(move, forKey: "shape-" + key)
+        }
     }
 
     override func layout() {
@@ -391,8 +416,8 @@ final class MenuBarCoverView: NSView {
     private func shapeEdge() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        edge.bounds = CGRect(origin: .zero, size: CGSize(width: bounds.width, height: barHeight + tail))
-        let stops = MenuBarCoverMotion.edgeStops(barHeight: barHeight, tail: tail)
+        edge.bounds = CGRect(origin: .zero, size: CGSize(width: bounds.width, height: solid + tail))
+        let stops = MenuBarCoverMotion.edgeStops(barHeight: solid, tail: tail)
         edge.colors = stops.map { CGColor(gray: 0, alpha: $0.opacity) }
         edge.locations = stops.map { NSNumber(value: $0.location) }
         edge.position = position(lift: MenuBarCoverMotion.appearance(revealed: covering ? 0 : 1, height: edge.bounds.height,

@@ -650,6 +650,14 @@ enum DesktopCoverage {
         return (value as? Bool) ?? ((value as? NSNumber)?.boolValue ?? false)
     }
 
+    /// Whether the desktop's icons are put away (System Settings › Desktop
+    /// & Dock › Show items), so that nothing of the user's is up there.
+    static var desktopIconsHidden: Bool {
+        func on(_ key: String, _ app: String) -> Bool? { (CFPreferencesCopyAppValue(key as CFString, app as CFString) as? NSNumber)?.boolValue }
+        if on("CreateDesktop", "com.apple.finder") == false { return true }
+        return on(stageManagerEnabled ? "HideDesktop" : "StandardHideDesktopIcons", "com.apple.WindowManager") ?? false
+    }
+
     /// The displays as coverage sees them, from AppKit's screens: frames in
     /// AppKit's global coordinates, flipped about the primary display.
     static func displayRecords(_ screens: [(id: CGDirectDisplayID, frame: CGRect, visibleFrame: CGRect)],
