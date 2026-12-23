@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import VersoCustom
 
@@ -1289,6 +1290,104 @@ final class BookLayoutTests: XCTestCase {
         XCTAssertGreaterThan(abs(pastels[pair.first].hue - pastels[pair.second].hue), 1.2)
         // A song with one singer marks as before.
         XCTAssertTrue(BookPage.compose(self.song, seed: 7, metrics: metrics).marks.values.allSatisfy { $0.voice == nil })
+    }
+
+    /// The owner, 24 Dec 2026: "it feels laggy when skipping songs": with
+    /// several songs' pages giving way to each other, none is set twice.
+    @MainActor func testSkippingQuicklySetsEachPageOnce() async throws {
+        let cache = LyricLayerCache()
+        func page(_ n: Int) -> BookPage {
+            cache.bookPage([line("the kettle hums at half past nine", 9 + Double(n)), line("paper boats along the kerb", 14)],
+                           fingerprint: n, title: "Song \(n)", prose: true) { [:] }
+        }
+        let first = (0..<5).map(page)
+        XCTAssertEqual(cache.bookPagesSet, 5)
+        for _ in 0..<10 { XCTAssertEqual((0..<5).map(page), first) }
+        XCTAssertEqual(cache.bookPagesSet, 5, "never again while they are on the stage")
+        // As one song gives way to the next, the next page is set aside: bare
+        // until it is there, and the same page then.
+        cache.bookSetsAside = true
+        let waiting = page(7)
+        XCTAssertTrue(waiting.places.isEmpty); XCTAssertTrue(waiting.bare(at: 0))
+        let deadline = Date().addingTimeInterval(5)
+        while cache.bookPagesSet < 6, Date() < deadline { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(page(7).places.count, 2)
+        XCTAssertEqual(page(7), LyricLayerCache().bookPage([line("the kettle hums at half past nine", 16), line("paper boats along the kerb", 14)],
+                                                           fingerprint: 7, title: "Song 7", prose: true) { [:] })
+    }
+
+    /// The shut book waiting unseen under the page reads no desk from disk.
+    @MainActor func testAnUnseenShutBookReadsNoDesk() {
+        BookDesk.forget()
+        let desk = BookDesk(atmosphere: .grove), board = BookBoard.picture(of: nil)
+        func draw(seen: Bool) {
+            let renderer = ImageRenderer(content: BookAtRest(board: board, desk: desk, stage: CGSize(width: 640, height: 400), seen: seen))
+            _ = renderer.cgImage
+        }
+        draw(seen: false)
+        XCTAssertNil(desk.known)
+        draw(seen: true)
+        XCTAssertNotNil(desk.known)
+        BookDesk.forget()
+    }
+
+    /// The owner, 24 Dec 2026: "the introduction can be fitted into a long
+    /// instrumental bit too!" -- fading in and out like the others, and gone
+    /// well before the singing is back.
+    func testALongInstrumentalHasTheIntroductionToo() throws {
+        let phrases = ["the kettle hums at a quarter to", "I kept your jacket by the door", "all the streetlights know my name", "so I walk a little more"]
+        // Sung from `first` seconds, with one break after the `rows`th line.
+        func made(first: Double, rows: Int, gap: Double, credits: [String] = ["Written by: Ada Fenwick", "Produced by: Tom Hale"]) -> (BookPage, Double, Double) {
+            var lines: [LyricsFetcher.Line] = [], at = first
+            for k in 0..<(rows + 6) {
+                if k == rows { at += gap - 1.2 }
+                lines.append(line(phrases[k % phrases.count], at)); at = lines.last!.end + 1.2
+            }
+            return (BookPage.compose(lines, seed: 11, title: "Half Past Nine", artist: "The Harbour Lights", metrics: metrics, credits: credits),
+                    lines[rows - 1].end, lines[rows].start)
+        }
+        let stage = CGSize(width: 1728, height: 1117), em = BookCamera.typeSize(stage: stage, framing: .closeUp)
+        let view = CGSize(width: stage.width / em, height: stage.height / em)
+        for first in [4.0, 20] { for gap in [18.0, 26, 60] {
+            let (page, over, next) = made(first: first, rows: 16, gap: gap)
+            let intro = try XCTUnwrap(page.interlude, "\(gap)"), back = try XCTUnwrap(intro.back)
+            XCTAssertEqual(intro.title?.text, "Half Past Nine"); XCTAssertEqual(intro.credits.count, 2)
+            XCTAssertGreaterThan(intro.hide, over + 0.5, "the last line is left a moment")
+            XCTAssertLessThan(back + BookPage.Colophon.pageGone, next - 3, "gone well before the singing")
+            XCTAssertFalse(page.introduces(at: over)); XCTAssertFalse(page.introduces(at: next - 3))
+            XCTAssertEqual(page.level(at: over), 1); XCTAssertEqual(page.level(at: next - 3), 1)
+            let read = back - (intro.last + BookPage.Colophon.enters)
+            XCTAssertGreaterThanOrEqual(read, BookPage.Pause.read - 1e-6)
+            XCTAssertLessThan(back - intro.start, BookPage.Pause.longest + 0.01, "it does not outstay itself")
+            for part in [intro.start, intro.last] { XCTAssertTrue(page.introduction(from: part, at: back).isWhole) }
+            // The camera stops on it, and is never thrown about on its way.
+            let stops = BookCamera.stops(page, view: view, framing: .closeUp)
+            func camera(_ time: Double) -> BookCamera { BookCamera.at(time, page: page, view: view, drift: false, stops: stops) }
+            let up = camera(back - 0.5)
+            XCTAssertEqual(Double(up.centre.x), intro.centre, accuracy: 0.05); XCTAssertEqual(Double(up.centre.y), intro.middle, accuracy: 0.05)
+            XCTAssertEqual(up.zoom, BookPage.Colophon.zoom, accuracy: 0.01)
+            var fastest = 0.0
+            for tick in 0...Int((next - 0.9 - over) * 60) {
+                let a = camera(over + Double(tick) / 60).centre, b = camera(over + Double(tick + 1) / 60).centre
+                fastest = max(fastest, Double(hypot(b.x - a.x, b.y - a.y)) * 60)
+            }
+            XCTAssertLessThan(fastest, 7, "a drift, not a dash (ems a second), \(first) \(gap)")
+            let landed = camera(next + 1.2), place = try XCTUnwrap(page.place(row: 16))
+            XCTAssertLessThan(abs(Double(landed.centre.x - place.frame.midX)), 6); XCTAssertLessThan(abs(Double(landed.centre.y - place.frame.midY)), 3)
+            let still = BookCamera.at(back - 0.5, page: page, view: view, drift: false, roams: false, stops: stops)
+            XCTAssertEqual(Double(still.centre.x), intro.centre, accuracy: 0.05, "Reduce Motion")
+            // Given up for another song while it is up, it goes as the others do.
+            var cut = page; cut.cut = .init(at: back - 0.5, age: 0.6)
+            XCTAssertFalse(cut.introduction(from: intro.start, at: back - 0.5).isWhole)
+            cut.cut?.age = BookPage.Cut.gone
+            XCTAssertFalse(cut.introduces(at: back - 0.5))
+        } }
+        // Too short a break, or one in the first moments of the song: none,
+        // and the camera drifts through it as it did.
+        XCTAssertNil(made(first: 20, rows: 16, gap: 13).0.pause)
+        XCTAssertNil(made(first: 4, rows: 3, gap: 26).0.interlude)
+        // More credits than can be read there.
+        XCTAssertNil(made(first: 20, rows: 16, gap: 18, credits: (0..<40).map { "Player \($0): Tom Hale" }).0.interlude)
     }
 
     /// The owner's "for the credits bit also change that to the

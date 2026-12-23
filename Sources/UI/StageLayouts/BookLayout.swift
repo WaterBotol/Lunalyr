@@ -347,6 +347,10 @@ struct BookPage: Equatable {
     var marks: [Int: BookHighlight.Mark] = [:]
     /// The song's credits, set apart in the wall.
     var colophon: Colophon?
+    /// The song's introduction once more, in its longest instrumental, and
+    /// where the camera stops for it there (`Pause`).
+    var interlude: Colophon?
+    var pause: Pause?
     /// When the page's words start burning off as the song ends
     /// (`closing(at:)`), and where the song was given up for another.
     var closes: Double?
@@ -448,6 +452,27 @@ struct BookPage: Equatable {
         }
         struct Plate: Equatable { var start: Double }
 
+        /// The same for an instrumental in the song: on the bare page while
+        /// the camera has stopped there, its parts coming close together.
+        /// Nil where there is no time to read it.
+        func during(_ pause: Pause) -> Colophon? {
+            let from = pause.hide + Self.pageGone
+            var again = later(by: from - start)
+            if let first = again.credits.first?.start {
+                let last = pause.back - Pause.read - Self.enters
+                let apart = min(0.3, (last - first) / Double(max(1, credits.count - 1)))
+                guard last >= first, apart >= 0.15 || credits.count == 1 else { return nil }
+                for index in again.credits.indices { again.credits[index].start = first + apart * Double(index) }
+            }
+            guard again.last + Self.enters + Pause.read <= pause.back + 1e-6 else { return nil }
+            again.hide = pause.hide
+            again.back = pause.back
+            again.centre = Double(pause.centre.x)
+            again.middle = Double(pause.centre.y)
+            again.opens = false
+            return again
+        }
+
         /// How close the camera is on it, and about how high it is (ems):
         /// all of it is in focus.
         static let zoom = 0.72
@@ -473,6 +498,53 @@ struct BookPage: Equatable {
             let names = credit[credit.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             if role.isEmpty || names.isEmpty { return (nil, credit.trimmingCharacters(in: .whitespaces)) }
             return (role, names)
+        }
+    }
+
+    /// The camera's stop in the longest instrumental of a song, for its
+    /// introduction (the owner, 24 Dec 2026: "the introduction can be fitted
+    /// into a long instrumental bit too!"): it drifts off the last line,
+    /// comes to rest as the page's words burn off, and drifts on to the next
+    /// line once they are back. Settled before the page is set, as the next
+    /// line is set where the camera then comes to.
+    struct Pause: Equatable {
+        /// The line sung next.
+        var row: Int
+        /// When the words start burning off, and back.
+        var hide: Double
+        var back: Double
+        /// Where the camera stops.
+        var centre = CGPoint.zero
+        /// The drift off the last line, up to there.
+        var drift: BookCamera.Roam? = nil
+
+        /// The last line is left this long.
+        static let after = 1.0
+        /// All of it is there to be read at least this long, and it is up no
+        /// longer than `longest`, however long the instrumental.
+        static let read = 2.2, shortest = 6.0, longest = 9.0
+        /// The page is whole again at least this long before the camera sets
+        /// off for the next line.
+        static let clear = 3.0
+        /// Not in the first moments of a song, which may have opened on it.
+        static let into = 40.0
+
+        /// How long an instrumental must be.
+        static var needs: Double { after + Colophon.pageGone + shortest + Colophon.pageGone + clear + BookCamera.lead }
+
+        static func longest(_ song: [LyricsFetcher.Line]) -> Pause? {
+            var sung = -Double.infinity
+            var best: (length: Double, pause: Pause)?
+            for row in song.indices where BookPage.sung(song[row]) {
+                let words = BookPage.timedWords(song[row]), start = min(words.first?.start ?? song[row].start, song[row].start)
+                let length = start - sung
+                if sung >= into, length >= needs, length > best?.length ?? 0 {
+                    let hide = sung + after, up = min(longest, length - needs + shortest)
+                    best = (length, Pause(row: row, hide: hide, back: hide + Colophon.pageGone + up))
+                }
+                sung = max(sung, words.last?.end ?? song[row].end)
+            }
+            return best?.pause
         }
     }
 
@@ -674,6 +746,7 @@ struct BookPage: Equatable {
         var lastSpan = (0.0, 0.0)
         var lines: [Line] = []
         var drifts: [Int: BookCamera.Roam] = [:]
+        var pause = Pause.longest(song)
         // Which way across the camera goes next (1 right, -1 left), and for
         // how many lines more before it turns.
         var side = random.int(2) == 0 ? 1.0 : -1.0
@@ -693,6 +766,15 @@ struct BookPage: Equatable {
                 let roam = BookCamera.Roam(down: true, tilt: 0, channel: (side > 0 ? 1 : 2) + 2 * random.int(4))
                 let offset = roam.offset(t)
                 drift = (roam, from, t, CGPoint(x: from.x + offset.x, y: from.y + offset.y))
+                if let stop = pause, stop.row == row {
+                    // It stops on the way for the introduction, and drifts on from there.
+                    let landing = BookCamera.move * BookCamera.Roam.landing
+                    let first = roam.offset(stop.hide + landing - (last.end + Rest.after)), centre = CGPoint(x: from.x + first.x, y: from.y + first.y)
+                    let on = start - BookCamera.lead + landing - stop.back, second = roam.offset(on)
+                    pause?.centre = centre
+                    pause?.drift = roam
+                    drift = (roam, centre, on, CGPoint(x: centre.x + second.x, y: centre.y + second.y))
+                }
             }
             let rowGlue = glue[row].flatMap { $0.count == words.count ? $0 : nil }
                 ?? Array(repeating: false, count: words.count)
@@ -812,7 +894,8 @@ struct BookPage: Equatable {
         }
         let places = places(lines, song: song)
         var page = BookPage(lines: lines, title: nil, chapter: nil, metrics: metrics, space: measure.space,
-                            places: places, height: 0, wall: wall, rests: rests(places, seed: seed, drifts: drifts))
+                            places: places, height: 0, wall: wall, rests: rests(places, seed: seed, drifts: drifts, pause: pause))
+        page.pause = pause.flatMap { $0.drift == nil ? nil : $0 }
         page.marks = BookHighlight.marks(page, seed: seed, voices: BookHighlight.voices(of: song))
         page.covers = covers(page.lines, language: language, measure: measure, seed: seed)
         for place in places {
@@ -834,6 +917,7 @@ struct BookPage: Equatable {
         var page = self
         page.colophon = Self.colophon(credits, title: title, artist: artist, titlePage: titlePage, wall: &wall, rests: &page.rests,
                                       places: places)
+        if let pause { page.interlude = page.colophon?.during(pause) }
         page.wall = wall
         return page
     }
@@ -987,7 +1071,7 @@ struct BookPage: Equatable {
 
     /// Where the camera waits in each break: off in the prose, well clear
     /// of every lyric's line (a screen and more either way).
-    static func rests(_ places: [Place], seed: Int, drifts: [Int: BookCamera.Roam] = [:]) -> [Rest] {
+    static func rests(_ places: [Place], seed: Int, drifts: [Int: BookCamera.Roam] = [:], pause: Pause? = nil) -> [Rest] {
         guard let first = places.first else { return [] }
         var random = BookRandom(seed: seed &* 7 &+ 3)
         let clear = CGSize(width: 34, height: 22)
@@ -1042,6 +1126,13 @@ struct BookPage: Equatable {
         for (a, b) in zip(places, places.dropFirst()) where b.start - a.end >= restGap {
             var rest = Rest(set: a.end + Rest.after, centre: away(from: centre(a)))
             rest.roam = drifts[b.row] ?? roam(from: centre(a), leaving: a, span: b.start - BookCamera.lead - rest.set)
+            if let pause, pause.row == b.row, let first = pause.drift {
+                let on = rest.roam
+                rest.roam = first
+                rests.append(rest)
+                rests.append(Rest(set: pause.hide, centre: pause.centre, zoom: Colophon.zoom))
+                rest = Rest(set: pause.back, centre: pause.centre, roam: on)
+            }
             rests.append(rest)
         }
         if let last = places.last {
@@ -2551,7 +2642,7 @@ struct BookPageView: View {
         // The verse as a paragraph is all in focus, and seen from above.
         let softness = framing == .paragraph ? 0 : CGFloat(look.softness)
         // On the song's introduction the focus opens out to hold all of it.
-        let opened = page.colophon.map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0
+        let opened = page.intro(at: time).map { BookPageView.focusOpened(by: $0, at: Double(camera.centre.y)) } ?? 0
         let box = CGSize(width: stageSize.width, height: min(stageSize.height, strip ?? .infinity))
         let drawn = ZStack(alignment: .topLeading) {
             if layers != .ink {
@@ -2950,7 +3041,7 @@ struct BookSheet: View {
                                margin: SteadyEffect.stepped(max(stageSize.width, stageSize.height) * (1 / max(zoom, 0.05) - 1) / 2 + scale * 3, by: 256)))
             .opacity(bare ? 0 : 1)
             }
-            if let colophon = page.colophon, page.introduces(at: time) {
+            if let colophon = page.intro(at: time), page.introduces(at: time) {
                 // All of the stage but a margin, the camera on it.
                 let seen = BookPage.Colophon.zoom, margin = min(stageSize.width, stageSize.height) / seen * 0.07
                 let wide = stageSize.width / seen - margin * 2, tall = stageSize.height / seen - margin * 2

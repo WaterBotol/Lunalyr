@@ -134,6 +134,14 @@ extension BookPage {
         return page
     }
 
+    /// The introduction the page has around `time`: the one the song opens
+    /// or ends on, or the one in its longest instrumental.
+    func intro(at time: Double) -> Colophon? {
+        let time = cut?.at ?? time
+        if let interlude, let back = interlude.back, time > interlude.hide, time < back + Colophon.pageGone { return interlude }
+        return colophon
+    }
+
     /// The page's words, while they are not simply there: burning off for
     /// the introduction, gone, burning back, or going as the song ends.
     func fading(at time: Double) -> BookFading? {
@@ -141,7 +149,7 @@ extension BookPage {
         var fading: BookFading?
         if let closes, time > closes {
             fading = Self.farewell.cut(time - closes)
-        } else if let colophon, colophon.veiled(at: time) {
+        } else if let colophon = intro(at: time), colophon.veiled(at: time) {
             let coming = colophon.back.map { time >= $0 } ?? false
             fading = BookFading(since: time - (coming ? colophon.back ?? 0 : colophon.hide),
                                 spread: Colophon.spread, soak: BookInk.soak, coming: coming)
@@ -158,7 +166,7 @@ extension BookPage {
     /// 0...1: how much of a bare page is set again, unseen, for it to come
     /// back at once: over the last seconds of the introduction.
     func wakes(at time: Double) -> Double {
-        guard cut == nil, let back = colophon?.back, time < back else { return 0 }
+        guard cut == nil, let back = intro(at: time)?.back, time < back else { return 0 }
         return min(1, max(0, 1 - (back - 0.2 - time) / 1.6))
     }
 
@@ -181,7 +189,7 @@ extension BookPage {
 
     /// A part of the introduction that starts to come in at `start`.
     func introduction(from start: Double, at time: Double) -> BookFading {
-        let time = cut?.at ?? time
+        let time = cut?.at ?? time, colophon = intro(at: time)
         let goes = min(colophon?.back.map { $0 + Colophon.after } ?? .infinity, closes ?? .infinity)
         let coming = BookFading(since: min(time, goes) - start, spread: Colophon.catching, soak: Colophon.enters - Colophon.catching, coming: true)
         let going = BookFading(since: 0, spread: Colophon.catching, soak: Colophon.leaving - Colophon.catching, coming: false)
@@ -203,7 +211,7 @@ extension BookPage {
 
     /// Whether any of the introduction is on the page.
     func introduces(at time: Double) -> Bool {
-        guard let colophon else { return false }
+        guard let colophon = intro(at: time) else { return false }
         // The first part of it to come, and the last to go.
         return [colophon.start - Colophon.borderFirst, colophon.last + Colophon.nameAfter].contains { !introduction(from: $0, at: time).isGone }
     }
