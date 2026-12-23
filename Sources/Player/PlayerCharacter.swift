@@ -195,6 +195,8 @@ struct PlayerSleeves: View {
     static let shown = 2
     /// How much of each shows over the one in front.
     static let step: CGFloat = 15
+    /// How much smaller each is than the one in front, and the first's shade.
+    static let smaller: CGFloat = 0.075, shade = 0.18
 
     /// The songs to come, where their order is known.
     nonisolated static func next(queue: [PlayerQueueItem], orderKnown: Bool, current: String?) -> [PlayerQueueItem] {
@@ -205,11 +207,11 @@ struct PlayerSleeves: View {
     var body: some View {
         ZStack(alignment: .top) {
             ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { index, item in
-                let back = CGFloat(index + 1), scale = 1 - 0.075 * back
+                let back = CGFloat(index + 1), scale = 1 - Self.smaller * back
                 cover(item)
                     .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
                     .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(0.18 + 0.16 * Double(index))) }
+                    .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(Self.shade + 0.16 * Double(index))) }
                     .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
                     .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     .scaleEffect(scale, anchor: .top)

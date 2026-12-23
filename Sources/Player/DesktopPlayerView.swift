@@ -320,12 +320,12 @@ struct DesktopPlayerView: View {
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
         .shadow(color: maskRender || isBook ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
+        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, stacked: !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
         .background(alignment: .top) {
             if !maskRender, !isBook {
                 PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
                     .animation(P.Motion.settle, value: displayedPlaying)
-                PlayerSleeves(items: sleeves, covers: preview?.covers)
-                    .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: look.reduceMotion), value: sleeves)
+                PlayerSwipeSleeves(items: sleeves, covers: preview?.covers, displayID: displayID, reduceMotion: look.reduceMotion)
             }
         }
         .overlay(alignment: .top) {
@@ -333,7 +333,6 @@ struct DesktopPlayerView: View {
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
                 .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
-        .modifier(PlayerSwipeLean(displayID: displayID, on: !maskRender && !look.reduceMotion && preview == nil))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lunalyr player")
     }
