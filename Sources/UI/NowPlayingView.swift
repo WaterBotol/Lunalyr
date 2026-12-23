@@ -10,17 +10,6 @@ struct NowPlayingView: View {
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     @ObservedObject private var tone = LyricTone.shared
     @ObservedObject private var hover = HoverState.shared
-    @ObservedObject private var book = BookOnDesktop.shared
-    /// How far the Book page here is shut under the player (0 or 1, animated).
-    @State private var bookShut = 0.0
-    /// The book is shut, closing or opening: the wallpaper shows around it.
-    @State private var bookAway = false
-    /// Its front board, drawn when the page comes up and with each new cover.
-    @State private var bookBoard: CGImage?
-    /// The desk the book is shut on, by the song's colours.
-    @State private var bookDesk = BookAtmosphere.noir
-    /// Counts the closings and openings, so one cut short ends nothing.
-    @State private var bookTurn = 0
     /// The app's settings; a test passes its own, which then stand for
     /// the display's look too.
     @ObservedObject var settings: Settings = .shared
@@ -145,66 +134,10 @@ struct NowPlayingView: View {
 
     /// The wallpaper itself also stops under a Book page, which covers it
     /// (the lyrics keep `renderingPaused`).
-    private var backgroundPaused: Bool { renderingPaused || bookHides || bookRests }
+    private var backgroundPaused: Bool { renderingPaused || bookHides }
 
-    /// Closes the page's book for the player, or opens it again.
-    private func turnBook(shut: Bool) {
-        bookTurn += 1
-        let turn = bookTurn
-        guard bookCovers else { bookShut = 0; bookAway = false; return }
-        bookAway = true
-        if bookBoard == nil { drawBookBoard() }
-        // A page that arrives under the player is a shut book from the start.
-        if shut, book.arrivedShut { bookShut = 1; return }
-        withAnimation(shut ? .linear(duration: BookShut.closes) : .linear(duration: BookShut.opens).delay(BookShut.openingAfter)) {
-            bookShut = shut ? 1 : 0
-        } completion: {
-            guard turn == bookTurn else { return }
-            if !shut { bookAway = false }
-            // The first frames of the way back.
-            BookFilm.shared.prepare(shut: shut, on: bookDesk)
-        }
-    }
-
-    private func drawBookBoard() {
-        guard !isSettingsPreview else { return }
-        let seen = bookRests || closesBook || bookAway
-        guard seen || bookCovers && book.dresses() else {
-            bookBoard = nil
-            // The film and its pictures, wanted again only with a book to shut.
-            if book.pages.isEmpty || !book.dresses(), book.player == nil {
-                BookTableRenderer.shared.forget(); BookFilm.shared.forget(); BookBoard.forget()
-            }
-            return
-        }
-        let artwork = nowPlaying.currentTrackArtwork, desk = BookBoard.desk(for: artwork)
-        if seen, bookBoard == nil {
-            bookDesk = desk
-            bookBoard = BookBoard.picture(of: artwork)
-        } else {
-            // Painted and read aside (`BookBoard.prepared`), and then both at once.
-            Task {
-                async let board = BookBoard.prepared(of: artwork)
-                await BookTableRenderer.shared.prepare(desk)
-                guard let board = await board else { return }
-                await BookTableRenderer.shared.prepare(board: board)
-                guard nowPlaying.currentTrackArtwork === artwork, bookCovers || bookRests else { return }
-                bookDesk = desk
-                bookBoard = board
-                BookFilm.shared.prepare(shut: closesBook || bookRests, on: desk)
-            }
-        }
-        if seen { BookFilm.shared.prepare(shut: closesBook || bookRests, on: bookDesk) }
-    }
-
-    /// The player is up here as a book: its desk covers the wallpaper.
-    private var bookRests: Bool { !isSettingsPreview && book.rests(on: displayID) }
-
-    /// The page covers the wallpaper, and lies open.
-    private var bookHides: Bool { bookCovers && !closesBook && !bookAway }
-
-    /// The player is up over a Book page here, and the page closes for it.
-    private var closesBook: Bool { !isSettingsPreview && !reduceMotion && book.shut == displayID }
+    /// The page covers the wallpaper.
+    private var bookHides: Bool { bookCovers }
 
     /// What the background should be right now. Changing any input -- the
     /// album gaining motion art, a settings change, the track's mood -- makes
@@ -695,12 +628,6 @@ struct NowPlayingView: View {
                   .animation(.easeInOut(duration: Self.backingFadeDuration), value: bookHides)
                 } lyrics: {
                   ZStack {
-                    // The shut book on its desk, under the page that closed
-                    // into it, and on its own where none did.
-                    // (Only with a board to show: none is painted for the usual player.)
-                    BookAtRest(board: bookBoard, desk: bookDesk, stage: area)
-                        .opacity(bookRests ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.4), value: bookRests)
                     // The lyrics run on their own clock (see LyricStage), so
                     // this frame passes them by unless an input changed.
                     // With Floating lyrics chosen they are drawn over the
@@ -729,15 +656,11 @@ struct NowPlayingView: View {
                     .frame(width: area.width, height: area.height)
                     .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
-                    .modifier(PlayerHoverFocus(hovered: isHovered && !closesBook, displayID: closesBook ? nil : effectDisplay))
-                    // With Reduce Motion the page gives way to the desk instead.
-                    .opacity(bookRests && reduceMotion ? 0 : 1)
-                    .animation(.easeInOut(duration: 0.4), value: bookRests && reduceMotion)
-                    .environment(\.bookShut, BookShut(amount: bookShut, closing: closesBook, board: bookBoard, desk: bookDesk))
+                    .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
                     .environment(\.menuBarPage, chat ? nil : stripHeight.map {
                         // (All of it that shows: under a page the strip's foot is the short one.)
                         .init(displayID: displayID, height: $0 - MenuBarCoverMotion.longestTail + MenuBarCoverMotion.tail,
-                              whole: bookAway, dimmed: isHovered && !closesBook)
+                              dimmed: isHovered)
                     })
                     // The chat screen's chat: the thread docked as a chat
                     // app's conversation, the song's cover as the singer's picture.
@@ -751,7 +674,6 @@ struct NowPlayingView: View {
                 }
                 .onPreferenceChange(BookCoversWallpaper.self) { covers in
                     if bookCovers != covers { bookCovers = covers }
-                    if !isSettingsPreview { book.setPage(covers, on: displayID) }
                 }
                 // The words, copies and echoes on screen are decoration for
                 // assistive technology; the element below speaks for them.
@@ -799,14 +721,7 @@ struct NowPlayingView: View {
         .onChange(of: ArtworkKey(image: nowPlaying.artwork, track: nowPlaying.artworkTrack)) {
             updatePalette(nowPlaying.artwork, for: nowPlaying.artworkTrack)
             rememberVideoCover()
-            drawBookBoard()
         }
-        .onChange(of: closesBook) { _, closes in
-            turnBook(shut: closes)
-        }
-        .onChange(of: bookCovers) { drawBookBoard() }
-        .onChange(of: bookRests) { drawBookBoard() }
-        .onDisappear { if !isSettingsPreview { book.setPage(false, on: displayID) } }
         .onChange(of: desiredLayer) { _, next in
             // Hold the old layers alive just long enough to fade them out.
             // A layer that never had anything to draw was never seen, so the
@@ -964,15 +879,9 @@ struct NowPlayingView: View {
         .clipped()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // A Book page covers all of it (its own top is laid over this strip,
-        // `MenuBarPageFeed`), and the shut book's desk does.
-        // (Closing and opening too.)
-        if bookCovers || bookRests {
-            return .init(available: true, tail: MenuBarCoverMotion.tail, content: AnyView(ZStack(alignment: .top) {
-                BookPaper.colour
-                if bookRests {
-                    BookAtRest(board: bookBoard, desk: bookDesk, stage: size).frame(width: size.width, height: height, alignment: .top).clipped()
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)))
+        // `MenuBarPageFeed`).
+        if bookCovers {
+            return .init(available: true, tail: MenuBarCoverMotion.tail, content: AnyView(BookPaper.colour.frame(maxWidth: .infinity, maxHeight: .infinity)))
         }
         let sources = layers.map(\.layer.menuBarStrip)
         return .init(available: !sources.contains(.none), tail: MenuBarStripFeed.Strip.tail(for: sources), content: AnyView(content))

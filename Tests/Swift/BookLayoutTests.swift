@@ -1316,14 +1316,6 @@ final class BookLayoutTests: XCTestCase {
                                                            fingerprint: 7, title: "Song 7", prose: true) { [:] })
     }
 
-    /// A book with nothing to show for it reads no desk from disk.
-    @MainActor func testAnUnseenShutBookReadsNoDesk() {
-        BookTableRenderer.shared.forget()
-        let view = NSHostingView(rootView: BookAtRest(board: nil, desk: .grove, stage: CGSize(width: 640, height: 400)))
-        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400); view.layoutSubtreeIfNeeded()
-        XCTAssertFalse(BookTableRenderer.shared.knows(.grove))
-    }
-
     /// The owner, 24 Dec 2026: "the introduction can be fitted into a long
     /// instrumental bit too!" -- fading in and out like the others, and gone
     /// well before the singing is back.

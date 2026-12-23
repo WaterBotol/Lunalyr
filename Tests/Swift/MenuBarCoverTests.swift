@@ -585,44 +585,12 @@ final class MenuBarCoverTests: XCTestCase {
         XCTAssertNil(page)
     }
 
-    /// All the way through the page's closing, and with the book shut, the
-    /// strip is the wallpaper's own top: as dark, and in the same place.
-    @MainActor
-    func testTheStripClosesWithTheBook() throws {
-        let words = "the kettle hums at a quarter to".split(separator: " ").enumerated().map { LyricsFetcher.Word(text: String($1), start: 12 + Double($0) * 0.4, end: 12.36 + Double($0) * 0.4) }
-        let page = BookPage.compose([.init(start: 12, end: 15, text: "the kettle hums at a quarter to", words: words, isInstrumental: false, wordTimed: true)],
-                                    seed: 5, title: "Half Past Nine", artist: "The Harbour Lights")
-        let stage = CGSize(width: 1280, height: 800), height: CGFloat = 143, bar = 61
-        let board = try XCTUnwrap(BookBoard.picture(of: nil)), desk = BookBoard.desk(for: nil)
-        let sheet = BookPageView(page: page, time: 13, stageSize: stage)
-        func pixels(_ view: some View) throws -> NSBitmapImageRep { NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: view.environment(\.bookTableStill, true)).cgImage)) }
-        for amount in [0.03, 0.08, 0.15, 0.3, 0.5, 0.8, 1] {
-            let whole = try pixels(sheet.modifier(BookClosing(shut: amount, board: board, desk: desk, stage: stage)).frame(width: stage.width, height: stage.height))
-            MenuBarBook.shared.follow(amount, on: 4346)
-            let copy = MenuBarPage(displayID: 4346, shut: BookShut(amount: amount, board: board, desk: desk), stage: stage, reach: height,
-                                   page: AnyView(sheet.modifier(BookCloses(stage: stage)).frame(width: stage.width, height: stage.height)))
-            var strips = [("page", try pixels(copy.frame(width: stage.width, height: height).clipped()))]
-            if amount == 1 { strips.append(("at rest", try pixels(BookAtRest(board: board, desk: desk, stage: stage).frame(width: stage.width, height: height, alignment: .top).clipped()))) }
-            for (name, strip) in strips {
-                var off = 0.0, light = (0.0, 0.0), count = 0.0
-                for y in stride(from: 1, to: bar, by: 2) { for x in stride(from: 2, to: 1278, by: 7) {
-                    let a = try XCTUnwrap(whole.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)).greenComponent, b = try XCTUnwrap(strip.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)).greenComponent
-                    off += abs(a - b); light.0 += a; light.1 += b; count += 1
-                } }
-                if ProcessInfo.processInfo.environment["LUNALYR_PLAYER_PREVIEW_DIR"] != nil { print(String(format: "STRIP %.2f %@ wall %.3f strip %.3f apart %.4f", amount, name, light.0 / count, light.1 / count, off / count)) }
-                XCTAssertLessThan(off / count, 0.01, "\(name) at \(amount)")
-            }
-        }
-        MenuBarBook.shared.follow(0, on: 4346)
-    }
-
-    /// A page closing into its book is handed over whole: its top is still
-    /// the strip's.
+    /// A page taller than the strip still has its top there.
     @MainActor
     func testAPageTallerThanTheStripKeepsItsTop() throws {
         let page = VStack(spacing: 0) { Color.red.frame(height: 100); Color.blue.frame(height: 700) }.frame(width: 300)
         let strip = MenuBarCoverView(frame: CGRect(x: 0, y: 0, width: 300, height: 168))
-        strip.showPage(AnyView(MenuBarPage(displayID: 4345, shut: BookShut(), page: AnyView(page))))
+        strip.showPage(AnyView(MenuBarPage(displayID: 4345, page: AnyView(page))))
         strip.layoutSubtreeIfNeeded()
         let host = try XCTUnwrap(strip.subviews.last), rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)

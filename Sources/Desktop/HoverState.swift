@@ -130,8 +130,6 @@ final class HoverState: ObservableObject {
     }
 
     private func settle(on display: CGDirectDisplayID?) {
-        // Over Book the book closes for it, and opens again.
-        BookOnDesktop.shared.playerMoves(to: display)
         activeDisplayID = display
     }
 

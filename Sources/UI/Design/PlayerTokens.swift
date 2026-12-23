@@ -76,6 +76,15 @@ extension LunalyrDesign {
         enum TypeScale {
             /// The song's title on the player's card.
             static let song = Font.system(size: 30, weight: .bold)
+            /// The same on each style's card.
+            static func song(_ style: PlayerStyle) -> Font {
+                switch style {
+                case .standard: song
+                case .book: BookMetrics.book.swiftUIFont(size: 29)
+                case .glass: Font.system(size: 22, weight: .semibold)
+                }
+            }
+            static func artist(_ style: PlayerStyle) -> Font { style == .book ? BookMetrics.book.swiftUIFont(size: 18, italic: true) : artist }
             /// Floating lyrics. Default tracking (no tightening).
             static let title = Font.system(size: 24, weight: .semibold)
             static let artist = Font.system(size: 15, weight: .regular)

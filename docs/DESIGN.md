@@ -248,19 +248,14 @@ squircle-shaped badges or icon tiles as ornament).
   "Earlier" and "Up next" in tags aligned with the rows; earlier rows recede by their cover at 55 %
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
-- **Over Book** the player is the book itself (`BookClosing.swift`): a real 3D hardback, 106 pt of pages
-  between 8.5 pt boards, filmed in Blender (`Tools/book-player`). The page gives way in the first four
-  tenths of a second as the eye draws up over the open book; it leans back 27 degrees to watch the
-  pages and the front board come over, and comes to rest straight above the cover, square on, with a
-  little of the pages' foot showing. 3.4 s, and 2 s to open again, the same film backwards
-  (`BookFilm`). `BookTable` puts the album's cloth and cover on the book in each frame. The panel comes up
-  over the shut book in the same place, the same picture. Reduce Motion fades it in.
-- **Its cover and desk** follow the album's colours (`BookAtmosphere`): ember, night, grove, rose, noir.
-  Every cover is plain cloth with the album's cover square and whole in it, two fine lines of foil and
-  one pattern pressed in without foil. Nothing more: full designs were tried and were too much.
-  Each desk has six to ten real objects round its edges, clear of the book as it opens, and one light that says
-  when it is (`Tools/book-player/desks.py`): scanned things and photographs, nothing drawn.
-  The film starts in the page's own light and the desk's comes up as the eye draws away.
+- **Styles** (`PlayerStyle`): one player, three cards, chosen in Settings, over every layout.
+  Standard is what is described above. **Book** (`BookCover`): the front board of a clothbound book in the
+  album's colour, straight from above; the cover square and whole in it, two fine lines of foil, one pattern
+  pressed in without foil, the pages' foot showing under it, Book's serif centred. Nothing more: full
+  designs were tried and were too much, and so was a film of the book closing. **Glass**: a pane of the
+  system's dark glass, 246 pt high, a 96 pt cover beside the song, the album's deep shade in it at 62 %;
+  it opens to the card's full height for a list. No covers stand behind these two.
+- **Behind it** the lyrics are 4 pt out of focus at half strength; 1.5 pt at 85 % while the bar is dragged.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.
 
 ### Windows

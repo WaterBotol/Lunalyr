@@ -63,7 +63,6 @@ struct LyricLayer: View {
     /// Room the karaoke corner title keeps clear at the top (the menu bar).
     @Environment(\.karaokeTopInset) private var karaokeTopInset
     @Environment(\.textThreadDocked) private var threadDocked
-    @Environment(\.bookShut) private var bookShut
     @Environment(\.menuBarPage) private var menuBarPage
     @ObservedObject private var memory = StyleMemory.shared
     @StateObject private var scenes = LyricSceneMemory()
@@ -1083,9 +1082,9 @@ struct LyricLayer: View {
     }
 
     /// Whether a leaving scene goes as a page: its paper and its ink apart
-    /// (`Fade.page`). Not where the book is shut on the desk.
+    /// (`Fade.page`).
     private func turnsPage(_ scene: LyricSceneMemory.Outgoing, wall: Double, layer: CGSize) -> Bool {
-        guard scene.fade == .page, bookShut.amount <= 0.0005 else { return false }
+        guard scene.fade == .page else { return false }
         return drawing(scene.content).bookHoldsCard(scene.content, key: scene.key, time: scene.renderTime(at: wall), live: false, layer: layer)
     }
 
@@ -1149,15 +1148,13 @@ struct LyricLayer: View {
                 .bookHoldsCard(leaving.scene.content, key: leaving.scene.key, time: leaving.scene.renderTime(at: wall), live: false, layer: layer)
         }
         guard live || !leaving.isEmpty else { return nil }
-        // (Closing into its book it is drawn whole: what was at its middle
-        // comes up to its top.)
-        let height = request.whole ? nil : Optional(request.height)
+        let height = Optional(request.height)
         func old(_ scene: LyricSceneMemory.Outgoing, _ layers: BookPageView.Layers) -> some View {
             drawing(scene.content).songPage(scene.content, key: scene.key, time: scene.renderTime(at: wall), wall: wall, live: false, layer: layer,
                                             cut: Self.cut(scene, wall: wall, next: layers == .ink ? introduced(content, key: key, time: time, layer: layer) : nil),
                                             layers: layers, strip: height)
         }
-        return AnyView(MenuBarPage(displayID: request.displayID, shut: bookShut, dimmed: request.dimmed, stage: layer, reach: request.height, page: AnyView(ZStack(alignment: .topLeading) {
+        return AnyView(MenuBarPage(displayID: request.displayID, dimmed: request.dimmed, page: AnyView(ZStack(alignment: .topLeading) {
             ForEach(leaving, id: \.scene.id) { leaving in
                 // (Its paper only until the next page's is there, as below it.)
                 let turns = turnsPage(leaving.scene, wall: wall, layer: layer)
@@ -1263,7 +1260,6 @@ struct LyricLayer: View {
                             scale: userScale, translations: translations, readings: readings,
                             actions: actions,
                             cover: cover.image, coverLevel: cover.level, tag: tag, layers: layers, strip: strip)
-            .modifier(BookCloses(stage: layer, closes: layers == .all))
     }
 
     /// With the title kept for the whole song (Song title › Whole song),

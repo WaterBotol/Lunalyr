@@ -611,9 +611,9 @@ final class ScrubControllerTests: XCTestCase {
 
     func testWallpaperLyricsClearUnderADrag() {
         XCTAssertEqual(PlayerHoverFocus.look(hovered: false, previewing: false).opacity, 1)
-        XCTAssertEqual(PlayerHoverFocus.look(hovered: true, previewing: false).blur, 22)
-        XCTAssertLessThan(PlayerHoverFocus.look(hovered: true, previewing: true).blur, 22)
-        XCTAssertGreaterThan(PlayerHoverFocus.look(hovered: true, previewing: true).opacity, 0.3)
+        XCTAssertEqual(PlayerHoverFocus.look(hovered: true, previewing: false).blur, 4, "the owner, 24 Dec 2026: \"blur the background less\"")
+        XCTAssertLessThan(PlayerHoverFocus.look(hovered: true, previewing: true).blur, 4)
+        XCTAssertGreaterThan(PlayerHoverFocus.look(hovered: true, previewing: true).opacity, 0.5)
     }
 
     func testWallpaperFocusUnderReduceMotionOnlyFades() {

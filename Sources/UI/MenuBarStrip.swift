@@ -82,9 +82,7 @@ struct MenuBarPageFeed: NSViewRepresentable {
         let displayID: CGDirectDisplayID
         /// How much of the page's top.
         var height: CGFloat
-        /// The page is closing into its book, or opening from it.
-        var whole = false
-        /// Out of focus under a player that is not a book (`PlayerHoverFocus`).
+        /// Out of focus under the player (`PlayerHoverFocus`).
         var dimmed = false
     }
 
@@ -116,58 +114,16 @@ extension EnvironmentValues {
     }
 }
 
-/// How far each display's book is shut, for the strip's copy of the page.
-/// In another window, a closing of its own ran beside the wallpaper's and
-/// not with it (the owner, 23 Dec 2026: it "doesnt work well with the book
-/// desktop player animation"): the wallpaper says, frame by frame, how far
-/// its own has come (`MenuBarBookFeed`).
-@MainActor
-final class MenuBarBook: ObservableObject {
-    static let shared = MenuBarBook()
-    @Published private(set) var shut: [CGDirectDisplayID: Double] = [:]
-
-    func follow(_ amount: Double, on display: CGDirectDisplayID) {
-        if shut[display] != amount { shut[display] = amount }
-    }
-}
-
-/// Inside the wallpaper's closing (`BookClosing`), which draws every frame.
-struct MenuBarBookFeed: NSViewRepresentable {
-    let displayID: CGDirectDisplayID
-    let shut: Double
-
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { MenuBarBook.shared.follow(shut, on: displayID) }
-    }
-}
-
-/// A page in the strip, closing as the wallpaper's does.
+/// A page in the strip, out of focus with the wallpaper's.
 struct MenuBarPage: View {
     let displayID: CGDirectDisplayID
-    let shut: BookShut
     var dimmed = false
-    var stage = CGSize.zero
-    /// How much of the stage's top the strip shows.
-    var reach: CGFloat = 0
     let page: AnyView
-    @ObservedObject private var book = MenuBarBook.shared
 
     var body: some View {
-        let amount = book.shut[displayID] ?? 0, past = shut.board != nil && amount > 0.0005 && !BookShot.readsPage(amount)
-        ZStack(alignment: .top) {
-            // Kept for the opening: setting it afresh took a quarter of a second.
-            page.environment(\.bookShut, BookShut(amount: past ? 0 : amount, closing: shut.closing, board: shut.board, desk: shut.desk))
-                .opacity(past ? 0 : 1)
-            // The closing of the whole stage, for a strip of it, took as much
-            // from the graphics card as the wallpaper's own.
-            if past { BookAtRest(board: shut.board, desk: shut.desk, stage: stage, shut: amount, closing: shut.closing, top: reach) }
-        }
-            // (From nothing: a page taller than the strip, as one closing is,
-            // was set by its middle.)
-            .modifier(PlayerHoverFocus(hovered: dimmed, displayID: shut.amount > 0 ? nil : displayID))
+        page
+            // (From nothing: a page taller than the strip was set by its middle.)
+            .modifier(PlayerHoverFocus(hovered: dimmed, displayID: displayID))
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 }

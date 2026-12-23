@@ -53,6 +53,8 @@ final class ControlPanelController {
         // and lyric provenance; redraw the hit mask lazily after any of them.
         NowPlayingMonitor.shared.objectWillChange.sink { [weak self] _ in self?.masksStale = true }
             .store(in: &cancellables)
+        DesktopOptions.shared.$playerStyle.removeDuplicates().sink { [weak self] _ in self?.masksStale = true }
+            .store(in: &cancellables)
         DesktopPlayerModel.shared.objectWillChange.sink { [weak self] _ in self?.masksStale = true }
             .store(in: &cancellables)
         LyricsViewModel.shared.$provenance.sink { [weak self] _ in self?.masksStale = true }

@@ -391,8 +391,8 @@ final class ScrubController: ObservableObject {
     }
 }
 
-/// How the wallpaper's lyrics sit under the player: blurred and faint while
-/// it is up, so the player reads; clearer while its seek bar is dragged, so
+/// How the wallpaper's lyrics sit under the player: a little out of
+/// focus and fainter while it is up, so the player reads and the lyric still shows; clearer while its seek bar is dragged, so
 /// the lyric under the hand can be seen moving with it. Under Reduce Motion
 /// there is no blur, only a quick fade (and a little fainter, to make up).
 struct PlayerHoverFocus: ViewModifier {
@@ -402,9 +402,9 @@ struct PlayerHoverFocus: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func look(hovered: Bool, previewing: Bool, reduceMotion: Bool = false) -> (blur: CGFloat, opacity: Double) {
-        if previewing { return (reduceMotion ? 0 : 4, 0.8) }
+        if previewing { return (reduceMotion ? 0 : 1.5, 0.85) }
         guard hovered else { return (0, 1) }
-        return reduceMotion ? (0, 0.15) : (22, 0.3)
+        return reduceMotion ? (0, 0.15) : (4, 0.5)
     }
 
     /// The fades: a soft spring that reverses smoothly from where it was

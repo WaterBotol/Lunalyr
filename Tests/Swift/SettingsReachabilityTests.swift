@@ -71,7 +71,7 @@ final class SettingsReachabilityTests: XCTestCase {
         XCTAssertEqual(page("Hide lyrics"), [.general])
         XCTAssertEqual(page("Player"), [.general])
         XCTAssertEqual(page("Show player on hover"), [.general])
-        XCTAssertEqual(page(DesktopInteractionRows.bookPlayerTitle), [.general])
+        XCTAssertEqual(page(DesktopInteractionRows.playerStyleTitle), [.general])
         XCTAssertEqual(page(DesktopInteractionRows.hideMenuBarTitle), [.general])
         XCTAssertEqual(page("View Bundled Licences"), [.general])
         XCTAssertEqual(page("Copy Audio Diagnostics"), [.performance])
@@ -212,7 +212,6 @@ private enum SourceKeys {
         "custom.audioSensitivity",
         "custom.backingVocalStyle",
         "custom.backingVocalsLayer",
-        "custom.bookPlayer",
         "custom.creditsLayer",
         "custom.defaults.layoutCuts",
         "custom.defaults.ownerDefaults2026",
@@ -351,6 +350,7 @@ private enum SourceKeys {
         "custom.player.lookAhead",
         "custom.player.systemNowPlaying",
         "custom.player.webPlayers",
+        "custom.playerStyle",
         "custom.preferWordTimedLRCLIB",
         "custom.preferWordTiming",
         "custom.randomizeLyricFonts",

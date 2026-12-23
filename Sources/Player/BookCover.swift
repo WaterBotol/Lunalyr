@@ -1,24 +1,24 @@
 import simd
 import SwiftUI
 
-// MARK: - The covers of Book's own player
+// MARK: - The desktop player as a book (`PlayerStyle.book`)
 //
-// The front board of the shut book: plain bookcloth in the album's own colour,
+// The front board of a shut book: plain bookcloth in the album's own colour,
 // the album's cover let into it, square and whole, fine lines of foil round
-// that and the board, and a pattern pressed into the cloth. Five of them, one for each atmosphere (`BookAtmosphere`), so book and
-// desk belong together. Kept quiet: the owner found full designs too much.
+// that and the board, and a pattern pressed into the cloth, one for each of
+// five moods (`BookAtmosphere`). Kept quiet: the owner found full designs too much.
 
-/// What the album's colours make of the room: a desk, its light and a cover design.
+/// What the album's colours make of the cloth.
 enum BookAtmosphere: String, CaseIterable {
-    /// Reds, oranges, yellows: a dark, streaked hardwood; rays pressed in the cloth.
+    /// Reds, oranges, yellows: rays.
     case ember
-    /// Blues: blue-black stained ash; orbits.
+    /// Blues: orbits.
     case night
-    /// Greens: olive-brown oak; leaves.
+    /// Greens: leaves.
     case grove
-    /// Pinks and purples: rosewood; a quilted lattice.
+    /// Pinks and purples: a quilted lattice.
     case rose
-    /// Greys: ebonised ash; fine ribs.
+    /// Greys: fine ribs.
     case noir
 
     init(_ palette: ArtworkPalette) {
@@ -32,8 +32,7 @@ enum BookAtmosphere: String, CaseIterable {
     }
 }
 
-/// Draws a board. Its alpha says how much of it is foil (0.5 is all foil),
-/// which the light on the desk needs to know (`wlTableFragment`).
+/// Draws a board.
 struct BookCover {
     static let size = CGSize(width: DesktopPlayerView.width, height: DesktopPlayerView.height), scale = 2
     static let middle = CGPoint(x: 212, y: 180)
@@ -151,7 +150,7 @@ struct BookCover {
         return out
     }()
 
-    /// The board as a picture, unlit.
+    /// The board as a picture, lit from over its top left corner.
     func picture(artwork: NSImage?) -> CGImage? {
         let w = Int(Self.size.width) * Self.scale, h = Int(Self.size.height) * Self.scale, k = CGFloat(Self.scale)
         guard let foilStamp = Stamp(), let blind = Stamp(), let hole = Stamp(), let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -196,9 +195,14 @@ struct BookCover {
                         c *= 1 - max(-0.32, min(0.42, (after - before) / 255 * 0.26))
                     }
                     c *= columns[x] * (1 + 0.22 * exp(-min(min(Float(x), Float(w - 1 - x)), min(Float(y), Float(h - 1 - y))) / 3.2))
-                    let alpha: Float = 1 - 0.5 * m
-                    c = simd_clamp(c, SIMD3(repeating: 0), SIMD3(repeating: 1)) * (alpha * 255) + 0.5
-                    to[i * 4] = UInt8(c.x); to[i * 4 + 1] = UInt8(c.y); to[i * 4 + 2] = UInt8(c.z); to[i * 4 + 3] = UInt8(alpha * 255 + 0.5)
+                    // The light: across the cloth, a little less of it on the
+                    // cover, and in the foil a bright band where it answers it.
+                    let u = Float(x) / Float(w), v = Float(y) / Float(h), far = (u * 0.75 + v) / 1.75
+                    c *= inside > 0.5 ? 1.02 - 0.10 * far : 1.10 - 0.42 * far
+                    let glint = u * 0.8 + v * 0.5 - 0.42
+                    c *= 1 + m * (0.55 * exp(-glint * glint * 11) - 0.10)
+                    c = simd_clamp(c, SIMD3(repeating: 0), SIMD3(repeating: 1)) * 255 + 0.5
+                    to[i * 4] = UInt8(c.x); to[i * 4 + 1] = UInt8(c.y); to[i * 4 + 2] = UInt8(c.z); to[i * 4 + 3] = 255
                 } }
             }
         } } }

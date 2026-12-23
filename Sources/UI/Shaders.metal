@@ -1411,21 +1411,3 @@ static float wlRibbonAt(device const float *values, int count, float u) {
     }
     return half4(0, 0, 0, half(1.0 - dark));
 }
-
-// MARK: - The book closing
-//
-// A Book page as the camera draws up from it: smaller about the stage's
-// middle, its edges feathered, giving way to the film of the book it is of
-// (`BookTable`).
-[[ stitchable ]] half4 wlBookDraws(float2 position, SwiftUI::Layer layer, float2 size, float scale, float fade, float soft) {
-    float2 middle = size * 0.5, at = (position - middle) / scale + middle;
-    float2 edge = min(at, size - at);
-    float inside = smoothstep(0.0, 1.0 + (1.0 - scale) * 0.5 * size.y, min(edge.x, edge.y));
-    if (soft < 0.3) { return layer.sample(at) * half(inside * fade); }
-    half4 sum = 0;
-    for (int i = 0; i < 24; i++) {
-        float r = sqrt((float(i) + 0.5) / 24.0) * soft, a = float(i) * 2.39996;
-        sum += layer.sample(at + r * float2(cos(a), sin(a)));
-    }
-    return sum * half(inside * fade / 24.0);
-}
