@@ -192,6 +192,10 @@ struct PlayerGlow: View {
 struct PlayerSleeves: View {
     let items: [PlayerQueueItem]
     let covers: [String: NSImage]?
+    /// The first song's whole card, coming forward under a swipe, and how
+    /// far it has come (0...1); the others step up with it.
+    var face: PlayerFace? = nil
+    var reach: CGFloat = 0
     static let shown = 2
     /// How much of each shows over the one in front.
     static let step: CGFloat = 15
@@ -207,12 +211,20 @@ struct PlayerSleeves: View {
     var body: some View {
         ZStack(alignment: .top) {
             ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { index, item in
-                let back = CGFloat(index + 1), scale = 1 - Self.smaller * back
-                cover(item)
-                    .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
-                    .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(Self.shade + 0.16 * Double(index))) }
-                    .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
+                let back = CGFloat(index + 1) - reach, scale = 1 - Self.smaller * back
+                let shade = Double(back <= 1 ? back * CGFloat(Self.shade) : CGFloat(Self.shade) + 0.16 * (back - 1))
+                Group {
+                    if index == 0, let face {
+                        PlayerFacePicture(face: face)
+                            .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
+                    } else {
+                        cover(item)
+                            .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
+                            .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
+                            .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
+                    }
+                }
                     .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     .scaleEffect(scale, anchor: .top)
                     .offset(y: -Self.step * back)

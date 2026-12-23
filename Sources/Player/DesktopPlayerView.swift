@@ -320,12 +320,12 @@ struct DesktopPlayerView: View {
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
         .shadow(color: maskRender || isBook ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
-        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, stacked: !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
+        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, cover: now.artwork.map(ObjectIdentifier.init), stacked: !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
         .background(alignment: .top) {
             if !maskRender, !isBook {
                 PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
                     .animation(P.Motion.settle, value: displayedPlaying)
-                PlayerSwipeSleeves(items: sleeves, covers: preview?.covers, displayID: displayID, reduceMotion: look.reduceMotion)
+                PlayerSwipeSleeves(items: sleeves, playing: model.queue.first(where: \.isCurrent), covers: preview?.covers, displayID: displayID, reduceMotion: look.reduceMotion)
             }
         }
         .overlay(alignment: .top) {
@@ -333,8 +333,38 @@ struct DesktopPlayerView: View {
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
                 .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
+        .task(id: facesKey(shown: shown, isBook: isBook)) { await prepareFaces(shown: shown && !isBook) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Lunalyr player")
+    }
+
+    // MARK: The cards a swipe can bring
+
+    private func facesKey(shown: Bool, isBook: Bool) -> [String] {
+        guard shown, !isBook, !maskRender, !look.reduceMotion else { return [] }
+        return [trackKey, now.artwork == nil ? "" : "cover"] + sleeves.map(\.id)
+    }
+
+    /// The song playing, the next two, and what a swipe finds of them.
+    private func prepareFaces(shown: Bool) async {
+        guard shown, !maskRender, !look.reduceMotion, let track = now.track, !track.isStream, !track.isAdvert else { return }
+        let faces = PlayerFaces.shared, covers = preview?.covers, artwork = now.artwork
+        let current = PlayerFaces.Song(title: track.title, artist: track.artist, album: track.album.flatMap { $0.isEmpty || $0 == track.title ? nil : $0 })
+        faces.plays(current.key)
+        let next = sleeves, ahead = next.map { PlayerFaces.Song(title: $0.title, artist: $0.artist, persistentID: $0.persistentID) }
+        PlayerSwipe.shared.brings[displayID] = { [first = ahead.first?.key] forward in
+            // (Music goes to the song before; the others may only start this one over.)
+            forward ? faces.face(first) : playingKind == .appleMusic || preview != nil ? faces.face(faces.last) : nil
+        }
+        // Once the player is up, or the song has come in.
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        guard !Task.isCancelled else { return }
+        let scale = NSScreen.screens.first { $0.versoDisplayID == displayID }?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        await faces.prepare([current] + ahead, scale: scale, look: look) { song in
+            if song.key == current.key { return artwork }
+            if let covers { return next.first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }
+            return await PlayerFaces.cover(of: song)
+        }
     }
 
     // MARK: Cover

@@ -60,21 +60,47 @@ final class PlayerSwipe: ObservableObject {
         /// How far back among the songs to come: 1 is the first of them.
         var behind: CGFloat = 0
         var opacity = 1.0
+        /// How far the card this swipe brings has come (0...1): the next
+        /// song's forward from behind, the last one's down from above.
+        var reach: CGFloat = 0
     }
     @Published private(set) var pose = Pose()
+    /// The card this swipe brings, where it is known, and which way.
+    struct Coming: Equatable {
+        var face: PlayerFace
+        var forward: Bool
+    }
+    @Published private(set) var coming: Coming?
+    /// The new song's card, lying over the player's own until that has
+    /// caught up with it.
+    @Published private(set) var standIn: PlayerFace?
     /// The covers behind stay as they are from the first touch until the
     /// next card covers them: the one waiting there is the one that comes.
     @Published private(set) var holdsSleeves = false
+    /// The card that drew back is the first of the songs to come now.
+    @Published private(set) var stepsBack = false
     private(set) var display: CGDirectDisplayID?
     private var reader = PlayerSwipeReader()
     /// The way the card has been sent, until the next song is on it.
     private var sent: (forward: Bool, at: TimeInterval)?
-    private var coming: Task<Void, Never>?
+    private var arrival: Task<Void, Never>?
+    private var clearing: Task<Void, Never>?
     private var ticked = false
+    /// The card a swipe either way would bring (`PlayerFaces`), by display.
+    var brings: [CGDirectDisplayID: (_ forward: Bool) -> PlayerFace?] = [:]
+
+    /// Something of a swipe is still moving.
+    var isMoving: Bool { pose != Pose() || sent != nil || standIn != nil }
 
     /// The card gone, and how long the next song is waited for: a restarted
     /// song, or the last in the queue, comes back as it was.
     static let gone = 0.26, patience = 0.75
+    /// The card brought is home this long after it was let go, and the
+    /// player's own has this long to come up to it once its song changes
+    /// (its cover fades in), or this long in all.
+    static let lands = 0.42, settles = 0.45, waits = 2.5
+    /// How far the fingers go for the next card to be all the way forward.
+    static let span: CGFloat = 420, drop: CGFloat = 300
 
     /// True when the scroll was the player's; a list open in the card keeps
     /// its own scrolling.
@@ -87,9 +113,12 @@ final class PlayerSwipe: ObservableObject {
         }
         let began = event.phase.contains(.began)
         if began {
-            // Caught on its way in: the next swipe starts from there.
-            coming?.cancel(); sent = nil; ticked = false
-            if display != displayID { pose = Pose() }
+            // Caught on its way in: it is there, and the next swipe starts
+            // from it.
+            if sent != nil, coming != nil { land() }
+            arrival?.cancel(); sent = nil; ticked = false
+            if display != displayID { pose = Pose(); standIn = nil }
+            coming = nil; stepsBack = false
             holdsSleeves = true
             display = displayID
         }
@@ -97,6 +126,9 @@ final class PlayerSwipe: ObservableObject {
         switch reader.read(up: event.scrollingDeltaY * way, across: event.scrollingDeltaX, at: event.timestamp, began: began,
                            ended: event.phase.contains(.ended), cancelled: event.phase.contains(.cancelled), rolling: event.momentumPhase != []) {
         case .moved(let up):
+            if up != 0, coming?.forward != (up > 0) {
+                coming = brings[displayID]?(up > 0).map { Coming(face: $0, forward: up > 0) }
+            }
             pose = Self.held(up)
             // A tick as it comes far enough to go.
             if (abs(up) >= PlayerSwipeReader.far) != ticked {
@@ -110,43 +142,100 @@ final class PlayerSwipe: ObservableObject {
         return true
     }
 
-    /// The card under the fingers. Up, it is in them, a point for a point.
-    /// Down, it draws back among the songs to come, to make way for the
-    /// song before, which comes down over it.
+    /// The card under the fingers. Up, it is in them, a point for a point,
+    /// and the next one comes forward as it leaves. Down, it draws back among
+    /// the songs to come, to make way for the song before, which comes down
+    /// over it.
     static func held(_ up: CGFloat) -> Pose {
-        up < 0 ? Pose(behind: -up / (-up + 90)) : Pose(y: -up)
+        up < 0 ? Pose(behind: -up / (-up + 90), reach: min(1, -up / drop)) : Pose(y: -up, reach: min(1, up / span))
     }
 
     private func rest() {
         holdsSleeves = false
-        guard pose != Pose() else { return }
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { pose = Pose() }
+        guard pose != Pose() else { coming = nil; return }
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) { pose = Pose() }
+        arrival?.cancel()
+        arrival = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 380_000_000)
+            guard !Task.isCancelled else { return }
+            self?.coming = nil
+        }
     }
 
     private func send(forward: Bool, pace: CGFloat, on displayID: CGDirectDisplayID) {
         sent = (forward, ProcessInfo.processInfo.systemUptime)
+        clearing?.cancel()
         if forward {
             // Off the top at the pace it was let go at.
             let way = max(CGFloat(CGDisplayPixelsHigh(displayID)), 900) + pose.y
             let lasts = min(0.34, max(Self.gone, Double(way / max(pace, 1)))), slope = min(2.2, max(0.5, pace * CGFloat(lasts) / way))
             withAnimation(.timingCurve(0.3, 0.3 * slope, 0.7, 1, duration: lasts)) { pose.y -= way }
         } else {
-            withAnimation(.easeOut(duration: 0.2)) { pose = Pose(behind: 1) }
+            withAnimation(.easeOut(duration: 0.2)) { pose.behind = 1 }
         }
-        PlayerKeyboard.shared.skip(forward: forward, on: displayID)
-        arrive(after: Self.patience)
+        if let coming, coming.forward == forward {
+            // (No faster than the eye can follow, and no bounce: a card laid down.)
+            withAnimation(.spring(response: forward ? 0.36 : 0.40, dampingFraction: 0.92)) { pose.reach = 1 }
+            PlayerKeyboard.shared.skip(forward: forward, on: displayID)
+            arrival?.cancel()
+            arrival = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(Self.lands * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                self?.land()
+            }
+        } else {
+            coming = nil
+            PlayerKeyboard.shared.skip(forward: forward, on: displayID)
+            arrive(after: Self.patience)
+        }
     }
 
-    /// The song on the player has changed: the card comes in with it, once
-    /// the last one is out of the way.
+    /// The card brought is in its place: the player's own is put back under
+    /// it, out of sight, and what was behind steps up.
+    private func land() {
+        guard let coming else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            standIn = coming.face
+            pose = Pose()
+            stepsBack = !coming.forward
+            self.coming = nil
+            sent = nil
+            if coming.forward { holdsSleeves = false }
+        }
+        clear(after: Self.waits)
+    }
+
+    /// Takes the new song's card off the player's own, which shows the same by then.
+    private func clear(after wait: Double) {
+        clearing?.cancel()
+        clearing = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(.easeOut(duration: 0.18)) { self.standIn = nil }
+            guard self.sent == nil, self.pose == Pose() else { return }
+            self.holdsSleeves = false
+            self.stepsBack = false
+        }
+    }
+
+    /// The song on the player has changed, or its cover: the card comes in
+    /// with it, once the last one is out of the way.
     func songChanged(on displayID: CGDirectDisplayID) {
-        guard let sent, display == displayID else { return }
+        guard display == displayID else { return }
+        if coming != nil || standIn != nil {
+            let left = sent.map { max(0, Self.lands - (ProcessInfo.processInfo.systemUptime - $0.at)) } ?? 0
+            clear(after: left + Self.settles)
+            return
+        }
+        guard let sent else { return }
         arrive(after: max(0, Self.gone - (ProcessInfo.processInfo.systemUptime - sent.at)))
     }
 
     private func arrive(after wait: Double) {
-        coming?.cancel()
-        coming = Task { @MainActor [weak self] in
+        arrival?.cancel()
+        arrival = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard !Task.isCancelled, let self, let sent = self.sent, let display = self.display else { return }
             // The next song from behind where the last one was, the song
@@ -175,16 +264,18 @@ final class PlayerSwipe: ObservableObject {
 /// songs to come) stays.
 struct PlayerSwipeCard: ViewModifier {
     let displayID: CGDirectDisplayID
-    /// The song on the card.
+    /// The song on the card, and its cover.
     let song: String
+    var cover: ObjectIdentifier? = nil
     /// Whether the songs to come stand behind it.
     let stacked: Bool
     let on: Bool
     @ObservedObject private var swipe = PlayerSwipe.shared
 
     func body(content: Content) -> some View {
-        let pose = on && swipe.display == displayID ? swipe.pose : .init(), behind = pose.behind
+        let mine = on && swipe.display == displayID, pose = mine ? swipe.pose : .init(), behind = pose.behind
         content
+            .overlay { if mine, let face = swipe.standIn { PlayerFacePicture(face: face).transition(.opacity) } }
             // In the shade of the one in front, as they are.
             .overlay {
                 if behind > 0 {
@@ -196,23 +287,42 @@ struct PlayerSwipeCard: ViewModifier {
             // (With none behind it, it fades as it goes back.)
             .opacity(stacked ? pose.opacity : pose.opacity * Double(1 - behind))
             .offset(y: pose.y - PlayerSleeves.step * behind)
+            // The song before, coming down over it from the top of the screen.
+            .overlay(alignment: .top) {
+                if mine, let coming = swipe.coming, !coming.forward {
+                    PlayerFacePicture(face: coming.face)
+                        .shadow(color: LunalyrDesign.Player.Shadow.cardColor, radius: LunalyrDesign.Player.Shadow.cardRadius, y: LunalyrDesign.Player.Shadow.cardY)
+                        .offset(y: -Self.above * (1 - pose.reach))
+                }
+            }
             .onChange(of: song) { _, _ in if on { swipe.songChanged(on: displayID) } }
+            .onChange(of: cover) { _, _ in if on { swipe.songChanged(on: displayID) } }
     }
+
+    /// How far up the song before starts: its foot is still out of sight.
+    private static let above: CGFloat = 1100
 }
 
 /// The songs to come behind the card, held as they are while it is swiped.
 struct PlayerSwipeSleeves: View {
     let items: [PlayerQueueItem]
+    /// The song playing, as the queue has it.
+    var playing: PlayerQueueItem? = nil
     let covers: [String: NSImage]?
     let displayID: CGDirectDisplayID
     let reduceMotion: Bool
     @ObservedObject private var swipe = PlayerSwipe.shared
-    @State private var kept: [PlayerQueueItem]?
+    @State private var kept: (items: [PlayerQueueItem], playing: PlayerQueueItem?)?
 
     var body: some View {
-        let holds = swipe.holdsSleeves && swipe.display == displayID && !reduceMotion
-        PlayerSleeves(items: kept ?? items, covers: covers)
-            .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: reduceMotion), value: kept ?? items)
-            .onChange(of: holds) { _, holds in kept = holds ? items : nil }
+        let mine = swipe.display == displayID && !reduceMotion, holds = swipe.holdsSleeves && mine
+        let coming = mine ? swipe.coming.flatMap { $0.forward ? $0.face : nil } : nil
+        // The card that drew back stands first, the others a step further.
+        let shown = kept.map { held in
+            mine && swipe.stepsBack ? Array(([held.playing].compactMap { $0 } + held.items).prefix(PlayerSleeves.shown)) : held.items
+        } ?? items
+        PlayerSleeves(items: shown, covers: covers, face: coming, reach: coming == nil ? 0 : swipe.pose.reach)
+            .animation(mine && swipe.stepsBack ? nil : LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: reduceMotion), value: shown)
+            .onChange(of: holds) { _, holds in kept = holds ? (items, playing) : nil }
     }
 }

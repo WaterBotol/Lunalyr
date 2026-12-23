@@ -42,7 +42,7 @@ final class PlayerSwipeTests: XCTestCase {
 
     func testTheCardGoesWithTheFingers() {
         XCTAssertEqual(PlayerSwipe.held(0), .init())
-        XCTAssertEqual(PlayerSwipe.held(140), .init(y: -140), "up, a point for a point")
+        XCTAssertEqual(PlayerSwipe.held(140), .init(y: -140, reach: 140 / PlayerSwipe.span), "up, a point for a point, the next one coming forward")
         let back = PlayerSwipe.held(-400)
         XCTAssertEqual(back.y, 0)
         XCTAssertGreaterThan(back.behind, 0.7, "down, it draws back among the songs to come"); XCTAssertLessThan(back.behind, 1)
@@ -87,5 +87,64 @@ final class PlayerSwipeTests: XCTestCase {
         XCTAssertFalse(try swipe(12).contains(true), "a list scrolls as ever")
         XCTAssertFalse(PlayerSwipe.shared.take(try event(3, phase: 0), on: display), "a mouse's wheel is no swipe")
         XCTAssertEqual(skipped.count, 2)
+    }
+
+    /// The owner, 24 Dec 2026: the next and last song's swipe "should be
+    /// fixed up made less laggy and look better". The card a swipe brings is
+    /// ready before it is asked for, and is there until the player's own
+    /// has caught up: its place is never empty while the player answers.
+    func testTheNextCardComesWithTheFingersAndStaysUntilTheSongIsThere() async throws {
+        let display: CGDirectDisplayID = 987_655, swipe = PlayerSwipe.shared, faces = PlayerFaces.shared
+        faces.forget()
+        let cover = NSImage(size: NSSize(width: 60, height: 60), flipped: false) { NSColor.orange.setFill(); $0.fill(); return true }
+        let last = PlayerFaces.Song(title: "Half Past Nine", artist: "The Harbour Lights"), now = PlayerFaces.Song(title: "Low Tide Radio", artist: "Fen & Fable"),
+            next = PlayerFaces.Song(title: "Paper Petals", artist: "The Harbour Lights")
+        faces.plays(last.key); faces.plays(now.key); faces.plays(now.key)
+        XCTAssertEqual(faces.last, last.key, "the song before, not the same one again")
+        await faces.prepare([last, now, next], scale: 1, look: PlayerLook()) { _ in cover }
+        let face = try XCTUnwrap(faces.face(next.key))
+        XCTAssertEqual(face.picture.width, Int(DesktopPlayerView.width)); XCTAssertEqual(face.picture.height, Int(DesktopPlayerView.height))
+        // No stop signs where the buttons are (their yellow is nowhere else).
+        let picture = NSBitmapImageRep(cgImage: face.picture)
+        var loud = 0
+        for x in stride(from: 24, to: 388, by: 3) { for y in stride(from: 490, to: 540, by: 3) {
+            if let c = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.redComponent > 0.9, c.greenComponent > 0.6, c.blueComponent < 0.4 { loud += 1 }
+        } }
+        XCTAssertEqual(loud, 0)
+
+        var skipped = 0
+        PlayerKeyboard.shared.register(.init(
+            scrub: ScrubController(displayID: display), playPause: {}, track: { _ in skipped += 1 }, focusSearch: {}, clearSearch: { false },
+            hasResults: { false }, moveSelection: { _ in }, playSelection: {}, takesSwipes: { true }), for: display)
+        swipe.brings[display] = { forward in faces.face(forward ? next.key : faces.last) }
+        defer { PlayerKeyboard.shared.unregister(display); swipe.brings[display] = nil; faces.forget() }
+        func event(_ y: Int32, phase: Int64) throws {
+            let scroll = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: 0, wheel3: 0))
+            scroll.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1); scroll.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            _ = swipe.take(try XCTUnwrap(NSEvent(cgEvent: scroll)), on: display)
+        }
+        for (forward, wanted) in [(true, next.key), (false, last.key)] {
+            // (Which way is up depends on the Mac's own scrolling.)
+            let probe = try XCTUnwrap(NSEvent(cgEvent: try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 1, wheel2: 0, wheel3: 0))))
+            let up: Int32 = probe.isDirectionInvertedFromDevice ? -12 : 12
+            try event(0, phase: 1)
+            for _ in 0..<12 { try event(forward ? up : -up, phase: 2) }
+            XCTAssertEqual(swipe.coming?.face.song, wanted); XCTAssertEqual(swipe.coming?.forward, forward)
+            XCTAssertGreaterThan(swipe.pose.reach, 0.2, "with the fingers, before they let go")
+            try event(0, phase: 4)
+            // The player has not answered, and the new card is home.
+            try await Task.sleep(nanoseconds: UInt64((PlayerSwipe.lands + 0.12) * 1e9))
+            XCTAssertEqual(swipe.standIn?.song, wanted); XCTAssertEqual(swipe.pose, .init()); XCTAssertNil(swipe.coming)
+            // It answers: the player's own card is uncovered.
+            swipe.songChanged(on: display)
+            XCTAssertNotNil(swipe.standIn, "not before its cover is in")
+            try await Task.sleep(nanoseconds: UInt64((PlayerSwipe.settles + 0.15) * 1e9))
+            XCTAssertNil(swipe.standIn); XCTAssertFalse(swipe.holdsSleeves); XCTAssertFalse(swipe.isMoving)
+        }
+        XCTAssertEqual(skipped, 2)
+        // Let go early, everything goes back.
+        try event(0, phase: 1); try event(9, phase: 2); try event(9, phase: 2); try event(0, phase: 8)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(swipe.pose, .init()); XCTAssertNil(swipe.coming); XCTAssertNil(swipe.standIn)
     }
 }
