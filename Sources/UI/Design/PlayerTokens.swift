@@ -81,7 +81,7 @@ extension LunalyrDesign {
                 switch style {
                 case .standard: song
                 case .book: BookMetrics.book.swiftUIFont(size: 29)
-                case .glass: Font.system(size: 22, weight: .semibold)
+                case .framed: Font.system(size: 25, weight: .bold)
                 }
             }
             static func artist(_ style: PlayerStyle) -> Font { style == .book ? BookMetrics.book.swiftUIFont(size: 18, italic: true) : artist }

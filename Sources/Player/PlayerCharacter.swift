@@ -196,7 +196,6 @@ struct PlayerSleeves: View {
     /// far it has come (0...1); the others step up with it.
     var face: PlayerFace? = nil
     var reach: CGFloat = 0
-    @Environment(\.playerStyle) private var style
     static let shown = 2
     /// How much of each shows over the one in front.
     static let step: CGFloat = 15
@@ -211,15 +210,13 @@ struct PlayerSleeves: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ForEach(Array((style.stacks ? items : face == nil ? [] : Array(items.prefix(1))).enumerated()).reversed(), id: \.element.id) { index, item in
+            ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { index, item in
                 let back = CGFloat(index + 1) - reach, scale = 1 - Self.smaller * back
                 let shade = Double(back <= 1 ? back * CGFloat(Self.shade) : CGFloat(Self.shade) + 0.16 * (back - 1))
                 Group {
                     if index == 0, let face {
                         PlayerFacePicture(face: face)
-                            .overlay { style.shape.fill(.black.opacity(shade)) }
-                            // (With no stack to come out of, it comes up out of the dark.)
-                            .opacity(style.stacks ? 1 : min(1, Double(reach) * 2.5))
+                            .overlay { RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(shade)) }
                     } else {
                         cover(item)
                             .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.width)
@@ -228,14 +225,14 @@ struct PlayerSleeves: View {
                             .overlay(alignment: .top) { PlayerRim().opacity(0.6).frame(height: DesktopPlayerView.width) }
                     }
                 }
-                    .shadow(color: .black.opacity(style == .standard ? 0.3 : 0), radius: 10, y: 4)
+                    .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     .scaleEffect(scale, anchor: .top)
                     .offset(y: -Self.step * back)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: Self.step)),
                                             removal: .opacity.combined(with: .offset(y: Self.step))))
             }
         }
-        .frame(width: DesktopPlayerView.width, height: style.height(open: false), alignment: .top)
+        .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.height, alignment: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

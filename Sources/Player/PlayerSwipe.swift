@@ -271,18 +271,15 @@ struct PlayerSwipeCard: ViewModifier {
     let stacked: Bool
     let on: Bool
     @ObservedObject private var swipe = PlayerSwipe.shared
-    @Environment(\.playerStyle) private var style
 
     func body(content: Content) -> some View {
         let mine = on && swipe.display == displayID, pose = mine ? swipe.pose : .init(), behind = pose.behind
         content
-            // (Glass shows what is under it: never two cards at once.)
-            .opacity(style == .glass && mine && swipe.standIn != nil ? 0 : 1)
-            .overlay { if mine, let face = swipe.standIn { PlayerFacePicture(face: face, lies: false).transition(.opacity) } }
+            .overlay { if mine, let face = swipe.standIn { PlayerFacePicture(face: face).transition(.opacity) } }
             // In the shade of the one in front, as they are.
             .overlay {
                 if behind > 0 {
-                    style.shape.fill(.black.opacity(PlayerSleeves.shade * Double(behind)))
+                    RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous).fill(.black.opacity(PlayerSleeves.shade * Double(behind)))
                         .allowsHitTesting(false)
                 }
             }
@@ -294,7 +291,7 @@ struct PlayerSwipeCard: ViewModifier {
             .overlay(alignment: .top) {
                 if mine, let coming = swipe.coming, !coming.forward {
                     PlayerFacePicture(face: coming.face)
-                        .shadow(color: style != .standard ? .clear : LunalyrDesign.Player.Shadow.cardColor, radius: LunalyrDesign.Player.Shadow.cardRadius, y: LunalyrDesign.Player.Shadow.cardY)
+                        .shadow(color: LunalyrDesign.Player.Shadow.cardColor, radius: LunalyrDesign.Player.Shadow.cardRadius, y: LunalyrDesign.Player.Shadow.cardY)
                         .offset(y: -Self.above * (1 - pose.reach))
                 }
             }
@@ -327,27 +324,5 @@ struct PlayerSwipeSleeves: View {
         PlayerSleeves(items: shown, covers: covers, face: coming, reach: coming == nil ? 0 : swipe.pose.reach)
             .animation(mine && swipe.stepsBack ? nil : LunalyrDesign.Motion.animation(LunalyrDesign.Motion.emphasised, reduceMotion: reduceMotion), value: shown)
             .onChange(of: holds) { _, holds in kept = holds ? (items, playing) : nil }
-    }
-}
-
-/// What lies under a card that is not the standard one: the rest of the book,
-/// or the glass's shadow. It goes with the card.
-struct PlayerSwipeGround: View {
-    let displayID: CGDirectDisplayID
-    let palette: ArtworkPalette
-    let height: CGFloat
-    let on: Bool
-    @ObservedObject private var swipe = PlayerSwipe.shared
-    @Environment(\.playerStyle) private var style
-
-    var body: some View {
-        let pose = on && swipe.display == displayID ? swipe.pose : .init()
-        Group {
-            if style == .book { PlayerBookBody(palette: palette) } else { PlayerGlassShadow() }
-        }
-        .frame(width: DesktopPlayerView.width, height: height)
-        .scaleEffect(1 - PlayerSleeves.smaller * pose.behind, anchor: .top)
-        .opacity(pose.opacity * Double(1 - pose.behind))
-        .offset(y: pose.y - PlayerSleeves.step * pose.behind)
     }
 }

@@ -20,70 +20,62 @@ final class PlayerStyleTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let options = DesktopOptions(defaults: defaults)
         XCTAssertEqual(options.playerStyle, .standard)
-        options.playerStyle = .glass
-        XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .glass)
+        options.playerStyle = .framed
+        XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .framed)
         defaults.set("something else", forKey: DesktopOptions.Keys.playerStyle)
         XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .standard)
     }
 
-    /// Search and the queue have the same room in every style, and the
-    /// glass is small without them.
-    func testEveryStyleHasRoomForTheLists() {
-        for style in PlayerStyle.allCases { XCTAssertEqual(style.height(open: true), DesktopPlayerView.height) }
-        XCTAssertEqual(PlayerStyle.standard.height(open: false), DesktopPlayerView.height)
-        XCTAssertLessThan(PlayerStyle.glass.height(open: false), DesktopPlayerView.height / 2)
-    }
-
-    /// Clicks beside the glass reach the desktop; all of the card is the player's.
-    func testTheClicksFollowTheCard() throws {
+    /// The same card in every style: clicks on it are the player's, clicks
+    /// beside it the desktop's.
+    func testEveryStyleIsTheSameCard() throws {
         var fixture = SleeveFixture(state: .rest); let size = CGSize(width: 780, height: 780)
         for style in PlayerStyle.allCases {
             fixture.preview.style = style
             let mask = try XCTUnwrap(ControlHitMask.render(fixture.player.environment(\.playerMaskRender, true), size: size))
-            let half = style.height(open: false) / 2
-            for y in [-half + 12, 0, half - 12] { XCTAssertTrue(mask.contains(CGPoint(x: 390, y: 390 + y)), "\(style) \(y)") }
-            for y in [-half - 14, half + 14] { XCTAssertFalse(mask.contains(CGPoint(x: 390, y: 390 + y)), "\(style) \(y)") }
+            for y in [-268.0, 0, 268] { XCTAssertTrue(mask.contains(CGPoint(x: 390, y: 390 + y)), "\(style) \(y)") }
+            for y in [-294.0, 294] { XCTAssertFalse(mask.contains(CGPoint(x: 390, y: 390 + y)), "\(style) \(y)") }
         }
     }
 
-    /// White type at 7:1 on the book's cloth, whatever the album's colour.
-    func testTypeReadsOnEveryCloth() throws {
-        for hue in stride(from: 0.0, to: 360, by: 30) {
+    /// White type at 7:1 on the ground under the song, whatever the album's
+    /// colour, in every style.
+    func testTypeReadsInEveryStyle() throws {
+        for style in PlayerStyle.allCases { for hue in stride(from: 0.0, to: 360, by: 60) {
             let art = NSImage(size: CGSize(width: 64, height: 64), flipped: false) { NSColor(hue: hue / 360, saturation: 0.9, brightness: 0.95, alpha: 1).setFill(); $0.fill(); return true }
-            let board = NSBitmapImageRep(cgImage: try XCTUnwrap(BookCover(palette: .of(art)).picture(artwork: art)))
-            // Where the song, the bar and the controls are.
-            for y in stride(from: 380, through: 530, by: 25) { for x in stride(from: 60, through: 350, by: 58) {
+            let picture = try bitmap(style, .rest, artwork: art), scale = CGFloat(picture.pixelsWide) / 780
+            // Between the song and the controls, and beside them.
+            let over = style == .framed ? 171.0 : 157
+            for (x, y) in [(530.0, 240.0), (340, 240), (390, 190), (300, over), (480, over)] {
                 var light = 0.0
                 for dy in 0..<6 { for dx in 0..<6 {
-                    let c = try XCTUnwrap(board.colorAt(x: x * 2 + dx, y: y * 2 + dy))
+                    let c = try XCTUnwrap(picture.colorAt(x: Int(x * scale) + dx, y: Int((390 + y) * scale) + dy)?.usingColorSpace(.sRGB))
                     light += ArtworkPalette.RGB(c.redComponent, c.greenComponent, c.blueComponent).luminance / 36
                 } }
-                XCTAssertGreaterThan(1.05 / (light + 0.05), 7, "hue \(hue) at \(x) \(y)")
-            } }
-        }
+                XCTAssertGreaterThan(1.05 / (light + 0.05), 7, "\(style) hue \(hue) at \(x) \(y)")
+            }
+        } }
     }
 
-    /// And on glass over the brightest wallpaper.
-    func testTypeReadsOnGlassOverABrightWallpaper() throws {
-        let picture = try bitmap(.glass, .nothing, backdrop: .light), scale = picture.pixelsWide / 780
-        for x in stride(from: 330, through: 570, by: 40) {
-            let c = try XCTUnwrap(picture.colorAt(x: x * scale, y: (390 + 112) * scale)?.usingColorSpace(.sRGB))
-            XCTAssertGreaterThan(ArtworkPalette.RGB(c.redComponent, c.greenComponent, c.blueComponent).contrastWithWhite, 7, "\(x)")
-        }
+    /// The framed cover and the song under it do not touch.
+    func testTheFramedCoverLeavesRoomForTheSong() {
+        let song: CGFloat = 50, row = ScrubRow.height + PlayerTransportRowHeight.value
+        let under = DesktopPlayerView.height - DesktopPlayerView.padding + PlayerStyle.framed.foot - row - PlayerStyle.framed.songGap - PlayerStyle.framed.controlsGap - song
+        XCTAssertGreaterThanOrEqual(under - DesktopPlayerView.padding - PlayerStyle.framedCover, 6)
     }
 
-    /// A swipe brings the next song in the card it will have.
+    /// A swipe brings the next song in the style it will have.
     func testTheNextCardIsDrawnInItsStyle() async throws {
         let faces = PlayerFaces.shared, art = try XCTUnwrap(PlayerPreviewScene.covers["q3"])
         defer { faces.forget() }
         let song = PlayerFaces.Song(title: "The Evening Knows", artist: "Lunar Tides")
-        var seen: [CGImage] = []
+        var seen: [Data] = []
         for style in PlayerStyle.allCases {
             await faces.prepare([song], scale: 1, look: PlayerLook(), style: style) { _ in art }
-            let face = try XCTUnwrap(faces.face(song.key))
-            XCTAssertEqual(face.picture.height, Int(style.height(open: false)))
-            XCTAssertFalse(seen.contains { $0 === face.picture })
-            seen.append(face.picture)
+            let picture = try XCTUnwrap(faces.face(song.key)).picture, data = try XCTUnwrap(picture.dataProvider?.data as Data?)
+            XCTAssertEqual(picture.height, Int(DesktopPlayerView.height))
+            XCTAssertFalse(seen.contains(data), "\(style)")
+            seen.append(data)
         }
     }
 }

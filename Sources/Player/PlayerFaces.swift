@@ -14,8 +14,6 @@ private typealias P = LunalyrDesign.Player
 struct PlayerFace: Equatable {
     let song: String
     let picture: CGImage
-    /// Its cover's colours, for what lies under it.
-    var palette = ArtworkPalette.of(nil)
     static func == (a: Self, b: Self) -> Bool { a.song == b.song && a.picture === b.picture }
 
     /// A song by what it is called: a queue's row and the player's own
@@ -37,7 +35,7 @@ final class PlayerFaces {
 
     private var made: [PlayerFace] = []
     private static let kept = 6
-    /// The card they are drawn as.
+    /// The style they are drawn in.
     private var style = PlayerStyle.standard
     /// The songs played before this one, as one after another came on.
     private var played: [String] = []
@@ -70,13 +68,11 @@ final class PlayerFaces {
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 if Task.isCancelled { return }
             }
-            let board = style == .book ? await PlayerBoards.shared.prepare(picture) : nil
-            if Task.isCancelled { return }
-            let renderer = ImageRenderer(content: PlayerFaceView(title: song.title, artist: song.artist, album: song.album, artwork: picture, board: board)
-                .environment(\.playerLook, look).environment(\.playerStyle, style).environment(\.colorScheme, .dark))
+            let renderer = ImageRenderer(content: PlayerFaceView(title: song.title, artist: song.artist, album: song.album, artwork: picture, style: style)
+                .environment(\.playerLook, look).environment(\.colorScheme, .dark))
             renderer.scale = scale
             guard let image = renderer.cgImage else { continue }
-            made = [PlayerFace(song: song.key, picture: image, palette: .of(picture))] + made.filter { $0.song != song.key }.prefix(Self.kept - 1)
+            made = [PlayerFace(song: song.key, picture: image)] + made.filter { $0.song != song.key }.prefix(Self.kept - 1)
             try? await Task.sleep(nanoseconds: 80_000_000)
             if Task.isCancelled { return }
         }
@@ -97,81 +93,64 @@ private struct PlayerFaceView: View {
     let artist: String
     let album: String?
     let artwork: NSImage
-    var board: CGImage? = nil
+    let style: PlayerStyle
     @Environment(\.playerLook) private var look
-    @Environment(\.playerStyle) private var style
 
     var body: some View {
-        let palette = ArtworkPalette.of(artwork), width = DesktopPlayerView.width, height = style.height(open: false), glass = style == .glass
+        let palette = ArtworkPalette.of(artwork), width = DesktopPlayerView.width
         ZStack(alignment: .topLeading) {
-            switch style {
-            case .standard:
             PlayerBackdrop(artwork: artwork, palette: palette, open: false)
+            if !style.melts { PlayerGround(artwork: artwork, palette: palette).opacity(PlayerStyle.framedGround) }
+            let side = style.melts ? width : PlayerStyle.framedCover
             Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                 .scaleEffect(1 + 2 * PlayerCoverLean<Color>.reach / width + 0.004)
-                .frame(width: width, height: width).clipped()
-                .mask { PlayerCoverMelt(whole: true) }
-            PlayerFoot(artwork: artwork, palette: palette)
-            case .book: PlayerBookGround(artwork: artwork, palette: palette, board: board)
-            // (Its ground is laid under it where it is shown: `PlayerFacePicture`.)
-            case .glass:
-                Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-                    .frame(width: PlayerStyle.glassCover, height: PlayerStyle.glassCover)
-                    .clipShape(RoundedRectangle(cornerRadius: P.Radius.cover, style: .continuous))
-                    .padding(DesktopPlayerView.padding)
-            }
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: style.melts ? 0 : PlayerStyle.framedRadius, style: .continuous))
+                .mask { PlayerCoverMelt(whole: style.melts) }
+                .padding(style.melts ? 0 : DesktopPlayerView.padding)
+            if style.melts { PlayerFoot(artwork: artwork, palette: palette) }
+            if style == .book { PlayerWeave() }
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 VStack(alignment: style == .book ? .center : .leading, spacing: 2) {
-                    Text(title).font(P.TypeScale.song(style)).lineLimit(glass ? 2 : 1).minimumScaleFactor(glass ? 0.85 : 0.7)
+                    Text(title).font(P.TypeScale.song(style)).lineLimit(1).minimumScaleFactor(0.7)
                     Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
                         .font(P.TypeScale.artist(style)).foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
                 }
                 .frame(maxWidth: style == .book ? .infinity : nil)
-                .padding(.leading, glass ? PlayerStyle.glassCover + 16 : 0)
-                .frame(height: glass ? PlayerStyle.glassCover : nil)
                 VStack(spacing: 0) {
                     Capsule().fill(.white.opacity(look.increaseContrast ? 0.40 : 0.22)).frame(height: 4).frame(height: ScrubRow.barHeight)
                     Text(ScrubMath.timestamp(0)).font(P.TypeScale.time).foregroundStyle(P.Ink.tertiary.color(look))
                         .frame(maxWidth: .infinity, alignment: .leading).frame(height: ScrubRow.timesHeight)
                 }
-                .frame(width: ScrubRow.rowWidth).padding(.top, glass ? 12 : 10)
+                .frame(width: ScrubRow.rowWidth).padding(.top, style.songGap)
                 PlayerControlsRow(searchOpen: false, queueOpen: false, onSearch: {}, onQueue: {}) {
                     PlayerTransport(size: .large, canControl: true, hasSong: true, isPlaying: true, onPrevious: {}, onPlayPause: {}, onNext: {})
                 }
                 // (Without the views that feel for the pointer: a picture
                 // draws a stop sign for each.)
                 .environment(\.playerMaskRender, true)
-                .padding(.top, glass ? 4 : 6)
+                .padding(.top, style.controlsGap)
             }
-            .frame(width: DesktopPlayerView.column, height: height - 2 * DesktopPlayerView.padding, alignment: .bottomLeading)
+            .frame(width: DesktopPlayerView.column, height: DesktopPlayerView.height - 2 * DesktopPlayerView.padding, alignment: .bottomLeading)
             .padding(DesktopPlayerView.padding)
-            .offset(x: style == .book ? 6 : 0)
+            .offset(y: style.foot)
         }
         .foregroundStyle(.white)
-        .frame(width: width, height: height, alignment: .topLeading)
-        .clipShape(style.shape)
-        .overlay { if style != .book { PlayerRim() } }
+        .frame(width: width, height: DesktopPlayerView.height, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
+        .overlay { PlayerRim() }
+        .overlay { if style == .book { PlayerFoil(palette: palette) } }
     }
 }
 
 /// A card's picture in the card's place.
 struct PlayerFacePicture: View {
     let face: PlayerFace
-    /// On its way: with what lies under it, until it is on the player's own.
-    var lies = true
-    @Environment(\.playerStyle) private var style
 
     var body: some View {
         Image(decorative: face.picture, scale: 1).resizable().interpolation(.high)
-            .frame(width: DesktopPlayerView.width, height: style.height(open: false))
-            .background {
-                switch style {
-                case .standard: EmptyView()
-                case .book: if lies { PlayerBookBody(palette: face.palette) }
-                case .glass: PlayerGlassGround(palette: face.palette).clipShape(style.shape)
-                }
-            }
+            .frame(width: DesktopPlayerView.width, height: DesktopPlayerView.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

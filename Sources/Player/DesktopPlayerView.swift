@@ -130,8 +130,6 @@ struct DesktopPlayerView: View {
 
     private var style: PlayerStyle { preview?.style ?? options.playerStyle }
     private var isBook: Bool { style == .book }
-    private var isGlass: Bool { style == .glass }
-    private var cardHeight: CGFloat { style.height(open: pane != .song) }
 
     /// The next songs, whose covers stand behind the card.
     private var sleeves: [PlayerQueueItem] {
@@ -152,7 +150,7 @@ struct DesktopPlayerView: View {
         let palette = ArtworkPalette.of(now.track == nil ? nil : now.artwork)
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                Color.clear.frame(height: Self.cardTop(panelHeight: proxy.size.height, cardHeight: cardHeight))
+                Color.clear.frame(height: Self.cardTop(panelHeight: proxy.size.height))
                 card(now: now, palette: palette, shown: shown)
                 Spacer(minLength: 0)
             }
@@ -162,8 +160,8 @@ struct DesktopPlayerView: View {
         .environment(\.colorScheme, .dark)
         .environment(\.playerLook, look)
         .environment(\.playerPalette, palette)
-        .environment(\.playerStyle, style)
-        .modifier(PlayerFadesAsOne(on: !isGlass))
+        // Faded as one: the foil and the weave lie over other layers.
+        .compositingGroup()
         .opacity(shown ? 1 : 0)
         .offset(y: shown || !riseArmed || look.reduceMotion ? 0 : P.Motion.rise)
         .animation(PlayerMotion.reveal(shown: shown, reduceMotion: look.reduceMotion), value: shown)
@@ -272,71 +270,60 @@ struct DesktopPlayerView: View {
     // MARK: Card
 
     private func card(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
-        let style = self.style, open = pane != .song, plain = style == .standard, height = cardHeight
+        let style = self.style, open = pane != .song
         // The ground drifts while there is music and someone to see it.
-        let alive = shown && plain && !look.reduceMotion && preview == nil && displayedPlaying
+        let alive = shown && !look.reduceMotion && preview == nil && displayedPlaying
         let sleeves = maskRender ? [] : self.sleeves
-        let shape = style.shape
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         return ZStack(alignment: .topLeading) {
             if maskRender {
                 // Every point of the card takes the click, never Finder.
                 Color.black
             } else {
-                switch style {
-                case .standard: PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: open, moving: alive)
-                case .book:
-                    PlayerBookGround(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: open)
-                        // Paused, it rests, as the cover does.
-                        .saturation(displayedPlaying || now.track == nil ? 1 : 0.72)
-                        .brightness(displayedPlaying || now.track == nil ? 0 : -0.05)
-                case .glass: Color.clear
-                }
+                PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: open, moving: alive)
+                // Framed, the cover lies on the card's own ground.
+                if !style.melts, !open, now.track != nil, now.artwork != nil { PlayerGround(artwork: now.artwork, palette: palette, moving: alive).opacity(PlayerStyle.framedGround) }
+                if isBook, open { PlayerWeave(open: true) }
             }
-            coverButton(now: now, whole: pane == .song).opacity(isBook && !open ? 0.001 : 1)
-            if !maskRender, plain, now.track != nil, now.artwork != nil {
+            coverButton(now: now, whole: pane == .song)
+            if !maskRender, style.melts, now.track != nil, now.artwork != nil {
                 PlayerFoot(artwork: now.artwork, palette: palette, moving: alive && pane == .song).opacity(pane == .song ? 1 : 0)
             }
-            if !maskRender, plain { PlayerLight(pointer: pointer, on: !look.reduceMotion).opacity(pane == .song ? 1 : 0) }
+            if !maskRender, isBook, !open { PlayerWeave() }
+            if !maskRender, style.melts { PlayerLight(pointer: pointer, on: !look.reduceMotion).opacity(pane == .song ? 1 : 0) }
             Group {
                 switch pane {
                 case .song: songPane(now: now, palette: palette, shown: shown)
                 case .search, .queue: listPane(now: now)
                 }
             }
-            .frame(width: Self.column, height: height - 2 * Self.padding, alignment: .bottomLeading)
+            .frame(width: Self.column, height: Self.height - 2 * Self.padding, alignment: .bottomLeading)
             .padding(Self.padding)
-            // In the middle of the line stamped round Book's board.
-            .offset(x: isBook && !open ? 6 : 0)
+            .offset(y: open ? 0 : style.foot)
             .transition(.opacity)
         }
-        .frame(width: Self.width, height: height, alignment: .topLeading)
+        .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .clipShape(shape)
-        .background {
-            // (Under the clip: the system cuts its glass to shape itself.)
-            if isGlass, !maskRender { PlayerGlassGround(palette: palette, open: open).clipShape(shape) }
-        }
-        .overlay { if !isBook, !maskRender { PlayerRim() } }
+        .overlay { if !maskRender { PlayerRim() } }
+        .overlay { if isBook, !maskRender { PlayerFoil(palette: palette) } }
         .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
         .onContinuousHover { phase in
             guard !maskRender, !look.reduceMotion else { return }
             if case .active(let point) = phase { pointer.moved(to: point) } else { pointer.moved(to: nil) }
         }
-        .shadow(color: maskRender || !plain ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
-        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, cover: now.artwork.map(ObjectIdentifier.init), stacked: plain && !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
+        .shadow(color: maskRender ? .clear : P.Shadow.cardColor, radius: P.Shadow.cardRadius, y: P.Shadow.cardY)
+        .modifier(PlayerSwipeCard(displayID: displayID, song: trackKey, cover: now.artwork.map(ObjectIdentifier.init), stacked: !sleeves.isEmpty, on: !maskRender && !look.reduceMotion && preview == nil))
         .background(alignment: .top) {
-            if !maskRender, !plain { PlayerSwipeGround(displayID: displayID, palette: palette, height: height, on: !look.reduceMotion && preview == nil) }
             if !maskRender {
-                if plain {
-                    PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
-                        .animation(P.Motion.settle, value: displayedPlaying)
-                }
+                PlayerGlow(artwork: now.track == nil ? nil : now.artwork, playing: displayedPlaying)
+                    .animation(P.Motion.settle, value: displayedPlaying)
                 PlayerSwipeSleeves(items: sleeves, playing: model.queue.first(where: \.isCurrent), covers: preview?.covers, displayID: displayID, reduceMotion: look.reduceMotion)
             }
         }
         .overlay(alignment: .top) {
             PlayerNoteToast(note: model.playNote, trigger: noteTrigger, alwaysShown: preview != nil,
                             announce: { model.speak($0, for: .note(model.playNoteToken)) })
-                .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(plain ? sleeves.count : 0) }
+                .alignmentGuide(.top) { $0[.bottom] + 12 + PlayerSleeves.step * CGFloat(sleeves.count) }
         }
         .task(id: facesKey(shown: shown)) { await prepareFaces(shown: shown) }
         .accessibilityElement(children: .contain)
@@ -381,11 +368,11 @@ struct DesktopPlayerView: View {
     /// The cover: the whole top of the card, melting away at its foot, or
     /// (`whole` false) small in the corner over search or the queue.
     private func coverButton(now: PlayerNow, whole: Bool) -> some View {
-        let side = !whole ? Self.thumb : isGlass ? PlayerStyle.glassCover : Self.width, fills = whole && !isGlass
+        let side = !whole ? Self.thumb : style.melts ? Self.width : PlayerStyle.framedCover, fills = whole && style.melts
         return Button(action: coverClicked) {
             coverImage(now: now, whole: whole)
                 .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: fills ? 0 : P.Radius.cover, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: fills ? 0 : whole ? PlayerStyle.framedRadius : P.Radius.cover, style: .continuous))
                 // Paused, it rests: a little darker and greyer.
                 .saturation(displayedPlaying || now.track == nil ? 1 : 0.72)
                 .brightness(displayedPlaying || now.track == nil ? 0 : -0.07)
@@ -407,10 +394,12 @@ struct DesktopPlayerView: View {
         .accessibilityAction(named: "Open \(playingKind.shortName)") { openPlayerApp() }
     }
 
+    private func fills(_ whole: Bool) -> Bool { whole && style.melts }
+
     @ViewBuilder
     private func coverImage(now: PlayerNow, whole: Bool) -> some View {
         if now.track != nil, let artwork = now.artwork {
-            PlayerCoverLean(pointer: pointer, on: whole && style == .standard && !look.reduceMotion && !maskRender) {
+            PlayerCoverLean(pointer: pointer, on: whole && !look.reduceMotion && !maskRender) {
                 Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
             }
             // The next cover comes forward from behind, over the last.
@@ -418,10 +407,10 @@ struct DesktopPlayerView: View {
             .transition(look.reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.925, anchor: .top)), removal: .opacity))
         } else {
             ZStack {
-                Color.white.opacity(whole && !isGlass ? 0 : P.Fill.placeholder)
+                Color.white.opacity(fills(whole) ? 0 : P.Fill.placeholder)
                 Image(systemName: now.track?.isStream == true ? "dot.radiowaves.left.and.right" : "music.note")
-                    .font(.system(size: whole ? isGlass ? 34 : 84 : 20, weight: .light)).foregroundStyle(P.Ink.quaternary.color(look))
-                    .offset(y: whole && !isGlass ? -30 : 0)
+                    .font(.system(size: whole ? 84 : 20, weight: .light)).foregroundStyle(P.Ink.quaternary.color(look))
+                    .offset(y: fills(whole) ? -30 : 0)
             }
         }
     }
@@ -457,23 +446,19 @@ struct DesktopPlayerView: View {
     private func songPane(now: PlayerNow, palette: ArtworkPalette, shown: Bool) -> some View {
         let kind = ScrubRowKind.of(track: now.track, canSeek: canSeek)
         return VStack(alignment: .leading, spacing: 0) {
-            // (On glass the song stays level with its cover, seek bar or none.)
-            if !isGlass { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
             ScrubActivityReader(activity: scrub.activity) { activity in
                 titles(now: now)
-                    .padding(.leading, isGlass ? PlayerStyle.glassCover + 16 : 0)
-                    .frame(height: isGlass ? PlayerStyle.glassCover : nil)
                     .opacity(Self.titleOpacity(dimmed: activity.capsulesUp && kind == .seekable))
                     .animation(activity.capsulesUp ? P.Motion.feedbackOut : P.Motion.feedback,
                                value: activity.capsulesUp)
             }
             if kind != .hidden {
                 seekRow(kind: kind, shown: shown)
-                    .padding(.top, isGlass ? 12 : 10)
+                    .padding(.top, style.songGap)
             }
-            if isGlass { Spacer(minLength: 0) }
             controlsRow
-                .padding(.top, isGlass ? 4 : 6)
+                .padding(.top, style.controlsGap)
         }
     }
 
@@ -484,7 +469,7 @@ struct DesktopPlayerView: View {
         return VStack(alignment: isBook ? .center : .leading, spacing: 2) {
             Text(track?.title ?? now.idleTitle)
                 .font(P.TypeScale.song(style))
-                .lineLimit(isGlass ? 2 : 1).minimumScaleFactor(isGlass ? 0.85 : 0.7)
+                .lineLimit(1).minimumScaleFactor(0.7)
             if !artist.isEmpty || album != nil {
                 Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
                     .font(P.TypeScale.artist(style))
@@ -678,17 +663,6 @@ struct DesktopPlayerView: View {
         PlayerInteraction.shared.noteClick()
         let isCurrent = optimisticCurrent.map { $0 == item.id } ?? item.isCurrent
         if isCurrent { playPause() } else { model.play(item) }
-    }
-}
-
-/// Fades the card and its layers as one picture. Not glass, which could not
-/// see through the window from inside one.
-private struct PlayerFadesAsOne: ViewModifier {
-    let on: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if on { content.compositingGroup() } else { content }
     }
 }
 
