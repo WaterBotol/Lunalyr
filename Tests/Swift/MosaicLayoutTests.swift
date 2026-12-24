@@ -1,58 +1,66 @@
+import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Mosaic's colour bar card: its pale panel waits for the word before it.
+/// Mosaic: a line set as one block, its rows all as wide.
+@MainActor
 final class MosaicLayoutTests: XCTestCase {
-    typealias Word = LyricsFetcher.Word
-
-    /// A line at `step` a word, its sung times a little under the step.
-    private func line(_ texts: [String], step: Double) -> [StageRun] {
-        let words: [Word] = texts.enumerated().map { (index: Int, text: String) -> Word in
-            let start: Double = 1 + Double(index) * step
-            return Word(text: text, start: start, end: start + step * 0.85)
-        }
-        return StageRun.make(words, glue: [Bool](repeating: false, count: words.count))
+    /// Words measured by their letters alone.
+    static func boxes(_ runs: [StageRun]) -> [StageTypeBox] {
+        runs.map { let wide = CGFloat($0.text.count) * 55
+            return StageTypeBox(advance: wide, left: 4, right: wide - 4, up: 72, down: 20, ascent: 95, descent: 24) }
+    }
+    static func block(_ runs: [StageRun], readings: Bool = false, width: CGFloat = 800, room: CGFloat = 600) -> MosaicBlock {
+        MosaicBlock.make(boxes(runs), held: runs.map { $0.end - $0.start }, little: runs.map { StagePhrases.isFunctionWord($0.text) },
+                         readings: readings, width: width, room: room, tallest: 280, gap: 19)
+    }
+    private func runs(_ text: String, step: Double = 0.4) -> [StageRun] {
+        let words = StagePhrasesTests.even(text, step: step)
+        return StageRun.make(words, glue: words.map { _ in false })
     }
 
-    private func previousSettle(_ runs: [StageRun], index: Int, at time: Double, speed: Double) -> Double {
-        let ranks = StageLyricView.ranks(runs, at: time, speed: speed, seed: 3, reduceMotion: false)
-        return StageLyricView.glide(min(ranks[index - 1], 1.2) / 1.2)
-    }
-
-    /// The pale panel is not laid over the word before while that word is
-    /// still big where the card goes (it read as white text on a light grey
-    /// card), and is in full by the time the bar has wiped across, at an
-    /// ordinary pace and a fast one.
-    func testBarPanelWaitsForTheWordBefore() {
-        for speed in [1.0, 1.5, 2.0, 3.0] {
-            let step: Double = 0.62 / speed
-            let runs = line(["we", "keep", "dreaming", "under"], step: step)
-            let run = runs[1]
-            let barStart: Double = run.start - StageMotion.lead
-            let wipeEnd: Double = barStart + 0.32 / speed
-            var t: Double = barStart - 0.05
-            while t <= wipeEnd + 0.3 {
-                let settle = previousSettle(runs, index: 1, at: t, speed: speed)
-                let panel = StageMotion.mosaicBarPanelOpacity(at: t, barStart: barStart, previousSettle: settle)
-                if settle <= StageMotion.mosaicBarPanelClear.lowerBound {
-                    XCTAssertEqual(panel, 0, accuracy: 1e-9, "pace \(speed), t \(t): the word before is still in place")
+    func testEveryRowIsAsWideAsTheBlockAndHoldsTheWordsInOrder() {
+        for text in ["oh", "stay with me", "we keep dreaming under neon rain tonight", "a b c d e f g h i j k l m n",
+                     "and if you ever wonder where the evening goes when nobody is watching it go I will be waiting by the old harbour wall"] {
+            for readings in [false, true] {
+                let runs = runs(text), boxes = Self.boxes(runs), block = Self.block(runs, readings: readings)
+                XCTAssertEqual(block.rows.flatMap { Array($0.runs) }, Array(runs.indices), text)
+                XCTAssertLessThanOrEqual(block.rows.count, MosaicBlock.most, text)
+                for row in block.rows {
+                    let first = row.runs.lowerBound, last = row.runs.upperBound - 1
+                    let left = row.middles.first! + (boxes[first].left - boxes[first].advance / 2) / 100 * row.size
+                    let right = row.middles.last! + (boxes[last].right - boxes[last].advance / 2) / 100 * row.size
+                    XCTAssertEqual(left, 0, accuracy: 0.5, text); XCTAssertEqual(right, block.width, accuracy: 0.5, text)
                 }
-                if t >= wipeEnd + 0.08 {
-                    XCTAssertGreaterThan(panel, 0.99, "pace \(speed), t \(t): in full once the bar is across")
-                }
-                t += 1.0 / 240
+                let tall = block.rows.map(\.height).reduce(0, +) + block.gap * CGFloat(block.rows.count - 1)
+                XCTAssertLessThanOrEqual(tall, 600.5, text)
+                XCTAssertLessThanOrEqual(block.rows.map(\.height).max()!, 280.5, text)
             }
         }
     }
 
-    /// A line's first word has no word before it: its panel arrives with
-    /// the bar, as before.
-    func testFirstBarPanelIsNotHeld() {
-        let barStart = 1.0
-        for t in stride(from: 0.9, through: 1.4, by: 0.01) {
-            let own = StageLyricView.glide((t - barStart) / StageMotion.mosaicBarPanel)
-            XCTAssertEqual(StageMotion.mosaicBarPanelOpacity(at: t, barStart: barStart, previousSettle: nil), own, accuracy: 1e-12)
+    /// A held last word stands in a row to itself, the tallest.
+    func testAHeldWordIsSetLarge() {
+        var words = StagePhrasesTests.even("we keep dreaming under neon rain tonight", step: 0.4)
+        words[6].end = words[6].start + 1.6
+        let block = Self.block(StageRun.make(words, glue: words.map { _ in false }))
+        XCTAssertEqual(block.rows.last?.runs, 6..<7)
+        XCTAssertEqual(block.rows.last?.size, block.rows.map(\.size).max())
+    }
+
+    /// The camera starts close and ends on the whole block, never past the stage.
+    func testTheCameraDrawsBackAsTheBlockBuilds() {
+        let runs = runs("we keep dreaming under neon rain tonight"), block = Self.block(runs), boxes = Self.boxes(runs)
+        var ends = [CGFloat](repeating: 0, count: runs.count)
+        for row in block.rows { for (n, i) in row.runs.enumerated() { ends[i] = row.middles[n] + boxes[i].advance / 200 * row.size } }
+        let stage = CGSize(width: 1152, height: 648)
+        func camera(_ t: Double) -> StageLyricView.MosaicCamera {
+            StageLyricView.mosaicCamera(block, starts: runs.map(\.start), ends: ends, heights: block.rows.map(\.height), at: t, speed: 1, stage: stage)
         }
-        XCTAssertEqual(StageMotion.mosaicBarPanelOpacity(at: 2, barStart: barStart, previousSettle: 1), 1, accuracy: 1e-12)
+        XCTAssertGreaterThan(camera(runs[0].start + 0.1).near, 1.8)
+        let last = camera(runs.last!.end + 1)
+        XCTAssertLessThanOrEqual(block.width * last.near, stage.width + 1)
+        XCTAssertEqual(last.middle.x, block.width / 2, accuracy: 2)
+        for step in 0..<200 { XCTAssertGreaterThan(camera(runs[0].start - 0.2 + Double(step) / 50).near, 0.7) }
     }
 }

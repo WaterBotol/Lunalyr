@@ -255,18 +255,6 @@ final class StageReadingTests: XCTestCase {
 
     // MARK: Fitted
 
-    /// Hinge counts its readings when it sizes a page's focal word.
-    func testHingeFocalSizeCountsReadings() {
-        let stage = Self.stage
-        // Two slabs, so the page is tall enough to need fitting (Hinge's
-        // readings are set small: one slab with them still fits whole).
-        let plain = StageLyricView.hingeFocalSize(slabs: [(true, true, false, false), (true, true, false, false)], held: true,
-                                                  unit: Self.base * 1.5, stageHeight: stage.height)
-        let read = StageLyricView.hingeFocalSize(slabs: [(true, true, true, true), (true, true, true, true)], held: true,
-                                                 unit: Self.base * 1.5, stageHeight: stage.height)
-        XCTAssertLessThan(read, plain, "A page with readings sets its focal word smaller to fit")
-    }
-
     /// Torque sets a word's reading with it in its row, so a row with
     /// readings is taller and the rows below it move down; a face too big
     /// for the stage is scaled to fit it whole.
@@ -289,27 +277,6 @@ final class StageReadingTests: XCTestCase {
         let box = CGRect(origin: .zero, size: read.size).applying(fitted)
         XCTAssertLessThanOrEqual(box.height, available.height + 0.5)
         XCTAssertEqual(box.midY, read.size.height / 2, accuracy: 0.5, "Fitted about its centre")
-    }
-
-    /// Portal keeps a pill, reading and all, inside the stage.
-    func testPortalKeepsPillsOnStage() {
-        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600)
-        let size = CGSize(width: 300, height: 200)
-        let low = StageLyricView.keepOnStage(CGPoint(x: 500, y: 580), size: size, scale: 1, in: bounds)
-        XCTAssertLessThanOrEqual(low.y + size.height / 2, bounds.maxY)
-        let middle = CGPoint(x: 500, y: 300)
-        XCTAssertEqual(StageLyricView.keepOnStage(middle, size: size, scale: 1, in: bounds), middle, "A pill on the stage stays put")
-        let old = StageLyricView.keepOnStage(CGPoint(x: 950, y: 300), size: size, scale: StageLyricView.portalScale(rank: 1.5),
-                                             in: bounds)
-        XCTAssertLessThanOrEqual(old.x + size.width * 0.4 / 2, bounds.maxX)
-    }
-
-    /// Mosaic's stack sets its rows further apart when the line has readings.
-    func testMosaicStackMakesRoomForReadings() {
-        let plain = StageLyricView.mosaicStackStep(unit: 40, readings: false)
-        XCTAssertEqual(plain, 40 * 0.85, accuracy: 0.001)
-        XCTAssertEqual(StageLyricView.mosaicStackStep(unit: 40, readings: true) - plain,
-                       StageLyricView.readingSlot(StageLyricView.mosaicSmallSize(unit: 40)), accuracy: 0.001)
     }
 
     /// A reading is legible beside its word: a share of it, never under 12 pt

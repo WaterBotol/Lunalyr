@@ -1,413 +1,236 @@
 import SwiftUI
 
 // Mosaic: one of the six stage layouts drawn by `StageLyricView`. Shared pieces
-// (StageRun, StageMotion, StageLayout, the helpers) are in StageLyricStyles.swift.
-// This is the original Mosaic (as shipped up to 2.0.2), restored on the user's
-// word, 14 Nov 2026: "old mosaic was better".
+// are in StageLyricStyles.swift and StageType.swift.
+//
+// The whole line set as one solid block: two to five rows, each as wide as
+// the block, so a row of few words is set large, and a held word gets a row
+// to itself where it can. Each word comes up into its row from under it,
+// letter behind letter (every third row's come in from the side); a held
+// word stands taller and pushes the rows apart. The camera starts close on
+// the first word and draws back as the block builds; the rows leave to
+// either side. (The owner, 24 Dec 2026; until then a collage of tiles, stars
+// and colour bars, which had "an overly ai look".)
 
-extension StageMotion {
-    /// Mosaic: the big setting shrinks to the small one's size by settle 0.7,
-    /// then the two cross-fade between 0.7 and 0.95, so the two copies are
-    /// never seen at different sizes. `swap`, when given, replaces that
-    /// cross-fade (see `mosaicSwap`).
-    static func mosaicMorph(settle: Double, smallRatio: Double,
-                            swap given: Double? = nil) -> (bigScale: Double, bigOpacity: Double, smallOpacity: Double) {
-        let shrink = Easing.smoothstep(settle / 0.7)
-        let swap = given ?? mosaicSwap(settle: settle)
-        return (1 - (1 - smallRatio) * shrink, 1 - swap, swap)
+/// The block's rows, worked out once for a line.
+struct MosaicBlock: Equatable {
+    struct Row: Equatable {
+        var runs: Range<Int>
+        /// The type size, and each word's middle from the block's left edge.
+        var size: CGFloat
+        var middles: [CGFloat]
+        /// The row's ink over and under its baseline, its readings included.
+        var up: CGFloat, down: CGFloat
+        var height: CGFloat { up + down }
+    }
+    var width: CGFloat
+    var rows: [Row]
+    var gap: CGFloat
+    static let most = 5
+
+    /// The space between two words, in ems.
+    static let space: CGFloat = 0.2
+
+    /// `held`: how long each word is sung; `room` the tallest the block may be.
+    static func make(_ boxes: [StageTypeBox], held: [Double], little: [Bool], readings: Bool, width: CGFloat, room: CGFloat,
+                     tallest: CGFloat, gap: CGFloat) -> MosaicBlock {
+        let count = boxes.count
+        guard count > 0 else { return MosaicBlock(width: width, rows: [], gap: gap) }
+        func row(_ runs: Range<Int>) -> Row {
+            var pen: CGFloat = 0, left = CGFloat.infinity, right = -CGFloat.infinity, up: CGFloat = 1, down: CGFloat = 0
+            var middles: [CGFloat] = []
+            for index in runs {
+                let box = boxes[index]
+                left = min(left, pen + box.left); right = max(right, pen + box.right)
+                up = max(up, box.up); down = max(down, box.down)
+                middles.append(pen + box.advance / 2)
+                pen += box.advance + space * 100
+            }
+            let size = width / max(1, right - left) * 100
+            if readings { down = max(down, boxes[runs].map(\.descent).max() ?? 0) }
+            return Row(runs: runs, size: size, middles: middles.map { ($0 - left) / 100 * size }, up: up / 100 * size,
+                       down: down / 100 * size + (readings ? StageLyricView.stageReadingSlot(size) : 0))
+        }
+        var best: (score: Double, rows: [Row])?
+        func weigh(_ cuts: [Int]) {
+            let edges = [0] + cuts + [count]
+            let rows = zip(edges, edges.dropFirst()).map { row($0..<$1) }
+            let tall = rows.map(\.height).reduce(0, +) + gap * CGFloat(rows.count - 1)
+            var score: Double = max(0, Double(tall / room) - 1) * 40 + max(0, 0.55 - Double(tall / room)) * 10
+            if let top = rows.map(\.height).max(), top > tallest { score += 14 * Double(top / tallest - 1) + 1 }
+            // A held word's row is a tall one; no row ends on a small word.
+            score -= 5 * rows.reduce(0.0) { $0 + Double($1.height / tall) * min(1.6, held[$1.runs].max() ?? 0) }
+            // Rows of like sizes: no line of small print under two giant words.
+            let sizes = rows.map(\.size)
+            score += 4 * max(0, Double(sizes.max()! / sizes.min()!) - 2.4)
+            for row in rows.dropLast() where little[row.runs.upperBound - 1] { score += 0.7 }
+            if best.map({ score < $0.score }) ?? true { best = (score, rows) }
+        }
+        weigh([])
+        if count <= 22 {
+            func cut(_ cuts: [Int], from: Int) {
+                guard cuts.count < most - 1, from < count else { return }
+                for next in from..<count { weigh(cuts + [next]); cut(cuts + [next], from: next + 1) }
+            }
+            cut([], from: 1)
+        } else {
+            // A very long line: rows of about the same length.
+            let whole = boxes.map(\.advance).reduce(0, +)
+            for rows in 2...most {
+                var cuts: [Int] = [], pen: CGFloat = 0
+                for index in 0..<count - 1 {
+                    pen += boxes[index].advance
+                    if cuts.count < rows - 1, pen >= whole * CGFloat(cuts.count + 1) / CGFloat(rows) { cuts.append(index + 1) }
+                }
+                weigh(cuts)
+            }
+        }
+        var rows = best!.rows
+        let tall = rows.map(\.height).reduce(0, +) + gap * CGFloat(rows.count - 1), top = rows.map(\.height).max()!
+        let fit = min(1, room / tall, tallest / top)
+        for index in rows.indices {
+            rows[index].size *= fit; rows[index].up *= fit; rows[index].down *= fit
+            rows[index].middles = rows[index].middles.map { $0 * fit }
+        }
+        return MosaicBlock(width: width * fit, rows: rows, gap: gap * fit)
     }
 
-    /// The cross-fade from the big setting to the small one at `settle`.
-    static func mosaicSwap(settle: Double) -> Double {
-        Easing.smoothstep((settle - 0.7) / 0.25)
-    }
-
-    /// How long the cross-fade takes at least, at the line's pace: by
-    /// settle alone it was over in 2 to 5 frames (3 on a line sung a word
-    /// every 0.15 s), so the word being sung blinked from its colour to the
-    /// stack's dimmer one as it stepped back.
-    static func mosaicSwapSpan(speed: Double) -> Double {
-        0.2 / min(3, max(1, speed)).squareRoot()
-    }
-
-    /// The samples `mosaicSwap` is averaged over, oldest last.
-    static let mosaicSwapSamples = 9
-
-    /// The cross-fade averaged over `settles`, the word's settle now and at
-    /// even steps back over `mosaicSwapSpan`: it starts as before, when the
-    /// big setting has shrunk to the small one's size (so the two are still
-    /// never seen at different sizes), and runs for at least the span.
-    static func mosaicSwap(settles: [Double]) -> Double {
-        guard !settles.isEmpty else { return 0 }
-        return settles.reduce(0) { $0 + mosaicSwap(settle: $1) } / Double(settles.count)
-    }
-
-    /// How long the huge word's sideways slide takes at an ordinary pace
-    /// (a fast line divides it by its pace, up to 3).
-    static let mosaicSlideTime = 0.42
-
-    /// How far the huge word has slid in, 0...1 from its arrival: a
-    /// critically damped ease that starts and ends at rest. It rode the
-    /// arrival spring clipped at 1, so the word stopped dead from about
-    /// 26 em/s in one frame and then twitched back with the undershoot.
-    static func mosaicSlide(_ start: Double, at time: Double, speed: Double) -> Double {
-        Easing.settle(time - (start - lead), mosaicSlideTime / min(3, max(1, speed)))
-    }
-
-    /// How strongly a Mosaic word's big setting is drawn as it arrives, from
-    /// the arrival spring: full at 0.625 of the way, as before, but eased
-    /// into it (the clipped line stopped at full strength in one frame).
-    static func mosaicFadeIn(arrival: Double) -> Double {
-        Easing.smoothstep(arrival * 1.6)
-    }
-
-    /// The stack row a word heads for at `rank`: 1 until it is handed on,
-    /// then one row per word, to the third; the two corners rounded
-    /// (`softUnit`), so a word sliding up into the stack never brakes in
-    /// one frame where it reaches row 1.
-    static func mosaicSlot(rank: Double) -> Double {
-        1 + 2 * softUnit((rank - 1) / 2, corner: 0.06)
-    }
-
-    /// When the colour bar's word, its panel and its bar arrive: all from
-    /// the bar's start, `lead` before the onset. The word fades in over
-    /// `mosaicBarWord` (it waited for +0.1 s and took 0.2 s, so the card was
-    /// a blank orange slab while the word was sung); the pale panel over
-    /// `mosaicBarPanel` at the most (a beat late, it read as a grey box while
-    /// it faded), held back by `mosaicBarPanelClear`.
-    static let mosaicBarWord = 0.1
-    static let mosaicBarPanel = 0.16
-
-    /// The settles of the word before over which the pale panel is let in:
-    /// none of it until that word is half way to the stack, all of it once
-    /// it is nine tenths there. The panel is drawn over the words before it,
-    /// so let in with the bar it laid a pale grey card over the last big
-    /// word (white on light grey) and then hid it on its way up.
-    static let mosaicBarPanelClear: ClosedRange<Double> = 0.5...0.9
-
-    /// How strongly the colour bar's pale panel is drawn at `time`: its own
-    /// fade from the bar's start, held until the word before it
-    /// (`previousSettle`, nil for a line's first word) has left the card's
-    /// place. The bar and its word are not held: they arrive with the bar.
-    static func mosaicBarPanelOpacity(at time: Double, barStart: Double, previousSettle: Double?) -> Double {
-        let own: Double = StageLyricView.glide((time - barStart) / mosaicBarPanel)
-        guard let settle = previousSettle else { return own }
-        let span: Double = mosaicBarPanelClear.upperBound - mosaicBarPanelClear.lowerBound
-        let clear: Double = Easing.smoothstep((settle - mosaicBarPanelClear.lowerBound) / span)
-        return own * clear
-    }
-
-    /// Mosaic's letter-by-letter reveal for a word of `count` letters sung
-    /// for `duration`: each letter's delay after the one before and its own
-    /// fade. A word sung long enough keeps the old timing (0.05 s apart,
-    /// 0.25 s each); a quicker one is spelled out within its sung time (no
-    /// less than 0.2 s in all), so it never reads as a fragment ("u n").
-    static func mosaicLetterTiming(count: Int, duration: Double) -> (stagger: Double, fade: Double) {
-        let letters = max(1, count)
-        let full: Double = 0.05 * Double(letters - 1) + 0.25
-        // The whole spelling, quickened to fit, never slowed.
-        let scale: Double = min(full, max(0.2, duration)) / full
-        return (0.05 * scale, 0.25 * scale)
+    private struct Key: Hashable { let words: [String]; let held: [Int]; let face: LyricFontIdentity; let seed: Int; let sizes: [Int]; let readings: Bool }
+    @MainActor private static var known: [Key: MosaicBlock] = [:]
+    @MainActor static func kept(_ runs: [StageRun], face: LyricFontIdentity, seed: Int, sizes: [CGFloat], readings: Bool, make: () -> MosaicBlock) -> MosaicBlock {
+        let key = Key(words: runs.map(\.text), held: runs.map { Int(($0.end - $0.start) * 100) }, face: face, seed: seed,
+                      sizes: sizes.map { Int($0 * 4) }, readings: readings)
+        if let block = known[key] { return block }
+        if known.count > 64 { known.removeAll(keepingCapacity: true) }
+        let block = make(); known[key] = block
+        return block
     }
 }
 
-extension StageLyricView {
-    /// Mosaic's entry point, called by the dispatcher (`StageLyricView.layout`):
-    /// `runs` is the whole line, `shown` the runs that have arrived.
-    func mosaicBody(runs: [StageRun], shown: [StageRun]) -> some View {
-        mosaic(shown, total: runs.count)
-    }
+extension StageMotion {
+    /// A row making room, and a word coming up into it.
+    static let mosaicRowPace = 9.0, mosaicWordPace = 14.0
+    static let mosaicRowLead = 0.14, mosaicWordLead = 0.09
+    /// The closest the camera comes to a line's first words.
+    static let mosaicClosest = 2.4
+    /// A held word's extra height.
+    static let mosaicStand = 0.2
+}
 
-    /// Mosaic leaves Reduce Motion to the shared dissolve between steps
-    /// when false (`StageLyricView.reducedDissolve`).
+extension StageLyricView {
+    /// Mosaic's entry point, called by the dispatcher (`StageLyricView.layout`).
+    func mosaicBody(runs: [StageRun], shown: [StageRun]) -> some View { mosaic(runs, shown: shown) }
+
+    /// The shared dissolve between steps: the block stands whole, each word
+    /// appearing in its place.
     static let mosaicOwnsReduceMotion = false
 
-    // MARK: Mosaic
-    //
-    // A collage: each word is set a different way as it arrives -- huge and cut
-    // off by the edge of the stage with a star beside it, white on a colour bar
-    // across a pale panel, or letter by letter on jumping baselines -- while the
-    // words before it shrink into a small stack above.
-
-    /// Whether Mosaic may set a word letter by letter on jumping baselines.
-    /// Only an alphabet whose letters stand on their own, left to right
-    /// (Latin, Greek, Cyrillic): a kanji, kana or Hangul block is not a
-    /// letter of a word, and tilting each one apart on its own beat, with
-    /// no regard for when it is sung, reads as noise to a native reader.
-    /// Thai, Lao, Myanmar, Khmer and the Indic scripts stack vowels and
-    /// marks on their consonants (เ before the consonant it follows in
-    /// speech), Arabic and Hebrew join and run right to left: set one
-    /// character to a view, each would be broken.
-    /// How wide, in stage widths, the huge setting may run. A word of the
-    /// alphabets may run off the edge: its letters still read. A whole word
-    /// of the other scripts would lose a character that way, so it stays
-    /// inside the frame wherever its sway (`chance(id, 21)`) set it down.
-    static func mosaicHugeWidth(_ text: String, sway: Double) -> CGFloat {
-        guard !mosaicSetsLetters(text) else { return 1.1 }
-        return CGFloat(0.94 - 2 * abs(sway - 0.5) * 0.24)
+    /// How near the camera stands and what it is centred on, at `time`: the
+    /// words there so far, and the rows that hold them.
+    struct MosaicCamera: Equatable {
+        var near: CGFloat, middle: CGPoint
     }
 
-    static func mosaicSetsLetters(_ text: String) -> Bool {
-        text.unicodeScalars.allSatisfy { scalar in
-            !scalar.properties.isAlphabetic || standingLetters.contains { $0.contains(scalar.value) }
-        }
-    }
-    /// Latin, Greek and Cyrillic, with their extensions (Vietnamese's
-    /// stacked vowels are precomposed in Latin Extended Additional).
-    private static let standingLetters: [ClosedRange<UInt32>] = [0x0000...0x052F, 0x1D00...0x1FFF, 0x2C60...0x2C7F,
-                                                                 0xA720...0xA7FF, 0xAB30...0xAB6F]
-
-    /// The shortest sung time a word is set letter by letter for (s).
-    static let mosaicLetterMinimum = 0.5
-
-    /// The size Mosaic's small stack sets its words at.
-    static func mosaicSmallSize(unit: CGFloat) -> CGFloat { unit * 0.6 }
-
-    /// How far apart Mosaic's stack sets its rows: a word, and its reading
-    /// when the line has readings.
-    static func mosaicStackStep(unit: CGFloat, readings: Bool) -> CGFloat {
-        unit * 0.85 + (readings ? readingSlot(mosaicSmallSize(unit: unit)) : 0)
-    }
-
-    /// Each run's cross-fade from its big setting to its small one
-    /// (`StageMotion.mosaicSwap(settles:)`). Under Reduce Motion the stage
-    /// steps and dissolves between steps, so the plain cross-fade is kept.
-    static func mosaicSwaps(_ runs: [StageRun], at time: Double, speed: Double, seed: Int,
-                            reduceMotion: Bool) -> [Double] {
-        func settles(at moment: Double) -> [Double] {
-            ranks(runs, at: moment, speed: speed, seed: seed, reduceMotion: reduceMotion)
-                .map { glide(min($0, 1.2) / 1.2) }
-        }
-        guard !reduceMotion else { return settles(at: time).map { StageMotion.mosaicSwap(settle: $0) } }
-        let count = StageMotion.mosaicSwapSamples
-        let span = StageMotion.mosaicSwapSpan(speed: speed)
-        let samples = (0..<count).map { settles(at: time - span * Double($0) / Double(count - 1)) }
-        return runs.indices.map { index in StageMotion.mosaicSwap(settles: samples.map { $0[index] }) }
-    }
-
-    /// How strongly a word in the stack is drawn, by its rank: the same
-    /// line as before, `1 - (rank - 1.5) * 0.6` (the word at three quarters
-    /// of it, its reading at all of it, each held to 0...1), gone by rank
-    /// 3.2, with its corners rounded off: clamped hard, a word in a fast
-    /// line, whose rank is still moving there, started to dim at full speed
-    /// (`StageMotion.softUnit`).
-    static func mosaicStackFade(rank: Double) -> (word: Double, reading: Double) {
-        let line = 1 - (rank - 1.5) * 0.6
-        return (StageMotion.softUnit(0.75 * line), StageMotion.softUnit(line))
-    }
-
-    /// How far the huge word still is from its place, sideways (points).
-    private func hugeSlide(_ run: StageRun, speed: Double, side: Double) -> CGFloat {
-        let left: Double = 1 - StageMotion.mosaicSlide(run.start, at: time, speed: speed)
-        let reach: CGFloat = stageSize.width * 0.35
-        return CGFloat(left * side) * reach
-    }
-
-    /// The colour bar word's mask: `wipe` of the word's width, from `reach`
-    /// beyond its leading side (where nothing of the word is drawn but an
-    /// action's letters); as the wipe ends it eases out past the far side
-    /// too, and above and below. From the leading side, as the bar's own
-    /// wipe is drawn (its GeometryReader sets the bar top-leading whatever
-    /// the mask's alignment), so the word stays on the bar.
-    static func mosaicBarMask(wipe: Double, reach: CGFloat) -> some View {
-        GeometryReader { box in
-            let inner: CGFloat = max(0, box.size.width - 2 * reach)
-            let beyond: CGFloat = reach * CGFloat(Easing.smoothstep((wipe - 0.85) / 0.15))
-            Rectangle().frame(width: reach + inner * CGFloat(wipe) + beyond)
-        }
-        .padding(-reach)
-    }
-
-    fileprivate func mosaic(_ runs: [StageRun], total: Int) -> some View {
-        let speed = lineSpeed
-        let arrivals = runs.map { arrive($0, speed: speed) }
-        let ranks = ranks(runs, speed: speed)
-        let swaps = Self.mosaicSwaps(runs, at: time, speed: speed, seed: seed, reduceMotion: reduceMotion)
-        // Mosaic's words are big solid tiles: they leave on a highlight's
-        // eased exit, not the settle, which dropped them a seventh at once.
-        let leaving = StageMotion.highlightLeave(at: time, exitStart: exitStart)
-        // A word on a tile (Cutout · Highlight) is always the huge kind, which can carry one.
-        let kinds = runs.map { (run: StageRun) -> Int in
-            // Letter by letter is the third kind, for alphabets only.
-            let count = Self.mosaicSetsLetters(run.text) ? 3 : 2
-            let kind = tiled(run) ? 0 : Int(chance(run.id, 20) * Double(count)) % count
-            // ...and for words sung long enough to be spelled out: a quick
-            // one read as a fragment ("u n") for most of its time. It takes
-            // one of the other two kinds instead; every other word keeps its own.
-            guard kind == 2, run.end - run.start < Self.mosaicLetterMinimum else { return kind }
-            return chance(run.id, 27) < 0.5 ? 0 : 1
-        }
-        let stage = stageSize
-        let u = unit
-        // The stack's rows make room for readings when the line has any.
-        let step = Self.mosaicStackStep(unit: u, readings: runs.contains { Self.reading(of: $0, in: readings) != nil })
-        return StageLayout(place: { measured, bounds in
-            measured.indices.map { index in
-                // One continuous path: the word sits where it landed, then glides into the stack.
-                let rank = ranks[index]
-                let settle = CGFloat(Self.glide(min(rank, 1.2) / 1.2))
-                let sway = (chance(index, 21) - 0.5) * 0.24 * bounds.width
-                let home = CGPoint(x: bounds.midX + sway, y: bounds.midY + (chance(index, 22) - 0.5) * 0.16 * bounds.height)
-                let slot = CGFloat(StageMotion.mosaicSlot(rank: rank))
-                let stack = CGPoint(x: bounds.midX - bounds.width * 0.2 + CGFloat(index % 2) * bounds.width * 0.04,
-                                    // The newest on the bottom row, the rest pushed up: a
-                                    // word never crosses the ones before it on its way.
-                                    y: bounds.minY + bounds.height * 0.12 + (2 - slot) * step)
-                return CGPoint(x: home.x + (stack.x - home.x) * settle, y: home.y + (stack.y - home.y) * settle)
+    static func mosaicCamera(_ block: MosaicBlock, starts: [Double], ends: [CGFloat], heights: [CGFloat], at time: Double,
+                             speed: Double, stage: CGSize) -> MosaicCamera {
+        var reach: CGFloat = 0, tall: CGFloat = 0, row1: CGFloat = 1
+        for (k, row) in block.rows.enumerated() {
+            let made = StageCurve.spring(time - starts[row.runs.lowerBound] + StageMotion.mosaicRowLead, StageMotion.mosaicRowPace * speed)
+            tall += (heights[k] + block.gap) * CGFloat(made)
+            row1 = max(row1, heights[k] * CGFloat(made))
+            for index in row.runs {
+                let come = StageCurve.spring(time - starts[index] + 0.16, 8 * speed)
+                if come > 0 { reach += max(0, ends[index] - reach) * CGFloat(come) }
             }
+        }
+        reach = min(block.width, max(reach, 1)); tall = max(tall - block.gap, 1)
+        // As near as it all allows, turning softly from one limit to the
+        // next. (And no word taller than the last, however short the line.)
+        let limits = [Double(StageMotion.mosaicClosest), Double(stage.width / max(reach, block.width * 0.3)), Double(stage.height * 1.02 / tall),
+                      Double(stage.height * 0.38 / row1)]
+        let near = pow(limits.reduce(0) { $0 + pow($1, -8) }, -1.0 / 8)
+        return MosaicCamera(near: CGFloat(near), middle: CGPoint(x: reach / 2, y: tall / 2))
+    }
+
+    private func mosaic(_ runs: [StageRun], shown: [StageRun]) -> some View {
+        let identity = LyricFontIdentity(settings: settings)
+        let width: CGFloat = min(unit * 15, stageSize.width * 0.92), room = stageSize.height * 0.94, tallest = min(unit * 5, stageSize.height * 0.5)
+        let reads = runs.contains { Self.reading(of: $0, in: readings) != nil }
+        let boxes = runs.map { box($0, face: identity) }
+        let block = MosaicBlock.kept(runs, face: identity, seed: settings.editorialTypography ? seed : 0, sizes: [width, room, tallest], readings: reads) {
+            MosaicBlock.make(boxes, held: runs.map { $0.end - $0.start }, little: runs.map { StagePhrases.isFunctionWord($0.text) },
+                             readings: reads, width: width, room: room, tallest: tallest, gap: unit * 0.36)
+        }
+        let backwards = runs.first.map { LyricScript.isRightToLeft($0.text) } ?? false
+        let speed = min(2, lineSpeed).squareRoot(), starts = runs.map(\.start)
+        var ends = [CGFloat](repeating: 0, count: runs.count)
+        for row in block.rows { for (n, index) in row.runs.enumerated() { ends[index] = row.middles[n] + boxes[index].advance / 200 * row.size } }
+        // A held word stands up taller, its row with it.
+        let tall = block.rows.map { row in reduceMotion ? 1 : 1 + StageMotion.mosaicStand * (runs[row.runs].map { StageCurve.hold($0, at: time) }.max() ?? 0) }
+        let heights = zip(block.rows, tall).map { $0.up * CGFloat($1) + $0.down }
+        let grown: [Double] = block.rows.map { row in
+            reduceMotion ? 1 : StageCurve.spring(time - starts[row.runs.lowerBound] + StageMotion.mosaicRowLead, StageMotion.mosaicRowPace * speed)
+        }
+        // (Reduce Motion: the camera stands where it will end.)
+        let camera = reduceMotion ? Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: 1e6, speed: 1, stage: stageSize)
+            : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time, speed: speed, stage: stageSize)
+        // The type is set as large as it is or was a moment ago, in steps, and
+        // drawn a little smaller: never enlarged, so always sharp.
+        let was = reduceMotion ? camera.near : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time - 0.3, speed: speed, stage: stageSize).near
+        let set: CGFloat = pow(1.12, (log(max(camera.near, was)) / log(1.12)).rounded(.up))
+        let drift: CGFloat = reduceMotion ? 1 : 1 + 0.03 * CGFloat(1 - exp(-max(0, time - (starts.first ?? 0)) / 4))
+        let near = min(set, camera.near * drift)
+        var top: CGFloat = 0
+        let tops: [CGFloat] = block.rows.indices.map { k in defer { top += (heights[k] + block.gap) * CGFloat(grown[k]) }; return top }
+        let words: [MosaicWord] = block.rows.enumerated().flatMap { k, row in
+            row.runs.enumerated().compactMap { n, index -> MosaicWord? in
+                guard reduceMotion ? index < shown.count : time > starts[index] - 0.2 else { return nil }
+                return MosaicWord(id: index, row: k, x: backwards ? block.width - row.middles[n] : row.middles[n])
+            }
+        }
+        // Off the stage as the next line comes on, not after: the block has the
+        // whole of it. (From the last word's end, if that is later.)
+        let leaves = reduceMotion ? exitStart : max(exitStart - 0.34, min(exitStart, (runs.last?.end ?? exitStart) - 0.08))
+        let middle = backwards ? block.width - camera.middle.x : camera.middle.x
+        return StagePins(pins: words.map { word in
+            let row = block.rows[word.row]
+            return .init(x: stageSize.width / 2 + (word.x - middle) * near,
+                         y: stageSize.height / 2 + (tops[word.row] + row.up * CGFloat(tall[word.row]) - camera.middle.y) * near,
+                         scaleX: near / set, scaleY: near / set * CGFloat(tall[word.row]))
         }) {
-            ForEach(runs) { run in
-                let a = arrivals[run.id]
-                let rank = ranks[run.id]
-                let settle = Self.glide(min(rank, 1.2) / 1.2)
-                let sample = sample(run, of: total)
-                let tile = tiled(run)
-                let side: Double = chance(run.id, 23) < 0.5 ? 1 : -1
-                let bigSize: CGFloat = kinds[run.id] == 0 ? 3.0 : kinds[run.id] == 1 ? 2.3 : 2.4
-                let morph = StageMotion.mosaicMorph(settle: settle, smallRatio: 0.6 / bigSize, swap: swaps[run.id])
-                ZStack {
-                    // The big setting, shrinking and dimming as the next word takes over.
-                    Group {
-                        if kinds[run.id] == 0 {
-                            // Huge, running off the edge, with a star beside it.
-                            let size = unit * 3.0
-                            let room = stage.width * Self.mosaicHugeWidth(run.text, sway: chance(run.id, 21))
-                            ZStack(alignment: .topTrailing) {
-                                withReading(run, size: size, colour: sample.reading, maxWidth: room) {
-                                    ZStack {
-                                        // Sung sweep: grey, swept white as it is sung.
-                                        if let swept = sweep(run, sample, tile: tile), swept < 1 {
-                                            word(run, tile ? tileRest(run, sample, ink.tileText) : sample.rest, size: size).livelyLetters()
-                                            word(run, tile ? ink.tileText : sample.sung, size: size).livelyLetters(particles: false)
-                                                .stageSweep(swept, text: run.text, moving: moves(run), size: size)
-                                        } else {
-                                            word(run, tile ? ink.tileText : sample.sung, size: size).livelyLetters()
-                                        }
-                                    }
-                                        .font(font(size, hero: true, id: run.id))
-                                        .lineLimit(1).minimumScaleFactor(Self.mosaicSetsLetters(run.text) ? 0.5 : StageWordFit.floor)
-                                        .frame(maxWidth: room)
-                                        .background { tileBackground(tile, size: size, run: run) }
-                                        .highlightLayer(tile)
-                                        .lyricShadow(0.28, radius: 8, y: 3)
-                                }
-                                Star4().fill(ink.tileColour).frame(width: size * 0.32, height: size * 0.32)
-                                    .rotationEffect(.degrees(reduceMotion ? 0 : time * 40))
-                                    .offset(x: size * 0.1, y: -size * 0.12)
-                            }
-                            .offset(x: reduceMotion ? 0 : hugeSlide(run, speed: speed, side: side))
-                        } else if kinds[run.id] == 1 {
-                            // White on a colour bar, laid across a pale panel.
-                            let size = unit * 2.3
-                            let barStart = run.start - StageMotion.lead
-                            let wipe = reduceMotion ? 1 : Self.glide((time - barStart) / (0.32 / lineSpeed))
-                            let plain = word(run, .white, size: size)
-                                .font(font(size, hero: true, id: run.id))
-                                .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
-                            let tilt = (chance(run.id, 28) - 0.5) * 5
-                            // The word before, still big where the panel goes, until it has moved off.
-                            let previousSettle: Double? = run.id > 0 && !reduceMotion
-                                ? Self.glide(min(ranks[run.id - 1], 1.2) / 1.2) : nil
-                            ZStack {
-                                // The pale panel behind, a little off-square, arriving with the
-                                // bar once the word before has cleared its place.
-                                RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.9))
-                                    .padding(.horizontal, -size * 0.55).padding(.vertical, -size * 0.34)
-                                    .rotationEffect(.degrees(-tilt * 0.8))
-                                    .offset(x: size * 0.12, y: size * 0.1)
-                                    .opacity(StageMotion.mosaicBarPanelOpacity(at: time, barStart: barStart,
-                                                                               previousSettle: previousSettle))
-                                    .scaleEffect(x: reduceMotion ? 1 : 0.6 + 0.4 * Self.glide((time - barStart) / 0.3), y: 1)
-                                // The bar wipes across, the word riding in with it; a
-                                // reading is printed on the bar under its word.
-                                let readingInk = ink.tileText.opacity(LyricHighlight.readingOpacity)
-                                withReading(run, size: size, colour: readingInk, maxWidth: stage.width * 0.7, shadow: false) { plain }
-                                    .hidden()
-                                    .padding(.horizontal, size * 0.28).padding(.vertical, size * 0.06)
-                                    .background {
-                                        ink.tileColour
-                                            .mask(alignment: side > 0 ? .leading : .trailing) {
-                                                GeometryReader { box in Rectangle().frame(width: box.size.width * wipe) }
-                                            }
-                                    }
-                                    .rotationEffect(.degrees(tilt))
-                                withReading(run, size: size, colour: readingInk, maxWidth: stage.width * 0.7, shadow: false) {
-                                    ZStack {
-                                        // Sung sweep: faint on the bar until swept.
-                                        if let swept = sweep(run, sample), swept < 1 {
-                                            word(run, tileRest(run, sample, ink.tileText), size: size).livelyLetters()
-                                            word(run, ink.tileText, size: size).livelyLetters(particles: false)
-                                                .stageSweep(swept, text: run.text, moving: moves(run), size: size)
-                                        } else {
-                                            word(run, ink.tileText, size: size).livelyLetters()
-                                        }
-                                    }
-                                        .font(font(size, hero: true, id: run.id))
-                                        .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.7)
-                                }
-                                    // Printed on the bar as it wipes across, never off it;
-                                    // once across, the mask reaches past the word on every
-                                    // side, so an action's letters are never clipped.
-                                    .mask(alignment: side > 0 ? .leading : .trailing) {
-                                        Self.mosaicBarMask(wipe: wipe, reach: size * 2.2 + 20)
-                                    }
-                                    .rotationEffect(.degrees(tilt))
-                                    .opacity(Self.glide((time - barStart) / StageMotion.mosaicBarWord))
-                                    .offset(x: reduceMotion ? 0 : CGFloat(1 - wipe) * size * 0.5 * side)
-                            }
-                            .lyricShadow(0.25, radius: 8, y: 3)
-                        } else {
-                            // Letter by letter, each on its own baseline.
-                            let size = unit * 2.4
-                            let spell = StageMotion.mosaicLetterTiming(count: run.text.count, duration: run.end - run.start)
-                            withReading(run, size: size, colour: sample.reading, maxWidth: stage.width * 0.8) {
-                            HStack(spacing: size * 0.02) {
-                                let letters = Array(run.text)
-                                ForEach(Array(letters.enumerated()), id: \.offset) { index, character in
-                                    let reveal = Self.glide((time - (run.start + Double(index) * spell.stagger)) / spell.fade)
-                                    Text(String(character))
-                                        .font(font(size * (0.85 + 0.3 * CGFloat(chance(run.id * 31 + index, 24))), hero: true, id: run.id))
-                                        .foregroundStyle(sample.sung)
-                                        // Each letter moves as that letter of the action word.
-                                        .livelyLetters(slot: LivelyLetterSlot(index: index, count: letters.count))
-                                        .offset(y: CGFloat(chance(run.id * 31 + index, 25) - 0.5) * size * 0.28
-                                                + (reduceMotion ? 0 : CGFloat(1 - reveal) * size * 0.3))
-                                        .rotationEffect(.degrees((chance(run.id * 31 + index, 26) - 0.5) * 22))
-                                        .opacity(reveal)
-                                }
-                                symbol(run, size: size, colour: sample.sung)
-                            }
-                            .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.8)
-                            }
-                            .lyricShadow(0.28, radius: 8, y: 3)
-                        }
-                    }
-                    // Word presence on the big words; the letter-by-letter
-                    // kind keeps its own motion.
-                    .modifier(presence(run, size: unit * (kinds[run.id] == 0 ? 3.0 : 2.3), speed: speed,
-                                       live: kinds[run.id] != 2))
-                    .scaleEffect(morph.bigScale)
-                    .opacity(StageMotion.mosaicFadeIn(arrival: a) * morph.bigOpacity)
-                    // The small version it becomes, taking over once the big one has
-                    // shrunk to its size.
-                    let fade = Self.mosaicStackFade(rank: rank)
-                    let small = Self.mosaicSmallSize(unit: unit)
-                    withReading(run, size: small, colour: sample.reading.opacity(fade.reading), maxWidth: stage.width * 0.4) {
-                        word(run, sample.rest.opacity(fade.word), size: small)
-                            .font(font(small, hero: true, id: run.id))
-                            .livelyLetters(particles: false)
-                            .lineLimit(1).minimumScaleFactor(StageWordFit.floor).frame(maxWidth: stage.width * 0.4)
-                    }
-                        .opacity(morph.smallOpacity)
+            ForEach(words) { word in
+                let run = runs[word.id], row = block.rows[word.row], size = row.size * set
+                let letters = drawsLetters(run), count = max(1, run.text.count)
+                let age = (time - run.start + StageMotion.mosaicWordLead) * speed
+                let aside = word.row % 3 == 1
+                let from = aside ? CGSize(width: (backwards ? -1 : 1) * width * 0.5 * set, height: 0) : CGSize(width: 0, height: (row.height + block.gap) * set)
+                let come = reduceMotion ? 1 : StageCurve.spring(age, StageMotion.mosaicWordPace)
+                // Words before the one being sung step back a little.
+                let next = word.id + 1 < runs.count ? runs[word.id + 1].start : .infinity
+                let past: Double = Easing.smoothstep((time - next + 0.05) / 0.5)
+                let leave: Double = pow(Easing.smoothstep((time - leaves - Double(word.row) * 0.03) / 0.34), 1.3)
+                VStack(spacing: Self.readingGap(size)) {
+                    stageWord(run, of: runs.count, size: size, waiting: 0.78,
+                              letters: letters ? .rise(StageRise(age: age, step: min(0.028, 0.16 / Double(count)), pace: StageMotion.mosaicWordPace, from: from,
+                                                                 up: (row.up + block.gap * 0.45) * set,
+                                                                 down: (reads ? boxes[word.id].descent / 100 * row.size : row.down + block.gap * 0.45) * set)) : nil)
+                        .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample(run, of: runs.count).glow)
+                        .environment(\.lyricActionOnCard, tiled(run))
+                    stageReading(run, of: runs.count, size: size, maxWidth: max(size, boxes[word.id].advance / 100 * size), waiting: 0, letters: nil)
+                        .opacity(come)
                 }
-                // Sized as the big word is set (the per-letter travel is in its ems).
-                .wordAction(accent(run), start: run.start, end: run.end, time: time,
-                            size: unit * bigSize, glow: sample.glow)
-                // On its bar or tile, that moves, not the letters off it.
-                .environment(\.lyricActionOnCard, tile || kinds[run.id] == 1)
+                .offset(x: letters ? 0 : from.width * 0.3 * CGFloat(1 - come), y: letters ? 0 : from.height * 0.4 * CGFloat(1 - come))
+                .opacity((letters ? 1 : come) * (1 - 0.36 * past) * (1 - Easing.smoothstep(leave * 1.4)))
+                .lyricShadow(0.28, radius: 10, y: 3)
+                .scaleEffect(x: near / set, y: near / set * CGFloat(tall[word.row]), anchor: .topLeading)
+                .offset(x: reduceMotion ? 0 : (word.row.isMultiple(of: 2) ? -1 : 1) * CGFloat(leave) * width * 0.7 * near)
             }
         }
-        .opacity(1 - leaving)
+        .frame(width: stageSize.width, height: stageSize.height)
     }
 
+    struct MosaicWord: Identifiable {
+        let id: Int, row: Int
+        let x: CGFloat
+    }
 }

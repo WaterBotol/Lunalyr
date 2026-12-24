@@ -15,7 +15,7 @@ final class RenderMemo<Key: Equatable, Value>: ObservableObject {
     }
 }
 
-struct LyricFontIdentity: Equatable {
+struct LyricFontIdentity: Hashable {
     var editorial: Bool = false
     var editorialAmount: Double = 1
     var randomize: Bool = false

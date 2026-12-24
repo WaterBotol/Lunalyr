@@ -271,7 +271,7 @@ enum StagePhrases {
         // A word of an unspaced script (思い描いた, 想要和你) carries as much
         // as two or three English ones, so a phrase holds fewer of them: by
         // English counts a whole Japanese line was one phrase, one page,
-        // and Hinge's book never opened.
+        // and Hinge's wheel had one face.
         let unspaced = runs.filter { LyricRuns.writtenWithoutSpaces($0.text) }.count * 2 > count
         let maxRuns = unspaced ? min(rules.maxRuns, Self.unspacedMaxRuns) : rules.maxRuns
         // Each stretch between hard breaks, cut to length.

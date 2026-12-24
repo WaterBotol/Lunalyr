@@ -615,7 +615,8 @@ struct LyricLayer: View {
             let lines = SceneLines(lines: content.lines, romanized: content.romanized, fingerprint: key.fingerprint,
                                    machineTranslations: content.machineTranslations,
                                    footInset: titleFootInset(content, key: key, layer: layer),
-                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false))
+                                   cardInset: titleFootInset(content, key: key, layer: layer, translations: false),
+                                   cover: content.artwork)
             // The scene's own breaks, so an outgoing scene's dots fade out
             // with it instead of vanishing.
             let gap = settings.showInterludes
@@ -1017,6 +1018,8 @@ struct LyricLayer: View {
         /// The same whether or not translations are shown: Echo's repeats
         /// keep above the card too.
         var cardInset: CGFloat = 0
+        /// The song's cover, which Portal's window looks onto.
+        var cover: NSImage? = nil
     }
 
     /// The side Echo quiets its repeats on (`EchoBackdrop.strength`): the
@@ -1685,7 +1688,11 @@ struct LyricLayer: View {
             let composition = composition(at: index)
             // Inside a run the stage carries on from the line before and into
             // the line after (`StageCarry`); a preview is drawn on its own.
-            let carry = previewing ? nil : stageCarry(index, lines: lines, fingerprint: scene.fingerprint)
+            var carry = previewing ? nil : stageCarry(index, lines: lines, fingerprint: scene.fingerprint)
+            if composition == .portal, let hand = carry?.incoming, time < hand.laterStart + 1.5, lines.indices.contains(index - 1) {
+                let before = lines[index - 1]
+                let _ = carry?.incoming?.lastWord = StageRun.make(before.words, glue: LyricRuns.glue(line: before, words: before.words)).last?.text ?? ""
+            }
             let held = StageCarry.heldUntil(carry, composition: composition)
             let pose = LyricPhraseTiming(line: line, nextStart: handOver(after: index, in: lines), time: time,
                                          heldUntil: held,
@@ -1894,6 +1901,7 @@ struct LyricLayer: View {
                                                  }),
                                              size: translationSize)] : [])
                 .opacity(Self.timingHandoffPresence(after: index, in: lines, time: time))
+                .environment(\.lyricCover, composition == .portal ? scene.cover : nil)
                 .modifier(FittedLyricStage(available: fit.available, userScale: fit.userScale, neutral: fit.neutral))
                 // Set no wider than the stage, and placed, by `LyricLineStack`.
                 .layoutValue(key: LyricLineStack.LineKey.self, value: .init(fit: fit,

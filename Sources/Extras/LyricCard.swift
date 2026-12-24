@@ -495,7 +495,7 @@ enum LyricCard {
                     }
                     let frame = LyricCardFrame(size: content.size, animation: animation, backdrop: backdrop, stage: stage,
                                                time: time, ink: ink, reduceMotion: content.reduceMotion, textScale: content.textScale,
-                                               translation: clip.page.translation, reading: clip.page.reading)
+                                               translation: clip.page.translation, reading: clip.page.reading, cover: content.artwork)
                     let renderer = ImageRenderer(content: frame)
                     renderer.scale = gifScale
                     guard let image = renderer.cgImage else { return false }
@@ -596,6 +596,8 @@ private struct LyricCardFrame: View {
     var translation: String?
     /// A whole-line reading, over the translation in that band.
     var reading: String?
+    /// The song's cover, for Portal's window.
+    var cover: NSImage?
 
     var body: some View {
         let typeSize = LyricCard.Page.translationSize(animation.cardTypeSize)
@@ -640,6 +642,7 @@ private struct LyricCardFrame: View {
             .environment(\.colorScheme, .dark)
             .environment(\.lyricReduceMotion, reduceMotion)
             .environment(\.lyricInk, ink)
+            .environment(\.lyricCover, animation.composition == .portal ? cover : nil)
     }
 
     private func lyrics(in stage: CGSize) -> some View {

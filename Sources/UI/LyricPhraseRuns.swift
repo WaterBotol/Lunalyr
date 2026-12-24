@@ -128,9 +128,9 @@ struct LyricPhraseRuns: Equatable {
 extension LyricComposition {
     /// Layouts whose stage hands one line straight on to the next inside a
     /// run (`StageCarry`): Torque's column turns on to the next line as to a
-    /// new face, Hinge's last page turns over onto the next line's,
-    /// Portal's trail climbs away as the next line's first pill takes its
-    /// place, and Road's line steps back as the next line's first word
+    /// new face, Hinge's wheel rolls on to the next line's first face,
+    /// Portal's window stays as one line gives way to the next in it, and
+    /// Road's line steps back as the next line's first word
     /// lands, then runs on over the crest. The line is held on the stage
     /// until that hand-over.
     var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road }
@@ -154,6 +154,9 @@ struct StageCarry: Equatable {
         var boundary: LyricPhraseRuns.Boundary
         /// When the later line's view is first drawn (its line start).
         var laterStart: Double
+        /// The earlier line's last word, which Portal lifts out of its
+        /// window as the later line's first comes in.
+        var lastWord = ""
     }
 
     /// The carry for `row`, given which neighbours share its layout.
@@ -192,7 +195,7 @@ struct StageCarry: Equatable {
         case .torque: return StageMotion.torqueHandover(hand) + StageMotion.torqueHandoverSpan
         case .hinge: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
         case .road: return StageMotion.roadHandover(hand) + StageMotion.roadHandoverSpan
-        default: return StageMotion.portalHandover(hand)
+        default: return StageMotion.portalHandover(hand) + StageMotion.portalLift
         }
     }
 }
@@ -212,40 +215,18 @@ extension StageMotion {
     /// Torque: the hand-over turn's length, with its overshoot settled.
     static let torqueHandoverSpan = 3 * torqueUnit * (1 + torqueLaunch)
 
-    /// Hinge: when the last page of a line starts to turn over onto the next
-    /// line's first page, as a page turns within a line. The next line need
-    /// not be on the stage yet: its page lies beneath, uncovered as the
-    /// turning page lifts off it (`hingeUncovered`).
+    /// Hinge: when the wheel starts to roll on from a line's last face to
+    /// the next line's first, as between two faces of one line. Both lines
+    /// work their places out from it, so the two turn as one wheel.
     static func hingeHandover(_ hand: StageCarry.Hand) -> Double {
-        hand.boundary.nextOnset - lead - hingeTurnLead
+        hand.boundary.nextOnset - lead - hingeRollLead
     }
 
-    /// Hinge: how far the hand-over page has turned, 0...1, at `time`: as a
-    /// page turns within a line at an ordinary pace. Both lines work it out
-    /// from the same hand-over, so it never depends on either line's pace.
-    static func hingeHandoverTurn(_ hand: StageCarry.Hand, at time: Double) -> Double {
-        StageLyricView.hingeEaseInOut((time - hingeHandover(hand)) / hingeTurn)
-    }
-
-    /// Hinge: how much of the next line's page the turning page has
-    /// uncovered, 0...1: none while the page still lies flat over it, all
-    /// of it once the page stands edge-on -- as the turning page fades on
-    /// its way there (`hingeInstances`).
-    static func hingeUncovered(_ hand: StageCarry.Hand, at time: Double) -> Double {
-        let turn = hingeHandoverTurn(hand, at: time)
-        guard turn < 0.5 else { return 1 }
-        let edgeOn = abs(cos(turn * .pi))
-        return 1 - Easing.smoothstep((edgeOn - 0.1) / 0.35)
-    }
-
-    /// Hinge: a turned-over last page fading once the hand-over has landed.
-    static let hingeCarryFade = 0.4
-
-    /// Portal: when the trail starts to climb away, a moment ahead of the
-    /// next line's first pill, so the live pill is lifting clear as that
-    /// pill arrives in its place.
+    /// Portal: when the window passes from one line to the next: the last
+    /// word lifts out of it as the next line's first comes up into it.
+    /// Never before the next line is on the stage, which draws it from here.
     static func portalHandover(_ hand: StageCarry.Hand) -> Double {
-        hand.boundary.nextOnset - lead - portalHandoverLead
+        max(hand.boundary.nextOnset - lead - portalHandoverLead, hand.laterStart)
     }
 
     /// Road: when the next line's first word starts its rush, pushing this
@@ -257,6 +238,8 @@ extension StageMotion {
     /// Road: the hand-over's length: the step back, then over the crest.
     static let roadHandoverSpan = RoadGeometry.rush + RoadGeometry.crestDelay + RoadGeometry.crestTime
 
-    /// Portal: how far ahead of the next line's first pill the trail starts to climb.
-    static let portalHandoverLead = 0.12
+    /// Portal: how far ahead of the next line's first word it starts, and how
+    /// long the line before takes to fade from round the window.
+    static let portalHandoverLead = 0.2
+    static let portalLift = 0.35
 }

@@ -222,59 +222,7 @@ final class LyricPhraseRunsTests: XCTestCase {
 
     // MARK: Hinge
 
-    /// Inside a run Hinge's last page turns over onto the next line's first
-    /// page, as a page turns within a line, on the one spine; the book does
-    /// not close and the next book does not slide in.
-    func testHingeTurnsItsLastPageOntoTheNextLine() throws {
-        let song = lines(gaps: [1.2])
-        let outCarry = try XCTUnwrap(carry(0, in: song))
-        let inCarry = try XCTUnwrap(carry(1, in: song))
-        let start = StageMotion.hingeHandover(try XCTUnwrap(outCarry.outgoing))
-        let pageStarts = [song[0].words[0].start]
-        func turn(_ t: Double) -> Double {
-            StageLyricView.hingeTurns(pageStarts: pageStarts, lineTimed: false, exitStart: .infinity, at: t, speed: 1,
-                                      carry: outCarry).last!
-        }
-        XCTAssertEqual(turn(start - 0.01), 0)
-        XCTAssertEqual(turn(start + StageMotion.hingeTurn), 1, accuracy: 1e-9)
-        var previous = turn(start - 0.05)
-        for step in 1...120 {
-            let now = turn(start - 0.05 + Double(step) / 120)
-            XCTAssertLessThan(abs(now - previous), 0.06, "the page jumped")
-            previous = now
-        }
-        // On its own the last page never turns: the book closes instead.
-        XCTAssertEqual(StageLyricView.hingeTurns(pageStarts: pageStarts, lineTimed: false, exitStart: .infinity,
-                                                 at: start + 1, speed: 1).last, 0)
-        let hold = try XCTUnwrap(StageCarry.heldUntil(outCarry, composition: .hinge))
-        let exit = StageLyricView.hingeExit(exitStart: hold, at: hold + 0.2, carried: true)
-        XCTAssertEqual(exit.fold, 0, "a carried line does not close the book")
-        XCTAssertEqual(exit.travel, 0)
-        XCTAssertTrue(StageLyricView.hingeCarries(outCarry) && StageLyricView.hingeCarries(inCarry),
-                      "both lines open on the middle spine")
-        XCTAssertFalse(StageLyricView.hingeCarries(carry(1, in: lines(gaps: [6]))))
-    }
-
     // MARK: Portal
-
-    /// Inside a run every line stands in the same column; a new run may stand elsewhere.
-    func testPortalKeepsItsColumnThroughARun() throws {
-        let song = lines(gaps: [0.6, 0.6, 8])
-        func placement(_ row: Int) -> (flipX: CGFloat, reach: Double, shiftX: CGFloat, lift: CGFloat) {
-            // A different value for every line's own seed, as `chance` gives.
-            StageLyricView.portalPlacement(carry: carry(row, in: song)) { salt in Double((row * 37 + salt * 11) % 100) / 100 }
-        }
-        for row in 1...2 {
-            XCTAssertEqual(placement(row).flipX, placement(0).flipX)
-            XCTAssertEqual(placement(row).reach, placement(0).reach)
-            XCTAssertEqual(placement(row).shiftX, placement(0).shiftX)
-            XCTAssertEqual(placement(row).lift, placement(0).lift)
-        }
-        XCTAssertEqual(carry(2, in: song)?.wordsBefore, 6, "the float's phase runs on word after word")
-        let runs = (0..<40).map { StageLyricView.portalPlacement(carry: StageCarry(seed: $0 * 7919, wordsBefore: 0)) { _ in 0 } }
-        XCTAssertGreaterThan(Set(runs.map { $0.shiftX }).count, 10, "runs stand in different columns")
-        XCTAssertNil(carry(3, in: song)?.incoming)
-    }
 
     // MARK: Echo
 

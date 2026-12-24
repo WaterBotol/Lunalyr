@@ -28,6 +28,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- **Mosaic, redrawn.** The whole line is set as one solid block, every row as wide as the next, so a held word stands large in a row of its own. Letters come up into their row one behind the other, the camera starts close on the first word and draws back as the block builds, and the rows leave to either side. The stars, bars and tilted cards are gone.
+- **Portal, redrawn.** One window onto the album cover in the middle of the screen, and the line glides through it: the word being sung is always inside, a little larger, as under a lens. The next line comes up into the same window. Without a cover, or with Cutout · Highlight, the window is a tile in your highlight colour. The pills, icons and sketched outlines are gone.
+- **Hinge, redrawn.** Phrases lie on the faces of a wheel, like the iPhone's time picker. It rolls on to each phrase as it's sung, letter behind letter, and settles; the last phrase folds back over the top and the next waits underneath. A verse is one long turn.
 - **Both shows floating lyrics only over windows.** On a display set to Both, the floating lyrics and title card leave when no app window is open there, and come back with the first one.
 - **GPU effects: colours melt into each other.** All 27 effects took the cover's colours in straight diagonal bands. Each colour now has a place of its own and runs softly into the next.
 - **Action words: easier to read.** Hide is out of sight for a moment, then looks out over the edge while it is sung; Free's letters come back as soon as they have flown; Dark and Sparkle dim the word less.

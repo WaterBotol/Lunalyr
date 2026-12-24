@@ -186,55 +186,34 @@ final class WordExitContinuityTests: XCTestCase {
         return result
     }
 
-    /// Mosaic: each word's rank, its path from where it landed into the
-    /// stack, the big setting shrinking and the small one taking over.
+    /// Mosaic: each row's room and its words' way up into it, and the camera.
     static func mosaic(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let shown = StageLyricView.shownRuns(runs(words), at: time)
-        let speed = PortalLayoutTests.speed(runs(words))
-        let ranks = StageLyricView.ranks(shown, at: time, speed: speed, seed: 3, reduceMotion: false)
-        let swaps = StageLyricView.mosaicSwaps(shown, at: time, speed: speed, seed: 3, reduceMotion: false)
+        let runs = runs(words), block = MosaicLayoutTests.block(runs), speed = min(2, PortalLayoutTests.speed(runs)).squareRoot()
+        var ends = [CGFloat](repeating: 0, count: runs.count)
+        for row in block.rows { for (n, index) in row.runs.enumerated() { ends[index] = row.middles[n] + 40 } }
+        let camera = StageLyricView.mosaicCamera(block, starts: runs.map(\.start), ends: ends, heights: block.rows.map(\.height), at: time,
+                                                 speed: speed, stage: CGSize(width: 1152, height: 648))
         var result: [Int: Sample] = [:]
-        for run in shown {
-            let rank = ranks[run.id]
-            let settle = StageLyricView.glide(min(rank, 1.2) / 1.2)
-            let morph = StageMotion.mosaicMorph(settle: settle, smallRatio: 0.6 / 2.4, swap: swaps[run.id])
-            let slot = min(3, max(rank, 1))
-            let arrival = StageMotion.arrival(run.start, at: time, speed: speed)
-            let fade = StageLyricView.mosaicStackFade(rank: rank)
-            result[run.id] = ["rank": rank, "settle": settle, "bigScale": morph.bigScale,
-                              "bigOpacity": min(1, arrival * 1.6) * morph.bigOpacity, "smallOpacity": morph.smallOpacity,
-                              "stackY": settle * (slot - 1), "swap": morph.smallOpacity, "small": fade.word * morph.smallOpacity,
-                              "smallReading": fade.reading * morph.smallOpacity]
+        for run in runs {
+            result[run.id] = ["y": StageCurve.spring((time - run.start + StageMotion.mosaicWordLead) * speed, StageMotion.mosaicWordPace),
+                              "bigScale": Double(camera.near), "x": Double(camera.middle.x) / 500, "stand": StageCurve.hold(run, at: time)]
         }
         return result
     }
 
-    /// Portal: each pill as `PortalLayoutTests.poses` lays it out.
+    /// Portal: how far the strip has gone, in words.
     static func portal(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let runs = StageLyricView.portalRuns(words, glue: [Bool](repeating: false, count: words.count))
-        let poses = PortalLayoutTests.poses(runs, at: time)
-        var result: [Int: Sample] = [:]
-        for (index, pose) in poses.enumerated() {
-            result[index] = ["y": Double(pose.y) / 100, "scale": Double(pose.scale), "opacity": pose.opacity,
-                             "live": pose.live]
-        }
-        return result
+        let runs = runs(words)
+        let strip = StageLyricView.portalStrip(runs, widths: runs.map { CGFloat($0.text.count) * 50 }, gap: 90, backwards: false, at: time)
+        return Dictionary(uniqueKeysWithValues: runs.map { ($0.id, ["x": Double(strip.along(strip.middles)) / 500, "place": strip.place]) })
     }
 
-    /// Hinge: each page's turn over and how it shows; its words ride on it.
+    /// Hinge: how far round the wheel is.
     static func hinge(_ words: [Word], at time: Double) -> [Int: Sample] {
         let runs = runs(words)
-        let phrasing = StagePhrases.phrasing(runs)
-        let pages = StageLyricView.hingePages(phrasing)
-        let starts: [Double] = pages.map { page in page.map { phrasing.phrases[$0].start }.min() ?? 0 }
-        let turns = StageLyricView.hingeTurns(pageStarts: starts, lineTimed: phrasing.lineTimed, exitStart: .infinity,
-                                              at: time, speed: PortalLayoutTests.speed(runs))
-        let begun = starts.map { phrasing.lineTimed || time >= $0 - StageMotion.lead }
-        var result: [Int: Sample] = [:]
-        for instance in StageLyricView.hingeInstances(turns: turns, begun: begun, reduceMotion: false) {
-            result[instance.id] = ["angle": instance.angle / 90, "opacity": instance.opacity]
-        }
-        return result
+        let place = StageMotion.hingePosition(starts: StagePhrases.phrasing(runs).phrases.map(\.start), at: time,
+                                              speed: PortalLayoutTests.speed(runs), carry: nil)
+        return Dictionary(uniqueKeysWithValues: runs.map { ($0.id, ["place": place, "stand": StageCurve.hold($0, at: time)]) })
     }
 
     // MARK: Measuring
@@ -463,36 +442,6 @@ final class WordExitContinuityTests: XCTestCase {
         let peak = stride(from: 0.0, through: 1.1, by: 0.01).map { StageMotion.torqueTurn($0) }.max() ?? 0
         XCTAssertGreaterThan(peak, 1.05, "keeps its overshoot")
         XCTAssertEqual(StageMotion.torqueTurn(1 + StageMotion.torqueLaunch / 2), 1, accuracy: 1e-9)
-    }
-
-    /// Mosaic's cross-fade from a word's big setting to its small one takes
-    /// at least about 0.1 s even on a fast line, and the two are still never
-    /// seen at different sizes.
-    func testMosaicCrossFadeTakesItsTime() {
-        for line in Self.lines {
-            let runs = Self.runs(line.words)
-            let speed = PortalLayoutTests.speed(runs)
-            var time = (runs.first?.start ?? 0) - 0.1
-            var starts: [Int: Double] = [:], ends: [Int: Double] = [:]
-            while time < (runs.last?.start ?? 0) + 2 {
-                let ranks = StageLyricView.ranks(runs, at: time, speed: speed, seed: 3, reduceMotion: false)
-                let swaps = StageLyricView.mosaicSwaps(runs, at: time, speed: speed, seed: 3, reduceMotion: false)
-                for run in runs {
-                    let settle = StageLyricView.glide(min(ranks[run.id], 1.2) / 1.2)
-                    let morph = StageMotion.mosaicMorph(settle: settle, smallRatio: 0.25, swap: swaps[run.id])
-                    if morph.bigOpacity > 0.01, morph.smallOpacity > 0.01 {
-                        XCTAssertEqual(morph.bigScale, 0.25, accuracy: 0.005, "\(line.name) \(run.text): two sizes at once")
-                    }
-                    if swaps[run.id] > 0.05, starts[run.id] == nil { starts[run.id] = time }
-                    if swaps[run.id] > 0.95, ends[run.id] == nil { ends[run.id] = time }
-                }
-                time += 1.0 / 240
-            }
-            for (id, start) in starts {
-                guard let end = ends[id] else { continue }
-                XCTAssertGreaterThan(end - start, 0.09, "\(line.name) \(runs[id].text): cross-faded in \(end - start) s")
-            }
-        }
     }
 
     /// The rolling stages' two tiers keep their values at whole ranks.

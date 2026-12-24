@@ -2,121 +2,63 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// The phrase choreography of Hinge (a book: a page per phrase, turned on
-/// the spine). Pure functions of the line and the time; nothing drawn.
-/// (Broadside, once tested here too, was removed.)
+/// Hinge: a wheel with a phrase on each face. Pure functions of the line and
+/// the time; nothing drawn.
 @MainActor
-final class HingeBroadsideChoreographyTests: XCTestCase {
-    typealias Word = LyricsFetcher.Word
+final class HingeWheelTests: XCTestCase {
+    private let starts = [1.0, 2.2, 3.6]
 
-    private func line(_ words: [Word]) -> (StagePhrasing, [StageRun]) {
-        let runs = StageRun.make(words, glue: [Bool](repeating: false, count: words.count))
-        return (StagePhrases.analyse(runs), runs)
-    }
-
-    // MARK: Hinge
-
-    /// The focal word swings open; function words only ink; content words
-    /// and members of a quick run flip open (a run as one group).
-    func testHingeEntranceFollowsTheRole() {
-        let (p, runs) = line(StagePhrasesTests.mixed)
-        let entrances = p.words.map(StageLyricView.hingeEntrance)
-        for phrase in p.phrases { XCTAssertEqual(entrances[phrase.focal], .swing) }
-        XCTAssertEqual(entrances.filter { $0 == .swing }.count, p.phrases.count, "One swing per phrase")
-        // "and we keep": a quick run, so even "and" and "we" flip, together.
-        XCTAssertEqual(Array(entrances.prefix(3)), [.flip, .flip, .flip])
-        // "the" in "through the city lights" inks in place.
-        let the = runs.firstIndex { $0.text == "the" && $0.id > 4 } ?? 0
-        XCTAssertEqual(entrances[the], .ink)
-        // A run moves as one: at any moment its members are at the same point of the slide.
-        let groupStart = runs[0].start
-        for time in stride(from: 1.0, through: 1.6, by: 0.05) {
-            let slides = (0..<3).map {
-                StageLyricView.hingePose(.flip, start: runs[$0].start, groupStart: groupStart, held: nil, at: time,
-                                         speed: 1, reduceMotion: false).swing
+    /// Each phrase's face is in front while it is sung, and nothing jumps.
+    func testTheWheelStandsAtThePhraseBeingSung() {
+        for speed in [1.0, 2.6] {
+            let place = { StageMotion.hingePosition(starts: self.starts, at: $0, speed: speed, carry: nil) }
+            for (face, start) in starts.enumerated() { XCTAssertEqual(place(start + 0.7), Double(face), accuracy: 0.03) }
+            XCTAssertGreaterThan(place(1.0), -0.5, "the first words are there to be read as they are sung")
+            var before = place(0.6)
+            for step in 1...600 {
+                let now = place(0.6 + Double(step) / 120)
+                XCTAssertLessThan(abs(now - before), 0.09); before = now
             }
-            XCTAssertEqual(slides[0], slides[1], accuracy: 1e-9)
-            XCTAssertEqual(slides[1], slides[2], accuracy: 1e-9)
         }
     }
 
-    /// Every word lands on its own onset: nothing shows before it, and it
-    /// is inked a tenth of a second after (the focal word mostly open).
-    func testHingeWordsLandOnTheirOnsets() {
-        for entrance in [StageLyricView.HingeEntrance.swing, .flip, .ink] {
-            let before = StageLyricView.hingePose(entrance, start: 5, groupStart: 5, held: nil, at: 5 - 0.05, speed: 1,
-                                                  reduceMotion: false)
-            XCTAssertEqual(before.ink, 0, "\(entrance) shows before its onset")
-            let after = StageLyricView.hingePose(entrance, start: 5, groupStart: 5, held: nil, at: 5.1, speed: 1,
-                                                 reduceMotion: false)
-            XCTAssertGreaterThan(after.ink, 0.6, "\(entrance) is not inked on time")
+    /// Two lines of a run turn as one wheel: the later one's first face is
+    /// always one on from the earlier one's last.
+    func testLinesShareOneWheel() {
+        let hand = StageCarry.Hand(boundary: .init(lastOnset: 3.8, nextOnset: 5), laterStart: 4.9)
+        let out = StageCarry(seed: 1, wordsBefore: 0, incoming: nil, outgoing: hand), come = StageCarry(seed: 1, wordsBefore: 6, incoming: hand, outgoing: nil)
+        for step in 0...60 {
+            let t = 4.6 + Double(step) / 60
+            let earlier = StageMotion.hingePosition(starts: starts, at: t, speed: 1, carry: out)
+            let later = StageMotion.hingePosition(starts: [5, 6.4], at: t, speed: 1, carry: come)
+            XCTAssertEqual(Double(starts.count) - earlier, 0 - later, accuracy: 0.02)
         }
-        // The focal word bursts in: oversized and blurred at first, settled
-        // (within the spring's small overshoot) half a second later.
-        let burst = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: nil, at: 5.02, speed: 1, reduceMotion: false)
-        XCTAssertGreaterThan(burst.grow, 1.2)
-        XCTAssertGreaterThan(burst.blur, 0.5)
-        let swing = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: nil, at: 5.5, speed: 1, reduceMotion: false)
-        XCTAssertLessThan(abs(swing.swing), StageMotion.hingeSwingAngle * 0.1)
-        XCTAssertEqual(swing.grow, 1, accuracy: 0.02)
-        XCTAssertLessThan(swing.blur, 0.05)
-        // Held: it grows from the spine while held, then holds still.
-        let early = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: 1.2, at: 5.3, speed: 1, reduceMotion: false)
-        let late = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: 1.2, at: 6.2, speed: 1, reduceMotion: false)
-        let later = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: 1.2, at: 8, speed: 1, reduceMotion: false)
-        XCTAssertLessThan(early.grow, late.grow)
-        XCTAssertEqual(late.grow, later.grow, accuracy: 1e-9)
-        // Reduce Motion: no travel, no swing, a fade.
-        let reduced = StageLyricView.hingePose(.swing, start: 5, groupStart: 5, held: 1.2, at: 5.05, speed: 1, reduceMotion: true)
-        XCTAssertEqual(reduced.swing, 0)
-        XCTAssertEqual(reduced.blur, 0)
-        XCTAssertEqual(reduced.grow, 1)
     }
 
-    /// A page per phrase; a line-timed line opens as one spread of two pages.
-    func testHingePagesByPhrase() {
-        let (p, runs) = line(StagePhrasesTests.mixed)
-        XCTAssertEqual(StageLyricView.hingePages(p), [[0], [1], [2]])
-        let timed = StagePhrases.analyse(runs, lineTimed: true)
-        XCTAssertEqual(StageLyricView.hingePages(timed), [[0, 1], [2]])
+    /// The face in front lies flat to the eye; the next is under it, joined
+    /// at the edge, and those behind are not seen.
+    func testTheFacesAreJoined() {
+        let wheel = HingeWheel(height: 180)
+        let flat = wheel.project(x: 300, y: 40, off: 0, raised: 0)
+        XCTAssertEqual(flat.x, 300, accuracy: 0.001); XCTAssertEqual(flat.y, 40, accuracy: 0.001)
+        let foot = wheel.project(x: 300, y: 90, off: 0, raised: 0), head = wheel.project(x: 300, y: -90, off: 1, raised: 0)
+        XCTAssertEqual(foot.x, head.x, accuracy: 0.001); XCTAssertEqual(foot.y, head.y, accuracy: 0.001)
+        XCTAssertGreaterThan(wheel.project(x: 300, y: 0, off: 0, raised: 40).x, 300, "a held word comes nearer")
+        XCTAssertEqual(HingeWheel.seen(0), 1); XCTAssertEqual(HingeWheel.seen(2), 0, accuracy: 1e-9)
+        // The transform and the letters' own places agree.
+        let m = wheel.transform(off: 0.6, raised: 12)
+        let w = 300 * m.m14 + 40 * m.m24 + m.m44
+        let at = wheel.project(x: 300, y: 40, off: 0.6, raised: 12)
+        XCTAssertEqual((300 * m.m11 + 40 * m.m21 + m.m41) / w, at.x, accuracy: 0.01)
+        XCTAssertEqual((300 * m.m12 + 40 * m.m22 + m.m42) / w, at.y, accuracy: 0.01)
     }
 
-    /// A page turns as the next phrase is about to be sung, never on a word
-    /// inside its own phrase, and at most two pages are seen at rest.
-    func testHingeTurnsAtPhrasesAndShowsAtMostTwoPages() {
-        let (p, _) = line(StagePhrasesTests.mixed)
-        let starts = p.phrases.map(\.start)
-        func turns(_ time: Double) -> [Double] {
-            StageLyricView.hingeTurns(pageStarts: starts, lineTimed: false, exitStart: 7.5, at: time, speed: 1)
-        }
-        // Inside the first phrase nothing turns, whatever the words do.
-        for time in stride(from: 1.0, to: starts[1] - 0.2, by: 0.1) { XCTAssertEqual(turns(time), [0, 0, 0]) }
-        // Just after the second phrase starts, the first page is turning over.
-        let turning = turns(starts[1] + 0.1)[0]
-        XCTAssertGreaterThan(turning, 0.1)
-        XCTAssertLessThan(turning, 1)
-        // At rest, between turns: at most two pages drawn.
-        for time in [2.5, 4.4, 6.9] {
-            let begun = starts.map { time >= $0 - StageMotion.lead }
-            let drawn = StageLyricView.hingeInstances(turns: turns(time), begun: begun, reduceMotion: false)
-                .filter { $0.opacity > 0.02 }
-            XCTAssertLessThanOrEqual(drawn.count, 2, "Too many pages at \(time)s")
-            XCTAssertLessThanOrEqual(drawn.filter { $0.opacity > StageMotion.hingeReadDim + 0.01 }.count, 1,
-                                     "One page is the hero; the other is read")
-        }
-        // Edge-on a turning page is not drawn at all (never a squashed sliver).
-        let edgeOn = StageLyricView.hingeInstances(turns: [0.5, 0], reduceMotion: false)
-        XCTAssertFalse(edgeOn.contains { $0.page == 0 })
+    func testAPhraseTooWideIsPartedNearItsMiddle() {
+        let widths = [CGFloat](repeating: 200, count: 6)
+        XCTAssertEqual(StageLyricView.hingeFaces([0..<6], widths: widths, gap: 20, room: 2000), [0..<6])
+        XCTAssertEqual(StageLyricView.hingeFaces([0..<6], widths: widths, gap: 20, room: 700), [0..<3, 3..<6])
+        XCTAssertEqual(StageLyricView.hingeFaces([0..<1], widths: [5000], gap: 20, room: 700), [0..<1], "one word stays whole")
     }
-
-    /// Reduce Motion: a turn is a cross-fade, never a rotation.
-    func testHingeReduceMotionCrossFades() {
-        let drawn = StageLyricView.hingeInstances(turns: [0.1, 0], reduceMotion: true)
-        XCTAssertTrue(drawn.allSatisfy { $0.angle == 0 })
-        XCTAssertTrue(drawn.contains { $0.page == 0 && !$0.back })
-        XCTAssertTrue(drawn.contains { $0.page == 0 && $0.back })
-    }
-
 }
 
 /// A fast line (ten words in two seconds) through Hinge,
@@ -136,22 +78,6 @@ final class HingeBroadsideFastLineTests: XCTestCase {
         let flat = [Bool](repeating: false, count: words.count)
         return StageLayoutVideoTests.Clip(name: "fast", line: line, glue: flat, readings: [:], next: next,
                                           nextGlue: [false, false, false, false], nextReadings: [:], hue: 0.9)
-    }
-
-    func testFastLineIsPhrasedWithoutPileUps() {
-        let clip = Self.fastClip
-        let runs = StageRun.make(clip.line.words, glue: clip.glue)
-        let phrasing = StagePhrases.analyse(runs)
-        XCTAssertGreaterThanOrEqual(phrasing.phrases.count, 3)
-        // Hinge: at most two pages drawn at any frame between turns.
-        let starts = phrasing.phrases.map(\.start)
-        for time in stride(from: 1.0, through: 3.2, by: 1.0 / 30) {
-            let turns = StageLyricView.hingeTurns(pageStarts: starts, lineTimed: false, exitStart: 4, at: time, speed: 2.6)
-            let begun = starts.map { time >= $0 - StageMotion.lead }
-            let drawn = StageLyricView.hingeInstances(turns: turns, begun: begun, reduceMotion: false)
-                .filter { $0.opacity > 0.05 }
-            XCTAssertLessThanOrEqual(drawn.count, 3, "Pages pile up at \(time)s")
-        }
     }
 
     func testWriteFastLineFrames() throws {

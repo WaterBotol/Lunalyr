@@ -38,8 +38,7 @@ final class LyricWordIconsTests: XCTestCase {
     }
 
     func testEverySymbolResolves() {
-        let names = Set(Array(LyricWordIcons.strong.values) + Array(LyricWordIcons.weak.values)
-                        + StageLyricView.portalOrnaments)
+        let names = Set(Array(LyricWordIcons.strong.values) + Array(LyricWordIcons.weak.values))
         XCTAssertGreaterThanOrEqual(LyricWordIcons.strong.count + LyricWordIcons.weak.count, 80)
         for name in names {
             XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)

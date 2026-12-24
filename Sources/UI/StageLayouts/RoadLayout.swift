@@ -77,7 +77,7 @@ extension StageLyricView {
         // (`RoadGeometry.inward`) rather than shrinking or running off the stage.
         let width = RoadGeometry.widest(in: frame)
         let side = Double(point.x - frame.centre)
-        HingeCap(limit: width) {
+        StageCap(limit: width) {
         withReading(run, size: size, colour: sample.reading,
                     liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
                     live: live, gap: size * 0.04, maxWidth: width) {

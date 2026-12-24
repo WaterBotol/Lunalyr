@@ -174,26 +174,6 @@ final class HighlightExitTests: XCTestCase {
         XCTAssertEqual(StageLyricView.torqueFade(at: exitStart, exitStart: .infinity), 0)
     }
 
-    func testPortalsLineLeavesOnTheHighlightCurve() {
-        let exitStart = 21.92
-        var previous = 0.0
-        for step in 0...60 {
-            let time = exitStart - 0.1 + Double(step) / 100
-            let leave = StageLyricView.portalLeave(at: time, exitStart: exitStart)
-            XCTAssertGreaterThanOrEqual(leave, previous)
-            XCTAssertEqual(leave, Timing.exitProgress(time - exitStart), accuracy: 1e-12)
-            previous = leave
-        }
-        XCTAssertEqual(StageLyricView.portalLeave(at: exitStart, exitStart: exitStart), 0)
-        XCTAssertEqual(StageLyricView.portalLeave(at: exitStart + Timing.exitDuration, exitStart: exitStart), 1)
-        XCTAssertEqual(StageMotion.highlightLeave(at: exitStart + 0.1, exitStart: exitStart),
-                       Timing.exitProgress(0.1), accuracy: 1e-12, "Mosaic leaves on the same curve")
-        XCTAssertLessThan(StageMotion.highlightLeave(at: exitStart + frame, exitStart: exitStart), 0.01,
-                          "no pop on the first frame (the settle dropped about 0.14)")
-        // Gone well inside the time a leaving line is still drawn.
-        XCTAssertLessThan(Timing.exitDuration, LyricPhraseTiming.exitSpan(for: .portal))
-    }
-
     func testTheWordStaysLegibleWhileItsColourEasesBack() {
         // As `LyricHighlightTests.testTheWordStaysReadableWhileItsTileFades`,
         // through the exit: light tiles with deep ink, under white and

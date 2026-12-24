@@ -361,7 +361,7 @@ final class LyricSceneMemory: ObservableObject {
 
     /// How long after its end a line can still be drawn: its exit starts up
     /// to 0.12 s after it (`LyricPhraseTiming.exitStart`) and runs for up to
-    /// 1 s (Hinge's book closing, `exitSpan(for:)`), and a rolling stage's
+    /// 1 s (Hinge, `exitSpan(for:)`), and a rolling stage's
     /// word fades until 1.45 s after it (`LyricLayer.wordActiveTail`). A
     /// second, as this was, missed the last of Hinge's exit: a jump landing
     /// then cross-faded a copy of the line still entering over it closing.

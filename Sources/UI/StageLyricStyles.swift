@@ -70,7 +70,7 @@ struct StageRun: Equatable, Identifiable {
     /// An unspaced run (Japanese, Chinese, Thai) parted at its real words
     /// first, so a run is a word as a reader takes it in (思い 描いた 未来の
     /// 自分には), not three characters at a time (思い描 いた未 来の自), which
-    /// cut words in half and gave Hinge's pages and the other stages
+    /// cut words in half and gave Hinge's faces and the other stages
     /// meaningless pieces.
     static func wordGlue(_ words: [LyricsFetcher.Word], glue: [Bool]) -> [Bool] {
         LyricRuns.splittingWords(words, glue: glue, into: .words)
@@ -199,14 +199,6 @@ enum StageMotion {
     /// The whole line leaving: the same settle as every other line exit.
     static func leave(at time: Double, exitStart: Double) -> Double {
         vc_settle(time - exitStart, WallpaperMotion.lineExit)
-    }
-
-    /// A line of solid tiles or pills leaving (Portal, Mosaic): a
-    /// highlight's exit (`LyricHighlightTiming.exitProgress`), eased in and
-    /// out. The settle above drops a seventh in its first frame, which on a
-    /// big bright tile reads as a pop.
-    static func highlightLeave(at time: Double, exitStart: Double) -> Double {
-        LyricHighlightTiming.exitProgress(time - exitStart)
     }
 
     /// How much a word is still the one being sung: 1 until the next word
@@ -345,10 +337,10 @@ struct StageLyricView: View {
     /// the word's type `size`, a word symbol (`WordAccentPlan`) follows it in
     /// the same text, so the layout measures and fits the two together;
     /// it is there, clear, from the first frame and fades in from the
-    /// onset. Portal carries its symbols in its pills instead.
+    /// onset.
     func word(_ run: StageRun, _ colour: Color, uppercase: Bool = false, size: CGFloat? = nil) -> Text {
         let text = Text(run.revealed(at: time, uppercase: uppercase, colour: colour)).foregroundStyle(colour)
-        guard let size, composition != .portal, let symbol = accent(run)?.symbol else { return text }
+        guard let size, let symbol = accent(run)?.symbol else { return text }
         return text + WordSymbolMark.inline(symbol, size: size, colour: colour,
                                             opacity: WordSymbolMark.opacity(elapsed: time - run.start))
     }
@@ -361,7 +353,7 @@ struct StageLyricView: View {
     /// The symbol a word of `size` sets after it, letter by letter.
     @ViewBuilder
     func symbol(_ run: StageRun, size: CGFloat, colour: Color) -> some View {
-        if composition != .portal, let symbol = accent(run)?.symbol {
+        if let symbol = accent(run)?.symbol {
             WordSymbolView(symbol: symbol, size: size, rest: colour, sung: colour,
                            opacity: WordSymbolMark.opacity(elapsed: time - run.start),
                            elapsed: WordSymbolMark.entering(elapsed: time - run.start), action: accent(run)?.action)
@@ -487,7 +479,7 @@ struct StageLyricView: View {
     }
 
     /// The reading's face: the word's own (editorial or not), not bold.
-    private func readingFont(_ size: CGFloat, id: Int, ratio: CGFloat = StageLyricView.readingRatio) -> Font {
+    func readingFont(_ size: CGFloat, id: Int, ratio: CGFloat = StageLyricView.readingRatio) -> Font {
         let alternate = settings.editorialTypography && chance(id, 60) < 0.34 && chance(id, 61) < settings.editorialAmount
         return settings.lyricFont(size: Self.readingSize(size, ratio: ratio), hero: false, mood: mood, seed: UInt64(abs(seed &+ id)),
                                   alternate: alternate, text: faceText(id, alternate: alternate))

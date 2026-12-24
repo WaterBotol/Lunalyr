@@ -30,7 +30,7 @@ final class LivelyGlyphFitTests: XCTestCase {
         for font in faces {
             for width: CGFloat in [200, 2000] {
                 func word(_ glyphs: LivelyGlyphs?) -> some View {
-                    HingeCap(limit: width) {
+                    StageCap(limit: width) {
                         Text("FALLING").font(font).foregroundStyle(.white)
                             .livelyLetters(particles: false)
                             .lineLimit(1).minimumScaleFactor(0.2)
@@ -46,13 +46,6 @@ final class LivelyGlyphFitTests: XCTestCase {
                 XCTAssertEqual(live.maxY, still.maxY, accuracy: 3, "\(font) \(width)")
             }
         }
-    }
-
-    /// Hinge moves an action word by the size it is drawn at, not its set size.
-    func testHingeActionTravelsInTheWordsDrawnSize() {
-        XCTAssertEqual(StageLyricView.hingeFitted(size: 200, width: 800, room: 400, shrink: 0.3), 100)
-        XCTAssertEqual(StageLyricView.hingeFitted(size: 200, width: 800, room: 100, shrink: 0.3), 60, "no smaller than the shrink")
-        XCTAssertEqual(StageLyricView.hingeFitted(size: 200, width: 300, room: 400, shrink: 0.3), 200, "a word that fits")
     }
 
     /// The box of lit pixels, drawn on a 2400 × 900 black canvas.

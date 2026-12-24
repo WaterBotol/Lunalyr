@@ -29,10 +29,10 @@ final class StageWordsUnspacedTests: XCTestCase {
         XCTAssertTrue(made.contains { $0.contains("天亮") })
     }
 
-    func testHingeOpensAnUnspacedLineOverSeveralPages() {
+    func testHingeSetsAnUnspacedLineOnSeveralFaces() {
         for line in ["思い描いた未来の自分にはなれなかった", "我想要和你一起看星星直到天亮"] {
             let phrasing = StagePhrases.phrasing(runs(line))
-            XCTAssertGreaterThanOrEqual(StageLyricView.hingePages(phrasing).count, 2, line)
+            XCTAssertGreaterThanOrEqual(phrasing.phrases.count, 2, line)
             XCTAssertTrue(phrasing.phrases.allSatisfy { $0.runs.count <= StagePhrases.unspacedMaxRuns }, line)
         }
     }

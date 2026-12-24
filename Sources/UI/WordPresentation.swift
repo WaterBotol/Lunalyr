@@ -223,9 +223,8 @@ struct LyricPhraseTiming {
     }
 
     /// How long a line in `composition` takes to leave once its exit has
-    /// begun. Hinge folds its words shut one after another over most of a
-    /// second, longer than the other layouts' exits: drawn only for
-    /// `exitSpan`, its last words were cut off part-way through the fold.
+    /// begun. Hinge's last faces are still folding back over the wheel after
+    /// the other layouts' exits are done.
     static func exitSpan(for composition: LyricComposition) -> Double {
         composition == .hinge ? 1.0 : exitSpan
     }
