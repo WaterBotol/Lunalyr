@@ -101,30 +101,32 @@ extension StageLyricView {
         let written = Self.fableAppeared(plan.strokes[run.id], at: time)
         let entrance = chosenEntrance(run, progress: StageMotion.arrival(run.start, at: time), size: size)
         let native = entrance.native && !reduceMotion
-        let shown = time >= run.start - StageMotion.lead
+        let onset = run.start - StageMotion.lead, shown = time >= onset
+        let waits = Self.fableGhost(run.id, runs: runs, mode: wordByWord(runs), at: time, lineTimed: plan.lineTimed)
         // Reduce Motion, or another entrance chosen: a fade on the word's beat instead of the stroke.
         let fade = Easing.smoothstep((time - (run.start - StageMotion.lead)) / WallpaperMotion.reducedDissolve)
         // A word that lands with its own move fades in quickly; one the pen writes has its own fade.
         let landingFade: Double = plan.writes[run.id] ? 1 : Self.fableLandingFade(run, at: time)
-        let present: Double = shown ? (native ? landingFade : fade) : 0
+        let landed: Double = shown ? (native ? landingFade * (plan.writes[run.id] ? written : 1) : fade) : 0
+        let present: Double = waits + (1 - waits) * landed
         let phrase = plan.phraseOfRun.indices.contains(run.id) ? plan.phraseOfRun[run.id] : 0
         let landing = FableLanding.forPhrase(phrase, seed: seed)
         let clock = plan.clocks.indices.contains(run.id) ? plan.clocks[run.id] : run.start
         let pose = native ? Self.fablePose(run, role: role, landing: landing, lineTimed: plan.lineTimed, clock: clock,
-                                           at: time)
+                                           at: max(time, onset))
             : FablePose()
         let side: Double = plan.rightToLeft ? -1 : 1
         let live = Self.torqueLive(run, runs: runs, at: time)
         let jolt = reduceMotion ? 0 : Self.fableJolt(run.id, plan: plan, runs: runs, at: time)
         fableFace(run, size: size, live: live, sample: sample(run, of: runs.count), lineTimed: plan.lineTimed,
-                  landsItself: native && role != .function)
-            .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size))
+                  landsItself: native && role != .function, waits: waits > 0)
+            .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size, previewed: waits > 0))
             .environment(\.lyricVoice, plan.lineTimed ? nil : LetterVoice.make(.dance, text: run.text, start: run.start, end: run.end, at: time,
                 size: size, seed: UInt64(abs(seed &+ run.id)), still: reduceMotion || moves(run)))
             // A word the pen used to write in with a sweep now just fades
             // in on the stroke's beat (the owner, 19 Nov 2026: "get rid of
             // that").
-            .opacity(native && plan.writes[run.id] ? written : 1)
+            .offset(y: native && plan.writes[run.id] ? size * 0.2 * CGFloat(1 - Easing.smoothstep((time - onset) / 0.2)) : 0)
             .scaleEffect(CGFloat(pose.scale), anchor: .bottom)
             .rotationEffect(.degrees(pose.spin * side), anchor: .bottom)
             .offset(y: size * CGFloat(pose.lift))
@@ -135,30 +137,18 @@ extension StageLyricView {
             .scaleEffect(entrance.native ? 1 : entrance.scale)
             .offset(entrance.native ? .zero : entrance.offset)
             .opacity(present)
-            .background(alignment: .topLeading) { fableGhost(run, runs: runs, size: size) }
     }
 
-    /// The word as it waits on the page: every word of it with Reveal sung
-    /// words off, the next one with the preview (`WordByWord`). It goes as
-    /// the word itself lands over it.
-    @ViewBuilder
-    private func fableGhost(_ run: StageRun, runs: [StageRun], size: CGFloat) -> some View {
-        let strength = Self.fableGhost(run.id, runs: runs, mode: wordByWord(runs), at: time, lineTimed: StagePhrases.looksLineTimed(runs))
-        if strength > 0.004 {
-            Text(run.text).font(font(size, hero: true, id: run.id)).foregroundStyle(sample(run, of: runs.count).rest)
-                .lineLimit(1).fixedSize()
-                .padding(.horizontal, size * (LyricScript.keepsSyllables(run.text) ? 0.12 : 0.18)).padding(.vertical, size * 0.14)
-                .opacity(strength)
-        }
-    }
-
+    /// How strongly a word waits on the page before it is sung: every word
+    /// of it with Reveal sung words off, the next one with the preview
+    /// (`WordByWord`). It waits as its landing begins, and lands from there.
     static func fableGhost(_ id: Int, runs: [StageRun], mode: WordByWord, at time: Double, lineTimed: Bool) -> Double {
         guard !lineTimed, runs.indices.contains(id) else { return 0 }
-        let onset = runs[id].start - StageMotion.lead, gone = 1 - Easing.smoothstep((time - onset) / 0.14)
-        guard mode.reveals else { return 0.36 * gone }
+        let onset = runs[id].start - StageMotion.lead
+        guard mode.reveals else { return 0.36 }
         guard mode.previews else { return 0 }
         let since = id > 0 ? runs[id - 1].start - StageMotion.lead : -.infinity
-        return 0.25 * gone * Easing.smoothstep((time - since) / WordPresentation.previewRamp(start: onset, eligibleSince: since))
+        return 0.25 * Easing.smoothstep((time - since) / WordPresentation.previewRamp(start: onset, eligibleSince: since))
     }
 
     /// How visible a word that lands with its own move (not written in by
@@ -175,7 +165,7 @@ extension StageLyricView {
     /// A word with its reading under it.
     @ViewBuilder
     private func fableFace(_ run: StageRun, size: CGFloat, live: Double, sample: LyricInkSample,
-                           lineTimed: Bool = false, landsItself: Bool = false) -> some View {
+                           lineTimed: Bool = false, landsItself: Bool = false, waits: Bool = false) -> some View {
         let tile = tiled(run)
         let tight = LyricScript.keepsSyllables(run.text)
         let reading = Self.revealedReading(of: run, in: readings, at: time, colour: sample.rest.opacity(0.9))
@@ -186,7 +176,11 @@ extension StageLyricView {
             // The action's letters on both layers; its particles once.
             // Sung sweep keeps the grey word under its sweep.
             if live < 0.999 || sweep(run, sample, tile: tile).map({ $0 < 1 }) == true {
-                self.word(run, rest, size: size).font(face).livelyLetters()
+                if waits {
+                    waitingText(run, rest, waiting: run.parts.count > 1 ? 0.5 : 1, size: size).font(face).livelyLetters()
+                } else {
+                    self.word(run, rest, size: size).font(face).livelyLetters()
+                }
             }
             if live > 0.001 {
                 self.word(run, lit, size: size).font(face).livelyLetters(particles: live >= 0.999, sweep: sweep(run, sample, tile: tile))

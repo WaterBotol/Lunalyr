@@ -642,7 +642,6 @@ private struct LyricCardFrame: View {
             .environment(\.colorScheme, .dark)
             .environment(\.lyricReduceMotion, reduceMotion)
             .environment(\.lyricInk, ink)
-            .environment(\.lyricCover, animation.composition == .portal ? cover : nil)
     }
 
     private func lyrics(in stage: CGSize) -> some View {

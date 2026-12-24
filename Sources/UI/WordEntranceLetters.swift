@@ -23,8 +23,12 @@ struct LetterEntrance: Equatable {
     var pace = 1.0
     var seed = 7
     var rightToLeft = false
-    /// The word was already faintly there (Show next word): how strongly.
-    var ghost = 0.0
+    /// The word waits faintly before it is sung (the next-word preview): its
+    /// letters stand ready, where the entrance has them as it begins, and
+    /// make it from there (the owner, 24 Dec 2026: previews "are supposed to
+    /// work with word entrances and not simply show the final position").
+    /// How strongly it waits is its layout's to say.
+    var previewed = false
     /// A word sung in parts: where each begins across it (0...1), and how
     /// long after the first it is sung.
     var parts: [Part] = []
@@ -50,8 +54,8 @@ struct LetterEntrance: Equatable {
 
     /// Nil where the word enters whole, before it is sung, and once it is in.
     static func make(_ style: WordArrival, text: String, start: Double, end: Double, at time: Double, size: CGFloat, seed: UInt64,
-                     whole: Bool, ghost: Double = 0, parts: [LyricsFetcher.Word] = [], boundaries: [Double] = []) -> LetterEntrance? {
-        guard applies(style, text: text, whole: whole), time >= start else { return nil }
+                     whole: Bool, previewed: Bool = false, parts: [LyricsFetcher.Word] = [], boundaries: [Double] = []) -> LetterEntrance? {
+        guard applies(style, text: text, whole: whole), time >= start || (previewed && time > start - 4) else { return nil }
         var pieces: [Part] = []
         if parts.count > 1, boundaries.count == parts.count + 1 {
             pieces = zip(parts, boundaries).map { Part(from: $1, after: max(0, $0.start - start)) }
@@ -60,7 +64,45 @@ struct LetterEntrance: Equatable {
         let pace = pace(sung: sung)
         guard time - start < (pieces.last?.after ?? 0) + span(style) / pace else { return nil }
         return LetterEntrance(style: style, age: time - start, size: size, pace: pace, seed: Int(seed % 9973),
-                              rightToLeft: LyricScript.isRightToLeft(text), ghost: ghost, parts: pieces)
+                              rightToLeft: LyricScript.isRightToLeft(text), previewed: previewed, parts: pieces)
+    }
+
+    /// How far into the entrance (seconds, at pace 1) a waiting letter
+    /// stands: far enough to be read, not so far that nothing is left to do.
+    static func ready(_ style: WordArrival) -> Double {
+        switch style {
+        case .domino: return 0.1
+        case .orbit: return 0.24
+        case .satinRibbon: return 0.16
+        case .magnet: return 0.26
+        case .unfold, .cutoutFold, .cutoutSlide: return 0.07
+        case .elastic: return 0.05
+        default: return 0.012
+        }
+    }
+
+    /// How long after the first of its part letter `index` sets off.
+    static func stagger(_ style: WordArrival, index: Int, count: Int, along: Double) -> Double {
+        let step = min(0.05, 0.28 / Double(max(1, count))), n = Double(index)
+        switch style {
+        case .domino, .drop, .cutoutSlide, .slots: return n * step
+        case .orbit: return n * step
+        case .lift: return n * step * 0.5
+        case .glide: return n * step * 0.6
+        case .unfold: return n * step * 0.55
+        case .satinRibbon: return 0.02 * n
+        case .cutoutFold: return abs(along) * 0.05
+        case .ripple: return n * min(0.045, 0.4 / Double(max(1, count)))
+        default: return 0
+        }
+    }
+
+    /// Letter `index`'s own time: `u`, or, for a word that waited, never
+    /// before the moment it stands ready at, and on from there.
+    func clock(_ u: Double, index: Int, count: Int, along: Double) -> Double {
+        guard previewed else { return u }
+        let ready = Self.ready(style)
+        return max(ready + Self.stagger(style, index: index, count: count, along: along), u + (u > 0 ? ready : 0))
     }
 
     /// One letter's place: travel in ems, angles in degrees.
@@ -171,8 +213,6 @@ struct LetterEntranceRenderer: TextRenderer {
     /// A sung layer over the word: how far the sweep is through it. Each
     /// letter takes the colour whole, as the mask would cut letters in flight.
     var sweep: Double? = nil
-    /// The first of a word's layers, which draws its preview (`ghost`).
-    var first = true
     /// The voice already going through it.
     var voice: LetterVoice? = nil
     /// Where a stage layout puts each letter: the entrance is made there.
@@ -215,19 +255,15 @@ struct LetterEntranceRenderer: TextRenderer {
                 let share = Double((rect.midX - left) / wide), reading = entrance.rightToLeft ? 1 - share : share
                 if let sweep {
                     c.opacity *= Easing.smoothstep((sweep - reading) * Double(max(2, slices.count)) + 0.5)
-                    if c.opacity < 0.004 { if entrance.style == .unfold { opened += rect.width * CGFloat(LetterEntrance.open(index, count: letters.count, u)) }; continue }
+                    if c.opacity < 0.004 { if entrance.style == .unfold { opened += rect.width * CGFloat(LetterEntrance.open(index, count: letters.count, entrance.clock(u, index: index, count: letters.count, along: 0))) }; continue }
                 }
                 if let stage, !stage.place(rect, baseline: base, middle: left + wide / 2, in: &c) { continue }
                 held?.apply(along: share, count: slices.count, rect: rect, baseline: base, to: &c)
                 voice?.apply(index: slice, share: share, rect: rect, baseline: base, to: &c)
-                if first, entrance.ghost > 0, sweep == nil {
-                    var ghost = c
-                    ghost.opacity *= entrance.ghost * (1 - Easing.smoothstep(u / 0.2))
-                    if ghost.opacity > 0.004 { ghost.draw(slices[slice]) }
-                }
                 let before = index > 0 ? Double((rect.midX - rects[letters[index - 1]].midX) * side / em) : 0.5
-                var pose = LetterEntrance.pose(entrance.style, index: index, count: letters.count, u: u,
-                                               along: Double((rect.midX - centre) * side / em), before: before, seed: entrance.seed + number * 31)
+                let along = Double((rect.midX - centre) * side / em), t = entrance.clock(u, index: index, count: letters.count, along: along)
+                var pose = LetterEntrance.pose(entrance.style, index: index, count: letters.count, u: t,
+                                               along: along, before: before, seed: entrance.seed + number * 31)
                 if entrance.style == .unfold {
                     // Each fold starts where the one before it ends.
                     let fold = CGFloat(pose.sx) * rect.width
@@ -235,6 +271,9 @@ struct LetterEntranceRenderer: TextRenderer {
                     pose.ax = entrance.rightToLeft ? 1 : 0
                     opened += fold
                 }
+                // There already, as faint as its layout has it; what is sung
+                // later in the word stays so until then.
+                if entrance.previewed { pose.opacity = number == 0 ? 1 : 0.3 + 0.7 * Easing.smoothstep(u / 0.12) }
                 guard pose.opacity > 0.003 else { continue }
                 c.opacity *= min(1, pose.opacity)
                 switch entrance.style {
@@ -248,7 +287,7 @@ struct LetterEntranceRenderer: TextRenderer {
                         half.draw(slices[slice], options: .disablesSubpixelQuantization)
                     }
                 case .slots:
-                    reel(slices, letters: letters, index: index, u: u, rect: rect, base: base, em: em, in: c)
+                    reel(slices, letters: letters, index: index, u: t, rect: rect, base: base, em: em, in: c)
                 default:
                     place(pose, rect: rect, base: base, em: em, side: side, in: &c)
                     let still = pose == LetterEntrance.Pose() || (abs(pose.dx) + abs(pose.dy) < 0.0005 && pose.turn == 0 && pose.sx == 1 && pose.sy == 1)

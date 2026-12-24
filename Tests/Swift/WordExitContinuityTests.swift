@@ -186,19 +186,14 @@ final class WordExitContinuityTests: XCTestCase {
         return result
     }
 
-    /// Mosaic: each row's room and its words' way up into it, and the camera.
+    /// Mosaic: each tile's place as the others are let in.
     static func mosaic(_ words: [Word], at time: Double) -> [Int: Sample] {
-        let runs = runs(words), block = MosaicLayoutTests.block(runs), speed = min(2, PortalLayoutTests.speed(runs)).squareRoot()
-        var ends = [CGFloat](repeating: 0, count: runs.count)
-        for row in block.rows { for (n, index) in row.runs.enumerated() { ends[index] = row.middles[n] + 40 } }
-        let camera = StageLyricView.mosaicCamera(block, starts: runs.map(\.start), ends: ends, heights: block.rows.map(\.height), at: time,
-                                                 speed: speed, stage: CGSize(width: 1152, height: 648))
-        var result: [Int: Sample] = [:]
-        for run in runs {
-            result[run.id] = ["y": StageCurve.spring((time - run.start + StageMotion.mosaicWordLead) * speed, StageMotion.mosaicWordPace),
-                              "bigScale": Double(camera.near), "x": Double(camera.middle.x) / 500, "stand": StageCurve.hold(run, at: time)]
-        }
-        return result
+        let runs = runs(words), aspects = runs.map { MosaicPlan.aspect(CGFloat($0.text.count) * 0.55) }, plan = MosaicPlan.make(aspects, closes: true, shape: 1.7)
+        let steps = (0...runs.count).map { plan.frames($0, aspects: aspects, width: 900, height: 520, gap: 8) }, comes = runs.map { $0.start - StageMotion.mosaicLead }
+        return Dictionary(uniqueKeysWithValues: runs.map { run in
+            let place = StageLyricView.mosaicPlace(run.id, steps: steps, comes: comes, at: time)
+            return (run.id, ["x": Double(place.midX) / 500, "y": Double(place.midY) / 500, "scale": Double(place.height) / 500, "stand": StageCurve.hold(run, at: time)])
+        })
     }
 
     /// Portal: how far the strip has gone, in words.

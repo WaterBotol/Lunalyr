@@ -1575,16 +1575,14 @@ enum BookHighlight {
             var double = false
             /// Whether the highlighter goes over the reading with its word.
             var reading = true
-            /// How the translation is marked, if it is.
-            var gloss: Kind?
 
+            /// Always the highlighter's band, over the lyric: some lines had
+            /// it over the translation, with only a pen line under the
+            /// lyric (the owner, 24 Dec 2026: "i keep looking at those
+            /// instead of the actual line").
             static let all = [
-                Annotated(kind: .band, gloss: .underline),
-                Annotated(kind: .band, reading: false, gloss: .band),
-                Annotated(kind: .underline, gloss: .band),
-                Annotated(kind: .band, double: true, gloss: nil),
-                Annotated(kind: .wave, gloss: .underline),
-                Annotated(kind: .band, reading: false, gloss: .wave),
+                Annotated(kind: .band), Annotated(kind: .band, reading: false), Annotated(kind: .band, double: true),
+                Annotated(kind: .band, double: true, reading: false),
             ]
         }
         /// Which of the page's highlighters (`BookLook.pastels`), by slot.
@@ -2991,7 +2989,7 @@ struct BookSheet: View {
                         let pen = pastels[slot % pastels.count]
                         // Sung together: the second pass in the other singer's colour.
                         let second = mark.voice == .both ? Perceptual.color(pastels[duet.second % pastels.count]) : nil
-                        let way = annotated ? mark.annotated : .init(kind: mark.kind, double: mark.double, gloss: nil)
+                        let way = annotated ? mark.annotated : .init(kind: mark.kind, double: mark.double)
                         let kind = mode == .word ? .band : way.kind
                         let high = way.reading && readings[stroke.row]?.isEmpty == false
                         HighlighterStroke(stroke: stroke, scale: scale, origin: lineOrigin,
@@ -3004,22 +3002,9 @@ struct BookSheet: View {
                 }
             }
             ForEach(shownGlosses, id: \.row) { gloss in
-                let pen = page.marks[gloss.row].map { mark in pastel(mark) } ?? BookHighlight.yellow
-                let drawn = gloss.underlined(at: time)
                 ZStack(alignment: .topLeading) {
-                    if drawn > 0.001, let kind = page.marks[gloss.row]?.annotated.gloss {
-                        let part = gloss.size / BookGloss.size
-                        HighlighterStroke(stroke: .init(row: gloss.row, line: 0, baseline: gloss.baseline, from: gloss.x - 0.06,
-                                                        to: gloss.x - 0.06 + max(0.02, (gloss.width + 0.12) * drawn), finished: drawn >= 1,
-                                                        seed: BookHighlight.seed(gloss.row, 0, 5)),
-                                          scale: scale, origin: .zero,
-                                          colour: Perceptual.color(kind == .wave ? BookHighlight.ink(pen, kind: kind) : pen),
-                                          // (The underline is the highlighter's own, along under the words.)
-                                          band: kind == .underline ? (0.06 * part, 0.27 * part) : (-0.62 * part, 0.22 * part),
-                                          kind: kind == .wave ? .wave : .band)
-                            .opacity(level)
-                    }
-                    BookSmallType(text: gloss.text, reveal: gloss.reveal(at: time), strength: 0.86 * level,
+                    // Grey, and never marked: it is there to be looked up.
+                    BookSmallType(text: gloss.text, reveal: gloss.reveal(at: time), strength: BookGloss.inked * level,
                                   font: BookMetrics.book.swiftUIFont(size: scale * CGFloat(gloss.size), italic: true))
                         .offset(x: CGFloat(gloss.x) * scale, y: screenY(gloss.baseline) - CGFloat(BookMetrics.book.ascent * gloss.size) * scale)
                 }
@@ -3052,13 +3037,6 @@ struct BookSheet: View {
             }
         }
         .frame(width: stageSize.width, height: height, alignment: .topLeading)
-    }
-
-    /// The pen a line is marked with.
-    private func pastel(_ mark: BookHighlight.Mark) -> OKLab {
-        let pastels = look.pastels.isEmpty ? [BookHighlight.yellow] : look.pastels
-        let duet = BookHighlight.duet(pastels)
-        return pastels[(mark.voice.map { $0 == .duet ? duet.second : duet.first } ?? mark.colour) % pastels.count]
     }
 }
 

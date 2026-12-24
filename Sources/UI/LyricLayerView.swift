@@ -1942,7 +1942,6 @@ struct LyricLayer: View {
                                                  }),
                                              size: translationSize)] : [])
                 .opacity(Self.timingHandoffPresence(after: index, in: lines, time: time))
-                .environment(\.lyricCover, composition == .portal ? scene.cover : nil)
                 .modifier(FittedLyricStage(available: fit.available, userScale: fit.userScale, neutral: fit.neutral))
                 // Set no wider than the stage, and placed, by `LyricLineStack`.
                 .layoutValue(key: LyricLineStack.LineKey.self, value: .init(fit: fit,

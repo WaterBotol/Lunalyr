@@ -602,7 +602,7 @@ struct LivelyGlyphHook: ViewModifier {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
                                                      frame: LivelyGlyphFrame(), held: held))
         } else if #available(macOS 15.0, *), glyphs == nil, let entrance {
-            content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, first: particles, voice: voice, stage: stage))
+            content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, voice: voice, stage: stage))
         } else if #available(macOS 15.0, *), glyphs == nil, let voice {
             content.textRenderer(LetterVoiceRenderer(voice: voice, held: held))
         } else {

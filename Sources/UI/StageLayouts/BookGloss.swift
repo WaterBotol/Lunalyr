@@ -166,6 +166,8 @@ struct BookGloss: Equatable {
     static let size = 0.74
     static let least = 0.44
     static let widest = 21.0
+    /// How dark it is printed: grey, well back from the lyric it is for.
+    static let inked = 0.46
     /// The room kept clear either side of it.
     static let room = 0.22
     /// In the gap between two lines (the verse as a paragraph).
@@ -218,9 +220,6 @@ struct BookGloss: Equatable {
     func reveal(at time: Double) -> Double {
         min(1, max(0, (time - (start - BookCamera.lead + Self.clearing * 0.55)) / (BookInk.soak * 1.5)))
     }
-    /// How far the pen has underlined it: with the lyric, start to end.
-    func underlined(at time: Double) -> Double { BookHighlight.progress(time: time, start: start, end: max(end, start + 0.4)) }
-
     /// Which words of a prose line are in its way.
     func covers(_ part: BookPage.Part, of line: BookPage.Line) -> Bool {
         clears && abs(line.baseline - baseline) < 0.01 && line.x + part.maxX > x - Self.room && line.x + part.x < x + width + Self.room

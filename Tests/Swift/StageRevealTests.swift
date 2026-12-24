@@ -44,13 +44,15 @@ final class StageRevealTests: XCTestCase {
             for entrance in [WordArrival.domino, .orbit, .slots, .cutoutFold] {
                 let (view, runs) = line(layout, reveals: true, previews: true, entrance: entrance, at: 1.7)
                 let shown = view.wordShown(1, of: runs, mode: view.wordByWord(runs), waiting: 0.5, size: 80)
-                XCTAssertEqual(shown.letters?.style, entrance, "\(layout)"); XCTAssertGreaterThan(shown.letters?.ghost ?? 0, 0, "from its preview")
+                XCTAssertEqual(shown.letters?.style, entrance, "\(layout)"); XCTAssertEqual(shown.letters?.previewed, true, "from its preview")
+                let (early, all) = line(layout, reveals: true, previews: true, entrance: entrance, at: 1.4), waits = early.wordShown(1, of: all, mode: early.wordByWord(all), waiting: 0.5, size: 80)
+                XCTAssertEqual(waits.letters?.style, entrance, "it waits as it will begin"); XCTAssertLessThan(waits.opacity, 0.3)
             }
             let (view, runs) = line(layout, reveals: true, previews: false, entrance: .pop, at: 1.62)
             let shown = view.wordShown(1, of: runs, mode: view.wordByWord(runs), waiting: 0.5, size: 80)
             XCTAssertNil(shown.letters); XCTAssertNotEqual(shown.pose?.scale ?? 1, 1, "Pop is the whole word's")
             let (own, all) = line(layout, reveals: true, previews: true, entrance: .automatic, at: 1.7)
-            XCTAssertNil(own.wordShown(1, of: all, mode: own.wordByWord(all), waiting: 0.5, size: 80).letters)
+            XCTAssertEqual(own.wordShown(1, of: all, mode: own.wordByWord(all), waiting: 0.5, size: 80).letters?.style, .lift)
         }
     }
 
@@ -60,7 +62,27 @@ final class StageRevealTests: XCTestCase {
             StageLyricView.fableGhost(id, runs: runs, mode: .init(reveals: reveals, previews: previews, chosen: false), at: 2.0, lineTimed: false)
         }
         XCTAssertGreaterThan(ghost(2, true, true), 0.1); XCTAssertEqual(ghost(3, true, true), 0); XCTAssertEqual(ghost(2, true, false), 0)
-        XCTAssertGreaterThan(ghost(3, false, false), 0.3); XCTAssertEqual(ghost(0, false, false), 0, "sung: its own word is there")
+        XCTAssertGreaterThan(ghost(3, false, false), 0.3)
+    }
+
+    /// A waiting word stands ready, away from its final place, and sets off
+    /// from exactly there, without a jump.
+    func testAWaitingWordSetsOffFromWhereItWaits() {
+        for style in WordArrival.allCases where style.movesLetters {
+            func pose(_ age: Double, _ index: Int) -> LetterEntrance.Pose {
+                let e = LetterEntrance(style: style, age: age, size: 80, previewed: true), along = Double(index) * 0.5 - 1
+                return LetterEntrance.pose(style, index: index, count: 5, u: e.clock(age, index: index, count: 5, along: along), along: along, before: 0.5, seed: 7)
+            }
+            var away = 0.0
+            for index in 0..<5 {
+                let waits = pose(-0.5, index), begins = pose(0.0001, index), ends = pose(4, index)
+                XCTAssertEqual(waits, pose(-0.01, index), "\(style): it stands still while it waits")
+                XCTAssertEqual(waits.dx, begins.dx, accuracy: 0.03, "\(style)"); XCTAssertEqual(waits.dy, begins.dy, accuracy: 0.03, "\(style)"); XCTAssertEqual(waits.turn, begins.turn, accuracy: 3, "\(style)")
+                XCTAssertEqual(ends.dx, 0, accuracy: 0.01); XCTAssertEqual(ends.turn, 0, accuracy: 0.1)
+                away += abs(waits.dx) + abs(waits.dy) + abs(waits.turn) / 45 + abs(waits.sx - 1) + abs(waits.sy - 1)
+            }
+            if style != .slots { XCTAssertGreaterThan(away, 0.5, "\(style) shows its final place") }
+        }
     }
 
     /// The voice starts from rest, never jumps, and leaves the letters at rest.

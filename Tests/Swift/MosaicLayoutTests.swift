@@ -2,65 +2,40 @@ import SwiftUI
 import XCTest
 @testable import VersoCustom
 
-/// Mosaic: a line set as one block, its rows all as wide.
+/// Mosaic: every word a tile, and the tiles one clean rectangle.
 @MainActor
 final class MosaicLayoutTests: XCTestCase {
-    /// Words measured by their letters alone.
-    static func boxes(_ runs: [StageRun]) -> [StageTypeBox] {
-        runs.map { let wide = CGFloat($0.text.count) * 55
-            return StageTypeBox(advance: wide, left: 4, right: wide - 4, up: 72, down: 20, ascent: 95, descent: 24) }
-    }
-    static func block(_ runs: [StageRun], readings: Bool = false, width: CGFloat = 800, room: CGFloat = 600) -> MosaicBlock {
-        MosaicBlock.make(boxes(runs), held: runs.map { $0.end - $0.start }, little: runs.map { StagePhrases.isFunctionWord($0.text) },
-                         readings: readings, width: width, room: room, tallest: 280, gap: 19)
-    }
-    private func runs(_ text: String, step: Double = 0.4) -> [StageRun] {
-        let words = StagePhrasesTests.even(text, step: step)
-        return StageRun.make(words, glue: words.map { _ in false })
-    }
+    private static let texts = ["oh", "stay with me", "we keep dreaming under neon rain tonight", "a b c d e f g h i j k l m n",
+                                "and if you ever wonder where the evening goes when nobody is watching it go I will be waiting"]
+    private func aspects(_ text: String) -> [CGFloat] { text.split(separator: " ").map { MosaicPlan.aspect(CGFloat($0.count) * 0.55) } }
 
-    func testEveryRowIsAsWideAsTheBlockAndHoldsTheWordsInOrder() {
-        for text in ["oh", "stay with me", "we keep dreaming under neon rain tonight", "a b c d e f g h i j k l m n",
-                     "and if you ever wonder where the evening goes when nobody is watching it go I will be waiting by the old harbour wall"] {
-            for readings in [false, true] {
-                let runs = runs(text), boxes = Self.boxes(runs), block = Self.block(runs, readings: readings)
-                XCTAssertEqual(block.rows.flatMap { Array($0.runs) }, Array(runs.indices), text)
-                XCTAssertLessThanOrEqual(block.rows.count, MosaicBlock.most, text)
-                for row in block.rows {
-                    let first = row.runs.lowerBound, last = row.runs.upperBound - 1
-                    let left = row.middles.first! + (boxes[first].left - boxes[first].advance / 2) / 100 * row.size
-                    let right = row.middles.last! + (boxes[last].right - boxes[last].advance / 2) / 100 * row.size
-                    XCTAssertEqual(left, 0, accuracy: 0.5, text); XCTAssertEqual(right, block.width, accuracy: 0.5, text)
+    func testTheTilesAlwaysMakeOneRectangle() {
+        for text in Self.texts { for tall in [false, true] {
+            let aspects = aspects(text), plan = MosaicPlan.make(aspects, closes: tall, shape: 1.7)
+            XCTAssertEqual(plan.rows.flatMap { Array($0) }, Array(aspects.indices), "every word once, in order")
+            for count in 1...aspects.count {
+                let frames = plan.frames(count, aspects: aspects, width: 1000, height: 580, gap: 9), box = frames.reduce(CGRect.null) { $0.union($1) }
+                XCTAssertEqual(frames.count, count)
+                XCTAssertLessThanOrEqual(box.width, 1000.5); XCTAssertLessThanOrEqual(box.height, 580.5)
+                XCTAssertEqual(box.midX, 0, accuracy: 0.5); XCTAssertEqual(box.midY, 0, accuracy: 0.5)
+                for (i, a) in frames.enumerated() { for b in frames[(i + 1)...] { XCTAssertTrue(a.insetBy(dx: 1, dy: 1).intersection(b.insetBy(dx: 1, dy: 1)).isEmpty, "\(text) \(count)") } }
+                // Full to every edge: the tiles and the gaps between them.
+                for y in [box.minY + 2, box.maxY - 2] {
+                    let row = frames.filter { $0.minY < y && $0.maxY > y }
+                    XCTAssertEqual(row.map(\.minX).min()!, box.minX, accuracy: 0.5); XCTAssertEqual(row.map(\.maxX).max()!, box.maxX, accuracy: 0.5)
                 }
-                let tall = block.rows.map(\.height).reduce(0, +) + block.gap * CGFloat(block.rows.count - 1)
-                XCTAssertLessThanOrEqual(tall, 600.5, text)
-                XCTAssertLessThanOrEqual(block.rows.map(\.height).max()!, 280.5, text)
             }
-        }
+        } }
     }
 
-    /// A held last word stands in a row to itself, the tallest.
-    func testAHeldWordIsSetLarge() {
-        var words = StagePhrasesTests.even("we keep dreaming under neon rain tonight", step: 0.4)
-        words[6].end = words[6].start + 1.6
-        let block = Self.block(StageRun.make(words, glue: words.map { _ in false }))
-        XCTAssertEqual(block.rows.last?.runs, 6..<7)
-        XCTAssertEqual(block.rows.last?.size, block.rows.map(\.size).max())
-    }
-
-    /// The camera starts close and ends on the whole block, never past the stage.
-    func testTheCameraDrawsBackAsTheBlockBuilds() {
-        let runs = runs("we keep dreaming under neon rain tonight"), block = Self.block(runs), boxes = Self.boxes(runs)
-        var ends = [CGFloat](repeating: 0, count: runs.count)
-        for row in block.rows { for (n, i) in row.runs.enumerated() { ends[i] = row.middles[n] + boxes[i].advance / 200 * row.size } }
-        let stage = CGSize(width: 1152, height: 648)
-        func camera(_ t: Double) -> StageLyricView.MosaicCamera {
-            StageLyricView.mosaicCamera(block, starts: runs.map(\.start), ends: ends, heights: block.rows.map(\.height), at: t, speed: 1, stage: stage)
+    func testTilesSlideWithoutAJump() {
+        let aspects = aspects(Self.texts[2]), plan = MosaicPlan.make(aspects, closes: true, shape: 1.7)
+        let steps = (0...aspects.count).map { plan.frames($0, aspects: aspects, width: 1000, height: 580, gap: 9) }, comes = aspects.indices.map { 1 + Double($0) * 0.3 }
+        var last = StageLyricView.mosaicPlace(0, steps: steps, comes: comes, at: 0.9)
+        for frame in 0..<500 {
+            let now = StageLyricView.mosaicPlace(0, steps: steps, comes: comes, at: 0.9 + Double(frame) / 120)
+            XCTAssertLessThan(abs(now.midX - last.midX) + abs(now.midY - last.midY), 40); last = now
         }
-        XCTAssertGreaterThan(camera(runs[0].start + 0.1).near, 1.8)
-        let last = camera(runs.last!.end + 1)
-        XCTAssertLessThanOrEqual(block.width * last.near, stage.width + 1)
-        XCTAssertEqual(last.middle.x, block.width / 2, accuracy: 2)
-        for step in 0..<200 { XCTAssertGreaterThan(camera(runs[0].start - 0.2 + Double(step) / 50).near, 0.7) }
+        XCTAssertEqual(last.width, steps.last![0].width, accuracy: 1)
     }
 }

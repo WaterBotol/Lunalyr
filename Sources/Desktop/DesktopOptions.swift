@@ -121,7 +121,7 @@ struct DesktopInteractionRows: View {
                 ForEach(PlayerStyle.allCases) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
-            InspectorCaption(options.playerStyle?.caption ?? "Book over the Book layout, Standard over the others.")
+            InspectorCaption(options.playerStyle?.caption ?? "Book over the Book layout, Framed over the others.")
         }
         Toggle(Self.hideMenuBarTitle, isOn: $options.hidesMenuBar)
         InspectorCaption("Move the pointer to the top edge to bring it back.", more: Self.hideMenuBarMore)

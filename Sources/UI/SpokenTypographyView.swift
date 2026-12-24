@@ -265,7 +265,7 @@ struct SpokenTypographyView: View {
         let whole = reduceMotion || tile != nil || token.tile || wordAccent?.action != nil
         let letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
             size: token.pointSize, seed: token.seed, whole: whole,
-            ghost: settings.previewsNextWord(in: composition) ? 0.3 : 0, parts: token.parts, boundaries: token.boundaries)
+            previewed: settings.previewsNextWord(in: composition), parts: token.parts, boundaries: token.boundaries)
         // The voice going through it (`LetterVoice`).
         let voice = LetterVoice.make(composition == .spoken ? .press : .jostle, text: token.source.text, start: token.source.start,
                                      end: token.source.end, at: time, size: token.pointSize, seed: token.seed,

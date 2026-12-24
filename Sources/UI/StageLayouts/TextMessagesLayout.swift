@@ -1008,7 +1008,7 @@ private struct ThreadWordView: View {
         // A chosen entrance's letters (the bubble's own is the typed glide).
         let whole = typed || reduceMotion || tile.isVisible || word.accent?.action != nil
         let letters = LetterEntrance.make(arrival, text: word.text, start: word.start, end: word.end, at: time, size: size,
-            seed: UInt64(max(0, word.start) * 100), whole: whole, ghost: previewed ? 0.3 : 0)
+            seed: UInt64(max(0, word.start) * 100), whole: whole, previewed: previewed)
         VStack(spacing: size * 0.02) {
             ZStack {
                 Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).livelyLetters().modifier(FitWord())

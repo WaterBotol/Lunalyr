@@ -57,14 +57,17 @@ extension StageLyricView {
         let shown = WordPresentation.make(word: word, index: index, nextIndex: time >= since ? runs.firstIndex { $0.start - StageMotion.lead > time } : nil,
                                           time: time, composition: composition, eligibleSince: since, inRuns: run.parts.count > 1, settings: settings)
         var result = WordShown(opacity: shown.opacity, waiting: run.parts.count > 1 ? 0.5 : 1)
-        guard mode.chosen, time >= word.start, !reduceMotion else { return result }
-        if var letters = enteringLetters(run, size: size) {
-            letters.ghost = mode.previews ? 0.25 : 0
-            result.letters = letters; result.opacity = 1
+        guard !reduceMotion, shown.opacity > 0 else { return result }
+        // With none chosen it rises a little into its place.
+        let own: WordArrival? = mode.chosen || tiled(run) ? nil : .lift
+        guard mode.chosen || own != nil else { return result }
+        if let letters = enteringLetters(run, size: size, previewed: mode.previews, own: own) {
+            result.letters = letters
+            if !mode.previews { result.opacity = 1 }
         } else {
-            let arrival = settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
+            let arrival = own ?? settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
             // (Its letters have made it already.)
-            guard !LetterEntrance.applies(arrival, text: run.text, whole: moves(run) || tiled(run)) else { result.opacity = 1; return result }
+            guard !LetterEntrance.applies(arrival, text: run.text, whole: moves(run) || tiled(run)) else { return result }
             result.pose = Self.chosenEntrance(arrival, progress: StageMotion.arrival(run.start, at: time), size: size,
                                               side: run.id.isMultiple(of: 2) ? 1 : -1, reduceMotion: false)
         }

@@ -167,11 +167,23 @@ final class PortalLayoutTests: XCTestCase {
         }
     }
 
-    func testALightCoverIsMadeDarker() {
-        XCTAssertEqual(StageLyricView.portalShade(luminance: 0.1), 0.24, accuracy: 1e-9)
-        XCTAssertGreaterThan(StageLyricView.portalShade(luminance: 0.9), 0.45)
-        let white = NSImage(size: CGSize(width: 40, height: 40), flipped: false) { NSColor.white.setFill(); $0.fill(); return true }
-        XCTAssertEqual(PortalStage.luminance(white), 1, accuracy: 0.02)
+    /// Three ways to meet the window, never the same twice running.
+    func testNeighbouringLinesMeetTheWindowDifferently() {
+        for seed in -20..<40 { XCTAssertNotEqual(PortalWay.forLine(seed), PortalWay.forLine(seed + 1), "\(seed)") }
+        XCTAssertEqual(Set((0..<6).map(PortalWay.forLine)).count, 3)
+    }
+
+    /// White type reads on every colour the window takes, whatever the album's.
+    func testTheWindowsColoursCarryWhiteType() {
+        for hue in stride(from: 0.0, to: 6.28, by: 0.3) {
+            let palette = [OKLab(l: 0.8, chroma: 0.2, hue: hue), OKLab(l: 0.95, chroma: 0.05, hue: hue + 1), OKLab(l: 0.2, chroma: 0.1, hue: hue + 2)]
+            var last = StageLyricView.portalColour(palette, 0)
+            for step in 1...120 {
+                let now = StageLyricView.portalColour(palette, Double(step) / 20), c = NSColor(Perceptual.color(now)).usingColorSpace(.sRGB)!
+                let light = ArtworkPalette.RGB(c.redComponent, c.greenComponent, c.blueComponent).luminance
+                XCTAssertGreaterThan(1.05 / (light + 0.05), 4.5); XCTAssertLessThan(abs(now.l - last.l), 0.05, "runs from one to the next"); last = now
+            }
+        }
     }
 
     // MARK: Drawing

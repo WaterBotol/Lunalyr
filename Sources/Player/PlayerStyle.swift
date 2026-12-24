@@ -36,9 +36,10 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
     }
 
     /// The style chosen, else the one that goes with the layout: Book's own
-    /// over Book (the owner, 24 Dec 2026: "book should be book's default").
+    /// over Book (the owner, 24 Dec 2026: "book should be book's default"),
+    /// Framed over the others ("framed desktop player should be defaulted").
     static func shown(chosen: PlayerStyle?, layout: LyricComposition?) -> PlayerStyle {
-        chosen ?? (layout == .book ? .book : .standard)
+        chosen ?? (layout == .book ? .book : .framed)
     }
 
     /// The layout of the lyrics on a display's wallpaper; nil with none there,

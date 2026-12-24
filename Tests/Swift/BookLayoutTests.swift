@@ -367,7 +367,8 @@ final class BookLayoutTests: XCTestCase {
             let ways = page(song, seed: seed).places.map { page(song, seed: seed).marks[$0.row]!.annotated }
             for (a, b) in zip(ways, ways.dropFirst()) { XCTAssertNotEqual(a, b, "no two lines running marked alike") }
             XCTAssertEqual(ways[2], ways[6], "a line that comes back is marked as before")
-            for k in ways.indices.dropLast(5) where k == 0 { XCTAssertEqual(Set(ways[k..<k + 6].map { "\($0)" }).count, 6, "each way before any twice") }
+            XCTAssertEqual(Set(ways[0..<4].map { "\($0)" }).count, 4, "each way before any twice")
+            XCTAssertTrue(ways.allSatisfy { $0.kind == .band }, "the highlighter is always on the lyric")
         }
     }
 
@@ -392,12 +393,10 @@ final class BookLayoutTests: XCTestCase {
             XCTAssertEqual(gloss.x + gloss.width / 2, Double(place.frame.midX), accuracy: 5)
             // Never on a row a lyric is on.
             XCTAssertFalse(page.lines.contains { abs($0.baseline - gloss.baseline) < 0.01 && $0.parts.contains { $0.lyric != nil } })
-            // The prose has given way before the words come, and the pen goes with the singing.
+            // The prose has given way before the words come.
             XCTAssertEqual(gloss.cleared(at: gloss.start - BookCamera.lead), 0)
             XCTAssertEqual(gloss.cleared(at: gloss.start - BookCamera.lead + BookGloss.clearing), 1)
             XCTAssertEqual(gloss.reveal(at: gloss.start - BookCamera.lead + BookGloss.clearing * 0.5), 0)
-            XCTAssertEqual(gloss.underlined(at: gloss.start), 0)
-            XCTAssertEqual(gloss.underlined(at: gloss.end), 1)
         }
         // A long one is set smaller, to stay on the screen.
         let long = BookGloss.set([0: String(repeating: "a long line of words ", count: 4)], page: page, width: { measure.italic.width($0) })

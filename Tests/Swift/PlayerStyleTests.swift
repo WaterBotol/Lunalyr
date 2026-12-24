@@ -31,7 +31,7 @@ final class PlayerStyleTests: XCTestCase {
     /// Book's own style over Book, unless another was chosen.
     func testBookIsBooksDefault() {
         for layout in LyricComposition.allCases + [nil] {
-            XCTAssertEqual(PlayerStyle.shown(chosen: nil, layout: layout), layout == .book ? .book : .standard)
+            XCTAssertEqual(PlayerStyle.shown(chosen: nil, layout: layout), layout == .book ? .book : .framed)
             for style in PlayerStyle.allCases { XCTAssertEqual(PlayerStyle.shown(chosen: style, layout: layout), style) }
         }
     }

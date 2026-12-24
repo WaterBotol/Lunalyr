@@ -280,15 +280,6 @@ struct StageLetterRenderer: TextRenderer {
     }
 }
 
-private struct LyricCoverKey: EnvironmentKey { static let defaultValue: NSImage? = nil }
-extension EnvironmentValues {
-    /// The album cover of the song on the stage, for Portal's window.
-    var lyricCover: NSImage? {
-        get { self[LyricCoverKey.self] }
-        set { self[LyricCoverKey.self] = newValue }
-    }
-}
-
 /// One child held to `limit` wide, shrinking to it, and no wider than it needs.
 struct StageCap: Layout {
     var limit: CGFloat

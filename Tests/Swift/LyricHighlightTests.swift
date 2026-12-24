@@ -533,18 +533,16 @@ final class LyricHighlightTests: XCTestCase {
         let tile = try XCTUnwrap(ink.tile)
         let words: [LyricsFetcher.Word] = [.init(text: "a", start: 1, end: 1.4), .init(text: "the", start: 1.4, end: 2.6),
                                            .init(text: "in", start: 2.6, end: 3.1)]
-        let cover = NSImage(size: CGSize(width: 40, height: 40), flipped: false) { NSColor.darkGray.setFill(); $0.fill(); return true }
         func pixels(_ composition: LyricComposition) throws -> Int {
             try tilePixels(LyricLineView(words: words, time: 2.0, stageSize: CGSize(width: 700, height: 360), baseSize: 44,
                                          composition: composition, seed: 1)
                 .environment(\.lyricInk, ink)
-                // Portal's window is a tile without a cover; with one, only as a highlight.
-                .environment(\.lyricCover, cover)
                 .frame(width: 760, height: 420)
                 .background(.black), colour: tile)
         }
-        // Book's own highlighter marks the sung word (BookLayoutTests).
-        for composition in LyricComposition.allCases where composition != .book {
+        // Book's own highlighter marks the sung word (BookLayoutTests), and
+        // every word of Mosaic is on a tile that fills with the colour.
+        for composition in LyricComposition.allCases where ![.book, .mosaic].contains(composition) {
             let plain = try withEntrance(nil) { try pixels(composition) }
             let highlighted = try withEntrance(.cutoutHighlight) { try pixels(composition) }
             XCTAssertGreaterThan(highlighted, plain + 60, "\(composition.title): no tile behind the sung word")

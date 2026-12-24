@@ -688,11 +688,13 @@ extension StageLyricView {
     }
 
     /// The entrance a run's letters are making, when the viewer chose one.
-    func enteringLetters(_ run: StageRun, size: CGFloat) -> LetterEntrance? {
-        let arrival = settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
+    /// `previewed`: it waits for it, faint (`LetterEntrance.previewed`).
+    /// `own`: what it makes when none was chosen.
+    func enteringLetters(_ run: StageRun, size: CGFloat, previewed: Bool = false, own: WordArrival? = nil) -> LetterEntrance? {
+        let arrival = own ?? settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
         guard !StagePhrases.looksLineTimed(StageRun.make(words, glue: glue)) else { return nil }
         return LetterEntrance.make(arrival, text: run.text, start: run.start - StageMotion.lead, end: run.end, at: time, size: size,
-                                   seed: UInt64(abs(seed &+ run.id)), whole: reduceMotion || moves(run) || tiled(run))
+                                   seed: UInt64(abs(seed &+ run.id)), whole: reduceMotion || moves(run) || tiled(run), previewed: previewed)
     }
 
     /// The pose a chosen entrance gives a word, or nil when the layout's own
