@@ -250,15 +250,17 @@ final class VisualizerSpectrumTests: XCTestCase {
         XCTAssertGreaterThan(audio.latest(at: time).bands.max()!, 0.3, "The note still shows once the bad samples pass")
     }
 
-    func testTransientsRiseWithinAFrameWhileBandsKeepTheirSoftAttack() {
+    func testTransientsSwellWithinATenthOfASecondAndLeaveFromRest() {
         var smoother = VisualizerSmoother(), hit = AudioSnapshot()
         hit.beat = 1; hit.bass = 1
         _ = smoother.frame(AudioSnapshot(), at: 0)
         let first = smoother.frame(hit, at: 1.0 / 60)
-        XCTAssertGreaterThan(first.beat, 0.7, "A kick lands on the next frame")
-        XCTAssertLessThan(first.bass, 0.2, "Bands still start with zero velocity")
+        XCTAssertLessThan(first.beat, 0.3, "A kick does not snap in from one frame to the next"); XCTAssertGreaterThan(first.beat, 0)
+        XCTAssertLessThan(first.bass, 0.2, "Bands start with zero velocity too")
         var released = first
-        for frame in 2...30 { released = smoother.frame(AudioSnapshot(), at: Double(frame) / 60) }
+        for frame in 2...6 { released = smoother.frame(hit, at: Double(frame) / 60) }
+        XCTAssertGreaterThan(released.beat, 0.75, "and is there within a tenth of a second")
+        for frame in 7...36 { released = smoother.frame(AudioSnapshot(), at: Double(frame) / 60) }
         XCTAssertLessThan(released.beat, 0.4)
         XCTAssertGreaterThan(released.beat, 0, "The release stays gentle")
     }

@@ -229,7 +229,7 @@ struct AudioVisualizerView: NSViewRepresentable {
             let returned = settled && audible && !recentlyAudible
             // Music returning after a rest, a new scene and a new cover are
             // moments where the scene clock can restart unnoticed.
-            sceneTime = timelines.time(for: style, source: time, rate: response.motionScale,
+            sceneTime = timelines.time(for: style, source: time, rate: response.motionScale * smoothing.fullness.pace(calm: response.calm),
                 wallClock: clock, atBreak: rebuilt || newPalette || returned)
             if audible {
                 lastAudibleTime = clock
@@ -242,6 +242,7 @@ struct AudioVisualizerView: NSViewRepresentable {
             // sustained classes fade out and back in over a quarter second.
             target.sound = soundGate.frame(target.sound, live: audible || recentlyAudible, at: clock)
             frame = smoothing.frame(target, at: clock)
+            frame.fullness = smoothing.fullness.lift
         }
         /// The smoothed sound the next frame draws (read by the render harness).
         var preparedSound: AudioSnapshot { frame }
@@ -498,9 +499,10 @@ struct AudioVisualizerView: NSViewRepresentable {
             var uniforms = uniforms
             var field: WavefieldFrame?
             if style.isWavefield {
+                let pace = Float(SceneSound.Fullness.pace(frame.fullness, calm: response.calm))
                 let next = wavefield.frame(frame, at: clock, time: uniforms.time, sensitivity: uniforms.sensitivity,
                     reduced: response.calm, transient: response.transientScale,
-                    motion: Float(response.motionScale), patternRate: response.patternRate)
+                    motion: Float(response.motionScale) * pace, patternRate: response.patternRate * pace)
                 next.apply(to: &uniforms)
                 field = next
             }
@@ -621,6 +623,12 @@ struct AudioVisualizerView: NSViewRepresentable {
                 u.p0 = 6
                 u.p1 = 0.20
                 u.p2 = 0 // A calm background for lyrics, without flashing stars.
+            }
+            if style == .starTrails {
+                // The sky's eight parts of the sound, low at the left.
+                u.p3 = frame.components[0]; u.p4 = frame.components[1]; u.p5 = frame.components[2]; u.p6 = frame.components[3]
+                u.p7 = frame.components[4]; u.p8 = frame.components[5]; u.p9 = frame.components[6]; u.p10 = frame.components[7]
+                u.p11 = frame.fullness
             }
             if style == .fosforaAurora {
                 // Each of Fosfora's seven ribbons is its own register. The

@@ -458,68 +458,185 @@ FRAG(wlPaperGround, WLSceneVertex) {
 }
 
 // ---------------------------------------------------------- light trails
-// A road at night, the shutter left open. The sound goes by as traffic: each
-// lane is one part of it, brightest where it was loudest.
-struct Trail { float4 position [[position]]; float across, lane, loud, far, bounce; };
-static float3 road(float z) { return float3(-0.55 + 0.030 * z * z - 0.00072 * z * z * z, 0.10 * sin(z * 0.2), -z); }
-VERT(wlLightTrailsVertex, Trail) {
-    const int lanes = 44; int l = int(n) % lanes; bool wet = int(n) >= lanes; float x = (float(l) + 0.5) / float(lanes); uint k = v / 2; float z = -1.0 + pow(float(k) / 119.0, 1.7) * 30.0, side = float(v & 1) * 2.0 - 1.0;
-    bool coming = l % 2 == 0; float place = (0.35 + 1.75 * hash1(float2(float(l), 3.0))) * (coming ? -1.0 : 1.0), high = 0.10 + 0.34 * hash1(float2(float(l), 8.0)) * hash1(float2(float(l), 5.0));
-    float3 p = road(z), ahead = road(z + 0.1) - p, right = normalize(cross(ahead, float3(0, 1, 0))); float ago = coming ? (z + 1.0) * 0.085 : (31.0 - (z + 1.0)) * 0.035;
-    ago = (z + 1.0) * (coming ? 0.10 : 0.075); float loud = crisp(heard(s, ago, x)); if (l == 0) { float2 note = tune(s, (z + 1.0) * 0.085); place = mix(-1.9, 1.9, note.x); high = 0.42; loud = note.y * 1.15; } // One rider weaves by the tune.
-    for (int j = 0; j < 4; j++) { float4 e = s.hits[coming ? j : 8 + j]; if (e.x > 1.4 || e.y <= 0.0) continue; float d = z - (coming ? 26.0 - e.x * 24.0 : e.x * 24.0); loud += 0.95 * e.y * exp(-d * d / 6.0) * step(0.35, hash1(float2(float(l), 4.0))); }
-    float w = 0.006 + 0.020 * loud + 0.0011 * (z + 1.5);
-    p += right * place; p.y += (wet ? -high : high); Cam c = alive(look(float3(-0.25, 1.35 + 0.10 * s.bass, 2.0), float3(1.10, 0.10, -7.0), 1.5, u), u, s, 0.6);
-    Trail o; float4 q = seen(c, p); float3 edge = p + float3(0, 1, 0) * w; float4 q2 = seen(c, edge); o.position = q; o.position.y += (q2.y / max(q2.w, 0.05) - q.y / max(q.w, 0.05)) * side * q.w * (wet ? 3.0 : 1.0) * 1.0;
-    o.across = side; o.lane = x + (coming ? 0.0 : 10.0); o.loud = loud; o.far = z; o.bounce = wet ? 1.0 : 0.0; return o;
+// High up between towers at night, looking down on a road (a photograph:
+// see THIRD_PARTY_NOTICES). Its windows are the photograph's own, and they are
+// the visualiser: the tower on the right is lit floor over floor by the
+// spectrum, low notes at its left and high at its right, the bass climbs the
+// one on the left, and the far ones glimmer with the highs, all in patches of
+// neon that drift over the city. The traffic is ours, on the same road: more of
+// it and faster the fuller the music, a kick runs away down it, and one bright
+// rider is the voice. Fog rolls through, thick in a quiet passage and lit by
+// what is under it, and it rains a little.
+constant float cityWide = 1.5;   // the photograph's shape
+/// The road at height `y` of the picture (0 top): its left edge and its right.
+static float2 roadAt(float y) {
+    const float ys[10] = { 0.268, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 1.0 };
+    const float ls[10] = { 0.5120, 0.4680, 0.4180, 0.3800, 0.3270, 0.2930, 0.2760, 0.2755, 0.2830, 0.2960 }, rs[10] = { 0.5180, 0.5155, 0.4900, 0.4630, 0.4240, 0.4070, 0.4030, 0.4080, 0.4210, 0.4400 };
+    int k = 0; while (k < 8 && y > ys[k + 1]) k++;
+    // (Through its points smoothly: a road has no corners.)
+    int a = max(0, k - 1), d = min(9, k + 2); float t = clamp((y - ys[k]) / (ys[k + 1] - ys[k]), 0.0, 1.0), w = ys[k + 1] - ys[k], t2 = t * t, t3 = t2 * t;
+    float2 p0 = float2(ls[k], rs[k]), p1 = float2(ls[k + 1], rs[k + 1]), m0 = (p1 - float2(ls[a], rs[a])) / (ys[k + 1] - ys[a]) * w, m1 = (float2(ls[d], rs[d]) - p0) / (ys[d] - ys[k]) * w;
+    return (2.0 * t3 - 3.0 * t2 + 1.0) * p0 + (t3 - 2.0 * t2 + t) * m0 + (-2.0 * t3 + 3.0 * t2) * p1 + (t3 - t2) * m1;
 }
-FRAG(wlLightTrailsGround, WLSceneVertex) { float2 p = at2(in.position, u); float3 c = ground(stops, p) * 0.8 + mix(album(stops, 0.0, 0.40), album(stops, 4.0, 0.42), 0.5 + 0.8 * p.x) * 0.28 * exp(-abs(p.y - 0.115) * (p.y > 0.115 ? 7.0 - 3.5 * s.pad : 22.0)) * (0.7 + 0.8 * s.bass);
-    // The town along the horizon: each window its own part of the sound, and hats set them glittering.
-    float x = p.x * 95.0, col = floor(x), tower = 0.012 + 0.050 * hash1(float2(col, 2.0)) * hash1(float2(floor(col / 5.0), 7.0)); if (p.y > 0.108 && p.y < 0.108 + tower) { float row = floor((p.y - 0.108) * 330.0), w = hash1(float2(col, row)); float v = crisp(bandAt(s, w)); c += album(stops, floor(hash1(float2(col, row + 9.0)) * 5.0) + 0.05, 0.80) * step(0.42, hash1(float2(row, col + 5.0))) * (0.06 + 0.75 * v + 1.2 * s.hat * step(0.85, fract(w * 31.0 + s.hits[16].w * 9.0))) * step(0.22, fract(x)); } return finish(c, in.position, u); }
-FRAG(wlLightTrailsFragment, Trail) {
-    bool coming = in.lane < 5.0; float x = coming ? in.lane : in.lane - 10.0; float own = hash1(float2(floor(x * 44.0), 5.0)); float3 ink = coming ? (x < 0.03 ? album(stops, 2.0, 0.85) * 1.5 : mix(album(stops, own < 0.6 ? 1.0 : own < 0.8 ? 2.0 : 0.0, 0.84), float3(1.0), own < 0.6 ? 0.35 : 0.08)) : album(stops, floor(own * 5.0) + 0.05, 0.62);
-    float a = exp(-in.across * in.across * 3.5) * (0.05 + 1.5 * in.loud) * exp(-max(0.0, in.far) * 0.045); if (in.bounce > 0.5) a *= 0.16;
-    half4 c = finish(ink * a, in.position, u); return half4(c.rgb, 1.0h);
+/// As strong a colour as light can be.
+static float3 vivid(float3 c) { float g = dot(c, float3(0.30, 0.55, 0.15)); return max(0.0, g + (c - g) * 1.75); }
+/// Neon in patches: which of the album's colours is at `p`, moving over the city.
+static float3 neon(float2 p, Stops stops, U u, float light, float strong) {
+    float w = noise1(p * float2(3.4, 2.6) + float2(u.flow * 0.045, 4.0)) * 0.65 + noise1(p * float2(7.5, 5.0) - float2(3.0, u.flow * 0.060)) * 0.35;
+    float3 c = album(stops, w * 9.0 + u.flow * 0.035, light); return mix(c, vivid(c), strong);
+}
+/// Traffic at `along` the road (its depth) and `across` it (0...1): light.
+static float3 traffic(float along, float across, float px, Stops stops, U u, S s) {
+    float3 c = 0.0;
+    // A kick runs away down the road.
+    float surge = 0.0; for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 1.8 || e.y <= 0.0) continue; float d = (along - 0.75 - e.x * 2.1) / (0.16 + 0.35 * e.x); surge += e.y * exp(-d * d) * exp(-e.x * 1.1); }
+    for (int k = 0; k < 9; k++) {
+        float f = float(k), own = hash1(float2(f, 7.0)), lane = (f + 0.5 + 0.34 * (own - 0.5)) / 9.0; bool coming = k < 4; if (abs(across - lane) > 0.12) continue;
+        float speed = (0.17 + 0.12 * own) * (coming ? 1.0 : -1.0), at = along * 0.55 + u.flow * speed + own * 5.0;
+        // Each lane: the lines a shutter left open draws, faint, and the cars on them.
+        float sway = 0.006 * sin(along * 3.0 + own * 9.0), gap = 0.008 + 0.010 * own; float2 line = float2(across - lane - gap - sway, across - lane + gap - sway); float thin = max(0.0030 + 0.0025 * own, px * 0.8), full = min(1.0, 0.0045 / thin * 0.6 + 0.4);
+        float drawn = (exp(-line.x * line.x / (thin * thin)) + exp(-line.y * line.y / (thin * thin))) * full;
+        float cell = floor(at), in_ = fract(at), car = hash1(float2(cell, f + 20.0)), long_ = 0.22 + 0.62 * hash1(float2(cell, f + 40.0));
+        float body = smoothstep(0.80 - 0.66 * s.info.z, 0.95 - 0.66 * s.info.z, car) * (coming ? smoothstep(0.0, 0.02, in_ - 0.04) * smoothstep(0.04 + long_, 0.04, in_) : smoothstep(0.98, 0.95, in_) * smoothstep(0.96 - long_, 0.96, in_)) * (0.5 + 0.9 * car);
+        float part = heard(s, along * 0.10, 0.10 + 0.80 * lane), still = (0.03 + 0.22 * part + 0.10 * s.info.z) * (0.3 + 1.2 * own), moving = body * (0.9 + 2.4 * part) + 1.5 * surge;
+        float3 ink = coming ? mix(vivid(album(stops, own < 0.5 ? 1.0 : 2.0, 0.84)), float3(1.0), 0.30) : vivid(album(stops, floor(own * 3.0) + 2.6, 0.62));
+        c += ink * drawn * (still + moving) + float3(0.7) * drawn * moving * 0.25;
+        // The light it lays on the road.
+        float wide = across - lane; c += ink * exp(-wide * wide * 300.0) * (0.06 * still + 0.16 * moving);
+    }
+    // The rider: the voice.
+    { float lane = 0.44 + 0.22 * (s.pitch - 0.5), at = fract(-u.flow * 0.11) * 3.6, d = along - at, tail = d < 0.0 ? exp(d * 2.6) : exp(-d * d * 260.0), wide = across - lane; c += mix(album(stops, 1.0, 0.95), float3(1.0), 0.5) * s.vocal * tail * (2.6 * exp(-wide * wide / max(0.00006, px * px)) + 0.22 * exp(-wide * wide * 260.0)); }
+    return c;
+}
+/// Fog at `q`, `deep` its layer (0 far, 1 near): how thick.
+static float fogAt(float2 q, float deep, float t) {
+    float2 p = q * mix(3.4, 1.5, deep) + float2(t * mix(0.030, 0.075, deep), t * 0.012 - deep * 7.0); float bend = noise1(p * 0.7 + t * 0.02);
+    return smoothstep(0.34, 0.74, layers<3>(p + bend * 0.9));
+}
+fragment half4 wlLightTrails(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], Stops stops [[buffer(1)]], M m [[buffer(2)]], S s [[buffer(3)]], texture2d<float> photo [[texture(0)]], texture2d<float> windows [[texture(1)]]) {
+    constexpr sampler fine(filter::linear, mip_filter::linear, address::clamp_to_edge), whole(filter::nearest, address::clamp_to_edge);
+    float full = s.info.z, dot_ = 1.0 / (u.size.y * u.pixelScale.y);
+    // The picture fills the screen, and leans in slowly.
+    float2 p = at2(in.position, u); float wide = u.size.x / u.size.y, fit = max(wide / cityWide, 1.0), near = 0.950 - 0.010 * s.bass + 0.022 * sin(u.time * 0.045);
+    float2 uv = float2(p.x / cityWide, -p.y) / fit * near + 0.5 + float2(0.007 * sin(u.time * 0.061), 0.018 + 0.007 * cos(u.time * 0.083)), q = float2(uv.x * cityWide, uv.y);
+    float seen = photo.sample(fine, uv).r, soft = photo.sample(fine, uv, level(3.0)).r, wash = photo.sample(fine, uv, level(5.2)).r, sky = photo.sample(fine, uv, level(6.6)).r; seen *= seen; soft *= soft; wash *= wash;
+    float window = windows.sample(whole, uv).r, own = hash1(float2(window * 255.0, 3.0));
+    // With its lights out.
+    float dark = 0.055 * (1.0 - exp(-seen / 0.055)); float3 c = album(stops, 3.0, 0.42) * dark * 0.55 + ground(stops, p) * 0.08;
+    // The road, and how far this is from it.
+    float2 edge = roadAt(clamp(uv.y, 0.268, 1.0)); float span = max(1e-3, edge.y - edge.x), across = (uv.x - edge.x) / span; bool below = uv.y > 0.262; float along = 0.150 / span; // (nearly 1 in front, more further off)
+    float out = below ? max(0.0, max(edge.x - uv.x, uv.x - edge.y)) : length((uv - float2(0.515, 0.268)) * float2(1.0, 0.8)), px = dot_ / (cityWide * span) * near / fit;
+    float road = below ? smoothstep(-0.10, 0.0, across) * smoothstep(1.10, 1.0, across) : 0.0;
+    // The windows. Which tower, and how high in it.
+    float high = clamp((0.98 - uv.y) / 0.94, 0.0, 1.0), odd = own - 0.5;
+    float right = smoothstep(0.518, 0.530, uv.x), left = smoothstep(0.250, 0.238, uv.x), far = (1.0 - right) * (1.0 - left);
+    float column = floor((uv.x - 0.53) / 0.029) * 0.029 / 0.47, bar = 0.92 * bandAt(s, 0.03 + 0.92 * clamp(column, 0.0, 1.0)) + 0.10 * full + 0.15 * odd, up = smoothstep(-0.05, 0.10, bar - high * 0.96), top = exp(-pow((bar - high * 0.96) * 11.0, 2.0));
+    float climb = heard(s, high * 1.5, 0.10 + 0.05 * odd), glimmer = heard(s, 0.7 * abs(uv.y - 0.27) + 0.25 * own, 0.55 + 0.42 * own);
+    float on = right * (up * (0.62 + 0.30 * bar) + 0.55 * top) + left * (0.95 * climb * climb + 0.25 * smoothstep(0.55, 0.9, climb + 0.4 * odd)) + far * smoothstep(0.20, 0.85, glimmer + 0.35 * odd + 0.15 * full);
+    // (Someone is always up.)
+    float awake = step(0.86, fract(own * 5.0)) * (0.30 + 0.12 * sin(u.time * 0.4 + own * 40.0));
+    float rise = 0.0; for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 2.2 || e.y <= 0.0) continue; float d = out - 0.02 - e.x * 0.36; rise += e.y * exp(-d * d * 80.0) * exp(-e.x * 1.3); }
+    float3 tone = neon(q, stops, u, 0.74, 1.0), glass = mix(tone, float3(1.0), 0.04 + 0.30 * step(0.90, fract(own * 7.0)) + 0.18 * top * right);
+    float light = max(0.0, seen - 0.035), halo = max(0.0, soft - 0.02), lamp = 0.045 + awake + 1.45 * on + 0.55 * rise + 1.4 * glint(s, own, 0.07);
+    c += glass * light * lamp * 3.5 + tone * halo * (0.04 + 0.3 * awake + 0.95 * on + 0.45 * rise) * 0.90;
+    // Its dark rooms, floor over floor, for the spectrum to light as well.
+    if (uv.x > 0.532 && uv.x < 0.915) { float2 g = float2((uv.x - 0.532) / 0.01450, uv.y / 0.0263), cell = floor(g), in_ = fract(g); float room = hash1(cell + 5.0), part = clamp((cell.x * 0.0145 + 0.004) / 0.47, 0.0, 1.0);
+        float bar2 = 0.92 * bandAt(s, 0.03 + 0.92 * part) + 0.10 * full, up2 = smoothstep(-0.03, 0.07, bar2 - high * 0.96), top2 = exp(-pow((bar2 - high * 0.96) * 14.0, 2.0));
+        // (Each is one of the photograph's own windows, at random.)
+        const float4 real[12] = { float4(1193, 241, 32, 34), float4(1246, 243, 36, 38), float4(1331, 328, 34, 32), float4(1403, 252, 32, 30), float4(1241, 476, 34, 38), float4(1206, 922, 40, 34), float4(1322, 628, 34, 34), float4(1318, 592, 32, 28), float4(1350, 932, 40, 28), float4(1362, 786, 40, 30), float4(966, 266, 38, 26), float4(1046, 556, 32, 28) };
+        float4 one = real[int(hash1(cell + 13.0) * 11.99)] / float4(1640, 1090, 1640, 1090); float2 size_ = float2(0.62 + 0.26 * hash1(cell + 9.0), 0.66 + 0.14 * room), at_ = (in_ - 0.5 - float2(0.10, 0.06) * (float2(room, hash1(cell + 21.0)) - 0.5)) / size_ + 0.5;
+        if (all(at_ > 0.0) && all(at_ < 1.0)) { if (fract(room * 9.0) > 0.5) at_.x = 1.0 - at_.x; float pane = photo.sample(fine, one.xy + at_ * one.zw, level(0.0)).r; pane *= pane; float2 rim = smoothstep(0.0, 0.10, at_) * smoothstep(1.0, 0.90, at_);
+            c += mix(tone, float3(1.0), 0.10 * step(0.8, fract(room * 5.0))) * pane * rim.x * rim.y * step(0.30, room) * smoothstep(0.10, 0.02, soft) * (0.02 + (0.55 + 1.5 * room * room) * up2 + 1.3 * top2) * smoothstep(0.532, 0.545, uv.x); } }
+    // The sign on the roof, and tubes of neon up the edges of the towers as high as the tune.
+    { float sign = smoothstep(0.918, 0.925, uv.x) * smoothstep(0.245, 0.225, uv.y) * smoothstep(0.085, 0.11, uv.y); c += vivid(album(stops, uv.x * 9.0 - uv.y * 6.0 + u.flow * 0.10, 0.70)) * sign * (0.10 + 0.75 * s.vocal * (0.6 + 0.4 * sin(uv.x * 60.0 - u.flow * 1.6))) * (0.35 + 1.6 * soft); }
+    { const float3 tubes[5] = { float3(0.1990, -0.1, 1.1), float3(0.2455, 0.17, 1.1), float3(0.5262, 0.42, 0.93), float3(0.9205, -0.1, 0.24), float3(0.4995, 0.05, 0.20) }; for (int k = 0; k < 5; k++) {
+        float3 t = tubes[k]; float d = abs(uv.x - t.x) * cityWide, ends = smoothstep(t.y, t.y + 0.015, uv.y) * smoothstep(t.z, t.z - 0.015, uv.y), reach = smoothstep(t.y - 0.10, t.y + 0.16, uv.y) * smoothstep(t.z + 0.10, t.z - 0.16, uv.y);
+        float2 note = tune(s, 0.10 * float(k)); float level_ = smoothstep(-0.05, 0.10, 0.18 + 0.80 * note.x * note.y - (t.z - uv.y) / (t.z - t.y)), power = 0.10 + (0.30 + 0.75 * note.y) * level_ + 0.25 * s.bass;
+        float3 ink = vivid(album(stops, float(k) + u.flow * 0.06 + uv.y * 0.8, 0.70)); float core = max(0.0011, 0.7 * dot_); c += (mix(ink, float3(1.0), 0.18) * exp(-d * d / (core * core)) * 1.5 * ends + ink * (0.20 * exp(-d * 95.0) + 0.07 * exp(-d * 20.0)) * reach) * power; } }
+    // The road itself, wet, with the traffic on it.
+    if (below) { float3 way = album(stops, 3.0, 0.24) * 0.050 * (0.7 + 0.5 * noise1(float2(across * 60.0, along * 30.0))); float mark = 0.0; for (int k = 1; k < 9; k++) mark += exp(-pow((across - float(k) / 9.0) / max(0.004, px), 2.0)) * step(0.55, fract(along * 7.0 + float(k) * 0.3)); way += 0.030 * mark;
+        float3 flow = traffic(along, across, px, stops, u, s); float fade = smoothstep(0.268, 0.300, uv.y); c = mix(c, way, road * 0.96) + flow * road * mix(0.35, 1.0, fade); }
+    // The traffic's light on what stands beside it.
+    float3 spill = vivid(mix(album(stops, 1.0, 0.70), album(stops, 3.0, 0.62), smoothstep(edge.x, edge.y, uv.x))); float busy = 0.25 + 0.75 * full; c += spill * exp(-out * 22.0) * (1.0 - road) * (0.020 + 0.080 * s.bass + 0.06 * s.kick) * busy * (0.35 + 7.0 * dark);
+    // The road that joins it, off to the left.
+    if (uv.x > 0.2455 && uv.x < 0.462) { float t = (uv.x - 0.2455) / 0.2165, y = mix(0.560, 0.338, t) - 0.048 * sin(3.14159 * pow(t, 0.72)); float d = (uv.y - y) / 1.9, thin = max(0.0011, 0.8 * dot_); for (int k = 0; k < 3; k++) { float f = float(k), at = t * 1.6 + u.flow * (0.10 + 0.03 * f) + f * 0.37, in_ = fract(at), l = d - (f - 1.0) * 0.0042 * (1.3 - t); float body = smoothstep(0.0, 0.03, in_) * smoothstep(0.55, 0.03, in_); c += vivid(album(stops, f + 0.6, 0.72)) * exp(-l * l / (thin * thin)) * (0.08 + (0.5 + 1.4 * m.mid) * body * busy) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.86, t); } }
+    // Things that fly between the towers, on their own slow ways, blinking.
+    for (int k = 0; k < 5; k++) { float f = float(k), t = u.time * (0.018 + 0.005 * f) + f * 0.37, go = fract(t), back = fmod(f, 2.0) < 0.5 ? 1.0 : -1.0; float2 at = float2(back > 0.0 ? go : 1.0 - go, 0.16 + 0.13 * f + 0.05 * sin(t * 9.0 + f)); at.x = 0.20 + at.x * 0.36; float2 d = (uv - at) * float2(cityWide, 1.0); float tail = d.x * back < 0.0 ? exp(d.x * back * 46.0) : 0.0, blink = 0.55 + 0.45 * sin(u.time * (2.0 + 0.4 * f) + f * 2.0); float thin = max(0.0016, 1.1 * dot_), ends = smoothstep(0.0, 0.08, go) * smoothstep(1.0, 0.92, go);
+        c += vivid(album(stops, f * 1.3 + 0.4, 0.78)) * (exp(-dot(d, d) / (thin * thin * 2.0)) * (0.7 + 0.9 * blink) + 0.30 * tail * exp(-d.y * d.y / (thin * thin * 0.6))) * ends * (0.5 + 0.7 * s.pad); }
+    // Fog, in two banks, thickest down in the street and far off, lit by what is under it.
+    float3 pale = album(stops, 1.0, 0.72); float3 under = mix(neon(q * 0.35 + 2.0, stops, u, 0.62, 0.0), float3(dot(pale, float3(0.33))), 0.38) * (0.16 + 1.3 * sky * sky) * (0.55 + 0.6 * full + 0.5 * s.pad) + spill * exp(-out * 6.5) * (0.05 + 0.16 * busy * (0.4 + s.bass + 0.5 * s.kick));
+    float street = exp(-pow((uv.x - 0.39) * 3.0, 2.0)); for (int k = 0; k < 2; k++) { float deep = float(k); float thick = fogAt(q, deep, u.time) * mix(0.30 + 0.55 * street * smoothstep(0.95, 0.15, uv.y), 0.26 + 0.40 * smoothstep(0.45, 1.05, uv.y), deep) * mix(1.15, 0.62, full); thick *= 1.25; c = c * (1.0 - 0.72 * min(1.0, thick)) + under * thick * 0.95; }
+    // A little rain, seen where there is light behind it.
+    { float lit_ = clamp(dot(c, float3(0.4)) * 1.6, 0.0, 1.0), drops = 0.0; for (int k = 0; k < 2; k++) { float f = float(k); float2 g = float2(p.x + p.y * 0.10, p.y) * float2(150.0 - 50.0 * f, 5.5 - 1.8 * f); g.y += u.time * (9.0 + 3.0 * f); float line = floor(g.x), h = hash1(float2(line, f + 2.0)); g.y += h * 31.0; float2 in_ = float2(fract(g.x) - 0.5, fract(g.y)); float there = step(0.86, hash1(float2(line, floor(g.y) + 7.0 * f))); drops += there * exp(-in_.x * in_.x * 26.0) * smoothstep(0.0, 0.25, in_.y) * smoothstep(0.75, 0.30, in_.y); } c += (0.012 + 0.11 * lit_) * drops * mix(float3(0.7), tone, 0.5); }
+    c *= 1.0 - 0.40 * dot(p, p) / (0.25 * (wide * wide + 1.0)); return finish(c, in.position, u);
 }
 
 // ------------------------------------------------------------- jellyfish
-// Down in the dark. Each of them is one instrument: it swims when that is
-// played, and the sound runs down its arms.
+// Down in the dark. They swim by themselves, music or none: each goes its own
+// slow way through the water, squeezes, surges and glides, and its arms come
+// after it. Each is an instrument too. When that plays it swims harder and
+// lights up, and the light runs down its arms and into the water round it.
 struct Jelly { float4 position [[position]]; float3 at, normal, facing; float2 on; float who, glow; };
-struct Swimmer { float3 at; float size, beat, tilt; int part; };
-static Swimmer swimmer(int i, U u, M m, S s) {
-    Swimmer w; float f = float(i), t = u.flow; float3 homes[7] = { float3(0.0, 0.10, 0.0), float3(-1.75, 0.45, -0.8), float3(1.55, 0.0, 0.3), float3(-2.6, -0.45, -2.2), float3(2.7, 0.75, -1.8), float3(-0.85, 1.05, -3.0), float3(0.95, -0.75, -2.6) }; float sizes[7] = { 0.62, 0.40, 0.42, 0.24, 0.24, 0.55, 0.20 };
-    float play[7] = { 0.65 * s.bass + 0.35 * s.kick, 0.75 * m.mid + 0.25 * s.snare, s.vocal, m.treble, m.treble, s.pad, 0.5 * (m.mid + m.treble) }; w.beat = play[i]; w.size = sizes[i]; w.at = homes[i] + float3(0.16 * sin(t * 0.21 + f * 2.0), 0.11 * sin(t * 0.33 + f * 1.3), 0.0); if (i == 2) w.at.y = mix(-0.55, 0.75, s.pitch); w.at.y += 0.16 * w.beat; w.tilt = 0.16 * sin(t * 0.27 + f * 3.0); w.part = i; return w;
+struct Swimmer { float3 at, axis; float size, play, stroke; };
+/// The time they live by: their own, and a little of the music's.
+static float seaTime(U u, S s) { return 0.70 * u.time + 0.45 * s.info.w; }
+/// Strokes a second: the small ones are quick.
+static float strokes(int i) { const float all[7] = { 0.30, 0.40, 0.36, 0.55, 0.60, 0.27, 0.66 }; return all[i]; }
+/// Where jellyfish `i` is `t` into its way round, before its strokes.
+static float3 wayOf(int i, float t) {
+    const float3 mid[7] = { float3(-0.35, -0.05, 0.0), float3(-1.70, 0.10, -0.9), float3(1.55, -0.10, 0.4), float3(-2.3, -0.55, -2.3), float3(2.5, 0.35, -1.9), float3(0.5, 0.60, -3.1), float3(0.9, -0.95, -2.7) }, wide[7] = { float3(1.55, 0.62, 0.20), float3(1.45, 0.75, 0.25), float3(1.40, 0.70, 0.25), float3(2.2, 1.05, 0.2), float3(1.9, 1.0, 0.2), float3(2.7, 0.75, 0.2), float3(2.9, 1.0, 0.2) };
+    float f = float(i), pace = 0.105 + 0.018 * fract(f * 0.618); return mid[i] + wide[i] * float3(sin(t * pace + f * 2.4), sin(t * pace * 1.37 + f * 1.1 + 0.6), sin(t * pace * 0.8 + f));
 }
-static float3 bell(Swimmer w, float a, float down, float t) {
-    // It always swims a little, and harder with its instrument.
-    float squeeze = 0.07 * (0.5 + 0.5 * sin(t * 1.3 + float(w.part) * 1.9)) + 0.27 * w.beat, r = sin(min(1.0, down * 1.06) * 1.70) * (1.0 - squeeze * down * down), lobes = 1.0 + 0.045 * cos(a * 8.0) * smoothstep(0.6, 1.0, down); float y = cos(down * 1.62) * (0.80 + 0.42 * squeeze) - 0.12 * smoothstep(0.82, 1.0, down) * sin(t * 2.0 + a * 2.0) * 0.5;
-    return float3(cos(a) * r * lobes, y, sin(a) * r * lobes);
+/// How far closed the bell is at `down` its side: it closes from the top.
+static float closing(int i, float t, float down) { float c = 0.5 + 0.5 * cos(6.2831853 * (t * strokes(i) + float(i) * 0.37 - 0.20 - 0.10 * down)); return c * c * (0.35 + 0.65 * c); }
+static float playing(int i, M m, S s) { const float all[7] = { 0.65 * s.bass + 0.35 * s.kick, 0.75 * m.mid + 0.25 * s.snare, s.vocal, m.treble, m.treble, s.pad, 0.5 * (m.mid + m.treble) }; return clamp(all[i], 0.0, 1.0); }
+static Swimmer swimmer(int i, float t, M m, S s) {
+    const float sizes[7] = { 0.66, 0.42, 0.46, 0.25, 0.25, 0.58, 0.21 }; Swimmer w; w.size = sizes[i]; w.play = playing(i, m, s);
+    // It surges as it closes and glides as it opens, further when it plays.
+    float beat = strokes(i), push = (0.60 + 0.35 * w.play) * sin(6.2831853 * (t * beat + float(i) * 0.37 - 0.32)) / (6.2831853 * beat), at = t + push;
+    w.at = wayOf(i, at); float3 on = wayOf(i, at + 0.6) - w.at; w.at.y += 0.05 * sin(6.2831853 * (t * beat + float(i) * 0.37 - 0.36)) * (1.0 + 1.2 * w.play); if (i == 2) w.at.y += 0.34 * (s.pitch - 0.5);
+    // Its crown leans the way it goes, and mostly up.
+    w.axis = normalize(float3(0.0, 0.62, 0.0) + on * float3(3.6, 2.4, 2.0)); w.stroke = 0.17 + 0.27 * w.play; return w;
 }
-static Cam deepCam(U u, S s) { return alive(look(float3(0.0, 0.15, 5.2), float3(0.0, 0.0, 0.0), 1.9, u), u, s, 0.45); }
+/// `p`, given for a jellyfish that stands upright, for one that leans.
+static float3 leaned(float3 p, float3 axis) { float3 side = normalize(cross(axis, float3(0.0, 0.0, 1.0))), front = cross(side, axis); return side * p.x + axis * p.y + front * p.z; }
+static float3 bell(int i, Swimmer w, float a, float down, float t) {
+    float shut = w.stroke * closing(i, t, down), r = sin(min(1.0, down * 1.06) * 1.70) * (1.0 - 1.25 * shut * down * down + 0.05 * down), lobes = 1.0 + 0.045 * cos(a * 8.0) * smoothstep(0.6, 1.0, down);
+    float y = cos(down * 1.62) * (0.80 + 0.50 * shut) - 0.05 * smoothstep(0.82, 1.0, down) * sin(t * 1.4 + a * 2.0); return float3(cos(a) * r * lobes, y, sin(a) * r * lobes);
+}
+static Cam deepCam(U u, S s) { return look(float3(0.12 * sin(u.time * 0.05), 0.15 + 0.08 * sin(u.time * 0.07), 5.2), float3(0.0), 1.9, u); }
+static float3 jellyInk(float who, Stops stops) { return album(stops, who < 0.5 ? 0.0 : who < 1.5 ? 2.0 : who < 2.5 ? 1.0 : who < 3.5 ? 4.0 : who < 4.5 ? 3.0 : who < 5.5 ? 4.0 : 2.0, who < 2.5 && who > 1.5 ? 0.76 : 0.70); }
 FRAG(wlJellyGround, WLSceneVertex) {
-    float2 p = at2(in.position, u); float3 c = mix(album(stops, 3.0, 0.18) * 0.18, mix(album(stops, 0.0, 0.34), album(stops, 2.0, 0.34), 0.5 + 0.8 * p.x) * 0.36, smoothstep(-0.55, 0.60, p.y)); float x = p.x + (0.6 - p.y) * 0.24; float rays = smoothstep(0.46, 0.80, layers<3>(float2(x * 3.4 + u.flow * 0.03, u.flow * 0.06))) * smoothstep(-0.5, 0.6, p.y);
-    c += album(stops, 1.0, 0.72) * rays * (0.06 + 0.26 * s.pad); return finish(c * (1.0 + 0.28 * s.bass * smoothstep(0.4, -0.5, p.y)), in.position, u);
+    float2 p = at2(in.position, u); float3 c = mix(album(stops, 3.0, 0.18) * 0.16, mix(album(stops, 0.0, 0.34), album(stops, 2.0, 0.34), 0.5 + 0.8 * p.x) * 0.32, smoothstep(-0.55, 0.60, p.y)); float x = p.x + (0.6 - p.y) * 0.24; float rays = smoothstep(0.42, 0.86, layers<3>(float2(x * 2.4 + u.time * 0.012, u.time * 0.03))) * smoothstep(-0.45, 0.6, p.y);
+    c += album(stops, 1.0, 0.72) * rays * (0.05 + 0.20 * s.pad);
+    // The water takes a little of each one's light.
+    float t = seaTime(u, s); Cam cam = deepCam(u, s); for (int i = 0; i < 7; i++) { Swimmer w = swimmer(i, t, m, s); float4 q = seen(cam, w.at - w.axis * w.size * 0.3); float2 on = q.xy / q.w * 0.5 * float2(u.size.x / u.size.y, 1.0); float d = length(p - on) * q.w / (w.size * 5.2); c += jellyInk(float(i), stops) * w.play * w.play * 0.085 * exp(-d * d * 3.2) * exp(-max(0.0, q.w - 5.2) * 0.24); }
+    return finish(c, in.position, u);
 }
 VERT(wlJellyVertex, Jelly) {
     // Furthest first: they are seen through.
-    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 20]; float strip = float(n % 20), a = float(v / 2) / 56.0 * 6.2831853, down = (strip + float(v & 1)) / 20.0; Swimmer w = swimmer(i, u, m, s); float t = u.flow;
-    float3 p = bell(w, a, down, t), side = bell(w, a + 0.03, down, t) - p, under = bell(w, a, down + 0.02, t) - p, nrm = normalize(cross(side, under)); if (dot(nrm, float3(p.x, 0.3, p.z)) < 0.0) nrm = -nrm; p.xy = turn2(p.xy, w.tilt); nrm.xy = turn2(nrm.xy, w.tilt); p = p * w.size + w.at;
-    Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = nrm; o.facing = normalize(c.eye - p); o.on = float2(a, down); o.who = float(i); o.glow = w.beat; return o;
+    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 20]; float strip = float(n % 20), a = float(v / 2) / 56.0 * 6.2831853, down = (strip + float(v & 1)) / 20.0, t = seaTime(u, s); Swimmer w = swimmer(i, t, m, s);
+    float3 p = bell(i, w, a, down, t), side = bell(i, w, a + 0.03, down, t) - p, under = bell(i, w, a, down + 0.02, t) - p, nrm = normalize(cross(side, under)); if (dot(nrm, float3(p.x, 0.3, p.z)) < 0.0) nrm = -nrm; p = leaned(p, w.axis) * w.size + w.at; nrm = leaned(nrm, w.axis);
+    Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = nrm; o.facing = normalize(c.eye - p); o.on = float2(a, down); o.who = float(i); o.glow = w.play; return o;
 }
-static float3 jellyInk(float who, Stops stops) { return album(stops, who < 0.5 ? 0.0 : who < 1.5 ? 2.0 : who < 2.5 ? 1.0 : who < 3.5 ? 4.0 : who < 4.5 ? 3.0 : who < 5.5 ? 4.0 : 2.0, who < 2.5 && who > 1.5 ? 0.84 : 0.72); }
 FRAG(wlJellyFragment, Jelly) {
-    float rim = pow(1.0 - abs(dot(normalize(in.normal), normalize(in.facing))), 2.2), veins = pow(0.5 + 0.5 * cos(in.on.x * 16.0), 14.0) * smoothstep(0.1, 0.5, in.on.y), heart = exp(-pow((in.on.y - 0.42) * 5.0, 2.0)) * (0.5 + 0.5 * cos(in.on.x * 4.0)); float far = exp(-max(0.0, in.position.w - 5.2) * 0.24);
-    float3 ink = jellyInk(in.who, stops); float hem = smoothstep(0.86, 1.0, in.on.y); float3 c = ink * (0.10 + 0.75 * rim + 0.22 * veins + 0.40 * heart * (0.4 + 1.4 * in.glow) + 0.5 * hem) * (0.55 + 1.15 * in.glow) * far;
-    half4 o = finish(c, in.position, u); float a = clamp(0.10 + 0.55 * rim + 0.18 * hem, 0.0, 0.75) * far; return half4(o.rgb, half(a * 0.55));
+    float rim = pow(1.0 - abs(dot(normalize(in.normal), normalize(in.facing))), 2.2), veins = pow(0.5 + 0.5 * cos(in.on.x * 16.0), 14.0) * smoothstep(0.1, 0.5, in.on.y), heart = exp(-pow((in.on.y - 0.42) * 5.0, 2.0)) * (0.5 + 0.5 * cos(in.on.x * 4.0)); float far = exp(-max(0.0, in.position.w - 5.2) * 0.24), hem = smoothstep(0.86, 1.0, in.on.y), lit_ = in.glow * in.glow;
+    // Light goes round it from the crown to the hem as it plays.
+    float band = exp(-pow((in.on.y - fract(u.time * 0.22 + in.who * 0.3) * 1.5 + 0.25) * 4.5, 2.0));
+    float3 ink = jellyInk(in.who, stops), c = ink * (0.09 + 0.62 * rim + 0.20 * veins + 0.45 * hem) * (0.42 + 0.95 * lit_) + ink * heart * (0.10 + 0.85 * lit_) + mix(ink, float3(1.0), 0.25) * band * lit_ * (0.12 + 0.45 * veins); c *= far;
+    half4 o = finish(c, in.position, u); float al = clamp(0.10 + 0.55 * rim + 0.18 * hem + 0.15 * lit_ * heart, 0.0, 0.8) * far; return half4(o.rgb, half(al * 0.55));
 }
 VERT(wlJellyArms, Jelly) {
-    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 14], arm = int(n % 14); Swimmer w = swimmer(i, u, m, s); float f = float(arm), along = float(v / 2) / 47.0, side = float(v & 1) * 2.0 - 1.0; bool frill = arm >= 10; float a = f * (frill ? 1.57 : 0.628) + 0.3, t = u.flow;
-    float3 top = frill ? float3(cos(a) * 0.18, 0.15, sin(a) * 0.18) : bell(w, a, 0.97, t); float x = frill ? 0.12 + 0.10 * (f - 10.0) : 0.16 + 0.08 * f, v1 = heard(s, along * 0.95, x), reach = (frill ? 1.7 : 2.7) * along; v1 = v1 * v1; float sway = along * (0.20 * sin(t * 0.9 - along * 4.0 + f) + 0.20 * v1 * sin(along * 7.0 - t * 1.9 + f * 1.7));
-    float3 p = float3(top.x * (1.0 - 0.45 * along) + sway, top.y - reach, top.z * (1.0 - 0.45 * along) + 0.5 * sway * cos(f)); float wide = (frill ? 0.075 * (1.0 - along) * (1.0 + 0.6 * sin(along * 30.0 - t * 3.0)) : 0.012 * (1.0 - 0.7 * along)) * (1.0 + 1.4 * v1); p.x += side * wide; p.xy = turn2(p.xy, w.tilt * (1.0 + along)); p = p * w.size + w.at;
-    Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = float3(0, 0, 1); o.facing = float3(0, 0, 1); o.on = float2(side, along); o.who = float(i); o.glow = v1; return o;
+    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 14], arm = int(n % 14); float f = float(arm), along = float(v / 2) / 47.0, side = float(v & 1) * 2.0 - 1.0; bool frill = arm >= 10; float a = f * (frill ? 1.57 : 0.628) + 0.3, t = seaTime(u, s);
+    // Each part of an arm is where the bell was a moment ago.
+    Swimmer w = swimmer(i, t, m, s), was = swimmer(i, t - along * (frill ? 1.0 : 1.9), m, s); float3 top = frill ? float3(cos(a) * 0.18, 0.15, sin(a) * 0.18) : bell(i, w, a, 0.97, t);
+    float x = frill ? 0.12 + 0.10 * (f - 10.0) : 0.16 + 0.08 * f, light = heard(s, along * 1.5, x), reach = (frill ? 1.6 : 2.9) * along; light = light * light * (0.35 + 0.65 * w.play);
+    float wave = along * (0.17 * sin(t * 0.9 - along * 4.4 + f * 1.3) + 0.10 * closing(i, t - along * 1.5, 1.0) + 0.10 * w.play * sin(t * 1.7 - along * 7.0 + f * 2.1));
+    float3 hang = normalize(-was.axis + float3(0.0, -0.55, 0.0)), p = leaned(float3(top.x * (1.0 - 0.5 * along), top.y, top.z * (1.0 - 0.5 * along)), w.axis) * w.size + mix(w.at, was.at, along * 0.85) + hang * reach * w.size + float3(wave, 0.0, wave * cos(f)) * w.size;
+    float broad = (frill ? 0.075 * (1.0 - along) * (1.0 + 0.6 * sin(along * 24.0 - t * 2.0)) : 0.012 * (1.0 - 0.7 * along)) * (1.0 + 0.9 * light); p.x += side * broad * w.size;
+    Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = float3(0, 0, 1); o.facing = float3(0, 0, 1); o.on = float2(side, along); o.who = float(i); o.glow = light; return o;
 }
-FRAG(wlJellyArmsFragment, Jelly) { float far = exp(-max(0.0, in.position.w - 5.2) * 0.24), a = (1.0 - in.on.y) * (0.24 + 0.9 * in.glow) * far; half4 o = finish(jellyInk(in.who, stops) * (0.45 + 1.5 * in.glow) * far, in.position, u); a = clamp(a, 0.0, 0.85); return half4(o.rgb * half(a), half(a * 0.8)); }
+FRAG(wlJellyArmsFragment, Jelly) { float far = exp(-max(0.0, in.position.w - 5.2) * 0.24), al = (1.0 - in.on.y) * (0.26 + 0.9 * in.glow) * far; half4 o = finish(jellyInk(in.who, stops) * (0.38 + 1.9 * in.glow) * far, in.position, u); al = clamp(al, 0.0, 0.88); return half4(o.rgb * half(al), half(al * 0.8)); }
 
 // ----------------------------------------------------------------- flock
 // Starlings at dusk, thousands of them. The music is the wind they turn on.

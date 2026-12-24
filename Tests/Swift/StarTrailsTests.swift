@@ -332,7 +332,10 @@ final class StarTrailsTests: XCTestCase {
         // The craft, trails and asteroids of silence, so only the stars (and clouds) differ.
         func isolated(_ s: [SIMD4<Float>]) -> [SIMD4<Float>] {
             var s = s
-            for i in Array(L.craft..<L.onset) + Array(L.asteroid..<L.float4Count) { s[i] = silence[i] }
+            for i in Array(L.craft..<L.onset) + Array(L.asteroid..<L.float4Count) {
+                let hot = s[i].w; s[i] = silence[i]
+                if (L.trail..<L.trail + 2 * L.trailSamples).contains(i) { s[i].w = hot }   // (a kick's light rides on the trails)
+            }
             return s
         }
         func hit(_ count: KeyPath<StarTrailsSound, UInt32>, _ write: WritableKeyPath<StarTrailsSound, UInt32>,
@@ -391,17 +394,15 @@ final class StarTrailsTests: XCTestCase {
                 XCTAssertLessThan(jaccard, 0.05, "\(names[i]) and \(names[j]) light different stars: \(report)")
             }
         }
-        // Every kick lights a fresh set of stars.
-        let next = isolated(state { sound, i in
-            if i == 20 || i == 38 { sound.kickOnsets += 1; sound.kick = 0.9 } else { sound.kick *= 0.8 }
-        })
-        let image = try renderer.render(.bytes(next))
-        var second = Set<Int>()
-        for p in stride(from: 0, to: image.count, by: 4) where (0..<3).map({ Int(image[p + $0]) - Int(quiet[p + $0]) }).max()! > 60 {
-            second.insert(p / 4)
+        // A kick's light runs down the trails, and lights the stars beside them
+        // (the owner, 25 Dec 2026: "change how the stars react").
+        func along(_ frames: Int) throws -> Double {
+            let simulation = StarTrailsSimulation(); simulation.freezeSky = 5; var sound = StarTrailsSound()
+            for i in 0..<(38 + frames) { if i == 38 { sound.kickOnsets += 1; sound.kick = 0.9 } else { sound.kick *= 0.8 }; simulation.advance(wallDelta: 1.0 / 30, motionDelta: 1.0 / 30, sound: sound) }
+            let state = simulation.pack(aspect: 16.0 / 9), hot = (0..<L.trailSamples).map { Double(state[L.trail + $0].w) }
+            return zip(hot.indices, hot).reduce(0) { $0 + Double($1.0) * $1.1 } / max(1e-6, hot.reduce(0, +))
         }
-        let overlap = Double(second.intersection(lit["kick"]!).count) / Double(max(1, second.union(lit["kick"]!).count))
-        XCTAssertLessThan(overlap, 0.3, "consecutive kicks light different stars: \(report)")
+        XCTAssertGreaterThan(try along(14), try along(6) + 3, "the light runs away down the trail")
     }
 
     /// The background alone: craft, trails and asteroids out of the frame, no stars lit by hits.

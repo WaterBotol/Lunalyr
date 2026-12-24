@@ -40,6 +40,28 @@ struct SceneSound {
             at = wanted + (away + push) * fade
         }
     }
+    /// How full the music is against the fullest it has been lately: near
+    /// nothing in a quiet opening, all the way in a chorus.
+    struct Fullness: Equatable {
+        private var lifting = Spring(at: 0.5), loud: Float = 0, fullest: Float = 0.5
+        var lift: Float { min(1, max(0, lifting.at)) }
+
+        /// `level`: how loud a band is now.
+        mutating func hear(_ step: Float, _ level: (Int) -> Float) {
+            // Mostly the low end: a song opens up when the bass and the drums
+            // come in, however loud what played before them.
+            func mean(_ range: Range<Int>) -> Float { range.reduce(Float(0)) { $0 + level($1) } / Float(range.count) }
+            loud += (0.40 * mean(0..<SceneSound.bands) + 0.60 * mean(2..<16) - loud) * (1 - exp(-step / 0.5))
+            fullest = max(0.25, fullest + (loud - fullest) * (1 - exp(-step / (loud > fullest ? 1.2 : 18))))
+            lifting.pull(to: SceneSound.smooth((loud / fullest - 0.50) / 0.42), quick: 2.4, step)
+        }
+        /// Nothing is listened to.
+        mutating func rest(_ step: Float) { lifting.pull(to: 0.5, quick: 2.4, step) }
+        /// How fast a scene runs with it: 1 is a scene's own pace.
+        /// (Never faster than that under Reduce Motion.)
+        func pace(calm: Bool) -> Double { Self.pace(lift, calm: calm) }
+        static func pace(_ lift: Float, calm: Bool) -> Double { min(calm ? 1 : 2, 0.55 + 0.75 * Double(lift)) }
+    }
     static let bands = 64, hits = 24, rows = 160
     /// Rows of history a second.
     static let rate = 26.0
@@ -65,10 +87,8 @@ struct SceneSound {
     private(set) var voices = Voices()
     private var form = [Spring](repeating: Spring(), count: bands)
     private var springs = [Spring](repeating: Spring(at: 0), count: 8), struck = [Double](repeating: 60, count: 3)
-    /// How full the music is against the fullest it has been lately: near
-    /// nothing in a quiet opening, all the way in a chorus.
-    private(set) var lift: Float = 0.5
-    private var lifting = Spring(at: 0.5), loud: Float = 0, fullest: Float = 0.5
+    private var fullness = Fullness()
+    var lift: Float { fullness.lift }
     /// How far the music has carried the scene, in seconds of its own: it runs
     /// at half pace through a quiet passage and at more than twice through a
     /// full one. (Starts again after 32,768, half a day of it.)
@@ -97,20 +117,14 @@ struct SceneSound {
         resting += ((sound == nil || silentFor > 1.5 ? 1 : 0) - resting) * (1 - exp(-Float(step) / 0.7))
         let gain = Float(min(3, max(0.3, sensitivity.isFinite ? sensitivity : 1))) * (calm ? 0.55 : 1), dt = Float(step)
         if let sound {
-            // Fullness is mostly the low end: a song opens up when the bass
-            // and the drums come in, however loud what played before them.
-            func mean(_ range: Range<Int>) -> Float { range.reduce(Float(0)) { $0 + level($1, of: sound) } / Float(range.count) }
-            loud += (0.40 * mean(0..<Self.bands) + 0.60 * mean(2..<16) - loud) * (1 - exp(-dt / 0.5))
-            fullest = max(0.25, fullest + (loud - fullest) * (1 - exp(-dt / (loud > fullest ? 1.2 : 18))))
-            lifting.pull(to: Self.smooth((loud / fullest - 0.50) / 0.42), quick: 2.4, dt)
-        } else { lifting.pull(to: 0.5, quick: 2.4, dt) }
-        lift = min(1, max(0, lifting.at))
+            fullness.hear(dt) { Self.level($0, of: sound) }
+        } else { fullness.rest(dt) }
         let reach = min(1.15, (0.42 + 0.68 * lift) * gain), held = resting
         run = (run + step * Double((0.45 + 1.55 * lift * lift) * (1 - held) + 1.0 * held) * (calm ? 0.6 : 1)).truncatingRemainder(dividingBy: 32_768)
         for i in 0..<Self.bands {
             var wanted = Self.idle(i, at: time)
             if let sound {
-                let raw = level(i, of: sound)
+                let raw = Self.level(i, of: sound)
                 floor[i] += (raw - floor[i]) * (1 - exp(-dt / (raw < floor[i] ? 0.12 : 7)))
                 ceiling[i] += (raw - ceiling[i]) * (1 - exp(-dt / (raw > ceiling[i] ? 0.05 : 6)))
                 let there = Self.smooth((ceiling[i] - 0.02) / 0.16), span = max(ceiling[i] - floor[i], 0.10 + 0.05 * ceiling[i])
@@ -161,7 +175,7 @@ struct SceneSound {
 
     /// A band with a little of its neighbours, so a hiss does not make every
     /// one of them flicker on its own.
-    private func level(_ i: Int, of sound: AudioSnapshot) -> Float {
+    private static func level(_ i: Int, of sound: AudioSnapshot) -> Float {
         func at(_ k: Int) -> Float { let v = sound.bands[min(Self.bands - 1, max(0, k))]; return v.isFinite ? max(0, v) : 0 }
         return 0.25 * at(i - 1) + 0.5 * at(i) + 0.25 * at(i + 1)
     }
@@ -207,7 +221,7 @@ struct SceneSound {
             // How high the lead is: the strongest place from about 200 Hz to 2.5 kHz.
             var best: Float = 0, place: Float = 0, sum: Float = 0
             for i in 19..<45 {
-                let v = level(i, of: sound) - 0.5 * (level(i - 3, of: sound) + level(i + 3, of: sound)) + 0.15 * level(i, of: sound)
+                let v = Self.level(i, of: sound) - 0.5 * (Self.level(i - 3, of: sound) + Self.level(i + 3, of: sound)) + 0.15 * Self.level(i, of: sound)
                 let w = pow(max(0, v), 4); sum += w; place += w * Float(i); best = max(best, v)
             }
             if sum > 1e-7, best > 0.03 { wanted[6] = min(1, max(0, (place / sum - 19) / 25)) }
@@ -228,7 +242,7 @@ struct SceneSound {
         voices = Voices(kick: at(0), snare: at(1), hat: at(2), bass: at(3), vocal: at(4), pad: at(5), pitch: at(6), rise: at(7))
     }
 
-    private static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+    fileprivate static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
     /// Bass, middle and highs, for what only needs three.
     var thirds: SIMD3<Float> {
         func mean(_ range: Range<Int>) -> Float { min(1, range.reduce(Float(0)) { $0 + spectrum[$1] } / Float(range.count) * 1.5) }

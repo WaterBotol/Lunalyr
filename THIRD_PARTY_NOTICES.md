@@ -46,6 +46,10 @@ Text messages' picture cards use one NASA image and three photographs, resized a
 
 Views from above are loaded from Apple Maps while a song plays and are not part of the app.
 
+## Light Trails' city
+
+The Light Trails visualiser is lit from ["City Traffic"](https://stocksnap.io/photo/city-traffic-GTCS4HWVPK) by Burst, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, turned to grey, with its traffic and a name on a building taken out, and its windows numbered (Tools/city-night.swift).
+
 ## Book paper
 
 The Book layout's paper grain is made from ["Paper001"](https://ambientcg.com/view?id=Paper001) by [ambientCG](https://ambientcg.com), released under [Creative Commons CC0 1.0](https://docs.ambientcg.com/license/) (public domain; credited here as thanks): the 2K colour map, cropped, turned to grey and its contrast stretched. The notice is bundled as Sources/Resources/Book/BookPaper-LICENSE.txt.

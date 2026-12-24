@@ -1,4 +1,5 @@
 import Metal
+import MetalKit
 import simd
 
 /// Everything one visualiser is drawn with on one GPU: the passes over each
@@ -22,6 +23,8 @@ final class SceneProgram: @unchecked Sendable {
     let solid: MTLDepthStencilState?, flat: MTLDepthStencilState?
     let step: MTLComputePipelineState?
     let bodies: SceneBodies.Kind?
+    /// The pictures it is lit from, for its fragments in this order.
+    let pictures: [MTLTexture]
     /// Whether it is made of pieces: drawn at four samples a pixel, with
     /// depth. One pass over the whole screen needs neither.
     let isBuilt: Bool
@@ -55,6 +58,12 @@ final class SceneProgram: @unchecked Sendable {
         any.depthCompareFunction = .always
         solid = isBuilt ? device.makeDepthStencilState(descriptor: near) : nil
         flat = isBuilt ? device.makeDepthStencilState(descriptor: any) : nil
+        let loader = MTKTextureLoader(device: device)
+        pictures = try style.pictures.map { picture in
+            guard let url = Bundle.main.url(forResource: picture.name, withExtension: picture.kind) else { throw Missing(name: picture.name) }
+            return try loader.newTexture(URL: url, options: [.SRGB: false, .generateMipmaps: picture.softens, .origin: MTKTextureLoader.Origin.topLeft,
+                                                              .textureUsage: MTLTextureUsage.shaderRead.rawValue, .textureStorageMode: MTLStorageMode.private.rawValue])
+        }
         bodies = style.bodies
         step = try bodies.map { bodies in
             guard let function = library.makeFunction(name: bodies.step) else { throw Missing(name: bodies.step) }
@@ -85,7 +94,7 @@ extension ShaderStyle {
         case .jellyfish: return [Pass(fragment: "wlJellyGround"), Pass(vertex: "wlJellyArms", fragment: "wlJellyArmsFragment", kind: .triangleStrip, count: 96, copies: 7 * 14, blend: .over),
                                  Pass(vertex: "wlJellyVertex", fragment: "wlJellyFragment", kind: .triangleStrip, count: 114, copies: 7 * 20, blend: .over)]
         case .flock: return [Pass(fragment: "wlFlockGround"), Pass(vertex: "wlFlockVertex", fragment: "wlFlockFragment", count: 6, copies: SceneBodies.Kind.flock.count, blend: .over)]
-        case .lightTrails: return [Pass(fragment: "wlLightTrailsGround"), Pass(vertex: "wlLightTrailsVertex", fragment: "wlLightTrailsFragment", kind: .triangleStrip, count: 240, copies: 88, blend: .light)]
+        case .lightTrails: return [Pass(fragment: "wlLightTrails")]
         }
     }
 }
@@ -132,6 +141,12 @@ final class SceneSoundBuffers {
 }
 
 extension ShaderStyle {
+    struct Picture { var name: String, kind: String, softens: Bool }
+    /// Light Trails is lit from a photograph: how light each place is, and
+    /// which window it belongs to (made by Tools/city-night.swift).
+    var pictures: [Picture] {
+        self == .lightTrails ? [Picture(name: "CityNight", kind: "jpg", softens: true), Picture(name: "CityWindows", kind: "png", softens: false)] : []
+    }
     /// The scene whose pieces are where they are because of where they were.
     var bodies: SceneBodies.Kind? { self == .flock ? .flock : nil }
 }

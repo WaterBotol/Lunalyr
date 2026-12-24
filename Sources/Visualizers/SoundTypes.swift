@@ -139,8 +139,11 @@ struct SoundTypeShapes: Sendable, Equatable {
     var snare: SoundOnsetShape
     var hat: SoundOnsetShape
 
-    /// The detector's own envelopes: attack 8-10 ms, release 0.15-0.26 s.
-    static let normal = SoundTypeShapes(SoundTypeDetector.Tuning())
+    /// What a scene shows of a hit: it swells and dies away. (The detector's
+    /// own envelopes come up in 8-10 ms, a snap from one frame to the next.)
+    static let normal = SoundTypeShapes(kick: .init(attack: 0.045, release: 0.32),
+                                        snare: .init(attack: 0.040, release: 0.28),
+                                        hat: .init(attack: 0.035, release: 0.20))
     /// Reduce Motion and Dim Flashing Lights: slow, soft flares (attack
     /// 120 ms, release 0.45-0.6 s), which the uniforms also halve.
     static let calm = SoundTypeShapes(kick: .init(attack: 0.12, release: 0.6),

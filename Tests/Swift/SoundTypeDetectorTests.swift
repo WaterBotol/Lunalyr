@@ -444,7 +444,8 @@ final class SoundTypeDetectorTests: XCTestCase {
         XCTAssertEqual(before.kickOnsets, 0, "A display lagging capture has not heard the kick yet")
         XCTAssertEqual(before.kick, 0)
         XCTAssertEqual(before.kickTime, -.infinity)
-        let peak = history.read(at: 1.0 + 0.010 * log(27))   // the normal kick shape peaks here
+        let shape = SoundTypeShapes.normal.kick
+        let peak = history.read(at: 1.0 + shape.attack * log((shape.attack + shape.release) / shape.attack))   // where it peaks
         XCTAssertEqual(peak.kickOnsets, 1)
         XCTAssertEqual(peak.kick, 0.8, accuracy: 1e-4, "The top-up raised the strength")
         XCTAssertEqual(peak.kickRing.onsets[0], SoundOnset(time: 1.0, strength: 0.8))
@@ -489,9 +490,9 @@ final class SoundTypeDetectorTests: XCTestCase {
     @MainActor
     func testUniformsCarrySoundTypesWithPunchCalmAndWrap() {
         var frame = AudioSnapshot()
-        frame.sound.kickRing.onsets[0] = SoundOnset(time: 99.97, strength: 1)   // 30 ms before display: near the peak
+        frame.sound.kickRing.onsets[0] = SoundOnset(time: 99.91, strength: 1)   // 90 ms before display: near the peak
         frame.sound.bass = 0.6; frame.sound.vocal = 0.3; frame.sound.pad = 0.2
-        frame.sound.kickOnsets = (1 << 24) + 7; frame.sound.kickTime = 99.97
+        frame.sound.kickOnsets = (1 << 24) + 7; frame.sound.kickTime = 99.91
         frame.sound.hatOnsets = 12; frame.sound.hatTime = 98.5
         frame.sound.presentationTime = 100
         func make(calm: Bool, punch: Double = 2, at time: Double? = nil) -> VizUniforms {
@@ -509,12 +510,12 @@ final class SoundTypeDetectorTests: XCTestCase {
         XCTAssertEqual(normal.beatCount, 7, "Kicks are the beat count")
         XCTAssertEqual(normal.hatOnsets, 12)
         XCTAssertEqual(normal.snareOnsets, 0)
-        XCTAssertEqual(normal.kickAge, 0.03, accuracy: 1e-5)
+        XCTAssertEqual(normal.kickAge, 0.09, accuracy: 1e-5)
         XCTAssertEqual(normal.hatAge, 1.5, accuracy: 1e-5)
         XCTAssertEqual(normal.snareAge, 60, "60 means no onset yet")
-        XCTAssertEqual(make(calm: false, at: 100.03).kickAge, 0.06, accuracy: 1e-5, "Ages are taken at the presentation time")
-        XCTAssertLessThan(calm.soundKick, 0.25, "Calm reads the slow shape, still rising at 30 ms, at half strength")
-        let calmPeakTime = 99.97 + 0.12 * log(6)
+        XCTAssertEqual(make(calm: false, at: 100.03).kickAge, 0.12, accuracy: 1e-5, "Ages are taken at the presentation time")
+        XCTAssertLessThan(make(calm: true, at: 99.94).soundKick, 0.25, "Calm reads the slow shape, still rising at 30 ms, at half strength")
+        let calmPeakTime = 99.91 + 0.12 * log(6)
         XCTAssertEqual(make(calm: true, at: calmPeakTime).soundKick, 0.5, accuracy: 1e-4, "Calm flares peak at half strength")
         XCTAssertEqual(make(calm: true, punch: 0.5, at: calmPeakTime).soundKick, 0.25, accuracy: 1e-4,
                        "Below Punch 1 calm follows Punch: never harder than Punch alone")

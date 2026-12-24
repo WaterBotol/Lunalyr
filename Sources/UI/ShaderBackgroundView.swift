@@ -17,8 +17,8 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     var cost: Cost {
         switch self {
         case .nebula: return .heavy
-        case .paper, .blocks, .wormhole, .ripple, .flock: return .medium
-        case .pulse, .ferro, .ridges, .lightTrails, .waves, .jellyfish: return .light
+        case .paper, .blocks, .wormhole, .ripple, .flock, .lightTrails: return .medium
+        case .pulse, .ferro, .ridges, .waves, .jellyfish: return .light
         }
     }
 
@@ -43,13 +43,13 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         switch self {
         case .pulse: return "A ball of dots that swells with each part of the sound, and every hit runs over it as a ring."
         case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
-        case .jellyfish: return "Each is one instrument: the kick, the snare, the voice, the hats, the chords. It swims when that plays, and the sound runs down its arms."
+        case .jellyfish: return "They swim by themselves. Each is an instrument as well: when it plays, that one swims harder and lights up, down to the ends of its arms."
         case .flock: return "Starlings at dusk. Kicks burst the flock open, snares split it, and it climbs and falls with the voice."
         case .blocks: return "A floor of blocks in patches of colour that melt into each other. Each patch rises to its own part of the sound."
         case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
         case .ripple: return "A dark pool of dots. Kicks, snares and hats each drop into it, and the voice leaves a wake."
         case .paper: return "Layers of cut paper. The sound opens hollows in them, and every hit is a ring that runs outwards."
-        case .lightTrails: return "A road at night, the shutter left open. Headlights surge with the kick, and one rider weaves by the tune."
+        case .lightTrails: return "Looking down into a neon city in the fog. The tower’s windows are the spectrum, traffic surges with the kick, and one bright rider is the voice."
         case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound. Snares are lightning."
         case .waves: return "Range behind range of swell: highs far away, bass up close, spray from the snare, and a sun that climbs with the voice."
         case .wormhole: return "Down a tunnel of light. The sound runs along its walls, and the tune winds away down it."
@@ -570,6 +570,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         encoder.setVertexBuffer(heard, offset: 0, index: 3)
         encoder.setFragmentBuffer(heard, offset: 0, index: 3)
         if let moved = bodies.buffer { encoder.setVertexBuffer(moved, offset: 0, index: 4) }
+        for (index, picture) in program.pictures.enumerated() { encoder.setFragmentTexture(picture, index: index) }
         for (part, state) in program.states {
             encoder.setRenderPipelineState(state)
             if let depth = part.depth ? program.solid : program.flat { encoder.setDepthStencilState(depth) }

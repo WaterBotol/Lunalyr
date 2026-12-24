@@ -51,6 +51,9 @@ struct AudioSnapshot: Sendable {
     /// A finer-grained alternative to bass/mid/treble when a visualizer wants,
     /// say, hi-hats ("air") separately from vocals ("presence").
     var components = [Float](repeating: 0, count: AudioSnapshot.componentCount)
+    /// How full the music is against the last while, 0 (a quiet opening) to 1
+    /// (a chorus). Worked out where a scene is drawn (`VisualizerSmoother`).
+    var fullness: Float = 0.5
     /// Beat envelope: jumps to 1 on a detected bass transient (a kick drum
     /// hit), then decays exponentially. Multiply things by this for "pulse on
     /// the beat" effects — the decay gives a natural-looking falloff for free.

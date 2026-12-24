@@ -195,9 +195,9 @@ struct WavefieldModes {
 
         let gain = min(3, max(0.3, sensitivity))
         for band in 0..<3 {
-            bands[band] = Self.follow(bands[band], min(1, spectrum.bands[band] * gain), delta, attack: 1 / 26, release: 1 / 9)
+            bands[band] = Self.follow(bands[band], min(1, spectrum.bands[band] * gain), delta, attack: 1 / 14, release: 1 / 4)
         }
-        rms = Self.follow(rms, min(1, spectrum.rms * gain), delta, attack: 1 / 24, release: 1 / 8)
+        rms = Self.follow(rms, min(1, spectrum.rms * gain), delta, attack: 1 / 13, release: 1 / 4)
         let energy = min(1, spectrum.rms * 0.42 + (spectrum.bands.sum() / 3) * 0.34 + spectrum.energy * 0.24)
         let change = sound.flux * transient
         let onsets = SIMD3<Float>(sound.beat, sound.flux, sound.trebleBeat) * transient
@@ -210,9 +210,9 @@ struct WavefieldModes {
             guard var mode = bank[index] else { continue }
             let target = targets[index] ?? Target()
             let resonance = Self.atlas[index]
-            mode.weight = Self.follow(mode.weight, target.weight, patternDelta, attack: 0.12, release: 0.27)
-            mode.excitation = Self.follow(mode.excitation, min(1, target.excitation * gain), patternDelta, attack: 0.03, release: 0.18)
-            mode.pulse = max(mode.pulse, min(1, target.pulse * gain)) * exp(-delta / 0.072)
+            mode.weight = Self.follow(mode.weight, target.weight, patternDelta, attack: 0.18, release: 0.42)
+            mode.excitation = Self.follow(mode.excitation, min(1, target.excitation * gain), patternDelta, attack: 0.08, release: 0.32)
+            mode.pulse = Self.follow(mode.pulse, min(1, target.pulse * gain), delta, attack: 0.045, release: 0.16)
             let rate = 0.06 + resonance.frequencyNorm * 0.32 + mode.weight * 0.3
                 + mode.pulse * (0.5 + resonance.seed * 0.3)
             mode.phase = (mode.phase + delta * rate * motion).truncatingRemainder(dividingBy: 2 * .pi)

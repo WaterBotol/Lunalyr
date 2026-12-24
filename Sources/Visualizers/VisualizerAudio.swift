@@ -372,14 +372,20 @@ final class SoundTypeFeed: @unchecked Sendable {
 struct VisualizerSmoother {
     private var first = AudioSnapshot(), output = AudioSnapshot()
     private var lastTime: Double?
-    /// Attack time constant for transient envelopes, in seconds.
-    static let transientAttack: Float = 0.012
+    /// How quickly a beat comes up, in seconds. (It was 0.012, which is there
+    /// from one frame to the next: the owner, 25 Dec 2026, "really jerky".)
+    static let transientAttack: Float = 0.032
+    /// How full the music is: a scene moves less, and runs slower, in a quiet
+    /// passage than in a chorus.
+    private(set) var fullness = SceneSound.Fullness()
 
     mutating func frame(_ target: AudioSnapshot, at time: Double) -> AudioSnapshot {
         let dt = min(0.1, max(0, time - (lastTime ?? time)))
         lastTime = time
+        if target.level > 0.02 { fullness.hear(Float(dt)) { target.bands[$0].isFinite ? max(0, target.bands[$0]) : 0 } } else { fullness.rest(Float(dt)) }
         for i in output.bands.indices {
-            Self.follow(target.bands[i], first: &first.bands[i], output: &output.bands[i], dt: dt)
+            // Low notes are heavy and high ones light.
+            Self.follow(target.bands[i], first: &first.bands[i], output: &output.bands[i], dt: dt, slower: 1.4 - 0.4 * Float(i) / Float(output.bands.count - 1))
         }
         // A small spatial filter keeps adjacent FFT bins from making sharp
         // corners in the aurora or ridges in the tunnel wall.
@@ -391,13 +397,13 @@ struct VisualizerSmoother {
                 + output.bands[i] * 3 + output.bands[min(63, i + 1)] * 2 + output.bands[min(63, i + 2)]) / 9
         }
         for i in output.components.indices {
-            Self.follow(target.components[i], first: &first.components[i], output: &output.components[i], dt: dt)
+            Self.follow(target.components[i], first: &first.components[i], output: &output.components[i], dt: dt, slower: 1.35 - 0.05 * Float(i))
         }
-        Self.follow(target.bass, first: &first.bass, output: &output.bass, dt: dt)
+        Self.follow(target.bass, first: &first.bass, output: &output.bass, dt: dt, slower: 1.07)
         Self.follow(target.mid, first: &first.mid, output: &output.mid, dt: dt)
         Self.follow(target.treble, first: &first.treble, output: &output.treble, dt: dt)
-        Self.follow(target.level, first: &first.level, output: &output.level, dt: dt)
-        Self.follow(target.centroid, first: &first.centroid, output: &output.centroid, dt: dt)
+        Self.follow(target.level, first: &first.level, output: &output.level, dt: dt, slower: 1.2)
+        Self.follow(target.centroid, first: &first.centroid, output: &output.centroid, dt: dt, slower: 2.0)
         Self.followTransient(target.beat, first: &first.beat, output: &output.beat, dt: dt)
         Self.followTransient(target.trebleBeat, first: &first.trebleBeat, output: &output.trebleBeat, dt: dt)
         Self.followTransient(target.flux, first: &first.flux, output: &output.flux, dt: dt)
@@ -414,12 +420,12 @@ struct VisualizerSmoother {
         spatial.waveform = output.waveform
         return spatial
     }
-    private static func follow(_ value: Float, first: inout Float, output: inout Float, dt: Double) {
+    private static func follow(_ value: Float, first: inout Float, output: inout Float, dt: Double, slower: Float = 1) {
         let target = value.isFinite ? min(1, max(0, value)) : 0
         // The FFT already has attack/release filtering. Another slow envelope
         // erased note attacks; these poles round the geometry without hiding
         // a beat behind several hundred milliseconds of delay.
-        let tau: Float = target > first ? 0.055 : 0.22
+        let tau: Float = (target > first ? 0.055 : 0.22) * slower
         let step = Float(dt) / tau, decay = exp(-step)
         let old = first - target
         output = target + (output - target + old * step) * decay
@@ -431,7 +437,9 @@ struct VisualizerSmoother {
             follow(target, first: &first, output: &output, dt: dt)
             return
         }
-        output += (target - output) * (1 - exp(-Float(dt) / transientAttack))
-        first = output
+        // Two poles here as well, so it leaves from rest instead of at full speed.
+        let step = Float(dt) / transientAttack, decay = exp(-step), old = first - target
+        output = target + (output - target + old * step) * decay
+        first = target + old * decay
     }
 }

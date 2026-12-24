@@ -6,9 +6,12 @@
 // bass) that drift to the lower left and cross, and a few tumbling asteroids.
 // The camera follows the craft: all the scenery drifts steadily along the flight
 // axis, against their heading, with parallax (clouds slowest, then dust stars,
-// bright stars, asteroids). Individual stars light up by the TYPE of sound playing:
-//   kick  -> warm gold flares that ripple out from two fresh epicentres, low in the sky
-//   snare -> an ice-cyan crackle of x-glinting stars scattered across the sky
+// bright stars, asteroids). The stars are the song's spectrum, low notes at the left and
+// high at the right, each part of the sky as bright as its part of the music; the fuller
+// the music, the longer every star is drawn out along the flight. Then, by the TYPE of sound:
+//   kick  -> a pulse of light runs down both trails and lights the stars beside them gold, and
+//            every star is drawn out for a moment, as by a push forward
+//   snare -> an ice-cyan curtain of light that crosses the sky
 //   hat   -> tiny silver glitter in the dust layer, favouring the upper sky
 //   bass  -> a ladder of blue giants (4% of the stars), low in the sky: heavier bass lights more
 //   vocal -> rose stars that light word by word as the lyrics are sung, round a point that travels
@@ -66,8 +69,8 @@ constant int SKYTINT = 195; // 3x3 cover tints (linear RGB), with album strength
 constant int LYR = 204;   // newest sung word: (serial mod 4096, age s, strength, position along its line)
 constant int kTrailN = 56;
 constant int kAst = 10;
-constant int kKick0 = 0, kKickN = 6, kSnare0 = 6, kSnareN = 6, kHat0 = 12, kHatN = 8;
-constant float kKickLife = 0.90, kSnareLife = 0.78, kHatLife = 0.44;   // = slots x min gap (CPU merges closer onsets)
+constant int kSnare0 = 6, kSnareN = 6, kHat0 = 12, kHatN = 8;
+constant float kSnareLife = 0.78, kHatLife = 0.44;   // = slots x min gap (CPU merges closer onsets)
 constant float kWorld = 256.0;    // the sky wraps every 256 H; every y lattice below has a whole number of cells per 256 H
 constant float kTrailGlow = 0.95; // trail glow gain
 // The sky frame: x across the flight axis, y along it (screen p = x m + y f, m = (f.y, -f.x)).
@@ -83,12 +86,6 @@ static inline float unitf(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
 static inline float byteOf(uint h, uint k) { return (float((h >> (8u * k)) & 0xffu) + 0.5) * (1.0 / 256.0); }
 static inline int imod(int a, int m) { int r = a % m; return r < 0 ? r + m : r; }
 static inline float wrapY(float y) { return y - kWorld * floor(y / kWorld); }
-// Distance in sky coordinates, aware of the 256 H wrap.
-static inline float skyDist(float2 a, float2 b) {
-    float2 d = a - b;
-    d.y -= kWorld * rint(d.y / kWorld);
-    return length(d);
-}
 
 // ------------------------------------------------------------ gradient noise, periodic in y
 // 16 unit gradients (no sincos per corner), one integer hash per corner. The y lattice index
@@ -218,54 +215,6 @@ static inline float flare(float t, float attack, float decay) {
     return t <= 0.0 ? 0.0 : smoothstep(0.0, attack, t) * exp(-max(t - attack, 0.0) / decay);
 }
 
-// Kick: every onset lights a FRESH random subset of kick stars (hash of star and onset serial),
-// clustered round the onset's two epicentres and lit outwards like a ripple (1.4 H/s).
-// `starSky`: the star in the bright stars' sky frame, where the epicentres ride.
-// `r0`-`r1`: cluster radius (H); `dec`: decay range (s). Bright kick stars flare (0.05-0.26 H,
-// 0.36-0.60 s); a sprinkle of dust stars closer in sparkles more briefly (0.02-0.15 H, 0.18-0.30 s).
-static float kickLight(uint hs, float2 starSky, constant float4* s, float frac, float calm,
-                       float r0, float r1, float2 dec, uint salt) {
-    float lit = 0.0;
-    for (int j = 0; j < kKickN; j++) {
-        float4 e = s[ONSET + 2 * (kKick0 + j)];
-        if (e.y < 0.0 || e.y > kKickLife || e.z <= 0.001) continue;
-        uint k = hashu(hs ^ (uint(e.x) * 0x9E3779B9u + salt));
-        float r = unitf(k);
-        if (r >= frac) continue;
-        float4 ep = s[ONSET + 2 * (kKick0 + j) + 1];
-        float dm = min(skyDist(starSky, ep.xy), skyDist(starSky, ep.zw));
-        float p = frac * (1.0 - smoothstep(r0, r1, dm));
-        if (r >= p) continue;
-        float member = 1.0 - smoothstep(0.8 * p, p, r);           // soft edge: continuous when calm moves p
-        uint kv = hashu(k ^ 0x5bd1e995u);
-        float t = e.y - dm / 1.4 - 0.03 * byteOf(kv, 0);          // the ripple: 1.4 H/s outwards
-        float atk = mix(0.09, 0.30, calm);
-        float d = mix(dec.x, dec.y, byteOf(kv, 1)) * mix(1.0, 1.6, calm);
-        float env = flare(t, atk, d) * (1.0 - smoothstep(0.63, kKickLife, e.y)) * member;
-        lit = max(lit, env * e.z * mix(0.55, 1.0, byteOf(kv, 2)));
-    }
-    return lit;
-}
-// Snare: a crackle scattered over the sky; each star waits 0-120 ms, leaning to the snare's side.
-static float snareLight(uint hs, float2 starP, float aspect, constant float4* s, float frac, float calm) {
-    float lit = 0.0;
-    for (int j = 0; j < kSnareN; j++) {
-        float4 e = s[ONSET + 2 * (kSnare0 + j)];
-        if (e.y < 0.0 || e.y > kSnareLife || e.z <= 0.001) continue;
-        uint k = hashu(hs ^ (uint(e.x) * 0x9E3779B9u + 0xC2B2AE35u));
-        float side = clamp((starP.x / aspect - 0.5) * 2.3, -1.0, 1.0);
-        float p = frac * clamp(1.0 + 0.9 * e.w * side, 0.15, 1.85);
-        float r = unitf(k);
-        if (r >= p) continue;
-        uint kv = hashu(k ^ 0x27d4eb2du);
-        float t = e.y - 0.12 * byteOf(kv, 0);                     // the crackle: each star waits 0-120 ms
-        float atk = mix(0.08, 0.27, calm);
-        float dec = mix(0.22, 0.38, byteOf(kv, 1)) * mix(1.0, 1.6, calm);
-        float env = flare(t, atk, dec) * (1.0 - smoothstep(0.55, kSnareLife, e.y)) * (1.0 - smoothstep(0.8 * p, p, r));
-        lit = max(lit, env * e.z * mix(0.55, 1.0, byteOf(kv, 2)));
-    }
-    return lit;
-}
 // Hat: glitter in the dust layer; high sounds sit high (where the star was when the hat landed).
 // `starSky`: the star in the dust layer's sky frame; `f`: the flight axis.
 static float hatLight(uint hs, float2 starSky, float2 f, constant float4* s, float frac, float calm) {
@@ -298,6 +247,46 @@ static inline float glint(float2 dpx, float len, bool diag) {
     return exp(-a.y * a.y / 0.35 - a.x / len) + exp(-a.x * a.x / 0.35 - a.y / len);
 }
 
+// ------------------------------------------------ the music, across the whole sky
+// (The owner, 25 Dec 2026: "change how the stars react". Every hit used to light a
+// fresh handful of single stars, which looked like blinking. Now light moves through
+// the stars that are there.)
+
+// Each trail lights the stars it goes by: x, by how much a kick's packet of light, on its
+// way down the trail, lights this place; y and z, how near the pink and the lime trail are.
+// (Not a ring: the owner, "another ring type visualiser bro pls no".)
+static float3 trailLight(constant float4* s, float sAxis, float cAxis) {
+    float3 lit = float3(0.0); float at = (sAxis - s[HDR1].x) / s[HDR1].y;
+    // (Round the head of the trail it fades out, not to an edge.)
+    float ahead = smoothstep(-9.0, 1.0, at) * smoothstep(float(kTrailN + 6), float(kTrailN - 4), at); at = clamp(at, 0.0, float(kTrailN - 1));
+    if (ahead <= 0.0) return lit;
+    int i = min(int(at), kTrailN - 2); float f = at - float(i);
+    for (int k = 0; k < 2; k++) {
+        // (The packet's light spreads a little ahead and behind as well as to the sides.)
+        float4 e = mix(s[TRAIL + k * kTrailN + i], s[TRAIL + k * kTrailN + i + 1], f); float hot = 0.0;
+        for (int j = -3; j <= 3; j++) hot = max(hot, s[TRAIL + k * kTrailN + clamp(i + j, 0, kTrailN - 1)].w * (1.0 - 0.16 * abs(float(j) - f)));
+        float d = cAxis - e.x; lit.x = max(lit.x, hot * exp(-d * d * 26.0)); lit[k + 1] = exp(-d * d * 42.0);
+    }
+    return lit * ahead;
+}
+// A snare is a soft curtain of light that crosses the sky, from the side it sounds on.
+static float snareSweep(float2 p, float aspect, constant float4* s, float calm) {
+    float lit = 0.0;
+    for (int j = 0; j < kSnareN; j++) {
+        float4 e = s[ONSET + 2 * (kSnare0 + j)];
+        if (e.y < 0.0 || e.y > kSnareLife || e.z <= 0.001) continue;
+        float t = e.y / kSnareLife, x = p.x / aspect + 0.16 * (p.y - 0.5), from = e.w > 0.05 || (abs(e.w) <= 0.05 && fract(e.x * 0.5) > 0.25) ? 1.0 - x : x;
+        float off = (from - mix(-0.12, 0.95, t * (1.6 - 0.6 * t))) / 0.085;
+        lit = max(lit, e.z * exp(-off * off) * smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.45, 1.0, t)));
+    }
+    return lit * mix(1.0, 0.45, calm);
+}
+// The sky is the song's spectrum, low notes at the left and high at the right.
+static float skyPart(float x, constant VizUniforms& u) {
+    float t = clamp(x, 0.0, 1.0) * 7.0; int k = min(6, int(t)); float f = t - float(k); f = f * f * (3.0 - 2.0 * f);
+    return mix(u.p[3 + k], u.p[4 + k], f);
+}
+
 struct StarCtx {
     float2 p; float aspect; float resY; float scale;    // scale = resY / 1000
     float2 ps; float2 f; float skyB; float skyD;        // sky frame position, flight axis, bright and dust scrolls
@@ -307,6 +296,8 @@ struct StarCtx {
     float2 lead;
     float wordSerial; float wordAge; float wordStrength; float wordFrac;
     float liveKick; float liveSnare; float liveHat;
+    float beside; float sweep;                          // a kick's and a snare's light here
+    float streak;                                       // how far the stars are drawn out along the flight (px at 1000 px)
 };
 
 // Vocal stars light word by word: each sung word lights a fresh handful round a point that
@@ -329,8 +320,7 @@ static float wordLight(uint hs, float2 starP, StarCtx c) {
 
 // Dust layer: 100 cells per H, 80% occupied, one cell lookup (stars kept 1.7 px inside the cell):
 // about 14,000 faint stars on a 16:9 screen, drifting a little slower than the bright stars.
-// Hats light a fresh subset of them (silver glitter, high in the sky); kicks sprinkle a few gold
-// sparks near their epicentres.
+// Hats light a fresh subset of them (silver glitter, high in the sky).
 static float3 dustLayer(StarCtx c, constant float4* s, thread float3& lit) {
     const float cells = 100.0;
     float2 g = float2(c.ps.x, wrapY(c.ps.y + c.skyD)) * cells;
@@ -354,23 +344,13 @@ static float3 dustLayer(StarCtx c, constant float4* s, thread float3& lit) {
     float2 starSky = sc / cells;
     float sharp = min(1.0, cellPx / 10.0);                 // glints only where the cell has room
     if (c.liveHat > 0.5) {
-        float l = hatLight(h2, starSky, c.f, s, 0.0062 * mix(1.0, 0.55, c.calm), c.calm);
+        float l = hatLight(h2, starSky, c.f, s, 0.0050 * mix(1.0, 0.55, c.calm), c.calm);
         l *= c.gain * mix(1.0, 0.6, c.stage);
         if (l > 0.002) {
             float sig = mix(0.55, 0.95, sqrt(l)) * c.scale;
             lit += kHatCore * (3.0 * l) * starCore(d2, sig);
             lit += kHatHalo * (0.9 * l) * exp(-d2 / (2.0 * 1.25 * 1.25 * c.scale * c.scale + 0.2));
             lit += kHatCore * (0.6 * l * sharp * (1.0 - c.calm)) * glint(toScreen(dpx, c.f), 0.9 * c.scale + 0.2, false);
-        }
-    }
-    if (c.liveKick > 0.5) {
-        float2 amongBright = float2(starSky.x, wrapY(starSky.y - c.skyD + c.skyB));   // where the epicentres ride
-        float l = kickLight(h2, amongBright, s, 0.07 * mix(1.0, 0.55, c.calm), c.calm, 0.02, 0.15,
-                            float2(0.18, 0.30), 0x3C6EF372u);
-        l *= c.gain * mix(1.0, 0.35, c.stage);
-        if (l > 0.002) {
-            lit += float3(1.0, 0.80, 0.50) * (2.0 * l) * starCore(d2, mix(0.55, 0.95, sqrt(l)) * c.scale);
-            lit += kKickHalo * (1.0 * l) * exp(-d2 / (2.0 * 1.35 * 1.35 * c.scale * c.scale + 0.2));
         }
     }
     return col;
@@ -394,8 +374,12 @@ static float3 brightLayer(StarCtx c, constant float4* s, thread float3& lit) {
             if ((h & 255u) > 196u) continue;
             float2 sc = float2(ci) + 0.06 + 0.88 * float2(byteOf(h, 1), byteOf(h, 2));
             float2 dpx = (g - sc) * cellPx;
-            float d2 = dot(dpx, dpx);
-            if (d2 > reach * reach) continue;
+            if (dot(dpx, dpx) > reach * reach) continue;
+            // The fuller the music, the longer each is drawn out along the flight.
+            float half_ = min(0.5 * c.streak * c.scale, 0.62 * reach) * (0.45 + 0.55 * byteOf(h, 2)), was = dpx.y;
+            dpx.y -= clamp(dpx.y, -half_, half_);
+            float d2 = dot(dpx, dpx), spread = 1.0 / (1.0 + 0.34 * half_ / max(0.5, c.scale));
+            float ends = 1.0 - smoothstep(0.75 * reach, reach, abs(was));
             float r0 = byteOf(h, 3);
             uint h2 = hashu(h ^ 0x02e5be93U);
             uint type = (h2 >> 8) % 100u;
@@ -404,22 +388,20 @@ static float3 brightLayer(StarCtx c, constant float4* s, thread float3& lit) {
             float rate = 0.0981748 * float(4u + (h2 & 31u));
             float tw = 1.0 - (0.08 + 0.20 * c.pad) * (0.5 + 0.5 * sin(c.twClock * rate + 6.2832 * byteOf(h2, 3)));
             float sigRest = (0.55 + 0.20 * mag) * c.scale;
-            rest += kStarWhite * mag * tw * starCore(d2, sigRest);
+            rest += kStarWhite * mag * tw * starCore(d2, sigRest) * mix(1.0, spread, 0.75) * ends;
 
-            float2 starSky = sc / cells;                          // sky position (H), y in [0, 256)
             float2 dscr = toScreen(dpx, c.f);                     // the same offset on the screen (px)
             float2 starP = c.p - dscr / c.resY;                   // screen position (H)
             float l = 0.0;
             float3 coreT = float3(1.0), halo = float3(0.0);
             float sigLit = 1.2, haloSig = 2.4, haloAmt = 0.9, gainCore = 1.6, glen = 0.0, stageDim = 0.5;
             bool diag = false;
-            if (type < 30u) {                       // kick: gold flares rippling out of the epicentres
-                if (c.liveKick > 0.5) l = kickLight(h2, starSky, s, 0.75 * mix(1.0, 0.55, c.calm), c.calm,
-                                                    0.05, 0.26, float2(0.36, 0.60), 0x632BE5ABu);
+            if (type < 30u) {                       // kick: gold, beside the trails
+                l = 0.90 * c.beside;
                 coreT = kKickCore; halo = kKickHalo; sigLit = 1.6; haloSig = 3.8; haloAmt = 1.0; gainCore = 2.2;
                 glen = byteOf(h2, 2) > 0.55 ? 7.0 : 0.0; stageDim = 0.35;
-            } else if (type < 48u) {                // snare: an ice-cyan crackle with x glints
-                if (c.liveSnare > 0.5) l = snareLight(h2, starP, c.aspect, s, 0.18 * mix(1.0, 0.55, c.calm), c.calm);
+            } else if (type < 48u) {                // snare: ice, as the curtain passes
+                l = 0.85 * c.sweep;
                 coreT = kSnareCore; halo = kSnareHalo; sigLit = 1.4; haloSig = 2.6; haloAmt = 1.1; gainCore = 2.4;
                 glen = byteOf(h2, 2) > 0.35 ? 6.0 : 0.0; diag = true; stageDim = 0.45;
             } else if (type < 60u) {                // vocal: around the lead craft, shimmering while sung
@@ -646,10 +628,21 @@ fragment float4 starTrailsFragment(FSQuadOut in [[stage_in]], constant VizUnifor
     c.wordSerial = lyr.x; c.wordAge = lyr.y; c.wordStrength = lyr.z; c.wordFrac = lyr.w;
     float4 live = s[LIVE];
     c.liveKick = live.x; c.liveSnare = live.y; c.liveHat = live.z;
+    float full = u.p[11];
+    float3 near = trailLight(s, -dot(p - hdr0.xy, f), dot(p - hdr0.xy, n)) * mix(1.0, 0.45, calm);
+    c.beside = near.x;
+    c.sweep = c.liveSnare > 0.5 ? snareSweep(p, aspect, s, calm) : 0.0;
+    c.streak = (1.0 + 13.0 * full * full * (0.45 + 0.55 * c.bass) + 11.0 * env0.x) * mix(1.0, 0.35, calm);   // (a kick is a push forward)
     float3 soundLight = float3(0.0);
     float3 stars = dustLayer(c, s, soundLight);
     stars += brightLayer(c, s, soundLight);
-    stars *= mix(1.0, 0.88, stage);                          // resting stars step back a little behind the lyrics
+    // Each part of the sky is as bright as its part of the song, and light
+    // that goes by brightens every star it passes.
+    float part = skyPart(in.uv.x, u), swell = smoothstep(0.12, 0.80, part), gainAll = c.gain * mix(1.0, 0.5, stage) * mix(1.0, 0.5, calm);
+    float3 tone = mix(kBassHalo, mix(kVocalHalo, kSnareHalo, smoothstep(0.45, 1.0, in.uv.x)), smoothstep(0.0, 0.5, in.uv.x));
+    stars *= mix(1.0, 0.88, stage) * (0.72 + 1.15 * swell * gainAll);   // (and step back a little behind the lyrics)
+    stars += stars * (tone * 0.9 * swell + kKickCore * (3.0 * c.beside + 0.5 * env0.x) + kSnareCore * 2.0 * c.sweep
+                      + kVocalHalo * 1.6 * near.y * c.vocal + float3(0.72, 1.0, 0.30) * 0.5 * near.z * c.bass) * gainAll;
     stars += soundLight;                                     // sound colours keep their meaning on any cover
 
     // Asteroids behind the trails (far) and in front (near, blurred): cull with one compare each.
@@ -669,6 +662,7 @@ fragment float4 starTrailsFragment(FSQuadOut in [[stage_in]], constant VizUnifor
         if (a1.y > 0.45) front = float4(mix(front.rgb, sp.rgb, sp.a), max(front.a, sp.a));
         else back = float4(mix(back.rgb, sp.rgb, sp.a), max(back.a, sp.a));
     }
+    col += neb.cloud * (kKickHalo * 0.10 * c.beside + kSnareHalo * 0.07 * c.sweep) * gainAll;
     col += stars * (1.0 - back.a);
     col = mix(col, back.rgb, back.a);
 

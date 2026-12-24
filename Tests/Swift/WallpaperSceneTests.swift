@@ -1,3 +1,4 @@
+import Metal
 import simd
 import XCTest
 @testable import VersoCustom
@@ -162,6 +163,23 @@ final class WallpaperSceneTests: XCTestCase {
         for time in stride(from: 0.0, to: 260, by: 3) { XCTAssertGreaterThan(strength(at(time)), strength(cover) * 0.75) }
         let grey = [Float(0.2), 0.8, 0.5, 0.1, 0.35].map { ShaderBackgroundRenderer.oklab(SIMD3(repeating: $0)) }
         for time in stride(from: 0.0, to: 260, by: 9) { XCTAssertLessThan(strength(SceneColours.moved(grey, time: time, drive: 0)), 0.002) }
+    }
+
+    /// Light Trails' photograph is in the app, and its windows are told apart.
+    @MainActor func testTheCityHasItsPictures() throws {
+        let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
+        let city = try SceneProgram(.lightTrails, device: gpu, library: library); XCTAssertEqual(city.pictures.count, 2)
+        XCTAssertGreaterThan(city.pictures[0].mipmapLevelCount, 6); XCTAssertEqual(Double(city.pictures[0].width) / Double(city.pictures[0].height), 1.5, accuracy: 0.01)
+        for style in ShaderStyle.allCases where style != .lightTrails { XCTAssertTrue(style.pictures.isEmpty) }
+    }
+    /// The older eight are given how full the music is, and run by it.
+    func testTheOlderScenesRunFasterInAChorus() {
+        func pace(_ level: Float) -> Double {
+            var smoother = VisualizerSmoother(), sound = AudioSnapshot()
+            for i in 0..<600 { let loud = i < 300 ? 0.75 : level; sound.level = loud; for k in sound.bands.indices { sound.bands[k] = loud }; _ = smoother.frame(sound, at: Double(i) / 60) }
+            XCTAssertLessThanOrEqual(smoother.fullness.pace(calm: true), 1); return smoother.fullness.pace(calm: false)
+        }
+        XCTAssertGreaterThan(pace(0.75), 1.2); XCTAssertLessThan(pace(0.22), 0.75)
     }
 
     /// The history goes back in time row by row, at one pace whatever the
