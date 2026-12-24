@@ -689,9 +689,9 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(Renderer.choose(current: nil, display: nil, readyOnCurrent: false, readyOnDisplay: false), .none)
     }
 
-    /// The direct renderer must look like the SwiftUI pipeline it replaced:
-    /// the effect, the album gradient (interpolated perceptually) blended in
-    /// `.color` mode, then saturation.
+    /// The direct renderer draws each effect as its own function does, in
+    /// the cover's colours: the effect's light, the colour of the place on
+    /// the screen (`albumColour`), then saturation. Worked out here on the CPU.
     @MainActor
     func testDirectRenderMatchesTheSwiftUIEffect() throws {
         let size = CGSize(width: 192, height: 108)
@@ -700,7 +700,7 @@ final class WallpaperEnergyTests: XCTestCase {
             SIMD3(0.8, 0.6, 0.7), SIMD3(0.5, 0.5, 0.5), SIMD3(0.12, 0.9, 0.9), SIMD3(0.4, 0.3, 0.3), SIMD3(0.7, 0.7, 0.75),
         ])
         for style in [ShaderStyle.plasma, .aurora, .silk, .tidal] {
-            let reference = try swiftUIRender(style, palette: palette, size: size, vividness: 1.25)
+            let reference = graded(try swiftUIRender(style, palette: palette, size: size), palette: palette, size: size, vividness: 1.25)
             let direct = try metalRender(style, palette: palette, size: size, vividness: 1.25)
             XCTAssertEqual(reference.count, direct.count)
             var difference = 0.0, referenceLevel = 0.0
@@ -718,23 +718,84 @@ final class WallpaperEnergyTests: XCTestCase {
     }
 
     @MainActor
-    private func swiftUIRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize,
-                               vividness: Double) throws -> [UInt8] {
+    private func swiftUIRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize) throws -> [UInt8] {
         var arguments: [Shader.Argument] = [.float2(size.width, size.height), .float(12.5), .float(8.75),
             .color(AlbumWallpaperPalette.color(palette.stops[0])), .color(AlbumWallpaperPalette.color(palette.stops[2]))]
         if style == .aurora { arguments.append(.float3(0, 0, 0)) }
         let shader = Shader(function: ShaderFunction(library: .default, name: style.functionName), arguments: arguments)
-        let view = ZStack {
-            Rectangle().colorEffect(shader)
-            palette.gradient.blendMode(.color)
-        }
-        .compositingGroup()
-        .saturation(vividness)
-        .frame(width: size.width, height: size.height)
+        let view = Rectangle().colorEffect(shader)
+            .frame(width: size.width, height: size.height)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage)
         return try rgba(image, size: size)
+    }
+
+    private static func lab(_ rgb: SIMD3<Float>) -> OKLab {
+        let c = ShaderBackgroundRenderer.oklab(rgb)
+        return OKLab(l: Double(c.x), a: Double(c.y), b: Double(c.z))
+    }
+
+    /// The cover's colour at a place on the screen (shares of it), in sRGB.
+    private func albumColour(_ x: Double, _ y: Double, _ stops: [OKLab]) -> SIMD3<Double> {
+        let places = [(0.08, 0.12), (0.88, 0.05), (0.50, 0.52), (0.10, 0.92), (0.94, 0.90)]
+        var l = 0.0, a = 0.0, b = 0.0, total = 0.0, rich = 0.0
+        for (stop, place) in zip(stops, places) {
+            let w = pow(1 / (0.045 + pow(x - place.0, 2) + pow(y - place.1, 2)), 2)
+            l += stop.l * w; a += stop.a * w; b += stop.b * w; rich += hypot(stop.a, stop.b) * w; total += w
+        }
+        l /= total; a /= total; b /= total
+        let k = min(1, max(0, (hypot(a, b) / max(rich / total, 1e-3) - 0.25) / 0.55))
+        let more = 1 + 0.22 * k * k * (3 - 2 * k)
+        a *= more; b *= more
+        let p = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3), m = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
+        let s = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
+        func encoded(_ v: Double) -> Double {
+            let v = min(1, max(0, v))
+            return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055
+        }
+        return SIMD3(encoded(4.0767416621 * p - 3.3077115913 * m + 0.2309699292 * s),
+                     encoded(-1.2684380046 * p + 2.6097574011 * m - 0.3413193965 * s),
+                     encoded(-0.0041960863 * p - 0.7034186147 * m + 1.7076147010 * s))
+    }
+
+    private func graded(_ effect: [UInt8], palette: AlbumWallpaperPalette, size: CGSize, vividness: Double) -> [UInt8] {
+        let stops = palette.stops.map(Self.lab)
+        let width = Int(size.width), height = Int(size.height)
+        func light(_ c: SIMD3<Double>) -> Double { 0.3 * c.x + 0.59 * c.y + 0.11 * c.z }
+        var out = effect
+        for y in 0..<height { for x in 0..<width {
+            let i = (y * width + x) * 4
+            let lit = light(SIMD3(Double(effect[i]), Double(effect[i + 1]), Double(effect[i + 2])) / 255)
+            let album = albumColour((Double(x) + 0.5) / size.width, (Double(y) + 0.5) / size.height, stops)
+            let own = max(light(album), 0.02)
+            var c = album * (lit / own)
+            if lit > own {
+                c = album + (lit - own)
+                let l = light(c), low = c.min(), high = c.max()
+                if low < 0 { c = l + (c - l) * l / max(l - low, 1e-5) }
+                if high > 1 { c = l + (c - l) * (1 - l) / max(high - l, 1e-5) }
+            }
+            let grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
+            c = grey + (c - grey) * vividness
+            for k in 0..<3 { out[i + k] = UInt8((min(1, max(0, c[k])) * 255).rounded()) }
+        } }
+        return out
+    }
+
+    /// The cover's colours lie in no hard bands: across the screen, no step
+    /// between neighbouring places is a jump, even with opposite hues.
+    func testTheCoversColoursMeltIntoEachOther() {
+        let opposite = [SIMD3<Float>(1.0, 0.55, 0.1), SIMD3(0.1, 0.35, 1.0), SIMD3(1.0, 0.5, 0.05), SIMD3(0.05, 0.4, 0.95), SIMD3(1.0, 0.6, 0.2)]
+            .map(Self.lab)
+        for row in stride(from: 0.05, to: 1, by: 0.1) {
+            var before = albumColour(0, row, opposite)
+            for x in stride(from: 0.005, through: 1, by: 0.005) {
+                let here = albumColour(x, row, opposite), step = here - before
+                XCTAssertLessThan(max(abs(step.x), abs(step.y), abs(step.z)), 0.05, "at \(x), \(row)")
+                before = here
+            }
+        }
     }
 
     @MainActor

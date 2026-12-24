@@ -947,12 +947,9 @@ static float3 wlFromOKLab(float3 c) {
     return wlEncodeSRGB(clamp(linear, 0.0, 1.0));
 }
 
-// The album gradient runs corner to corner, top-leading to bottom-trailing,
-// through five evenly spaced stops -- the layer that used to sit on top.
-// SwiftUI blends gradient stops perceptually, so the stops arrive in OKLab.
+// The cover's five colours, mixed perceptually: they arrive in OKLab.
 static float3 wlAlbumGradient(float2 position, float2 size, constant float4 *stops) {
-    // The cover's five colours, each round a place of its own and melting
-    // into the others: no straight bands across the screen.
+    // Each round a place of its own, melting into the others: no straight bands across the screen.
     float2 at = position / max(size, 1e-3);
     const float2 places[5] = { float2(0.08, 0.12), float2(0.88, 0.05), float2(0.50, 0.52), float2(0.10, 0.92), float2(0.94, 0.90) };
     float3 sum = 0; float total = 0, rich = 0;
@@ -970,7 +967,7 @@ static float3 wlAlbumGradient(float2 position, float2 size, constant float4 *sto
     return wlFromOKLab(mixed);
 }
 
-// `.color` blend: the gradient's hue and saturation, the effect's luminosity;
+// The cover's hue and saturation, the effect's luminosity;
 // then a luminance-preserving saturation for colour richness.
 static half4 wlGrade(half4 effect, float2 position, constant WLBackgroundUniforms &u, constant float4 *stops) {
     float3 lit = clamp(float3(effect.rgb), 0.0, 1.0);
