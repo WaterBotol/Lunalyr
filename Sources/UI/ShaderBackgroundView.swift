@@ -49,7 +49,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
         case .ripple: return "A dark pool of dots. Kicks, snares and hats each drop into it, and the voice leaves a wake."
         case .paper: return "Layers of cut paper. The sound opens hollows in them, and every hit is a ring that runs outwards."
-        case .lightTrails: return "Looking down into a neon city in the fog. The tower’s windows are the spectrum, traffic surges with the kick, and one bright rider is the voice."
+        case .lightTrails: return "Looking down into a neon city at night. The tower’s windows are the spectrum, traffic surges with the kick, and one bright rider is the voice."
         case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound. Snares are lightning."
         case .waves: return "Range behind range of swell: highs far away, bass up close, spray from the snare, and a sun that climbs with the voice."
         case .wormhole: return "Down a tunnel of light. The sound runs along its walls, and the tune winds away down it."

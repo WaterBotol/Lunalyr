@@ -168,7 +168,7 @@ final class WallpaperSceneTests: XCTestCase {
     /// Light Trails' photograph is in the app, and its windows are told apart.
     @MainActor func testTheCityHasItsPictures() throws {
         let gpu = try XCTUnwrap(MTLCreateSystemDefaultDevice()), library = try XCTUnwrap(gpu.makeDefaultLibrary())
-        let city = try SceneProgram(.lightTrails, device: gpu, library: library); XCTAssertEqual(city.pictures.count, 2)
+        let city = try SceneProgram(.lightTrails, device: gpu, library: library); XCTAssertEqual(city.pictures.count, 3)
         XCTAssertGreaterThan(city.pictures[0].mipmapLevelCount, 6); XCTAssertEqual(Double(city.pictures[0].width) / Double(city.pictures[0].height), 1.5, accuracy: 0.01)
         for style in ShaderStyle.allCases where style != .lightTrails { XCTAssertTrue(style.pictures.isEmpty) }
     }

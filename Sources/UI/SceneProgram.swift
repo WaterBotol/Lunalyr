@@ -143,9 +143,11 @@ final class SceneSoundBuffers {
 extension ShaderStyle {
     struct Picture { var name: String, kind: String, softens: Bool }
     /// Light Trails is lit from a photograph: how light each place is, and
-    /// which window it belongs to (made by Tools/city-night.swift).
+    /// which window it belongs to, and the road with its traffic by itself (made by
+    /// Tools/city-night.swift).
     var pictures: [Picture] {
-        self == .lightTrails ? [Picture(name: "CityNight", kind: "jpg", softens: true), Picture(name: "CityWindows", kind: "png", softens: false)] : []
+        self == .lightTrails ? [Picture(name: "CityNight", kind: "jpg", softens: true), Picture(name: "CityWindows", kind: "png", softens: false),
+                                 Picture(name: "CityRoad", kind: "jpg", softens: true)] : []
     }
     /// The scene whose pieces are where they are because of where they were.
     var bodies: SceneBodies.Kind? { self == .flock ? .flock : nil }

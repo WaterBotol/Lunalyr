@@ -1,5 +1,6 @@
 // The city of Light Trails from its photograph: `CityNight.jpg`, how light
-// each place is, and `CityWindows.png`, which window each place belongs to
+// each place is with its traffic taken off, `CityRoad.jpg`, that traffic and its
+// road by themselves, in colour, and `CityWindows.png`, which window each place belongs to
 // (1...255 at random, one number a window), for the shader to light by.
 // swiftc -O Tools/city-night.swift -o city-night && ./city-night photo.jpg Sources/Resources/City 2880
 import AppKit
@@ -18,11 +19,19 @@ let roads: [[(Double, Double, Double)]] = [
     [(0.315, 0.52, 0.020), (0.270, 0.60, 0.028), (0.252, 0.70, 0.022), (0.262, 0.85, 0.030), (0.285, 1.0, 0.030)],
     [(0.507, 0.40, 0.012), (0.503, 0.455, 0.014), (0.480, 0.50, 0.014)], [(0.408, 0.715, 0.014), (0.462, 0.722, 0.014)], [(0.205, 0.715, 0.012), (0.243, 0.718, 0.012)]]
 let tall = Double(H) / Double(W)
+var colour = [UInt8](repeating: 0, count: W * H * 4), traffic = [Float](repeating: 0, count: W * H)
+let cc = CGContext(data: &colour, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+cc.interpolationQuality = .high; cc.draw(source, in: CGRect(x: 0, y: 0, width: W, height: H))
 for y in 0..<H { for x in 0..<W { let u = (Double(x) + 0.5) / Double(W), v = (Double(y) + 0.5) / Double(H); if u < 0.2 || u > 0.53 || v < 0.24 { continue }; var on = 0.0
     // (The glass of the tower on the left keeps what it mirrors.)
     if u < 0.2445 && !(v > 0.69 && v < 0.75) { continue }
     for road in roads { for (a, b) in zip(road, road.dropFirst()) { let ax = a.0, ay = a.1 * tall, bx = b.0, by = b.1 * tall, px = u - ax, py = v * tall - ay, dx = bx - ax, dy = by - ay, t = min(1, max(0, (px * dx + py * dy) / (dx * dx + dy * dy))), d = hypot(px - dx * t, py - dy * t), r = a.2 + (b.2 - a.2) * t; on = max(on, min(1, max(0, (r * 1.18 - d) / (r * 0.18)))) } }
-    if on > 0 { let k = y * W + x, was = Double(grey[k]); grey[k] = UInt8(max(0, min(255, was + (min(was, 13 + 7 * Double((x &* 7919 &+ y &* 104729) % 97) / 97) - was) * on * on * (3 - 2 * on)))) } } }
+    if on > 0 { let k = y * W + x, was = Double(grey[k]); traffic[k] = Float(on * on * (3 - 2 * on)); grey[k] = UInt8(max(0, min(255, was + (min(was, 13 + 7 * Double((x &* 7919 &+ y &* 104729) % 97) / 97) - was) * on * on * (3 - 2 * on)))) } } }
+// (What the shader cuts it out of the picture by: `cityRoad`.)
+let rx = Int(0.19 * Double(W)), ry = Int(0.22 * Double(H)), rw = Int(0.36 * Double(W)), rh = Int(0.78 * Double(H)); var road = [UInt8](repeating: 0, count: rw * rh * 4)
+for y in 0..<rh { for x in 0..<rw { let k = (y + ry) * W + x + rx; for c in 0..<3 { road[(y * rw + x) * 4 + c] = UInt8(Float(colour[k * 4 + c]) * traffic[k]) } } }
+let roadImage = CGContext(data: &road, width: rw, height: rh, bitsPerComponent: 8, bytesPerRow: rw * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
+try! NSBitmapImageRep(cgImage: roadImage).representation(using: .jpeg, properties: [.compressionFactor: 0.84])!.write(to: URL(fileURLWithPath: a[2] + "/CityRoad.jpg"))
 func save(_ bytes: inout [UInt8], _ w: Int, _ h: Int, _ name: String, _ type: NSBitmapImageRep.FileType) {
     let made = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: CGImageAlphaInfo.none.rawValue)!.makeImage()!
     try! NSBitmapImageRep(cgImage: made).representation(using: type, properties: [.compressionFactor: 0.82])!.write(to: URL(fileURLWithPath: a[2] + "/" + name))

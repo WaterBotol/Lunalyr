@@ -463,10 +463,12 @@ FRAG(wlPaperGround, WLSceneVertex) {
 // the visualiser: the tower on the right is lit floor over floor by the
 // spectrum, low notes at its left and high at its right, the bass climbs the
 // one on the left, and the far ones glimmer with the highs, all in patches of
-// neon that drift over the city. The traffic is ours, on the same road: more of
-// it and faster the fuller the music, a kick runs away down it, and one bright
-// rider is the voice. Fog rolls through, thick in a quiet passage and lit by
-// what is under it, and it rains a little.
+// neon that drift over the city. The trails on the road are the photograph's too,
+// as tangled as they are there, with light running through them both ways and a
+// few wild ones across them: more and faster the fuller the music. (The owner,
+// of clean lanes drawn in their place: "too basic and fake feeling i liked the
+// chaotic bit".) A kick runs away down the road, and one bright rider is the
+// voice. There is a breath of fog, and it rains a little.
 constant float cityWide = 1.5;   // the photograph's shape
 /// The road at height `y` of the picture (0 top): its left edge and its right.
 static float2 roadAt(float y) {
@@ -480,32 +482,50 @@ static float2 roadAt(float y) {
 }
 /// As strong a colour as light can be.
 static float3 vivid(float3 c) { float g = dot(c, float3(0.30, 0.55, 0.15)); return max(0.0, g + (c - g) * 1.75); }
+/// How far down the road height `y` is, in widths of it (0 at the bottom).
+static float down(float y) { return 3.83 * (1.0 - y) + 0.425 * (1.0 / max(0.030, y - 0.20) - 1.25); }
 /// Neon in patches: which of the album's colours is at `p`, moving over the city.
 static float3 neon(float2 p, Stops stops, U u, float light, float strong) {
     float w = noise1(p * float2(3.4, 2.6) + float2(u.flow * 0.045, 4.0)) * 0.65 + noise1(p * float2(7.5, 5.0) - float2(3.0, u.flow * 0.060)) * 0.35;
     float3 c = album(stops, w * 9.0 + u.flow * 0.035, light); return mix(c, vivid(c), strong);
 }
-/// Traffic at `along` the road (its depth) and `across` it (0...1): light.
-static float3 traffic(float along, float across, float px, Stops stops, U u, S s) {
-    float3 c = 0.0;
+/// Where `CityRoad` lies in the picture.
+constant float4 cityRoad = float4(0.19, 0.22, 0.36, 0.78);
+/// Light that runs along the road: how much of it is at `across` and `along`
+/// now, `way` 1 for what comes and -1 for what goes. Nothing in it keeps step
+/// with anything else, as in traffic.
+static float running(float across, float along, float way, float t) {
+    float a = noise1(float2(across * 17.0 + 3.0, along * 0.75 + way * t * 0.95)), b = noise1(float2(across * 43.0 + 40.0, along * 1.35 + way * t * 1.75)), c = noise1(float2(across * 90.0 + 90.0, along * 2.5 + way * t * 3.0));
+    // (Mostly dark between: light that is everywhere is not seen to move.)
+    return 2.3 * smoothstep(0.52, 0.92, a) + 1.9 * smoothstep(0.60, 0.95, b) + 1.2 * smoothstep(0.64, 0.95, c);
+}
+/// The traffic: the trails in the photograph, as tangled as they are (`shot`,
+/// its colours there), and some that cut across them.
+static float3 traffic(float3 shot, float along, float across, float inside, float px, Stops stops, U u, S s) {
+    float full = s.info.z, t = u.flow, surge = 0.0; float3 c = 0.0;
     // A kick runs away down the road.
-    float surge = 0.0; for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 1.8 || e.y <= 0.0) continue; float d = (along - 0.75 - e.x * 2.1) / (0.16 + 0.35 * e.x); surge += e.y * exp(-d * d) * exp(-e.x * 1.1); }
-    for (int k = 0; k < 9; k++) {
-        float f = float(k), own = hash1(float2(f, 7.0)), lane = (f + 0.5 + 0.34 * (own - 0.5)) / 9.0; bool coming = k < 4; if (abs(across - lane) > 0.12) continue;
-        float speed = (0.17 + 0.12 * own) * (coming ? 1.0 : -1.0), at = along * 0.55 + u.flow * speed + own * 5.0;
-        // Each lane: the lines a shutter left open draws, faint, and the cars on them.
-        float sway = 0.006 * sin(along * 3.0 + own * 9.0), gap = 0.008 + 0.010 * own; float2 line = float2(across - lane - gap - sway, across - lane + gap - sway); float thin = max(0.0030 + 0.0025 * own, px * 0.8), full = min(1.0, 0.0045 / thin * 0.6 + 0.4);
-        float drawn = (exp(-line.x * line.x / (thin * thin)) + exp(-line.y * line.y / (thin * thin))) * full;
-        float cell = floor(at), in_ = fract(at), car = hash1(float2(cell, f + 20.0)), long_ = 0.22 + 0.62 * hash1(float2(cell, f + 40.0));
-        float body = smoothstep(0.80 - 0.66 * s.info.z, 0.95 - 0.66 * s.info.z, car) * (coming ? smoothstep(0.0, 0.02, in_ - 0.04) * smoothstep(0.04 + long_, 0.04, in_) : smoothstep(0.98, 0.95, in_) * smoothstep(0.96 - long_, 0.96, in_)) * (0.5 + 0.9 * car);
-        float part = heard(s, along * 0.10, 0.10 + 0.80 * lane), still = (0.03 + 0.22 * part + 0.10 * s.info.z) * (0.3 + 1.2 * own), moving = body * (0.9 + 2.4 * part) + 1.5 * surge;
-        float3 ink = coming ? mix(vivid(album(stops, own < 0.5 ? 1.0 : 2.0, 0.84)), float3(1.0), 0.30) : vivid(album(stops, floor(own * 3.0) + 2.6, 0.62));
-        c += ink * drawn * (still + moving) + float3(0.7) * drawn * moving * 0.25;
-        // The light it lays on the road.
-        float wide = across - lane; c += ink * exp(-wide * wide * 300.0) * (0.06 * still + 0.16 * moving);
+    for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 1.8 || e.y <= 0.0) continue; float d = (along + 0.3 - e.x * 5.0) / (0.45 + 0.6 * e.x); surge += e.y * exp(-d * d) * exp(-e.x * 1.1); }
+    // White lamps come, red ones go, and what is orange is the road under its street lamps.
+    shot *= shot; float white = min(shot.r, min(shot.g, shot.b)), red = max(0.0, shot.r - shot.g * 1.35), amber = max(0.0, min(shot.r, shot.g * 1.7) - shot.b * 1.25);
+    float going = smoothstep(0.30, 0.44, across), part = heard(s, clamp(along, 0.0, 12.0) * 0.16, clamp(0.10 + 0.75 * across, 0.0, 1.0)), run = running(across, along, going > 0.5 ? -1.0 : 1.0, t);
+    float lamp = white + 0.55 * red, lit_ = lamp * (0.030 + 0.045 * full + (0.35 + 1.1 * part) * run * (0.35 + 0.75 * full) + 0.9 * surge);
+    float hue = noise1(float2(across * 7.0 + 5.0, along * 0.22 + t * 0.05)); float3 comes = mix(vivid(album(stops, 1.0 + 1.4 * hue, 0.84)), float3(1.0), 0.34), goes = vivid(album(stops, 2.7 + 2.4 * hue, 0.64));
+    c += mix(comes, mix(goes, float3(1.0), 0.45 * smoothstep(0.25, 0.9, white)), going) * lit_ * 2.0 + goes * red * 0.8 * (0.05 + run * (0.35 + 0.7 * part) * (0.35 + 0.75 * full) + surge);
+    c += mix(album(stops, 3.0, 0.62), album(stops, 1.0, 0.70), 0.4) * amber * (0.16 + 0.34 * s.pad + 0.20 * s.bass);
+    // The wild ones: they change lanes, cross, swell and thin out, and some flicker.
+    if (inside > 0.0) for (int k = 0; k < 16; k++) {
+        float f = float(k), own = hash1(float2(f, 31.0)), other = hash1(float2(f, 57.0)), way = own < 0.45 ? 1.0 : -1.0, z = along + 0.6 * other;
+        float lane = mix(0.02, 0.98, fract(own * 7.3)) + 0.085 * sin(z * (0.45 + 0.75 * other) + f * 2.1 + t * 0.10 * way) + 0.030 * sin(z * (1.5 + 0.9 * own) - f - t * 0.17);
+        float wide = across - lane; if (abs(wide) > 0.09) continue;
+        float at = z * (0.20 + 0.14 * other) + way * t * (0.26 + 0.26 * own) + own * 9.0, cell = floor(at), in_ = fract(at), car = hash1(float2(cell, f + 20.0)); if (way < 0.0) in_ = 1.0 - in_;
+        float body = smoothstep(0.92 - 0.62 * full, 1.0 - 0.55 * full, car + 0.10) * smoothstep(0.0, 0.11, in_) * exp(-max(0.0, in_ - 0.09) * (2.4 + 4.0 * other)) * smoothstep(1.0, 0.7, in_) * (0.4 + 1.0 * car);
+        float thin = max((0.0015 + 0.0036 * other * other) * (0.5 + 0.9 * noise1(float2(z * 1.8, f))) * (0.45 + 0.55 * smoothstep(0.02, 0.16, in_)), px * 0.70), pair = 0.006 + 0.012 * own, blink = own > 0.80 ? step(0.45, fract(z * 4.5)) : 1.0;
+        float drawn = (exp(-pow((wide - pair) / thin, 2.0)) + 0.8 * exp(-pow((wide + pair) / thin, 2.0))) * min(1.0, 0.0030 / thin + 0.35), head = exp(-pow((in_ - 0.10) * 22.0, 2.0)) * (exp(-pow((wide - pair) / (thin * 1.7), 2.0)) + exp(-pow((wide + pair) / (thin * 1.7), 2.0)));
+        float3 ink = way > 0.0 ? mix(vivid(album(stops, 1.0 + own * 2.0, 0.84)), float3(1.0), 0.35) : vivid(album(stops, 2.4 + 3.0 * other, 0.66));
+        float loud = 0.55 + 1.5 * heard(s, clamp(along, 0.0, 12.0) * 0.16, fract(own * 3.7)) + 0.9 * surge; c += (ink * drawn * blink * body * 1.5 + mix(ink, float3(1.0), 0.6) * head * body * 1.1 + ink * body * exp(-wide * wide * 900.0) * 0.045) * loud * inside;
     }
-    // The rider: the voice.
-    { float lane = 0.44 + 0.22 * (s.pitch - 0.5), at = fract(-u.flow * 0.11) * 3.6, d = along - at, tail = d < 0.0 ? exp(d * 2.6) : exp(-d * d * 260.0), wide = across - lane; c += mix(album(stops, 1.0, 0.95), float3(1.0), 0.5) * s.vocal * tail * (2.6 * exp(-wide * wide / max(0.00006, px * px)) + 0.22 * exp(-wide * wide * 260.0)); }
+    // The rider: the voice, weaving through them.
+    if (inside > 0.0) { float2 note = tune(s, clamp(along * 0.30, 0.0, 3.5)); float lane = 0.50 + 0.70 * (note.x - 0.5) + 0.05 * sin(along * 0.9 - t * 0.6), at = 9.5 - fract(t * 0.10) * 10.5, d = along - at, tail = d > 0.0 ? exp(-d * 0.85) : exp(-d * d * 60.0), wide = across - lane; c += mix(album(stops, 1.0, 0.95), float3(1.0), 0.5) * s.vocal * tail * (2.4 * exp(-wide * wide / max(0.00007, px * px)) + 0.20 * exp(-wide * wide * 260.0)) * inside; }
     return c;
 }
 /// Fog at `q`, `deep` its layer (0 far, 1 near): how thick.
@@ -513,7 +533,7 @@ static float fogAt(float2 q, float deep, float t) {
     float2 p = q * mix(3.4, 1.5, deep) + float2(t * mix(0.030, 0.075, deep), t * 0.012 - deep * 7.0); float bend = noise1(p * 0.7 + t * 0.02);
     return smoothstep(0.34, 0.74, layers<3>(p + bend * 0.9));
 }
-fragment half4 wlLightTrails(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], Stops stops [[buffer(1)]], M m [[buffer(2)]], S s [[buffer(3)]], texture2d<float> photo [[texture(0)]], texture2d<float> windows [[texture(1)]]) {
+fragment half4 wlLightTrails(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], Stops stops [[buffer(1)]], M m [[buffer(2)]], S s [[buffer(3)]], texture2d<float> photo [[texture(0)]], texture2d<float> windows [[texture(1)]], texture2d<float> trails [[texture(2)]]) {
     constexpr sampler fine(filter::linear, mip_filter::linear, address::clamp_to_edge), whole(filter::nearest, address::clamp_to_edge);
     float full = s.info.z, dot_ = 1.0 / (u.size.y * u.pixelScale.y);
     // The picture fills the screen, and leans in slowly.
@@ -524,7 +544,7 @@ fragment half4 wlLightTrails(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], S
     // With its lights out.
     float dark = 0.055 * (1.0 - exp(-seen / 0.055)); float3 c = album(stops, 3.0, 0.42) * dark * 0.55 + ground(stops, p) * 0.08;
     // The road, and how far this is from it.
-    float2 edge = roadAt(clamp(uv.y, 0.268, 1.0)); float span = max(1e-3, edge.y - edge.x), across = (uv.x - edge.x) / span; bool below = uv.y > 0.262; float along = 0.150 / span; // (nearly 1 in front, more further off)
+    float2 edge = roadAt(clamp(uv.y, 0.268, 1.0)); float span = max(1e-3, edge.y - edge.x), across = (uv.x - edge.x) / span; bool below = uv.y > 0.262;
     float out = below ? max(0.0, max(edge.x - uv.x, uv.x - edge.y)) : length((uv - float2(0.515, 0.268)) * float2(1.0, 0.8)), px = dot_ / (cityWide * span) * near / fit;
     float road = below ? smoothstep(-0.10, 0.0, across) * smoothstep(1.10, 1.0, across) : 0.0;
     // The windows. Which tower, and how high in it.
@@ -553,19 +573,21 @@ fragment half4 wlLightTrails(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], S
         float3 t = tubes[k]; float d = abs(uv.x - t.x) * cityWide, ends = smoothstep(t.y, t.y + 0.015, uv.y) * smoothstep(t.z, t.z - 0.015, uv.y), reach = smoothstep(t.y - 0.10, t.y + 0.16, uv.y) * smoothstep(t.z + 0.10, t.z - 0.16, uv.y);
         float2 note = tune(s, 0.10 * float(k)); float level_ = smoothstep(-0.05, 0.10, 0.18 + 0.80 * note.x * note.y - (t.z - uv.y) / (t.z - t.y)), power = 0.10 + (0.30 + 0.75 * note.y) * level_ + 0.25 * s.bass;
         float3 ink = vivid(album(stops, float(k) + u.flow * 0.06 + uv.y * 0.8, 0.70)); float core = max(0.0011, 0.7 * dot_); c += (mix(ink, float3(1.0), 0.18) * exp(-d * d / (core * core)) * 1.5 * ends + ink * (0.20 * exp(-d * 95.0) + 0.07 * exp(-d * 20.0)) * reach) * power; } }
-    // The road itself, wet, with the traffic on it.
-    if (below) { float3 way = album(stops, 3.0, 0.24) * 0.050 * (0.7 + 0.5 * noise1(float2(across * 60.0, along * 30.0))); float mark = 0.0; for (int k = 1; k < 9; k++) mark += exp(-pow((across - float(k) / 9.0) / max(0.004, px), 2.0)) * step(0.55, fract(along * 7.0 + float(k) * 0.3)); way += 0.030 * mark;
-        float3 flow = traffic(along, across, px, stops, u, s); float fade = smoothstep(0.268, 0.300, uv.y); c = mix(c, way, road * 0.96) + flow * road * mix(0.35, 1.0, fade); }
+    // The road, with its traffic.
+    { float2 on = (uv - cityRoad.xy) / cityRoad.zw; if (all(on > 0.0) && all(on < 1.0)) {
+        float3 shot = trails.sample(fine, on).rgb, blur = trails.sample(fine, on, level(3.5)).rgb; c *= 1.0 - 0.85 * smoothstep(0.02, 0.25, max(shot.r, blur.r));
+        // (The road that joins it from the left runs the other way about.)
+        float joins = smoothstep(0.02, 0.05, edge.x - uv.x) * smoothstep(0.60, 0.54, uv.y + 0.35 * max(0.0, uv.x - 0.30)), a_ = mix(down(clamp(uv.y, 0.262, 1.0)), 2.0 + (uv.x - 0.24) * 16.0, joins), b_ = mix(across, 0.10 + (uv.y + (uv.x - 0.245) * 0.98 - 0.56) * 3.0, joins);
+        float fade = smoothstep(0.266, 0.300, uv.y); c += traffic(shot, a_, b_, road * fade * (1.0 - joins), px, stops, u, s);
+        blur *= blur; c += mix(vivid(album(stops, 1.3, 0.74)), vivid(album(stops, 3.4, 0.62)), smoothstep(0.30, 0.44, across)) * max(blur.r, blur.b) * (0.03 + 0.09 * full + 0.20 * s.kick + 0.10 * s.bass); } }
     // The traffic's light on what stands beside it.
     float3 spill = vivid(mix(album(stops, 1.0, 0.70), album(stops, 3.0, 0.62), smoothstep(edge.x, edge.y, uv.x))); float busy = 0.25 + 0.75 * full; c += spill * exp(-out * 22.0) * (1.0 - road) * (0.020 + 0.080 * s.bass + 0.06 * s.kick) * busy * (0.35 + 7.0 * dark);
-    // The road that joins it, off to the left.
-    if (uv.x > 0.2455 && uv.x < 0.462) { float t = (uv.x - 0.2455) / 0.2165, y = mix(0.560, 0.338, t) - 0.048 * sin(3.14159 * pow(t, 0.72)); float d = (uv.y - y) / 1.9, thin = max(0.0011, 0.8 * dot_); for (int k = 0; k < 3; k++) { float f = float(k), at = t * 1.6 + u.flow * (0.10 + 0.03 * f) + f * 0.37, in_ = fract(at), l = d - (f - 1.0) * 0.0042 * (1.3 - t); float body = smoothstep(0.0, 0.03, in_) * smoothstep(0.55, 0.03, in_); c += vivid(album(stops, f + 0.6, 0.72)) * exp(-l * l / (thin * thin)) * (0.08 + (0.5 + 1.4 * m.mid) * body * busy) * smoothstep(0.0, 0.06, t) * smoothstep(1.0, 0.86, t); } }
     // Things that fly between the towers, on their own slow ways, blinking.
     for (int k = 0; k < 5; k++) { float f = float(k), t = u.time * (0.018 + 0.005 * f) + f * 0.37, go = fract(t), back = fmod(f, 2.0) < 0.5 ? 1.0 : -1.0; float2 at = float2(back > 0.0 ? go : 1.0 - go, 0.16 + 0.13 * f + 0.05 * sin(t * 9.0 + f)); at.x = 0.20 + at.x * 0.36; float2 d = (uv - at) * float2(cityWide, 1.0); float tail = d.x * back < 0.0 ? exp(d.x * back * 46.0) : 0.0, blink = 0.55 + 0.45 * sin(u.time * (2.0 + 0.4 * f) + f * 2.0); float thin = max(0.0016, 1.1 * dot_), ends = smoothstep(0.0, 0.08, go) * smoothstep(1.0, 0.92, go);
         c += vivid(album(stops, f * 1.3 + 0.4, 0.78)) * (exp(-dot(d, d) / (thin * thin * 2.0)) * (0.7 + 0.9 * blink) + 0.30 * tail * exp(-d.y * d.y / (thin * thin * 0.6))) * ends * (0.5 + 0.7 * s.pad); }
     // Fog, in two banks, thickest down in the street and far off, lit by what is under it.
     float3 pale = album(stops, 1.0, 0.72); float3 under = mix(neon(q * 0.35 + 2.0, stops, u, 0.62, 0.0), float3(dot(pale, float3(0.33))), 0.38) * (0.16 + 1.3 * sky * sky) * (0.55 + 0.6 * full + 0.5 * s.pad) + spill * exp(-out * 6.5) * (0.05 + 0.16 * busy * (0.4 + s.bass + 0.5 * s.kick));
-    float street = exp(-pow((uv.x - 0.39) * 3.0, 2.0)); for (int k = 0; k < 2; k++) { float deep = float(k); float thick = fogAt(q, deep, u.time) * mix(0.30 + 0.55 * street * smoothstep(0.95, 0.15, uv.y), 0.26 + 0.40 * smoothstep(0.45, 1.05, uv.y), deep) * mix(1.15, 0.62, full); thick *= 1.25; c = c * (1.0 - 0.72 * min(1.0, thick)) + under * thick * 0.95; }
+    float street = exp(-pow((uv.x - 0.39) * 3.0, 2.0)); for (int k = 0; k < 2; k++) { float deep = float(k); float thick = fogAt(q, deep, u.time) * mix(0.30 + 0.55 * street * smoothstep(0.95, 0.15, uv.y), 0.26 + 0.40 * smoothstep(0.45, 1.05, uv.y), deep) * mix(1.10, 0.70, full); thick *= 0.42; c = c * (1.0 - 0.55 * min(1.0, thick)) + under * thick * 0.80; }
     // A little rain, seen where there is light behind it.
     { float lit_ = clamp(dot(c, float3(0.4)) * 1.6, 0.0, 1.0), drops = 0.0; for (int k = 0; k < 2; k++) { float f = float(k); float2 g = float2(p.x + p.y * 0.10, p.y) * float2(150.0 - 50.0 * f, 5.5 - 1.8 * f); g.y += u.time * (9.0 + 3.0 * f); float line = floor(g.x), h = hash1(float2(line, f + 2.0)); g.y += h * 31.0; float2 in_ = float2(fract(g.x) - 0.5, fract(g.y)); float there = step(0.86, hash1(float2(line, floor(g.y) + 7.0 * f))); drops += there * exp(-in_.x * in_.x * 26.0) * smoothstep(0.0, 0.25, in_.y) * smoothstep(0.75, 0.30, in_.y); } c += (0.012 + 0.11 * lit_) * drops * mix(float3(0.7), tone, 0.5); }
     c *= 1.0 - 0.40 * dot(p, p) / (0.25 * (wide * wide + 1.0)); return finish(c, in.position, u);

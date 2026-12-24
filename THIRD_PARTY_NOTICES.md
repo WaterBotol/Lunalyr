@@ -48,7 +48,7 @@ Views from above are loaded from Apple Maps while a song plays and are not part 
 
 ## Light Trails' city
 
-The Light Trails visualiser is lit from ["City Traffic"](https://stocksnap.io/photo/city-traffic-GTCS4HWVPK) by Burst, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, turned to grey, with its traffic and a name on a building taken out, and its windows numbered (Tools/city-night.swift).
+The Light Trails visualiser is lit from ["City Traffic"](https://stocksnap.io/photo/city-traffic-GTCS4HWVPK) by Burst, from StockSnap, released under Creative Commons CC0 1.0 (public domain; credited here as thanks): resized, turned to grey, with its road and traffic parted from the rest, a name on a building taken out, and its windows numbered (Tools/city-night.swift).
 
 ## Book paper
 
