@@ -76,7 +76,7 @@ extension ShaderStyle {
         case .waves: return [Pass(fragment: "wlWavesBackground")]
         case .wormhole: return [Pass(fragment: "wlWormholeBackground")]
         case .paper: return [Pass(fragment: "wlPaperGround")]
-        case .pulse: return [Pass(fragment: "wlPulseGround"), dots("wlPulseVertex", 20_000 + 4 * 2_400 + 4 * 600)]
+        case .pulse: return [Pass(fragment: "wlPulseGround"), dots("wlPulseVertex", 17_000)]
         case .ripple: return [Pass(fragment: "wlRippleGround"), dots("wlRippleVertex", 250 * 170)]
         case .ridges: return [Pass(fragment: "wlRidgesGround"), Pass(vertex: "wlRidgesVertex", fragment: "wlRidgesFragment", count: 960, copies: 150, depth: true)]
         case .blocks: return [Pass(fragment: "wlBlocksGround"), Pass(vertex: "wlBlocksVertex", fragment: "wlBlocksFragment", count: 24, copies: 124 * 116, depth: true)]

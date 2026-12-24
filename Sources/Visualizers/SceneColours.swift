@@ -27,4 +27,25 @@ enum SceneColours {
             return SIMD4(stop.x, (stop.y * c - stop.z * s) * rich, (stop.y * s + stop.z * c) * rich, stop.w)
         }
     }
+
+    /// The five as they are `time` seconds in, `drive` being how much sound
+    /// has gone by: each moves on to where the next one was and rests there a
+    /// little, once round in a minute and a half or so, sooner when it is loud;
+    /// and each wanders a few degrees by itself, so that it is not quite the
+    /// same colour when it comes round again.
+    static func moved(_ stops: [SIMD4<Float>], time: Double, drive: Double) -> [SIMD4<Float>] {
+        // (`drive` starts again at 4096, a whole number of times round.)
+        let gone = time / 26 + drive * 100 / 4096, whole = gone.rounded(.down), share = simd_smoothstep(0.15, 1, Float(gone - whole))
+        let first = Int(whole.truncatingRemainder(dividingBy: Double(stops.count)))
+        return stops.indices.map { i in
+            let from = stops[(i + first + stops.count) % stops.count], to = stops[(i + first + 1 + stops.count) % stops.count]
+            var colour = simd_mix(from, to, SIMD4(repeating: share))
+            // Halfway between two far hues lies grey: it keeps its strength.
+            let strong = simd_mix(hypot(from.y, from.z), hypot(to.y, to.z), share), left = max(hypot(colour.y, colour.z), 0.001)
+            let rich = min(3.5, max(1, 0.95 * strong / left)), turn = 0.24 * Float(sin(time * 2 * .pi / (61 + 9 * Double(i)) + Double(i) * 1.7))
+            let c = cos(turn) * rich, s = sin(turn) * rich
+            colour = SIMD4(colour.x, colour.y * c - colour.z * s, colour.y * s + colour.z * c, colour.w)
+            return colour
+        }
+    }
 }

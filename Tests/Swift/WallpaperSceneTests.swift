@@ -107,6 +107,21 @@ final class WallpaperSceneTests: XCTestCase {
         for i in 1...200 { let now = SceneColours.fanned(zip(blue, red).map { simd_mix($0, $1, SIMD4(repeating: Float(i) / 200)) }); for (a, b) in zip(last, now) { XCTAssertLessThan(simd_distance(a, b), 0.03) }; last = now }
     }
 
+    /// A scene does not keep one look for a whole song: its colours move, never
+    /// in a jump, stay as strong as they were, and a grey cover stays grey.
+    func testTheColoursMoveThroughASong() {
+        let cover: [SIMD4<Float>] = [[0.93, 0.45, 0.62], [0.95, 0.82, 0.3], [0.2, 0.35, 0.85], [0.25, 0.5, 0.3], [0.3, 0.65, 0.8]].map(ShaderBackgroundRenderer.oklab)
+        func at(_ time: Double, _ drive: Double = 0) -> [SIMD4<Float>] { SceneColours.moved(cover, time: 700_000 + time, drive: drive) }
+        func apart(_ a: [SIMD4<Float>], _ b: [SIMD4<Float>]) -> Float { zip(a, b).map { simd_distance($0, $1) }.reduce(0, +) / 5 }
+        for start in stride(from: 0.0, to: 180, by: 20) { XCTAssertGreaterThan(apart(at(start), at(start + 30)), 0.05, "\(start)") }
+        for i in 0..<9_000 { let time = Double(i) / 30; XCTAssertLessThan(apart(at(time), at(time + 1 / 30.0)), 0.004) }
+        XCTAssertLessThan(apart(at(5, 4095.999), at(5, 0)), 0.01, "the sound that has gone by starts again at 4096")
+        let strength = { (stops: [SIMD4<Float>]) in stops.map { hypot($0.y, $0.z) }.reduce(0, +) / 5 }
+        for time in stride(from: 0.0, to: 260, by: 3) { XCTAssertGreaterThan(strength(at(time)), strength(cover) * 0.75) }
+        let grey = [Float(0.2), 0.8, 0.5, 0.1, 0.35].map { ShaderBackgroundRenderer.oklab(SIMD3(repeating: $0)) }
+        for time in stride(from: 0.0, to: 260, by: 9) { XCTAssertLessThan(strength(SceneColours.moved(grey, time: time, drive: 0)), 0.002) }
+    }
+
     /// The history goes back in time row by row, at one pace whatever the
     /// frame rate, and hits keep their ages.
     func testTheHistoryRunsAtOnePace() {

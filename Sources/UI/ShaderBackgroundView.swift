@@ -42,7 +42,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .pulse: return "A ball of dots. Every kick throws a shell of them outwards, snares throw sparks, and the voice is a band round it, as high as the note."
+        case .pulse: return "A ball of dots that swells with each part of the sound, and every hit runs over it as a ring."
         case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
         case .jellyfish: return "Each is one instrument: the kick, the snare, the voice, the hats, the chords. It swims when that plays, and the sound runs down its arms."
         case .fireworks: return "Kicks are great round shells, snares crackle, the voice climbs as a comet, and the spectrum stands along the water as fountains."
@@ -566,7 +566,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         var uniforms = uniforms(for: frame, clock: clock, points: points, pixels: pixels)
         var stops = frame.palette.stops.map(oklab)
         while stops.count < 5 { stops.append(stops.last ?? .zero) }
-        stops = SceneColours.fanned(stops)
+        stops = SceneColours.moved(SceneColours.fanned(stops), time: frame.time, drive: Double(music.drive))
         var music = music
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
