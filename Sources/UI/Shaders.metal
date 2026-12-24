@@ -63,19 +63,19 @@ static float2 uvCentered(float2 position, float2 size) {
 
     const float segments = 8.0;
     float wedge = 6.28318 / segments;
-    angle = abs(fmod(angle + flow * 0.09, wedge) - wedge * 0.5);
+    angle += flow * 0.09; angle = abs(angle - wedge * floor(angle / wedge) - wedge * 0.5);
 
     float2 folded = float2(cos(angle), sin(angle)) * radius;
     float pattern = 0.0;
-    float scale = 2.4;
-    for (int i = 0; i < 4; i++) {
-        pattern += sin(folded.x * scale + flow * 0.5) * cos(folded.y * scale - flow * 0.37) / scale;
-        scale *= 1.9;
+    float scale = 5.2;
+    for (int i = 0; i < 5; i++) {
+        pattern += sin(folded.x * scale + flow * 0.5) * cos(folded.y * scale - flow * 0.37) * 2.2 / scale;
+        scale *= 1.7;
     }
 
     float intensity = clamp(0.5 + pattern * 1.6, 0.0, 1.0);
     half3 colour = mix(tintA, tintB, half(intensity));
-    float falloff = smoothstep(1.05, 0.15, radius);
+    float falloff = 0.35 + 0.65 * smoothstep(1.15, 0.1, radius);
     float lit = intensity * falloff * ambientLight(time);
     return half4(colour * half(lit), 1.0h);
 }
@@ -117,18 +117,19 @@ static float2 uvCentered(float2 position, float2 size) {
 
     float2 seed = float2(0.7885 * cos(flow * 0.12), 0.7885 * sin(flow * 0.17));
     float2 z = uv;
-    int iterations = 0;
+    int iterations = 0; float trap = 10.0;
     const int maxIterations = 64;
     for (int i = 0; i < maxIterations; i++) {
         z = float2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + seed;
         if (dot(z, z) > 16.0) break;
-        iterations++;
+        iterations++; trap = min(trap, abs(length(z) - 0.42 - 0.18 * sin(flow * 0.1)));
     }
 
     // Smooth the banding that raw iteration counts produce.
     float smoothed = float(iterations) + 1.0 - log2(max(log2(length(z)), 1.0));
     float t = clamp(smoothed / float(maxIterations), 0.0, 1.0);
-    float shade = pow(t, 0.55);
+    float inside = smoothstep(0.96, 1.0, t);
+    float shade = mix(pow(t, 0.55), 0.18 + 0.75 * exp(-trap * 7.0), inside);
     half3 colour = mix(tintA, tintB, half(shade));
     float lit = shade * 1.15 * ambientLight(time);
     return half4(colour * half(lit), 1.0h);
@@ -334,10 +335,12 @@ static float waveField(float3 p, float flow) {
     return (p.y - h) * 0.62;
 }
 
+static half3 skyWash(float3 dir, half3 tintA, half3 tintB, float lift);
 [[ stitchable ]] half4 wlWaves(float2 position, half4 current,
                                float2 size, float time, float flow,
                                half3 tintA, half3 tintB) {
-    float2 uv = uvCentered(position, size);
+    float2 uv = uvCentered(position, size); uv.y = -uv.y + 0.10;
+    half3 sky = skyWash(normalize(float3(uv, 1.0)), tintA, tintB, 2.0 * ambientLight(time));
     float3 origin = float3(0, 1.5, -4.0 + flow * 0.6);
     float3 dir = normalize(float3(uv, 1.0));
 
@@ -347,7 +350,7 @@ static float waveField(float3 p, float flow) {
         if (d < 0.004 || travelled > 24.0) break;
         travelled += d;
     }
-    if (travelled > 24.0) return half4(0, 0, 0, 1);
+    if (travelled > 24.0) return half4(sky, 1.0h);
 
     float3 hit = origin + dir * travelled;
     // Differentiating the height sum by hand costs three cosines; estimating
@@ -356,7 +359,8 @@ static float waveField(float3 p, float flow) {
     float dx = cos(hit.x * 0.9 + flow * 0.7) * 0.9 * 0.34 + cross;
     float dz = cos(hit.z * 1.3 - flow * 0.5) * 1.3 * 0.26 + cross;
     float3 normal = normalize(float3(-dx, 1.0, -dz));
-    return shadeSurface(normal, dir, travelled, tintA, tintB, time);
+    half4 lit = shadeSurface(normal, dir, travelled, tintA, tintB, time);
+    return half4(mix(lit.rgb, sky, half(smoothstep(6.0, 24.0, travelled))), 1.0h);
 }
 
 // ---------------------------------------------------------------- helix
@@ -469,7 +473,7 @@ static half3 litSurface(float3 normal, float3 dir, half3 tintA, half3 tintB, flo
 [[ stitchable ]] half4 wlRipple(float2 position, half4 current,
                                 float2 size, float time, float flow,
                                 half3 tintA, half3 tintB) {
-    float2 uv = uvCentered(position, size);
+    float2 uv = uvCentered(position, size); uv.y = -uv.y;
     float lift = ambientLight(time);
     float3 dir = normalize(float3(uv.x, uv.y + 0.30, 1.0));
     float3 origin = float3(0.0, 1.35, 0.0);
@@ -480,7 +484,7 @@ static half3 litSurface(float3 normal, float3 dir, half3 tintA, half3 tintB, flo
     float toSun = max(dot(dir, sun), 0.0);
     half3 sky = skyWash(dir, tintA, tintB, lift)
               + tintA * half(pow(toSun, 7.0) * 0.35 * lift)
-              + half3(half(pow(toSun, 220.0) * 0.85 * lift));
+              + half3(half(pow(toSun, 900.0) * 0.7 * lift));
 
     float t = planeHit(origin, dir, 0.0);
     if (t < 0.0) return half4(sky, 1.0h);
@@ -535,7 +539,7 @@ static half3 litSurface(float3 normal, float3 dir, half3 tintA, half3 tintB, flo
 [[ stitchable ]] half4 wlMirror(float2 position, half4 current,
                                 float2 size, float time, float flow,
                                 half3 tintA, half3 tintB) {
-    float2 uv = uvCentered(position, size);
+    float2 uv = uvCentered(position, size); uv.y = -uv.y;
     float lift = ambientLight(time);
     float3 dir = normalize(float3(uv.x, uv.y + 0.05, 1.0));
     float3 origin = float3(0.0, 0.9, 0.0);
@@ -745,13 +749,19 @@ static half3 litSurface(float3 normal, float3 dir, half3 tintA, half3 tintB, flo
     float lift = ambientLight(time);
     half3 colour = mix(tintB * half(0.30), tintA * half(0.10), half(uv.y + 0.5)) * half(lift);
 
-    for (int i = 0; i < 3; i++) {
+    // One slow bend for every layer, and each octave turned against the last,
+    // so the noise never shows its grid.
+    float2 bend = float2(softNoise(uv * 1.7 + flow * 0.02), softNoise(uv.yx * 1.7 + 5.0 - flow * 0.016)) - 0.5;
+    for (int i = 0; i < 2; i++) {
         float fi = float(i);
-        float depth = 1.0 + fi * 1.2;
-        float2 p = uv * (2.2 + fi * 1.5) + float2(flow * (0.14 / depth), -fi * 3.7);
-        float n = softNoise(p) * 0.65 + softNoise(p * 2.3 + 11.0) * 0.35;
-        float body = smoothstep(0.48, 0.78, n) * (1.0 - fi * 0.22);
-        colour += mix(tintA, tintB, half(fi * 0.4)) * half(body * 0.55 * lift);
+        float2 p = uv * (1.7 + fi * 1.5) + bend * (1.5 - fi * 0.4) + float2(flow * (0.14 / (1.0 + fi * 1.4)), -fi * 3.7);
+        float n = softNoise(p) * 0.56;
+        p = float2(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6) + 11.0;
+        n += softNoise(p) * 0.28;
+        p = float2(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6) + 7.0;
+        n += softNoise(p) * 0.16;
+        float body = smoothstep(0.36, 0.76, n) * (1.0 - fi * 0.35);
+        colour += mix(tintA, tintB, half(fi * 0.6)) * half(body * 0.66 * lift);
     }
     return half4(colour, 1.0h);
 }
@@ -941,9 +951,23 @@ static float3 wlFromOKLab(float3 c) {
 // through five evenly spaced stops -- the layer that used to sit on top.
 // SwiftUI blends gradient stops perceptually, so the stops arrive in OKLab.
 static float3 wlAlbumGradient(float2 position, float2 size, constant float4 *stops) {
-    float t = clamp(dot(position, size) / max(dot(size, size), 1e-3), 0.0, 1.0) * 4.0;
-    int index = min(int(t), 3);
-    return wlFromOKLab(mix(stops[index].xyz, stops[index + 1].xyz, t - float(index)));
+    // The cover's five colours, each round a place of its own and melting
+    // into the others: no straight bands across the screen.
+    float2 at = position / max(size, 1e-3);
+    const float2 places[5] = { float2(0.08, 0.12), float2(0.88, 0.05), float2(0.50, 0.52), float2(0.10, 0.92), float2(0.94, 0.90) };
+    float3 sum = 0; float total = 0, rich = 0;
+    for (int k = 0; k < 5; k++) {
+        float2 d = at - places[k];
+        float w = 1.0 / (0.045 + dot(d, d));
+        w *= w;
+        sum += stops[k].xyz * w; rich += length(stops[k].yz) * w; total += w;
+    }
+    float3 mixed = sum / total;
+    // Neighbouring hues keep their richness as they melt together. (Opposite
+    // ones pass softly through grey: held rich, they met in a hard edge.)
+    float kept = length(mixed.yz) / max(rich / total, 1e-3);
+    mixed.yz *= 1.0 + 0.22 * smoothstep(0.25, 0.8, kept);
+    return wlFromOKLab(mixed);
 }
 
 // `.color` blend: the gradient's hue and saturation, the effect's luminosity;
@@ -951,7 +975,11 @@ static float3 wlAlbumGradient(float2 position, float2 size, constant float4 *sto
 static half4 wlGrade(half4 effect, float2 position, constant WLBackgroundUniforms &u, constant float4 *stops) {
     float3 lit = clamp(float3(effect.rgb), 0.0, 1.0);
     float3 album = wlAlbumGradient(position, u.size, stops);
-    float3 tinted = wlClipColor(album + (wlBlendLum(lit) - wlBlendLum(album)));
+    // Darker, a colour goes down whole; lifted, it goes towards white. (Its
+    // light alone taken away left the strongest channel by itself: a dark
+    // orange came out as pure red.)
+    float light = wlBlendLum(lit), own = max(wlBlendLum(album), 0.02);
+    float3 tinted = light <= own ? album * (light / own) : wlClipColor(album + (light - own));
     float grey = dot(tinted, float3(0.2126, 0.7152, 0.0722));
     return half4(half3(clamp(mix(float3(grey), tinted, u.vividness), 0.0, 1.0)), 1.0h);
 }
