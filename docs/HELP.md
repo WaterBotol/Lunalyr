@@ -49,7 +49,7 @@ The **Karaoke Controls** window (**Window › Karaoke Controls**) keeps the nigh
 Choose what sits behind the lyrics in **Settings › Look › Wallpaper**, separately for each monitor:
 
 - **Music video**: the song's official video, muted. Videos in your Music library come first; turn on **Search YouTube** to find the rest. Timing comes from the video's captions when it can.
-- **Visualisers**: scenes that move with the sound of your Mac, such as Star Trails, Wavecore and Spectral Aurora.
+- **Visualisers**: scenes that move with the sound of your Mac, such as Nebula, Light Trails and Star Trails.
 - **GPU effects**, **Line patterns**, **Colour only** (in the album's colours), **Your wallpaper**, or an **imported image or video**.
 - **Custom Mix** picks a background to suit each song. **Looks** save a whole wallpaper and lyric style at once, and you can share one as a file or a short code.
 

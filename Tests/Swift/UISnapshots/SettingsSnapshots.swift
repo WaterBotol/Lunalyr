@@ -127,7 +127,7 @@ extension UISnapshotCatalogue {
                            prepare: { scene in
                                scene.showSettingsPage("wallpaper", largePreview: true)
                                scene.settings.backgroundMode = .visualizer
-                               scene.settings.audioVisualizerStyle = .wavefieldOriginal
+                               scene.settings.audioVisualizerStyle = .wavefield
                                scene.settings.audioSensitivity = 1.35
                                scene.settings.audioReactiveEnabled = true
                            }, view: settingsWindow),

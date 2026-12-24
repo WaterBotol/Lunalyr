@@ -34,7 +34,7 @@ struct WallpaperTypeChoices: View {
                 ForEach(Array(ChoiceGridMetrics.rows(LookChoices.wallpaperTypes, count: 4).enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .top, spacing: ChoiceGridMetrics.gap) {
                         ForEach(row) { mode in
-                            ChoiceTile(name: mode.title, chosen: settings.backgroundMode == mode, size: tile,
+                            ChoiceTile(name: mode.title, chosen: settings.backgroundMode.listed == mode, size: tile,
                                        hint: mode.summary, action: { Self.choose(mode, settings: settings, chooseImport: chooseImport) }) {
                                 WallpaperTypePicture(mode: mode, palette: palette, cover: cover, desktopPicture: desktopPicture)
                                     .overlay(alignment: .topTrailing) { powerLeaf(mode) }
@@ -50,7 +50,7 @@ struct WallpaperTypeChoices: View {
 
     /// While power saving draws another type, a leaf marks the one it draws.
     @ViewBuilder private func powerLeaf(_ mode: Settings.BackgroundMode) -> some View {
-        if settings.effectiveBackgroundMode == mode && settings.backgroundMode != mode {
+        if settings.effectiveBackgroundMode.listed == mode && settings.backgroundMode.listed != mode {
             Image(systemName: "leaf.fill")
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.white)

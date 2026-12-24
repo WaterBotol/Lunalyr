@@ -52,9 +52,14 @@ struct MusicVideoSection: View {
 @MainActor
 struct MusicVideoMoreOptions: View {
     @Model(\.settings) private var s
+    @Model(\.visualizer) private var visualizer
     @ObservedObject private var controller = MusicVideoController.shared
 
     var body: some View {
+        if s.musicVideoDisplays == .followHeavyScenes {
+            Toggle("Main display only by default", isOn: $visualizer.heavyScenesOnMainDisplayOnly)
+                .revealRow()
+        }
         PastedVideoLink(controller: controller)
         if controller.showingYouTubeID != nil {
             Button("Open video on YouTube") { controller.openOnYouTube() }

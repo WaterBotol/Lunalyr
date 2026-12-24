@@ -360,13 +360,17 @@ final class LyricTapSyncTests: XCTestCase {
         extras.toggleMusicVideo(settings: settings)
         XCTAssertEqual(settings.backgroundMode, .shader, "back to what it fell back to")
 
-        settings.audioVisualizerStyle = .silk
+        settings.audioVisualizerStyle = .aurora
+        settings.backgroundMode = .pattern
         extras.nextVisualizer(settings: settings)
-        XCTAssertEqual(settings.backgroundMode, .visualizer)
-        XCTAssertEqual(settings.audioVisualizerStyle, .silk, "the first press shows the visualiser chosen last")
+        XCTAssertEqual(settings.scene, .sound(.aurora), "the first press shows the visualiser chosen last")
         extras.nextVisualizer(settings: settings)
-        XCTAssertEqual(settings.audioVisualizerStyle, AudioVisualizerStyle.allCases[1])
-        XCTAssertEqual(LunalyrExtras.visualizer(after: AudioVisualizerStyle.allCases.last!), AudioVisualizerStyle.allCases[0])
+        XCTAssertEqual(settings.scene, .sound(AudioVisualizerStyle.allCases[AudioVisualizerStyle.allCases.firstIndex(of: .aurora)! + 1]))
+        // Round every scene of both kinds, and back.
+        let first = settings.scene
+        var seen: Set<WallpaperScene> = []
+        for _ in WallpaperScene.all { seen.insert(settings.scene); extras.nextVisualizer(settings: settings) }
+        XCTAssertEqual(seen.count, WallpaperScene.all.count); XCTAssertEqual(settings.scene, first)
     }
 
     // MARK: Polish (T1 to T6)

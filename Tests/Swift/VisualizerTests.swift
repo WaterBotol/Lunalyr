@@ -115,7 +115,7 @@ final class VisualizerTests: XCTestCase {
         let queue = try XCTUnwrap(device.makeCommandQueue())
         let library = try device.makeDefaultLibrary(bundle: .main)
         let width = 160, height = 90
-        for style in AudioVisualizerStyle.allCases where style.webEngine == nil {
+        for style in AudioVisualizerStyle.allCases {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "fullscreenVertex")
             descriptor.fragmentFunction = library.makeFunction(name: try XCTUnwrap(style.fragment))
@@ -175,7 +175,7 @@ final class VisualizerTests: XCTestCase {
             let strong = try render(sound, sensitivity: 3)
             let sensitivityDifference = zip(gentle, strong).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
             XCTAssertGreaterThan(sensitivityDifference, width * height, "\(style.title) sensitivity must visibly change the same input")
-            if style == .colourStrata || style == .overprint {
+            if style == .overprint {
                 func changedPixels(_ band: WritableKeyPath<AudioSnapshot, Float>) throws -> Set<Int> {
                     var isolated = AudioSnapshot()
                     isolated[keyPath: band] = 0.85
@@ -265,7 +265,7 @@ final class VisualizerTests: XCTestCase {
 extension VisualizerTests {
     @MainActor
     func testVisualiserControlsReachUniformsWithoutClippingSensitivity() {
-        let u = AudioVisualizerView.Coordinator.uniforms(style: .silk, size: .init(width: 640, height: 360),
+        let u = AudioVisualizerView.Coordinator.uniforms(style: .aurora, size: .init(width: 640, height: 360),
             time: 12, frame: AudioSnapshot(), sensitivity: 3, speed: 1, reduced: false, vividness: 1.7)
         XCTAssertEqual(u.sensitivity, 3)
         XCTAssertEqual(u.p15, 1.7, accuracy: 0.001)

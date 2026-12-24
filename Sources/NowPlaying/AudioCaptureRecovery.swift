@@ -276,7 +276,7 @@ struct AudioCaptureGate {
     /// video with Visualisers as "Without a video" (shown for songs without
     /// a video, and on displays the video is kept off).
     static func visualiserChosen(_ chosen: Settings.BackgroundMode, fallback: Settings.BackgroundMode) -> Bool {
-        chosen == .visualizer || (chosen == .musicVideo && fallback == .visualizer)
+        chosen.listed == .visualizer || (chosen == .musicVideo && fallback.listed == .visualizer)
     }
 
     /// Whether Music video's video plays on every wallpaper, leaving its
@@ -297,7 +297,7 @@ struct AudioCaptureGate {
     /// Why power settings replaced the chosen visualiser, or nil if they did not.
     static func powerPause(chosen: Settings.BackgroundMode, effective: Settings.BackgroundMode,
                            lowPowerMode: Bool, onBattery: Bool) -> String? {
-        guard chosen == .visualizer, effective != .visualizer else { return nil }
+        guard chosen.listed == .visualizer, effective.listed != .visualizer else { return nil }
         let shown = effective.title.lowercased()
         let cause: String
         if lowPowerMode { cause = "Low Power Mode is showing \(shown)" }

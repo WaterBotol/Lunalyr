@@ -21,9 +21,6 @@ enum ShippedDefaults {
     static let scrimStrength = 0.77
     static let motionPlacement = Settings.MotionPlacement.fit
     static let useMotionArtwork = false
-    static let light3DColours = Settings.Light3DColours.original
-    static let wavefieldProjection = WavefieldProjection.screen
-    static let wavefieldColours = VisualizerSceneColours.original
     /// The middle of Beat punch's 0-2 range, the beat response as designed.
     /// 2.0 (the top) from November 2026 until 27 Nov 2026; only installs that
     /// never moved the slider and started on the November defaults read it.
@@ -162,9 +159,6 @@ enum DefaultsMigration {
         "scrimStrength": 1.0,
         "motionPlacement": "fill",
         "useMotionArtwork": true,
-        "custom.light3DColours": "album",
-        "custom.wavefieldProjection": "preset",
-        VisualizerPreferences.Key.wavefieldColours: "album",
         VisualizerPreferences.Key.punch: 1.0,
         VisualizerPreferences.Key.heavyScenesOnMainDisplay: false,
         "custom.audioReactiveEnabled": false,

@@ -144,7 +144,7 @@ final class VisualizerClockAndDeviceTests: XCTestCase {
         let library = try device.makeDefaultLibrary(bundle: .main)
         let queue = try XCTUnwrap(device.makeCommandQueue())
         let width = 96, height = 54
-        for style in [AudioVisualizerStyle.starTrails, .colourStrata, .overprint] {
+        for style in [AudioVisualizerStyle.starTrails, .overprint] {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "fullscreenVertex")
             descriptor.fragmentFunction = library.makeFunction(name: try XCTUnwrap(style.fragment))

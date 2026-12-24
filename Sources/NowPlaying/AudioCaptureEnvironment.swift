@@ -134,8 +134,6 @@ struct AudioCaptureEnvironment {
     var visualizer: VisualizerAudio
     /// The output device's latency in seconds, which the visuals wait for.
     var outputLatency: @MainActor () -> Double
-    /// What each web scene renders with and its last problem, one per line.
-    var webScenes: @MainActor () -> String
     /// Opens and starts a session, or throws.
     var openSession: @MainActor (AudioCaptureRequest) async throws -> AudioCaptureSession
     /// Capture has delivered audio on this Mac before, so its permission is
@@ -184,7 +182,6 @@ extension AudioCaptureEnvironment {
             screenRecordingAllowed: { CGPreflightScreenCaptureAccess() },
             visualizer: .shared,
             outputLatency: { OutputLatencyMonitor.shared.latency },
-            webScenes: { WebVisualizerDiagnostics.shared.report },
             openSession: { try await openLiveSession($0) },
             captureConfirmed: { UserDefaults.standard.bool(forKey: confirmedKey) },
             confirmCapture: { UserDefaults.standard.set(true, forKey: confirmedKey) },

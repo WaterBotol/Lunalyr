@@ -309,7 +309,7 @@ final class StarTrailsTests: XCTestCase {
             wavefield: &modes, at: 0, response: VisualizerResponse(), palette: nil)
         guard case .bytes(let snapshot)? = inputs.starTrails else { return XCTFail("Static Star Trails frames bind a snapshot") }
         XCTAssertEqual(snapshot.count, L.float4Count)
-        let other = AudioVisualizerView.Coordinator.sceneInputs(AudioSnapshot(), style: .colourStrata, uniforms: u,
+        let other = AudioVisualizerView.Coordinator.sceneInputs(AudioSnapshot(), style: .overprint, uniforms: u,
             wavefield: &modes, at: 0, response: VisualizerResponse(), palette: nil)
         XCTAssertNil(other.starTrails)
     }

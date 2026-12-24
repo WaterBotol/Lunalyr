@@ -100,8 +100,8 @@ final class LookCanvasTests: XCTestCase {
     // MARK: Choices
 
     func testTheChoiceGridsHoldEveryOption() {
-        XCTAssertEqual(Set(LookChoices.wallpaperTypes), Set(Settings.BackgroundMode.allCases))
-        XCTAssertEqual(LookChoices.wallpaperTypes.count, 8)
+        XCTAssertEqual(Set(LookChoices.wallpaperTypes), Set(Settings.BackgroundMode.allCases.map(\.listed)), "both kinds of scene are Visualisers")
+        XCTAssertEqual(LookChoices.wallpaperTypes.count, 7)
         XCTAssertEqual(LookChoices.layouts.count, LyricComposition.allCases.count + 1)
         XCTAssertNil(LookChoices.layouts.first ?? .scattered, "Custom Mix first")
         XCTAssertEqual(Set(LookChoices.layouts.compactMap { $0 }), Set(LyricComposition.allCases))

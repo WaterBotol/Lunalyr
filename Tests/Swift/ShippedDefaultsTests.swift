@@ -33,9 +33,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(s.preferredScrimStrength, 0.77, accuracy: 1e-9)
         XCTAssertEqual(s.motionPlacement, .fit)
         XCTAssertFalse(s.useMotionArtwork)
-        XCTAssertEqual(s.light3DColours, .original)
-        XCTAssertEqual(s.wavefieldPreset, "default")
-        XCTAssertEqual(s.wavefieldProjection, .screen)
         XCTAssertTrue(s.audioReactiveEnabled)
         XCTAssertEqual(s.audioSensitivity, 3.0)
         XCTAssertEqual(s.noLyrics, .trackName)
@@ -114,8 +111,6 @@ final class ShippedDefaultsTests: XCTestCase {
         let d = suite()
         let visualizer = VisualizerPreferences(defaults: d)
         XCTAssertEqual(visualizer.punch, 1.0, "Beat punch starts mid-range")
-        XCTAssertEqual(visualizer.wavefieldColours, .original)
-        XCTAssertEqual(visualizer.wavecoreColours, .album)
         XCTAssertEqual(visualizer.starTrailsColours, .album)
         XCTAssertTrue(visualizer.heavyScenesOnMainDisplayOnly)
 
@@ -197,9 +192,9 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNil(BackingVocals.chosenStyle(in: d))
         // A pin is kept as before.
         again.patternStyle = .ripples
-        again.shaderStyle = .tidal
+        again.shaderStyle = .galaxy
         XCTAssertEqual(settings(d).patternStyle, .ripples)
-        XCTAssertEqual(settings(d).shaderStyle, .tidal)
+        XCTAssertEqual(settings(d).shaderStyle, .galaxy)
     }
 
     func testTheTitlePlaceResetsToTheShippedPlace() {
@@ -253,13 +248,11 @@ final class ShippedDefaultsTests: XCTestCase {
         let s = settings(d)
         XCTAssertEqual(s.backgroundMode, .pattern)
         XCTAssertEqual(s.preferredScrimStrength, 0.5)
-        XCTAssertEqual(s.audioVisualizerStyle, .silk)
+        XCTAssertEqual(s.audioVisualizerStyle, .aurora, "in Silk Ribbons' place")
         XCTAssertNil(s.patternStyle)
         XCTAssertNil(s.shaderStyle)
         XCTAssertEqual(s.motionPlacement, .fill)
         XCTAssertTrue(s.useMotionArtwork)
-        XCTAssertEqual(s.light3DColours, .album)
-        XCTAssertEqual(s.wavefieldProjection, .preset)
         XCTAssertFalse(s.audioReactiveEnabled)
         XCTAssertEqual(s.audioSensitivity, 1.0)
         XCTAssertEqual(s.noLyrics, .notice)
@@ -269,7 +262,6 @@ final class ShippedDefaultsTests: XCTestCase {
 
         let visualizer = VisualizerPreferences(defaults: d)
         XCTAssertEqual(visualizer.punch, 1.0)
-        XCTAssertEqual(visualizer.wavefieldColours, .album)
         XCTAssertFalse(visualizer.heavyScenesOnMainDisplayOnly)
         let desktop = DesktopOptions(defaults: d)
         XCTAssertTrue(desktop.automaticTextBacking)

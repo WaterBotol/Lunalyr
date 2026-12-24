@@ -89,6 +89,29 @@ final class LayoutColourMatrixTests: XCTestCase {
         return ((bright, coloured), best)
     }
 
+    /// How much of the picture is in colour at all, light or deep.
+    static func tinted(_ composition: LyricComposition, ink: LyricInk) throws -> Int {
+        let renderer = ImageRenderer(content: LyricLineView(words: words, time: 3.6, stageSize: CGSize(width: 720, height: 300), baseSize: 52, composition: composition, seed: 4, lineEnd: 6)
+            .environment(\.lyricInk, ink).frame(width: 720, height: 300).background(.black))
+        guard let image = renderer.cgImage else { throw XCTSkip("no render") }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var count = 0
+        for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) { for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+            guard let p = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            let lab = Perceptual.oklab(sRGB: SIMD3(Double(p.redComponent), Double(p.greenComponent), Double(p.blueComponent)))
+            if lab.l > 0.2, lab.chroma > 0.04 { count += 1 }
+        } }
+        return count
+    }
+
+    /// In Portal the window is in the album's colour and the word on it
+    /// white; in Mosaic the sung word's tile is, in every colour mode.
+    func testPortalsWindowAndMosaicsTileCarryTheColour() throws {
+        for composition in [LyricComposition.portal, .mosaic] { for mode in [LyricColourMode.standard, .albumDrift, .sungSweep] {
+            XCTAssertGreaterThan(try Self.tinted(composition, ink: Self.ink(mode)), 400, "\(composition.title) · \(mode.title)")
+        } }
+    }
+
     func testEveryLayoutCarriesEveryColourMode() throws {
         let modes: [LyricColourMode] = [.standard, .albumDrift, .customGradient, .sungSweep]
         let inks = Dictionary(uniqueKeysWithValues: modes.map { ($0, Self.ink($0)) })
@@ -101,15 +124,16 @@ final class LayoutColourMatrixTests: XCTestCase {
                 row.append(String(format: "%.2f", share))
                 XCTAssertGreaterThan(bright, 40, "\(composition.title) draws its words")
                 // Static white is white, except where a layout sets words
-                // on highlight tiles by design (Cutout's labels, Portal's
-                // pills) or in coloured bubbles (Text messages' violet).
-                if mode == .standard, ![.cutout, .portal, .textMessages].contains(composition) {
+                // on highlight tiles by design (Cutout's labels, Mosaic's
+                // tiles, Portal's window) or in coloured bubbles (Text messages' violet).
+                if mode == .standard, ![.cutout, .portal, .mosaic, .textMessages].contains(composition) {
                     XCTAssertLessThan(share, 0.05, "\(composition.title) · Static white stays white")
                 }
                 // Text messages sets plain white type in its bubbles, as a chat
                 // app does (owner, 30 Nov); its own test holds that. Book
                 // prints in black ink on paper (`BookLayoutTests`).
-                if mode != .standard, ![.textMessages, .book].contains(composition) {
+                // (Portal's sung word is white, on a window in the colour.)
+                if mode != .standard, ![.textMessages, .book, .portal].contains(composition) {
                     XCTAssertGreaterThan(share, 0.5, "\(composition.title) · \(mode.title): sung words carry the colour")
                 }
             }

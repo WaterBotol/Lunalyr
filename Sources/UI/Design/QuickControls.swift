@@ -17,7 +17,7 @@ extension Settings.BackgroundMode {
         switch self {
         case .auto: return "wand.and.stars"
         case .pattern: return "scribble.variable"
-        case .shader: return "sparkles"
+        case .shader: return "waveform"
         case .colourOnly: return "paintpalette"
         case .visualizer: return "waveform"
         case .desktop: return "menubar.dock.rectangle"
@@ -32,7 +32,7 @@ extension Settings.BackgroundMode {
         switch self {
         case .auto: return "Custom Mix"
         case .pattern: return "Line patterns"
-        case .shader: return "GPU effects"
+        case .shader: return "Visualiser"
         case .colourOnly: return "Colour only"
         case .visualizer: return "Visualiser"
         case .desktop: return "Your wallpaper"
@@ -42,7 +42,7 @@ extension Settings.BackgroundMode {
     }
 
     /// The looks Lunalyr draws, in the order the tiles show them.
-    static let generated: [Settings.BackgroundMode] = [.auto, .visualizer, .shader, .pattern, .colourOnly]
+    static let generated: [Settings.BackgroundMode] = [.auto, .visualizer, .pattern, .colourOnly]
     /// The looks that start from the user's own picture.
     static let own: [Settings.BackgroundMode] = [.desktop, .custom, .musicVideo]
 
@@ -51,9 +51,8 @@ extension Settings.BackgroundMode {
         switch self {
         case .auto: return "Each song picks a look to suit its energy and feel, with animated covers where Apple Music has them."
         case .pattern: return "Line patterns in the album’s colours, the gentlest on power after Colour only."
-        case .shader: return "Plasma, aurora, nebulae and more, drawn on the GPU in the album’s colours."
+        case .shader, .visualizer: return "Scenes in the album’s colours, from nebulae to a moonlit sea, that move with the music through System audio."
         case .colourOnly: return "The album’s colours alone, the lightest on power."
-        case .visualizer: return "Scenes that move with the music, heard through System audio."
         case .desktop: return "Keep your own wallpaper and show lyrics and instrumental cues over it."
         case .custom: return "A picture or video of your own behind the lyrics."
         case .musicVideo: return "The song’s music video behind the lyrics, muted and in time with the song."

@@ -160,12 +160,12 @@ final class VisualiserRenderTests: XCTestCase {
         XCTAssertEqual(defaults.output.path, "/tmp/renders")
 
         let request = try XCTUnwrap(VisualiserRenderRequest(environment: [
-            "TEST_RUNNER_LUNALYR_RENDER_DIR": "/tmp/r", "LUNALYR_RENDER_SCENE": "starTrails, Colour Strata,tunnel",
+            "TEST_RUNNER_LUNALYR_RENDER_DIR": "/tmp/r", "LUNALYR_RENDER_SCENE": "starTrails, Overprint,tunnel",
             "LUNALYR_RENDER_FIXTURE": "kick,full-mix", "LUNALYR_RENDER_SIZE": "1280x720", "LUNALYR_RENDER_SECONDS": "2.5",
             "LUNALYR_RENDER_FPS": "15", "LUNALYR_RENDER_PALETTE": "none", "LUNALYR_RENDER_REDUCE_MOTION": "1",
             "LUNALYR_RENDER_EVERY": "3",
         ]))
-        XCTAssertEqual(request.scenes, [.starTrails, .colourStrata, .tunnel])
+        XCTAssertEqual(request.scenes, [.starTrails, .overprint, .tunnel])
         XCTAssertEqual(request.fixtures, [.kickOnly, .fullMix])
         XCTAssertEqual(request.settings.width, 1280)
         XCTAssertEqual(request.settings.height, 720)

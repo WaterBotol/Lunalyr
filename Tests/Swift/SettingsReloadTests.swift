@@ -32,8 +32,6 @@ final class SettingsReloadTests: XCTestCase {
         values["shaderStyle"] = String(describing: s.shaderStyle)
         values["useMotionArtwork"] = String(s.useMotionArtwork)
         values["effectSpeed"] = String(s.effectSpeed)
-        values["wavefieldPreset"] = s.wavefieldPreset
-        values["wavefieldProjection"] = s.wavefieldProjection.rawValue
         values["audioVisualizerStyle"] = s.audioVisualizerStyle.rawValue
         values["patternOpacity"] = String(s.patternOpacity)
         values["scrimStrength"] = String(s.preferredScrimStrength)
@@ -43,7 +41,6 @@ final class SettingsReloadTests: XCTestCase {
         values["customWallpaperPath"] = s.customWallpaperPath
         values["customWallpaperName"] = s.customWallpaperName
         values["customWallpaperPlacement"] = s.customWallpaperPlacement.rawValue
-        values["light3DColours"] = s.light3DColours.rawValue
         return values
     }
 
@@ -76,15 +73,12 @@ final class SettingsReloadTests: XCTestCase {
     private func assertLegacyWallpaper(_ style: LyricStyle, _ label: String, line: UInt = #line) {
         let s = style.settings
         XCTAssertEqual(s.backgroundMode, .auto, label, line: line)
-        XCTAssertEqual(s.audioVisualizerStyle, .silk, label, line: line)
+        XCTAssertEqual(s.audioVisualizerStyle, .aurora, label, line: line)
         XCTAssertNil(s.patternStyle, label, line: line)
         XCTAssertNil(s.shaderStyle, label, line: line)
         XCTAssertEqual(s.preferredScrimStrength, 1.0, label, line: line)
         XCTAssertEqual(s.motionPlacement, .fill, label, line: line)
         XCTAssertTrue(s.useMotionArtwork, label, line: line)
-        XCTAssertEqual(s.light3DColours, .album, label, line: line)
-        XCTAssertEqual(s.wavefieldProjection, .preset, label, line: line)
-        XCTAssertEqual(style.visualizer.wavefieldColours, .album, label, line: line)
         XCTAssertTrue(style.desktop.automaticTextBacking, label, line: line)
         XCTAssertEqual(style.desktop.textBacking, 0.35, label, line: line)
     }
@@ -99,9 +93,6 @@ final class SettingsReloadTests: XCTestCase {
         XCTAssertEqual(s.preferredScrimStrength, 0.77, accuracy: 1e-9, label, line: line)
         XCTAssertEqual(s.motionPlacement, .fit, label, line: line)
         XCTAssertFalse(s.useMotionArtwork, label, line: line)
-        XCTAssertEqual(s.light3DColours, .original, label, line: line)
-        XCTAssertEqual(s.wavefieldProjection, .screen, label, line: line)
-        XCTAssertEqual(style.visualizer.wavefieldColours, .original, label, line: line)
         XCTAssertFalse(style.desktop.automaticTextBacking, label, line: line)
         XCTAssertEqual(style.desktop.textBacking, 0.0, label, line: line)
     }
@@ -142,14 +133,12 @@ final class SettingsReloadTests: XCTestCase {
         let d = suite()
         let s = settings(d)
         s.backgroundMode = .shader
-        s.audioVisualizerStyle = .silk
+        s.audioVisualizerStyle = .aurora
         s.patternStyle = nil
         s.shaderStyle = nil
         s.scrimStrength = 0.2
         s.motionPlacement = .fill
         s.useMotionArtwork = true
-        s.light3DColours = .album
-        s.wavefieldProjection = .preset
         s.effectSpeed = 1.7
         s.patternOpacity = 0.3
         s.vividness = 1.4
@@ -198,18 +187,6 @@ final class SettingsReloadTests: XCTestCase {
         options.reload()
         XCTAssertEqual(options.textBacking, fresh.textBacking)
         XCTAssertEqual(options.textBacking, ShippedDefaults.textBacking)
-    }
-
-    func testVisualizerPreferencesReloadToWhatTheyStartWith() {
-        let d = suite()
-        let preferences = VisualizerPreferences(defaults: d)
-        let fresh = (preferences.wavefieldColours, preferences.wavecoreColours)
-        preferences.reload()
-        XCTAssertEqual(preferences.wavefieldColours, ShippedDefaults.wavefieldColours)
-        XCTAssertEqual(preferences.wavefieldColours, fresh.0)
-        XCTAssertEqual(preferences.wavecoreColours, fresh.1)
-        XCTAssertEqual(preferences.wavecoreColours, .album, "unchanged in November 2026")
-        XCTAssertNil(d.object(forKey: VisualizerPreferences.Key.wavefieldColours))
     }
 
     // MARK: - Through the monitors' looks

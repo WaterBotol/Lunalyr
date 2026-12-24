@@ -12,7 +12,7 @@ final class WallpaperTransitionTests: XCTestCase {
     private let videoA = Layer.musicVideo(.youTube("aaaaaaaaaaa"))
     private let videoB = Layer.musicVideo(.youTube("bbbbbbbbbbb"))
     private let library = Layer.musicVideo(.local(URL(fileURLWithPath: "/tmp/clip.m4v")))
-    private let visualiser = Layer.visualizer(.silk)
+    private let visualiser = Layer.visualizer(.aurora)
 
     private func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
 
@@ -35,7 +35,7 @@ final class WallpaperTransitionTests: XCTestCase {
         XCTAssertEqual(visualiser.transitionGate, .firstFrame)
         XCTAssertEqual(Layer.custom(URL(fileURLWithPath: "/tmp/p.png")).transitionGate, .firstFrame)
         XCTAssertEqual(Layer.motion(URL(fileURLWithPath: "/tmp/m.mp4"), still: false).transitionGate, .video)
-        XCTAssertEqual(Layer.shader(.aurora, epoch: 1).transitionGate, .compile)
+        XCTAssertEqual(Layer.shader(.nebula, epoch: 1).transitionGate, .compile)
         for layer in [videoA, library, .musicVideoPending, visualiser] {
             XCTAssertFalse(readyAtOnce(layer), "\(layer.traceName) would fade in before it has a picture")
         }

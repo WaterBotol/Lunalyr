@@ -295,8 +295,6 @@ final class AudioReactiveController: ObservableObject {
         } else {
             player = playbackObserved ? "nothing playing" : "not followed"
         }
-        let scenes = environment.webScenes().trimmingCharacters(in: .whitespacesAndNewlines)
-        let web = scenes.isEmpty ? " none reported" : "\n" + scenes.split(separator: "\n").map { "  " + $0 }.joined(separator: "\n")
         return """
         Lunalyr audio · \(ProcessInfo.processInfo.operatingSystemVersionString)
         Requested: \(preferences.method.title); active: \(methodLabel)
@@ -306,8 +304,7 @@ final class AudioReactiveController: ObservableObject {
         Demand: output \(output) (process report: \(outputActivity.isActive.map { "\($0)" } ?? "unavailable"); following playback: \(playbackObserved)); displays awake: \(inputs.displaysAwake); visualiser surfaces: \(drawing); wallpaper paused: \(preferences.wallpaperPaused)
         Player: \(player)
         Alignment: output latency \(milliseconds(environment.outputLatency())); visuals delayed \(milliseconds(environment.visualizer.visualDelay)) to land with the sound
-        Visualiser: \(settings.audioVisualizerStyle.title); sensitivity: \(settings.audioSensitivity)
-        Web scenes:\(web)
+        Visualiser: \(settings.scene.title); sensitivity: \(settings.audioSensitivity)
         Status: \(status)
         Listeners: \(listeners.isEmpty ? "none" : listeners.sorted().joined(separator: ", "))\(listenerOnly ? " (capture runs for them alone)" : "")\(listenerBlocked ? " (their capture failed)" : "")
         """

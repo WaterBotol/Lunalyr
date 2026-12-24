@@ -219,7 +219,6 @@ final class MonitorLooksTests: XCTestCase {
         s.settings.musicVideoFallback = .pattern
         s.settings.vividness = 0.6
         s.colours.mode = .albumDrift
-        s.visualizer.wavefieldColours = .original
         s.desktop.textBacking = 0.8
 
         s.styles.edit(display: Self.b)
@@ -233,7 +232,6 @@ final class MonitorLooksTests: XCTestCase {
         s.settings.backgroundMode = .shader
         s.settings.vividness = 1.2
         s.colours.mode = .customGradient
-        s.visualizer.wavefieldColours = .album
         s.desktop.textBacking = 0.1
 
         s.styles.edit(display: Self.a)
@@ -242,7 +240,6 @@ final class MonitorLooksTests: XCTestCase {
         XCTAssertEqual(s.settings.musicVideoFallback, .pattern, "not overwritten by the type it left")
         XCTAssertEqual(s.settings.vividness, 0.6)
         XCTAssertEqual(s.colours.mode, .albumDrift)
-        XCTAssertEqual(s.visualizer.wavefieldColours, .original)
         XCTAssertEqual(s.desktop.textBacking, 0.8)
         XCTAssertEqual(s.styles.style(for: .desktop, display: Self.b).settings.lyricComposition, .torque)
         XCTAssertEqual(s.styles.wallpaperStyle(for: Self.b).settings.backgroundMode, .shader)

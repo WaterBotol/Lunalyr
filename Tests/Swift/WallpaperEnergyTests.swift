@@ -122,9 +122,9 @@ final class WallpaperEnergyTests: XCTestCase {
         let small = ShaderRenderBudget.drawableSize(points: CGSize(width: 400, height: 300), backingScale: 2, budget: budget)
         XCTAssertEqual(small, CGSize(width: 800, height: 600))
         XCTAssertEqual(ShaderRenderBudget.drawableSize(points: .zero, backingScale: 2, budget: budget), CGSize(width: 1, height: 1))
-        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .fractal, preview: false, economical: false), budget)
-        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .plasma, preview: false, economical: true), budget)
-        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .plasma, preview: true, economical: false), 300_000)
+        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .nebula, preview: false, economical: false), budget)
+        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .liquid, preview: false, economical: true), budget)
+        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .liquid, preview: true, economical: false), 300_000)
     }
 
     // MARK: Colour field
@@ -241,7 +241,7 @@ final class WallpaperEnergyTests: XCTestCase {
     @MainActor
     private func plasmaPipeline(on gpu: ShaderGPU) throws -> MTLRenderPipelineState {
         try gpu.device.makeRenderPipelineState(descriptor:
-            try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: .plasma, library: gpu.library)))
+            try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: .liquid, library: gpu.library)))
     }
 
     @MainActor
@@ -306,17 +306,17 @@ final class WallpaperEnergyTests: XCTestCase {
         let cache = ShaderPipelineCache(compiler: { _, _, done in pending.append(done); return true }, gpus: { _ in gpu },
                                         clock: { now })
         XCTAssertFalse(cache.isCompiling)
-        cache.prepare(.aurora, display: nil)
-        cache.prepare(.aurora, display: nil)
+        cache.prepare(.nebula, display: nil)
+        cache.prepare(.nebula, display: nil)
         XCTAssertEqual(pending.count, 1, "one compile per effect")
-        XCTAssertNil(cache.pipeline(for: .aurora, on: gpu))
-        XCTAssertFalse(cache.isSettled(.aurora, display: nil), "a crossfade into it waits")
+        XCTAssertNil(cache.pipeline(for: .nebula, on: gpu))
+        XCTAssertFalse(cache.isSettled(.nebula, display: nil), "a crossfade into it waits")
         XCTAssertTrue(cache.isCompiling, "so do the windows leaving Your wallpaper")
         XCTAssertNil(cache.lastSettledAt)
         now = 52.5
         pending[0](plasma)
-        XCTAssertTrue(cache.isSettled(.aurora, display: nil))
-        XCTAssertNotNil(cache.pipeline(for: .aurora, on: gpu))
+        XCTAssertTrue(cache.isSettled(.nebula, display: nil))
+        XCTAssertNotNil(cache.pipeline(for: .nebula, on: gpu))
         XCTAssertFalse(cache.isCompiling)
         XCTAssertEqual(cache.lastSettledAt, 52.5)
     }
@@ -357,14 +357,14 @@ final class WallpaperEnergyTests: XCTestCase {
             pending.append(done)
             return true
         }, gpus: { $0 == 7 ? discrete : integrated })
-        cache.prepare(.aurora, display: nil)
+        cache.prepare(.nebula, display: nil)
         XCTAssertEqual(requests, [1])
         pending[0](plasma)
-        XCTAssertTrue(cache.isSettled(.aurora, display: nil))
-        XCTAssertFalse(cache.isSettled(.aurora, display: 7), "A display on the other GPU still waits")
-        XCTAssertNil(cache.pipeline(for: .aurora, on: discrete))
+        XCTAssertTrue(cache.isSettled(.nebula, display: nil))
+        XCTAssertFalse(cache.isSettled(.nebula, display: 7), "A display on the other GPU still waits")
+        XCTAssertNil(cache.pipeline(for: .nebula, on: discrete))
         XCTAssertEqual(requests, [1, 2])
-        XCTAssertNotNil(cache.pipeline(for: .aurora, on: integrated))
+        XCTAssertNotNil(cache.pipeline(for: .nebula, on: integrated))
         XCTAssertEqual(requests, [1, 2], "Compiled once per GPU")
     }
 
@@ -411,16 +411,16 @@ final class WallpaperEnergyTests: XCTestCase {
         let cache = ShaderPipelineCache(compiler: { _, _, done in pending.append(done); return true },
                                         gpus: { _ in driving }, clock: { now })
         typealias Layer = NowPlayingView.BackgroundLayer
-        let effect = Layer.shader(.aurora, epoch: 0)
+        let effect = Layer.shader(.nebula, epoch: 0)
         let duration = 0.75
         // What NowPlayingView asks the cache about the wallpaper on display 7.
-        func canDraw() -> Bool { cache.isSettled(.aurora, display: 7) }
+        func canDraw() -> Bool { cache.isSettled(.nebula, display: 7) }
 
         // Leaving Your wallpaper for an effect still compiling: the desktop
         // stays on screen and the fade holds.
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         var crossfade = BackgroundCrossfade<Layer>(.desktop)
-        cache.prepare(.aurora, display: 7)
+        cache.prepare(.nebula, display: 7)
         crossfade.change(to: effect, ready: canDraw(), at: start, duration: duration)
         XCTAssertTrue(crossfade.isHeld)
         XCTAssertEqual(crossfade.fade(at: start.addingTimeInterval(5), duration: duration), 0)
@@ -449,7 +449,7 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(drawn(crossfade, at: moved, duration), [.init(layer: effect, opacity: 1)],
                        "The outgoing layer never comes back")
         // Compiled there as well: nothing fades in again.
-        cache.prepare(.aurora, display: 7)
+        cache.prepare(.nebula, display: 7)
         pending.removeFirst()(plasma)
         XCTAssertTrue(canDraw())
         crossfade.becameReady(at: moved)
@@ -485,11 +485,11 @@ final class WallpaperEnergyTests: XCTestCase {
             pending.append(done)
             return true
         }, gpus: { $0 == 7 ? discrete : integrated }, gpusInUse: { inUse })
-        cache.prepare(.aurora, display: 7)
-        cache.prepare(.aurora, display: nil)
+        cache.prepare(.nebula, display: 7)
+        cache.prepare(.nebula, display: nil)
         pending.forEach { $0(plasma) }
         pending.removeAll()
-        XCTAssertTrue(cache.isSettled(.aurora, on: discrete))
+        XCTAssertTrue(cache.isSettled(.nebula, on: discrete))
 
         // The external display is unplugged, but a surface still draws with
         // that GPU until its new one is ready: it is kept.
@@ -499,16 +499,16 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(renderer?.gpu?.id, 2)
         inUse = [1]
         cache.releaseUnusedGPUs()
-        XCTAssertNotNil(cache.compiledPipeline(for: .aurora, on: discrete), "Still drawn with")
+        XCTAssertNotNil(cache.compiledPipeline(for: .nebula, on: discrete), "Still drawn with")
 
         // Once nothing draws with it, it is let go; the GPU in use keeps its
         // effects, and nothing is compiled again.
         renderer = nil
         cache.releaseUnusedGPUs()
-        XCTAssertNil(cache.compiledPipeline(for: .aurora, on: discrete))
-        XCTAssertFalse(cache.isSettled(.aurora, on: discrete))
-        XCTAssertTrue(cache.isSettled(.aurora, on: integrated))
-        XCTAssertNotNil(cache.compiledPipeline(for: .aurora, on: integrated))
+        XCTAssertNil(cache.compiledPipeline(for: .nebula, on: discrete))
+        XCTAssertFalse(cache.isSettled(.nebula, on: discrete))
+        XCTAssertTrue(cache.isSettled(.nebula, on: integrated))
+        XCTAssertNotNil(cache.compiledPipeline(for: .nebula, on: integrated))
         XCTAssertEqual(compiles, [2, 1])
 
         // A compile for it that was still running is not kept either.
@@ -542,7 +542,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let renderer = ShaderBackgroundRenderer(cache: cache)
         renderer.displayID = 7
         let view = ShaderSurfaceView.make(drawnBy: renderer)
-        renderer.frame = .init(style: .aurora, time: 3, flow: 2,
+        renderer.frame = .init(style: .nebula, time: 3, flow: 2,
                                palette: AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette),
                                vividness: 1, budget: ShaderRenderBudget.preview)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 96, height: 54), styleMask: .borderless,
@@ -561,7 +561,7 @@ final class WallpaperEnergyTests: XCTestCase {
         }
 
         view.draw()
-        XCTAssertEqual(compiles, ["aurora@2"])
+        XCTAssertEqual(compiles, ["nebula@2"])
         pending.removeFirst()(plasma)
         try await present()
         XCTAssertEqual(renderer.gpu?.id, 2)
@@ -571,18 +571,18 @@ final class WallpaperEnergyTests: XCTestCase {
         driving = integrated
         now += ShaderPipelineCache.deviceCheckInterval
         try await present()
-        XCTAssertEqual(compiles, ["aurora@2", "aurora@1"])
+        XCTAssertEqual(compiles, ["nebula@2", "nebula@1"])
         XCTAssertEqual(renderer.gpu?.id, 2)
         cache.releaseUnusedGPUs()
-        XCTAssertNotNil(cache.compiledPipeline(for: .aurora, on: discrete), "Still drawn with")
+        XCTAssertNotNil(cache.compiledPipeline(for: .nebula, on: discrete), "Still drawn with")
 
         // ...and a new effect meanwhile is compiled only where it is going.
-        renderer.frame?.style = .silk
+        renderer.frame?.style = .waves
         let requested = try await GPUTestSupport.eventually({ () -> [String] in
             view.draw()
             return compiles
         }, until: { $0.count > 2 })
-        XCTAssertEqual(requested, ["aurora@2", "aurora@1", "silk@1"])
+        XCTAssertEqual(requested, ["nebula@2", "nebula@1", "waves@1"])
         XCTAssertEqual(renderer.gpu?.id, 2)
 
         // Ready there: it moves, and the GPU it left is let go.
@@ -591,8 +591,8 @@ final class WallpaperEnergyTests: XCTestCase {
         try await present()
         XCTAssertEqual(renderer.gpu?.id, 1)
         cache.releaseUnusedGPUs()
-        XCTAssertNil(cache.compiledPipeline(for: .aurora, on: discrete))
-        XCTAssertNotNil(cache.compiledPipeline(for: .silk, on: integrated))
+        XCTAssertNil(cache.compiledPipeline(for: .nebula, on: discrete))
+        XCTAssertNotNil(cache.compiledPipeline(for: .waves, on: integrated))
     }
 
     /// The visualisers' contexts for GPUs nothing uses are let go too, while
@@ -645,7 +645,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let gpu = try shaderGPU()
         let renderer = ShaderBackgroundRenderer(cache: ShaderPipelineCache(gpus: { _ in gpu }))
         let view = ShaderSurfaceView.make(drawnBy: renderer)
-        renderer.frame = .init(style: .aurora, time: 3, flow: 2,
+        renderer.frame = .init(style: .nebula, time: 3, flow: 2,
                                palette: AlbumWallpaperPalette(grid: ColorExtractor.fallbackHSBPalette),
                                vividness: 1, budget: ShaderRenderBudget.preview)
         renderer.paused = true
@@ -689,118 +689,33 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(Renderer.choose(current: nil, display: nil, readyOnCurrent: false, readyOnDisplay: false), .none)
     }
 
-    /// The direct renderer draws each effect as its own function does, in
-    /// the cover's colours: the effect's light, the colour of the place on
-    /// the screen (`albumColour`), then saturation. Worked out here on the CPU.
+    /// Every scene is there on any cover, follows its colours, answers the
+    /// music, and is never so bright that lyrics would be lost on it.
     @MainActor
-    func testDirectRenderMatchesTheSwiftUIEffect() throws {
+    func testEverySceneFollowsTheCoverAndTheMusic() throws {
         let size = CGSize(width: 192, height: 108)
-        let palette = AlbumWallpaperPalette(grid: [
-            SIMD3(0.02, 0.85, 0.95), SIMD3(0.1, 0.5, 0.5), SIMD3(0.58, 0.75, 0.85), SIMD3(0.3, 0.4, 0.6),
-            SIMD3(0.8, 0.6, 0.7), SIMD3(0.5, 0.5, 0.5), SIMD3(0.12, 0.9, 0.9), SIMD3(0.4, 0.3, 0.3), SIMD3(0.7, 0.7, 0.75),
-        ])
-        for style in [ShaderStyle.plasma, .aurora, .silk, .tidal] {
-            let reference = graded(try swiftUIRender(style, palette: palette, size: size), palette: palette, size: size, vividness: 1.25)
-            let direct = try metalRender(style, palette: palette, size: size, vividness: 1.25)
-            XCTAssertEqual(reference.count, direct.count)
-            var difference = 0.0, referenceLevel = 0.0
-            for index in stride(from: 0, to: reference.count, by: 4) {
-                for channel in 0..<3 {
-                    difference += abs(Double(reference[index + channel]) - Double(direct[index + channel])) / 255
-                    referenceLevel += Double(reference[index + channel]) / 255
-                }
-            }
-            let samples = Double(reference.count / 4 * 3)
-            XCTAssertGreaterThan(referenceLevel / samples, 0.02, "\(style.title): reference rendered something")
-            // Measured at about 0.002 (half an 8-bit step) on macOS 27.
-            XCTAssertLessThan(difference / samples, 0.01, "\(style.title): mean channel difference")
+        func cover(_ hue: Double) -> AlbumWallpaperPalette {
+            AlbumWallpaperPalette(grid: (0..<9).map { SIMD3((hue + Double($0) * 0.012).truncatingRemainder(dividingBy: 1), 0.8, 0.45 + 0.05 * Double($0 % 5)) })
         }
-    }
-
-    @MainActor
-    private func swiftUIRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize) throws -> [UInt8] {
-        var arguments: [Shader.Argument] = [.float2(size.width, size.height), .float(12.5), .float(8.75),
-            .color(AlbumWallpaperPalette.color(palette.stops[0])), .color(AlbumWallpaperPalette.color(palette.stops[2]))]
-        if style == .aurora { arguments.append(.float3(0, 0, 0)) }
-        let shader = Shader(function: ShaderFunction(library: .default, name: style.functionName), arguments: arguments)
-        let view = Rectangle().colorEffect(shader)
-            .frame(width: size.width, height: size.height)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 1
-        let image = try XCTUnwrap(renderer.cgImage)
-        return try rgba(image, size: size)
-    }
-
-    private static func lab(_ rgb: SIMD3<Float>) -> OKLab {
-        let c = ShaderBackgroundRenderer.oklab(rgb)
-        return OKLab(l: Double(c.x), a: Double(c.y), b: Double(c.z))
-    }
-
-    /// The cover's colour at a place on the screen (shares of it), in sRGB.
-    private func albumColour(_ x: Double, _ y: Double, _ stops: [OKLab]) -> SIMD3<Double> {
-        let places = [(0.08, 0.12), (0.88, 0.05), (0.50, 0.52), (0.10, 0.92), (0.94, 0.90)]
-        var l = 0.0, a = 0.0, b = 0.0, total = 0.0, rich = 0.0
-        for (stop, place) in zip(stops, places) {
-            let w = pow(1 / (0.045 + pow(x - place.0, 2) + pow(y - place.1, 2)), 2)
-            l += stop.l * w; a += stop.a * w; b += stop.b * w; rich += hypot(stop.a, stop.b) * w; total += w
-        }
-        l /= total; a /= total; b /= total
-        let k = min(1, max(0, (hypot(a, b) / max(rich / total, 1e-3) - 0.25) / 0.55))
-        let more = 1 + 0.22 * k * k * (3 - 2 * k)
-        a *= more; b *= more
-        let p = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3), m = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
-        let s = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
-        func encoded(_ v: Double) -> Double {
-            let v = min(1, max(0, v))
-            return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055
-        }
-        return SIMD3(encoded(4.0767416621 * p - 3.3077115913 * m + 0.2309699292 * s),
-                     encoded(-1.2684380046 * p + 2.6097574011 * m - 0.3413193965 * s),
-                     encoded(-0.0041960863 * p - 0.7034186147 * m + 1.7076147010 * s))
-    }
-
-    private func graded(_ effect: [UInt8], palette: AlbumWallpaperPalette, size: CGSize, vividness: Double) -> [UInt8] {
-        let stops = palette.stops.map(Self.lab)
-        let width = Int(size.width), height = Int(size.height)
-        func light(_ c: SIMD3<Double>) -> Double { 0.3 * c.x + 0.59 * c.y + 0.11 * c.z }
-        var out = effect
-        for y in 0..<height { for x in 0..<width {
-            let i = (y * width + x) * 4
-            let lit = light(SIMD3(Double(effect[i]), Double(effect[i + 1]), Double(effect[i + 2])) / 255)
-            let album = albumColour((Double(x) + 0.5) / size.width, (Double(y) + 0.5) / size.height, stops)
-            let own = max(light(album), 0.02)
-            var c = album * (lit / own)
-            if lit > own {
-                c = album + (lit - own)
-                let l = light(c), low = c.min(), high = c.max()
-                if low < 0 { c = l + (c - l) * l / max(l - low, 1e-5) }
-                if high > 1 { c = l + (c - l) * (1 - l) / max(high - l, 1e-5) }
+        var loud = ShaderBackgroundRenderer.Music()
+        loud.bass = 0.9; loud.mid = 0.8; loud.treble = 0.8; loud.level = 0.8; loud.kick = 0.8; loud.hat = 0.8; loud.kickAge = 0.1
+        for style in ShaderStyle.allCases {
+            let red = try metalRender(style, palette: cover(0.0), size: size, vividness: 1), blue = try metalRender(style, palette: cover(0.6), size: size, vividness: 1)
+            let heard = try metalRender(style, palette: cover(0.0), size: size, vividness: 1, music: loud)
+            func mean(_ pixels: [UInt8], _ channel: Int) -> Double { stride(from: channel, to: pixels.count, by: 4).reduce(0) { $0 + Double(pixels[$1]) } / Double(pixels.count / 4) / 255 }
+            XCTAssertGreaterThan(mean(red, 0), mean(red, 2), "\(style.title) in a red cover"); XCTAssertGreaterThan(mean(blue, 2), mean(blue, 0), "\(style.title) in a blue one")
+            for pixels in [red, blue, heard] {
+                let light = 0.2126 * mean(pixels, 0) + 0.7152 * mean(pixels, 1) + 0.0722 * mean(pixels, 2)
+                XCTAssertGreaterThan(light, 0.02, style.title); XCTAssertLessThan(light, 0.72, style.title)
             }
-            let grey = 0.2126 * c.x + 0.7152 * c.y + 0.0722 * c.z
-            c = grey + (c - grey) * vividness
-            for k in 0..<3 { out[i + k] = UInt8((min(1, max(0, c[k])) * 255).rounded()) }
-        } }
-        return out
-    }
-
-    /// The cover's colours lie in no hard bands: across the screen, no step
-    /// between neighbouring places is a jump, even with opposite hues.
-    func testTheCoversColoursMeltIntoEachOther() {
-        let opposite = [SIMD3<Float>(1.0, 0.55, 0.1), SIMD3(0.1, 0.35, 1.0), SIMD3(1.0, 0.5, 0.05), SIMD3(0.05, 0.4, 0.95), SIMD3(1.0, 0.6, 0.2)]
-            .map(Self.lab)
-        for row in stride(from: 0.05, to: 1, by: 0.1) {
-            var before = albumColour(0, row, opposite)
-            for x in stride(from: 0.005, through: 1, by: 0.005) {
-                let here = albumColour(x, row, opposite), step = here - before
-                XCTAssertLessThan(max(abs(step.x), abs(step.y), abs(step.z)), 0.05, "at \(x), \(row)")
-                before = here
-            }
+            let change = zip(red, heard).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(red.count) / 255
+            XCTAssertGreaterThan(change, 0.004, "\(style.title) does not answer the music")
         }
     }
 
     @MainActor
     private func metalRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize,
-                             vividness: Double) throws -> [UInt8] {
+                             vividness: Double, music: ShaderBackgroundRenderer.Music = .init()) throws -> [UInt8] {
         let gpu = try shaderGPU()
         let device = gpu.device
         let pipeline = try device.makeRenderPipelineState(descriptor:
@@ -818,7 +733,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let command = try XCTUnwrap(queue.makeCommandBuffer())
         let frame = ShaderBackgroundRenderer.Frame(style: style, time: 12.5, flow: 8.75, palette: palette,
                                                    vividness: vividness, budget: ShaderRenderBudget.standard)
-        XCTAssertTrue(ShaderBackgroundRenderer.encode(pipeline, frame: frame, clock: SIMD2(12.5, 8.75),
+        XCTAssertTrue(ShaderBackgroundRenderer.encode(pipeline, frame: frame, clock: SIMD2(12.5, 8.75), music: music,
                                                       points: size, pixels: size, pass: pass, command: command))
         let blit = try XCTUnwrap(command.makeBlitCommandEncoder())
         blit.synchronize(resource: texture)

@@ -31,9 +31,7 @@ extension NowPlayingView.BackgroundLayer {
     var menuBarStrip: MenuBarStripSource {
         switch self {
         case .motion, .custom, .albumGradient, .generated: return .redrawn
-        case .shader: return .mirrored
-        case .visualizer(let style, let web):
-            return style.webEngine == nil || web == .standIn ? .mirrored : .black
+        case .shader, .visualizer: return .mirrored
         case .musicVideo, .musicVideoPending, .karaokeDesktopPicture, .karaokeVideos, .karaokeDramas: return .black
         case .desktop: return .none
         }

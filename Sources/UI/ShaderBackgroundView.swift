@@ -2,110 +2,84 @@ import Combine
 import MetalKit
 import SwiftUI
 
-/// GPU background effects, evaluated per pixel in Metal. These do what the
-/// Canvas styles cannot -- raymarched geometry, escape-time fractals,
-/// metaball fields -- and cost roughly the same because the work happens on
-/// the GPU rather than in a per-frame draw list.
+/// The scenes drawn in the album's colours (SceneShaders.metal), evaluated per
+/// pixel in Metal. They answer the music when System audio is on, and drift by
+/// themselves when it is not. In Settings they are listed with the other
+/// visualisers (`WallpaperScene`). There were 27 until 24 Dec 2026, of which
+/// the owner kept 12, rebuilt.
 enum ShaderStyle: String, CaseIterable, Identifiable {
-    // Flat 2D fields.
-    case plasma, kaleido, aurora, fractal, liquid, warp
-    case nebula, voronoi, orbs, silk
-    // Raymarched: a signed-distance field walked step by step per pixel.
-    case waves, helix
-    // Closed-form 3D: a plane or sphere solved analytically, so the depth is
-    // real but nothing is marched.
-    case ripple, mirror
-    case wormhole, rings, vortex
-    case orbit, bubbles
-    case galaxy
-    case strata, clouds, curtains, ribbons, prism
-    case tidal, lightTrails
+    case nebula, lightTrails, ripple, galaxy, clouds, bubbles, liquid, waves, voronoi, orbs, helix, wormhole
 
     var id: String { rawValue }
 
     /// Rough per-pixel expense, used to keep the wallpaper cheap when the
-    /// machine cannot afford it. `heavy` means the effect marches a ray or
-    /// runs a deep escape-time loop for every pixel of every frame; on an
-    /// integrated GPU driving a Retina display that is the difference
-    /// between idling and running the fans.
+    /// machine cannot afford it.
     enum Cost { case light, medium, heavy }
 
     var cost: Cost {
         switch self {
-        case .plasma, .aurora, .silk,
-             .ripple, .mirror,
-             .wormhole, .rings, .vortex,
-             .orbit, .strata, .curtains, .ribbons, .prism:
-            return .light
-        case .kaleido, .liquid, .warp, .voronoi, .orbs,
-             .bubbles, .galaxy, .clouds, .tidal, .lightTrails:
-            return .medium
-        case .fractal, .nebula, .waves, .helix:
-            return .heavy
-        }
-    }
-
-    var functionName: String {
-        switch self {
-        case .plasma: return "wlPlasma"
-        case .kaleido: return "wlKaleido"
-        case .aurora: return "wlAurora"
-        case .fractal: return "wlFractal"
-        case .liquid: return "wlLiquid"
-        case .warp: return "wlWarp"
-        case .nebula: return "wlNebula"
-        case .voronoi: return "wlVoronoi"
-        case .orbs: return "wlOrbs"
-        case .silk: return "wlSilk"
-        case .waves: return "wlWaves"
-        case .helix: return "wlHelix"
-        case .ripple: return "wlRipple"
-        case .mirror: return "wlMirror"
-        case .wormhole: return "wlWormhole"
-        case .rings: return "wlRings"
-        case .vortex: return "wlVortex"
-        case .orbit: return "wlOrbit"
-        case .bubbles: return "wlBubbles"
-        case .galaxy: return "wlGalaxy"
-        case .strata: return "wlStrata"
-        case .clouds: return "wlClouds"
-        case .curtains: return "wlCurtains"
-        case .ribbons: return "wlRibbons"
-        case .prism: return "wlPrism"
-        case .tidal: return "wlTidal"
-        case .lightTrails: return "wlLightTrails"
+        case .nebula: return .heavy
+        case .lightTrails: return .medium
+        case .ripple: return .light
+        case .galaxy: return .medium
+        case .clouds: return .medium
+        case .bubbles: return .medium
+        case .liquid: return .medium
+        case .waves: return .light
+        case .voronoi: return .medium
+        case .orbs: return .medium
+        case .helix: return .light
+        case .wormhole: return .medium
         }
     }
 
     var title: String {
         switch self {
-        case .plasma: return "Plasma"
-        case .kaleido: return "Kaleidoscope"
-        case .aurora: return "Aurora"
-        case .fractal: return "Fractal"
-        case .liquid: return "Liquid"
-        case .warp: return "Marble"
         case .nebula: return "Nebula"
+        case .lightTrails: return "Light Trails"
+        case .ripple: return "Ripple"
+        case .galaxy: return "Galaxy"
+        case .clouds: return "Clouds"
+        case .bubbles: return "Bubbles"
+        case .liquid: return "Liquid"
+        case .waves: return "Waves"
         case .voronoi: return "Voronoi"
         case .orbs: return "Orbs"
-        case .silk: return "Silk"
-        case .waves: return "Waves"
         case .helix: return "Helix"
-        case .ripple: return "Ripple"
-        case .mirror: return "Mirror"
         case .wormhole: return "Wormhole"
-        case .rings: return "Rings"
-        case .vortex: return "Vortex"
-        case .orbit: return "Orbit"
-        case .bubbles: return "Bubbles"
-        case .galaxy: return "Galaxy"
-        case .strata: return "Strata"
-        case .clouds: return "Clouds"
-        case .curtains: return "Curtains"
-        case .ribbons: return "Ribbons"
-        case .prism: return "Prism"
-        case .tidal: return "Tidal"
-        case .lightTrails: return "Light Trails"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .nebula: return "Clouds of gas and dust, with stars behind. Bass lights their hearts."
+        case .lightTrails: return "Night traffic round a long bend. The music drives it and brightens the lights."
+        case .ripple: return "The moon over the sea. Bass raises the swell, and kicks send rings over the water."
+        case .galaxy: return "A spiral turning in space. Bass lights its heart, highs its stars."
+        case .clouds: return "Above the clouds at sunset, lit as the music swells."
+        case .bubbles: return "Soap bubbles, the album’s colours swimming in them. They wobble with the music."
+        case .liquid: return "A lava lamp. Bass makes the wax swell."
+        case .waves: return "Range behind range of swell: highs far away, bass up close."
+        case .voronoi: return "Leaded glass. Each pane lights up with its own part of the sound."
+        case .orbs: return "City lights thrown out of focus, each following its own part of the sound."
+        case .helix: return "Two strands wound round each other. Bass widens them, and the rungs light up."
+        case .wormhole: return "Down a tunnel of light. The louder the music, the faster."
+        }
+    }
+
+    /// The one shown in place of a scene that was removed; nil for a name
+    /// that never was one.
+    static func replacing(_ removed: String) -> ShaderStyle? {
+        switch removed {
+        case "plasma", "warp": return .liquid
+        case "kaleido", "fractal": return .voronoi
+        case "aurora", "curtains": return .nebula
+        case "silk", "ribbons", "prism": return .lightTrails
+        case "mirror": return .ripple
+        case "rings", "vortex": return .wormhole
+        case "orbit": return .orbs
+        case "strata", "tidal": return .waves
+        default: return nil
         }
     }
 
@@ -128,33 +102,18 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var character: Character {
         switch self {
-        case .plasma:   return .init(energy: 0.30, density: 0.35, organic: 0.85)
-        case .kaleido:  return .init(energy: 0.75, density: 0.80, organic: 0.30)
-        case .aurora:   return .init(energy: 0.25, density: 0.30, organic: 0.95)
-        case .fractal:  return .init(energy: 0.85, density: 0.95, organic: 0.20)
-        case .liquid:   return .init(energy: 0.45, density: 0.50, organic: 0.90)
-        case .warp:     return .init(energy: 0.35, density: 0.55, organic: 0.80)
-        case .nebula:   return .init(energy: 0.42, density: 0.70, organic: 0.80)
-        case .voronoi:  return .init(energy: 0.65, density: 0.70, organic: 0.25)
-        case .orbs:     return .init(energy: 0.40, density: 0.40, organic: 0.75)
-        case .silk:     return .init(energy: 0.20, density: 0.30, organic: 0.90)
-        case .waves:    return .init(energy: 0.45, density: 0.45, organic: 0.85)
-        case .helix:    return .init(energy: 0.70, density: 0.50, organic: 0.35)
-        case .ripple:   return .init(energy: 0.35, density: 0.45, organic: 0.95)
-        case .mirror:   return .init(energy: 0.30, density: 0.35, organic: 0.70)
-        case .wormhole: return .init(energy: 0.80, density: 0.70, organic: 0.30)
-        case .rings:    return .init(energy: 0.55, density: 0.35, organic: 0.45)
-        case .vortex:   return .init(energy: 0.70, density: 0.55, organic: 0.55)
-        case .orbit:    return .init(energy: 0.50, density: 0.30, organic: 0.50)
-        case .bubbles:  return .init(energy: 0.35, density: 0.40, organic: 0.80)
-        case .galaxy:   return .init(energy: 0.40, density: 0.60, organic: 0.75)
-        case .strata:   return .init(energy: 0.20, density: 0.45, organic: 0.55)
-        case .clouds:   return .init(energy: 0.25, density: 0.55, organic: 0.90)
-        case .curtains: return .init(energy: 0.45, density: 0.50, organic: 0.85)
-        case .ribbons:  return .init(energy: 0.40, density: 0.40, organic: 0.70)
-        case .prism:    return .init(energy: 0.60, density: 0.50, organic: 0.40)
-        case .tidal:    return .init(energy: 0.45, density: 0.28, organic: 0.95)
+        case .nebula: return .init(energy: 0.42, density: 0.70, organic: 0.80)
         case .lightTrails: return .init(energy: 0.72, density: 0.40, organic: 0.60)
+        case .ripple: return .init(energy: 0.35, density: 0.45, organic: 0.95)
+        case .galaxy: return .init(energy: 0.40, density: 0.60, organic: 0.75)
+        case .clouds: return .init(energy: 0.25, density: 0.55, organic: 0.90)
+        case .bubbles: return .init(energy: 0.35, density: 0.40, organic: 0.80)
+        case .liquid: return .init(energy: 0.45, density: 0.50, organic: 0.90)
+        case .waves: return .init(energy: 0.45, density: 0.45, organic: 0.85)
+        case .voronoi: return .init(energy: 0.65, density: 0.70, organic: 0.25)
+        case .orbs: return .init(energy: 0.40, density: 0.40, organic: 0.75)
+        case .helix: return .init(energy: 0.70, density: 0.50, organic: 0.35)
+        case .wormhole: return .init(energy: 0.80, density: 0.70, organic: 0.30)
         }
     }
 
@@ -181,7 +140,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     /// The effect that best suits a track, chosen from the closest few.
     static func matching(_ target: Character, seed: Int, from pool: [ShaderStyle]) -> ShaderStyle {
-        guard !pool.isEmpty else { return .plasma }
+        guard !pool.isEmpty else { return .liquid }
         let ranked = pool.sorted { $0.fit(to: target) < $1.fit(to: target) }
         let candidates = Array(ranked.prefix(candidatePoolSize))
         let index = Int(stableNoise(seed) * Double(candidates.count)) % candidates.count
@@ -212,7 +171,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     }
 
     /// Calm enough to sit under a full line of lyrics.
-    static let calm: [ShaderStyle] = [.plasma, .aurora, .liquid, .warp, .nebula, .orbs, .silk, .waves, .ripple, .mirror, .rings, .orbit, .bubbles, .galaxy, .strata, .clouds, .curtains, .ribbons, .tidal]
+    static let calm: [ShaderStyle] = [.nebula, .ripple, .galaxy, .clouds, .bubbles, .liquid, .waves, .orbs]
 }
 
 /// Draws a GPU effect with Lunalyr's own Metal view.
@@ -238,6 +197,8 @@ struct ShaderBackgroundView: NSViewRepresentable {
     var vividness: Double = 1
     var paused = false
     var preview = false
+    /// How strongly it answers the music; nil, it does not listen.
+    var sensitivity: Double?
     /// Spend fewer pixels while power is being saved.
     var economical = false
     /// Spend more: plugged in, with full performance on (`Settings.boosts`).
@@ -249,6 +210,8 @@ struct ShaderBackgroundView: NSViewRepresentable {
     var onStageMeasured: ((Double) -> Void)? = nil
     /// Where each frame's top rows are copied, for the strip over the menu bar.
     var mirror: WallpaperStripMirror? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> ShaderBackgroundRenderer { ShaderBackgroundRenderer() }
 
@@ -262,6 +225,7 @@ struct ShaderBackgroundView: NSViewRepresentable {
         renderer.displayID = displayID
         renderer.frame = .init(style: style, time: time, flow: flow, palette: palette,
             vividness: vividness, budget: ShaderRenderBudget.pixels(for: style, preview: preview, economical: economical, boosted: boosted))
+        renderer.hears = sensitivity.map { ($0, .current(reduceMotion: reduceMotion)) }
         renderer.paused = paused
         renderer.meter.onReading = onStageMeasured
         renderer.mirror = mirror
@@ -372,7 +336,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         var budget: Double
     }
 
-    /// Mirrors `WLBackgroundUniforms` in Shaders.metal.
+    /// Mirrors `WLSceneUniforms` in SceneShaders.metal.
     struct Uniforms {
         var size: SIMD2<Float>
         var pixelScale: SIMD2<Float>
@@ -382,6 +346,40 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         var padding: Float = 0
         var tintA: SIMD4<Float>
         var tintB: SIMD4<Float>
+    }
+
+    /// Mirrors `WLMusic` in SceneShaders.metal: silence unless told otherwise.
+    struct Music: Equatable {
+        var bass: Float = 0, mid: Float = 0, treble: Float = 0, level: Float = 0, kick: Float = 0, hat: Float = 0
+        /// Grows with the loudness, so what it moves never jumps.
+        var drive: Float = 0
+        var kickAge: Float = 60
+
+        /// What the listener hears now, as strongly as they asked. The beats
+        /// are gone when calm (Reduce Motion or Dim Flashing Lights).
+        init(_ audio: AudioSnapshot, at time: Double, sensitivity: Double, response: VisualizerResponse) {
+            let gain = Float(min(3, max(0.3, sensitivity.isFinite ? sensitivity : 1))) * (response.calm ? 0.5 : 1)
+            func soft(_ value: Float) -> Float { let x = max(0, value.isFinite ? value : 0) * gain; return x / (1 + 0.35 * x) }
+            bass = min(1, soft(audio.bass)); mid = min(1, soft(audio.mid)); treble = min(1, soft(audio.treble)); level = min(1, soft(audio.level))
+            let sound = SoundTypeUniforms(audio.sound, at: time, response: response)
+            kick = response.calm ? 0 : sound.kick; hat = response.calm ? 0 : sound.hat; kickAge = sound.kickAge
+        }
+        init() {}
+    }
+
+    /// How strongly the scene answers the music, and how; nil, not at all.
+    var hears: (sensitivity: Double, response: VisualizerResponse)?
+    private var drive = 0.0, heardAt: Double?
+
+    /// The music for a frame shown at `time` on the scene's own clock.
+    private func music(at time: Double) -> Music {
+        guard let hears else { return Music() }
+        var music = Music(VisualizerAudio.shared.latest(), at: VisualizerAudio.shared.presentationTime, sensitivity: hears.sensitivity, response: hears.response)
+        let step = heardAt.map { min(0.1, max(0, time - $0)) } ?? 0
+        heardAt = time
+        drive = (drive + step * Double(music.level) * 2 * hears.response.motionScale).truncatingRemainder(dividingBy: 4096)
+        music.drive = Float(drive)
+        return music
     }
 
     var frame: Frame?
@@ -509,7 +507,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         guard let pass = view.currentRenderPassDescriptor, let target = view.currentDrawable,
               let command = gpu.queue.makeCommandBuffer() else { inFlight.signal(); return }
         let clock = timeBase.uniforms(time: frame.time, flow: frame.flow)
-        guard Self.encode(pipeline, frame: frame, clock: clock, points: points, pixels: drawable,
+        guard Self.encode(pipeline, frame: frame, clock: clock, music: music(at: frame.time), points: points, pixels: drawable,
                           pass: pass, command: command) else { inFlight.signal(); return }
         meter.measure(target.texture, on: command, at: CACurrentMediaTime())
         mirror?.copy(target.texture, of: view, on: command)
@@ -534,7 +532,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     @discardableResult
-    static func encode(_ pipeline: MTLRenderPipelineState, frame: Frame, clock: SIMD2<Float>, points: CGSize,
+    static func encode(_ pipeline: MTLRenderPipelineState, frame: Frame, clock: SIMD2<Float>, music: Music = Music(), points: CGSize,
                        pixels: CGSize, pass: MTLRenderPassDescriptor, command: MTLCommandBuffer) -> Bool {
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return false }
         var uniforms = uniforms(for: frame, clock: clock, points: points, pixels: pixels)
@@ -543,6 +541,8 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         stops.withUnsafeBytes { encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1) }
+        var music = music
+        encoder.setFragmentBytes(&music, length: MemoryLayout<Music>.stride, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         return true
@@ -565,23 +565,19 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     static func descriptor(for style: ShaderStyle, library: MTLLibrary) -> MTLRenderPipelineDescriptor? {
-        guard let effect = library.makeFunction(name: style.functionName),
-              let fragment = library.makeFunction(name: style.backgroundFragment),
-              let vertex = library.makeFunction(name: "wlBackgroundVertex") else { return nil }
+        guard let fragment = library.makeFunction(name: style.backgroundFragment),
+              let vertex = library.makeFunction(name: "wlSceneVertex") else { return nil }
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = vertex
         descriptor.fragmentFunction = fragment
-        let linked = MTLLinkedFunctions()
-        linked.privateFunctions = [effect]
-        descriptor.fragmentLinkedFunctions = linked
         descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
         return descriptor
     }
 }
 
 extension ShaderStyle {
-    /// The direct-rendering entry point in Shaders.metal.
-    var backgroundFragment: String { functionName + "Background" }
+    /// Its fragment in SceneShaders.metal.
+    var backgroundFragment: String { "wl" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() + "Background" }
 }
 
 /// One GPU as the effects use it: the device, command queue and shader
@@ -633,7 +629,7 @@ final class ShaderPipelineCache: ObservableObject {
         return cache
     }()
     /// Drawn while another effect is unavailable: light, and the plainest.
-    static let fallback: ShaderStyle = .plasma
+    static let fallback: ShaderStyle = .liquid
     static let retryInterval: TimeInterval = 30
     /// How long a display's GPU is trusted before it is looked up again, as
     /// for the visualisers: automatic graphics switching can move a display
@@ -828,7 +824,7 @@ final class ShaderPipelineCache: ObservableObject {
                                  _ done: @escaping @MainActor (MTLRenderPipelineState?) -> Void) -> Bool {
         guard let descriptor = ShaderBackgroundRenderer.descriptor(for: style, library: gpu.library) else { return false }
         gpu.device.makeRenderPipelineState(descriptor: descriptor) { state, error in
-            if let error { NSLog("Wallpaper effect %@: %@", style.functionName, error.localizedDescription) }
+            if let error { NSLog("Wallpaper effect %@: %@", style.backgroundFragment, error.localizedDescription) }
             Task { @MainActor in done(state) }
         }
         return true

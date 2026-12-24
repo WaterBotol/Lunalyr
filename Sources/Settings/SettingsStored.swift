@@ -48,7 +48,7 @@ extension Settings {
         /// (`ShippedDefaults.automatic`): none, the track picks.
         static func shaderStyle(_ d: UserDefaults) -> ShaderStyle? {
             guard let stored = d.string(forKey: "shaderStyle") else { return ShippedDefaults.shaderStyle }
-            return ShaderStyle(rawValue: stored)
+            return ShaderStyle(rawValue: stored) ?? .replacing(stored)
         }
 
         static func useMotionArtwork(_ d: UserDefaults) -> Bool {
@@ -59,20 +59,9 @@ extension Settings {
             d.object(forKey: "effectSpeed") as? Double ?? ShippedDefaults.effectSpeed
         }
 
-        /// A preset no longer in the catalogue reads as the default one.
-        static func wavefieldPreset(_ d: UserDefaults) -> String {
-            let stored: String = d.string(forKey: "custom.wavefieldPreset") ?? "default"
-            return WavefieldWebPreset.catalogue.contains { $0.id == stored } ? stored : "default"
-        }
-
-        static func wavefieldProjection(_ d: UserDefaults) -> WavefieldProjection {
-            WavefieldProjection(rawValue: d.string(forKey: "custom.wavefieldProjection") ?? "")
-                ?? ShippedDefaults.wavefieldProjection
-        }
-
         static func audioVisualizerStyle(_ d: UserDefaults) -> AudioVisualizerStyle {
-            AudioVisualizerStyle(rawValue: d.string(forKey: "custom.visualizerStyle") ?? "")
-                ?? ShippedDefaults.visualizerStyle
+            let stored = d.string(forKey: "custom.visualizerStyle") ?? ""
+            return AudioVisualizerStyle(rawValue: stored) ?? .replacing(stored) ?? ShippedDefaults.visualizerStyle
         }
 
         static func patternOpacity(_ d: UserDefaults) -> Double {
@@ -106,10 +95,6 @@ extension Settings {
 
         static func customWallpaperPlacement(_ d: UserDefaults) -> MotionPlacement {
             MotionPlacement(rawValue: d.string(forKey: "custom.wallpaperPlacement") ?? "") ?? .fill
-        }
-
-        static func light3DColours(_ d: UserDefaults) -> Light3DColours {
-            Light3DColours(rawValue: d.string(forKey: "custom.light3DColours") ?? "") ?? ShippedDefaults.light3DColours
         }
 
         // MARK: The lyric style (`LyricStyleProfiles.keys`)

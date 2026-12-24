@@ -103,13 +103,13 @@ final class Settings: ObservableObject {
         var id: String { rawValue }
 
         /// What "Music video" can fall back to: every other type.
-        static let musicVideoFallbacks: [BackgroundMode] = allCases.filter { $0 != .musicVideo }
+        static let musicVideoFallbacks: [BackgroundMode] = allCases.filter { $0 != .musicVideo && $0 != .shader }
 
         var title: String {
             switch self {
             case .auto: return "Custom Mix"
             case .pattern: return "Line patterns"
-            case .shader: return "GPU effects"
+            case .shader: return "Visualisers"
             case .visualizer: return "Visualisers"
             case .desktop: return "Your wallpaper"
             case .custom: return "Imported image or video"
@@ -377,16 +377,6 @@ final class Settings: ObservableObject {
     @Published var customWallpaperPlacement: MotionPlacement {
         didSet { store(customWallpaperPlacement.rawValue, "custom.wallpaperPlacement") }
     }
-    enum Light3DColours: String, CaseIterable, Identifiable {
-        case album, original
-        var id: Self { self }
-        var title: String { self == .album ? "Album cover" : "Original Cymatic" }
-    }
-    @Published var light3DColours: Light3DColours {
-        didSet { store(light3DColours.rawValue, "custom.light3DColours") }
-    }
-    @Published var wavefieldPreset: String { didSet { store(wavefieldPreset, "custom.wavefieldPreset") } }
-    @Published var wavefieldProjection: WavefieldProjection { didSet { store(wavefieldProjection.rawValue, "custom.wavefieldProjection") } }
     @Published var audioVisualizerStyle: AudioVisualizerStyle { didSet { store(audioVisualizerStyle.rawValue, "custom.visualizerStyle") } }
     /// Strength of the line-pattern layer over the colour field.
     @Published var patternOpacity: Double { didSet { store(patternOpacity, "patternOpacity") } }
@@ -568,8 +558,6 @@ final class Settings: ObservableObject {
         audioReactiveEnabled = d.object(forKey: "custom.audioReactiveEnabled") as? Bool ?? ShippedDefaults.audioReactiveEnabled
         audioSensitivity = d.object(forKey: "custom.audioSensitivity") as? Double ?? ShippedDefaults.audioSensitivity
         audioCaptureMethod = AudioCaptureMethod(rawValue: d.string(forKey: "custom.audioCaptureMethod") ?? "") ?? .automatic
-        wavefieldPreset = Stored.wavefieldPreset(d)
-        wavefieldProjection = Stored.wavefieldProjection(d)
         audioVisualizerStyle = Stored.audioVisualizerStyle(d)
         patternOpacity = Stored.patternOpacity(d)
         preferredScrimStrength = Stored.scrimStrength(d)
@@ -585,7 +573,6 @@ final class Settings: ObservableObject {
         customWallpaperPath = Stored.customWallpaperPath(d)
         customWallpaperName = Stored.customWallpaperName(d)
         customWallpaperPlacement = Stored.customWallpaperPlacement(d)
-        light3DColours = Stored.light3DColours(d)
         increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if launchAtLogin && loginItem.status == .requiresApproval { launchAtLoginError = Self.loginItemNeedsApproval }
         refreshWordAccentLists()
@@ -691,8 +678,6 @@ final class Settings: ObservableObject {
         set(\.shaderStyle, Stored.shaderStyle(d))
         set(\.useMotionArtwork, Stored.useMotionArtwork(d))
         set(\.effectSpeed, Stored.effectSpeed(d))
-        set(\.wavefieldPreset, Stored.wavefieldPreset(d))
-        set(\.wavefieldProjection, Stored.wavefieldProjection(d))
         set(\.audioVisualizerStyle, Stored.audioVisualizerStyle(d))
         set(\.patternOpacity, Stored.patternOpacity(d))
         set(\.preferredScrimStrength, Stored.scrimStrength(d))
@@ -702,7 +687,6 @@ final class Settings: ObservableObject {
         set(\.customWallpaperPath, Stored.customWallpaperPath(d))
         set(\.customWallpaperName, Stored.customWallpaperName(d))
         set(\.customWallpaperPlacement, Stored.customWallpaperPlacement(d))
-        set(\.light3DColours, Stored.light3DColours(d))
     }
 
     /// Takes on `source`'s settings that no monitor's look keeps (power,
@@ -1065,8 +1049,8 @@ final class Settings: ObservableObject {
         // only for some tracks.
         if chosen == .shader || chosen == .auto, let pinnedShader, pinnedShader.cost == .heavy {
             return PowerSavingNotice(constraint: constraint, message: chosen == .shader
-                ? "\(constraint.reason), so \(pinnedShader.title) is swapped for a lighter GPU effect."
-                : "\(constraint.reason), so when Custom Mix shows a GPU effect, \(pinnedShader.title) is swapped for a lighter one.",
+                ? "\(constraint.reason), so \(pinnedShader.title) is swapped for a lighter scene."
+                : "\(constraint.reason), so when Custom Mix shows a visualiser, \(pinnedShader.title) is swapped for a lighter one.",
                 frameRateNote: rateNote)
         }
         if held != rate {

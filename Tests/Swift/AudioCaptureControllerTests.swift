@@ -245,16 +245,15 @@ final class AudioCaptureControllerTests: XCTestCase {
     }
 
     /// Copy audio diagnostics says how the visuals are aligned with the
-    /// sound and what the web scenes report, which a late or early visual
-    /// (an output change, a Core Audio restart) could not be told from.
+    /// sound, which a late or early visual (an output change, a Core Audio
+    /// restart) could not be told from.
     @MainActor
-    func testDiagnosticsReportTheAlignmentThePlayerAndTheWebScenes() async throws {
+    func testDiagnosticsReportTheAlignmentAndThePlayer() async throws {
         let world = CaptureWorld()
         world.activePlayer = .spotify
         world.output.report(PlayerKind.spotify.bundleID, playing: true)
         world.outputLatency = 0.182
         world.visualizer.setOutputLatency(0.182)
-        world.webScenes = "Wavefield: Rendering with WebGL. Restarted 2 times.\nLight 3D: Rendering with WebGPU."
         let controller = try makeController(world)
         defer { controller.stop() }
         controller.resumeIfEnabled()
@@ -264,10 +263,6 @@ final class AudioCaptureControllerTests: XCTestCase {
         XCTAssertTrue(report.contains("Alignment: output latency 182 ms; visuals delayed 137 ms"), report)
         XCTAssertTrue(report.contains("Player: Spotify playing; on this Mac: yes"), report)
         XCTAssertTrue(report.contains("visualiser surfaces: 1 of 1 drawing"), report)
-        XCTAssertTrue(report.contains("Web scenes:\n  Wavefield: Rendering with WebGL. Restarted 2 times.\n  Light 3D: Rendering with WebGPU."),
-                      report)
-        world.webScenes = ""
-        XCTAssertTrue(controller.diagnosticsReport().contains("Web scenes: none reported"))
     }
 
     @MainActor
@@ -810,7 +805,6 @@ private final class CaptureWorld {
     var holdsConnections = false
     let output = FakeOutputActivity()
     var outputLatency = 0.0
-    var webScenes = ""
     private let music = PassthroughSubject<Bool, Never>()
     let visualizer = VisualizerAudio()
     private(set) var requests: [AudioCaptureRequest] = []
@@ -842,7 +836,6 @@ private final class CaptureWorld {
             screenRecordingAllowed: { self.screenRecordingAllowed },
             visualizer: visualizer,
             outputLatency: { self.outputLatency },
-            webScenes: { self.webScenes },
             openSession: { try await self.open($0) },
             captureConfirmed: { self.captureConfirmed },
             confirmCapture: { self.captureConfirmed = true },

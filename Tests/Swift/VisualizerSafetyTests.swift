@@ -162,22 +162,14 @@ final class VisualizerSafetyTests: XCTestCase {
         // The November 2026 defaults; Beat punch starts at 1.0 since 27 Nov.
         XCTAssertEqual(preferences.punch, 1)
         XCTAssertEqual(preferences.punch, ShippedDefaults.visualizerPunch)
-        XCTAssertEqual(preferences.wavefieldColours, .original)
-        XCTAssertEqual(preferences.wavecoreColours, .album)
         XCTAssertTrue(preferences.heavyScenesOnMainDisplayOnly)
-        XCTAssertNil(preferences.colours(for: .light3D), "Light 3D keeps its own setting")
         preferences.punch = 5
         XCTAssertEqual(isolated.double(forKey: VisualizerPreferences.Key.punch), 2, "A stored value outside the slider is clamped")
         preferences.punch = 0.5
-        preferences.setColours(.album, for: .wavefield)
         preferences.heavyScenesOnMainDisplayOnly = false
         let reloaded = VisualizerPreferences(defaults: isolated)
         XCTAssertEqual(reloaded.punch, 0.5)
-        XCTAssertEqual(reloaded.colours(for: .wavefield), .album)
-        XCTAssertEqual(reloaded.wavecoreColours, .album)
         XCTAssertFalse(reloaded.heavyScenesOnMainDisplayOnly)
-        isolated.set("unknown", forKey: VisualizerPreferences.Key.wavecoreColours)
-        XCTAssertEqual(VisualizerPreferences(defaults: isolated).wavecoreColours, .album)
     }
 
     /// Draws the tunnel at a flat audio level through one surface's limiter:
@@ -661,7 +653,7 @@ final class VisualizerSafetyTests: XCTestCase {
         coordinator.prepare(style: .tunnel, time: 0.1, response: VisualizerResponse(), palette: nil, vividness: nil,
                             sound: AudioSnapshot(), at: 90_000.1, timelines: timelines)
         XCTAssertEqual(coordinator.ladder.scale, RenderScaleLadder.scales[0], "The same scene keeps its rung")
-        coordinator.prepare(style: .silk, time: 0.2, response: VisualizerResponse(), palette: nil, vividness: nil,
+        coordinator.prepare(style: .aurora, time: 0.2, response: VisualizerResponse(), palette: nil, vividness: nil,
                             sound: AudioSnapshot(), at: 90_000.2, timelines: timelines)
         XCTAssertEqual(coordinator.ladder.scale, 1)
         for _ in 0..<4 { coordinator.ladder.adjust(averageGPUTime: 0.05, budget: 1.0 / 30) }

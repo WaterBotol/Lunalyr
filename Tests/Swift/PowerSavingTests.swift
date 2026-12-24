@@ -143,7 +143,7 @@ final class PowerSavingTests: XCTestCase {
         // Nothing visible changes: no banner.
         XCTAssertNil(Settings.powerSavingNotice(chosen: .pattern, pinnedShader: nil, rate: .balanced, constraint: .lowPowerMode))
         XCTAssertNil(Settings.powerSavingNotice(chosen: .visualizer, pinnedShader: nil, rate: .smooth, constraint: nil))
-        XCTAssertNil(Settings.powerSavingNotice(chosen: .shader, pinnedShader: .plasma, rate: .balanced,
+        XCTAssertNil(Settings.powerSavingNotice(chosen: .shader, pinnedShader: .waves, rate: .balanced,
                                                 constraint: .battery(.lightEffects)))
         // Only the frame rate is held.
         let rateOnly = try XCTUnwrap(Settings.powerSavingNotice(chosen: .desktop, pinnedShader: nil, rate: .smooth,
@@ -164,16 +164,16 @@ final class PowerSavingTests: XCTestCase {
         }
         // A light effect swaps nothing, and the held frame rate is still
         // reported.
-        let rate = try XCTUnwrap(Settings.powerSavingNotice(chosen: .shader, pinnedShader: .plasma, rate: .smooth,
+        let rate = try XCTUnwrap(Settings.powerSavingNotice(chosen: .shader, pinnedShader: .waves, rate: .smooth,
                                                             constraint: .battery(.lightEffects)))
-        XCTAssertFalse(rate.message.contains(ShaderStyle.plasma.title))
+        XCTAssertFalse(rate.message.contains(ShaderStyle.waves.title))
         XCTAssertTrue(rate.message.contains("30 fps"))
 
         // Custom Mix draws a GPU effect only for some tracks, so the
         // notice says when the swap applies rather than that it is happening.
         let matched = try XCTUnwrap(Settings.powerSavingNotice(chosen: .auto, pinnedShader: .nebula, rate: .balanced,
                                                                constraint: .battery(.lightEffects)))
-        XCTAssertTrue(matched.message.contains("when Custom Mix shows a GPU effect"))
+        XCTAssertTrue(matched.message.contains("when Custom Mix shows a visualiser"))
         XCTAssertTrue(matched.message.contains(ShaderStyle.nebula.title))
         let pinned = try XCTUnwrap(Settings.powerSavingNotice(chosen: .shader, pinnedShader: .nebula, rate: .balanced,
                                                               constraint: .battery(.lightEffects)))
@@ -319,14 +319,12 @@ final class PowerSavingTests: XCTestCase {
             defaults.set("Imported.mov", forKey: "custom.wallpaperName")
             defaults.set(0.6, forKey: "custom.nextWordPreviewLead")
             defaults.set(["pop"], forKey: "custom.wordEntranceMix")
-            defaults.set("original", forKey: "custom.light3DColours")
             defaults.set(1.7, forKey: "scrimStrength")
         }
         XCTAssertFalse(settings.pauseWhenCovered)
         XCTAssertEqual(settings.customWallpaperName, "Imported.mov")
         XCTAssertEqual(settings.nextWordPreviewLead, 0.6)
         XCTAssertEqual(settings.wordEntranceMix, ["pop"])
-        XCTAssertEqual(settings.light3DColours, .original)
         XCTAssertEqual(settings.preferredScrimStrength, 1.7)
         settings.editorialAmount = 0.25
         XCTAssertEqual(defaults.object(forKey: "custom.editorialAmount") as? Double, 0.25)

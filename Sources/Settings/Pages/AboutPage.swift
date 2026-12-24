@@ -53,7 +53,7 @@ struct AboutPage: View {
             VStack(alignment: .leading, spacing: 22) {
                 ThemedSection("Built on open source") {
                     AboutParagraph("Based on Verso by Akki / AkkiCode06. The upstream GPLv3 with Commons Clause licence and attribution are preserved.")
-                    AboutParagraph("Visualisers include work from Synesthia, Fosfora, Wavefield, Wavecore and Cymatic (MIT). Bundled components retain their licence notices.")
+                    AboutParagraph("Visualisers include work from Synesthia, Fosfora and Wavefield (MIT). Bundled components retain their licence notices.")
                     Button("View Bundled Licences") {
                         if let folder = Bundle.main.resourceURL { NSWorkspace.shared.open(folder) }
                     }

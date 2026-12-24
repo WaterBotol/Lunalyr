@@ -158,7 +158,7 @@ struct NowPlayingView: View {
         case shader(ShaderStyle, epoch: Int)
         /// `web` is where a web scene is drawn (live, or the native stand-in
         /// on another display); nil for the native scenes.
-        case visualizer(AudioVisualizerStyle, web: WebVisualizerPlacement? = nil)
+        case visualizer(AudioVisualizerStyle)
         case albumGradient
         /// "Your wallpaper" drawn as a picture where Karaoke keeps the window
         /// opaque (`KaraokeBackdrop.drawsDesktopPicture`): the display's
@@ -199,7 +199,7 @@ struct NowPlayingView: View {
             case .musicVideo: return "music video"
             case .musicVideoPending: return "music video stand-in"
             case .shader(let style, let epoch): return "effect \(style.rawValue) #\(epoch)"
-            case .visualizer(let style, _): return "visualiser \(style.rawValue)"
+            case .visualizer(let style): return "visualiser \(style.rawValue)"
             case .albumGradient: return "album gradient"
             case .karaokeDesktopPicture(let url): return url == nil ? "your wallpaper (cover colours)" : "your wallpaper (drawn)"
             case .karaokeVideos: return "karaoke videos"
@@ -346,11 +346,7 @@ struct NowPlayingView: View {
             return .custom(URL(fileURLWithPath: wall.customWallpaperPath))
         }
         if mode == .visualizer {
-            let style = wall.audioVisualizerStyle
-            guard style.webEngine != nil else { return .visualizer(style) }
-            return .visualizer(style, web: WebVisualizerView.placement(
-                preview: isSettingsPreview, heavyScenesOnMainDisplayOnly: scenes.heavyScenesOnMainDisplayOnly,
-                display: effectDisplay, mainDisplay: mainDisplay.id))
+            return .visualizer(wall.audioVisualizerStyle)
         }
         if mode == .shader || (mode == .auto && mood.energy > 0.72) {
             return .shader(wall.resolvedShader(for: mood, seed: seed), epoch: shaderEpoch)
@@ -919,7 +915,6 @@ struct NowPlayingView: View {
             ZStack {
                 WallpaperStripSurfaceView(mirror: stripMirrors.mirror(for: layer), visible: strip ?? 0)
                     .ignoresSafeArea()
-                    .saturation(stripSaturation(layer))
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
@@ -1042,7 +1037,7 @@ struct NowPlayingView: View {
                 // effect's own pass, at a bounded resolution.
                 ShaderBackgroundView(style: style, time: phases.colour, flow: phases.flow, palette: cover,
                                      vividness: wall.vividness, paused: backgroundPaused,
-                                     preview: isSettingsPreview, economical: phases.economical, boosted: wall.boosts,
+                                     preview: isSettingsPreview, sensitivity: wall.audioReactiveEnabled ? wall.audioSensitivity : nil, economical: phases.economical, boosted: wall.boosts,
                                      displayID: effectDisplay, onStageMeasured: stageMeasured(layer),
                                      mirror: feedsStrip(layer))
                     .ignoresSafeArea()
@@ -1050,24 +1045,12 @@ struct NowPlayingView: View {
                 textBacking(backing, presence: stage, size: size)
             }
 
-        case .visualizer(let style, let web):
+        case .visualizer(let style):
             ZStack {
-                if let engine = style.webEngine {
-                    let originalLight3D = style == .light3D && wall.light3DColours == .original
-                    WebVisualizerView(engine: engine, preset: wall.wavefieldPreset, projection: wall.wavefieldProjection,
-                        sensitivity: wall.audioSensitivity, motion: wall.effectSpeed, tick: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
-                        palette: tint > 0 && !originalLight3D ? cover : nil, albumWeight: tint,
-                        displayID: effectDisplay, placement: web, onFirstFrame: firstFrameDrawn(layer),
-                        onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer), preferences: scenes)
-                        .id(engine)
-                        .ignoresSafeArea()
-                        .saturation(originalLight3D ? 1 : wall.vividness)
-                } else {
-                    AudioVisualizerView(style: style, time: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
-                        palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
-                        onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer))
-                        .ignoresSafeArea()
-                }
+                AudioVisualizerView(style: style, time: phases.visualizer, paused: backgroundPaused, preview: isSettingsPreview,
+                    palette: tint > 0 ? cover : nil, albumWeight: tint, onFirstFrame: firstFrameDrawn(layer),
+                    onStageMeasured: stageMeasured(layer), mirror: feedsStrip(layer))
+                    .ignoresSafeArea()
                 scrim
                 textBacking(backing, presence: stage, size: size)
             }
@@ -1114,13 +1097,6 @@ struct NowPlayingView: View {
 
     /// The strip's height while the window over the menu bar takes one.
     private var stripHeight: CGFloat? { isSettingsPreview ? nil : menuBarCover.feeding[displayID] }
-
-    /// Colour richness laid over a web scene's stand-in, as in
-    /// `backgroundLayer`; the other mirrored surfaces draw it themselves.
-    private func stripSaturation(_ layer: BackgroundLayer) -> Double {
-        guard case .visualizer(let style, web: .some) = layer else { return 1 }
-        return style == .light3D && wall.light3DColours == .original ? 1 : wall.vividness
-    }
 
     /// The album's own cover, softened and filled like its animation, for
     /// Reduce Motion. Each layer keeps its own song's cover, so a new one

@@ -112,7 +112,7 @@ enum MusicVideoDisplays {
                       connected: [MusicVideoDisplay]) -> String {
         switch choice {
         case .followHeavyScenes:
-            return heavyScenesOnMainDisplayOnly ? "Like heavy scenes (main display)" : "Like heavy scenes (all displays)"
+            return heavyScenesOnMainDisplayOnly ? "Automatic (main display)" : "Automatic (all displays)"
         case .mainOnly: return "Main display only"
         case .all: return "All displays"
         case .display(let uuid, let name):
@@ -131,7 +131,7 @@ enum MusicVideoDisplays {
             guard heavyScenesOnMainDisplayOnly else {
                 return several ? "Every display plays the video, muted and kept to the song." : nil
             }
-            return "“Heavy scenes on main display only” is on, so other displays show \(fallback). Choose All displays or one display to change that for the video."
+            return "“Main display only by default” is on, so other displays show \(fallback). Choose All displays or one display to change that for the video."
         case .mainOnly:
             return several ? "Other displays show \(fallback)." : nil
         case .all:

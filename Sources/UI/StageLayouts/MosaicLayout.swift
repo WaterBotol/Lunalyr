@@ -192,7 +192,8 @@ extension StageLyricView {
             .frame(width: size.width, height: size.height)
         }
         return ZStack {
-            shape.fill(.black.opacity((index + seed).isMultiple(of: 2) ? 0.42 : 0.32) as Color)
+            // Dark glass under light words, and light under dark ones.
+            shape.fill(ink.shadow.opacity((index + seed).isMultiple(of: 2) ? 0.42 : 0.32))
             face(sample.sweeps && time >= run.start ? sample.sung : sample.rest, sung: false)
             if lit > 0.004, filled > 0 {
                 ZStack {

@@ -312,7 +312,6 @@ final class LyricStyle {
         highlights.reload()
         readings?.reloadDisplay()
         extras?.reloadTranslations()
-        visualizer.reload()
         desktop.reload()
     }
 

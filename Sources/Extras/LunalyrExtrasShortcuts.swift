@@ -21,17 +21,11 @@ extension LunalyrExtras {
     /// The next visualiser. With another background showing, the first
     /// press switches to the visualisers, showing the one chosen last.
     func nextVisualizer(settings: Settings) {
-        if settings.backgroundMode != .visualizer {
+        if settings.backgroundMode.listed != .visualizer {
             settings.backgroundMode = .visualizer
         } else {
-            settings.audioVisualizerStyle = Self.visualizer(after: settings.audioVisualizerStyle)
+            settings.scene = settings.scene.next
         }
-        post("Visualiser: \(settings.audioVisualizerStyle.title)", symbol: "waveform")
-    }
-
-    static func visualizer(after style: AudioVisualizerStyle) -> AudioVisualizerStyle {
-        let all = AudioVisualizerStyle.allCases
-        let index = all.firstIndex(of: style) ?? -1
-        return all[(index + 1) % all.count]
+        post("Visualiser: \(settings.scene.title)", symbol: "waveform")
     }
 }

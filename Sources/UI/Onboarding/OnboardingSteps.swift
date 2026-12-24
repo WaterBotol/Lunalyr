@@ -166,7 +166,7 @@ struct LookStep: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(Settings.BackgroundMode.generated + Settings.BackgroundMode.own) { mode in
-                    OnstageTile(title: mode.shortTitle, chosen: settings.backgroundMode == mode, size: Self.wallpaperTile,
+                    OnstageTile(title: mode.shortTitle, chosen: settings.backgroundMode.listed == mode, size: Self.wallpaperTile,
                                 hint: mode.summary,
                                 action: { WallpaperModeGrid.choose(mode, settings: settings,
                                                                    chooseImport: { importer.choose(into: settings) }) }) {

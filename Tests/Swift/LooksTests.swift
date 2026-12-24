@@ -172,7 +172,7 @@ final class LooksTests: XCTestCase {
         let saved = s.looks.saveCurrent(as: "  Late  ")
         XCTAssertEqual(saved.name, "Late")
         XCTAssertFalse(saved.isBuiltIn)
-        XCTAssertEqual(saved.summary, "GPU effects · Echo · Rockwell")
+        XCTAssertEqual(saved.summary, "Visualisers · Echo · Rockwell")
         XCTAssertEqual(saved.entrance, .mix)
         XCTAssertEqual(saved.values.entranceMix, [WordArrival.pop.rawValue, WordArrival.glide.rawValue])
         XCTAssertEqual(saved.values.highlightCustomHex, "#336699")

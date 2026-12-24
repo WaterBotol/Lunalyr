@@ -3,48 +3,42 @@ import QuartzCore
 import SwiftUI
 
 enum AudioVisualizerStyle: String, CaseIterable, Identifiable {
-    case silk, aurora, tunnel, curtainAurora, fosforaAurora, wavefield, wavefieldSphere, wavefieldOriginal, wavecore, light3D, starTrails, colourStrata, overprint
+    case starTrails, aurora, curtainAurora, fosforaAurora, tunnel, wavefield, wavefieldSphere, overprint
     var id: String { rawValue }
     var isWavefield: Bool { self == .wavefield || self == .wavefieldSphere }
     var title: String {
         switch self {
-        case .silk: return "Silk Ribbons"
         case .aurora: return "Spectral Aurora"
         case .tunnel: return "Spectrum Tunnel"
         case .curtainAurora: return "Aurora Curtains"
         case .fosforaAurora: return "Fosfora Aurora"
         case .wavefield: return "Wavefield"
         case .wavefieldSphere: return "Wavefield Sphere"
-        case .wavefieldOriginal: return "Wavefield Original"
-        case .wavecore: return "Wavecore"
-        case .light3D: return "Light 3D (Cymatic)"
         case .starTrails: return "Star Trails"
-        case .colourStrata: return "Colour Strata"
         case .overprint: return "Overprint"
         }
     }
     var detail: String {
         switch self {
-        case .silk: return "Quiet folds of coloured light, shaped by the music."
         case .aurora: return "A flowing sky with a ribbon for each musical register."
         case .tunnel: return "An immersive passage carved from the live spectrum."
         case .curtainAurora: return "Bass on the left, treble on the right. Each curtain’s sections bend, widen and glow with their own frequencies."
         case .fosforaAurora: return "Seven luminous frequency ribbons, adapted from Fosfora’s open-source Aurora."
         case .wavefield: return "Live spectral peaks redraw Wavefield’s heatmap interference patterns."
         case .wavefieldSphere: return "Wavefield’s interference patterns wrap around a three-dimensional sphere."
-        case .wavefieldOriginal: return "Wavefield’s original engine and presets, driven by system audio. Some presets flash with the beat; Reduce Motion or Dim Flashing Lights calms them."
-        case .wavecore: return "The original Wavecore scene with a luminous core and spectral particles."
-        case .light3D: return "Cymatic’s original rotating cloud of light, with bass-driven expansion and treble-driven spin."
         case .starTrails: return "Two neon light trails weave through a nebula. Album colours can tint the sky and pick the trails’ two colours. Kicks, snares, hi-hats, bass, voice and pads each light their own stars."
-        case .colourStrata: return "Soft album-coloured layers. Bass widens the lower field, mids bend the middle, and highs soften the upper edge."
         case .overprint: return "Overlapping matte ink in album colours. Bass swells a plate, mids shift the overlap, and highs bring out fine dots."
         }
     }
-    var webEngine: WebVisualizerEngine? {
-        switch self {
-        case .wavefieldOriginal: return .wavefield
-        case .wavecore: return .wavecore
-        case .light3D: return .light3D
+    /// The one shown in place of a scene that was removed (the owner, 24 Dec
+    /// 2026: Silk Ribbons, Wavefield Original, Wavecore, Light 3D, Colour Strata).
+    static func replacing(_ removed: String) -> AudioVisualizerStyle? {
+        switch removed {
+        case "silk": return .aurora
+        case "wavefieldOriginal": return .wavefield
+        case "light3D": return .wavefieldSphere
+        case "wavecore": return .tunnel
+        case "colourStrata": return .overprint
         default: return nil
         }
     }
@@ -52,9 +46,7 @@ enum AudioVisualizerStyle: String, CaseIterable, Identifiable {
         switch self {
         case .tunnel: return "tunnelFragment"
         case .starTrails: return "starTrailsFragment"
-        case .colourStrata: return "colourStrataFragment"
         case .overprint: return "overprintFragment"
-        case .wavefieldOriginal, .wavecore, .light3D: return nil
         case .curtainAurora: return "curtainAuroraFragment"
         case .fosforaAurora: return "fosforaAuroraFragment"
         case .wavefield, .wavefieldSphere: return "wavefieldFragment"
@@ -80,7 +72,7 @@ struct AudioVisualizerView: NSViewRepresentable {
     /// frame (Anim #16).
     var albumWeight: Double = 1
     /// Colour richness for the shader, or nil for the Colour richness
-    /// setting. A stand-in inside WebVisualizerView passes 1: NowPlayingView
+    /// setting. (A caller that applies richness itself passes 1: NowPlayingView
     /// already applies richness to the whole web layer.
     var vividness: Double?
     /// Called once, after the first frame is sent to the screen: the scene's
@@ -163,7 +155,7 @@ struct AudioVisualizerView: NSViewRepresentable {
         private var starTrailsSimulations: StarTrailsSimulations?
         private var starTrailsBuffers: [MTLBuffer] = []
         private var starTrailsNext = 0
-        private var style: AudioVisualizerStyle = .silk
+        private var style: AudioVisualizerStyle = .aurora
         private var hasStyle = false
         private var sceneTime = 0.0
         private var response = VisualizerResponse()
@@ -601,7 +593,7 @@ struct AudioVisualizerView: NSViewRepresentable {
             u.speed = Float(speed * (style == .tunnel ? 0.22 : 0.34))
             u.sensitivity = Float(min(3, max(0.3, sensitivity)))
             u.p15 = Float(min(1.8, max(0.4, vividness)))
-            u.palette = style == .silk ? 3 : 0
+            u.palette = 0
             u.bass = frame.bass; u.mid = frame.mid; u.treble = frame.treble; u.level = frame.level
             u.subBass = frame.components[0]; u.lowMid = frame.components[2]
             u.highMid = frame.components[4]; u.presence = frame.components[5]; u.air = frame.components[7]
@@ -627,8 +619,8 @@ struct AudioVisualizerView: NSViewRepresentable {
                 u.p0 = 0.38; u.p1 = 0.78; u.p2 = 0.50
                 u.p3 = 0; u.p4 = 0.42; u.p5 = 0.72
             } else {
-                u.p0 = style == .silk ? 4 : 6
-                u.p1 = style == .silk ? 0.16 : 0.20
+                u.p0 = 6
+                u.p1 = 0.20
                 u.p2 = 0 // A calm background for lyrics, without flashing stars.
             }
             if style == .fosforaAurora {

@@ -432,8 +432,8 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .notes([
                 GuideNote("Music video", "The song’s official video, muted. Videos in your Music library come first; Search YouTube for videos finds the rest. Timing comes from its captions when it can."),
-                GuideNote("Visualisers", "Scenes that move with the sound of your Mac, such as Star Trails, Wavecore and Spectral Aurora."),
-                GuideNote("GPU effects and Line patterns", "Animated effects and calm patterns drawn on your Mac."),
+                GuideNote("Visualisers", "Scenes that move with the sound of your Mac, such as Nebula, Light Trails and Star Trails."),
+                GuideNote("Line patterns", "Calm patterns drawn on your Mac."),
                 GuideNote("Colour only", "A moving gradient in the album’s colours."),
                 GuideNote("Your wallpaper", "Lyrics only, over the desktop picture you already have."),
                 GuideNote("Image or video", "Import a picture, GIF or video of your own."),

@@ -104,21 +104,6 @@ final class AlbumWeightTests: XCTestCase {
         }
     }
 
-    @MainActor
-    func testWebPagesGetTheWeightWithTheirGradient() {
-        var request = WebVisualizerView.Request(width: 10, height: 10, preset: "default", projection: .preset,
-            sensitivity: 1, motion: 1, reduced: false, paused: false, palette: Self.cover)
-        request.albumWeight = 0.25
-        let frame = request.arguments(clock: 0, pcm: nil)["frame"] as? [String: Any]
-        XCTAssertNotNil(frame?["albumGradient"])
-        XCTAssertEqual(frame?["albumWeight"] as? Double, 0.25)
-        request.palette = nil
-        let plain = request.arguments(clock: 0, pcm: nil)["frame"] as? [String: Any]
-        XCTAssertNil(plain?["albumGradient"])
-        XCTAssertNil(plain?["albumWeight"])
-        XCTAssertTrue(WebVisualizerView.drawScript.contains("frame.albumWeight"), "The page fades its colour blend")
-    }
-
     /// The tint follows the palette fade and, when the cover changes again
     /// mid-fade, starts from what is on screen (it used to snap to 0 or 1).
     func testTheAlbumTintCarriesOnThroughASecondChange() {

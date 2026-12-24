@@ -169,7 +169,6 @@ final class UISnapshotScene {
             screenRecordingAllowed: { false },
             visualizer: VisualizerAudio(),
             outputLatency: { 0 },
-            webScenes: { "" },
             openSession: { _ in throw SnapshotCaptureUnavailable() })
     }
 

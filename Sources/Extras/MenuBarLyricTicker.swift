@@ -13,8 +13,8 @@ import QuartzCore
 /// by itself (no song, no timed lyrics, a stream, hidden lyrics, a paused
 /// wallpaper, sleeping displays), so it waits for the track, playback, the
 /// lyrics and their readings, the Extras or the displays to change instead
-/// of waking the Mac. Each change rolls the new line up into place (a plain
-/// cross-fade with Reduce Motion).
+/// of waking the Mac. The words themselves light up as they are sung without
+/// waking it either (`MenuBarLineView`), which also rolls each new line in.
 @MainActor
 final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
     /// Shown instead of the line, so the state lasts where it can be seen,
@@ -52,12 +52,20 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
     private var layout: Layout?
     private var lastTransition = -Double.infinity
     private var hideWork: DispatchWorkItem?
+    private var line: MenuBarLineView?
+    /// The clock less the playback time when the line was last shown.
+    private var anchor = 0.0
+    /// The words are timed afresh when the song is this far from where they
+    /// were timed for: a scrub.
+    static let drift = 0.12
 
     /// What is on the item now.
     private struct Shown: Equatable {
         var text: String
         var symbol: String?
         var dimmed: Bool
+        /// The line's words, when it is a line.
+        var pieces: [MenuBarLineView.Piece]? = nil
     }
 
     init(extras: LunalyrExtras) {
@@ -89,6 +97,7 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
         changes.removeAll()
         if let item { NSStatusBar.system.removeStatusItem(item) }
         item = nil
+        line = nil
         shown = nil
         layout = nil
     }
@@ -142,6 +151,7 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
         var next: Shown
         var length: CGFloat
         var event: Double?
+        var playback = 0.0
         switch display {
         case .none:
             // Between songs: hold a quiet ♪ for a moment before leaving.
@@ -173,12 +183,15 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
                                                     maxWidth: maxWidth, measure: Self.width(of:))
             self.layout = layout
             let time = monitor.playbackTime() + Settings.shared.lyricOffset + SongOffsets.shared.offset(for: model.currentQuery)
+            playback = time
             let state = Self.lineState(lines: model.lines, index: model.activeLineIndex(at: time),
                                        pageSwitches: layout.pageSwitches, time: time)
             event = state.nextEvent.map { $0 - time }
             let text = state.line.flatMap { layout.pages.indices.contains($0) ? layout.pages[$0][min(state.page, layout.pages[$0].count - 1)] : nil }
             // The music paused: the line stays, quieter, so it reads as stopped.
             next = Shown(text: text ?? "♪", symbol: nil, dimmed: !playing)
+            next.pieces = state.line.flatMap { layout.pieces.indices.contains($0) ? layout.pieces[$0][min(state.page, layout.pieces[$0].count - 1)] : nil }
+                ?? [.init(text: next.text, start: nil)]
             // While the new song's lyrics are being found, keep the width:
             // it changes once, when they arrive (or turn out not to exist).
             let waiting = model.lines.isEmpty && model.isLoading && item.length > 0
@@ -196,15 +209,35 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
             playing ? Self.wait(untilEventIn: event, ceiling: ceiling) : ceiling
         })
         if abs(item.length - length) > 0.5 { item.length = length }
-        guard force || next != shown else { return }
+        let now = CACurrentMediaTime(), moved = next.pieces != nil && playing && abs(now - playback - anchor) > Self.drift
+        guard force || next != shown || moved else { return }
         let textChanged = next.text != shown?.text || next.symbol != shown?.symbol
+        let wasLine = shown?.pieces != nil
         shown = next
         guard let button = item.button else { return }
-        let now = CACurrentMediaTime()
-        if textChanged, now - lastTransition >= Self.minTransitionGap, let layer = button.layer {
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        button.setAccessibilityValue(next.text)
+        if let pieces = next.pieces {
+            let line = self.line ?? MenuBarLineView(frame: button.bounds)
+            if self.line == nil {
+                line.autoresizingMask = [.width, .height]
+                button.addSubview(line)
+                self.line = line
+            }
+            line.frame = button.bounds
+            button.image = nil
+            button.title = ""
+            anchor = now - playback
+            let rolls = textChanged && now - lastTransition >= Self.minTransitionGap
+            if textChanged { lastTransition = now }
+            line.show(pieces, font: Self.font, dimmed: next.dimmed, playing: playing, at: playback, rolls: rolls, reduceMotion: reduceMotion, now: now)
+            return
+        }
+        line?.removeFromSuperview()
+        line = nil
+        if textChanged || wasLine, now - lastTransition >= Self.minTransitionGap, let layer = button.layer {
             lastTransition = now
-            layer.add(Self.transition(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion),
-                      forKey: "lyric")
+            layer.add(Self.transition(reduceMotion: reduceMotion), forKey: "lyric")
         }
         button.image = next.symbol.flatMap {
             NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
@@ -216,8 +249,8 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
         ])
     }
 
-    /// The roll that brings a new line in: a push up, or a short cross-fade
-    /// with Reduce Motion.
+    /// The roll that brings a note in (Wallpaper paused, Lyrics hidden): a push
+    /// up, or a short cross-fade with Reduce Motion.
     static func transition(reduceMotion: Bool) -> CATransition {
         let transition = CATransition()
         transition.type = reduceMotion ? .fade : .push
@@ -336,23 +369,26 @@ final class MenuBarLyricTicker: NSObject, NSMenuDelegate {
     struct Layout: Equatable {
         var pages: [[String]]
         var pageSwitches: [Double?]
+        /// Each page's words, with when each is sung.
+        var pieces: [[[MenuBarLineView.Piece]]] = []
         var width: CGFloat
     }
 
     static func layout(lines: [LyricsFetcher.Line], readings: [LineText], maxWidth: CGFloat,
                        measure: (String) -> CGFloat) -> Layout {
         var pages: [[String]] = []
-        var switches: [Double?] = []
+        var switches: [Double?] = [], pieces: [[[MenuBarLineView.Piece]]] = []
         var widest = measure("♪")
         for (index, line) in lines.enumerated() {
             let reading = readings.indices.contains(index) ? readings[index] : LineText(text: line.text, words: line.words)
             let split = Self.pages(reading.text, maxWidth: maxWidth, measure: measure)
             pages.append(split)
+            pieces.append(MenuBarLineView.pieces(reading.text, words: line.wordTimed ? reading.words : [], pages: split))
             if !line.isInstrumental { widest = max(widest, split.map(measure).max() ?? 0) }
             switches.append(split.count > 1 ? pageSwitch(line: line, words: reading.words, text: reading.text,
                                                          pages: split) : nil)
         }
-        return Layout(pages: pages, pageSwitches: switches,
+        return Layout(pages: pages, pageSwitches: switches, pieces: pieces,
                       width: (min(maxWidth, widest) + widthPadding).rounded(.up))
     }
 

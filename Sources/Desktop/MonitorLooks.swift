@@ -37,12 +37,12 @@ enum MonitorLookKeys {
     /// readable over it.
     static let wallpaper: [String] = [
         "backgroundMode", "custom.musicVideoFallback", "shaderStyle", "patternStyle", "custom.albumGradientWallpaper",
-        "custom.visualizerStyle", "custom.wavefieldPreset", "custom.wavefieldProjection", "custom.light3DColours",
+        "custom.visualizerStyle",
         "custom.wallpaperPath", "custom.wallpaperName", "custom.wallpaperPlacement",
         MusicVideoFraming.youTubeKey, "custom.musicVideoDim", "custom.musicVideoBlur",
         "effectSpeed", "vividness", "scrimStrength", "patternOpacity", "motionBlur",
         "useMotionArtwork", "motionPlacement",
-    ] + VisualizerPreferences.lookKeys + DesktopOptions.lookKeys
+    ] + DesktopOptions.lookKeys
 
     /// Every key a slot can hold.
     static let all: [String] = style + wallpaper

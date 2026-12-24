@@ -75,24 +75,17 @@ struct WallpaperPage: View {
                 everydayAdjustments
                 MoreOptions { moreAdjustments }
             }
-        case .shader:
-            InspectorSection("GPU effects") {
-                shaderPicker
-                everydayAdjustments
-                MoreOptions { moreAdjustments }
-            }
         case .pattern:
             InspectorSection("Line patterns") {
                 patternPicker
                 everydayAdjustments
                 MoreOptions { moreAdjustments }
             }
-        case .visualizer:
+        case .visualizer, .shader:
             InspectorSection("Visualiser") {
                 VisualiserSceneSection()
                 everydayAdjustments
                 MoreOptions {
-                    VisualiserSceneMoreOptions()
                     moreAdjustments
                 }
             }
@@ -128,7 +121,7 @@ struct WallpaperPage: View {
     }
 
     private var shaderPicker: some View {
-        ChoiceMenu("GPU effect", selection: $s.shaderStyle, selectedTitle: { $0?.title ?? "Custom Mix" }) {
+        ChoiceMenu("Visualiser", selection: $s.shaderStyle, selectedTitle: { $0?.title ?? "Custom Mix" }) {
             Text("Custom Mix").tag(Optional<ShaderStyle>.none)
             ForEach(ShaderStyle.allCases) { Text($0.title).tag(Optional($0)) }
         }
@@ -205,8 +198,7 @@ struct WallpaperPage: View {
                         format: SettingsFormat.multiplier)
                 .revealRow()
         }
-        if movesWithSpeed
-            && (s.backgroundMode != .visualizer || s.audioVisualizerStyle != .light3D || s.light3DColours == .album) {
+        if movesWithSpeed {
             ValueSlider("Colour richness", value: $s.vividness, in: 0.4...1.8, step: 0.01,
                         format: SettingsFormat.percent)
                 .revealRow()
@@ -279,42 +271,17 @@ private struct VisualiserSceneSection: View {
     @Model(\.settings) private var s
 
     var body: some View {
-        ChoiceMenu("Scene", selection: $s.audioVisualizerStyle, selectedTitle: \.title) {
-            ForEach(AudioVisualizerStyle.allCases) { Text($0.title).tag($0) }
-        }
-        InspectorCaption(s.audioVisualizerStyle.detail)
-        if s.audioVisualizerStyle == .wavefieldOriginal {
-            VisualizerColoursPicker(engine: .wavefield)
-        }
-        if s.audioVisualizerStyle == .wavecore {
-            VisualizerColoursPicker(engine: .wavecore)
-        }
-        if s.audioVisualizerStyle == .light3D {
-            ChoiceMenu("Colours", selection: $s.light3DColours, selectedTitle: \.title) {
-                ForEach(Settings.Light3DColours.allCases) { Text($0.title).tag($0) }
+        ChoiceMenu("Scene", selection: $s.scene, selectedTitle: \.title) {
+            Text(WallpaperScene.perSong.title).tag(WallpaperScene.perSong)
+            Section("In the album’s colours") {
+                ForEach(ShaderStyle.allCases) { Text($0.title).tag(WallpaperScene.album($0)) }
+            }
+            Section("Drawn from the sound") {
+                ForEach(AudioVisualizerStyle.allCases) { Text($0.title).tag(WallpaperScene.sound($0)) }
             }
         }
-        VisualizerSceneControls(style: s.audioVisualizerStyle)
-    }
-}
-
-/// The visualiser's rarer options, under More options: Wavefield's preset
-/// and projection, and running heavy scenes on the main display only.
-@MainActor
-private struct VisualiserSceneMoreOptions: View {
-    @Model(\.settings) private var s
-
-    var body: some View {
-        if s.audioVisualizerStyle == .wavefieldOriginal {
-            ChoiceMenu("Wavefield preset", selection: $s.wavefieldPreset, selectedTitle: { id in
-                WavefieldWebPreset.catalogue.first { $0.id == id }?.name ?? id
-            }) {
-                ForEach(WavefieldWebPreset.catalogue) { Text($0.name).tag($0.id) }
-            }
-            ChoiceSegments("Projection", selection: $s.wavefieldProjection,
-                           cases: Array(WavefieldProjection.allCases), label: \.title)
-        }
-        VisualizerSceneMoreControls(style: s.audioVisualizerStyle)
+        InspectorCaption(s.scene.detail)
+        VisualizerSceneControls(style: s.backgroundMode == .visualizer ? s.audioVisualizerStyle : nil)
     }
 }
 
