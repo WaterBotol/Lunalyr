@@ -702,3 +702,153 @@ static float waRip(float x, float seed) {
     half4 two = waSoft(layer, p + (swim + apart) * em, em * 0.014 * far) * much;
     return one + two * (1.0h - one.a);
 }
+
+// Six more, 25 Dec 2026.
+
+/// Blink: two lids close over the word, the ink pressed thin between them,
+/// down to the curve of a shut eye, and open. `k.x` how far shut.
+[[ stitchable ]] half4 wlActBlink(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, shut = clamp(k.x, 0.0f, 1.0f);
+    if (shut <= 0.001) { return layer.sample(p); }
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    float across = clamp(2.0 * u.x / max(0.1, size.x) - 1.0, -1.15, 1.15), arch = 1.0 - across * across;
+    // Where the lids meet: a shut eye's curve hangs lower in its middle.
+    float meet = size.y * 0.56 + 0.13 * arch * shut * min(1.0, size.x / 1.6);
+    float tall = size.y * 0.80 * (1.0 - shut) + 0.034 * shut;
+    // The eye's corners shut first.
+    float gap = tall * mix(1.0, 0.45 + 0.55 * arch, smoothstep(0.0, 0.55, shut));
+    float press = mix(1.0, 0.075, shut * shut);
+    float y = size.y * 0.56 + (u.y - meet) / press;
+    half4 ink = layer.sample(word.xy + float2(u.x, y) * em);
+    float open = smoothstep(gap + 0.8 / em, gap - 0.4 / em, abs(u.y - meet));
+    return mix(layer.sample(p), ink * half(open), half(smoothstep(0.0, 0.04, shut)));
+}
+
+/// Fill: the word is a glass: what was in it runs out, and it is filled
+/// again; the surface slops from end to end and settles. `k.x` the level (0
+/// empty, 1 full), `k.y` how high the surface slops (ems), `k.z` 0...1.
+[[ stitchable ]] half4 wlActFill(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, seed = more.x;
+    half4 plain = layer.sample(p);
+    if (k.z <= 0.001) { return plain; }
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    float across = u.x / max(0.1, size.x) - 0.5;
+    // From the tails' foot to over the tallest letter.
+    float foot = size.y * 0.98, brim = size.y * 0.06;
+    float surface = mix(foot, brim, k.x) + k.y * (1.5 * across * sin(t * 6.1) + 0.42 * sin(u.x * 5.2 - t * 7.4 + seed) + 0.20 * sin(u.x * 11.0 + t * 9.7));
+    float under = u.y - surface, soft = 0.7 / em;
+    float full = smoothstep(-soft, soft, under);
+    // In it, the letters bend a little; empty, only their glass is left.
+    float2 bend = float2(sin(u.y * 9.0 + t * 5.0), 0.0) * 0.020 * full * smoothstep(0.0, 0.10, k.y) * smoothstep(0.5, 0.0, under);
+    half4 wet = layer.sample(p + bend * em);
+    // Its skin, a shade deeper.
+    float skin = full * smoothstep(0.055, 0.0, under);
+    wet.rgb *= half(1.0 - (a.w > 0.5 ? 0.0 : 0.30) * skin);
+    half4 glass = plain * half(a.w > 0.5 ? 0.24 : 0.20);
+    return mix(plain, mix(glass, wet, half(full)), half(k.z));
+}
+
+/// Secret: invisible ink, as Messages has it: the word is a cloud of fine
+/// grains that glint and drift, until it is wiped and there to read. `k.x` how
+/// covered, `k.y` how far along it is wiped.
+[[ stitchable ]] half4 wlActSecret(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, t = a.y, seed = more.x;
+    half4 plain = layer.sample(p);
+    if (k.x <= 0.001) { return plain; }
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    float along = clamp(u.x / max(0.1, size.x), -0.1, 1.1);
+    if (more.z > 0.5) { along = 1.0 - along; }
+    // The finger's edge is not a straight one.
+    float wiped = smoothstep(0.0, 0.16, k.y - along - 0.06 * (waNoise(float2(u.y * 3.0, seed)) - 0.5) - 0.02);
+    float cover = k.x * (1.0 - wiped);
+    if (cover <= 0.001) { return plain; }
+    // Where there is ink near by, and its colour.
+    half4 near = waSoft(layer, p, em * 0.30);
+    float there = smoothstep(0.02, 0.30, float(near.a));
+    half3 colour = near.a > 0.004h ? near.rgb / near.a : half3(a.w > 0.5 ? 0.0 : 1.0);
+    // Two sizes of grain, each with a place, a pace and a glint of its own.
+    float grains = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float fine = i == 0 ? 30.0 : 47.0;
+        float2 drift = float2(sin(t * 0.9 + float(i) * 2.0), cos(t * 0.7 + float(i))) * 0.05;
+        float2 q = (u + drift) * fine, cell = floor(q);
+        float2 luck = waHash2(cell + seed + float(i) * 31.0);
+        float2 at = 0.5 + 0.34 * (luck - 0.5) + 0.16 * float2(sin(t * (2.0 + 3.0 * luck.x) + 6.3 * luck.y), cos(t * (2.0 + 3.0 * luck.y) + 6.3 * luck.x));
+        float glint = pow(0.5 + 0.5 * sin(t * (4.0 + 5.0 * luck.y) + 40.0 * luck.x), 2.0);
+        float radius = 0.20 + 0.20 * luck.x;
+        grains = max(grains, smoothstep(radius + 0.16, radius - 0.10, length(fract(q) - at)) * (0.18 + 0.82 * glint));
+    }
+    half dust = half(there * grains * (a.w > 0.5 ? 0.85 : 0.95));
+    return mix(plain, half4(colour * dust, dust), half(smoothstep(0.0, 1.0, cover)));
+}
+
+/// Colour: every colour there is goes through the letters. `k.x` how far
+/// along it has come in, `k.y` how far it has gone out, `k.z` how much,
+/// `k.w` 1 for dark type.
+[[ stitchable ]] half4 wlActHue(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    half4 ink = layer.sample(p);
+    if (ink.a <= 0.002h || k.x <= 0.001) { return ink; }
+    float em = a.x, t = a.y, seed = more.x;
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    float along = clamp(u.x / max(0.1, size.x), 0.0, 1.0);
+    if (more.z > 0.5) { along = 1.0 - along; }
+    float in = smoothstep(0.0, 0.34, k.x - along), out = smoothstep(0.0, 0.34, k.y - along);
+    float much = in * (1.0 - out) * k.z;
+    float hue = (more.z > 0.5 ? -1.0 : 1.0) * u.x * 0.21 + u.y * 0.12 - t * 0.42 + seed;
+    // Round the colours at one lightness, so none of them shouts.
+    bool deep = a.w > 0.5 || k.w > 0.5;
+    float light = deep ? 0.47 : 0.80, chroma = deep ? 0.150 : 0.145, turn = hue * 6.28318;
+    float A = chroma * cos(turn), B = chroma * sin(turn);
+    float l = light + 0.3963377774 * A + 0.2158037573 * B, m = light - 0.1055613458 * A - 0.0638541728 * B, s = light - 0.0894841775 * A - 1.2914855480 * B;
+    l = l * l * l; m = m * m * m; s = s * s * s;
+    float3 rgb = float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+    rgb = pow(clamp(rgb, 0.0f, 1.0f), float3(1.0 / 2.2));
+    return half4(mix(ink.rgb, half3(rgb) * ink.a, half(much)), ink.a);
+}
+
+/// Search: a reading glass goes along the word and back: the letters under
+/// it stand up large, and bend away at its rim. `k.x` where it is along the
+/// word, `k.y` how strong, `k.z` how far over or under the middle (ems).
+[[ stitchable ]] half4 wlActLoupe(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x;
+    if (k.y <= 0.001) { return layer.sample(p); }
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    float at = more.z > 0.5 ? 1.0 - k.x : k.x;
+    float2 centre = float2(at * size.x, size.y * 0.56 + k.z);
+    float2 d = u - centre;
+    float radius = 0.92, r = length(d) / radius;
+    if (r >= 1.0) { return layer.sample(p); }
+    // Flat in the middle, all of the bending at the rim, and none past it.
+    float bulge = 1.0 - smoothstep(0.35, 1.0, r);
+    float zoom = 1.0 / (1.0 + 0.62 * k.y * bulge);
+    return layer.sample(word.xy + (centre + d * zoom) * em);
+}
+
+/// Fold: a strip of paper folded this way and that: the leaves turn from the
+/// light and to it, and it shuts up narrower. `k.x` how far each is turned.
+[[ stitchable ]] half4 wlActFold(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
+    float em = a.x, turn = k.x;
+    if (turn <= 0.001) { return layer.sample(p); }
+    float4 word = waWord(box, more.y);
+    float2 size = (word.zw - word.xy) / em, u = (p - word.xy) / em;
+    // An even number of leaves, each about as wide as a letter or two.
+    float leaves = max(2.0, 2.0 * round(size.x / 1.7)), wide = size.x / leaves;
+    float narrow = cos(turn), from = size.x * 0.5 * (1.0 - narrow);
+    float x = (u.x - from) / narrow;
+    if (x < -0.12 || x > size.x + 0.12) { return half4(0); }
+    float leaf = clamp(floor(x / wide), 0.0, leaves - 1.0), along = x / wide - leaf;
+    bool odd = fmod(leaf, 2.0) > 0.5;
+    // Every other fold comes towards the eye.
+    float near = (odd ? 1.0 - along : along) * sin(turn) * wide;
+    float grow = 1.0 + 0.30 * near, mid = size.y * 0.56;
+    half4 ink = layer.sample(word.xy + float2(x, mid + (u.y - mid) / grow) * em);
+    float shade = odd ? 0.46 * sin(turn) : 0.06 * sin(turn);
+    if (a.w > 0.5) { return ink * half(1.0 - 0.5 * shade); }
+    ink.rgb *= half(1.0 - shade);
+    return ink;
+}

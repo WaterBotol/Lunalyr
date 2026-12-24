@@ -183,6 +183,26 @@ final class WordAccentsTests: XCTestCase {
         XCTAssertEqual(WordAction(listValue: "moon"), .moonlight)
     }
 
+    /// "also more action words" (the owner, 25 Dec 2026).
+    func testTheActionsOf25DecemberHaveTheirWords() {
+        let hits: [(String, WordAction)] = [
+            ("butterflies in the garden", .flutter), ("una mariposa azul", .flutter), ("蝶のように", .flutter),
+            ("an old guitar", .pluck), ("바이올린 소리", .pluck), ("play it louder", .volume), ("tu musica", .volume),
+            ("leave the door ajar", .open), ("ouvre la porte", .open), ("窓の外", .open), ("one roll of the dice", .roll),
+            ("standing on the edge tonight", .teeter), ("walking home", .walk), ("歩いていく", .walk), ("rockets over town", .launch), ("we take off at noon", .launch),
+            ("wake up now", .wake), ("the telephone is ringing", .ring), ("die Glocken", .ring), ("close your eyes", .blink), ("don't blink", .blink),
+            ("an empty bottle", .fill), ("a glass of wine", .fill), ("our little secret", .secret), ("비밀이야", .secret),
+            ("a neon sign", .colour), ("彩虹下", .colour), ("still searching", .search), ("a paper plane", .fold),
+        ]
+        for (line, action) in hits { XCTAssertEqual(actionIn(line), action, line) }
+        // Everyday words give way to any other on the line, whichever comes first.
+        for (line, action) in [("walking in the rain", WordAction.rain), ("the door slams shut", .slam), ("open the lock", .lock), ("close your eyes and sleep", .sleep), ("empty and alone", .alone)] {
+            XCTAssertEqual(actionIn(line), action, line)
+        }
+        // Not for a word that only sounds like one of them.
+        for line in ["Sonne scheint", "sino ka", "see you in March", "a diamond"] where actionIn(line) != .sparkle { XCTAssertNil(actionIn(line), line) }
+    }
+
     /// "more action words!!" (the owner, 23 Dec 2026): each new action has
     /// its own words, in English and in the languages people sing in.
     func testTheActionsOf23DecemberHaveTheirWords() {
@@ -216,7 +236,7 @@ final class WordAccentsTests: XCTestCase {
         XCTAssertNil(actionIn("大切な人"), "dear, not cut")
         XCTAssertNil(actionIn("切ない"), "nor this")
         XCTAssertEqual(actionIn("狂奔"), .rush)
-        XCTAssertEqual(WordAction.allCases.count, 50)
+        XCTAssertEqual(WordAction.allCases.count, 66)
     }
 
     func testBlockingPhrasesKeepTheirWordsStill() {
@@ -450,7 +470,7 @@ final class WordAccentsTests: XCTestCase {
         let misses = [
             // English words a stem must not catch.
             "a hundred salty tombs", "spring is here again", "it was grandiose", "a disparate crowd",
-            "I sang it loud", "that romp was fun", "a vague idea",
+            "I sang it well", "that romp was fun", "a vague idea",
             // Words that look like a listed one but mean something else.
             "vuelve a casa", "me gustó, gefallen hat es mir", "tremendo día",
             // Korean 날 (day / me) and Japanese 今回 (this time), Chinese 浪漫 (romance), 暗恋 (a crush), 沉默 (silence), 走 (walk).
@@ -493,9 +513,9 @@ final class WordAccentsTests: XCTestCase {
         for (line, action) in hits {
             XCTAssertEqual(actionIn(line), action, line)
         }
-        for line in ["all night long", "you have my heart", "walking in the park", "knocked out on the sofa",
+        for line in ["all night long", "you have my heart", "sitting in the park", "knocked out on the sofa",
                      "wind down with me",
-                     "so high", "a rose for you", "a glass of wine", "raise a glass tonight", "멈춤 없이", "坐火车回家"] {
+                     "so high", "a rose for you", "a glass of milk", "raise a glass tonight", "멈춤 없이", "坐火车回家"] {
             XCTAssertNil(actionIn(line), line)
         }
     }

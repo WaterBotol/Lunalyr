@@ -115,6 +115,32 @@ struct LivelyMaterial: Equatable {
             let far: Double = (paper ? 0.26 : 0.36) * A
             func at(_ n: Double) -> Double { far * LivelyLetters.slowTravel(t - 0.15 * n, duration: D) }
             return .init(shader: "wlActSlow", k: [at(0), at(1), at(2), at(3)], reach: 0.6)
+        case .blink:
+            // Slowly shut, and open; then twice, quickly.
+            func lid(_ at: Double, _ down: Double, _ shut: Double, _ up: Double) -> Double { L.ss5((t - at) / down) * (1 - L.ss5((t - at - down - shut) / up)) }
+            let second: Double = min(0.98, D - 0.62)
+            let shut: Double = max(lid(0.04, 0.26, 0.10, 0.30), 0.86 * lid(second, 0.14, 0.02, 0.16), 0.94 * lid(second + 0.27, 0.13, 0.02, 0.18))
+            return .init(shader: "wlActBlink", k: [shut * min(1, A * 1.8), 0, 0, 0], reach: 0.25)
+        case .fill:
+            // Run out, then filled, and what is in it goes on moving.
+            let empties: Double = L.ss5(t / 0.42), fills: Double = L.easeOutSine((t - 0.42) / (D - 0.98)), there: Double = 1 - L.ss5((t - (D - 0.52)) / 0.48)
+            let level: Double = 1 - 1.08 * empties + 1.16 * fills * empties
+            let slosh: Double = 0.16 * L.ss(t / 0.3) * exp(-0.9 * max(0, t - 0.4)) + 0.035
+            return .init(shader: "wlActFill", k: [level, slosh * A * there, there * min(1, A * 1.4) * L.ss(t / 0.12), 0], reach: 0.2)
+        case .secret:
+            // Covered; a finger goes across it, and it can be read.
+            let covers: Double = L.ss5(t / 0.40), wiped: Double = L.ss((t - max(0.62, D * 0.34)) / max(0.6, D * 0.40))
+            return .init(shader: "wlActSecret", k: [covers * min(1, A * 1.5), 1.25 * wiped, 0, 0], reach: 0.45)
+        case .colour:
+            return .init(shader: "wlActHue", k: [1.35 * L.ss(t / (D * 0.38)), 1.35 * L.ss((t - D * 0.56) / (D * 0.40)), min(1, A * 1.5), darkText], reach: 0.1)
+        case .search:
+            // Along the word, and back, until it is found.
+            let there: Double = L.ss5(t / 0.40) * (1 - L.ss5((t - (D - 0.55)) / 0.50)), u: Double = L.clamp01((t - 0.10) / (D - 0.45))
+            let at: Double = 0.5 - 0.56 * cos(2 * .pi * 0.80 * L.ss(u) + 0.25)
+            return .init(shader: "wlActLoupe", k: [at, there * A, 0.10 * sin(2 * .pi * 0.45 * t), 0], reach: 0.55)
+        case .fold:
+            let shut: Double = max(0, L.spring(t - 0.02, peak: 0.52, overshoot: 0.05) - L.spring(t - (D - 0.80), peak: 0.46, overshoot: 0.05)) * L.rest(t, D, last: 0.16)
+            return .init(shader: "wlActFold", k: [0.96 * A * shut, 0, 0, 0], reach: 0.35)
         default:
             return nil
         }

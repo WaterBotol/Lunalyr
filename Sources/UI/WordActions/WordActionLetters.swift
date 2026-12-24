@@ -45,7 +45,8 @@ extension WordAction {
         switch self {
         case .spin, .float, .dip, .shake, .hop, .grow, .shrink, .echo, .pulse, .wave, .free, .stretch,
              .swing, .climb, .slam, .write, .sleep, .heavy, .flip, .tick, .closer,
-             .breathe, .stop, .crazy, .lost, .alone, .follow, .lock: return true
+             .breathe, .stop, .crazy, .lost, .alone, .follow, .lock,
+             .flutter, .pluck, .volume, .open, .roll, .teeter, .walk, .launch, .wake, .ring: return true
         default: return false
         }
     }
@@ -64,6 +65,7 @@ enum LivelyLetters {
                       steady: Double, letters: [LetterPlace], seed: Int, rightToLeft: Bool, paper: Bool = false) -> [LetterPose] {
         guard t > 0, t < D, !letters.isEmpty else { return letters.map { _ in .still } }
         let half: Double = max(0.2, letters.map { abs($0.x) + $0.width / 2 }.max() ?? 0.5)
+        if let more = more(action, letters: letters, t: t, D: D, A: A, half: half, seed: seed, side: rightToLeft ? -1 : 1) { return more }
         switch action {
         case .spin:
             return letters.map { spin($0, t: t, D: D, A: A, hold: hold, steady: steady) }

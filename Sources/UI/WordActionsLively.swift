@@ -115,7 +115,10 @@ enum LivelyAction {
         let target = max(0.7, 0.35 + 1.6 * h)
         let cap: Double
         switch action {
-        case .shake, .pulse, .glitch, .slam: cap = 1
+        case .shake, .pulse, .glitch, .slam, .ring: cap = 1
+        // (Bars, wings, a string: any faster is a flicker.)
+        case .volume, .pluck: cap = 1.25
+        case .flutter, .roll, .walk, .colour: cap = 1.7
         case .tick, .flip: cap = 1.7
         case .crazy, .lock: cap = 1.8
         case .shatter: cap = 1.4
@@ -187,6 +190,22 @@ enum LivelyAction {
         case .alone: return max(2.2, h + 1.0)
         case .follow: return max(1.8, h + 0.7)
         case .lock: return max(1.6, h + 0.5)
+        case .flutter: return max(2.0, h + 1.0)
+        case .pluck: return max(1.5, h + 0.7)
+        case .volume: return max(1.3, h + 0.4)
+        case .open: return max(1.9, h + 0.9)
+        case .roll: return max(2.0, h + 1.0)
+        case .teeter: return max(2.1, h + 0.8)
+        case .walk: return max(1.9, h + 0.7)
+        case .launch: return max(2.4, h + 1.0)
+        case .wake: return max(1.7, h + 0.6)
+        case .ring: return max(1.0, min(h, 2.0) + 0.4)
+        case .blink: return max(1.5, h + 0.5)
+        case .fill: return max(2.3, h + 0.9)
+        case .secret: return max(2.1, h + 0.9)
+        case .colour: return max(1.9, h + 0.8)
+        case .search: return max(2.2, h + 0.9)
+        case .fold: return max(2.0, h + 0.9)
         }
     }
 
@@ -332,11 +351,13 @@ struct LivelyPose: Equatable {
             let up: Double = L.ss5(t / 0.9) * (1 - L.ss5((t - (D - 0.8)) / 0.7))
             pose.dy = -0.35 * A * up; pose.dx = (rightToLeft ? -1 : 1) * 0.3 * A * up
             pose.tilt = (rightToLeft ? 1 : -1) * 5 * A * up
-        case .swing, .climb, .slam, .sleep, .flip, .tick, .breathe, .stop, .crazy, .lost, .alone, .follow, .lock:
+        case .swing, .climb, .slam, .sleep, .flip, .tick, .breathe, .stop, .crazy, .lost, .alone, .follow, .lock,
+             .flutter, .pluck, .volume, .open, .roll, .teeter, .walk, .launch, .wake, .ring:
             let one = LivelyLetters.poses(action, t: t, duration: D, intensity: A, hold: hold, steady: A, letters: [whole],
                                           seed: 11, rightToLeft: rightToLeft)[0]
             pose.dx = one.dx; pose.dy = one.dy; pose.sx = one.sx; pose.sy = one.sy; pose.opacity = one.opacity
-            pose.tilt = one.turn * (action == .swing ? 0.8 : 0.45); pose.anchorY = one.middle ? 0.5 : 1
+            // (A card rocks along: it does not turn over.)
+            pose.tilt = action == .roll ? 20 * sin(one.turn * .pi / 180) : one.turn * (action == .swing || action == .teeter ? 0.8 : 0.45); pose.anchorY = one.middle ? 0.5 : 1
         default:
             // The materials: the word stays where it is.
             break
@@ -353,7 +374,7 @@ extension WordAction {
     /// leave it, dark on a dark stage.
     var cardMovesWhole: Bool {
         switch self {
-        case .spin, .float, .dip, .hop, .shake, .wave, .swing, .slam, .flip, .tick, .stop, .follow, .lock: return true
+        case .spin, .float, .dip, .hop, .shake, .wave, .swing, .slam, .flip, .tick, .stop, .follow, .lock, .roll, .teeter, .walk, .launch, .ring: return true
         default: return false
         }
     }

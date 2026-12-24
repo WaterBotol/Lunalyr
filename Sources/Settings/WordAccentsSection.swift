@@ -103,7 +103,7 @@ struct WordAccentsSection: View {
 /// An editable word → value list: a search, one row per word, a row to add,
 /// and Restore Defaults. The rows scroll in a box of their own and are built
 /// as they come into view: the action list is 396 words, each with a menu of
-/// 50 actions, and building them all took seconds.
+/// 66 actions, and building them all took seconds.
 @MainActor
 struct WordListEditor: View {
     struct Entry: Identifiable, Equatable {

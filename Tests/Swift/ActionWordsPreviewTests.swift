@@ -86,6 +86,22 @@ final class ActionWordsPreviewTests: XCTestCase {
         Clip(action: .alone, texts: ["sitting", "here", "alone", "again"], hue: 0.63),
         Clip(action: .follow, texts: ["I", "will", "follow", "the", "lights"], hue: 0.4),
         Clip(action: .lock, texts: ["turn", "and", "lock", "the", "door"], hue: 0.13),
+        Clip(action: .flutter, texts: ["a", "paper", "butterfly", "on", "my", "sleeve"], hue: 0.8),
+        Clip(action: .pluck, texts: ["an", "old", "guitar", "in", "the", "hall"], hue: 0.08),
+        Clip(action: .volume, texts: ["play", "it", "louder", "tonight"], hue: 0.95),
+        Clip(action: .open, texts: ["leave", "the", "door", "for", "me"], hue: 0.12),
+        Clip(action: .roll, texts: ["one", "more", "roll", "before", "we", "go"], hue: 0.36),
+        Clip(action: .teeter, texts: ["out", "on", "the", "ledge", "with", "you"], hue: 0.56),
+        Clip(action: .walk, texts: ["I", "would", "walk", "all", "evening"], hue: 0.3),
+        Clip(action: .launch, texts: ["like", "a", "rocket", "over", "town"], hue: 0.66),
+        Clip(action: .wake, texts: ["when", "I", "wake", "beside", "you"], hue: 0.13),
+        Clip(action: .ring, texts: ["the", "telephone", "never", "sleeps"], hue: 0.02),
+        Clip(action: .blink, texts: ["do", "not", "blink", "or", "you'll", "miss", "it"], hue: 0.52),
+        Clip(action: .fill, texts: ["one", "more", "bottle", "for", "the", "table"], hue: 0.99),
+        Clip(action: .secret, texts: ["our", "little", "secret", "was", "safe"], hue: 0.74),
+        Clip(action: .colour, texts: ["a", "neon", "sign", "on", "your", "street"], hue: 0.6),
+        Clip(action: .search, texts: ["I", "will", "search", "every", "room"], hue: 0.44),
+        Clip(action: .fold, texts: ["a", "house", "of", "paper", "and", "tape"], hue: 0.1),
     ]
 
     /// A symbol on each action word, so the reel shows the symbol's

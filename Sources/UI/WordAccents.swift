@@ -226,6 +226,39 @@ enum WordAction: String, CaseIterable, Identifiable {
     case follow
     /// The letters roll round like a combination lock's, and click home.
     case lock
+    // Added 25 Dec 2026 ("also more action words").
+    /// Its two halves beat like wings, and lift it.
+    case flutter
+    /// A string, pulled up and let go: it rings.
+    case pluck
+    /// Each letter a level, jumping with the sound.
+    case volume
+    /// A pair of doors: they swing open, and shut.
+    case open
+    /// The letters roll off along the line like dice, and back.
+    case roll
+    /// A plank on its middle, tipping; the letters slide down it.
+    case teeter
+    /// Left, right, left: the letters step along.
+    case walk
+    /// Shakes on the pad, and is gone straight up; comes down swaying.
+    case launch
+    /// The letters loll, half asleep, then stand bolt upright.
+    case wake
+    /// Rings as a telephone does, in bursts.
+    case ring
+    /// Lids close over it, and open.
+    case blink
+    /// Runs out like a glass, and is filled again, slopping.
+    case fill
+    /// Invisible ink: a cloud of glinting grains, until it is wiped.
+    case secret
+    /// Every colour goes through the letters.
+    case colour
+    /// A reading glass goes along it, and back.
+    case search
+    /// Folded this way and that like a strip of paper.
+    case fold
 
     var id: String { rawValue }
 
@@ -247,6 +280,9 @@ enum WordAction: String, CaseIterable, Identifiable {
             "far": .stretch, "tears": .cry, "storm": .rain, "fog": .smoke, "reflection": .mirror, "drunk": .woozy, "stairs": .climb,
             "punch": .slam, "breath": .breathe, "slice": .cut, "rip": .tear, "halt": .stop, "slow motion": .slow, "insane": .crazy,
             "wander": .lost, "lonely": .alone, "follow the leader": .follow, "padlock": .lock, "type": .write, "upside down": .flip, "clock": .tick, "hug": .closer,
+            "butterfly": .flutter, "wings": .flutter, "guitar": .pluck, "string": .pluck, "loud": .volume, "music": .volume, "door": .open,
+            "dice": .roll, "balance": .teeter, "steps": .walk, "rocket": .launch, "awake": .wake, "bell": .ring, "phone": .ring, "eyes": .blink, "drink": .fill,
+            "invisible ink": .secret, "color": .colour, "rainbow": .colour, "find": .search, "paper": .fold,
         ]
         guard let action = aliases[name] else { return nil }
         self = action
@@ -304,6 +340,22 @@ enum WordAction: String, CaseIterable, Identifiable {
         case .alone: return "Alone"
         case .follow: return "Follow"
         case .lock: return "Lock"
+        case .flutter: return "Flutter"
+        case .pluck: return "Pluck"
+        case .volume: return "Volume"
+        case .open: return "Open"
+        case .roll: return "Roll"
+        case .teeter: return "Teeter"
+        case .walk: return "Walk"
+        case .launch: return "Launch"
+        case .wake: return "Wake"
+        case .ring: return "Ring"
+        case .blink: return "Blink"
+        case .fill: return "Fill"
+        case .secret: return "Secret"
+        case .colour: return "Colour"
+        case .search: return "Search"
+        case .fold: return "Fold"
         }
     }
 
@@ -417,6 +469,55 @@ enum WordAction: String, CaseIterable, Identifiable {
         // The owner's own idea of 25 Nov, turned on with their yes of 23 Dec 2026
         // ("disappear", "vanish" and "gone" stay Dissolve).
         ("hide", .hide), ("hidden", .hide), ("burrow", .hide), ("underground", .hide),
+        // The sixteen of 25 Dec 2026. Many are everyday words, so a line with one
+        // of the words above as well keeps that one (`WordAction.yields`).
+        ("flutter", .flutter), ("butterfly", .flutter), ("butterflies", .flutter), ("hummingbird", .flutter), ("moth", .flutter),
+        ("dragonfly", .flutter), ("firefly", .flutter), ("fireflies", .flutter),
+        ("guitar", .pluck), ("violin", .pluck), ("cello", .pluck), ("harp", .pluck), ("strum", .pluck), ("pluck", .pluck), ("banjo", .pluck),
+        ("ukulele", .pluck), ("strings", .pluck), ("chords", .pluck), ("heartstrings", .pluck),
+        ("loud", .volume), ("louder", .volume), ("volume", .volume), ("radio", .volume), ("stereo", .volume), ("speakers", .volume),
+        ("loudspeaker", .volume), ("bass", .volume), ("music", .volume), ("melody", .volume), ("karaoke", .volume), ("turn it up", .volume),
+        ("amplifier", .volume),
+        ("open", .open), ("door", .open), ("doorway", .open), ("gate", .open), ("window", .open), ("curtain", .open), ("curtains", .open),
+        ("roll", .roll), ("dice", .roll), ("wheel", .roll), ("marbles", .roll), ("rolling stone", .roll), ("tumbleweed", .roll), ("pinball", .roll),
+        ("balance", .teeter), ("tightrope", .teeter), ("seesaw", .teeter), ("cliff", .teeter), ("ledge", .teeter), ("unstable", .teeter),
+        ("unsteady", .teeter), ("wobble", .teeter), ("on the edge", .teeter), ("over the edge", .teeter),
+        ("walk", .walk), ("marching", .walk), ("marched", .walk), ("stroll", .walk), ("tiptoe", .walk), ("strut", .walk), ("steps", .walk), ("crosswalk", .walk),
+        ("catwalk", .walk), ("sidewalk", .walk),
+        ("rocket", .launch), ("launch", .launch), ("airplane", .launch), ("aeroplane", .launch), ("takeoff", .launch), ("spaceship", .launch),
+        ("skyrocket", .launch), ("astronaut", .launch), ("take off", .launch), ("blast off", .launch), ("lift off", .launch),
+        ("outer space", .launch),
+        ("wake", .wake), ("woke", .wake), ("woken", .wake), ("awake", .wake), ("awaken", .wake), ("sunrise", .wake), ("daybreak", .wake),
+        ("wake up", .wake), ("rise and shine", .wake),
+        ("ringing", .ring), ("ring ring", .ring), ("rang", .ring), ("bell", .ring), ("telephone", .ring), ("phone", .ring), ("doorbell", .ring), ("ringtone", .ring),
+        ("siren", .ring), ("alarm", .ring),
+        ("blink", .blink), ("wink", .blink), ("eyelids", .blink), ("eyelashes", .blink), ("lashes", .blink), ("open your eyes", .blink),
+        ("close your eyes", .blink), ("closed my eyes", .blink), ("close my eyes", .blink), ("opened my eyes", .blink),
+        ("fill", .fill), ("empty", .fill), ("drink", .fill), ("drank", .fill), ("wine", .fill), ("champagne", .fill), ("bottle", .fill),
+        ("cocktail", .fill), ("lemonade", .fill), ("coffee", .fill), ("pour", .fill), ("overflow", .fill), ("spill", .fill), ("thirsty", .fill),
+        ("brim", .fill),
+        ("secret", .secret), ("invisible", .secret), ("mystery", .secret), ("mysterious", .secret), ("hush", .secret), ("whisper", .secret),
+        ("silence", .secret), ("silent", .secret), ("unseen", .secret), ("undercover", .secret), ("incognito", .secret),
+        ("colour", .colour), ("color", .colour), ("rainbow", .colour), ("paint", .colour), ("kaleidoscope", .colour), ("neon", .colour),
+        ("technicolor", .colour), ("watercolor", .colour), ("watercolour", .colour), ("prism", .colour),
+        ("search", .search), ("seek", .search), ("discover", .search), ("detective", .search), ("treasure", .search), ("magnify", .search),
+        ("clue", .search), ("looking for", .search), ("hide and seek", .search), ("searchlight", .search),
+        ("fold", .fold), ("unfold", .fold), ("paper", .fold), ("origami", .fold), ("accordion", .fold), ("envelope", .fold), ("paper plane", .fold),
+        ("paper airplane", .fold), ("crumpled", .fold),
+        // And more words for the ones there were.
+        ("daydream", .float), ("dreamland", .float), ("zero gravity", .float), ("stardust", .float), ("avalanche", .dip), ("landslide", .dip),
+        ("free fall", .dip), ("parachute", .dip), ("inferno", .flicker), ("wildfire", .flicker), 
+        ("torch", .flicker), ("gasoline", .flicker), ("lava", .melt), ("volcano", .melt), ("chocolate", .melt), ("iceberg", .frost),
+        ("glacier", .frost), ("snowflake", .frost), ("paralyzed", .frost), ("ferris wheel", .spin), ("merry go round", .spin), ("vortex", .spin),
+        ("spinning top", .spin), ("vertigo", .woozy), ("mirage", .woozy), ("hallucinate", .woozy), ("hypnotized", .woozy), ("bullet", .rush),
+        ("arrow", .rush), ("race car", .rush), ("getaway", .rush), ("hurry", .rush), ("trampoline", .hop), ("hopscotch", .hop), 
+        ("prison", .lock), ("trapped", .lock), ("chains", .lock), ("cage", .lock), ("eclipse", .dark), ("nightfall", .dark), ("elevator", .climb),
+        ("rooftop", .climb), ("skyscraper", .climb), ("submarine", .sink), ("titanic", .sink), ("shipwreck", .sink), ("hourglass", .tick),
+        ("metronome", .tick), ("stopwatch", .tick), ("heart attack", .pulse), ("adrenaline", .pulse), ("autograph", .write), ("signature", .write),
+        ("postcard", .write), ("tattoo", .write), ("goosebumps", .shake), ("shudder", .shake), ("ripple", .rain), ("waterfall", .rain),
+        ("drizzle", .rain), ("haunted", .echo), ("chaos", .crazy), ("delirious", .crazy), ("stranded", .alone), ("kneel", .heavy), ("anvil", .heavy),
+        ("mascara", .cry), ("sequins", .sparkle), ("disco ball", .sparkle), ("jewel", .sparkle), ("broken record", .glitch), ("algorithm", .glitch),
+        ("drumroll", .slam), ("cartwheel", .flip), ("boomerang", .flip), ("snuggle", .closer),
     ]
 
     static let defaults: [String: String] =
@@ -432,6 +533,16 @@ enum WordAction: String, CaseIterable, Identifiable {
     /// The actions still waiting for the owner's yes.
     static let candidates: Set<WordAction> = Set(candidateList.map(\.action))
         .subtracting(defaultList.map(\.action))
+
+    /// The actions of 25 Dec 2026: their words are everyday ones (walk, door,
+    /// open), so where another word of the line acts, that one does.
+    var yields: Bool {
+        switch self {
+        case .flutter, .pluck, .volume, .open, .roll, .teeter, .walk, .launch,
+             .wake, .ring, .blink, .fill, .secret, .colour, .search, .fold: return true
+        default: return false
+        }
+    }
 
     /// The action as the list's picker names it: a candidate is marked as
     /// one, so it is not offered as if it were finished.
@@ -494,7 +605,8 @@ enum ActionPhrases {
     /// runs as they spell their words) moves, the key it matched and its
     /// action. Reading order; at each run a list phrase starting there
     /// (longest first), then a blocking phrase (its runs are skipped), then
-    /// the run as a single word (`ActionLexicon.match`). The first wins.
+    /// the run as a single word (`ActionLexicon.match`). The first wins, save
+    /// that an everyday one (`WordAction.yields`) gives way to any after it.
     static func hit(_ runs: [String], actions: [String: WordAction],
                     script: ActionLexicon.Script) -> (run: Int, key: String, action: WordAction)? {
         let phrases = actions.compactMap { key, action -> (words: [String], key: String, action: WordAction)? in
@@ -512,20 +624,27 @@ enum ActionPhrases {
             return true
         }
         var index = 0
+        /// The first word of an action that gives way to any other's (`WordAction.yields`).
+        var everyday: (run: Int, key: String, action: WordAction)?
         while index < runs.count {
             if let phrase = phrases.first(where: { matches($0.words, at: index) }) {
-                return (index + phrase.words.count - 1, phrase.key, phrase.action)
+                let found = (run: index + phrase.words.count - 1, key: phrase.key, action: phrase.action)
+                guard phrase.action.yields else { return found }
+                everyday = everyday ?? found
+                index += phrase.words.count
+                continue
             }
             if let block = blocking.first(where: { matches($0, at: index) }) {
                 index += block.count
                 continue
             }
             if let found = ActionLexicon.match(runs[index], user: actions, script: script) {
-                return (index, found.key, found.action)
+                guard found.action.yields else { return (index, found.key, found.action) }
+                everyday = everyday ?? (index, found.key, found.action)
             }
             index += 1
         }
-        return nil
+        return everyday
     }
 }
 
