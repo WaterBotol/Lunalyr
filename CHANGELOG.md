@@ -72,6 +72,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- With two displays, the lyric in the menu bar kept a processor core busy the whole time it was shown, and its copy on the other display showed two lines over each other as they changed.
 - **The next line no longer shows over the one being sung.** In Scattered and Echo its first word waits faintly underneath, and the two lines roll up together as it is sung. Layouts that fill the stage preview it only once the line before has gone. In Japanese and Chinese, whole pieces of the next line stood there faintly up to four seconds early; only the next word waits now.
 - **Romanisations and translations don’t cross.** Where one line runs straight into the next, the old one is gone before the new one comes.
 - **Freeze: finer frost.** The frozen word is smooth, cloudy ice with a fine fur of frost at its edges. The white cracks through it are gone, and so are the thick needles.

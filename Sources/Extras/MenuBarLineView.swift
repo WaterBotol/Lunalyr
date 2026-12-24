@@ -36,6 +36,27 @@ final class MenuBarLineView: NSView {
     }
     required init?(coder: NSCoder) { nil }
 
+    /// One word. Not an `NSTextField`: with a second display macOS keeps a
+    /// copy of the item for its menu bar, made again whenever a view in it
+    /// asks to be drawn, and a text field asks to be drawn each time it is
+    /// copied. That went round for ever, on half a processor core.
+    final class Word: NSView {
+        let text: NSAttributedString
+
+        init(_ string: String, font: NSFont, colour: NSColor) {
+            text = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: colour])
+            let size = text.size()
+            // (Two points at each side, as a label has.)
+            super.init(frame: NSRect(x: 0, y: 0, width: ceil(size.width) + 4, height: ceil(size.height)))
+            wantsLayer = true
+            setAccessibilityElement(false)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override var allowsVibrancy: Bool { true }
+        override func draw(_ dirty: NSRect) { text.draw(with: bounds.insetBy(dx: 2, dy: 0), options: .usesLineFragmentOrigin) }
+    }
+
     // Clicks are the status item's.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -51,12 +72,7 @@ final class MenuBarLineView: NSView {
         let whole = line.size(withAttributes: attributes)
         var place = 0, x = ((bounds.width - whole.width) / 2).rounded()
         words = pieces.map { piece in
-            let label = NSTextField(labelWithString: piece.text)
-            label.font = font
-            label.textColor = dimmed ? .secondaryLabelColor : .labelColor
-            label.lineBreakMode = .byClipping
-            label.wantsLayer = true
-            label.sizeToFit()
+            let label = Word(piece.text, font: font, colour: dimmed ? .secondaryLabelColor : .labelColor)
             let before = line.substring(to: place) as NSString
             place += (piece.text as NSString).length
             let left = x + before.size(withAttributes: attributes).width
@@ -92,7 +108,12 @@ final class MenuBarLineView: NSView {
         let step = min(Self.stagger, Self.longest / Double(max(1, words.count)))
         for (index, holder) in words.enumerated() { roll(holder, after: Double(index) * step + (old.isEmpty ? 0 : 0.05), comes: true, reduceMotion: reduceMotion, now: now) }
         let gone = min(Self.stagger, Self.longest / Double(max(1, old.count))) * 0.6
-        for (index, holder) in old.enumerated() { roll(holder, after: Double(index) * gone, comes: false, reduceMotion: reduceMotion, now: now) }
+        for (index, holder) in old.enumerated() {
+            roll(holder, after: Double(index) * gone, comes: false, reduceMotion: reduceMotion, now: now)
+            // (Only its animation shows it from here on: the copy in the other
+            // display's menu bar has none, and showed one line over the other.)
+            holder.alphaValue = 0
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { old.forEach { $0.removeFromSuperview() } }
     }
 
