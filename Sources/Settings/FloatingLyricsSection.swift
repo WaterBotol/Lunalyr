@@ -97,7 +97,7 @@ struct DisplayLyricsSection: View {
                 .help("What \(screen.name) shows: lyrics on its desktop, floating over its apps, both, or the wallpaper alone")
             }
             InspectorCaption("Each monitor has its own look: pick one at the top of the picture. Its desktop lyrics use its Desktop style and its floating lyrics its Floating style.",
-                             more: "Each monitor can show either, both, or no lyrics at all. A monitor you plug in for the first time shows Desktop lyrics and starts with the main monitor’s look.")
+                             more: "Each monitor can show either, both, or no lyrics at all. With Both, the floating lyrics show only while a window is open there. A monitor you plug in for the first time shows Desktop lyrics and starts with the main monitor’s look.")
         }
     }
 }

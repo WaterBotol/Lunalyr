@@ -36,6 +36,9 @@ enum DisplayLyrics: String, CaseIterable, Identifiable {
     var onDesktop: Bool { self == .desktop || self == .both }
     /// A floating window goes on this display.
     var floats: Bool { self == .floating || self == .both }
+    /// The floating windows on this display leave while it has no app
+    /// window open: the lyrics on its wallpaper are in plain sight then.
+    var floatsOverWindowsOnly: Bool { self == .both }
 
     /// A display with no choice of its own: one plugged in for the first
     /// time shows the lyrics on its desktop, as every display did before.
@@ -205,6 +208,8 @@ final class FloatingLyricsOptions: ObservableObject {
         static let displays = "custom.displayLyrics"
         /// The song title card's own window (`FloatingTitleFrame`).
         static let titleCard = "custom.floating.titleCard"
+        /// The lyrics' own window; off leaves the card alone.
+        static let showsLyrics = "custom.floating.showsLyrics"
         static let titleFrames = "custom.floating.titleFrames"
         static let titleStart = "custom.floating.titleStart"
     }
@@ -271,6 +276,15 @@ final class FloatingLyricsOptions: ObservableObject {
     /// Window sizes per display key, used by the presets.
     @Published private(set) var sizes: [String: [Double]] { didSet { defaults.set(sizes, forKey: Keys.sizes) } }
 
+    /// The lyrics float. Off, only the song title card does, for as long as
+    /// a song plays, with or without lyrics; it is turned on with it, so
+    /// that something always floats.
+    @Published var showsLyrics: Bool {
+        didSet {
+            defaults.set(showsLyrics, forKey: Keys.showsLyrics)
+            if !showsLyrics, !showsTitleCard { showsTitleCard = true }
+        }
+    }
     /// The song title card floats in a window of its own, beside the
     /// lyrics' box on every floating display.
     @Published var showsTitleCard: Bool { didSet { defaults.set(showsTitleCard, forKey: Keys.titleCard) } }
@@ -315,6 +329,7 @@ final class FloatingLyricsOptions: ObservableObject {
             .compactMapValues(FloatingPlacement.init(rawValue:))
         displays = (defaults.dictionary(forKey: Keys.displays) as? [String: String] ?? [:])
             .compactMapValues(DisplayLyrics.init(rawValue:))
+        showsLyrics = defaults.object(forKey: Keys.showsLyrics) as? Bool ?? true
         showsTitleCard = defaults.object(forKey: Keys.titleCard) as? Bool ?? true
         titleFrames = defaults.dictionary(forKey: Keys.titleFrames) as? [String: [Double]] ?? [:]
         titleStart = (defaults.array(forKey: Keys.titleStart) as? [Double]).flatMap(FloatingTitleFrame.Start.init(encoded:))
@@ -743,9 +758,17 @@ enum FloatingLyricsVisibility {
         return (input.pausedFor ?? .infinity) < pauseGrace
     }
 
+    /// The song title card on its own, the floating lyrics turned off: any
+    /// song has a title, whether or not it has words.
+    static func showsTitleAlone(_ input: Input) -> Bool {
+        var song = input
+        song.hasTimedLines = true; song.allInstrumental = false; song.notFound = false
+        return shows(song)
+    }
+
     /// When a pause will hide the window, if it has not yet.
-    static func hidesAfter(_ input: Input) -> TimeInterval? {
-        guard shows(input), !input.isPlaying, !input.editing, let paused = input.pausedFor else { return nil }
+    static func hidesAfter(_ input: Input, titleAlone: Bool = false) -> TimeInterval? {
+        guard titleAlone ? showsTitleAlone(input) : shows(input), !input.isPlaying, !input.editing, let paused = input.pausedFor else { return nil }
         return max(0, pauseGrace - paused)
     }
 }

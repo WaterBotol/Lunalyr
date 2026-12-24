@@ -256,6 +256,39 @@ final class FloatingLyricsTests: XCTestCase {
         XCTAssertFalse(FloatingTitleVisibility.shows(lyrics: true, card: false), "Show the song title card off")
     }
 
+    func testTheCardCanFloatWithoutTheLyrics() {
+        let s = stores()
+        XCTAssertTrue(s.options.showsLyrics, "on by default")
+        s.options.showsTitleCard = false
+        s.options.showsLyrics = false
+        XCTAssertTrue(s.options.showsTitleCard, "something is left to float")
+        XCTAssertFalse(FloatingLyricsOptions(defaults: s.defaults).showsLyrics, "kept")
+        var input = playing
+        XCTAssertTrue(FloatingLyricsVisibility.showsTitleAlone(input))
+        input.hasTimedLines = false; input.notFound = true
+        XCTAssertTrue(FloatingLyricsVisibility.showsTitleAlone(input), "a song without lyrics has a title")
+        input.isPlaying = false; input.pausedFor = 3
+        XCTAssertEqual(FloatingLyricsVisibility.hidesAfter(input, titleAlone: true) ?? -1,
+                       FloatingLyricsVisibility.pauseGrace - 3, accuracy: 0.001)
+        input.pausedFor = FloatingLyricsVisibility.pauseGrace + 1
+        XCTAssertFalse(FloatingLyricsVisibility.showsTitleAlone(input), "a long pause hides it")
+        input = playing; input.lyricsVisible = false
+        XCTAssertFalse(FloatingLyricsVisibility.showsTitleAlone(input), "Hide lyrics hides everything")
+        input = playing; input.hasTrack = false
+        XCTAssertFalse(FloatingLyricsVisibility.showsTitleAlone(input), "nothing playing")
+    }
+
+    func testBothFloatsOnlyOverOpenWindows() {
+        XCTAssertEqual(DisplayLyrics.allCases.filter(\.floatsOverWindowsOnly), [.both])
+        // Bare for a moment does not count; a window opening does at once.
+        var since: [CGDirectDisplayID: TimeInterval] = [:]
+        XCTAssertEqual(FloatingWindowWatch.settled([1], since: &since, at: 10), [])
+        XCTAssertEqual(FloatingWindowWatch.settled([1, 2], since: &since, at: 10.7), [1])
+        XCTAssertEqual(FloatingWindowWatch.settled([2], since: &since, at: 11.4), [2], "a window opened on 1")
+        XCTAssertEqual(FloatingWindowWatch.settled([1, 2], since: &since, at: 11.5), [2], "1 starts over")
+        XCTAssertEqual(FloatingWindowWatch.settled([], since: &since, at: 13), [])
+    }
+
     func testSwitchingTheEditedStyleIsStoredAndToggles() {
         let s = stores()
         s.options.toggleSurface()

@@ -75,7 +75,7 @@ struct LookPicture: View {
                         .accessibilityHidden(true)
                 case .lyrics, .animation:
                     if showsFloating {
-                        FloatingHandles(desktop: desktop, picture: size, options: floating)
+                        if floating.showsLyrics { FloatingHandles(desktop: desktop, picture: size, options: floating) }
                         if object == .lyrics, showsOpeningTitle, floating.showsTitleCard {
                             FloatingTitleHandles(desktop: desktop, picture: size, options: floating)
                         }
@@ -271,11 +271,13 @@ struct FloatingScene: View {
                     .fill(Color.white.opacity(0.28))
                     .frame(width: size.width * 0.36, height: Self.dock * unit * 0.8)
                     .offset(x: size.width * 0.32, y: size.height - Self.dock * unit * 0.9)
-                lyrics(textSize: CGFloat(options.textSize) * unit)
-                    .frame(width: box.width, height: box.height)
-                    .background(RoundedRectangle(cornerRadius: 10 * max(0.4, unit * 2), style: .continuous)
-                        .fill(Color.black.opacity(0.7 * options.backdrop)))
-                    .offset(x: box.minX, y: box.minY)
+                if options.showsLyrics {
+                    lyrics(textSize: CGFloat(options.textSize) * unit)
+                        .frame(width: box.width, height: box.height)
+                        .background(RoundedRectangle(cornerRadius: 10 * max(0.4, unit * 2), style: .continuous)
+                            .fill(Color.black.opacity(0.7 * options.backdrop)))
+                        .offset(x: box.minX, y: box.minY)
+                }
                 if showsTitle && options.showsTitleCard {
                     let frame = Self.titleFrame(desktop: desktop, options: options)
                     let card = Self.pictureRect(frame, desktop: desktop, picture: size)

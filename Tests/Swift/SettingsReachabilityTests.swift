@@ -241,6 +241,7 @@ private enum SourceKeys {
         "custom.floating.sizes",
         "custom.floating.textSize",
         "custom.floating.titleCard",
+        "custom.floating.showsLyrics",
         "custom.floating.titleFrames",
         "custom.floating.titleStart",
         "custom.floatingTitleCentre",

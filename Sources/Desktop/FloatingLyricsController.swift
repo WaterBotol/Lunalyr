@@ -108,6 +108,8 @@ final class FloatingLyricsController {
     private var pausedSince: Date?
     private var pauseCheck: DispatchWorkItem?
     private var hoverTimer: Timer?
+    /// Which displays have no app window open, for those set to Both.
+    private let openWindows = FloatingWindowWatch()
 
     private var allSlots: [FloatingPanelSlot] { windows.values.flatMap(\.slots) }
     var windowIDs: Set<CGWindowID> { Set(allSlots.compactMap { $0.panel?.windowServerID }) }
@@ -139,6 +141,7 @@ final class FloatingLyricsController {
         lyrics.$notFound.sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &cancellables)
         LunalyrExtras.shared.$lyricsHidden.sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &cancellables)
         LunalyrExtras.shared.objectWillChange.sink { [weak self] _ in self?.scheduleUpdate() }.store(in: &cancellables)
+        openWindows.changed = { [weak self] in self?.scheduleUpdate() }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -285,18 +288,24 @@ final class FloatingLyricsController {
         let input = visibilityInput(floats: true)
         pauseCheck?.cancel()
         pauseCheck = nil
-        if !floating.isEmpty, let after = FloatingLyricsVisibility.hidesAfter(input) {
+        if !floating.isEmpty, let after = FloatingLyricsVisibility.hidesAfter(input, titleAlone: !options.showsLyrics) {
             let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.update() } }
             pauseCheck = work
             DispatchQueue.main.asyncAfter(deadline: .now() + after + 0.05, execute: work)
         }
-        let showing = FloatingLyricsVisibility.shows(input)
-        let card = FloatingTitleVisibility.shows(lyrics: showing, card: options.showsTitleCard)
+        let lyrics = options.showsLyrics && FloatingLyricsVisibility.shows(input)
+        let card = options.showsLyrics ? FloatingTitleVisibility.shows(lyrics: lyrics, card: options.showsTitleCard)
+            : FloatingLyricsVisibility.showsTitleAlone(input)
+        let showing = lyrics || card
+        // Both: only over open windows, except while being placed.
+        let overWindows = screens.filter { floating.contains($0.1) && options.choice(for: $0.1).floatsOverWindowsOnly }
+        openWindows.watch(showing && !state.editing ? Set(overWindows.compactMap(\.0.versoDisplayID)) : [])
         var placed: Set<String> = []
         for (screen, key) in screens where floating.contains(key) && showing {
+            if let id = screen.versoDisplayID, openWindows.bare.contains(id) { continue }
             let window = windows[key] ?? makeWindow(key)
             placeOn(window, screen: screen)
-            show(window.lyrics, of: window)
+            if lyrics { show(window.lyrics, of: window) } else { hide(window.lyrics) }
             if card { show(window.title, of: window) } else { hide(window.title) }
             placed.insert(key)
         }

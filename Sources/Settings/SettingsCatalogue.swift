@@ -373,6 +373,8 @@ enum SettingsCatalogue {
               keys: ["custom.openingTitleLeft", "custom.openingTitleLift", "custom.openingTitleScale",
                      "custom.floating.titleFrames", "custom.floating.titleStart"],
               keywords: ["opening title", "move", "resize", "position", "size", "drag", "title card"]),
+        .init(.typography, "Shown with the lyrics", "Show the floating lyrics", .toggle, keys: ["custom.floating.showsLyrics"],
+              keywords: ["floating", "title only", "hide lyrics", "song title", "title card", "off"]),
         .init(.typography, "Shown with the lyrics", "Show the song title card", .toggle, keys: ["custom.floating.titleCard"],
               keywords: ["floating", "song title", "title card", "separate", "window", "now playing"]),
         .init(.typography, "Shown with the lyrics", "Show the album cover", .toggle, keys: ["custom.openingTitleCover"],

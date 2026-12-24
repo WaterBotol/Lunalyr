@@ -40,6 +40,9 @@ struct LyricLayer: View {
     var pace: LyricPace?
     /// Where the song's title card is drawn (`LyricTitleMode`).
     var titleMode = LyricTitleMode.inline
+    /// The card is kept for the whole song whatever Song title says: the
+    /// floating card, with the floating lyrics turned off.
+    var titleStays = false
     /// Reports the layout in use (`ShowingLayout`); off for previews.
     var reportsLayout = true
     /// The layout a leaving scene is drawn in: its own, taken with it
@@ -290,7 +293,7 @@ struct LyricLayer: View {
                                 card: key.kind == .loading ? openingSchedule(content, key: key, staying: false) : nil,
                                 at: time)
         // A kept card is drawn there too, for the whole song.
-        let staying = stay != nil || hold != nil || OpeningTitle.keeps ? openingSchedule(content, key: key) : nil
+        let staying = stay != nil || hold != nil || OpeningTitle.keeps || titleStays ? openingSchedule(content, key: key) : nil
         let transition = scenes.observe(key: key, content: content, time: time, wall: wall,
                                         jump: LyricClock.shared.lastJump,
                                         turnsPages: !extras.karaoke && titleMode != .only)
@@ -856,7 +859,7 @@ struct LyricLayer: View {
         guard style.openingTitle, !content.title.isEmpty, key.kind != .idle else { return nil }
         // Karaoke mode moves the title out of the rows' way (`KaraokeTitle`).
         if extras.karaoke, key.kind == .synced { return nil }
-        let keep = OpeningTitle.keeps
+        let keep = OpeningTitle.keeps || titleStays
         // A kept card stays whatever the lookup finds.
         if staying, !keep, let stay = opening.currentStay(track: key.track) {
             let card = OpeningTitle.staying(joined: content.joined, found: stay.found)
@@ -2891,6 +2894,9 @@ struct LyricStage: View, Equatable {
     var textSize: CGFloat? = nil
     /// Where the song's title card is drawn.
     var titleMode = LyricTitleMode.inline
+    /// The card is kept for the whole song whatever Song title says: the
+    /// floating card, with the floating lyrics turned off.
+    var titleStays = false
     @EnvironmentObject private var nowPlaying: NowPlayingMonitor
     @ObservedObject private var lyricsVM = LyricsViewModel.shared
     @ObservedObject private var settings = Settings.shared
@@ -2903,7 +2909,7 @@ struct LyricStage: View, Equatable {
         lhs.size == rhs.size && lhs.mood == rhs.mood && lhs.accent == rhs.accent && lhs.trackSeed == rhs.trackSeed
             && lhs.palette == rhs.palette && lhs.interval == rhs.interval && lhs.paused == rhs.paused
             && lhs.backdrop == rhs.backdrop && lhs.drawnBackdrop == rhs.drawnBackdrop && lhs.displayID == rhs.displayID && lhs.textSize == rhs.textSize
-            && lhs.titleMode == rhs.titleMode
+            && lhs.titleMode == rhs.titleMode && lhs.titleStays == rhs.titleStays
     }
 
     var body: some View {
@@ -2925,7 +2931,7 @@ struct LyricStage: View, Equatable {
             LyricLayer(time: time, baseSize: layout.baseSize, maxWidth: stage.width,
                        maxHeight: stage.height, mood: mood, accent: accent, trackSeed: trackSeed,
                        wall: now, palette: palette, measuredBackdrop: backdrop, drawnBackdrop: drawnBackdrop, animating: !paused, pace: pace,
-                       titleMode: titleMode)
+                       titleMode: titleMode, titleStays: titleStays)
         }
     }
 }

@@ -65,6 +65,7 @@ enum MonitorLookKeys {
         FloatingLyricsOptions.Keys.backdrop: "The floating window's own shade.",
         FloatingLyricsOptions.Keys.fades: "The floating window's own pointer behaviour.",
         FloatingLyricsOptions.Keys.titleCard: "The floating title card's window, placed per display.",
+        FloatingLyricsOptions.Keys.showsLyrics: "Which floating windows there are, with the title card's.",
         FloatingLyricsOptions.Keys.titleFrames: "The floating title card's frames, already kept per display.",
         FloatingLyricsOptions.Keys.titleStart: "Where the floating title card starts.",
         OpeningTitle.alwaysKey: "The title card's place and strength are kept app-wide.",

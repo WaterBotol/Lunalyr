@@ -114,7 +114,8 @@ struct FloatingTitleCardView: View {
                                     margin: margin) {
                     LyricStage(size: box, mood: look.mood, accent: look.accent, trackSeed: look.seed,
                                palette: look.cover.artworkStops, interval: settings.lyricInterval,
-                               paused: !state.active, textSize: CGFloat(options.textSize), titleMode: .only)
+                               paused: !state.active, textSize: CGFloat(options.textSize), titleMode: .only,
+                               titleStays: !options.showsLyrics)
                         .equatable()
                         .frame(width: box.width, height: box.height)
                 }

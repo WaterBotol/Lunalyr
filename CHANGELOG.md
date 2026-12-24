@@ -14,6 +14,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
+- **Float only the song title.** Settings › Look › Text, with the Floating style: **Show the floating lyrics**. Turn it off and only the song title card floats, for the whole song, songs without lyrics included.
 - **Desktop player: swipe for another song.** Two fingers up throw the card off the top, as in the iPhone's app switcher, and the next song comes forward from behind it. Two fingers down put it back in the stack, and the song before drops in from above. It follows your fingers, and goes back if you let go early.
 - **Book: a tag with the song's title.** With **Song title › Whole song**, a thread lies down the page with a card tag at its end: the album cover printed across it, and the title and artist under it in the book's own ink. It hangs like a real card on a thread: left behind as the camera sets off, thrown on as it stops, then swinging until it settles. It replaces the title card there.
 - **Three styles of desktop player.** Settings › General › On screen › Player style. **Automatic**, the choice to begin with, is Book over the Book layout and Standard over the others. **Standard** is the cover filling the card, as before. **Book** is bound in woven cloth in the album's colours, with gold foil stamped round it that answers the light as the pointer moves, an ornament over the title and book lettering. **Framed** shows the whole cover in a textured paper mount with a cut edge, with the song under it. All three are the same card, over every layout, with the same controls and swipes.
@@ -27,6 +28,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- **Both shows floating lyrics only over windows.** On a display set to Both, the floating lyrics and title card leave when no app window is open there, and come back with the first one.
 - **GPU effects: colours melt into each other.** All 27 effects took the cover's colours in straight diagonal bands. Each colour now has a place of its own and runs softly into the next.
 - **Action words: easier to read.** Hide is out of sight for a moment, then looks out over the edge while it is sung; Free's letters come back as soon as they have flown; Dark and Sparkle dim the word less.
 - **The lyrics show through behind the desktop player.** They are only a little out of focus while it is up, where they used to be blurred past reading.

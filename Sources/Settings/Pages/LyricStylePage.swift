@@ -175,10 +175,19 @@ struct LyricStylePage: View {
                     .revealRow()
                 }
                 if floating.isFloating {
+                    Toggle("Show the floating lyrics", isOn: Binding(
+                        get: { floating.showsLyrics },
+                        set: { shows in
+                            // Something has to be left to float.
+                            if !shows { showOpeningTitle = true }
+                            floating.showsLyrics = shows
+                        }))
+                        .help("Turn this off to float only the song title card. It then stays for the whole song, and shows for songs without lyrics too. The lyrics on the desktop don’t change.")
+                        .revealRow()
                     // The floating lyrics' card has a window of its own.
                     Toggle("Show the song title card", isOn: $floating.showsTitleCard)
                         .padding(.leading, 23)
-                        .disabled(!showOpeningTitle)
+                        .disabled(!showOpeningTitle || !floating.showsLyrics)
                         .help("The song title floats in a small window of its own, just above the lyrics to begin with. Drag it on the picture, or with Edit position, to put it anywhere; drag its corner to resize it. When it’s small, it becomes a single line.")
                         .revealRow()
                 }

@@ -544,7 +544,7 @@ enum GuideBook {
     private static func floating() -> GuidePage {
         let blocks: [GuideBlock] = [
             .notes([
-                GuideNote("Desktop, Floating or Both", "Choose per display: lyrics on the desktop, floating over your apps, or both at once."),
+                GuideNote("Desktop, Floating or Both", "Choose per display: lyrics on the desktop, floating over your apps, or both. With Both, the floating lyrics show while a window is open on that display, and leave when only the desktop is."),
                 GuideNote("The switch", "Floating in the menu-bar panel turns it on and off. The Shortcuts action Float Lyrics Over Apps does too."),
                 GuideNote("Size and place", "Small, medium or large, and Edit position… to drag the lyrics where you want them."),
                 GuideNote("The title card", "With Song title › Whole song, the title floats in a card window of its own."),
