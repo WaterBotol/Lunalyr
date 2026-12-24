@@ -247,9 +247,10 @@ static float2 waCrystal(float2 u, float seed) {
     float gone = smoothstep(0.0, 0.42, k.x - along) * k.y;
     // The last of the light catches the letters' rims.
     float rim = clamp(float(ink.a - layer.sample(p + float2(0.05, -0.035) * a.x).a), 0.0, 1.0);
-    half3 night = ink.rgb * half3(0.085, 0.09, 0.13) + half3(0.30, 0.34, 0.46) * half(rim * 0.22) * ink.a;
+    // (Dusk, not night: the word is still read against a dark wallpaper.)
+    half3 night = ink.rgb * half3(0.36, 0.39, 0.50) + half3(0.42, 0.47, 0.60) * half(rim * 0.45) * ink.a;
     if (k.z > 0.5) { return ink * half(1.0 - 0.8 * gone); }
-    return half4(mix(ink.rgb, night, half(gone)), ink.a * half(1.0 - 0.25 * gone));
+    return half4(mix(ink.rgb, night, half(gone)), ink.a * half(1.0 - 0.08 * gone));
 }
 
 /// Break: the word snaps across in two places, clean and jagged as a plate
@@ -543,7 +544,7 @@ static float waRip(float x, float seed) {
         half3 foil = mix(ink.rgb / max(ink.a, 0.01h), half3(0.93, 0.90, 0.84), v);
         return half4(foil * ink.a, ink.a) * (1.0h - v * 0.25h);
     }
-    float quiet = mix(1.0, 0.40 + 0.60 * light, k.y * A);
+    float quiet = mix(1.0, 0.64 + 0.36 * light, k.y * A);
     half4 out = ink * half(quiet);
     // And a little of it spills round the letters where it is brightest.
     float spill = pow(clamp(exp(-first * first * 3.4), 0.0, 1.0), 2.0) * k.y * A;

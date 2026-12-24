@@ -214,35 +214,20 @@ struct WordEntrance: ViewModifier {
         return transform
     }
 
-    @Environment(\.lyricLivelyGlyphs) private var lively
-
     func body(content: Content) -> some View {
-        let paper = style.isCutout
         let motion = Self.transform(progress: progress, arrival: arrival, style: style, size: size,
                                     direction: direction, reduceMotion: reduceMotion, maxTurn: maxTurn,
                                     presence: presence, softRise: softRise)
         let blur = reduceMotion ? 0
             : max(0, 1 - progress) * (style == .fade ? 3.5 : 2.5) * WordPresence.entrance(presence)
-        Group {
-            if paper && motion.eased < 1 {
-                content.mask {
-                    // PREVIEW: a lively action word's letters may leave the
-                    // word's box (hops, drips, dust) while the label still folds in.
-                    let pad = (lively?.size ?? 0) * 2.5
-                    Rectangle().scaleEffect(x: 0.88 + 0.12 * motion.eased, y: 1,
-                        anchor: direction >= 0 ? .leading : .trailing)
-                        .padding(.vertical, -pad)
-                        .padding(direction >= 0 ? .leading : .trailing, -pad)
-                }
-            } else {
-                content
-            }
-        }
+        content
             .opacity(visibility ?? progress)
             .blur(radius: blur)
             .overlay {
                 if style.isSwipe && !reduceMotion && progress > 0 && progress < 1 {
                     LyricSwipe(style: style, progress: progress, direction: direction, palette: swipePalette)
+                        // In the letters only: its bars were blocks at the word's ends.
+                        .mask { content }
                 }
             }
             .scaleEffect(motion.scale)
@@ -719,6 +704,7 @@ struct ScatteredLyricText: View {
     @Environment(\.lyricInk) private var ink
     @Environment(\.lyricWordAccents) private var accents
     @Environment(\.lyricWordPresence) private var wordPresence
+    @Environment(\.lyricActionStrength) private var strength
 
     var body: some View {
         let key = ScatteredTypography.Key(words: words, baseSize: baseSize, style: style, mood: mood,
@@ -820,6 +806,9 @@ struct ScatteredLyricText: View {
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
         // A word symbol fades in from the onset; a preview shows none.
         let symbolOpacity = frame.presentation.preview ? 0 : WordSymbolMark.opacity(elapsed: time - onset)
+        // An action's room beside the word, there from the line's first
+        // frame, so its neighbours never move and are never covered.
+        let room = reduceMotion ? .none : LivelyRoom.beside(accent, label: run.label, hold: run.source.end - onset, strength: strength)
         // The float and the exit sit outside the equatable ink, so a settled
         // word's glyph tree is reused and only its layer moves. They also sit
         // inside the slot.
@@ -836,6 +825,8 @@ struct ScatteredLyricText: View {
                                 size: run.metrics.size, seed: run.seed, reduceMotion: reduceMotion,
                                 presence: presence))
             .offset(y: run.metrics.waveOffset)
+            .padding(.leading, room.before * run.metrics.size)
+            .padding(.trailing, room.after * run.metrics.size)
             .zIndex(frame.heat > 0.05 ? 1 : 0)
             .layoutValue(key: ScatterOffsetKey.self, value: run.metrics.waveOffset)
             .layoutValue(key: FlowRowBreakKey.self, value: run.metrics.breakBefore)

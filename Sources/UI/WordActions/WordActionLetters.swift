@@ -292,8 +292,8 @@ enum LivelyLetters {
     }
 
     /// Free: the wind takes the end of the word. Its last letters come loose
-    /// one by one and are gone, fluttering up and away; then the word is
-    /// written whole again.
+    /// one by one and are gone, fluttering up and away; each is written
+    /// again as soon as it has gone, so the word is not left in half.
     static func free(_ letters: [LetterPlace], t: Double, D: Double, A: Double, seed: Int, side: Double) -> [LetterPose] {
         let count = letters.count, flyers = L.freeFlyers(count: count)
         return letters.map { letter in
@@ -308,8 +308,8 @@ enum LivelyLetters {
                 return pose
             }
             let start: Double = 0.06 + 0.15 * Double(from), u: Double = t - start
-            let life: Double = 1.05 + 0.25 * r(1)
-            let home: Double = D - 0.62 + 0.06 * Double(flyers - 1 - from)
+            let life: Double = 0.82 + 0.16 * r(1)
+            let home: Double = min(D - 0.45, start + life)
             if t >= home {
                 let set: Double = L.ss5((t - home) / 0.42)
                 pose.opacity = set
@@ -717,12 +717,14 @@ extension LivelyAction {
     }
 
     /// Hide: how far below its line the word is, in ems: it ducks, waits,
-    /// looks out over the edge, ducks again and comes up.
+    /// looks out over the edge for as long as it is sung, bobs once and comes up.
     static func hideDepth(_ t: Double, duration D: Double, intensity A: Double) -> Double {
         guard t > 0, t < D else { return 0 }
         let up: Double = -0.07 * bump(t, 0.24)
         let down: Double = 1.42 * ss5((t - 0.12) / 0.30)
-        let peek: Double = -0.98 * ss5((t - D * 0.42) / 0.30) + 0.98 * ss5((t - (D * 0.42 + 0.48)) / 0.18)
+        // (Out of sight only a moment: the word is there to be read.)
+        let bob: Double = 0.30 * bump(t - max(0.95, D - 1.0), 0.40)
+        let peek: Double = -1.06 * ss5((t - 0.52) / 0.32) + bob
         let back: Double = ss5((t - (D - 0.50)) / 0.40)
         return (up + (down + peek) * (1 - back)) * A
     }
