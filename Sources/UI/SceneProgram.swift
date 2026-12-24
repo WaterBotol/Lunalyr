@@ -82,8 +82,7 @@ extension ShaderStyle {
         case .blocks: return [Pass(fragment: "wlBlocksGround"), Pass(vertex: "wlBlocksVertex", fragment: "wlBlocksFragment", count: 24, copies: 124 * 116, depth: true)]
         case .ferro: return [Pass(fragment: "wlFerroGround"), Pass(vertex: "wlFerroVertex", fragment: "wlFerroFragment", kind: .triangleStrip, count: 722, copies: 200, depth: true),
                               Pass(vertex: "wlFerroDrops", fragment: "wlFerroFragment", kind: .triangleStrip, count: 42, copies: 12 * 24, depth: true)]
-        case .fireworks: return [Pass(fragment: "wlFireworksGround"), Pass(vertex: "wlFireworksVertex", fragment: "wlFireworksFragment", count: 6, copies: 2 * (8 * 130 + 8 * 150 + 8 * 26 + 260 + 80 * 26), blend: .light)]
-        case .jellyfish: return [Pass(fragment: "wlJellyGround"), dots("wlJellyMotes", 900), Pass(vertex: "wlJellyArms", fragment: "wlJellyArmsFragment", kind: .triangleStrip, count: 96, copies: 7 * 14, blend: .over),
+        case .jellyfish: return [Pass(fragment: "wlJellyGround"), Pass(vertex: "wlJellyArms", fragment: "wlJellyArmsFragment", kind: .triangleStrip, count: 96, copies: 7 * 14, blend: .over),
                                  Pass(vertex: "wlJellyVertex", fragment: "wlJellyFragment", kind: .triangleStrip, count: 114, copies: 7 * 20, blend: .over)]
         case .flock: return [Pass(fragment: "wlFlockGround"), Pass(vertex: "wlFlockVertex", fragment: "wlFlockFragment", count: 6, copies: SceneBodies.Kind.flock.count, blend: .over)]
         case .lightTrails: return [Pass(fragment: "wlLightTrailsGround"), Pass(vertex: "wlLightTrailsVertex", fragment: "wlLightTrailsFragment", kind: .triangleStrip, count: 240, copies: 88, blend: .light)]

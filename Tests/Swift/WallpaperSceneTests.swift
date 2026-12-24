@@ -12,7 +12,7 @@ final class WallpaperSceneTests: XCTestCase {
     }
 
     func testEverySceneIsListedOnceAndChoosingOneShowsIt() {
-        XCTAssertEqual(WallpaperScene.all.count, 1 + 13 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
+        XCTAssertEqual(WallpaperScene.all.count, 1 + 12 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
         XCTAssertEqual(Set(WallpaperScene.all.map(\.title)).count, WallpaperScene.all.count, "no two of a name")
         let s = settings()
         for scene in WallpaperScene.all {
@@ -42,13 +42,21 @@ final class WallpaperSceneTests: XCTestCase {
     func testTheMusicIsBoundedAndCalmTakesTheBeats() {
         typealias Music = ShaderBackgroundRenderer.Music
         XCTAssertEqual(MemoryLayout<Music>.stride, 32, "WLMusic")
-        var audio = AudioSnapshot(); audio.bass = 4; audio.mid = .nan; audio.treble = 0.5; audio.level = 1
-        audio.sound.kickRing[0] = SoundOnset(time: 99.95, strength: 1); audio.sound.kickOnsets = 1; audio.sound.kickTime = 99.95
-        let loud = Music(audio, at: 100, sensitivity: 3, response: .init())
-        for value in [loud.bass, loud.mid, loud.treble, loud.level, loud.kick, loud.hat] { XCTAssertTrue((0...1).contains(value)) }
-        XCTAssertGreaterThan(loud.kick, 0.2)
-        let calm = Music(audio, at: 100, sensitivity: 3, response: .init(reduceMotion: true))
-        XCTAssertEqual(calm.kick, 0); XCTAssertLessThan(calm.treble, loud.treble)
+        func hear(calm: Bool) -> (top: Music, sound: SceneSound) {
+            var sound = SceneSound(), top = Music()
+            for i in 0..<240 {
+                let time = 100 + Double(i) / 60; var now = AudioSnapshot(); now.level = 4
+                for band in now.bands.indices { now.bands[band] = band == 9 ? .nan : 0.5 + 0.5 * Float(sin(time * 5 + Double(band))) }
+                now.sound.kickRing[0] = SoundOnset(time: 100 + Double(i / 30) * 0.5, strength: 1)
+                sound.advance(now, clock: time, time: time, sensitivity: 3, calm: calm)
+                let music = Music(sound)
+                for value in [music.bass, music.mid, music.treble, music.level, music.kick, music.hat] { XCTAssertTrue((0...1).contains(value), "\(value)") }
+                top.kick = max(top.kick, music.kick); top.treble += music.treble / 240
+            }
+            return (top, sound)
+        }
+        let loud = hear(calm: false), calm = hear(calm: true)
+        XCTAssertGreaterThan(loud.top.kick, 0.5); XCTAssertEqual(calm.top.kick, 0); XCTAssertLessThan(calm.top.treble, loud.top.treble); XCTAssertLessThan(calm.sound.run, loud.sound.run)
         XCTAssertEqual(Music().bass, 0)
     }
 
@@ -60,17 +68,51 @@ final class WallpaperSceneTests: XCTestCase {
         }
     }
     /// A finished record is loud all the time: each band only moves a little,
-    /// near the top. It is seen over most of its range all the same.
-    func testADenseSongMovesEveryBandOverMostOfItsRange() {
-        var sound = SceneSound(); _ = play(&sound, 3, from: 0) { band, t in 0.74 + 0.07 * Float(sin(t * 9 + Double(band / 8))) }
-        let seen = play(&sound, 3, from: 3) { band, t in 0.74 + 0.07 * Float(sin(t * 9 + Double(band / 8))) }
-        for band in stride(from: 4, to: 64, by: 8) { let row = seen.map { $0[band] }.sorted(); XCTAssertGreaterThan(row[row.count * 9 / 10] - row[row.count / 10], 0.55, "band \(band)") }
+    /// near the top. It is seen to move all the same.
+    func testADenseSongStillMovesEveryBand() {
+        var sound = SceneSound(); _ = play(&sound, 6, from: 0) { band, t in 0.74 + 0.07 * Float(sin(t * 5 + Double(band / 8))) }
+        let seen = play(&sound, 3, from: 6) { band, t in 0.74 + 0.07 * Float(sin(t * 5 + Double(band / 8))) }
+        for band in stride(from: 4, to: 64, by: 8) { let row = seen.map { $0[band] }.sorted(); XCTAssertGreaterThan(row[row.count * 9 / 10] - row[row.count / 10], 0.3, "band \(band)") }
         XCTAssertTrue(seen.joined().allSatisfy { (0...1.2).contains($0) })
     }
+    /// (The owner, 25 Dec 2026: "jerky and fast which isnt the goal".) A level
+    /// that is switched on and off, and hits, move things as weights move:
+    /// no frame is far from the one before, and none turns round at once.
+    func testNothingJumps() {
+        var sound = SceneSound(), last: [Float]?, before: [Float]?
+        for i in 0..<600 {
+            let time = Double(i) / 60, on = Int(time * 4) % 2 == 0; var now = AudioSnapshot(); now.level = 0.7
+            for band in now.bands.indices { now.bands[band] = on ? 0.9 : 0.1 }
+            for k in 0..<4 { now.sound.kickRing[k] = SoundOnset(time: Double(Int(time * 2) - k) / 2, strength: 1); now.sound.hatRing[k] = SoundOnset(time: Double(Int(time * 8) - k) / 8, strength: 1) }
+            sound.advance(now, clock: time, time: time)
+            let v = sound.voices, all = sound.spectrum + [v.kick, v.snare, v.hat, v.bass, v.vocal, v.pad, v.pitch, sound.lift]
+            if let last { for k in all.indices { XCTAssertLessThan(abs(all[k] - last[k]), k < 64 ? 0.12 : 0.30, "\(k)") } }
+            if let last, let before { for k in 0..<64 { XCTAssertLessThan(abs(all[k] - 2 * last[k] + before[k]), 0.07) } }
+            for hit in sound.newest where hit.x < 0.012 { XCTAssertLessThan(hit.y, 0.12, "a hit comes up, it is not there at once") }
+            before = last; last = all
+        }
+        XCTAssertGreaterThan(sound.voices.kick + sound.voices.hat, 0)
+    }
+    /// It goes with the song: a quiet opening moves it little and slowly, a
+    /// chorus far and fast.
+    func testAQuietPassageIsQuietAndAChorusIsNot() {
+        var sound = SceneSound()
+        func swing(_ rows: [[Float]]) -> Float { let r = rows.map { $0[30] }; return r.max()! - r.min()! }
+        _ = play(&sound, 6, from: 0) { band, t in band > 24 && band < 40 ? 0.35 + 0.15 * Float(sin(t * 7)) : 0.02 }
+        var from = sound.run; let quiet = play(&sound, 4, from: 6) { band, t in band > 24 && band < 40 ? 0.35 + 0.15 * Float(sin(t * 7)) : 0.02 }, slow = sound.run - from
+        _ = play(&sound, 6, from: 10) { _, t in 0.72 + 0.15 * Float(sin(t * 7)) }
+        from = sound.run; let full = play(&sound, 4, from: 16) { _, t in 0.72 + 0.15 * Float(sin(t * 7)) }, fast = sound.run - from
+        XCTAssertGreaterThan(fast, 2.5 * slow); XCTAssertGreaterThan(swing(full), 1.5 * swing(quiet)); XCTAssertGreaterThan(sound.lift, 0.9)
+    }
+    /// The same at any frame rate.
+    func testTheSpringsAreTheSameAtFifteenFramesAsAtSixty() {
+        func run(_ fps: Double) -> Float { var spring = SceneSound.Spring(); spring.strike(1, quick: 11); var top: Float = 0; for _ in 0..<Int(fps * 0.4) { spring.pull(to: 0.3, quick: 11, Float(1 / fps)); top = max(top, spring.at) }; return spring.at }
+        XCTAssertEqual(run(15), run(60), accuracy: 0.01); XCTAssertEqual(run(30), run(120), accuracy: 0.01)
+    }
     func testAQuietNoteThatStartsShowsPlainlyAndSilenceIsStill() {
-        var sound = SceneSound(); _ = play(&sound, 5, from: 0) { band, _ in band == 4 ? 0.9 : 0.02 }
-        _ = play(&sound, 0.12, from: 5) { band, _ in band == 4 ? 0.9 : (48...52).contains(band) ? 0.25 : 0.02 }
-        XCTAssertGreaterThan(sound.spectrum[50], 0.6)
+        var sound = SceneSound(); _ = play(&sound, 5, from: 0) { band, _ in band < 14 ? 0.8 : 0.02 }
+        _ = play(&sound, 0.4, from: 5) { band, _ in band < 14 ? 0.8 : (48...52).contains(band) ? 0.3 : 0.02 }
+        XCTAssertGreaterThan(sound.spectrum[50], 0.5)
         var quiet = SceneSound(); _ = play(&quiet, 4, from: 0) { band, t in 0.004 + 0.003 * Float(sin(t * 20 + Double(band))) }
         XCTAssertLessThan(quiet.spectrum.max() ?? 1, 0.12, "a hiss is not music")
     }
@@ -115,7 +157,7 @@ final class WallpaperSceneTests: XCTestCase {
         func apart(_ a: [SIMD4<Float>], _ b: [SIMD4<Float>]) -> Float { zip(a, b).map { simd_distance($0, $1) }.reduce(0, +) / 5 }
         for start in stride(from: 0.0, to: 180, by: 20) { XCTAssertGreaterThan(apart(at(start), at(start + 30)), 0.05, "\(start)") }
         for i in 0..<9_000 { let time = Double(i) / 30; XCTAssertLessThan(apart(at(time), at(time + 1 / 30.0)), 0.004) }
-        XCTAssertLessThan(apart(at(5, 4095.999), at(5, 0)), 0.01, "the sound that has gone by starts again at 4096")
+        XCTAssertLessThan(apart(at(5, 32_767.999), at(5, 0)), 0.01, "the sound that has gone by starts again at 32,768")
         let strength = { (stops: [SIMD4<Float>]) in stops.map { hypot($0.y, $0.z) }.reduce(0, +) / 5 }
         for time in stride(from: 0.0, to: 260, by: 3) { XCTAssertGreaterThan(strength(at(time)), strength(cover) * 0.75) }
         let grey = [Float(0.2), 0.8, 0.5, 0.1, 0.35].map { ShaderBackgroundRenderer.oklab(SIMD3(repeating: $0)) }
@@ -126,7 +168,7 @@ final class WallpaperSceneTests: XCTestCase {
     /// frame rate, and hits keep their ages.
     func testTheHistoryRunsAtOnePace() {
         func rows(_ fps: Double) -> Int { var sound = SceneSound(); for i in 0...Int(fps * 2) { sound.advance(nil, clock: 0, time: Double(i) / fps) }; return sound.row }
-        XCTAssertEqual(rows(60), rows(30), accuracy: 1); XCTAssertEqual(rows(60), 80, accuracy: 1)
+        XCTAssertEqual(rows(60), rows(30), accuracy: 1); XCTAssertEqual(Double(rows(60)), 2 * SceneSound.rate, accuracy: 1)
         var sound = SceneSound(), now = AudioSnapshot(); now.level = 0.7; now.sound.kickRing[0] = SoundOnset(time: 9.8, strength: 0.6); now.sound.snareRing[0] = SoundOnset(time: 9.5, strength: 1)
         sound.advance(now, clock: 10, time: 1)
         XCTAssertEqual(sound.newest[0].x, 0.2, accuracy: 0.001); XCTAssertEqual(sound.newest[8].x, 0.5, accuracy: 0.001); XCTAssertEqual(sound.newest[8].z, 1)
@@ -136,7 +178,7 @@ final class WallpaperSceneTests: XCTestCase {
 
     /// The shader's own layout (`WLSound`, `Plate`).
     func testTheShaderReadsWhatIsWritten() {
-        XCTAssertEqual(SceneSound.floats, 64 + 256 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 16)
+        XCTAssertEqual(SceneSound.floats, 64 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 16)
         var sound = SceneSound(); sound.advance(nil, clock: 0, time: 3)
         var written = [Float](repeating: -9, count: SceneSound.floats); written.withUnsafeMutableBufferPointer { sound.write(to: $0.baseAddress!) }
         XCTAssertFalse(written.contains(-9)); XCTAssertEqual(written[5], sound.spectrum[5]); XCTAssertEqual(written[64 + 256 + 96 + 1], Float(sound.row))

@@ -6,7 +6,7 @@ import SwiftUI
 /// of the sound when System audio is on, and move by themselves when it is
 /// not. In Settings they are listed with the others (`WallpaperScene`).
 enum ShaderStyle: String, CaseIterable, Identifiable {
-    case pulse, ferro, jellyfish, fireworks, flock, blocks, ridges, ripple, paper, lightTrails, nebula, waves, wormhole
+    case pulse, ferro, jellyfish, flock, blocks, ridges, ripple, paper, lightTrails, nebula, waves, wormhole
 
     var id: String { rawValue }
 
@@ -18,7 +18,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         switch self {
         case .nebula: return .heavy
         case .paper, .blocks, .wormhole, .ripple, .flock: return .medium
-        case .pulse, .ferro, .ridges, .lightTrails, .waves, .jellyfish, .fireworks: return .light
+        case .pulse, .ferro, .ridges, .lightTrails, .waves, .jellyfish: return .light
         }
     }
 
@@ -27,7 +27,6 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         case .pulse: return "Pulse"
         case .ferro: return "Ferro"
         case .jellyfish: return "Jellyfish"
-        case .fireworks: return "Fireworks"
         case .flock: return "Flock"
         case .blocks: return "Blocks"
         case .ridges: return "Ridges"
@@ -45,7 +44,6 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         case .pulse: return "A ball of dots that swells with each part of the sound, and every hit runs over it as a ring."
         case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
         case .jellyfish: return "Each is one instrument: the kick, the snare, the voice, the hats, the chords. It swims when that plays, and the sound runs down its arms."
-        case .fireworks: return "Kicks are great round shells, snares crackle, the voice climbs as a comet, and the spectrum stands along the water as fountains."
         case .flock: return "Starlings at dusk. Kicks burst the flock open, snares split it, and it climbs and falls with the voice."
         case .blocks: return "A floor of blocks in patches of colour that melt into each other. Each patch rises to its own part of the sound."
         case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
@@ -96,7 +94,6 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         case .pulse: return .init(energy: 0.55, density: 0.40, organic: 0.65)
         case .ferro: return .init(energy: 0.75, density: 0.45, organic: 0.45)
         case .jellyfish: return .init(energy: 0.25, density: 0.25, organic: 0.95)
-        case .fireworks: return .init(energy: 0.90, density: 0.45, organic: 0.45)
         case .flock: return .init(energy: 0.45, density: 0.30, organic: 0.90)
         case .blocks: return .init(energy: 0.80, density: 0.75, organic: 0.10)
         case .ridges: return .init(energy: 0.60, density: 0.45, organic: 0.50)
@@ -341,27 +338,23 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Mirrors `WLMusic` in SceneShaders.metal: silence unless told otherwise.
+    /// The same springs as the rest of `SceneSound`, for what needs only a few.
     struct Music: Equatable {
         var bass: Float = 0, mid: Float = 0, treble: Float = 0, level: Float = 0, kick: Float = 0, hat: Float = 0
-        /// Grows with the loudness, so what it moves never jumps.
+        /// How far the music has carried the scene (`SceneSound.run`).
         var drive: Float = 0
-        var kickAge: Float = 60
+        var spare: Float = 0
 
-        /// What the listener hears now, as strongly as they asked. The beats
-        /// are gone when calm (Reduce Motion or Dim Flashing Lights).
-        init(_ audio: AudioSnapshot, at time: Double, sensitivity: Double, response: VisualizerResponse) {
-            let gain = Float(min(3, max(0.3, sensitivity.isFinite ? sensitivity : 1))) * (response.calm ? 0.5 : 1)
-            func soft(_ value: Float) -> Float { let x = max(0, value.isFinite ? value : 0) * gain; return x / (1 + 0.35 * x) }
-            bass = min(1, soft(audio.bass)); mid = min(1, soft(audio.mid)); treble = min(1, soft(audio.treble)); level = min(1, soft(audio.level))
-            let sound = SoundTypeUniforms(audio.sound, at: time, response: response)
-            kick = response.calm ? 0 : sound.kick; hat = response.calm ? 0 : sound.hat; kickAge = sound.kickAge
+        init(_ sound: SceneSound) {
+            let thirds = sound.thirds
+            bass = thirds.x; mid = thirds.y; treble = thirds.z; level = sound.lift
+            kick = min(1, sound.voices.kick); hat = min(1, sound.voices.hat); drive = Float(sound.run)
         }
         init() {}
     }
 
     /// How strongly the scene answers the music, and how; nil, not at all.
     var hears: (sensitivity: Double, response: VisualizerResponse)?
-    private var drive = 0.0, heardAt: Double?
     /// What every surface's visualiser is made of: one history of the sound,
     /// kept by whichever draws, so a new surface has the last seconds too.
     private static var shared = SceneSound()
@@ -372,16 +365,11 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         let now = CACurrentMediaTime()
         guard let hears else {
             Self.shared.advance(nil, clock: now, time: now, calm: VisualizerResponse.current(reduceMotion: false).calm)
-            return Music()
+            return Music(Self.shared)
         }
         Self.shared.advance(VisualizerAudio.shared.latest(), clock: VisualizerAudio.shared.presentationTime, time: now,
                             sensitivity: hears.sensitivity, calm: hears.response.calm)
-        var music = Music(VisualizerAudio.shared.latest(), at: VisualizerAudio.shared.presentationTime, sensitivity: hears.sensitivity, response: hears.response)
-        let step = heardAt.map { min(0.1, max(0, time - $0)) } ?? 0
-        heardAt = time
-        drive = (drive + step * Double(music.level) * 2 * hears.response.motionScale).truncatingRemainder(dividingBy: 4096)
-        music.drive = Float(drive)
-        return music
+        return Music(Self.shared)
     }
 
     var frame: Frame?
@@ -564,6 +552,9 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         }
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return false }
         var uniforms = uniforms(for: frame, clock: clock, points: points, pixels: pixels)
+        // Its own time runs with the music: slowly through a quiet passage and
+        // three times as fast through a full one.
+        uniforms.flow = 0.25 * clock.y + 0.7 * Float(sound.run)
         var stops = frame.palette.stops.map(oklab)
         while stops.count < 5 { stops.append(stops.last ?? .zero) }
         stops = SceneColours.moved(SceneColours.fanned(stops), time: frame.time, drive: Double(music.drive))

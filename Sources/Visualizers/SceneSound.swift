@@ -1,20 +1,51 @@
 import Foundation
 import simd
 
-/// What the visualisers draw from: the spectrum now and over the last four
-/// seconds, the waveform, the instruments apart, the tune, and the newest
-/// hits, each with its age. The scenes
-/// used to be given six numbers (bass, mids, highs, loudness, two beats), and
-/// could only swell with them (the owner, 24 Dec 2026: "none of them are
-/// truly visualisers at all").
+/// What the visualisers draw from: the spectrum now and over the last six
+/// seconds, the instruments apart, the tune, the newest hits, and how far the
+/// music has carried the scene.
+///
+/// Nothing here jumps. Every part of the sound pulls a weight on a spring, a
+/// hit is a push that swells and dies away, and the louder the music, the
+/// faster a scene flows and the further it moves. (The owner, 25 Dec 2026:
+/// "really jerky", "all of these react to music pretty badly". They were moved
+/// straight by the levels, each blown up to its full range against its own
+/// last second and a half: over a real song a quiet opening moved them nearly
+/// as much as the chorus.) Large things have slow springs and small ones
+/// quick, as in other visualisers: MilkDrop's damped `bass_att` and running
+/// `time`, VoxelWall's "too little smoothing looks nervous".
 struct SceneSound {
-    static let bands = 64, waves = 256, hits = 24, rows = 160
+    /// A weight on a spring that comes to rest without swinging past.
+    struct Spring: Equatable {
+        var at: Float = 0, speed: Float = 0
+        /// What is pressing on it, and for how much longer.
+        private var press: Float = 0, left: Float = 0
+        init(at: Float = 0) { self.at = at }
+
+        /// `quick`: how fast it follows; it is most of the way in 2 / `quick` seconds.
+        mutating func pull(to wanted: Float, quick: Float, _ step: Float) {
+            let pressed = min(step, left)
+            if pressed > 0 { settle(to: wanted + press, quick, pressed); left -= pressed }
+            if step > pressed { settle(to: wanted, quick, step - pressed) }
+        }
+        /// Struck: pressed for a moment, so that it swells to about `much`
+        /// and comes back. (A knock would have it half way there by the next
+        /// frame.)
+        mutating func strike(_ much: Float, quick: Float) { press = max(0, much - 0.5 * max(0, at)) * 2.3; left = 1.3 / quick }
+        /// (Exact for a target that holds through the step, so it is the same
+        /// at 15 frames a second as at 120.)
+        private mutating func settle(to wanted: Float, _ quick: Float, _ step: Float) {
+            let away = at - wanted, push = (speed + quick * away) * step, fade = exp(-quick * step)
+            speed = (speed - quick * push) * fade
+            at = wanted + (away + push) * fade
+        }
+    }
+    static let bands = 64, hits = 24, rows = 160
     /// Rows of history a second.
-    static let rate = 40.0
-    static let floats = bands + waves + hits * 4 + 4 + 8 + rows * 2 + rows * bands
+    static let rate = 26.0
+    static let floats = bands + hits * 4 + 4 + 8 + rows * 2 + rows * bands
 
     private(set) var spectrum = [Float](repeating: 0, count: bands)
-    private(set) var waveform = [Float](repeating: 0, count: waves)
     private(set) var newest = [SIMD4<Float>](repeating: SIMD4(60, 0, 0, 0), count: hits)
     private(set) var history = [Float](repeating: 0, count: rows * bands)
     private(set) var row = 0
@@ -24,16 +55,24 @@ struct SceneSound {
     /// listened to, and in a rest of a second or two.
     private var resting: Float = 0
     private var silentFor = 0.0
-    /// Each band against its own last second or two: the quietest and the
-    /// loudest it has been. A finished record is loud all the time, so a band
-    /// measured against its average alone moved over an eighth of its range
-    /// (the owner, 24 Dec 2026: "they dont seem lively and in line with
-    /// enough of the music spectrum"). Against these it uses all of it.
+    /// Each band against the quietest and the loudest it has been in the last
+    /// several seconds: a finished record is loud all the time, and against
+    /// its average alone a band moved over an eighth of its range.
     private var floor = [Float](repeating: 0, count: bands), ceiling = [Float](repeating: 0.2, count: bands)
     /// The instruments apart, 0...1 each, as `SoundTypeDetector` hears them,
     /// each against its own last seconds too.
     struct Voices: Equatable { var kick: Float = 0, snare: Float = 0, hat: Float = 0, bass: Float = 0, vocal: Float = 0, pad: Float = 0, pitch: Float = 0.5, rise: Float = 0 }
     private(set) var voices = Voices()
+    private var form = [Spring](repeating: Spring(), count: bands)
+    private var springs = [Spring](repeating: Spring(at: 0), count: 8), struck = [Double](repeating: 60, count: 3)
+    /// How full the music is against the fullest it has been lately: near
+    /// nothing in a quiet opening, all the way in a chorus.
+    private(set) var lift: Float = 0.5
+    private var lifting = Spring(at: 0.5), loud: Float = 0, fullest: Float = 0.5
+    /// How far the music has carried the scene, in seconds of its own: it runs
+    /// at half pace through a quiet passage and at more than twice through a
+    /// full one. (Starts again after 32,768, half a day of it.)
+    private(set) var run = 0.0
     /// The tune: how high the lead is (0 low, 1 high) and how strong, row by row as the history is.
     private(set) var melody = [SIMD2<Float>](repeating: SIMD2(0.5, 0), count: rows)
     private var tops = SIMD3<Float>(repeating: 0.35)
@@ -50,28 +89,38 @@ struct SceneSound {
         let step = min(0.1, max(0, time - (last ?? time - 1 / 60)))
         if last == nil {
             for back in 0..<Self.rows { for i in 0..<Self.bands { history[(Self.rows - back) % Self.rows * Self.bands + i] = Self.idle(i, at: time - Double(back) / Self.rate) } }
-            for i in 0..<Self.bands { spectrum[i] = Self.idle(i, at: time) }
+            for i in 0..<Self.bands { spectrum[i] = Self.idle(i, at: time); form[i].at = spectrum[i] }
+            springs[6].at = 0.5
         }
         last = time
         silentFor = (sound?.level ?? 0) > 0.02 ? 0 : silentFor + step
         resting += ((sound == nil || silentFor > 1.5 ? 1 : 0) - resting) * (1 - exp(-Float(step) / 0.7))
-        let gain = Float(min(3, max(0.3, sensitivity.isFinite ? sensitivity : 1))) * (calm ? 0.55 : 1)
+        let gain = Float(min(3, max(0.3, sensitivity.isFinite ? sensitivity : 1))) * (calm ? 0.55 : 1), dt = Float(step)
+        if let sound {
+            // Fullness is mostly the low end: a song opens up when the bass
+            // and the drums come in, however loud what played before them.
+            func mean(_ range: Range<Int>) -> Float { range.reduce(Float(0)) { $0 + level($1, of: sound) } / Float(range.count) }
+            loud += (0.40 * mean(0..<Self.bands) + 0.60 * mean(2..<16) - loud) * (1 - exp(-dt / 0.5))
+            fullest = max(0.25, fullest + (loud - fullest) * (1 - exp(-dt / (loud > fullest ? 1.2 : 18))))
+            lifting.pull(to: Self.smooth((loud / fullest - 0.50) / 0.42), quick: 2.4, dt)
+        } else { lifting.pull(to: 0.5, quick: 2.4, dt) }
+        lift = min(1, max(0, lifting.at))
+        let reach = min(1.15, (0.42 + 0.68 * lift) * gain), held = resting
+        run = (run + step * Double((0.45 + 1.55 * lift * lift) * (1 - held) + 1.0 * held) * (calm ? 0.6 : 1)).truncatingRemainder(dividingBy: 32_768)
         for i in 0..<Self.bands {
-            let wanted: Float
+            var wanted = Self.idle(i, at: time)
             if let sound {
                 let raw = level(i, of: sound)
-                floor[i] += (raw - floor[i]) * (1 - exp(-Float(step) / (raw < floor[i] ? 0.05 : 1.5)))
-                ceiling[i] += (raw - ceiling[i]) * (1 - exp(-Float(step) / (raw > ceiling[i] ? 0.02 : 1.3)))
-                let there = Easing01.smooth((ceiling[i] - 0.02) / 0.16), span = max(ceiling[i] - floor[i], 0.055 + 0.05 * ceiling[i])
-                let heard = min(1.1, max(0, (raw - floor[i]) / span) * there * gain)
-                now[i] = heard
-                wanted = heard + (Self.idle(i, at: time) - heard) * resting
-            } else { wanted = Self.idle(i, at: time) }
-            let tau: Float = wanted > spectrum[i] ? 0.014 : 0.115
-            spectrum[i] += (wanted - spectrum[i]) * (1 - exp(-Float(step) / tau))
+                floor[i] += (raw - floor[i]) * (1 - exp(-dt / (raw < floor[i] ? 0.12 : 7)))
+                ceiling[i] += (raw - ceiling[i]) * (1 - exp(-dt / (raw > ceiling[i] ? 0.05 : 6)))
+                let there = Self.smooth((ceiling[i] - 0.02) / 0.16), span = max(ceiling[i] - floor[i], 0.10 + 0.05 * ceiling[i])
+                now[i] = min(1.1, max(0, (raw - floor[i]) / span) * there)
+                wanted = now[i] * reach + (wanted - now[i] * reach) * resting
+            }
+            // Low notes are heavy and high ones light.
+            form[i].pull(to: wanted, quick: 8 + 7 * Float(i) / Float(Self.bands - 1), dt)
+            spectrum[i] = min(1.1, max(0, form[i].at))
         }
-        if let sound { for i in 0..<Self.waves { waveform[i] = max(-1, min(1, sound.waveform[i] * gain)) } }
-        else { for i in 0..<Self.waves { waveform[i] = 0 } }
         strike(sound, clock: clock, step: step)
         hear(sound, step: step, time: time, gain: gain, calm: calm)
         phase += step * Self.rate
@@ -96,6 +145,9 @@ struct SceneSound {
                     at += 1
                 }
             }
+            // Each comes up over a few hundredths of a second, not from one
+            // frame to the next, and is as strong as the music is full.
+            for i in newest.indices { newest[i].y *= Self.smooth(newest[i].x / 0.07) * (0.45 + 0.65 * lift) }
         } else {
             // Nothing to hear: a drop now and then, so the scene is not still.
             for i in 0..<Self.hits { newest[i] = SIMD4(60, 0, 0, 0) }
@@ -134,41 +186,54 @@ struct SceneSound {
             strikes[kind].usual += (here - strikes[kind].usual) * (1 - exp(-Float(step) / 0.8))
         }
     }
-    /// The hit's flare now: the detector's, or the one found here.
-    private func flare(_ kind: Int, _ own: Float, _ release: Double) -> Float {
-        strikes[kind].heardSince <= 2.5 ? own : zip(strikes[kind].ages, strikes[kind].strengths).reduce(Float(0)) { max($0, $1.1 * Float(exp(-$1.0 / release))) }
-    }
-
+    /// The instruments, each a weight of its own: `springs` in the order of
+    /// `Voices`.
     private mutating func hear(_ sound: AudioSnapshot?, step: Double, time: Double, gain: Float, calm: Bool) {
         let dt = Float(step)
-        func follow(_ value: inout Float, _ wanted: Float, _ up: Float, _ down: Float) { value += (wanted - value) * (1 - exp(-dt / (wanted > value ? up : down))) }
-        guard let sound, silentFor <= 1.5 else {
-            for path in [\Voices.kick, \.snare, \.hat, \.rise] { follow(&voices[keyPath: path], 0, 0.02, 0.2) }
+        // How quickly each follows: the hats light, the chords heavy.
+        let quick: [Float] = [14, 16, 20, 7, 6.5, 2.6, 5, 9]
+        var wanted = [Float](repeating: 0, count: 8); wanted[6] = springs[6].at
+        if let sound, silentFor <= 1.5 {
+            let reach = min(1.1, (0.42 + 0.68 * lift) * gain)
+            // The held sounds against how strong they have been lately.
+            let held = SIMD3(sound.sound.bass, sound.sound.vocal, sound.sound.pad)
+            for k in 0..<3 { tops[k] = max(0.18, max(held[k], tops[k] * exp(-dt / 7))) }
+            // (The bass line's own band as well: a low note under a kick is hard to tell from it.)
+            let low = (4..<14).reduce(Float(0)) { $0 + now[$1] } / 10
+            wanted[3] = min(1, 0.6 * held.x / tops.x + 0.6 * low) * reach
+            wanted[4] = min(1, held.y / tops.y) * reach
+            wanted[5] = min(1, held.z / tops.z) * reach
+            wanted[7] = calm ? 0 : min(1, sound.flux * 1.6) * reach
+            // How high the lead is: the strongest place from about 200 Hz to 2.5 kHz.
+            var best: Float = 0, place: Float = 0, sum: Float = 0
+            for i in 19..<45 {
+                let v = level(i, of: sound) - 0.5 * (level(i - 3, of: sound) + level(i + 3, of: sound)) + 0.15 * level(i, of: sound)
+                let w = pow(max(0, v), 4); sum += w; place += w * Float(i); best = max(best, v)
+            }
+            if sum > 1e-7, best > 0.03 { wanted[6] = min(1, max(0, (place / sum - 19) / 25)) }
+            // Sung or played, what carries the tune stands out of the rest.
+            wanted[4] = max(wanted[4], Self.smooth((best - 0.06) / 0.20) * reach)
+            // A hit is a push.
+            for (kind, ring) in [sound.sound.kickRing, sound.sound.snareRing, sound.sound.hatRing].enumerated() {
+                let own = strikes[kind].heardSince > 2.5, since = own ? strikes[kind].ages[0] : strikes[kind].heardSince, much = own ? strikes[kind].strengths[0] : ring[0].strength
+                if !calm, since < struck[kind], since < 0.15 { springs[kind].strike(min(1, 0.35 + 0.65 * much) * reach, quick: quick[kind]) }
+                struck[kind] = since
+            }
+        } else {
             let slow = Float(time * 0.35)
-            follow(&voices.bass, 0.35 + 0.2 * sin(slow * 1.7), 0.5, 0.5); follow(&voices.vocal, 0.35 + 0.25 * sin(slow), 0.5, 0.5); follow(&voices.pad, 0.4, 0.5, 0.5)
-            follow(&voices.pitch, 0.5 + 0.35 * sin(slow * 0.8), 0.4, 0.4)
-            return
+            wanted[3] = 0.35 + 0.2 * sin(slow * 1.7); wanted[4] = 0.35 + 0.25 * sin(slow); wanted[5] = 0.4; wanted[6] = 0.5 + 0.35 * sin(slow * 0.8)
         }
-        // The held sounds against how strong they have been lately.
-        let held = SIMD3(sound.sound.bass, sound.sound.vocal, sound.sound.pad)
-        for k in 0..<3 { tops[k] = max(0.18, max(held[k], tops[k] * exp(-dt / 7))) }
-        let beat: Float = calm ? 0 : 1
-        follow(&voices.kick, flare(0, sound.sound.kick, 0.20) * beat, 0.006, 0.16); follow(&voices.snare, flare(1, sound.sound.snare, 0.16) * beat, 0.006, 0.14); follow(&voices.hat, flare(2, sound.sound.hat, 0.08) * beat, 0.005, 0.07)
-        // (The bass line's own band as well: a low note under a kick is hard to tell from it.)
-        let low = (4..<14).reduce(Float(0)) { $0 + spectrum[$1] } / 10
-        follow(&voices.bass, min(1, 0.6 * held.x / tops.x + 0.6 * low) * min(1, gain), 0.03, 0.16)
-        follow(&voices.vocal, min(1, held.y / tops.y) * min(1, gain), 0.03, 0.18); follow(&voices.pad, min(1, held.z / tops.z) * min(1, gain), 0.2, 0.6)
-        follow(&voices.rise, min(1, sound.flux * 1.6) * beat, 0.01, 0.12)
-        // How high the lead is: the strongest place from about 200 Hz to 2.5 kHz.
-        var best: Float = 0, place: Float = 0, sum: Float = 0
-        for i in 19..<45 {
-            let v = level(i, of: sound) - 0.5 * (level(i - 3, of: sound) + level(i + 3, of: sound)) + 0.15 * level(i, of: sound)
-            let w = pow(max(0, v), 4); sum += w; place += w * Float(i); best = max(best, v)
-        }
-        if sum > 1e-7, best > 0.03 { follow(&voices.pitch, min(1, max(0, (place / sum - 19) / 25)), 0.10, 0.10) }
+        for k in springs.indices { springs[k].pull(to: wanted[k], quick: quick[k], dt) }
+        func at(_ k: Int) -> Float { min(1.1, max(0, springs[k].at)) }
+        voices = Voices(kick: at(0), snare: at(1), hat: at(2), bass: at(3), vocal: at(4), pad: at(5), pitch: at(6), rise: at(7))
     }
 
-    private enum Easing01 { static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) } }
+    private static func smooth(_ x: Float) -> Float { let t = min(1, max(0, x)); return t * t * (3 - 2 * t) }
+    /// Bass, middle and highs, for what only needs three.
+    var thirds: SIMD3<Float> {
+        func mean(_ range: Range<Int>) -> Float { min(1, range.reduce(Float(0)) { $0 + spectrum[$1] } / Float(range.count) * 1.5) }
+        return SIMD3(mean(0..<18), mean(18..<42), mean(42..<64))
+    }
 
     /// A slow swell, for a Mac that is not listening to the music.
     static func idle(_ band: Int, at time: Double) -> Float {
@@ -180,9 +245,9 @@ struct SceneSound {
     func write(to pointer: UnsafeMutablePointer<Float>) {
         var at = 0
         func put(_ values: [Float]) { values.withUnsafeBufferPointer { (pointer + at).update(from: $0.baseAddress!, count: $0.count) }; at += values.count }
-        put(spectrum); put(waveform)
+        put(spectrum)
         for hit in newest { pointer[at] = hit.x; pointer[at + 1] = hit.y; pointer[at + 2] = hit.z; pointer[at + 3] = hit.w; at += 4 }
-        pointer[at] = Float(phase); pointer[at + 1] = Float(row); pointer[at + 2] = 0; pointer[at + 3] = 0; at += 4
+        pointer[at] = Float(phase); pointer[at + 1] = Float(row); pointer[at + 2] = lift; pointer[at + 3] = Float(run); at += 4
         put([voices.kick, voices.snare, voices.hat, voices.bass, voices.vocal, voices.pad, voices.pitch, voices.rise])
         for note in melody { pointer[at] = note.x; pointer[at + 1] = note.y; at += 2 }
         put(history)

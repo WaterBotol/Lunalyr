@@ -683,7 +683,7 @@ final class WallpaperEnergyTests: XCTestCase {
             AlbumWallpaperPalette(grid: (0..<9).map { SIMD3((hue + Double($0) * 0.012).truncatingRemainder(dividingBy: 1), 0.8, 0.45 + 0.05 * Double($0 % 5)) })
         }
         var loud = ShaderBackgroundRenderer.Music()
-        loud.bass = 0.9; loud.mid = 0.8; loud.treble = 0.8; loud.level = 0.8; loud.kick = 0.8; loud.hat = 0.8; loud.kickAge = 0.1
+        loud.bass = 0.9; loud.mid = 0.8; loud.treble = 0.8; loud.level = 0.8; loud.kick = 0.8; loud.hat = 0.8;
         // Two seconds of a song: a beat every half second, and a line that moves.
         var song = SceneSound()
         for i in 0..<120 {

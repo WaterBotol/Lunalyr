@@ -4,12 +4,13 @@ using namespace metal;
 // The visualisers in the album's colours, drawn by Lunalyr's own Metal view
 // (`ShaderBackgroundRenderer`) in the passes `SceneProgram` lists. Each picks
 // its colours from the cover's five, in linear light, and is made of the
-// sound itself (`WLSound`): the spectrum now and over the last four seconds,
+// sound itself (`WLSound`): the spectrum now and over the last six seconds,
 // the instruments apart, the tune the voice has sung, and every hit with its
-// age. Without System audio a slow swell stands in. In all of them a kick
-// strikes from the middle, a snare bursts or scatters something, hats
-// glitter, the bass moves what is large, the voice is something bright that
-// goes as high as the note, and chords set the light.
+// age, all on springs (`SceneSound`), so nothing in a scene jumps. `u.flow`
+// runs with the music: slowly through a quiet passage, fast through a full
+// one. A kick pushes outwards from the middle, hats glint, the bass moves what
+// is large and slow, the voice is something bright that goes as high as the
+// note, and chords set the light.
 // (The owner, 24 Dec 2026, of the twelve there were for a day: all but
 // Nebula, Wormhole and Waves "look really bad", and "none of them are truly
 // visualisers". They had six numbers to go by, and were fog with a pulse.)
@@ -37,8 +38,8 @@ struct WLSceneUniforms {
 /// Mirrors `ShaderBackgroundRenderer.Music`. The first six are 0...1.
 struct WLMusic {
     float bass, mid, treble, level, kick, hat;
-    float drive;    // grows with the loudness, and never jumps
-    float kickAge;  // seconds
+    float drive;    // how far the music has carried the scene; it never jumps
+    float spare;
 };
 
 typedef constant WLSceneUniforms &U;
@@ -88,19 +89,26 @@ static half4 finish(float3 c, float4 position, U u) {
 }
 struct WLSound {
     float bands[64];
-    float wave[256];
     float4 hits[24];       // age, strength, kind (0 kick, 1 snare, 2 hat), its own 0...1
-    float4 info;           // how far into the next row, the newest row
+    float4 info;           // how far into the next row, the newest row, how full the music is, how far it has carried the scene
     float kick, snare, hat, bass, vocal, pad, pitch, rise;  // the instruments apart; how high the lead is
     float2 melody[160];    // the tune, row by row: how high, how strong
     float history[160 * 64];
 };
 typedef constant WLSound &S;
 static float bandAt(S s, float x) { x = clamp(x, 0.0, 1.0) * 63.0; int k = int(x); return mix(s.bands[k], s.bands[min(63, k + 1)], x - float(k)); }
+/// Rows of history a second (`SceneSound.rate`).
+constant float rowRate = 26.0;
 static float rowAt(S s, int back, float x) { if (back < 0) return bandAt(s, x); int r = (int(s.info.y) - min(back, 158) + 320) % 160; x = clamp(x, 0.0, 1.0) * 63.0; int k = int(x);
     return mix(s.history[r * 64 + k], s.history[r * 64 + min(63, k + 1)], x - float(k)); }
 /// How loud band `x` (0 low, 1 high) was `ago` seconds back.
-static float heard(S s, float ago, float x) { float r = max(0.0, ago) * 40.0 - s.info.x; int k = int(floor(r)); return mix(rowAt(s, k, x), rowAt(s, k + 1, x), r - floor(r)); }
+static float heard(S s, float ago, float x) { float r = max(0.0, ago) * rowRate - s.info.x; int k = int(floor(r)); return mix(rowAt(s, k, x), rowAt(s, k + 1, x), r - floor(r)); }
+/// How brightly what is numbered `own` (0...1) glints: `share` of them light
+/// up with each of the last hats, and go out again softly.
+static float glint(S s, float own, float share) {
+    float g = 0.0; for (int k = 16; k < 20; k++) { float4 e = s.hits[k]; if (e.x > 0.9 || e.y <= 0.0) continue; g = max(g, e.y * step(1.0 - share, fract(own * 17.0 + e.w * 7.3)) * smoothstep(0.0, 0.09, e.x) * exp(-e.x * 4.5)); }
+    return g;
+}
 /// Peaks stand out of the bed of sound under them.
 static float crisp(float v) { return v * v * (1.6 - 0.6 * v); }
 
@@ -128,7 +136,7 @@ struct Dot { float4 position [[position]]; float size [[point_size]]; float3 ink
 #define SCENE(name) fragment half4 name##Background(WLSceneVertex in [[stage_in]], U u [[buffer(0)]], Stops stops [[buffer(1)]], M m [[buffer(2)]], S s [[buffer(3)]])
 
 /// The tune `ago` seconds back: how high (0...1) and how strong.
-static float2 tune(S s, float ago) { float r = clamp(ago * 40.0 - s.info.x, 0.0, 157.0); int k = int(r), a = (int(s.info.y) - k + 320) % 160, b = (a + 159) % 160; return mix(s.melody[a], s.melody[b], r - float(k)); }
+static float2 tune(S s, float ago) { float r = clamp(ago * rowRate - s.info.x, 0.0, 157.0); int k = int(r), a = (int(s.info.y) - k + 320) % 160, b = (a + 159) % 160; return mix(s.melody[a], s.melody[b], r - float(k)); }
 /// A camera that breathes, and leans in a little on a kick.
 static Cam alive(Cam c, U u, S s, float much) { float far = length(c.eye); c.focal *= 1.0 + 0.045 * much * s.kick; c.eye += (c.x * sin(u.flow * 0.21) * 0.030 + c.y * sin(u.flow * 0.27 + 1.0) * 0.020) * far * much; return c; }
 
@@ -157,13 +165,13 @@ SCENE(wlNebula) {
     // A snare is lightning somewhere inside.
     float bolt = 0.0;
     for (int k = 8; k < 12; k++) { float4 e = s.hits[k]; if (e.x > 0.5 || e.y <= 0.0) continue; float2 o = float2((fract(e.w * 17.3) - 0.5) * 2.2, (fract(e.w * 7.9) - 0.5) * 1.1), q = p - o; float ang = e.w * 40.0; q = turn2(q, ang);
-        float path = q.x + 0.16 * (noise1(float2(q.y * 7.0, e.w * 90.0)) - 0.5) + 0.06 * (noise1(float2(q.y * 23.0, e.w * 50.0)) - 0.5); float reach = smoothstep(0.55, 0.15, abs(q.y)), flick = e.y * exp(-e.x * 9.0) * (0.65 + 0.35 * sin(e.x * 90.0));
+        float path = q.x + 0.16 * (noise1(float2(q.y * 7.0, e.w * 90.0)) - 0.5) + 0.06 * (noise1(float2(q.y * 23.0, e.w * 50.0)) - 0.5); float reach = smoothstep(0.55, 0.15, abs(q.y)), flick = e.y * exp(-e.x * 5.0);
         bolt += flick * (reach * 0.010 / (abs(path) + 0.006) + 0.55 * exp(-dot(q, q) * 5.0)); }
     for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 2.2 || e.y <= 0.0) continue; float r = length(p + (float2(b, a) - 0.5) * 1.1) - e.x * 0.95; inside += 0.55 * e.y * exp(-r * r * 9.0) * exp(-e.x * 1.4); }
     c *= 1.0 + 1.1 * inside; c += album(stops, a * 6.0 + 0.5, 0.72) * inside * inside * (0.05 + 0.55 * body * body) * smoothstep(0.30, 0.62, dust);
     c += sung + mix(album(stops, 2.0, 0.9), float3(1.0), 0.6) * bolt * (0.30 + 0.9 * body);
     // Hats bring up the finest of the gas.
-    c += album(stops, 1.0, 0.88) * s.hat * 0.85 * pow(smoothstep(0.52, 0.80, layers<3>(p * 9.0 + float2(b, a) * 3.0 + s.hits[16].w * 3.0)), 2.0) * body;
+    c += album(stops, 1.0, 0.88) * s.hat * 0.85 * pow(smoothstep(0.52, 0.80, layers<3>(p * 9.0 + float2(b, a) * 3.0 + u.flow * 0.08)), 2.0) * body;
     c *= 1.0 + 0.22 * s.pad;
     return finish(c, in.position, u);
 }
@@ -178,10 +186,10 @@ SCENE(wlWaves) {
         float band = k < 2 ? m.treble : k < 5 ? m.mid : m.bass, high = 0.020 + 0.050 * near + (0.030 + 0.045 * near) * band, k1 = mix(5.2, 1.7, near);
         float crest = 0.13 - 0.105 * n + high * (sin(p.x * k1 + t + n * 2.1) + 0.45 * sin(p.x * k1 * 2.3 - t * 1.4 + n) + 0.20 * sin(p.x * k1 * 5.1 + t * 2.1 + n * 4.0));
         // Each range carries its own octave across the screen, running along it.
-        float across = p.x / (u.size.x / u.size.y) + 0.5, part = 1.0 - near, look = clamp(part * 0.82 + 0.16 * (0.5 + 0.5 * sin(across * 6.2831853 * (0.8 + 0.25 * n) + n * 1.9)), 0.0, 1.0); band = heard(s, across * 0.55, look); crest += (0.018 + 0.052 * near) * band * band * (0.55 + 0.45 * sin(p.x * k1 * 3.3 - m.drive * 0.8 + n * 3.0));
+        float across = p.x / (u.size.x / u.size.y) + 0.5, part = 1.0 - near, look = clamp(part * 0.82 + 0.16 * (0.5 + 0.5 * sin(across * 6.2831853 * (0.8 + 0.25 * n) + n * 1.9)), 0.0, 1.0); band = heard(s, across * 0.55, look); crest += (0.018 + 0.052 * near) * band * band * (0.55 + 0.45 * sin(p.x * k1 * 3.3 - m.drive * 0.4 + n * 3.0));
         crest += near * near * (0.060 * s.bass * sin(p.x * 1.3 - u.flow * 0.5 + n) + 0.085 * s.kick * exp(-pow((p.x - 0.5 * sin(n * 5.0)) * 1.6, 2.0)));
-        // A snare throws spray off the crests, a hat a glint along them.
-        float over = p.y - crest; if (over > 0.0 && over < 0.10) { float spray = 0.0; for (int j = 8; j < 11; j++) { float4 e = s.hits[j]; if (e.x > 0.7 || e.y <= 0.0) continue; float2 cell = floor(float2(p.x * 210.0, (over - e.x * 0.09 + e.x * e.x * 0.10) * 210.0) + e.w * 99.0); spray += e.y * step(0.90, hash1(cell + n * 7.0)) * exp(-e.x * 4.0) * smoothstep(0.075 * min(1.0, e.x * 8.0), 0.0, over); } c += pale * spray * (0.35 + 0.8 * near); }
+        // A snare lifts mist off the crests, a hat a glint along them.
+        float over = p.y - crest; if (over > 0.0 && over < 0.12) c += pale * s.snare * (0.10 + 0.30 * near) * exp(-over * 38.0) * (0.35 + 1.3 * noise1(float2(p.x * 9.0 + n * 5.0, over * 30.0 - u.flow * 1.5)));
         float d = crest - p.y; if (d < 0.0) continue;
         float3 ink = album(stops, 0.4 + n * 0.62, mix(0.62, 0.26, near)) * mix(0.9, 0.62, near);
         ink = mix(ink, pale * 0.6, 0.55 * (1.0 - near) * (1.0 - near));
@@ -194,7 +202,7 @@ SCENE(wlWaves) {
 // Down a turning tunnel of light, towards its far end.
 SCENE(wlWormhole) {
     float2 p = at2(in.position, u) - 0.05 * float2(sin(u.flow * 0.11), cos(u.flow * 0.13)); float r = length(p) + 1e-3, a = atan2(p.y, p.x) / 6.28318;
-    r *= 1.0 - 0.13 * s.bass * sin(a * 6.28318 * 3.0 + u.flow * 0.7) * smoothstep(0.05, 0.5, r); float deep = 0.30 / r, t = u.flow * 0.32 + m.drive * 0.8, z = deep + t, twist = a + deep * 0.055 + u.flow * 0.008;
+    r *= 1.0 - 0.13 * s.bass * sin(a * 6.28318 * 3.0 + u.flow * 0.7) * smoothstep(0.05, 0.5, r); float deep = 0.30 / r, t = u.flow * 0.32 + m.drive * 0.45, z = deep + t, twist = a + deep * 0.055 + u.flow * 0.008;
     // Seamless round the tunnel: the noise is read off a cylinder.
     float2 round = float2(cos(twist * 6.28318), sin(twist * 6.28318));
     float wall = layers<4>(round * 1.7 + float2(z * 0.55, -z * 0.35)), fine = layers<3>(round * 4.0 + float2(z * 1.2, z * 0.9) + 7.0);
@@ -208,8 +216,8 @@ SCENE(wlWormhole) {
     // The tune winds away down the wall as a ribbon of light; a snare lights whole staves of it.
     float2 note = tune(s, clamp((deep - 0.25) * 0.20, 0.0, 3.8)); float place = fract(0.12 + 0.62 * note.x + deep * 0.03 + u.flow * 0.01), off = abs(fract(a + 0.5 - place) - 0.5);
     c += mix(album(stops, 1.0, 0.92), float3(1.0), 0.4) * note.y * exp(-pow(off * 26.0, 2.0)) * fog * 1.5 * smoothstep(0.05, 0.14, r);
-    { float ray = a * 30.0, own = hash1(float2(floor(ray), floor(s.hits[8].w * 97.0))), f1 = fract(ray) - 0.5; c += album(stops, 2.0, 0.85) * s.snare * step(0.66, own) * exp(-f1 * f1 * 26.0) * fog * (0.5 + 0.9 * own) * smoothstep(0.05, 0.25, r); }
-    float pulse = 0.30 / r - 0.25 - 5.0 * (1.0 - exp(-m.kickAge * 2.6)); c += album(stops, 1.0, 0.8) * m.kick * exp(-pulse * pulse * 9.0) * 0.8;
+    { float ray = a * 30.0, own = hash1(float2(floor(ray), 5.0)), f1 = fract(ray) - 0.5, lit_ = 0.0; for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x < 1.2) lit_ = max(lit_, e.y * step(0.66, fract(own * 9.0 + e.w * 5.0)) * smoothstep(0.0, 0.10, e.x) * exp(-e.x * 3.5)); } c += album(stops, 2.0, 0.85) * lit_ * exp(-f1 * f1 * 26.0) * fog * (0.5 + 0.9 * own) * smoothstep(0.05, 0.25, r); }
+    for (int k = 0; k < 3; k++) { float4 e = s.hits[k]; if (e.x > 1.6 || e.y <= 0.0) continue; float pulse = 0.30 / r - 0.25 - 5.0 * (1.0 - exp(-e.x * 1.5)); c += album(stops, 1.0, 0.8) * e.y * exp(-e.x * 1.6) * exp(-pulse * pulse * 5.0) * 0.8; }
     c *= 0.62 + 1.55 * gone * smoothstep(0.03, 0.12, r); c += album(stops, wall * 5.0 + z * 0.12 + twist * 5.0 + 0.6, 0.70) * gone * gone * fog * 0.22 * smoothstep(0.03, 0.14, r);
     c += mix(album(stops, 1.0, 0.92), float3(1.0), 0.5) * (0.055 / (r * r * 30.0 + 0.045)) * (0.55 + 0.9 * m.bass);
     return finish(c, in.position, u);
@@ -291,7 +299,7 @@ VERT(wlRippleVertex, Dot) {
     Cam c = alive(look(float3(0.0, 1.9, 3.0), float3(0.0, 0.10, -0.65), 1.65, u), u, s, 0.7); float3 p = float3(q.x, h, q.y);
     Dot o; o.position = seen(c, p); float near = o.position.w, fog = exp(-max(0.0, near - 2.8) * 0.36);
     float up = clamp(lit * 1.1, 0.0, 1.6);
-    o.ink = (tint(stops, 0.5 + q.x * 0.085 + q.y * 0.045, 0.46 + 0.36 * min(1.0, up)) * (1.45 + 0.8 * swell) + wash * 1.25 + mix(album(stops, 1.0, 0.92), float3(1.0), 0.3) * wake * 0.55 + album(stops, 4.0, 0.82) * leap * 2.2 + float3(1.1 * s.hat * step(0.965, hash1(g + floor(s.hits[16].w * 91.0))))) * fog;
+    o.ink = (tint(stops, 0.5 + q.x * 0.085 + q.y * 0.045, 0.46 + 0.36 * min(1.0, up)) * (1.45 + 0.8 * swell) + wash * 1.25 + mix(album(stops, 1.0, 0.92), float3(1.0), 0.3) * wake * 0.55 + album(stops, 4.0, 0.82) * leap * 2.2 + float3(1.1 * glint(s, hash1(g), 0.035))) * fog;
     o.size = tall(u) * 0.0130 * (0.62 + 0.80 * min(1.0, up)) * 1.75 / near; o.strength = smoothstep(4.8, 3.3, abs(q.x)) * smoothstep(-4.6, -3.0, q.y); return o;
 }
 
@@ -309,15 +317,17 @@ FRAG(wlRidgesGround, WLSceneVertex) {
     return finish(c, in.position, u);
 }
 VERT(wlRidgesVertex, Land) {
-    // `n` is a row of quads; the first is the nearest.
+    // `n` is a row of quads; the first is the nearest. The rows stay where
+    // they are and the land runs through them: moving, their lines went past
+    // thirteen a second, which is a flicker.
     const uint across = 160; uint k = v / 6, c6 = v % 6; float2 corner = float2(c6 == 1 || c6 == 2 || c6 == 4 ? 1.0 : 0.0, c6 == 2 || c6 == 4 || c6 == 5 ? 1.0 : 0.0);
-    float back = max(0.0, float(n) + corner.y - s.info.x), x = (float(k) + corner.x) / float(across) * 2.0 - 1.0, ago = back / 40.0;
+    float back = float(n) + corner.y, x = (float(k) + corner.x) / float(across) * 2.0 - 1.0, ago = back / rowRate;
     float h = landAt(s, x, ago) * 1.25 * (0.35 + 0.65 * smoothstep(0.0, 12.0, back));
     // A kick runs away down the valley as a step in the ground, the bass heaves the near of it, a snare cracks peaks up at the sides.
-    for (int k = 0; k < 5; k++) { float4 e = s.hits[k]; if (e.x > 2.0 || e.y <= 0.0) continue; float d = back - e.x * 78.0; h += 0.20 * e.y * exp(-d * d / 26.0) * exp(-e.x * 0.8); }
+    for (int k = 0; k < 5; k++) { float4 e = s.hits[k]; if (e.x > 2.0 || e.y <= 0.0) continue; float d = back - e.x * 2.0 * rowRate; h += 0.20 * e.y * exp(-d * d / 60.0) * exp(-e.x * 0.8); }
     h += 0.14 * s.bass * (0.5 + 0.5 * cos(x * 5.0)) * exp(-back * 0.03);
-    for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x > 0.6 || e.y <= 0.0) continue; float at = (fract(e.w * 17.3) < 0.5 ? -1.0 : 1.0) * (0.45 + 0.45 * fract(e.w * 7.9)), row = 14.0 + 60.0 * fract(e.w * 31.0); h += 0.95 * e.y * exp(-pow((x - at) * 16.0, 2.0) - pow((back - row) / 7.0, 2.0)) * exp(-e.x * 5.0); }
-    Land o; o.at = float3(x * (3.0 + back * 0.030), h, 2.55 - back * 0.068); o.row = back + s.info.x; o.high = h; o.x = x;
+    for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x > 1.5 || e.y <= 0.0) continue; float at = (fract(e.w * 17.3) < 0.5 ? -1.0 : 1.0) * (0.45 + 0.45 * fract(e.w * 7.9)), row = 14.0 + 60.0 * fract(e.w * 31.0); h += 0.55 * e.y * exp(-pow((x - at) * 9.0, 2.0) - pow((back - row) / 10.0, 2.0)) * smoothstep(0.0, 0.16, e.x) * exp(-e.x * 3.2); }
+    Land o; o.at = float3(x * (3.0 + back * 0.030), h, 2.55 - back * 0.068); o.row = back; o.high = h; o.x = x;
     Cam c = alive(look(float3(0.0, 1.10, 3.2), float3(0.0, 0.58, -2.0), 1.45, u), u, s, 0.6); o.position = seen(c, o.at); return o;
 }
 FRAG(wlRidgesFragment, Land) {
@@ -325,8 +335,8 @@ FRAG(wlRidgesFragment, Land) {
     float3 nx = normalize(cross(dfdx(in.at), dfdy(in.at))); if (nx.y < 0.0) nx = -nx;
     float light = clamp(dot(nx, normalize(float3(-0.4, 0.55, 0.5))), 0.0, 1.0), far = exp(-max(0.0, 0.6 - in.at.z) * 0.27);
     float high = clamp(in.high * 1.25, 0.0, 1.0); float hue = 0.04 + 0.86 * (1.0 - abs(in.x)); float3 ink = tint(stops, hue, 0.34 + 0.62 * high);
-    float3 c = album(stops, hue * 5.0, 0.30 + 0.20 * high) * (0.08 + 0.26 * light) + ink * line * (0.42 + 0.95 * high + 2.6 * s.hat * step(0.90, hash1(float2(floor(in.x * 80.0), floor(in.row * 0.5) + floor(s.hits[16].w * 77.0)))));
-    float ran = 0.0; for (int k = 0; k < 5; k++) { float4 e = s.hits[k]; float d = in.row - e.x * 78.0; ran += e.y * exp(-d * d / 10.0) * exp(-e.x * 0.8); } c += mix(album(stops, 1.0, 0.92), float3(1.0), 0.4) * line * ran * 1.1;
+    float3 c = album(stops, hue * 5.0, 0.30 + 0.20 * high) * (0.08 + 0.26 * light) + ink * line * (0.42 + 0.95 * high + 2.2 * glint(s, hash1(float2(floor(in.x * 80.0), 3.0)), 0.10));
+    float ran = 0.0; for (int k = 0; k < 5; k++) { float4 e = s.hits[k]; float d = in.row - e.x * 2.0 * rowRate; ran += e.y * exp(-d * d / 24.0) * exp(-e.x * 0.8); } c += mix(album(stops, 1.0, 0.92), float3(1.0), 0.4) * line * ran * 1.1;
     c = mix(ridgeSky(float2(at2(in.position, u).x, 0.10), stops, m), c, far); return finish(c, in.position, u);
 }
 
@@ -334,8 +344,8 @@ FRAG(wlRidgesFragment, Land) {
 // A floor of blocks in patches, each patch a colour of the album's and a part
 // of the sound, and all of them melting into their neighbours as biomes do.
 // The sound comes up in each and travels outwards. A kick rings out from the
-// middle, a snare throws blocks up, and the voice is a hill that moves by the
-// note.
+// middle, a snare raises a mound, and the voice is a hill that moves by the
+// note. All of it slowly: it is ground.
 struct Block { float4 position [[position]]; float3 normal; float2 face; float high, under, own; float3 at, lab; };
 constant int blockWide = 124, blockDeep = 116;
 /// The patches about `q`: how much of each colour (OKLab) is here, and which
@@ -352,10 +362,11 @@ static float4 biome(float2 q, Stops stops) {
 }
 static float2 onFloor(int2 g) { return float2(g) - float2(float(blockWide) * 0.5 - 0.5, float(blockDeep) * 0.5); }
 static float blockHigh(int2 g, float part, S s) {
-    float2 q = onFloor(g); float r = length(q * float2(0.86, 1.0)), lie = noise1(q * 0.115 + 13.0), v = heard(s, r * 0.021 + 0.05 * lie, part);
+    float2 q = onFloor(g); float r = length(q * float2(0.86, 1.0)), lie = noise1(q * 0.115 + 13.0), v = heard(s, r * 0.050 + 0.10 * lie, part);
     float h = (0.42 + 0.95 * lie * lie) * pow(smoothstep(0.26, 1.08, v), 1.4) * (1.0 - 0.35 * smoothstep(14.0, 60.0, r)) + 0.16 * s.bass * exp(-r * r / 420.0);
-    for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 1.5 || e.y <= 0.0) continue; float d = r - 3.0 - e.x * 46.0; h += 0.46 * e.y * exp(-d * d / 22.0) * exp(-e.x * 1.5); }
-    for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x > 0.8 || e.y <= 0.0) continue; if (hash1(float2(g) + floor(e.w * 91.0)) > 0.975) h += 0.62 * e.y * e.x * 9.0 * exp(-e.x * 8.0); }
+    for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 2.8 || e.y <= 0.0) continue; float d = r - e.x * 23.0; h += 0.30 * e.y * exp(-d * d / 60.0) * smoothstep(0.0, 0.30, e.x) * exp(-e.x * 0.9); }
+    // A snare is a mound that comes up somewhere and goes down again.
+    for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x > 2.0 || e.y <= 0.0) continue; float2 at = (float2(fract(e.w * 17.3), fract(e.w * 7.9)) - 0.5) * float2(76.0, 52.0); h += 0.34 * e.y * exp(-dot(q - at, q - at) / 70.0) * smoothstep(0.0, 0.25, e.x) * exp(-e.x * 1.9); }
     float2 sung = q - float2(mix(-34.0, 34.0, s.pitch), 11.0); return h + 0.62 * s.vocal * exp(-dot(sung, sung) / 46.0);
 }
 VERT(wlBlocksVertex, Block) {
@@ -372,7 +383,7 @@ FRAG(wlBlocksGround, WLSceneVertex) { return finish(ground(stops, at2(in.positio
 FRAG(wlBlocksFragment, Block) {
     float light = max(0.0, dot(in.normal, normalize(float3(-0.45, 0.8, 0.42)))), high = clamp(in.high, 0.0, 1.0);
     float3 ink = mix(lit(in.lab, 0.36 + 0.44 * smoothstep(0.0, 0.85, high) + 0.045 * (in.own - 0.5)), float3(1.0), 0.22 * smoothstep(0.75, 1.0, high));
-    if (in.normal.y > 0.5) ink += mix(lit(in.lab, 0.92), float3(1.0), 0.4) * s.hat * 0.9 * step(0.965, fract(in.own * 17.0 + s.hits[16].w * 5.0));
+    if (in.normal.y > 0.5) ink += mix(lit(in.lab, 0.92), float3(1.0), 0.4) * 0.8 * glint(s, in.own, 0.035);
     float2 e = 1.0 - abs(in.face); float edge = in.normal.y > 0.5 ? smoothstep(0.10, 0.02, min(e.x, e.y)) : smoothstep(0.06, 0.0, e.x) * 0.5;
     float3 c = ink * (0.18 + 0.80 * light) * (1.0 - 0.62 * in.under) + ink * edge * 0.26 * light;
     c *= in.normal.y > 0.5 ? 1.0 : mix(0.25, 1.0, clamp(in.at.y * 0.45 + 0.35, 0.0, 1.0)); c *= 0.72 + 0.50 * high;
@@ -396,9 +407,8 @@ static float spiked(float3 d, S s, thread float &tall) {
 }
 static float3 beadAt(float3 d, S s, M m, float t, thread float &tall) {
     float swell = 0.15 * sin(d.y * 2.6 + t * 1.6) * s.bass + 0.03 * sin(d.x * 4.0 - t) * m.mid, h = spiked(d, s, tall);
-    // The voice draws a crest out of it, towards where the note is high or low; hats shiver the skin.
+    // The voice draws a crest out of it, towards where the note is high or low.
     float v = -0.9 + 1.8 * s.pitch; float3 to = normalize(float3(sin(t * 0.45) * 0.8, v, cos(t * 0.45) * 0.8)); float near = max(0.0, dot(d, to)); h += s.vocal * (0.34 * pow(near, 14.0) + 0.16 * pow(near, 5.0));
-    h += 0.008 * s.hat * sin(d.x * 30.0 + t * 40.0) * sin(d.y * 27.0 - t * 33.0);
     float3 p = d * (0.74 + swell + h); p *= float3(1.0 + 0.13 * s.kick, 1.0 - 0.17 * s.kick, 1.0 + 0.13 * s.kick); return p;
 }
 VERT(wlFerroVertex, Bead) {
@@ -472,65 +482,18 @@ FRAG(wlLightTrailsFragment, Trail) {
     half4 c = finish(ink * a, in.position, u); return half4(c.rgb, 1.0h);
 }
 
-// ------------------------------------------------------------- fireworks
-// Over the water at night. A kick is a great round shell, a snare a crackling
-// one, hats small change between them; the voice climbs as a comet, and
-// along the barges the whole spectrum stands up as fountains.
-static float shoreY() { return -0.30; }
-static float3 dusk(float2 p, Stops stops, S s) { return ground(stops, p) * 0.75 + mix(album(stops, 0.0, 0.36), album(stops, 2.0, 0.36), 0.5 + 0.8 * p.x) * (0.05 + 0.13 * s.pad) * exp(-abs(p.y - shoreY()) * 5.0); }
-FRAG(wlFireworksGround, WLSceneVertex) {
-    float2 p = at2(in.position, u); float3 c = dusk(p, stops, s);
-    // Each burst lights the smoke round it.
-    for (int k = 0; k < 14; k++) { float4 e = s.hits[k]; if (e.x > 1.4 || e.y <= 0.0) continue; float2 o = float2((fract(e.w * 17.3 + 0.4) - 0.5) * 1.35, 0.02 + 0.34 * fract(e.w * 7.9)); float d = length(p - o); c += album(stops, floor(e.w * 5.0) + 0.1, 0.66) * e.y * exp(-e.x * 3.2) * (k < 8 ? 0.34 : 0.16) * exp(-d * d * 6.0) * step(shoreY(), p.y); }
-    if (p.y < shoreY()) { float deep = shoreY() - p.y; float2 q = float2(p.x + (noise1(float2(p.x * 9.0, deep * 60.0 - u.flow * 1.6)) - 0.5) * 0.10 * (0.3 + deep * 4.0), shoreY() + deep); c = dusk(q, stops, s) * 0.55; for (int k = 0; k < 14; k++) { float4 e = s.hits[k]; if (e.x > 1.6 || e.y <= 0.0) continue; float2 o = float2((fract(e.w * 17.3 + 0.4) - 0.5) * 1.35, 0.0); c += album(stops, floor(e.w * 5.0) + 0.1, 0.66) * e.y * exp(-e.x * 2.6) * 0.42 * exp(-pow((q.x - o.x) * 3.4, 2.0)) * (0.5 + 0.8 * noise1(float2(q.x * 30.0, deep * 170.0 - u.flow * 3.0))); }
-        c += album(stops, 1.0, 0.8) * 0.10 * s.bass * smoothstep(0.10, 0.0, deep); }
-    return finish(c, in.position, u);
-}
-/// Where a spark is `t` after its shell broke.
-static float2 flung(float2 way, float reach, float drag, float fall, float t) { return way * reach * (1.0 - exp(-t * drag)) - float2(0.0, fall * t * t); }
-struct Streak { float4 position [[position]]; float2 on; float3 ink; float light; };
-constant uint shells = 8 * 130, cracks = 8 * 150, pops = 8 * 26, comets = 260, jets = 80 * 26;
-VERT(wlFireworksVertex, Streak) {
-    Streak o; o.position = float4(0, 0, 2, 1); o.on = 0.0; o.ink = 0.0; o.light = 0.0; const uint all = shells + cracks + pops + comets + jets; bool mirrored = n >= all; uint k = mirrored ? n - all : n; float2 h = hash2(float2(float(k % 971), float(k / 971) + 3.0)); float wide = u.size.x / u.size.y;
-    float2 head = 0.0, tail = 0.0; float light = 0.0, thick = 0.0016; float3 ink = 0.0;
-    if (k < shells + cracks + pops) {
-        int kind = k < shells ? 0 : k < shells + cracks ? 1 : 2; uint per = kind == 0 ? 130 : kind == 1 ? 150 : 26, j = k - (kind == 0 ? 0 : kind == 1 ? shells : shells + cracks); float4 e = s.hits[kind * 8 + j / per]; uint own = j % per; float life = kind == 0 ? 2.0 : kind == 1 ? 1.25 : 0.55; if (e.x > life || e.y <= 0.0) return o;
-        float2 centre = kind == 2 ? float2((fract(e.w * 17.3) - 0.5) * 1.6, 0.42 * fract(e.w * 7.9)) : float2((fract(e.w * 17.3 + 0.4) - 0.5) * 1.35, 0.04 + 0.30 * fract(e.w * 7.9)), hh = hash2(float2(float(own) + 1.0, e.w * 61.0)); float hue = floor(e.w * 5.0) + 0.1, gone = 1.0 - e.x / life;
-        float a = hh.x * 6.2831853, up = hh.y * 2.0 - 1.0; float3 ball = float3(cos(a) * sqrt(1.0 - up * up), up, sin(a) * sqrt(1.0 - up * up));
-        if (kind == 0) {
-            // A round shell, some with a heart of another colour, some rings.
-            float form = fract(e.w * 29.0); bool heart = own % 4 == 0; float2 way = form > 0.66 ? float2(cos(float(own) / 130.0 * 6.2831853), 0.42 * sin(float(own) / 130.0 * 6.2831853)) : ball.xy; float reach = (heart ? 0.17 : 0.36) * (0.62 + 0.50 * e.y); head = centre + flung(way, reach, 3.2, 0.075, e.x); tail = centre + flung(way, reach, 3.2, 0.075, form > 0.66 && !heart ? e.x * 0.84 : max(0.0, e.x - 0.05 - 0.16 * gone));
-            light = pow(gone, 1.5) * (0.75 + 0.5 * fract(hh.x * 13.0)) * (e.x > 1.1 ? 0.55 + 0.9 * step(0.5, fract(hh.y * 17.0 + floor(e.x * 22.0) * 0.37)) : 1.0); light *= 0.06 + 0.94 * smoothstep(0.02, 0.24, e.x); // (All of them lie on each other as it breaks.)
-            ink = mix(album(stops, heart ? hue + 2.0 : hue, 0.74), float3(1.0), 0.65 * exp(-e.x * 4.5)); thick = 0.0021;
-        } else if (kind == 1) {
-            // A crackling one: short bright bits that go out at random.
-            float reach = 0.26 * (0.25 + 0.75 * fract(hh.x * 9.0)) * (0.6 + 0.6 * e.y); float t = e.x; head = centre + flung(ball.xy, reach, 5.0, 0.12, t); float2 bit = float2(cos(a * 7.0), sin(a * 7.0)) * 0.010; tail = head - bit; light = 1.5 * gone * step(0.52, fract(hh.y * 31.0 + floor(t * 28.0) * 0.37)); ink = mix(album(stops, hue + 1.0, 0.88), float3(1.0), 0.55); thick = 0.0024;
-        } else { head = centre + flung(ball.xy, 0.075, 7.0, 0.10, e.x); tail = centre + flung(ball.xy, 0.075, 7.0, 0.10, max(0.0, e.x - 0.09)); light = 1.2 * gone * gone; ink = album(stops, 1.0, 0.90); thick = 0.0017; }
-    } else if (k < shells + cracks + pops + comets) {
-        float j = float(k - shells - cracks - pops) / float(comets), ago = j * 1.9; float2 now = float2(0.34 * wide * sin((u.time - ago) * 0.45), mix(-0.10, 0.42, tune(s, ago).x)); float2 drift = (h - 0.5) * (0.004 + ago * 0.06) - float2(0.0, ago * ago * 0.03); head = now + drift; tail = head + (h.yx - 0.5) * 0.008 - float2(0.0, 0.006 + 0.010 * ago);
-        light = tune(s, ago).y * exp(-ago * 1.8) * (0.7 + 0.9 * h.x) * (k % 26 == 0 ? 1.6 : 1.0); ink = mix(album(stops, 1.0, 0.90), float3(1.0), 0.6 * exp(-ago * 4.0)); thick = 0.0024 * (1.0 - 0.5 * j);
-    } else {
-        // Fountains, the low notes in the middle and the high ones at the ends.
-        uint j = k - shells - cracks - pops - comets, jet = j % 80; float x = (float(jet) + 0.5) / 80.0, side = abs(x * 2.0 - 1.0), phase = fract(h.x + u.time * 1.15), t = phase * 0.72, v = heard(s, t * 0.8, side); v = v * v * (1.4 - 0.4 * v); float2 push = float2((h.y - 0.5) * 0.10, 1.10 * v * (0.86 + 0.14 * h.y)); float2 from = float2((x - 0.5) * wide * 1.02, shoreY());
-        head = from + push * t - float2(0.0, 0.95 * t * t); float t2 = max(0.0, t - 0.055); tail = from + push * t2 - float2(0.0, 0.95 * t2 * t2); if (head.y < shoreY()) return o; light = 0.95 * (1.0 - phase) * smoothstep(0.03, 0.14, v); ink = tint(stops, side * 0.9 + 0.02, 0.62 + 0.36 * v); thick = 0.0017;
-    }
-    if (mirrored) { if (head.y < shoreY()) return o; float d1 = (head.y - shoreY()) * 0.60, d2 = (max(tail.y, shoreY()) - shoreY()) * 0.60; float sway = (noise1(float2(head.x * 9.0, d1 * 60.0 - u.flow * 1.6)) - 0.5) * 0.05; head = float2(head.x + sway, shoreY() - d1 - 0.004); tail = float2(tail.x + sway * 0.7, shoreY() - d2 - 0.004); light *= 0.34 * smoothstep(0.22, 0.0, d1); thick *= 1.5; }
-    if (light < 0.012) return o; float2 f = float2(v == 1 || v == 2 || v == 4 ? 1.0 : -1.0, v == 2 || v == 4 || v == 5 ? 1.0 : 0.0), way = head - tail; float long_ = max(length(way), 1e-4); way /= long_; float room = thick * 3.2; float2 at = mix(tail - way * room, head + way * room, f.y) + float2(-way.y, way.x) * f.x * room;
-    o.position = float4(at.x * 2.0 / wide, at.y * 2.0, 0.0, 1.0); o.on = float2(f.x, f.y); o.ink = ink; o.light = light; return o;
-}
-FRAG(wlFireworksFragment, Streak) { float core = exp(-in.on.x * in.on.x * 9.0), end = smoothstep(0.0, 0.75, in.on.y) * smoothstep(1.0, 0.90, in.on.y); half4 c = finish(in.ink * in.light * core * end * 2.3 + float3(1.0) * in.light * pow(core, 5.0) * end * 0.55, in.position, u); return half4(c.rgb, 1.0h); }
-
 // ------------------------------------------------------------- jellyfish
 // Down in the dark. Each of them is one instrument: it swims when that is
 // played, and the sound runs down its arms.
 struct Jelly { float4 position [[position]]; float3 at, normal, facing; float2 on; float who, glow; };
 struct Swimmer { float3 at; float size, beat, tilt; int part; };
-static Swimmer swimmer(int i, U u, S s) {
+static Swimmer swimmer(int i, U u, M m, S s) {
     Swimmer w; float f = float(i), t = u.flow; float3 homes[7] = { float3(0.0, 0.10, 0.0), float3(-1.75, 0.45, -0.8), float3(1.55, 0.0, 0.3), float3(-2.6, -0.45, -2.2), float3(2.7, 0.75, -1.8), float3(-0.85, 1.05, -3.0), float3(0.95, -0.75, -2.6) }; float sizes[7] = { 0.62, 0.40, 0.42, 0.24, 0.24, 0.55, 0.20 };
-    float play[7] = { s.kick, s.snare, s.vocal, s.hat, s.hat, s.pad, s.hat }; w.beat = play[i]; w.size = sizes[i]; w.at = homes[i] + float3(0.16 * sin(t * 0.21 + f * 2.0), 0.11 * sin(t * 0.33 + f * 1.3), 0.0); if (i == 2) w.at.y = mix(-0.75, 0.95, s.pitch) * 0.85; w.at.y += 0.10 * w.beat; w.tilt = 0.16 * sin(t * 0.27 + f * 3.0); w.part = i; return w;
+    float play[7] = { 0.65 * s.bass + 0.35 * s.kick, 0.75 * m.mid + 0.25 * s.snare, s.vocal, m.treble, m.treble, s.pad, 0.5 * (m.mid + m.treble) }; w.beat = play[i]; w.size = sizes[i]; w.at = homes[i] + float3(0.16 * sin(t * 0.21 + f * 2.0), 0.11 * sin(t * 0.33 + f * 1.3), 0.0); if (i == 2) w.at.y = mix(-0.55, 0.75, s.pitch); w.at.y += 0.16 * w.beat; w.tilt = 0.16 * sin(t * 0.27 + f * 3.0); w.part = i; return w;
 }
 static float3 bell(Swimmer w, float a, float down, float t) {
-    float squeeze = 0.34 * w.beat, r = sin(min(1.0, down * 1.06) * 1.70) * (1.0 - squeeze * down * down), lobes = 1.0 + 0.045 * cos(a * 8.0) * smoothstep(0.6, 1.0, down); float y = cos(down * 1.62) * (0.80 + 0.42 * squeeze) - 0.12 * smoothstep(0.82, 1.0, down) * sin(t * 2.0 + a * 2.0) * 0.5;
+    // It always swims a little, and harder with its instrument.
+    float squeeze = 0.07 * (0.5 + 0.5 * sin(t * 1.3 + float(w.part) * 1.9)) + 0.27 * w.beat, r = sin(min(1.0, down * 1.06) * 1.70) * (1.0 - squeeze * down * down), lobes = 1.0 + 0.045 * cos(a * 8.0) * smoothstep(0.6, 1.0, down); float y = cos(down * 1.62) * (0.80 + 0.42 * squeeze) - 0.12 * smoothstep(0.82, 1.0, down) * sin(t * 2.0 + a * 2.0) * 0.5;
     return float3(cos(a) * r * lobes, y, sin(a) * r * lobes);
 }
 static Cam deepCam(U u, S s) { return alive(look(float3(0.0, 0.15, 5.2), float3(0.0, 0.0, 0.0), 1.9, u), u, s, 0.45); }
@@ -540,7 +503,7 @@ FRAG(wlJellyGround, WLSceneVertex) {
 }
 VERT(wlJellyVertex, Jelly) {
     // Furthest first: they are seen through.
-    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 20]; float strip = float(n % 20), a = float(v / 2) / 56.0 * 6.2831853, down = (strip + float(v & 1)) / 20.0; Swimmer w = swimmer(i, u, s); float t = u.flow;
+    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 20]; float strip = float(n % 20), a = float(v / 2) / 56.0 * 6.2831853, down = (strip + float(v & 1)) / 20.0; Swimmer w = swimmer(i, u, m, s); float t = u.flow;
     float3 p = bell(w, a, down, t), side = bell(w, a + 0.03, down, t) - p, under = bell(w, a, down + 0.02, t) - p, nrm = normalize(cross(side, under)); if (dot(nrm, float3(p.x, 0.3, p.z)) < 0.0) nrm = -nrm; p.xy = turn2(p.xy, w.tilt); nrm.xy = turn2(nrm.xy, w.tilt); p = p * w.size + w.at;
     Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = nrm; o.facing = normalize(c.eye - p); o.on = float2(a, down); o.who = float(i); o.glow = w.beat; return o;
 }
@@ -551,20 +514,19 @@ FRAG(wlJellyFragment, Jelly) {
     half4 o = finish(c, in.position, u); float a = clamp(0.10 + 0.55 * rim + 0.18 * hem, 0.0, 0.75) * far; return half4(o.rgb, half(a * 0.55));
 }
 VERT(wlJellyArms, Jelly) {
-    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 14], arm = int(n % 14); Swimmer w = swimmer(i, u, s); float f = float(arm), along = float(v / 2) / 47.0, side = float(v & 1) * 2.0 - 1.0; bool frill = arm >= 10; float a = f * (frill ? 1.57 : 0.628) + 0.3, t = u.flow;
-    float3 top = frill ? float3(cos(a) * 0.18, 0.15, sin(a) * 0.18) : bell(w, a, 0.97, t); float x = frill ? 0.12 + 0.10 * (f - 10.0) : 0.16 + 0.08 * f, v1 = heard(s, along * 0.95, x), reach = (frill ? 1.7 : 2.7) * along; v1 = v1 * v1; float sway = along * (0.18 * sin(t * 1.1 - along * 5.0 + f) + 0.46 * v1 * sin(along * 13.0 - t * 5.0 + f * 1.7));
+    int order[7] = { 5, 6, 3, 4, 1, 0, 2 }; int i = order[n / 14], arm = int(n % 14); Swimmer w = swimmer(i, u, m, s); float f = float(arm), along = float(v / 2) / 47.0, side = float(v & 1) * 2.0 - 1.0; bool frill = arm >= 10; float a = f * (frill ? 1.57 : 0.628) + 0.3, t = u.flow;
+    float3 top = frill ? float3(cos(a) * 0.18, 0.15, sin(a) * 0.18) : bell(w, a, 0.97, t); float x = frill ? 0.12 + 0.10 * (f - 10.0) : 0.16 + 0.08 * f, v1 = heard(s, along * 0.95, x), reach = (frill ? 1.7 : 2.7) * along; v1 = v1 * v1; float sway = along * (0.20 * sin(t * 0.9 - along * 4.0 + f) + 0.20 * v1 * sin(along * 7.0 - t * 1.9 + f * 1.7));
     float3 p = float3(top.x * (1.0 - 0.45 * along) + sway, top.y - reach, top.z * (1.0 - 0.45 * along) + 0.5 * sway * cos(f)); float wide = (frill ? 0.075 * (1.0 - along) * (1.0 + 0.6 * sin(along * 30.0 - t * 3.0)) : 0.012 * (1.0 - 0.7 * along)) * (1.0 + 1.4 * v1); p.x += side * wide; p.xy = turn2(p.xy, w.tilt * (1.0 + along)); p = p * w.size + w.at;
     Cam c = deepCam(u, s); Jelly o; o.position = seen(c, p); o.at = p; o.normal = float3(0, 0, 1); o.facing = float3(0, 0, 1); o.on = float2(side, along); o.who = float(i); o.glow = v1; return o;
 }
 FRAG(wlJellyArmsFragment, Jelly) { float far = exp(-max(0.0, in.position.w - 5.2) * 0.24), a = (1.0 - in.on.y) * (0.24 + 0.9 * in.glow) * far; half4 o = finish(jellyInk(in.who, stops) * (0.45 + 1.5 * in.glow) * far, in.position, u); a = clamp(a, 0.0, 0.85); return half4(o.rgb * half(a), half(a * 0.8)); }
-VERT(wlJellyMotes, Dot) { float2 h = hash2(float2(float(n), 4.0)), k = hash2(float2(float(n), 9.0)); float3 p = float3((h.x - 0.5) * 9.0, fract(h.y + u.flow * (0.006 + 0.012 * k.x)) * 5.4 - 2.7, k.y * 5.0 - 3.5); p.x += 0.2 * sin(u.flow * 0.3 + h.x * 30.0); Cam c = deepCam(u, s); Dot o; o.position = seen(c, p); float on = s.hat * step(0.86, fract(h.x * 17.0 + s.hits[16].w * 9.0)); o.ink = mix(album(stops, 1.0, 0.8), float3(1.0), 0.4 * on) * (0.35 + 1.8 * on); o.size = tall(u) * (0.0026 + 0.0030 * k.x + 0.0040 * on) * 5.0 / o.position.w; o.strength = 0.22 + 0.7 * on; return o; }
 
 // ----------------------------------------------------------------- flock
 // Starlings at dusk, thousands of them. The music is the wind they turn on.
 struct Bird { float4 at, way; };
 static float3 airflow(float3 p, float t) { return float3(noise1(p.yz * 0.9 + float2(t, 3.0)) - noise1(p.zy * 0.9 + float2(5.0, -t)), noise1(p.zx * 0.9 + float2(-t, 11.0)) - noise1(p.xz * 0.9 + float2(2.0, t)), noise1(p.xy * 0.9 + float2(t, 17.0)) - noise1(p.yx * 0.9 + float2(-t, 7.0))); }
 kernel void wlFlockStep(device Bird *all [[buffer(0)]], constant Plate &plate [[buffer(1)]], S s [[buffer(3)]], uint n [[thread_position_in_grid]]) {
-    if (n >= 26000) return; Bird b = all[n]; float2 h = hash2(float2(float(n % 991), float(n / 991))), k = hash2(h * 91.0 + 3.0); float t = float(plate.tick) / 60.0;
+    if (n >= 26000) return; Bird b = all[n]; float2 h = hash2(float2(float(n % 991), float(n / 991))), k = hash2(h * 91.0 + 3.0); float t = s.info.w;
     if (b.way.w < 0.5) { b.at = float4((h.x - 0.5) * 1.6, (h.y - 0.5) * 0.7, (k.x - 0.5) * 0.9, k.y); b.way = float4(0.6, 0.0, 0.2, 1.0); }
     // Where the flock is making for: the voice takes it up and down. Each
     // bird keeps a place in it, and the whole of it turns, stretches and folds.

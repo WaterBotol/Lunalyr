@@ -34,8 +34,8 @@ enum SceneColours {
     /// and each wanders a few degrees by itself, so that it is not quite the
     /// same colour when it comes round again.
     static func moved(_ stops: [SIMD4<Float>], time: Double, drive: Double) -> [SIMD4<Float>] {
-        // (`drive` starts again at 4096, a whole number of times round.)
-        let gone = time / 26 + drive * 100 / 4096, whole = gone.rounded(.down), share = simd_smoothstep(0.15, 1, Float(gone - whole))
+        // (`drive` starts again at 32,768, a whole number of times round.)
+        let gone = time / 26 + drive * 800 / 32_768, whole = gone.rounded(.down), share = simd_smoothstep(0.15, 1, Float(gone - whole))
         let first = Int(whole.truncatingRemainder(dividingBy: Double(stops.count)))
         return stops.indices.map { i in
             let from = stops[(i + first + stops.count) % stops.count], to = stops[(i + first + 1 + stops.count) % stops.count]
