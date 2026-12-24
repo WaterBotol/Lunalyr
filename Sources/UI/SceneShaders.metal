@@ -66,8 +66,13 @@ static float3 linearLab(float3 c) {
                            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
 }
 /// An OKLab colour in linear light: its own hue, with its lightness drawn to
-/// what the scene asks for.
-static float3 lit(float3 c, float light) { float own = c.x; c.x = mix(own, light, 0.8); c.yz *= clamp(c.x / max(own, 0.2), 0.7, 1.5); return linearLab(c); }
+/// what the scene asks for. Gold in the shade is amber: kept at its own hue
+/// it would be olive.
+static float3 lit(float3 c, float light) {
+    float own = c.x; c.x = mix(own, light, 0.8); c.yz *= clamp(c.x / max(own, 0.2), 0.7, 1.5);
+    float turn = -1.25 * max(0.0, 0.80 - c.x) * smoothstep(0.80, 0.96, c.z / max(length(c.yz), 1e-3)), x = cos(turn), y = sin(turn);
+    c.yz = float2(c.y * x - c.z * y, c.y * y + c.z * x); return linearLab(c);
+}
 /// One of the album's colours, `t` of them round, at `light` (OKLab).
 static float3 album(Stops stops, float t, float light) {
     t = fract(t / 5.0) * 5.0; int k = int(t); float f = smoothstep(0.0, 1.0, t - float(k));
