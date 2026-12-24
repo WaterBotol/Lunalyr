@@ -216,8 +216,12 @@ struct KaraokeTune: Codable, Equatable {
     }
 
     private static func flat(_ ranges: [ClosedRange<Double>]) -> [Double] {
-        ranges.filter { $0.upperBound > $0.lowerBound }
-            .flatMap { [($0.lowerBound * 100).rounded() / 100, ($0.upperBound * 100).rounded() / 100] }
+        func hundredths(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+        var ends: [Double] = []
+        for range in ranges where range.upperBound > range.lowerBound {
+            ends.append(hundredths(range.lowerBound)); ends.append(hundredths(range.upperBound))
+        }
+        return ends
     }
 
     /// The parts of the song one listen heard (`heard`).

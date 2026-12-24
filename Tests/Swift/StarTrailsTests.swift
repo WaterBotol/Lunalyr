@@ -414,6 +414,12 @@ final class StarTrailsTests: XCTestCase {
         return s
     }
     /// Rec. 709 luma (0…255) of a BGRA image.
+    /// A pixel's place in the lyric stage's ellipse: inside it below a length of 1.
+    private static func inStage(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> SIMD2<Double> {
+        let across: Double = (Double(x) + 0.5) / Double(w) - 0.5
+        let up: Double = 0.5 - (Double(y) + 0.5) / Double(h)
+        return SIMD2<Double>(across / 0.32, up / 0.24)
+    }
     private func luma(_ image: [UInt8]) -> [Double] {
         stride(from: 0, to: image.count, by: 4).map {
             0.2126 * Double(image[$0 + 2]) + 0.7152 * Double(image[$0 + 1]) + 0.0722 * Double(image[$0])
@@ -531,7 +537,7 @@ final class StarTrailsTests: XCTestCase {
                     let i = y * w + x
                     if abs(4 * clear[i] - clear[i - 1] - clear[i + 1] - clear[i - w] - clear[i + w]) > 5 { kinks += 1 }
                     pixels += 1
-                    let e = SIMD2((Double(x) + 0.5) / Double(w) - 0.5, 0.5 - (Double(y) + 0.5) / Double(h)) / SIMD2(0.32, 0.24)
+                    let e = Self.inStage(x, y, w, h)
                     if simd_length(e) < 0.7 { veiled += o[i]; unveiled += clear[i] }
                 }
             }
@@ -784,7 +790,7 @@ final class StarTrailsTests: XCTestCase {
                 let o = erode(light, w, h)
                 for y in 2..<(h - 2) {
                     for x in 2..<(w - 2) {
-                        let e = SIMD2((Double(x) + 0.5) / Double(w) - 0.5, 0.5 - (Double(y) + 0.5) / Double(h)) / SIMD2(0.32, 0.24)
+                        let e = Self.inStage(x, y, w, h)
                         if simd_length(e) <= 1 { total += o[y * w + x] }
                     }
                 }

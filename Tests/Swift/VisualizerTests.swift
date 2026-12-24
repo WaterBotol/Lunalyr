@@ -32,7 +32,10 @@ final class VisualizerTests: XCTestCase {
     func testStereoFFTDoesNotCancelOppositePhaseAudio() {
         let source = VisualizerAudio()
         for pass in 0..<18 {
-            let left = (0..<2048).map { Float(0.25 * sin(2 * .pi * 1000 * Double(pass * 2048 + $0) / 48000)) }
+            let left: [Float] = (0..<2048).map { (i: Int) -> Float in
+                let phase: Double = 2 * Double.pi * 1000 * Double(pass * 2048 + i) / 48000
+                return Float(0.25 * sin(phase))
+            }
             let right = left.map { -$0 }
             left.withUnsafeBufferPointer { source.append($0.baseAddress!, count: 2048, sampleRate: 48000, channel: 0) }
             right.withUnsafeBufferPointer { source.append($0.baseAddress!, count: 2048, sampleRate: 48000, channel: 1) }

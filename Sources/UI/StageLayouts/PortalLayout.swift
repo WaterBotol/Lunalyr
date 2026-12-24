@@ -144,16 +144,23 @@ struct PortalStage: View {
         let lastWide = last.map { line.lastBox($0, face: identity).advance / 100 * type } ?? 0
         let word = now.along(now.widths), open = last == nil ? word : lastWide * CGFloat(1 - turn) + word * CGFloat(turn)
         let tall = size * (reads ? 2.4 : 2.05)
-        let wide = open * lens + size * 0.85 + CGFloat(run) * size * 0.4 + CGFloat(held) * size * 0.35
-        let high = tall * CGFloat((1 - 0.1 * run) * (1 + 0.1 * held))
+        let stretch: CGFloat = CGFloat(run) * size * 0.4, swell: CGFloat = CGFloat(held) * size * 0.35
+        let wide: CGFloat = open * lens + size * 0.85 + stretch + swell
+        let squash: Double = 1 - 0.1 * run, growth: Double = 1 + 0.1 * held
+        let high: CGFloat = tall * CGFloat(squash * growth)
         let scene = scene(now, along: along, size: type, step: tall, base: type * (reads ? 0.16 : 0.35))
         let corner = Self.corner(way, size: size, tall: tall), was = Self.corner(.forLine(line.seed - 1), size: size, tall: tall)
         let window = RoundedRectangle(cornerRadius: taken ? was * CGFloat(1 - turn) + corner * CGFloat(turn) : corner, style: .continuous)
         let there: Double = max(0, opened * (1 - closing) * (1 - shut))
         // The sung word in an action moves past the window's edges.
         let live = min(runs.count - 1, max(0, still ? self.shown.count - 1 : Int((now.place + 0.5).rounded(.down))))
-        let free: CGFloat = runs.indices.contains(live) && line.moves(runs[live])
-            ? CGFloat(Easing.smoothstep((time - runs[live].start - 0.02) / 0.16) * (live + 1 < runs.count ? 1 - Easing.smoothstep((time - runs[live + 1].start + StageMotion.portalLead) / 0.12) : 1)) : 0
+        let free: CGFloat = { () -> CGFloat in
+            guard runs.indices.contains(live), line.moves(runs[live]) else { return 0 }
+            let opens: Double = Easing.smoothstep((time - runs[live].start - 0.02) / 0.16)
+            guard live + 1 < runs.count else { return CGFloat(opens) }
+            let closes: Double = Easing.smoothstep((time - runs[live + 1].start + StageMotion.portalLead) / 0.12)
+            return CGFloat(opens * (1 - closes))
+        }()
         ZStack {
             words(scene, widths: now.widths, up: turn - 1 + rise, inside: false, boxes: boxes, scale: 1)
                 .opacity(max(0, 1 - 2 * abs(turn - 1 + rise)) * (begun ? 1 : 0))

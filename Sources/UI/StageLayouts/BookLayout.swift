@@ -835,9 +835,10 @@ struct BookPage: Equatable {
                                         skip: random.int(9), extra: attempt % 3 == 1, lead: lead, lyric: units(led: lead != nil))
                 let (right, _) = BookWall.set(spec, metrics: metrics, measure: measure, right: 6, left: 0)
                 let holding = right.enumerated().filter { $0.element.parts.contains { $0.lyric?.row == row } }
-                guard let firstChunk = holding.first?.offset,
-                      holding.flatMap({ $0.element.parts }).filter({ $0.lyric?.row == row }).count
-                        == sung.reduce(0, { $0 + $1.pieces.filter { $0.lyric != nil }.count }) else { continue }
+                var found = 0, wanted = 0
+                for chunk in holding { for part in chunk.element.parts where part.lyric?.row == row { found += 1 } }
+                for words in sung { for piece in words.pieces where piece.lyric != nil { wanted += 1 } }
+                guard let firstChunk = holding.first?.offset, found == wanted else { continue }
                 let placed = holding.map { (spec.anchor + $0.offset, $0.element) }
                 // Under the last, the two together no wider than a close-up
                 // shows; after a break, its middle near where the drift lands.
@@ -931,15 +932,24 @@ struct BookPage: Equatable {
         guard !chorus.isEmpty else { return [] }
         // Over the lead word after the first backing word, or the lead's end.
         let first = backing.firstIndex(of: true) ?? 0
-        let parts = lead.flatMap { chunk, line in line.parts.map { (wall.left(chunk, row: cell.y) + $0.x, $0.maxX + wall.left(chunk, row: cell.y), $0.lyric) } }
-            .filter { $0.2?.row == row }
-        let after = parts.first { ($0.2?.index ?? 0) > first }?.0 ?? (parts.last.map { $0.1 + measure.space } ?? wall.left(cell.x, row: cell.y))
+        var parts: [(from: Double, to: Double, index: Int)] = []
+        for (chunk, line) in lead {
+            let left: Double = wall.left(chunk, row: cell.y)
+            for part in line.parts {
+                guard let lyric = part.lyric, lyric.row == row else { continue }
+                parts.append((from: left + part.x, to: left + part.maxX, index: lyric.index))
+            }
+        }
+        var after: Double = wall.left(cell.x, row: cell.y)
+        if let next = parts.first(where: { $0.index > first }) { after = next.from } else if let end = parts.last { after = end.to + measure.space }
         // Kept within the lead's width, so the camera on the lead has them too.
-        let width = chorus.enumerated().reduce(0.0) { sum, unit in
-            sum + unit.element.pieces.reduce(0) { $0 + measure.width($1.text, lyric: $1.lyric) } + (unit.offset > 0 && unit.element.spaced ? measure.space : 0)
+        var width: Double = 0
+        for (place, unit) in chorus.enumerated() {
+            for piece in unit.pieces { width += measure.width(piece.text, lyric: piece.lyric) }
+            if place > 0, unit.spaced { width += measure.space }
         }
         // (Wider than its lead, over the lead's middle.)
-        let from = parts.first?.0 ?? after, to = parts.last?.1 ?? after
+        let from: Double = parts.first?.from ?? after, to: Double = parts.last?.to ?? after
         let target = width > to - from ? (from + to - width) / 2 : max(from, min(after, to - width))
         let y = cell.y - 1
         var best: (spec: BookWall.Row, lines: [(Int, Line)], score: Double)?
@@ -1882,10 +1892,13 @@ struct BookWall: Equatable {
         let y0 = Int(floor((Double(rect.minY) - BookPage.inkBottom) / metrics.leading))
         let y1 = Int(ceil((Double(rect.maxY) + BookPage.inkTop) / metrics.leading))
         guard Double(rect.width) / pitch < 40, y1 - y0 < 400 else { return [] }
-        return (y0...y1).flatMap { y in
-            let shift = rows[y]?.shift ?? 0
-            return (Int(floor((Double(rect.minX) - shift) / pitch))...Int(floor((Double(rect.maxX) - shift) / pitch))).map { Cell(x: $0, y: y) }
+        var cells: [Cell] = []
+        for y in y0...y1 {
+            let shift: Double = rows[y]?.shift ?? 0
+            let first = Int(floor((Double(rect.minX) - shift) / pitch)), last = Int(floor((Double(rect.maxX) - shift) / pitch))
+            for x in first...last { cells.append(Cell(x: x, y: y)) }
         }
+        return cells
     }
 
     /// A row: its lyric's, or prose anchored at chunk 0 partway into a sentence.

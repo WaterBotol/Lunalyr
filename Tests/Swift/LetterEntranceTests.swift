@@ -100,7 +100,16 @@ final class LetterEntranceTests: XCTestCase {
                 let view = LyricLineView(words: words, time: time, stageSize: CGSize(width: 900, height: 300), baseSize: 60, mood: .neutral, composition: .scattered, seed: 3, presence: 1,
                                          glue: words.indices.map { $0 > 0 }).frame(width: 900, height: 300).background(.black)
                 let image = try XCTUnwrap(ImageRenderer(content: view).cgImage), rep = NSBitmapImageRep(cgImage: image)
-                return (0..<9).map { part in stride(from: part * 100, to: part * 100 + 100, by: 4).flatMap { x in stride(from: 90, to: 210, by: 4).map { y in Int((rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0) * 255) } }.max() ?? 0 }
+                var most = [Int](repeating: 0, count: 9)
+                for part in 0..<9 {
+                    for x in stride(from: part * 100, to: part * 100 + 100, by: 4) {
+                        for y in stride(from: 90, to: 210, by: 4) {
+                            let light: CGFloat = rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0
+                            most[part] = max(most[part], Int(light * 255))
+                        }
+                    }
+                }
+                return most
             }
             let early = try brightest(1.2), late = try brightest(5)
             let end = try XCTUnwrap(late.lastIndex { $0 > 100 }), start = try XCTUnwrap(late.firstIndex { $0 > 100 })

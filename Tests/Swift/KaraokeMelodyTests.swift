@@ -2,6 +2,9 @@ import Accelerate
 import XCTest
 @testable import VersoCustom
 
+/// Five notes in full and three at two fifths, of thirty points.
+private let fiveRightThreeNear: Double = 30.0 * (5.0 + 1.2) / 8.0
+
 /// Melody: the reference tracked from a synthetic song (a lead tone line
 /// over a band), the gate, scoring against a known reference, the fallback
 /// to Key fit, the log lines, and the cost of Apple's isolation plus YIN,
@@ -419,7 +422,7 @@ final class KaraokeMelodyTests: XCTestCase {
         XCTAssertNil(score.pitchDetail.unavailable)
         XCTAssertEqual(score.pitchDetail.melodyShare, 1)
         XCTAssertEqual(score.pitch.outOf, 30)
-        XCTAssertEqual(score.pitch.points, 30 * (5 * 1 + 3 * 0.4) / 8, accuracy: 0.6)
+        XCTAssertEqual(score.pitch.points, fiveRightThreeNear, accuracy: 0.6)
         XCTAssertEqual(score.shownLabel, KaraokeScore.melodyLabel)
         XCTAssertEqual(score.items.map { Int($0.item.outOf.rounded()) }, [20, 20, 15, 15, 30])
     }
@@ -562,7 +565,7 @@ final class KaraokeMelodyModelTests: XCTestCase {
         let score = try XCTUnwrap(model.result?.mics.first?.score)
         XCTAssertNil(score.pitchDetail.unavailable)
         XCTAssertEqual(score.pitchDetail.melodyShare, 1, "a pure tone has no chords: melody only")
-        XCTAssertEqual(score.pitch.points, 30 * (5 * 1 + 3 * 0.4) / 8, accuracy: 1)
+        XCTAssertEqual(score.pitch.points, fiveRightThreeNear, accuracy: 1)
         XCTAssertTrue(model.referenceNote().hasPrefix("voice isolation ran"), model.referenceNote())
     }
 

@@ -680,7 +680,11 @@ final class WallpaperEnergyTests: XCTestCase {
     func testEverySceneFollowsTheCoverAndTheMusic() throws {
         let size = CGSize(width: 192, height: 108)
         func cover(_ hue: Double) -> AlbumWallpaperPalette {
-            AlbumWallpaperPalette(grid: (0..<9).map { SIMD3((hue + Double($0) * 0.012).truncatingRemainder(dividingBy: 1), 0.8, 0.45 + 0.05 * Double($0 % 5)) })
+            AlbumWallpaperPalette(grid: (0..<9).map { (i: Int) -> SIMD3<Double> in
+                let turned: Double = (hue + Double(i) * 0.012).truncatingRemainder(dividingBy: 1)
+                let bright: Double = 0.45 + 0.05 * Double(i % 5)
+                return SIMD3<Double>(turned, 0.8, bright)
+            })
         }
         var loud = ShaderBackgroundRenderer.Music()
         loud.bass = 0.9; loud.mid = 0.8; loud.treble = 0.8; loud.level = 0.8; loud.kick = 0.8; loud.hat = 0.8;

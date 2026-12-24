@@ -95,7 +95,10 @@ final class KaraokeScoringTests: XCTestCase {
         XCTAssertGreaterThan(found.extent, 25)
         // A plain held note has none, and a slow irregular wobble isn't vibrato.
         XCTAssertNil(KaraokeScorer.vibrato([Double](repeating: 0, count: 120), fps: 100))
-        let wobble = (0..<120).map { 40 * sin(Double($0) * 0.05 + 0.3) + 25 * sin(Double($0) * 0.13) }
+        let wobble: [Double] = (0..<120).map { (i: Int) -> Double in
+            let slow: Double = 40 * sin(Double(i) * 0.05 + 0.3), slower: Double = 25 * sin(Double(i) * 0.13)
+            return slow + slower
+        }
         XCTAssertNil(KaraokeScorer.vibrato(wobble, fps: 100))
     }
 

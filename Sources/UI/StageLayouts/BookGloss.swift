@@ -195,11 +195,16 @@ struct BookGloss: Equatable {
                                   width: wide * size, size: size, start: place.start, end: place.leadEnd, clears: true)
             // Where the words it takes the place of leave the least room
             // over, near the lyric's middle, and in the middle of that room.
-            let words = page.wall.map { wall in
-                wall.cells(in: CGRect(x: gloss.x - 8, y: gloss.baseline - 0.1, width: gloss.width + 16, height: 0.05))
-                    .map(wall.line).filter { abs($0.baseline - gloss.baseline) < 0.01 }
-                    .flatMap { line in line.parts.map { (from: line.x + $0.x, to: line.x + $0.maxX) } }.sorted { $0.from < $1.from }
-            } ?? []
+            var words: [(from: Double, to: Double)] = []
+            if let wall = page.wall {
+                let near = CGRect(x: gloss.x - 8, y: gloss.baseline - 0.1, width: gloss.width + 16, height: 0.05)
+                for cell in wall.cells(in: near) {
+                    let line = wall.line(cell)
+                    guard abs(line.baseline - gloss.baseline) < 0.01 else { continue }
+                    for part in line.parts { words.append((from: line.x + part.x, to: line.x + part.maxX)) }
+                }
+                words.sort { $0.from < $1.from }
+            }
             let middle = gloss.x
             var least = Double.infinity
             for shift in stride(from: -3.0, through: 3.0, by: 0.1) {

@@ -637,7 +637,12 @@ struct TorqueFaceLayout: Layout {
         }
         func gap(_ one: Int, _ other: Int) -> CGFloat { max(wordGap, spread * max(sizes[one].height, sizes[other].height)) }
         let widths: [CGFloat] = valid.map { row in
-            row.map { sizes[$0].width }.reduce(0, +) + zip(row, row.dropFirst()).map { gap($0, $1) }.reduce(0, +)
+            var width: CGFloat = 0
+            for (place, index) in row.enumerated() {
+                width += sizes[index].width
+                if place + 1 < row.count { width += gap(index, row[place + 1]) }
+            }
+            return width
         }
         let widest = widths.max() ?? 0
         var top: CGFloat = 0

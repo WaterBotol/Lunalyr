@@ -212,7 +212,8 @@ struct PlayerSleeves: View {
         ZStack(alignment: .top) {
             ForEach(Array(items.enumerated()).reversed(), id: \.element.id) { index, item in
                 let back = CGFloat(index + 1) - reach, scale = 1 - Self.smaller * back
-                let shade = Double(back <= 1 ? back * CGFloat(Self.shade) : CGFloat(Self.shade) + 0.16 * (back - 1))
+                let behind = Double(back)
+                let shade: Double = behind <= 1 ? behind * Double(Self.shade) : Double(Self.shade) + 0.16 * (behind - 1)
                 Group {
                     if index == 0, let face {
                         PlayerFacePicture(face: face)

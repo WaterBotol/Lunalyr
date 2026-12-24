@@ -45,8 +45,9 @@ enum BookTag {
     /// A deep colour in the cover's strongest hue; a grey cover's is the
     /// bookbinder's red.
     static func colour(from wallpaper: [SIMD3<Float>]) -> SIMD3<Double> {
-        let hue = wallpaper.map { Perceptual.oklab(sRGB: SIMD3(Double($0.x), Double($0.y), Double($0.z))) }
-            .filter { $0.chroma > 0.045 }.max { $0.chroma < $1.chroma }?.hue ?? 0.36
+        let labs: [OKLab] = wallpaper.map { Perceptual.oklab(sRGB: SIMD3<Double>(Double($0.x), Double($0.y), Double($0.z))) }
+        let strongest: OKLab? = labs.filter { $0.chroma > 0.045 }.max { $0.chroma < $1.chroma }
+        let hue: Double = strongest?.hue ?? 0.36
         // (A deep yellow is a muddy olive: leather brown instead.)
         let yellow = hue > 1.15 && hue < 2.15
         let lab = Perceptual.clipped(OKLab(l: yellow ? 0.34 : 0.32, chroma: yellow ? 0.07 : 0.075, hue: yellow ? 0.95 : hue))

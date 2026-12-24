@@ -1262,8 +1262,11 @@ struct LyricLayer: View {
                 if readings[place.row] != nil {
                     cache.bookActing.append(place.start - 0.1...max(place.start, place.end) + BookInk.sung.upperBound)
                 } else {
-                    cache.bookActing += place.lines.flatMap { page.lines[$0].parts.compactMap(\.lyric) }.filter { $0.row == place.row && $0.backing }
-                        .map { $0.start - 0.1...$0.start + BookInk.sung.upperBound }
+                    for line in place.lines {
+                        for word in page.lines[line].parts.compactMap(\.lyric) where word.row == place.row && word.backing {
+                            cache.bookActing.append(word.start - 0.1...word.start + BookInk.sung.upperBound)
+                        }
+                    }
                 }
             }
         }
