@@ -6,7 +6,7 @@ import XCTest
 /// install; never again once closed. Throwaway suites only.
 @MainActor
 final class WhatsNewTests: XCTestCase {
-    private func state(_ defaults: UserDefaults, running: String = "2.3.0") -> WhatsNewState {
+    private func state(_ defaults: UserDefaults, running: String = "2.4.0") -> WhatsNewState {
         WhatsNewState(defaults: defaults, notes: .current, running: { running })
     }
 
@@ -40,14 +40,14 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(first.showsCard)
         XCTAssertTrue(first.announces, "the note under the menu bar, the first time")
         XCTAssertNil(defaults.string(forKey: WhatsNew.seenKey), "not seen until closed")
-        XCTAssertEqual(defaults.string(forKey: WhatsNew.announcedKey), "2.3.0")
+        XCTAssertEqual(defaults.string(forKey: WhatsNew.announcedKey), "2.4.0")
         // The next launch, not closed: the card is still there, without the note.
         let second = state(defaults)
         XCTAssertTrue(second.launched(hasOnboarded: true))
         XCTAssertTrue(second.showsCard)
         XCTAssertFalse(second.announces)
         second.close()
-        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.3.0")
+        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.4.0")
         let third = state(defaults)
         XCTAssertFalse(third.launched(hasOnboarded: true))
         XCTAssertFalse(third.showsCard)
@@ -60,7 +60,7 @@ final class WhatsNewTests: XCTestCase {
         whatsNew.launched(hasOnboarded: true)
         whatsNew.close()
         XCTAssertFalse(whatsNew.showsCard)
-        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.3.0")
+        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.4.0")
         XCTAssertFalse(state(defaults).launched(hasOnboarded: true))
     }
 
@@ -69,7 +69,7 @@ final class WhatsNewTests: XCTestCase {
         let fresh = state(defaults)
         XCTAssertFalse(fresh.launched(hasOnboarded: false))
         XCTAssertFalse(fresh.announces)
-        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.3.0")
+        XCTAssertEqual(defaults.string(forKey: WhatsNew.seenKey), "2.4.0")
         // The launch after the welcome.
         XCTAssertFalse(state(defaults).launched(hasOnboarded: true))
     }
@@ -79,22 +79,22 @@ final class WhatsNewTests: XCTestCase {
         let first = state(defaults)
         first.launched(hasOnboarded: true)
         first.close()
-        let next = WhatsNewNotes(version: "2.4.0", items: [.init(title: "Something", detail: "New.", symbol: "star")])
-        let later = WhatsNewState(defaults: defaults, notes: next, running: { "2.4.0" })
+        let next = WhatsNewNotes(version: "2.5.0", items: [.init(title: "Something", detail: "New.", symbol: "star")])
+        let later = WhatsNewState(defaults: defaults, notes: next, running: { "2.5.0" })
         XCTAssertTrue(later.launched(hasOnboarded: true))
         XCTAssertTrue(later.announces)
 
         // Updating past a release whose card was never closed shows the newer notes.
         let skipped = LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.WhatsNew.skipped")
         state(skipped).launched(hasOnboarded: true)
-        let past = WhatsNewState(defaults: skipped, notes: next, running: { "2.4.0" })
+        let past = WhatsNewState(defaults: skipped, notes: next, running: { "2.5.0" })
         XCTAssertTrue(past.launched(hasOnboarded: true))
         XCTAssertTrue(past.announces)
     }
 
     func testAboutOffersTheNotesOnlyOnceReached() {
         let defaults = LunalyrTestEnvironment.isolatedDefaults("LunalyrTests.WhatsNew")
-        XCTAssertTrue(state(defaults, running: "2.3.0").notesApply)
+        XCTAssertTrue(state(defaults, running: "2.4.0").notesApply)
         XCTAssertFalse(state(defaults, running: "2.2.0").notesApply)
     }
 
@@ -102,8 +102,8 @@ final class WhatsNewTests: XCTestCase {
         let notes = WhatsNewNotes.current
         XCTAssertTrue((3...5).contains(notes.items.count))
         XCTAssertEqual(Set(notes.items.map(\.id)).count, notes.items.count)
-        XCTAssertTrue(notes.items.contains { $0.title == "Search and Queue…" })
-        XCTAssertEqual(notes.items.map(\.title), ["Six new action words", "Search and Queue…", "Share a Look", "Lyric sheet"])
-        XCTAssertEqual(notes.headline, "New in Lunalyr 2.3.0")
+        XCTAssertTrue(notes.items.contains { $0.title == "Lunalyr Guide" })
+        XCTAssertEqual(notes.items.map(\.title), ["Two new layouts", "Lunalyr Guide", "Karaoke shows the notes ahead", "Picture cards in Text messages"])
+        XCTAssertEqual(notes.headline, "New in Lunalyr 2.4.0")
     }
 }

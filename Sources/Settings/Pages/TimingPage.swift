@@ -138,7 +138,7 @@ struct TimingPage: View {
                             format: OffsetSlider.format, spoken: OffsetSlider.spoken)
                     .disabled(true)
             }
-            InspectorCaption("Positive offsets bring lyrics in earlier.", more: "Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier.")
+            InspectorCaption("Drag towards Earlier if the lyrics are late.", more: "Drag towards Earlier if the lyrics are late, towards Later if they come too soon. + is earlier. Saved for this recording and the lyric source showing.")
         }
     }
 

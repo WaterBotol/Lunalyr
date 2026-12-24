@@ -27,6 +27,8 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- **GPU effects: colours melt into each other.** All 27 effects took the cover's colours in straight diagonal bands. Each colour now has a place of its own and runs softly into the next.
+- **Action words: easier to read.** Hide is out of sight for a moment, then looks out over the edge while it is sung; Free's letters come back as soon as they have flown; Dark and Sparkle dim the word less.
 - **The lyrics show through behind the desktop player.** They are only a little out of focus while it is up, where they used to be blurred past reading.
 - **Action words, all redone.** They now move with nothing but their own letters: no sparkles, flakes, halos or whirlwinds drawn beside them. Letters turn, float, fall and hop one by one, with weight and shadows; or the word itself burns like hot iron, freezes over in furry frost, soaks out red, snaps in three, melts, sinks or slips out of tune. They play fully in Book as well, in the page's own ink (Dark alone does not).
 - **Book: each word moves as it is sung.** It comes up a little under the voice, stays up while it is held, and eases back.
@@ -52,6 +54,11 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- **Action words no longer cover the words beside them** in Scattered and Echo. The line leaves room for what a word is about to do.
+- **Word entrances:** Satin Ribbon and Split Ink colour the letters only, without square blocks at the word's ends; Cutout · Fold and Slide no longer cut off a word's last letter as it arrives.
+- **Wallpapers:** Ripple, Mirror and Waves are the right way up, and Waves has a sky; Kaleido has no missing wedge and keeps its pattern; Clouds is soft instead of blocky; Fractal has detail inside its shape.
+- **Portal:** a word's pill is at full strength sooner, not after the word has begun.
+- **Song offset:** the note under it says which way to drag. **About:** What's New lists version 2.4.0. **Lyric Card:** its window is blue, as Settings is.
 - **Book: the strip over the menu bar covers macOS's own shade.** macOS 27 darkens the wallpaper to some three times the menu bar's height, and the foot of that showed as a dark line under a brighter band. Over a Book page the strip now reaches past it, unless desktop icons, a widget or the floating lyrics are up there.
 - **Book: paper and type move as one.** In instrumental breaks the type slid a little over the paper as the camera went.
 - **Action words no longer twitch as they finish.** In Book the word stood up to a pixel off its place in the line and hopped back once its action was over; in other layouts it hopped as its letters came to rest. It now begins and ends exactly where the line has it. On a display that is not Retina every sung word in Book had a smaller hop of the same kind; that is gone too.

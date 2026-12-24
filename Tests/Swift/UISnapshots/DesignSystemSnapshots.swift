@@ -214,7 +214,7 @@ private struct FormGallery: View {
                             format: { $0.formatted(.percent.precision(.fractionLength(0))) })
                 ValueSlider("Global offset", value: $offset, in: -3...3, step: 0.05, format: TimingNudge.format,
                             spoken: TimingNudge.spoken)
-                InspectorCaption("Saved for this recording and the lyric source showing. Positive offsets bring lyrics in earlier.")
+                InspectorCaption("Saved for this recording and the lyric source showing. + is earlier.")
             }
         }
         .formStyle(.grouped)

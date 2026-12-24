@@ -663,7 +663,8 @@ struct LyricCardPopoutView: View {
         }
         .frame(minHeight: 600)
         .styledCanvas()
-        .lunalyrTint()
+        // Blue, as in Settings and the menu-bar panel.
+        .tint(Color.studio(.accentText))
     }
 
     private var lyricsList: some View {
@@ -720,7 +721,8 @@ struct LyricCardPopoutView: View {
                 Button("Save…") { model.save() }.disabled(!model.canMake)
                 Spacer()
                 Button("Copy") { model.copy() }
-                    .buttonStyle(.lunalyrProminent)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.studio(.accent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canMake)
             }
@@ -749,7 +751,7 @@ struct LyricCardPopoutView: View {
             }
             // The drop target lit (a state, not a frame): the accent at the focus ring's width.
             RoundedRectangle(cornerRadius: Radius.card)
-                .strokeBorder(Color.lunalyrAccent, lineWidth: 2)
+                .strokeBorder(Color.studio(.accent), lineWidth: 2)
                 .opacity(dropTargeted ? 1 : 0)
                 .allowsHitTesting(false)
         }

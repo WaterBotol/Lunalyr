@@ -26,19 +26,19 @@ struct WhatsNewNotes: Equatable {
 
     /// The release these notes are written for. Taken from CHANGELOG.md's
     /// Unreleased section; shown only once the app's own version reaches it.
-    static let current = WhatsNewNotes(version: "2.3.0", items: [
-        Item(title: "Six new action words",
-             detail: "Moonlight, Rush, Glitch, Sparkle, Free and Stretch, and phrases like “fall apart” and “let go”.",
-             symbol: "wand.and.stars"),
-        Item(title: "Search and Queue…",
-             detail: "Open the desktop player from the menu bar and search right away. A song you pick in Music plays next.",
-             symbol: "magnifyingglass"),
-        Item(title: "Share a Look",
-             detail: "Right-click a Look in Settings to export it or copy it as a code; drop a file or code on the Looks to add one.",
-             symbol: "square.and.arrow.up"),
-        Item(title: "Lyric sheet",
-             detail: "The button at the end of the progress row lists the song’s lines. Click one to play from there.",
-             symbol: "list.bullet.rectangle"),
+    static let current = WhatsNewNotes(version: "2.4.0", items: [
+        Item(title: "Two new layouts",
+             detail: "Road drives the lyrics into the screen, each word trailing headlights. Book sets every line in a page of prose.",
+             symbol: "book"),
+        Item(title: "Lunalyr Guide",
+             detail: "Every feature, in 23 pages you can search. Open it from the menu-bar panel or the Help menu.",
+             symbol: "questionmark.circle"),
+        Item(title: "Karaoke shows the notes ahead",
+             detail: "For songs whose tune Lunalyr knows, the pitch strip shows the notes coming. It learns tunes as you listen.",
+             symbol: "music.mic"),
+        Item(title: "Picture cards in Text messages",
+             detail: "A line that names a place, rain, a time or a call arrives as a card with a moving picture.",
+             symbol: "photo.on.rectangle"),
     ])
 
     var headline: String { "New in Lunalyr \(version)" }
@@ -270,7 +270,7 @@ struct MenuBarWhatsNewCard: View {
     }
 }
 
-/// "What's New in 2.3.0" under the version in About, showing the list in a
+/// "What's New in 2.4.0" under the version in About, showing the list in a
 /// popover. Only once the app has reached the notes' version.
 struct AboutWhatsNewLink: View {
     @Environment(\.lunalyrWhatsNew) private var injected

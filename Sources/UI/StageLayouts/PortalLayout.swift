@@ -83,6 +83,8 @@ extension StageLyricView {
     struct PortalMotion {
         /// 0...1: the pill fading in (the settle, as in the original).
         var appear: [Double]
+        /// 0...1: how much of it is seen, up sooner than it settles.
+        var shown: [Double]
         /// 0...1: the entrance (travel, tilt, outline) easing to rest.
         var settle: [Double]
         /// 0...1: how far the words before it have climbed out of its way.
@@ -97,6 +99,8 @@ extension StageLyricView {
 
     /// Words closer together than this share one burst.
     static let portalQuickGap = 0.16
+    /// Seconds a pill takes to come up to its full strength.
+    static let portalShow = 0.3
     /// A word followed sooner than this gets a shorter entrance...
     static let portalQuickNext = 0.35
     /// ...but its settle never shorter than this,
@@ -117,7 +121,7 @@ extension StageLyricView {
 
     static func portalMotion(_ runs: [StageRun], at time: Double, speed: Double, reduceMotion: Bool) -> PortalMotion {
         let count = runs.count
-        var motion = PortalMotion(appear: [], settle: [], lift: [], burst: [], ranks: [], live: [])
+        var motion = PortalMotion(appear: [], shown: [], settle: [], lift: [], burst: [], ranks: [], live: [])
         // The quick run each word belongs to: its first word's index.
         var head = [Int](repeating: 0, count: count)
         for index in runs.indices where index > 0 {
@@ -134,7 +138,7 @@ extension StageLyricView {
             let times = portalTimes(runs, index, speed: speed)
             if reduceMotion {
                 let on: Double = time >= start - StageMotion.lead ? 1 : 0
-                motion.appear.append(on); motion.settle.append(on); motion.lift.append(on); motion.burst.append(1)
+                motion.appear.append(on); motion.shown.append(on); motion.settle.append(on); motion.lift.append(on); motion.burst.append(1)
             } else {
                 // Smootherstep starts and ends at rest, so the trail's sum of
                 // them never jolts.
@@ -143,6 +147,8 @@ extension StageLyricView {
                 let settle = glide((time - (start - StageMotion.lead)) / times.settle)
                 motion.settle.append(settle)
                 motion.appear.append(settle)
+                // Seen well before it has settled: the word is sung by then.
+                motion.shown.append(glide((time - (start - StageMotion.lead)) / min(times.settle, portalShow / speed)))
                 // The trail climbs out of the way a little quicker than the
                 // new pill settles, so the pill never lands on the one before it.
                 motion.lift.append(glide((time - (start - StageMotion.lead)) / times.lift))
@@ -275,7 +281,7 @@ extension StageLyricView {
         let total = all.count
         // Worked out over the whole line, so a word's entrance knows when the next comes.
         let whole = Self.portalMotion(all, at: time, speed: speed, reduceMotion: reduceMotion)
-        let motion = PortalMotion(appear: Array(whole.appear.prefix(runs.count)), settle: Array(whole.settle.prefix(runs.count)),
+        let motion = PortalMotion(appear: Array(whole.appear.prefix(runs.count)), shown: Array(whole.shown.prefix(runs.count)), settle: Array(whole.settle.prefix(runs.count)),
                                   lift: Array(whole.lift.prefix(runs.count)), burst: Array(whole.burst.prefix(runs.count)),
                                   ranks: [], live: [])
         // Ranks count only the words shown, so the newest is always the live one.
@@ -464,7 +470,7 @@ extension StageLyricView {
         .compositingGroup()
         .scaleEffect(reduceMotion ? 1 : 1 - CGFloat(LyricHighlightTiming.exitScale * leaving))
         .blur(radius: reduceMotion ? 0 : size * scale * CGFloat(LyricHighlightTiming.exitBlur * leaving))
-        .opacity(motion.appear[index] * visible * (0.85 + 0.15 * live))
+        .opacity(motion.shown[index] * visible * (0.85 + 0.15 * live))
     }
 
     /// Where a line's column stands: which way its trail leans (`flipX`), how
