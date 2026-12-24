@@ -181,7 +181,8 @@ private struct LineSketch {
         for level in 0...levels {
             let drift = Double(level) * 0.35 + noise(level, 3) * 6
             stroke(curve(from: -20, to: width + 20, every: 14) { x in
-                let field = sin(x * 0.006 + drift + time * 0.22) + 0.5 * cos(x * 0.013 - drift * 0.7 + time * 0.16)
+                let long: Double = sin(x * 0.006 + drift + time * 0.22), short: Double = 0.5 * cos(x * 0.013 - drift * 0.7 + time * 0.16)
+                let field: Double = long + short
                 return Double(level) * step + field * step * 0.75
             }, 0.07, 0.9)
         }
@@ -250,7 +251,8 @@ private struct LineSketch {
             var x = noise(thread, 7) * width, y = noise(thread, 8) * height
             var points = [CGPoint(x: x, y: y)]
             for _ in 0..<46 {
-                let bearing = sin(x * 0.0035 + time * 0.10) + cos(y * 0.0042 - time * 0.08) + sin((x + y) * 0.0022 + time * 0.05)
+                let one: Double = sin(x * 0.0035 + time * 0.10), two: Double = cos(y * 0.0042 - time * 0.08), three: Double = sin((x + y) * 0.0022 + time * 0.05)
+                let bearing: Double = one + two + three
                 x += cos(bearing * .pi) * 17
                 y += sin(bearing * .pi) * 17
                 points.append(CGPoint(x: x, y: y))

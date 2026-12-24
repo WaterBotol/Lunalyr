@@ -252,7 +252,8 @@ struct SceneSound {
     /// A slow swell, for a Mac that is not listening to the music.
     static func idle(_ band: Int, at time: Double) -> Float {
         let x = Double(band) / 63
-        return Float(max(0, 0.36 + 0.24 * sin(6 * x + 0.5 * time) + 0.14 * cos(15 * x - 0.8 * time)))
+        let slow: Double = 0.24 * sin(6 * x + 0.5 * time), quick: Double = 0.14 * cos(15 * x - 0.8 * time)
+        return Float(max(0, 0.36 + slow + quick))
     }
 
     /// As `WLSound` in SceneShaders.metal lays it out.

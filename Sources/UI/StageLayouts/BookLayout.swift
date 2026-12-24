@@ -2415,8 +2415,10 @@ struct BookCamera: Equatable {
             let gone = along / Self.pace, turn = Double.pi / (7 + 0.8 * Double((channel - 1) / 2 % 4))
             let side = channel % 2 == 0 ? -1.0 : 1.0, from = 0.95, now = from + turn * gone
             let j = Self.swing
-            let wander = 2 * Self.pace / turn * (j.j1 * (cos(from) - cos(now)) + j.j3 / 3 * (cos(3 * from) - cos(3 * now)))
-            let on = Self.pace * (j.j0 * gone + (2 * j.j2 / 2 * (sin(2 * now) - sin(2 * from)) + 2 * j.j4 / 4 * (sin(4 * now) - sin(4 * from))) / turn)
+            let ones: Double = j.j1 * (cos(from) - cos(now)), threes: Double = j.j3 / 3 * (cos(3 * from) - cos(3 * now))
+            let wander: Double = 2 * Self.pace / turn * (ones + threes)
+            let twos: Double = 2 * j.j2 / 2 * (sin(2 * now) - sin(2 * from)), fours: Double = 2 * j.j4 / 4 * (sin(4 * now) - sin(4 * from))
+            let on: Double = Self.pace * (j.j0 * gone + (twos + fours) / turn)
             let across = tilt * Self.lean * tanh(along / Self.lean) + side * wander
             return CGPoint(x: across, y: down ? on : -on)
         }
@@ -2456,7 +2458,8 @@ struct BookCamera: Equatable {
         }
         let p0 = value(i - 1), p1 = value(i), p2 = value(i + 1), p3 = value(i + 2)
         let f2 = f * f, f3 = f2 * f
-        let v = 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (3 * p1 - p0 - 3 * p2 + p3) * f3)
+        let a: Double = 2 * p0 - 5 * p1 + 4 * p2 - p3, b: Double = 3 * p1 - p0 - 3 * p2 + p3
+        let v: Double = 0.5 * (2 * p1 + (p2 - p0) * f + a * f2 + b * f3)
         return min(1, max(-1, v))
     }
 

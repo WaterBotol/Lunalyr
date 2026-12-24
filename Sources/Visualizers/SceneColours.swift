@@ -12,19 +12,26 @@ enum SceneColours {
     /// grey cover stays grey. (It has no steps in it: one song's colours
     /// fade into the next one's through here.)
     static func fanned(_ stops: [SIMD4<Float>]) -> [SIMD4<Float>] {
-        let sum = stops.reduce(SIMD4<Float>(), +), weights = stops.map { hypot($0.y, $0.z) }, total = weights.reduce(0, +)
+        let sum: SIMD4<Float> = stops.reduce(SIMD4<Float>(), +)
+        let weights: [Float] = stops.map { (stop: SIMD4<Float>) -> Float in hypot(stop.y, stop.z) }
+        let total: Float = weights.reduce(0, +)
         guard total > 0.02 else { return stops }
-        let main = atan2(sum.z, sum.y)
-        let apart = stops.map { stop in remainder(atan2(stop.z, stop.y) - main, 2 * .pi) }
-        let spread = sqrt(zip(apart, weights).reduce(0) { $0 + $1.0 * $1.0 * $1.1 } / total)
-        let much = simd_smoothstep(0.75, 0.15, spread), strongest = weights.max() ?? 0
+        let main: Float = atan2(sum.z, sum.y)
+        let apart: [Float] = stops.map { (stop: SIMD4<Float>) -> Float in remainder(atan2(stop.z, stop.y) - main, 2 * Float.pi) }
+        let squares: Float = zip(apart, weights).reduce(Float(0)) { (sum: Float, one: (Float, Float)) -> Float in sum + one.0 * one.0 * one.1 }
+        let spread: Float = (squares / total).squareRoot()
+        let much: Float = simd_smoothstep(0.75, 0.15, spread), strongest: Float = weights.max() ?? 0
         // Past yellow lies olive, which looks like mud: gold goes to
         // orange and rose instead, and only a little towards green.
-        let gold = simd_smoothstep(0.75, 0.15, abs(remainder(main - 1.55, 2 * .pi)))
-        return stops.enumerated().map { i, stop in
-            let way = lean[i % lean.count], turn = much * (way > 0 ? way * (1 - 1.5 * gold) : way * (1 + 0.25 * gold)), c = cos(turn), s = sin(turn)
-            let rich = 1 + much * (max(1, 0.72 * strongest / max(weights[i], 0.01)) - 1) * 0.8
-            return SIMD4(stop.x, (stop.y * c - stop.z * s) * rich, (stop.y * s + stop.z * c) * rich, stop.w)
+        let gold: Float = simd_smoothstep(0.75, 0.15, abs(remainder(main - 1.55, 2 * Float.pi)))
+        return stops.indices.map { (i: Int) -> SIMD4<Float> in
+            let stop: SIMD4<Float> = stops[i], way: Float = lean[i % lean.count]
+            let share: Float = way > 0 ? 1 - 1.5 * gold : 1 + 0.25 * gold
+            let turn: Float = much * (way * share), c: Float = cos(turn), s: Float = sin(turn)
+            let weaker: Float = max(1, 0.72 * strongest / max(weights[i], 0.01))
+            let rich: Float = 1 + much * (weaker - 1) * 0.8
+            let a: Float = (stop.y * c - stop.z * s) * rich, b: Float = (stop.y * s + stop.z * c) * rich
+            return SIMD4<Float>(stop.x, a, b, stop.w)
         }
     }
 
@@ -35,17 +42,21 @@ enum SceneColours {
     /// same colour when it comes round again.
     static func moved(_ stops: [SIMD4<Float>], time: Double, drive: Double) -> [SIMD4<Float>] {
         // (`drive` starts again at 32,768, a whole number of times round.)
-        let gone = time / 26 + drive * 800 / 32_768, whole = gone.rounded(.down), share = simd_smoothstep(0.15, 1, Float(gone - whole))
+        let gone: Double = time / 26 + drive * 800 / 32_768, whole: Double = gone.rounded(.down)
+        let share: Float = simd_smoothstep(0.15, 1, Float(gone - whole)), count = stops.count
         let first = Int(whole.truncatingRemainder(dividingBy: Double(stops.count)))
-        return stops.indices.map { i in
-            let from = stops[(i + first + stops.count) % stops.count], to = stops[(i + first + 1 + stops.count) % stops.count]
-            var colour = simd_mix(from, to, SIMD4(repeating: share))
+        return stops.indices.map { (i: Int) -> SIMD4<Float> in
+            let from: SIMD4<Float> = stops[(i + first + count) % count], to: SIMD4<Float> = stops[(i + first + 1 + count) % count]
+            let colour: SIMD4<Float> = simd_mix(from, to, SIMD4<Float>(repeating: share))
             // Halfway between two far hues lies grey: it keeps its strength.
-            let strong = simd_mix(hypot(from.y, from.z), hypot(to.y, to.z), share), left = max(hypot(colour.y, colour.z), 0.001)
-            let rich = min(3.5, max(1, 0.95 * strong / left)), turn = 0.24 * Float(sin(time * 2 * .pi / (61 + 9 * Double(i)) + Double(i) * 1.7))
-            let c = cos(turn) * rich, s = sin(turn) * rich
-            colour = SIMD4(colour.x, colour.y * c - colour.z * s, colour.y * s + colour.z * c, colour.w)
-            return colour
+            let one: Float = hypot(from.y, from.z), other: Float = hypot(to.y, to.z)
+            let strong: Float = simd_mix(one, other, share), left: Float = max(hypot(colour.y, colour.z), 0.001)
+            let rich: Float = min(3.5, max(1, 0.95 * strong / left))
+            let once: Double = 61 + 9 * Double(i), phase: Double = time * 2 * Double.pi / once + Double(i) * 1.7
+            let turn: Float = 0.24 * Float(sin(phase))
+            let c: Float = cos(turn) * rich, s: Float = sin(turn) * rich
+            let a: Float = colour.y * c - colour.z * s, b: Float = colour.y * s + colour.z * c
+            return SIMD4<Float>(colour.x, a, b, colour.w)
         }
     }
 }

@@ -77,9 +77,13 @@ enum JapaneseLyricWords {
         let pairs = """
         强強优優时時见見过過颜顔谁誰闻聞响響梦夢爱愛远遠离離泪涙伤傷飞飛鸟鳥风風间間铃鈴钟鐘际際决決华華话話语語说説读読书書东東车車马馬鱼魚开開关関门門问問头頭实実现現诉訴认認记記试試诚誠运運进進从従终終给給结結绝絶绊絆续続线線绿緑缘縁纯純红紅约約练練细細织織经経纸紙绘絵编編级級贵貴负負败敗买買卖売费費赠贈轮輪轻軽转転较較辉輝载載连連违違选選适適遗遺迟遅边辺达達还還长長阳陽阴陰陆陸难難顺順须須预預题題饮飲饭飯鲜鮮齿歯历歴压圧单単变変圆円块塊坏壊场場处処备備复復奋奮层層岁歳岛島带帯归帰录録忆憶忧憂怀懐态態恶悪悬懸惊驚惯慣战戦户戸执執扩拡扫掃护護报報拟擬拥擁择択挥揮据拠摇揺敌敵无無显顕晓暁术術机機杀殺杂雑权権极極构構枪槍树樹样様桥橋检検欢歓毁毀气気汉漢沉沈泽沢洁潔浓濃浊濁测測济済涂塗润潤渗滲满満滨浜灭滅灵霊烂爛热熱烟煙烦煩烧焼牵牽犹猶猎猟环環疗療盘盤监監确確祸禍种種积積穷窮竞競笔筆简簡类類紧緊纪紀网網罗羅罚罰罢罷职職联聯肤膚胆胆脑脳脸瞼舰艦艺芸节節荣栄药薬萤蛍补補裤袴观観规規视視觉覚触触订訂讨討许許设設访訪证証评評词詞译訳诞誕诱誘调調谜謎谢謝责責质質贪貪贫貧贯貫资資赏賞赞賛趋趨跃躍践践躯躯输輸迁遷迹跡递逓逊遜邮郵邻隣酱醤释釈针針钉釘钝鈍钢鋼钥鑰银銀销銷锁鎖锈錆错錯镜鏡闪閃闭閉闲閑闹鬧队隊阶階险険隐隠静静韵韻页頁顶頂项項领領频頻顾顧饿餓驱駆验験骂罵骗騙鸣鳴鸽鴿龙竜
         """.filter { !$0.isWhitespace }.utf16
-        let units = Array(pairs)
-        return Dictionary(stride(from: 0, to: units.count - 1, by: 2).compactMap { units[$0] == units[$0 + 1] ? nil : (units[$0], units[$0 + 1]) },
-                          uniquingKeysWith: { first, _ in first })
+        let units: [UInt16] = Array(pairs)
+        var forms: [UInt16: UInt16] = [:]
+        for at in stride(from: 0, to: units.count - 1, by: 2) {
+            let from: UInt16 = units[at], to: UInt16 = units[at + 1]
+            if from != to, forms[from] == nil { forms[from] = to }
+        }
+        return forms
     }()
 
     /// Kanji that go with 今 in one word (今日, 今夜); before any other it is ima.

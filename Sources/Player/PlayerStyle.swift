@@ -291,9 +291,10 @@ enum PlayerTexture {
         let side = 256
         func soft(_ x: Int, _ y: Int, _ cell: Int) -> Double {
             let n = side / cell, u = Double(x % cell) / Double(cell), v = Double(y % cell) / Double(cell), i = x / cell, j = y / cell
-            let s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v)
+            let s: Double = u * u * (3 - 2 * u), t: Double = v * v * (3 - 2 * v)
             func at(_ a: Int, _ b: Int) -> Double { noise((a % n) + cell * 977, b % n) }
-            return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t
+            let over: Double = at(i, j) * (1 - s) + at(i + 1, j) * s, under: Double = at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s
+            return over * (1 - t) + under * t
         }
         var fibres = [Double](repeating: 0, count: side * side)
         for k in 0..<90 {
@@ -306,8 +307,10 @@ enum PlayerTexture {
         }
         return tile(side) { x, y in
             // Lit from the top left: each rise has a shaded side.
-            let rise = soft((x + 1) % side, (y + 1) % side, 4) - soft(x, y, 4)
-            return min(0.5, max(0, 0.11 + rise * 0.34 + (noise(x, y) - 0.5) * 0.12 + (soft(x, y, 64) - 0.5) * 0.08 + fibres[y * side + x]))
+            let rise: Double = soft((x + 1) % side, (y + 1) % side, 4) - soft(x, y, 4)
+            let tooth: Double = (noise(x, y) - 0.5) * 0.12, uneven: Double = (soft(x, y, 64) - 0.5) * 0.08
+            let dark: Double = 0.11 + rise * 0.34 + tooth + uneven + fibres[y * side + x]
+            return min(0.5, max(0, dark))
         }
     }()
 

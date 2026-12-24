@@ -32,7 +32,8 @@ struct EchoRoom: Equatable {
         let scale = Self.scale(row)
         // Leaned back, the end further from the line is the nearer one.
         let near: Double = 1 - side * up / size * 0.16
-        return CGPoint(x: x * scale * near, y: side * (clear + (side > 0 ? under : over) + (2.45 - lands) * size * scale) - up * Self.lean * scale)
+        let first: Double = side > 0 ? under : over, off: Double = clear + first + (2.45 - lands) * size * scale
+        return CGPoint(x: x * scale * near, y: side * off - up * Self.lean * scale)
     }
 
     /// How strongly a row is seen: in as it leaves the line, out by the last.
