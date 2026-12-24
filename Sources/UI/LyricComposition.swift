@@ -117,7 +117,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
         case .echo: return .lift
         case .spoken: return .glide
         case .cutout: return .cutoutFold
-        case .hinge, .portal, .mosaic, .torque, .fable, .road: return .fade
+        case .hinge, .portal, .mosaic, .torque, .fable, .road, .carousel: return .fade
         case .textMessages: return .lift
         case .book: return .fade
         }
@@ -136,7 +136,7 @@ enum WordArrival: String, CaseIterable, Identifiable {
 /// `ScatteredLyricText`; the rolling layouts use `SpokenTypographyView`.
 /// Both renderers share timestamp-derived word entrances and preview state.
 enum LyricComposition: String, CaseIterable, Identifiable {
-    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable, road, textMessages, book
+    case scattered, echo, spoken, cutout, hinge, portal, mosaic, torque, fable, road, carousel, textMessages, book
 
     var id: String { rawValue }
 
@@ -152,6 +152,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .torque: return "Torque"
         case .fable: return "Fable"
         case .road: return "Road"
+        case .carousel: return "Carousel"
         case .textMessages: return "Text messages"
         case .book: return "Book"
         }
@@ -169,6 +170,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .torque: return "Words wrung into place with a thick edge, stacking upwards."
         case .fable: return "A new shape and accent every line; each word lands its own way."
         case .road: return "Each word rushes up the road and lands big; earlier words slide back towards the horizon."
+        case .carousel: return "The song written round a slowly climbing drum, thrown on to each word as it’s sung."
         case .textMessages: return "A chat thread: each line a bubble that grows as it is sung, backing vocals reply."
         case .book: return "A close-up of a book page: each line set in the prose, highlighted as it is sung."
         }
@@ -655,7 +657,7 @@ final class LyricLayoutRotation: ObservableObject {
     /// The order songs step through: contrasting looks sit next to each other.
     static let order: [LyricComposition] = [
         .cutout, .hinge, .portal, .spoken, .mosaic, .echo, .torque,
-        .fable, .scattered, .road, .textMessages, .book,
+        .fable, .scattered, .road, .carousel, .textMessages, .book,
     ]
 
     private let defaults: UserDefaults
@@ -680,7 +682,7 @@ final class LyricLayoutRotation: ObservableObject {
 
     /// Layouts added after the rotation shipped, left out of it until the
     /// user adds them, so an existing mix doesn't change under them.
-    static let optIn: Set<LyricComposition> = [.textMessages, .road, .book]
+    static let optIn: Set<LyricComposition> = [.textMessages, .road, .carousel, .book]
 
     func count(for layout: LyricComposition) -> Int { counts[layout] ?? (Self.optIn.contains(layout) ? 0 : 1) }
 
@@ -741,7 +743,7 @@ enum LyricCompositionGroup: String, CaseIterable, Identifiable {
     var layouts: [LyricComposition] {
         switch self {
         case .calm: return [.scattered, .spoken, .book]
-        case .bold: return [.echo, .hinge, .torque, .road]
+        case .bold: return [.echo, .hinge, .torque, .carousel, .road]
         case .playful: return [.cutout, .portal, .mosaic, .fable, .textMessages]
         }
     }

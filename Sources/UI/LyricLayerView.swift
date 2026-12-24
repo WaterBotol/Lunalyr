@@ -1446,7 +1446,7 @@ struct LyricLayer: View {
         let lines = scene.lines
         guard lines.indices.contains(row), time < lines[row].start, lines[row].start - time < 1 else { return false }
         let style = composition(at: row)
-        guard style == .hinge || style == .portal,
+        guard style == .hinge || style == .portal || style == .carousel,
               let on = StageCarry.comesOn(stageCarry(row, lines: lines, fingerprint: scene.fingerprint), composition: style) else { return false }
         return time >= on
     }
@@ -1524,6 +1524,29 @@ struct LyricLayer: View {
         let runs = cache.phraseRuns(for: lines, fingerprint: fingerprint)
         let style = composition(at: row)
         return StageCarry.make(row, runs: runs, lines: lines) { composition(at: $0) == style }
+    }
+
+    /// The words before (`by` -1) or after line `row` in its run that turn
+    /// Carousel's drum while that line is drawn, in the order they are sung.
+    private func carouselWords(from row: Int, by step: Int, scene: SceneLines, live: Bool) -> [CarouselWord] {
+        let lines = scene.lines
+        var result: [CarouselWord] = [], at = row
+        // A line is drawn from a second ahead of its first word to
+        // `carouselTrail` after the next one's, and a throw settles in under one.
+        guard let edge = step > 0 ? LyricPhraseRuns.firstOnset(of: lines[row + 1]) : LyricPhraseRuns.firstOnset(of: lines[row]) else { return [] }
+        while let carry = stageCarry(at, lines: lines, fingerprint: scene.fingerprint), (step > 0 ? carry.outgoing : carry.incoming) != nil {
+            at += step
+            let words = readingDisplay == .replace ? scene.romanized[at] ?? lines[at].words : lines[at].words
+            let runs = CarouselWord.make(StageRun.make(words, glue: glue(at, words: words, scene: scene, live: live)), seed: at)
+            if step > 0 {
+                result += runs.filter { $0.start < edge + StageMotion.carouselTrail + 1 }
+                guard let last = runs.last, last.start < edge + StageMotion.carouselTrail + 1 else { break }
+            } else {
+                result = runs + result
+                guard let first = runs.first, first.start > edge - 3 else { break }
+            }
+        }
+        return result
     }
 
     /// When a carrying stage line is held until (`StageCarry.heldUntil`).
@@ -1706,6 +1729,10 @@ struct LyricLayer: View {
             if composition == .portal, let hand = carry?.incoming, time < hand.laterStart + 1.5, lines.indices.contains(index - 1) {
                 let before = lines[index - 1]
                 let _ = carry?.incoming?.lastWord = StageRun.make(before.words, glue: LyricRuns.glue(line: before, words: before.words)).last?.text ?? ""
+            }
+            if composition == .carousel {
+                if carry?.incoming != nil { let _ = carry?.incoming?.words = carouselWords(from: index, by: -1, scene: scene, live: live) }
+                if carry?.outgoing != nil { let _ = carry?.outgoing?.words = carouselWords(from: index, by: 1, scene: scene, live: live) }
             }
             let held = StageCarry.heldUntil(carry, composition: composition)
             let pose = LyricPhraseTiming(line: line, nextStart: handOver(after: index, in: lines), time: time,

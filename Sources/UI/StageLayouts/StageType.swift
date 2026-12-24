@@ -102,8 +102,11 @@ enum StageCurve {
 }
 
 extension StageLyricView {
-    func setsAlternate(_ id: Int) -> Bool {
-        settings.editorialTypography && chance(id, 60) < 0.34 && chance(id, 61) < settings.editorialAmount
+    func setsAlternate(_ id: Int) -> Bool { Self.setsAlternate(id, seed: seed, settings: settings) }
+
+    /// The same for a word of another line, by that line's seed.
+    static func setsAlternate(_ id: Int, seed: Int, settings: Settings) -> Bool {
+        settings.editorialTypography && chance(id, 60, seed: seed) < 0.34 && chance(id, 61, seed: seed) < settings.editorialAmount
     }
 
     /// The run as it will be set (`stageWord`), symbol and all, at 100 points.
@@ -180,6 +183,8 @@ enum StageLetters {
     case rise(StageRise)
     /// Hinge: on the wheel.
     case roll(HingeRoll)
+    /// Carousel: round the drum.
+    case turn(CarouselSpot)
 }
 
 struct StageRise {
@@ -208,6 +213,7 @@ struct StageLetterRenderer: TextRenderer {
             let side = abs(rise.from.width) + 8, tall = rise.up * 0.4 + 8
             return EdgeInsets(top: tall, leading: side, bottom: tall, trailing: side)
         case .roll(let roll): return EdgeInsets(top: roll.wheel.height * 1.7, leading: 90, bottom: roll.wheel.height * 1.7, trailing: 90)
+        case .turn(let spot): let room = spot.drum.size * 0.9; return EdgeInsets(top: room, leading: room, bottom: room, trailing: room)
         }
     }
 
@@ -241,6 +247,22 @@ struct StageLetterRenderer: TextRenderer {
                 // From the wheel's own coordinates to this text's.
                 c.translateBy(x: place.at.x - roll.x + middle, y: place.at.y - roll.baseline + bounds.origin.y)
                 c.concatenate(CGAffineTransform(a: place.across, b: 0, c: place.lean, d: place.tall, tx: 0, ty: 0))
+                c.translateBy(x: -local.x, y: -local.y)
+                c.draw(slice, options: .disablesSubpixelQuantization)
+            }
+        case .turn(let spot):
+            let left = slices.map(\.typographicBounds.rect.minX).min() ?? 0, right = slices.map(\.typographicBounds.rect.maxX).max() ?? 0
+            let middle = (left + right) / 2, anchor = spot.anchor
+            for slice in slices {
+                let bounds = slice.typographicBounds, local = CGPoint(x: bounds.rect.midX, y: bounds.origin.y - spot.lift)
+                let dx = Double(local.x - middle), seen = CarouselDrum.seen(spot.angle(dx))
+                guard seen > 0.004 else { continue }
+                let place = spot.project(dx, up: spot.lift)
+                var c = context
+                c.opacity *= seen
+                // From the drum's own coordinates to this text's.
+                c.translateBy(x: place.x - anchor.x + middle, y: place.y - anchor.y + bounds.origin.y)
+                c.concatenate(spot.shape(dx, up: spot.lift))
                 c.translateBy(x: -local.x, y: -local.y)
                 c.draw(slice, options: .disablesSubpixelQuantization)
             }

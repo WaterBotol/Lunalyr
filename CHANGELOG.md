@@ -14,6 +14,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Added
 
+- **Carousel, a new layout.** The song is written round a slowly climbing drum. It is thrown on to each word as it’s sung, the letters leaning with the speed, and sung words pass faintly round the back; a whole verse is one unbroken turn. Choose it in Settings › Look › Layout. Custom Mix leaves it out until you add it.
 - **Float only the song title.** Settings › Look › Text, with the Floating style: **Show the floating lyrics**. Turn it off and only the song title card floats, for the whole song, songs without lyrics included.
 - **Desktop player: swipe for another song.** Two fingers up throw the card off the top, as in the iPhone's app switcher, and the next song comes forward from behind it. Two fingers down put it back in the stack, and the song before drops in from above. It follows your fingers, and goes back if you let go early.
 - **Book: a tag with the song's title.** With **Song title › Whole song**, a thread lies down the page with a card tag at its end: the album cover printed across it, and the title and artist under it in the book's own ink. It hangs like a real card on a thread: left behind as the camera sets off, thrown on as it stops, then swinging until it settles. It replaces the title card there.

@@ -131,9 +131,9 @@ extension LyricComposition {
     /// new face, Hinge's wheel rolls on to the next line's first face,
     /// Portal's window stays as one line gives way to the next in it, and
     /// Road's line steps back as the next line's first word
-    /// lands, then runs on over the crest. The line is held on the stage
+    /// lands, then runs on over the crest, and Carousel is one turn. The line is held on the stage
     /// until that hand-over.
-    var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road }
+    var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road || self == .carousel }
 }
 
 /// What one line's stage carries over from the line before it and on into
@@ -157,6 +157,9 @@ struct StageCarry: Equatable {
         /// The earlier line's last word, which Portal lifts out of its
         /// window as the later line's first comes in.
         var lastWord = ""
+        /// Carousel: the words on the far side of the hand-over that turn
+        /// the drum while this line is on it (`LyricLayer.carouselWords`).
+        var words: [CarouselWord] = []
     }
 
     /// The carry for `row`, given which neighbours share its layout.
@@ -185,6 +188,7 @@ struct StageCarry: Equatable {
         case .torque: return StageMotion.torqueHandover(hand)
         case .hinge: return StageMotion.hingeHandover(hand)
         case .road: return StageMotion.roadHandover(hand)
+        case .carousel: return StageMotion.carouselHandover(hand)
         default: return StageMotion.portalHandover(hand)
         }
     }
@@ -196,6 +200,8 @@ struct StageCarry: Equatable {
         switch composition {
         case .hinge: return StageMotion.hingeHandover(hand)
         case .portal: return StageMotion.portalHandover(hand)
+        // (The layer looks for it no more than a second ahead.)
+        case .carousel: return max(StageMotion.carouselHandover(hand) - StageMotion.carouselAhead, hand.laterStart - 0.98)
         default: return nil
         }
     }
@@ -206,6 +212,7 @@ struct StageCarry: Equatable {
         case .torque: return StageMotion.torqueHandover(hand) + StageMotion.torqueHandoverSpan
         case .hinge: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
         case .road: return StageMotion.roadHandover(hand) + StageMotion.roadHandoverSpan
+        case .carousel: return StageMotion.carouselHandover(hand) + StageMotion.carouselTrail
         default: return StageMotion.portalHandover(hand) + StageMotion.portalLift
         }
     }

@@ -16,7 +16,7 @@ import SwiftUI
 
 extension LyricComposition {
     /// Layouts drawn by `StageLyricView`.
-    var fillsStage: Bool { [.hinge, .portal, .mosaic, .torque, .fable, .road].contains(self) }
+    var fillsStage: Bool { [.hinge, .portal, .mosaic, .torque, .fable, .road, .carousel].contains(self) }
 }
 
 /// One glued run of a line: "beau" "ti" "ful" is a single run, shown
@@ -632,6 +632,7 @@ struct StageLyricView: View {
         // Erased: one more concrete branch here made the Release optimizer
         // crash (Swift 6.4.2, "non-terminating conformance substitution").
         case .road: AnyView(roadBody(runs: runs, shown: shown))
+        case .carousel: AnyView(carouselBody(runs: runs, shown: shown))
         default: portalBody(runs: runs, shown: shown)
         }
     }
@@ -645,6 +646,7 @@ struct StageLyricView: View {
         case .torque: return torqueOwnsReduceMotion
         case .fable: return fableOwnsReduceMotion
         case .road: return roadOwnsReduceMotion
+        case .carousel: return carouselOwnsReduceMotion
         case .portal: return portalOwnsReduceMotion
         default: return false
         }
@@ -662,7 +664,9 @@ extension StageLyricView {
     ]
 
     /// A steady 0...1 for a line (`word` nil) or one of its words and a salt.
-    func chance(_ word: Int?, _ salt: Int) -> Double {
+    func chance(_ word: Int?, _ salt: Int) -> Double { Self.chance(word, salt, seed: seed) }
+
+    static func chance(_ word: Int?, _ salt: Int, seed: Int) -> Double {
         var value = UInt64(truncatingIfNeeded: abs(seed) &* 2654435761 &+ (word ?? 977) &* 40503 &+ salt &* 9973)
         value ^= value >> 13; value = value &* 0x2545F4914F6CDD1D; value ^= value >> 29
         return Double(value % 10_000) / 10_000
