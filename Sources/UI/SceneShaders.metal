@@ -513,8 +513,9 @@ VERT(wlFireworksVertex, Streak) {
         float a = hh.x * 6.2831853, up = hh.y * 2.0 - 1.0; float3 ball = float3(cos(a) * sqrt(1.0 - up * up), up, sin(a) * sqrt(1.0 - up * up));
         if (kind == 0) {
             // A round shell, some with a heart of another colour, some rings.
-            float form = fract(e.w * 29.0); bool heart = own % 4 == 0; float2 way = form > 0.66 ? float2(cos(float(own) / 130.0 * 6.2831853), 0.42 * sin(float(own) / 130.0 * 6.2831853)) : ball.xy; float reach = (heart ? 0.17 : 0.36) * (0.62 + 0.50 * e.y); head = centre + flung(way, reach, 3.2, 0.075, e.x); tail = centre + flung(way, reach, 3.2, 0.075, max(0.0, e.x - 0.05 - 0.16 * gone));
-            light = pow(gone, 1.5) * (0.75 + 0.5 * fract(hh.x * 13.0)) * (e.x > 1.1 ? 0.55 + 0.9 * step(0.5, fract(hh.y * 17.0 + floor(e.x * 22.0) * 0.37)) : 1.0); ink = mix(album(stops, heart ? hue + 2.0 : hue, 0.74), float3(1.0), 0.65 * exp(-e.x * 4.5)); thick = 0.0021;
+            float form = fract(e.w * 29.0); bool heart = own % 4 == 0; float2 way = form > 0.66 ? float2(cos(float(own) / 130.0 * 6.2831853), 0.42 * sin(float(own) / 130.0 * 6.2831853)) : ball.xy; float reach = (heart ? 0.17 : 0.36) * (0.62 + 0.50 * e.y); head = centre + flung(way, reach, 3.2, 0.075, e.x); tail = centre + flung(way, reach, 3.2, 0.075, form > 0.66 && !heart ? e.x * 0.84 : max(0.0, e.x - 0.05 - 0.16 * gone));
+            light = pow(gone, 1.5) * (0.75 + 0.5 * fract(hh.x * 13.0)) * (e.x > 1.1 ? 0.55 + 0.9 * step(0.5, fract(hh.y * 17.0 + floor(e.x * 22.0) * 0.37)) : 1.0); light *= 0.06 + 0.94 * smoothstep(0.02, 0.24, e.x); // (All of them lie on each other as it breaks.)
+            ink = mix(album(stops, heart ? hue + 2.0 : hue, 0.74), float3(1.0), 0.65 * exp(-e.x * 4.5)); thick = 0.0021;
         } else if (kind == 1) {
             // A crackling one: short bright bits that go out at random.
             float reach = 0.26 * (0.25 + 0.75 * fract(hh.x * 9.0)) * (0.6 + 0.6 * e.y); float t = e.x; head = centre + flung(ball.xy, reach, 5.0, 0.12, t); float2 bit = float2(cos(a * 7.0), sin(a * 7.0)) * 0.010; tail = head - bit; light = 1.5 * gone * step(0.52, fract(hh.y * 31.0 + floor(t * 28.0) * 0.37)); ink = mix(album(stops, hue + 1.0, 0.88), float3(1.0), 0.55); thick = 0.0024;
