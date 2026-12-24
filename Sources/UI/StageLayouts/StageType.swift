@@ -166,8 +166,9 @@ extension StageLyricView {
                 .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: maxWidth).frame(height: line * 1.25)
         }
     }
-    /// A reading's size against its word's: as Fable sets them.
-    static let stageReadingRatio: CGFloat = 0.36
+    /// A reading's size against its word's: a little over Fable's, as these
+    /// layouts' words are smaller (Mosaic's most of all, on their tiles).
+    static let stageReadingRatio: CGFloat = 0.42
     /// The room it takes under the word's line.
     static func stageReadingSlot(_ size: CGFloat) -> CGFloat { readingSlot(size, ratio: stageReadingRatio) }
 

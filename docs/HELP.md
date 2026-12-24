@@ -68,7 +68,7 @@ Lyrics in Japanese, Chinese or Korean can show their reading under the line (rom
 
 ## Where lyrics come from
 
-Lunalyr asks the lyric services you have turned on and keeps the best-timed result: word-by-word timing beats line timing, whatever the source. It reads the Music app's own lyrics on your Mac first, then Lyrics+ / KPoe, Musixmatch, the AMLL TTML DB, LRCLIB, NetEase Cloud Music, QQ Music, Kugou, Kuwo, PetitLyrics, Deezer, Migu Music, VIBE, Genie Music and LyricFind (YouTube Music), with lyrics.ovh as a plain-text fallback. Soda Music is there too, off by default. Files saved by [Lyrimuse](https://github.com/Yudaotor/lyrimuse) (LRC, TTML and YRC) are read as well.
+Lunalyr asks the lyric services you have turned on and keeps the best-timed result: word-by-word timing beats line timing, whatever the source. It reads the Music app's own lyrics on your Mac first, then Lyrics+ / KPoe, Musixmatch, the AMLL TTML DB, LRCLIB, NetEase Cloud Music, QQ Music, Kugou, Kuwo, PetitLyrics, Deezer, Migu Music, VIBE, Genie Music and LyricFind (YouTube Music), with lyrics.ovh as a plain-text fallback. Soda Music is there too, off by default.
 
 In **Settings › Timing & sources** you can reorder or turn off sources, pick another result for a song, search every source again, import an LRC or TTML file, and nudge a song's timing; the timing is remembered for that recording.
 

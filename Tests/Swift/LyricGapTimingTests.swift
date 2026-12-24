@@ -152,7 +152,7 @@ final class LyricGapTimingTests: XCTestCase {
         }
         // LRCLIB, NetEase's LRC, Kugou, Kuwo, local files and imports: the
         // 34-second break after "Hold on" is no longer one held line.
-        for source in ["LRCLIB", "NetEase", "Kugou Music", "Kuwo Music", "Lyrimuse local files", "Imported lyrics"] {
+        for source in ["LRCLIB", "NetEase", "Kugou Music", "Kuwo Music", "Imported lyrics"] {
             XCTAssertTrue(shown(source).infersPauses, source)
             // Its estimated words are lit over the singing, not the break.
             var expected = lines

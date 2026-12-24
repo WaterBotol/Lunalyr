@@ -146,4 +146,12 @@ final class StageReadingRevealTests: XCTestCase {
         // 一回 is one word, one run, read whole, however it was timed.
         XCTAssertEqual(stage(line("mou ikkai", ["も", "う", "一", "回"])), "mou | ikkai")
     }
+
+    /// A reading stands still under its word's place, so it waits for the
+    /// word to come down rather than lie under it on the way.
+    func testAReadingComesOnceItsWordHasLanded() {
+        XCTAssertEqual(StageLyricView.readingLands(10, at: 9.5), 0)
+        XCTAssertEqual(StageLyricView.readingLands(10, at: 10.05), 0)
+        XCTAssertEqual(StageLyricView.readingLands(10, at: 10.3), 1)
+    }
 }

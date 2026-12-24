@@ -69,6 +69,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- **Two versions of a song under one name.** An artist can list a Japanese song and its English version under the same title, on two albums and nearly the same length. The original could be given the English version’s lyrics; the album now decides, and lyrics saved before are looked up again.
+- **The action word list opens at once.** Opening it built all 396 rows and their menus together, which held Settings up for over four seconds, and each change after it for half a second. Rows are now made as they come into view, and there is a search field over them. The symbol list is the same.
+- **Mosaic, Hinge, Portal and Carousel: readings wait for their words.** A reading showed in its place before its word had come down, so the two lay over each other for a moment. They are also a little larger.
 - **Action words no longer cover the words beside them** in Scattered and Echo. The line leaves room for what a word is about to do.
 - **Word entrances:** Satin Ribbon and Split Ink colour the letters only, without square blocks at the word's ends; Cutout · Fold and Slide no longer cut off a word's last letter as it arrives.
 - **Wallpapers:** Ripple, Mirror and Waves are the right way up, and Waves has a sky; Kaleido has no missing wedge and keeps its pattern; Clouds is soft instead of blocky; Fractal has detail inside its shape.
@@ -93,6 +96,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Removed
 
+- **Lyrimuse local files.** Lunalyr no longer reads lyrics from a folder of Lyrimuse exports, and the setting is gone. Where a song’s two files there held two languages, the lines took turns between them. Files in the folder are left alone, and importing an LRC or TTML file for a song works as before.
 - **Five visualisers and fifteen GPU effects.** Silk Ribbons, Wavefield Original, Wavecore, Light 3D and Colour Strata; and Plasma, Kaleidoscope, Aurora, Fractal, Marble, Silk, Mirror, Rings, Vortex, Orbit, Strata, Curtains, Ribbons, Prism and Tidal. If one was chosen, its nearest takes its place.
 - Karaoke's five scenes drawn in code (City at Night, Rain on Glass, Sunset Sea, Aurora and Highway) and **Background › Scene Only**. A song with no music video and no drama clips now shows your own wallpaper behind the lyrics; on the full-screen display, or where Your wallpaper would show through, your desktop picture is drawn there (over the cover's colours when it can't be read), never black. A saved Scene background becomes Music Video, Else Dramas.
 

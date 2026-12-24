@@ -74,7 +74,7 @@ final class LyricsFetcher {
         /// The match on screen when the lookup ended.
         var shown: LyricCandidate?
     }
-    typealias SourceFetch = @Sendable (LyricSourceID, LyricQuery, String) async throws -> LyricCandidate?
+    typealias SourceFetch = @Sendable (LyricSourceID, LyricQuery) async throws -> LyricCandidate?
     /// How long a lookup holds back before showing what it has, and how long
     /// each source may take. Slow sources keep answering in the background
     /// while their answer could still matter.
@@ -107,7 +107,7 @@ final class LyricsFetcher {
         self.misses = misses
         self.isOnline = isOnline
         self.tracer = tracer
-        fetchSource = fetch ?? { id, query, folder in try await LyricsFetcher.fetch(id, query: query, localFolder: folder) }
+        fetchSource = fetch ?? { id, query in try await LyricsFetcher.fetch(id, query: query) }
     }
     /// Queries every enabled source at once and reports progress as they
     /// answer. A match is shown as soon as nothing pending could beat it, or
@@ -168,9 +168,8 @@ final class LyricsFetcher {
                 offered = recent.rejected
             }
         }
-        let localPrint = local.contains(.lyrimuse) ? LocalLyricBridge.fingerprint(query, folder: options.localFolder) : nil
         let collected = await collect(query, options: options, local: local, online: online, seeded: (saved.map { [$0] } ?? []) + offered,
-                                      states: states, pinned: pinned, automatic: !force, localPrint: localPrint, onUpdate: onUpdate)
+                                      states: states, pinned: pinned, automatic: !force, onUpdate: onUpdate)
         var report = collected.report
         let queried = !collected.asked.isDisjoint(with: online)
         report.cached = saved != nil
@@ -257,43 +256,9 @@ final class LyricsFetcher {
         if ceiling != timing { return ceiling > timing }
         return lead(source, timing: timing) < lead(best, timing: timing)
     }
-    /// Re-reads only the local lyric files after they change, keeping the
-    /// online candidates already found. Nil when nothing relevant changed.
-    func refreshLocal(_ query: LyricQuery, previous: LyricLookupReport,
-                      options given: LyricSourceOptions.Snapshot? = nil) async -> LyricLookupReport? {
-        let options: LyricSourceOptions.Snapshot
-        if let given { options = given } else { options = await MainActor.run { LyricSourceOptions.shared.snapshot } }
-        guard query.duration > 0, !previous.pinned, options.enabled.contains(.lyrimuse) else { return nil }
-        let print = LocalLyricBridge.fingerprint(query, folder: options.localFolder)
-        guard print != previous.localPrint else { return nil }
-        let outcome = await Self.bounded(.lyrimuse, query: query, folder: options.localFolder, timing: timing, fetch: fetchSource)
-        guard !Task.isCancelled else { return nil }
-        let known = previous.candidates + previous.rejected.map(\.candidate)
-        let before = known.first { $0.source == .lyrimuse }
-        var report = previous
-        report.localPrint = print
-        guard !Self.sameResult(before?.result, outcome.candidate?.result) else { return report }
-        var found = known.filter { $0.source != .lyrimuse }
-        if let candidate = outcome.candidate { found.append(candidate) }
-        let screened = Self.screen(found, query: query, options: options)
-        let best = Self.choose(screened.accepted, query: query, options: options)
-        // Only the local file changed: switch when it wins now or was what showed.
-        let localWasShown = before.map { Self.sameResult($0.result, previous.result) } ?? false
-        let shown = best?.source == .lyrimuse || localWasShown ? best : known.first { Self.sameResult($0.result, previous.result) }
-        var states = previous.states
-        states[.lyrimuse] = outcome.state
-        report.candidates = screened.accepted
-        report.rejected = screened.rejected
-        report.states = Self.annotate(states, screened, shown: shown?.source, query: query)
-        if !Self.sameResult(shown?.result, previous.result) {
-            report.result = shown?.result
-            report.revision = previous.revision + 1
-        }
-        return report
-    }
     private func collect(_ query: LyricQuery, options: LyricSourceOptions.Snapshot, local: [LyricSourceID], online: [LyricSourceID],
                          seeded: [LyricCandidate], states initial: [LyricSourceID: String], pinned: Result?, automatic: Bool,
-                         localPrint: String?, onUpdate: (@Sendable (LyricLookupReport) async -> Void)?) async -> Collected {
+                         onUpdate: (@Sendable (LyricLookupReport) async -> Void)?) async -> Collected {
         let sources = local + online
         var found: [LyricSourceID: LyricCandidate] = [:]
         for candidate in seeded { found[candidate.source] = candidate }
@@ -302,12 +267,11 @@ final class LyricsFetcher {
         var pending = Set(sources), answered: Set<LyricSourceID> = [], stopped: Set<LyricSourceID> = []
         var offline = false
         var publication = Publication(options: options, query: query, locked: pinned != nil)
-        let fetch = fetchSource, timing = timing, folder = options.localFolder
+        let fetch = fetchSource, timing = timing
         func report(_ screened: Screened, complete: Bool) -> LyricLookupReport {
             LyricLookupReport(result: publication.shown?.result ?? pinned, candidates: screened.accepted,
                               states: Self.annotate(states, screened, shown: publication.shown?.source, query: query), pinned: pinned != nil,
-                              rejected: screened.rejected, revision: publication.revision, isComplete: complete, offline: offline,
-                              localPrint: localPrint)
+                              rejected: screened.rejected, revision: publication.revision, isComplete: complete, offline: offline)
         }
         // Each source runs as its own task, so one can be stopped on its own.
         var running: [LyricSourceID: Task<Outcome, Never>] = [:]
@@ -330,7 +294,7 @@ final class LyricsFetcher {
                 // A cancelled lookup asks nothing more; pending sources it never
                 // started simply end with the group.
                 for id in ids where running[id] == nil && !stopped.contains(id) && !Task.isCancelled {
-                    let task = Task { await Self.bounded(id, query: query, folder: folder, timing: timing, fetch: fetch) }
+                    let task = Task { await Self.bounded(id, query: query, timing: timing, fetch: fetch) }
                     running[id] = task
                     LyricTrace.emit(LyricTraceEvent(kind: .sourceStart, source: id.rawValue))
                     group.addTask { await withTaskCancellationHandler { .outcome(await task.value) } onCancel: { task.cancel() } }
@@ -365,7 +329,7 @@ final class LyricsFetcher {
                     group.addTask {
                         try? await Task.sleep(nanoseconds: Self.nanoseconds(timing.appleRetry))
                         guard !Task.isCancelled else { return .outcome(Outcome(id: .appleMusicCache, candidate: nil, state: "Cancelled")) }
-                        var retry = await Self.bounded(.appleMusicCache, query: query, folder: folder, timing: timing, fetch: fetch)
+                        var retry = await Self.bounded(.appleMusicCache, query: query, timing: timing, fetch: fetch)
                         if retry.candidate == nil, !Task.isCancelled {
                             retry.state = "No matching lyrics cached. Open Lyrics in Music to load them."
                         }
@@ -747,13 +711,9 @@ final class LyricsFetcher {
     static func rejection(_ candidate: LyricCandidate, query: LyricQuery) -> String? {
         let duration = candidate.duration ?? 0
         let timed = duration.isFinite && duration > 0 && query.duration > 0
-        // A local export whose artist matches is not rejected on its [length:],
-        // as before: the files are written for the playing track. Without an
-        // artist, the length is all that confirms the recording.
-        let lengthDecides = !(candidate.source == .lyrimuse && query.hasArtist)
         let match = ll_recording_match(
             LyricQuery.similarity(query.title, candidate.title), query.artistScore(candidate.artist),
-            query.hasArtist ? 1 : 0, query.hasArtist ? 0 : 1, lengthDecides ? 1 : 0,
+            query.hasArtist ? 1 : 0, query.hasArtist ? 0 : 1, 1,
             query.duration, duration
         )
         switch match {
@@ -878,13 +838,13 @@ final class LyricsFetcher {
         }
         return chosen
     }
-    private static func bounded(_ id: LyricSourceID, query: LyricQuery, folder: String, timing: Timing,
+    private static func bounded(_ id: LyricSourceID, query: LyricQuery, timing: Timing,
                                 fetch: @escaping SourceFetch) async -> Outcome {
         let began = LyricTrace.isOn ? Date() : nil
         return await withTaskGroup(of: Outcome.self) { group in
             group.addTask {
                 do {
-                    let candidate = try await LyricTrace.within(source: id) { try await fetch(id, query, folder) }
+                    let candidate = try await LyricTrace.within(source: id) { try await fetch(id, query) }
                     return Outcome(id:id,candidate:candidate,state:candidate == nil ? "No usable match / unavailable" : "Match found",answered:true)
                 } catch is CancellationError { return Outcome(id:id,candidate:nil,state:"Cancelled") }
                 catch { return Outcome(id:id,candidate:nil,state:error.localizedDescription,offline:LyricHTTP.isOffline(error)) }
@@ -907,7 +867,7 @@ final class LyricsFetcher {
     /// One source's real lookup. `aliases`, `titles` and `otherNames` are
     /// the app's own by default; a diagnostic run passes its own so their
     /// answers are kept apart from the app's.
-    static func fetch(_ id: LyricSourceID, query: LyricQuery, localFolder: String, aliases: ArtistAliases = .shared,
+    static func fetch(_ id: LyricSourceID, query: LyricQuery, aliases: ArtistAliases = .shared,
                       titles: OriginalTitles = .shared, otherNames: Bool = ArtistAliases.enabled) async throws -> LyricCandidate? {
         try Task.checkCancellation()
         func original(_ search: (LyricQuery) async throws -> LyricCandidate?) async throws -> LyricCandidate? {
@@ -927,7 +887,6 @@ final class LyricsFetcher {
         case .kuwo: return try await original { q in try await alias(q) { try await AdditionalLyricsProviders.kuwo($0) } }
         case .lyricsOVH: return try await AdditionalLyricsProviders.lyricsOVH(query)
         case .lrclib: return try await original { try await lrclib($0) }
-        case .lyrimuse: return try LocalLyricBridge.candidate(query, folder: localFolder)
         case .amll: return try await original { try await AMLLLyricsProvider.lookup($0) }
         // One lookup per song, under the names the player gave: no other-name or alias retries.
         case .musixmatch:

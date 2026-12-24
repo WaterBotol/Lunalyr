@@ -24,7 +24,7 @@ final class LyricAgreementTests: XCTestCase {
                      title: "Our Song", artist: "Our Artist", duration: 180, score: 0)
     }
     private func options(_ order: [LyricSourceID], _ mode: LyricSourceOptions.Mode = .smart) -> LyricSourceOptions.Snapshot {
-        .init(enabled: order, mode: mode, localFolder: "", localVersion: "")
+        .init(enabled: order, mode: mode)
     }
 
     func testWordsAndTimingComparisons() {

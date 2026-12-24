@@ -36,7 +36,7 @@ final class LyricLookupProgressTests: XCTestCase {
     // MARK: - Publication policy
 
     func testFirstMatchWaitsForTheGracePeriodUnlessNothingCouldBeatIt() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart)
         var publication = LyricsFetcher.Publication(options: options, query: query)
         let line = candidate(.lrclib, tier: 1)
         XCTAssertEqual(publication.step(best: line, settled: false, graceOver: false, settleOver: false), .wait)
@@ -47,7 +47,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testOnlyAHigherRankedMatchReplacesWhatIsShowing() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib, .lyricsOVH], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib, .lyricsOVH], mode: .smart)
         var publication = LyricsFetcher.Publication(options: options, query: query)
         _ = publication.step(best: candidate(.lyricsPlus, tier: 0), settled: false, graceOver: true, settleOver: false)
         // Plain text from a source lower in the order never replaces it.
@@ -65,7 +65,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testSavedChoicesAreNeverReplacedAndMusicsOwnLyricsLeadOnlyTheirTiming() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .netEase], mode: .smart)
         var locked = LyricsFetcher.Publication(options: options, query: query, locked: true)
         XCTAssertEqual(locked.step(best: candidate(.netEase, tier: 3), settled: true, graceOver: true, settleOver: true), .wait)
         XCTAssertEqual(locked.revision, 1)
@@ -80,7 +80,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testMusicsOwnWordTimingTakesOverAMatchThatWasAlreadyUpgraded() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .lrclib], mode: .smart)
         var publication = LyricsFetcher.Publication(options: options, query: query)
         _ = publication.step(best: candidate(.lrclib, tier: 1), settled: true, graceOver: true, settleOver: false)
         XCTAssertEqual(publication.step(best: candidate(.lyricsPlus, tier: 3), settled: true, graceOver: true, settleOver: false), .publish)
@@ -94,7 +94,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testSettlesOnlyWhenNoPendingSourceCouldWin() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib, .kuwo], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib, .kuwo], mode: .smart)
         let words = candidate(.netEase, tier: 3)
         // Lyrics+ ranks first on a tie, and LRCLIB's word timing leads every other source's.
         XCTAssertFalse(LyricsFetcher.isSettled(words, pending: [.lyricsPlus], query: query, options: options))
@@ -140,7 +140,7 @@ final class LyricLookupProgressTests: XCTestCase {
     /// Answers after `delay` seconds, or not at all when cancelled first.
     private func fetcher(_ script: [LyricSourceID: (delay: Double, candidate: LyricCandidate?)], calls: Calls,
                          online: Bool = true, misses: LyricMissCache = LyricMissCache()) -> LyricsFetcher {
-        LyricsFetcher(cacheFolder: folder, timing: fast, misses: misses, isOnline: { online }) { id, _, _ in
+        LyricsFetcher(cacheFolder: folder, timing: fast, misses: misses, isOnline: { online }) { id, _ in
             await calls.add(id)
             guard let step = script[id] else { return nil }
             try await Task.sleep(nanoseconds: UInt64(step.delay * 1_000_000_000))
@@ -149,7 +149,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
     /// Each source waits for its gate, if it has one, then answers.
     private func gated(_ answers: [LyricSourceID: LyricCandidate?], gates: [LyricSourceID: Gate], calls: Calls) -> LyricsFetcher {
-        LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _, _ in
+        LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _ in
             await calls.add(id)
             await gates[id]?.wait()
             return answers[id] ?? nil
@@ -157,7 +157,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testSlowSourceDoesNotHoldBackAFastMatch() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart)
         let calls = Calls(), updates = Updates(), slow = Gate()
         // Lyrics+ only answers once something is showing.
         let lookup = gated([.lrclib: candidate(.lrclib, tier: 1), .lyricsPlus: nil], gates: [.lyricsPlus: slow], calls: calls)
@@ -175,7 +175,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testEachHigherRankedMatchReplacesTheLastAndTheBestIsCached() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart)
         let calls = Calls(), updates = Updates(), netEase = Gate(), lyricsPlus = Gate()
         // Line timing shows first; NetEase's word timing replaces it; Lyrics+
         // then ties on timing and is first in the order, so it replaces that.
@@ -205,13 +205,13 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testMusicsOwnLyricsAreCheckedAgainAndReplaceTheFirstMatch() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lrclib], mode: .smart)
         let calls = Calls(), updates = Updates()
         let apple = candidate(.appleMusicCache, tier: 3), line = candidate(.lrclib, tier: 1)
         // A long grace period: the first match can only show early if Music's
         // pending second look does not count as a source still to answer.
         let timing = LyricsFetcher.Timing(grace: 30, upgradeSettle: 0.1, appleRetry: 1, lrclibLimit: 3, sourceLimit: 3)
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _, _ in
+        let lookup = LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _ in
             await calls.add(id)
             if id == .lrclib { return line }
             return await calls.count(.appleMusicCache) > 1 ? apple : nil
@@ -228,11 +228,11 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testMusicsLateLyricsReplaceAMatchEvenAfterTheUpgrade() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .lrclib], mode: .smart)
         let calls = Calls(), updates = Updates(), lyricsPlus = Gate(), music = Gate()
         let line = candidate(.lrclib, tier: 1), words = candidate(.lyricsPlus, tier: 3), own = candidate(.appleMusicCache, tier: 3)
         let timing = LyricsFetcher.Timing(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.05, lrclibLimit: 3, sourceLimit: 3)
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _, _ in
+        let lookup = LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _ in
             await calls.add(id)
             switch id {
             case .lrclib: return line
@@ -259,8 +259,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testMusicsOwnLyricsNeedNoNetworkButASearchAsksEverySource() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .netEase, .lrclib, .qqMusic], mode: .smart,
-                                                  localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .netEase, .lrclib, .qqMusic], mode: .smart)
         let calls = Calls()
         let lookup = fetcher([.appleMusicCache: (0, candidate(.appleMusicCache, tier: 3))], calls: calls)
         let report = await lookup.lookup(query, options: options)
@@ -282,12 +281,12 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testAnAutomaticLookupAsksEverySourceLikeASearch() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart)
         let words = candidate(.lyricsPlus, tier: 3), netEase = Gate(), stopped = Flag()
         // Lyrics+ has word timing and LRCLIB nothing better; NetEase, lower in
         // the order, could only tie, but it is asked all the same, as a search
         // asks it (the owner, 20 Nov 2026).
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _, _ in
+        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _ in
             switch id {
             case .lyricsPlus: return words
             case .netEase:
@@ -310,7 +309,7 @@ final class LyricLookupProgressTests: XCTestCase {
 
         // A search asks every source, so all the alternatives are listed.
         let open = Gate()
-        let search = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _, _ in
+        let search = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _ in
             if id == .netEase { await open.wait(); return nil }
             return id == .lyricsPlus ? words : nil
         }
@@ -321,7 +320,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testMissesAreRememberedBrieflyButNotWhenOffline() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart)
         let calls = Calls()
         let lookup = fetcher([:], calls: calls)
         let first = await lookup.lookup(query, options: options)
@@ -361,11 +360,11 @@ final class LyricLookupProgressTests: XCTestCase {
 
     func testAReplayDoesNotRenewAnOlderMiss() async {
         struct Busy: Error {}
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart)
         let clock = FakeClock(), calls = Calls()
         // LRCLIB has nothing; NetEase keeps failing, so it is asked every time.
         let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, misses: LyricMissCache(lifetime: 600, clock: { clock.now }),
-                                   isOnline: { true }) { id, _, _ in
+                                   isOnline: { true }) { id, _ in
             await calls.add(id)
             if id == .netEase { throw Busy() }
             return nil
@@ -385,7 +384,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testCloseMatchesAreListedAgainOnAReplayWithoutAsking() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart)
         let calls = Calls()
         // Another edit, six seconds longer than the recording playing.
         let lookup = fetcher([.lrclib: (0, candidate(.lrclib, tier: 1, duration: 186))], calls: calls)
@@ -401,9 +400,9 @@ final class LyricLookupProgressTests: XCTestCase {
 
     func testOnlySourcesThatAnsweredAreSkippedOnAReplay() async {
         struct Busy: Error {}
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart)
         let calls = Calls()
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _, _ in
+        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, _ in
             await calls.add(id)
             if id == .lrclib { throw Busy() }
             return nil
@@ -417,7 +416,7 @@ final class LyricLookupProgressTests: XCTestCase {
     }
 
     func testStreamsAndSavedChoicesNeedNoLookup() async throws {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart)
         let calls = Calls()
         let lookup = fetcher([.lrclib: (0, candidate(.lrclib, tier: 1))], calls: calls)
         let stream = await lookup.lookup(LyricQuery(title: "Radio One", artist: "", album: nil, duration: 0), options: options)
@@ -431,35 +430,8 @@ final class LyricLookupProgressTests: XCTestCase {
         XCTAssertEqual(made, 0)
     }
 
-    func testEditingTheTracksLocalFileReReadsOnlyThatSource() async throws {
-        let lyrics = folder.appendingPathComponent("Lyrimuse", isDirectory: true)
-        try FileManager.default.createDirectory(at: lyrics, withIntermediateDirectories: true)
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyrimuse, .lrclib], mode: .smart, localFolder: lyrics.path, localVersion: "")
-        let calls = Calls(), plain = candidate(.lrclib, tier: 0)
-        // Network sources are stubbed; the local source is read for real.
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { id, query, path in
-            await calls.add(id)
-            if id == .lrclib { return plain }
-            return try LocalLyricBridge.candidate(query, folder: path)
-        }
-        let first = await lookup.lookup(query, options: options)
-        XCTAssertEqual(source(of: first.result), LyricSourceID.lrclib.title)
-        let unrelated = lyrics.appendingPathComponent("Another Tune.lrc")
-        try "[ti:Another Tune]\n[ar:Our Artist]\n[00:01.00]Elsewhere".write(to: unrelated, atomically: false, encoding: .utf8)
-        let ignored = await lookup.refreshLocal(query, previous: first, options: options)
-        XCTAssertNil(ignored)
-        let file = lyrics.appendingPathComponent("Our Artist - Our Song.lrc")
-        try "[ti:Our Song]\n[ar:Our Artist]\n[length:03:00]\n[00:01.00]Sing along\n[00:04.00]Next line".write(to: file, atomically: false, encoding: .utf8)
-        let update = await lookup.refreshLocal(query, previous: first, options: options)
-        XCTAssertEqual(update?.revision, first.revision + 1)
-        XCTAssertTrue(update?.candidates.first.map { $0.source == .lyrimuse && $0.duration == 180 } ?? false)
-        if case .synced(let lines, _)? = update?.result { XCTAssertEqual(lines.count, 2) } else { XCTFail("Local lyrics should show") }
-        let made = await calls.count(.lrclib)
-        XCTAssertEqual(made, 1)
-    }
-
     func testResultsThatDifferOnlyInTranslationsAreNotTheSame() {
-        let provenance = LyricsFetcher.Provenance(precision: "Line-synced", source: "Lyrimuse local files")
+        let provenance = LyricsFetcher.Provenance(precision: "Line-synced", source: "Imported lyrics")
         let line = LyricsFetcher.makeLine(text: "Sing along", start: 1, end: 3)
         var translated = line
         translated.translation = "Canta conmigo"
@@ -468,44 +440,5 @@ final class LyricLookupProgressTests: XCTestCase {
         XCTAssertTrue(LyricsFetcher.sameResult(.synced([line], provenance), .synced([line], provenance)))
         XCTAssertFalse(LyricsFetcher.sameResult(.synced([line], provenance), .synced([translated], provenance)))
         XCTAssertFalse(LyricsFetcher.sameResult(.synced([line], provenance), .synced([timedByStart], provenance)))
-    }
-
-    func testAnEditThatOnlyAddsTranslationsReplacesTheLines() async throws {
-        let lyrics = folder.appendingPathComponent("Translated", isDirectory: true)
-        try FileManager.default.createDirectory(at: lyrics, withIntermediateDirectories: true)
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyrimuse], mode: .smart, localFolder: lyrics.path, localVersion: "")
-        let lookup = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, query, path in
-            try LocalLyricBridge.candidate(query, folder: path)
-        }
-        let file = lyrics.appendingPathComponent("Our Artist - Our Song.lrc")
-        let header = "[ti:Our Song]\n[ar:Our Artist]\n[length:03:00]\n"
-        try (header + "[00:01.00]Sing along\n[00:04.00]Next line").write(to: file, atomically: false, encoding: .utf8)
-        let first = await lookup.lookup(query, options: options)
-        XCTAssertEqual(first.revision, 1)
-        // The same lines, each now with a translation at its timestamp.
-        try (header + "[00:01.00]Sing along\n[00:01.00]Canta conmigo\n[00:04.00]Next line\n[00:04.00]La siguiente")
-            .write(to: file, atomically: false, encoding: .utf8)
-        let update = await lookup.refreshLocal(query, previous: first, options: options)
-        XCTAssertEqual(update?.revision, first.revision + 1)
-        guard case .synced(let lines, _)? = update?.result else { return XCTFail("The edited file should show") }
-        XCTAssertEqual(lines.map(\.translation), ["Canta conmigo", "La siguiente"])
-    }
-
-    func testFingerprintCoversOnlyTheTracksFilesIncludingEditsInPlace() throws {
-        let lyrics = folder.appendingPathComponent("Prints", isDirectory: true)
-        try FileManager.default.createDirectory(at: lyrics, withIntermediateDirectories: true)
-        let own = lyrics.appendingPathComponent("Our Song.lrc")
-        try "[00:01.00]One".write(to: own, atomically: false, encoding: .utf8)
-        let before = LocalLyricBridge.fingerprint(query, folder: lyrics.path)
-        try "[00:01.00]Other".write(to: lyrics.appendingPathComponent("Different.lrc"), atomically: false, encoding: .utf8)
-        XCTAssertEqual(LocalLyricBridge.fingerprint(query, folder: lyrics.path), before)
-        let handle = try FileHandle(forWritingTo: own)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data("\n[00:02.00]Two".utf8))
-        try handle.close()
-        let edited = LocalLyricBridge.fingerprint(query, folder: lyrics.path)
-        XCTAssertNotEqual(edited, before)
-        try "<tt/>".write(to: lyrics.appendingPathComponent("Our Song.ttml"), atomically: false, encoding: .utf8)
-        XCTAssertNotEqual(LocalLyricBridge.fingerprint(query, folder: lyrics.path), edited)
     }
 }

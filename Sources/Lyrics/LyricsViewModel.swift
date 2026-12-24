@@ -94,7 +94,6 @@ final class LyricsViewModel: ObservableObject {
     private var generation = UUID()
     private var lookupTask: Task<Void,Never>?
     private var upgradeTask: Task<Void,Never>?
-    private var localTask: Task<Void,Never>?
     private var originalResult: LyricsFetcher.Result?
     /// Latest progress of this track's lookup, and how it was started.
     private var report: LyricLookupReport?
@@ -107,10 +106,6 @@ final class LyricsViewModel: ObservableObject {
     /// Retries this track has had because a lookup looked offline while the
     /// Mac had a connection.
     private var onlineRetries = 0
-    /// Local lyric files changed while the lookup was still collecting; they
-    /// are re-read once it completes, without asking the services again.
-    private var localChangedDuringLookup = false
-    private let localWatcher = LocalLyricsWatcher()
 
     var currentQuery: LyricQuery? {
         guard let track = NowPlayingMonitor.shared.current else { return nil }
@@ -123,13 +118,6 @@ final class LyricsViewModel: ObservableObject {
             guard let self, let result = self.originalResult else { return }
             self.apply(result, repairQQGaps: enabled)
         }.store(in: &cancellables)
-        Publishers.CombineLatest(LocalLyricOptions.shared.$folder, LyricSourceOptions.shared.$enabled)
-            .sink { [weak self] folder, enabled in
-                // A change re-reads only the local source, never the network.
-                self?.localWatcher.watch(enabled.contains(.lyrimuse) ? folder : "") { [weak self] in
-                    self?.localLyricsChanged()
-                }
-            }.store(in: &cancellables)
         LyricSourceOptions.shared.objectWillChange
             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] in self?.refresh(force: false) }.store(in: &cancellables)
@@ -220,11 +208,11 @@ final class LyricsViewModel: ObservableObject {
     private func handleTrackChange(_ track:NowPlayingMonitor.Track?) {
         let next=track.map {LyricQuery(title:$0.title,artist:$0.artist,album:$0.album,duration:$0.duration).recordingKey}
         guard next != lastKey else {return}
-        lastKey=next;lookupTask?.cancel();upgradeTask?.cancel();localTask?.cancel();generation=UUID()
+        lastKey=next;lookupTask?.cancel();upgradeTask?.cancel();generation=UUID()
         othersTask?.cancel();othersFor=nil;isFindingOthers=false
         originalResult=nil;lines=[];plainLines=[];provenance=nil;notFound=false;notFoundAt=nil
         candidates=[];nearMisses=[];sourceStates=[:];pinnedMatch=false;cacheMessage=nil;isLoading=false;isRefining=false
-        report=nil;lastLookup=nil;appliedRevision=0;retryWhenOnline=false;onlineRetries=0;localChangedDuringLookup=false;rerun=false
+        report=nil;lastLookup=nil;appliedRevision=0;retryWhenOnline=false;onlineRetries=0;rerun=false
         if let track {
             var query=LyricQuery(title:track.title,artist:track.artist,album:track.album,duration:track.duration)
             query.genre=track.genre
@@ -273,14 +261,14 @@ final class LyricsViewModel: ObservableObject {
         if !found.states.isEmpty {sourceStates=found.states}
     }
     private func startLookup(_ query:LyricQuery,recording:String,force:Bool,adopting:(LyricQuery,String)?=nil) {
-        lookupTask?.cancel();upgradeTask?.cancel();localTask?.cancel()
+        lookupTask?.cancel();upgradeTask?.cancel()
         othersTask?.cancel();isFindingOthers=false;othersFor=nil
         let ticket=UUID();generation=ticket
         // `notFound` stays as it is until the result arrives, so a repeat
         // lookup that also finds nothing does not show the notice again.
         isLoading=true;isRefining=false;cacheMessage=nil
         // The previous lookup's report must not be refreshed into this one.
-        report=nil;appliedRevision=0;retryWhenOnline=false;localChangedDuringLookup=false;lastLookup=(query,force)
+        report=nil;appliedRevision=0;retryWhenOnline=false;lastLookup=(query,force)
         rerun = !force && originalResult != nil
         let progress: @Sendable (LyricLookupReport) async -> Void = { [weak self] update in
             await self?.receive(update,ticket:ticket,recording:recording)
@@ -330,10 +318,6 @@ final class LyricsViewModel: ObservableObject {
             cacheMessage="This stream doesn’t report a song length, so its lyrics aren’t looked up automatically. Use Search to find a song."
         }
         if update.offline && lines.isEmpty {foundNothingOffline()}
-        if localChangedDuringLookup {
-            localChangedDuringLookup=false
-            localLyricsChanged()
-        }
     }
     /// What `receive` does with a report: `.show` puts its result on screen
     /// now, `.swapAtBoundary` once the line being sung ends (`upgrade`).
@@ -397,37 +381,6 @@ final class LyricsViewModel: ObservableObject {
     private static func sameCandidates(_ a:[LyricCandidate],_ b:[LyricCandidate]) -> Bool {
         a.count==b.count && zip(a,b).allSatisfy { x,y in
             x.id==y.id && x.title==y.title && x.artist==y.artist && x.duration==y.duration && LyricsFetcher.sameResult(x.result,y.result)
-        }
-    }
-    /// Re-reads only the local source when files in the chosen folder change.
-    /// Files that cannot be this track's change nothing (`refreshLocal`
-    /// compares the track's own files), and no service is asked again.
-    private func localLyricsChanged() {
-        guard let recording=lastKey,currentQuery?.recordingKey==recording,!pinnedMatch,let last=lastLookup else {return}
-        guard let previous=report,previous.isComplete else {
-            // The lookup still collecting re-reads them once it completes.
-            localChangedDuringLookup=true
-            return
-        }
-        localTask?.cancel()
-        let ticket=generation
-        localTask=Task { [weak self] in
-            guard let update=await LyricsFetcher.shared.refreshLocal(last.query,previous:previous) else {return}
-            guard let self,!Task.isCancelled,self.generation==ticket,self.currentQuery?.recordingKey==recording else {return}
-            self.report=update
-            if !Self.sameCandidates(self.candidates,update.candidates) {self.candidates=update.candidates}
-            self.nearMisses=update.rejected
-            if self.sourceStates != update.states {self.sourceStates=update.states}
-            guard update.revision != previous.revision else {return}
-            self.appliedRevision=update.revision
-            // The edited file takes over between lines, in place of any
-            // upgrade still waiting for a boundary; a removed one goes now.
-            if update.result == nil {
-                self.upgradeTask?.cancel()
-                self.apply(nil)
-            } else {
-                self.upgrade(to:update.result,ticket:ticket)
-            }
         }
     }
     /// A lookup that found nothing while offline runs again once a
@@ -523,8 +476,8 @@ final class LyricsViewModel: ObservableObject {
     /// An explicit choice replaces whatever the lookup was doing, and later
     /// local file changes or a returning connection leave it alone.
     private func stopLookup() {
-        lookupTask?.cancel();upgradeTask?.cancel();localTask?.cancel();generation=UUID();isLoading=false;isRefining=false
-        report=nil;lastLookup=nil;localChangedDuringLookup=false;retryWhenOnline=false;rerun=false
+        lookupTask?.cancel();upgradeTask?.cancel();generation=UUID();isLoading=false;isRefining=false
+        report=nil;lastLookup=nil;retryWhenOnline=false;rerun=false
     }
     func select(_ candidate:LyricCandidate) {
         guard let query=currentQuery else {return}
@@ -542,7 +495,7 @@ final class LyricsViewModel: ObservableObject {
         guard let query = currentQuery, !lines.isEmpty else { return "Play a song with timed lyrics first." }
         let unmodified: [LyricsFetcher.Line]
         if let originalResult, case .synced(let value, _) = originalResult { unmodified = value } else { unmodified = lines }
-        let updated = LocalLyricBridge.attachingReadings(text, to: unmodified, duration: query.duration)
+        let updated = ImportedReadings.attachingReadings(text, to: unmodified, duration: query.duration)
         let count = updated.filter { $0.romanization != nil }.count
         guard count > 0 else { return "No reading timestamps matched this song’s lyric lines." }
         let source = provenance ?? .init(precision: LyricsFetcher.precision(updated), source: "Imported lyrics")

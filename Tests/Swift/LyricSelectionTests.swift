@@ -9,22 +9,22 @@ final class LyricSelectionTests: XCTestCase {
         return .init(source: source, result: .synced([line], .init(precision: "fixture", source: source.title)), title: title, artist: "Our Artist", duration: duration, score: score)
     }
     func testLineOnlyPriorityDoesNotHideAvailableRealWords() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .priority, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .priority)
         let values = [candidate(.lrclib, word: false, score: 999), candidate(.netEase, word: true, score: 1)]
         XCTAssertEqual(LyricsFetcher.choose(LyricsFetcher.ranked(values, query: query, options: options), query: query, options: options)?.source, .netEase)
     }
     func testAccuracyModeUsesTimingRatherThanProviderScoreOrCatalogue() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.qqMusic, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.qqMusic, .netEase], mode: .smart)
         let values = [candidate(.qqMusic, word: false, score: 999), candidate(.netEase, word: true, score: 1)]
         XCTAssertEqual(LyricsFetcher.ranked(values, query: query, options: options).first?.source, .netEase)
     }
     func testWrongRecordingCannotWinWithPerfectWordTiming() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .lrclib], mode: .smart)
         let values = [candidate(.lyricsPlus, word: true, title: "Unrelated Song", duration: 230), candidate(.lrclib, word: false)]
         XCTAssertEqual(LyricsFetcher.ranked(values, query: query, options: options).map(\.source), [.lrclib])
     }
     func testSourceOrderBreaksEqualQualityTies() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.netEase, .lyricsPlus], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.netEase, .lyricsPlus], mode: .smart)
         let values = [candidate(.lyricsPlus, word: true, score: 999), candidate(.netEase, word: true, score: 1)]
         XCTAssertEqual(LyricsFetcher.ranked(values, query: query, options: options).first?.source, .netEase)
     }

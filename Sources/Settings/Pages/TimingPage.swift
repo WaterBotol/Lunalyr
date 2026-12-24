@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 /// grey, what applies to this song (its timing, where its lyrics came from,
 /// finding others; importing a file and returning to automatic under More
 /// options); on the right, on white, what applies to every song (the
-/// sources and their order; other names, without synced lyrics and local
-/// exports under More options; advanced timing, all under More options).
+/// sources and their order; other names, and what shows without synced
+/// lyrics, under More options; advanced timing, all under More options).
 ///
 /// "Is a song playing, which one" comes from the models (`currentQuery`):
 /// the lyric view model and the source options are the app's own.
@@ -21,7 +21,6 @@ struct TimingPage: View {
     @Model(\.settings) private var settings
     @Model(\.sources) private var options
     @Model(\.lyrics) private var model
-    @Model(\.localLyrics) private var local
     @ObservedObject private var tapSync = LyricTapSyncController.shared
     /// `ArtistAliases.enabled`.
     @AppStorage("custom.artistAliases") private var artistAliases = true
@@ -30,7 +29,6 @@ struct TimingPage: View {
     /// The recording the search fields were last filled for.
     @State private var filledFor: String?
     @State private var message: String?
-    @State private var defaultFolderUnavailable = false
 
     private var query: LyricQuery? { models.resolved.currentQuery }
 
@@ -285,7 +283,6 @@ struct TimingPage: View {
                     ForEach(Settings.NoLyricsBehaviour.allCases) { Text($0.title).tag($0) }
                 }
                 InspectorCaption("What shows for a song without synced lyrics.")
-                localExports
             }
         }
     }
@@ -339,69 +336,12 @@ struct TimingPage: View {
         })
     }
 
-    @ViewBuilder private var localExports: some View {
-        Group {
-            LabeledContent("Lyrimuse lyrics folder") {
-                Text(local.folder.isEmpty ? "None chosen" : local.folder)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { folderButtons }
-                    .fixedSize()
-                VStack(alignment: .leading, spacing: 8) { folderButtons }
-            }
-            .controlSize(.small)
-            if defaultFolderUnavailable {
-                StatusBanner(.warning, title: "Default folder unavailable",
-                             message: "Export lyrics in Lyrimuse first, or choose the folder where you already save them.")
-            }
-        }
-    }
-
-    @ViewBuilder private var folderButtons: some View {
-        Button("Use Default Lyrimuse Folder", action: useDefaultFolder)
-            .help("Read exported lyrics from Lyrimuse’s standard folder")
-        Button("Choose…", action: chooseFolder)
-            .accessibilityLabel("Choose Lyrics Folder")
-            .help("Choose the folder Lyrimuse exports lyrics to")
-    }
-
     private var canSearch: Bool { query != nil && !model.isLoading }
 
     private func search() {
         guard canSearch else { return }
         message = nil
         model.refresh(force: true, title: title, artist: artist)
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.title = "Choose the lyrics folder"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        local.folder = url.path
-        useLocalExports()
-    }
-
-    private func useDefaultFolder() {
-        guard local.selectDefaultFolder() else {
-            defaultFolderUnavailable = true
-            return
-        }
-        useLocalExports()
-    }
-
-    private func useLocalExports() {
-        defaultFolderUnavailable = false
-        if options.enabled.contains(.lyrimuse) {
-            model.refresh(force: false)
-        } else {
-            // Changing the enabled sources already schedules a refresh.
-            options.enabled.insert(.lyrimuse)
-        }
     }
 
     /// What "Treat long pauses as instrumental" changes. QQ Music's lines are

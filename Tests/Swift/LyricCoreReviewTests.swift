@@ -128,7 +128,7 @@ final class LyricCoreReviewTests: XCTestCase {
     }
 
     func testAMatchWithoutALengthWaitsForOneWhoseLengthFits() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase], mode: .smart)
         let unmeasured = words(.lyricsPlus, duration: nil), measured = words(.netEase, duration: 180)
         // Ranking puts the fitting length first...
         XCTAssertTrue(LyricsFetcher.outranks(measured, unmeasured, query: song, options: options))
@@ -137,18 +137,18 @@ final class LyricCoreReviewTests: XCTestCase {
         XCTAssertFalse(LyricsFetcher.isSettled(unmeasured, pending: [.netEase], query: song, options: options))
         // An exact match with a fitting length is beaten only by the order.
         XCTAssertFalse(LyricsFetcher.couldBeat(measured, from: .amll, query: song,
-            options: .init(enabled: [.netEase, .amll], mode: .smart, localFolder: "", localVersion: "")))
+            options: .init(enabled: [.netEase, .amll], mode: .smart)))
         XCTAssertTrue(LyricsFetcher.couldBeat(measured, from: .lyricsPlus, query: song, options: options))
     }
 
     func testTheSameMatchWinsWhicheverSourceAnswersFirst() async {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase], mode: .smart)
         let timing = LyricsFetcher.Timing(grace: 0.1, upgradeSettle: 0.05, appleRetry: 0.1, lrclibLimit: 3, sourceLimit: 3, musicFirst: 0.1)
         let unmeasured = words(.lyricsPlus, duration: nil), measured = words(.netEase, duration: 180)
         for slow in [LyricSourceID.lyricsPlus, .netEase] {
             let delays = [slow: 0.4]
             let fetcher = LyricsFetcher(cacheFolder: folder.appendingPathComponent(slow.rawValue), timing: timing,
-                                        misses: LyricMissCache(), isOnline: { true }) { id, _, _ in
+                                        misses: LyricMissCache(), isOnline: { true }) { id, _ in
                 try await Task.sleep(nanoseconds: UInt64((delays[id] ?? 0.02) * 1_000_000_000))
                 return id == .lyricsPlus ? unmeasured : measured
             }

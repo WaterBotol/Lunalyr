@@ -446,7 +446,7 @@ final class LookAheadWarmTests: XCTestCase {
         XCTAssertEqual(resolver.cache.count, 0)
     }
 
-    private let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart, localFolder: "", localVersion: "")
+    private let options = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart)
     private let fast = LyricsFetcher.Timing(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3)
 
     private func candidate() -> LyricCandidate {
@@ -460,7 +460,7 @@ final class LookAheadWarmTests: XCTestCase {
         final class Count: @unchecked Sendable { var calls = 0 }
         let count = Count()
         let found = candidate()
-        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _ in
             count.calls += 1
             return found
         }
@@ -482,7 +482,7 @@ final class LookAheadWarmTests: XCTestCase {
         var longer = candidate()
         longer.duration = 195
         let found = longer
-        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _ in
             count.calls += 1
             return found
         }
@@ -501,7 +501,7 @@ final class LookAheadWarmTests: XCTestCase {
         final class Count: @unchecked Sendable { var calls = 0 }
         let count = Count()
         let found = candidate()
-        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }) { _, _ in
             count.calls += 1
             return found
         }

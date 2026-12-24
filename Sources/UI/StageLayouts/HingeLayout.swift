@@ -218,7 +218,7 @@ extension StageLyricView {
                                  waiting: waiting, letters: LivelyGlyphHook.lettersCanMove && !reduceMotion ? .roll(below) : nil)
                         .modifier(HingeRollWhole(roll: LivelyGlyphHook.lettersCanMove && !reduceMotion ? nil : below, baseline: word.size * 0.34))
                 }
-                .opacity(shown.opacity)
+                .opacity(shown.opacity * shown.reading)
             }
         }
         .frame(width: stageSize.width, height: stageSize.height)

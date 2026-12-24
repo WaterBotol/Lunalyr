@@ -74,7 +74,7 @@ final class LunalyrTestEnvironment: NSObject, XCTestObservation {
     static let throwawaySuitePrefixes = [
         "LunalyrTests", "LunalyrUISnapshots", "LunalyrOnboardingTests", "LayoutRotationChoiceTests",
         "MatchTheMusicTests", "StarTrailsTests", "MenuBarTests",
-        "LyrimuseFolderTests", "lunalyr.tests.fable", "MachineTranslationTests",
+        "lunalyr.tests.fable", "MachineTranslationTests",
     ]
 
     /// Whether `fileName` is a throwaway suite's file: a known prefix,

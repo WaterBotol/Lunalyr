@@ -59,11 +59,11 @@ final class LyricChoicesTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("listing-\(UUID())")
         defer { try? FileManager.default.removeItem(at: folder) }
         let mine = candidate(.lrclib, words: true), other = candidate(.netEase, words: false)
-        let fetcher = LyricsFetcher(cacheFolder: folder, isOnline: { true }, fetch: { id, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, isOnline: { true }, fetch: { id, _ in
             id == .lrclib ? mine : id == .netEase ? other : nil
         })
         let query = LyricQuery(title: "Golden Hour Static", artist: "Lunar Tides", album: "", duration: 214)
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .smart)
         let found = await fetcher.lookup(query, listing: true, options: options)
         XCTAssertEqual(Set(found.candidates.map(\.source)), [.lrclib, .netEase])
         XCTAssertNil(SavedLyrics.readCandidate(query.recordingKey + "|" + options.fingerprint, in: folder), "nothing saved")

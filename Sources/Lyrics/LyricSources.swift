@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 
 enum LyricSourceID: String, CaseIterable, Identifiable, Codable {
-    case appleMusicCache, lyricsPlus, netEase, qqMusic, kugou, lrclib, lyrimuse, kuwo, lyricsOVH, amll, musixmatch
+    case appleMusicCache, lyricsPlus, netEase, qqMusic, kugou, lrclib, kuwo, lyricsOVH, amll, musixmatch
     case sodaMusic, petitLyrics, deezer, migu, vibe, genie, lyricFind
     var id: String { rawValue }
     var title: String {
@@ -17,7 +17,6 @@ enum LyricSourceID: String, CaseIterable, Identifiable, Codable {
         case .kuwo: return "Kuwo Music"
         case .lyricsOVH: return "lyrics.ovh"
         case .amll: return "AMLL TTML DB"
-        case .lyrimuse: return "Lyrimuse · local files"
         case .musixmatch: return "Musixmatch"
         case .sodaMusic: return "Soda Music"
         case .petitLyrics: return "PetitLyrics"
@@ -38,7 +37,6 @@ enum LyricSourceID: String, CaseIterable, Identifiable, Codable {
         case .lrclib, .musixmatch: return "Word or line timing"
         case .lyricsOVH: return "Plain text fallback"
         case .amll: return "Word / syllable timing"
-        case .lyrimuse: return "LRC / TTML / YRC + readings, translations"
         case .sodaMusic, .deezer, .migu: return "Word or line timing"
         case .petitLyrics: return "Word timing"
         case .vibe, .genie, .lyricFind: return "Line timing"
@@ -46,7 +44,7 @@ enum LyricSourceID: String, CaseIterable, Identifiable, Codable {
     }
     /// Read from this Mac rather than a lyric service. Local sources are
     /// evaluated on every lookup and never enter the automatic cache.
-    var isLocal: Bool { self == .appleMusicCache || self == .lyrimuse }
+    var isLocal: Bool { self == .appleMusicCache }
     /// Best timing tier the source can deliver (see `LyricsFetcher.timingTier`),
     /// so a lookup can settle without waiting for sources that cannot win.
     var timingCeiling: Int {
@@ -89,10 +87,6 @@ final class LyricSourceOptions: ObservableObject {
     struct Snapshot {
         let enabled: [LyricSourceID]
         let mode: Mode
-        let localFolder: String
-        /// Identity of the configured local folder. Local results are read
-        /// afresh on every lookup, so this is not part of the cache key.
-        let localVersion: String
         /// Bump when matching, ranking or parsing changes, so automatic
         /// choices made under the old rules are looked up again. Saved
         /// explicit choices are keyed separately and are unaffected.
@@ -125,7 +119,9 @@ final class LyricSourceOptions: ObservableObject {
         /// unless Music's own word-by-word lyrics are showing.
         /// v21: duet parts (Apple's TTML `ttm:agent`, Lyrics+'s singer) are
         /// kept, as `Line.part`, for karaoke's duet colours.
-        static let cachePolicy = "v21"
+        /// v22: a song's original title is looked up by its album too, so an
+        /// original no longer gets its English version's lyrics.
+        static let cachePolicy = "v22"
         /// Keys the cached online choice. Only settings that change which
         /// online result wins take part: local sources are always evaluated
         /// afresh.
@@ -143,12 +139,12 @@ final class LyricSourceOptions: ObservableObject {
     @Published var mode: Mode {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "custom.lyricMatchMode") }
     }
-    static let recommendedOrder: [LyricSourceID] = [.appleMusicCache, .lyrimuse, .musixmatch, .lyricsPlus, .amll, .netEase, .lrclib, .qqMusic, .kugou, .kuwo,
+    static let recommendedOrder: [LyricSourceID] = [.appleMusicCache, .musixmatch, .lyricsPlus, .amll, .netEase, .lrclib, .qqMusic, .kugou, .kuwo,
                                                     .sodaMusic, .petitLyrics, .deezer, .migu, .vibe, .genie, .lyricFind, .lyricsOVH]
     /// Sources added after people saved an order, and the source each joins
     /// that order after. Others missing from a saved order go at the end.
     static let placedAfter: [LyricSourceID: LyricSourceID] = [
-        .musixmatch: .lyrimuse, .sodaMusic: .kuwo, .petitLyrics: .sodaMusic, .deezer: .petitLyrics, .migu: .deezer,
+        .musixmatch: .appleMusicCache, .sodaMusic: .kuwo, .petitLyrics: .sodaMusic, .deezer: .petitLyrics, .migu: .deezer,
         .vibe: .migu, .genie: .vibe, .lyricFind: .genie,
     ]
     /// Listed but off until switched on: Soda Music's search answered
@@ -220,9 +216,7 @@ final class LyricSourceOptions: ObservableObject {
         didSet { UserDefaults.standard.set(repairQQGaps, forKey: "custom.repairQQGaps") }
     }
     var snapshot: Snapshot {
-        Snapshot(enabled: order.filter { enabled.contains($0) }, mode: mode,
-                 localFolder: LocalLyricOptions.shared.folder,
-                 localVersion: enabled.contains(.lyrimuse) ? LocalLyricOptions.shared.fingerprint : "")
+        Snapshot(enabled: order.filter { enabled.contains($0) }, mode: mode)
     }
     var fingerprint: String { snapshot.fingerprint }
     private init() {
@@ -419,8 +413,6 @@ struct LyricLookupReport {
     /// The item reports no song length (a radio station or stream), so no
     /// automatic lookup ran.
     var skippedStream = false
-    /// Local lyric files that matched the track when the lookup ran.
-    var localPrint: String?
 }
 
 enum SavedLyrics {

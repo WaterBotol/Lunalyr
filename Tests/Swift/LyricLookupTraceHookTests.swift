@@ -5,7 +5,7 @@ import XCTest
 /// tracer injected, and that nothing is recorded or built without one.
 final class LyricLookupTraceHookTests: XCTestCase {
     private let query = LyricQuery(title: "Our Song", artist: "Our Artist", album: nil, duration: 180)
-    private let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+    private let options = LyricSourceOptions.Snapshot(enabled: [.lyricsPlus, .netEase, .lrclib], mode: .smart)
     private let fast = LyricsFetcher.Timing(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 2, sourceLimit: 2)
     private var folder: URL!
 
@@ -38,7 +38,7 @@ final class LyricLookupTraceHookTests: XCTestCase {
     func testRecordsSourcesRejectionsPublicationAndThePick() async throws {
         let recorder = LyricLookupTraceRecorder()
         let good = candidate(.lrclib), wrongLength = candidate(.netEase, duration: 240)
-        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { id, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { id, _ in
             switch id {
             case .lrclib:
                 LyricTrace.note("inside the LRCLIB fetch")
@@ -87,9 +87,9 @@ final class LyricLookupTraceHookTests: XCTestCase {
         let recorder = LyricLookupTraceRecorder()
         // LRCLIB's word timing: lyrics.ovh (plain text) could not beat it, but
         // an automatic lookup asks every source, as a search does.
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .lyricsOVH], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .lyricsOVH], mode: .smart)
         let good = candidate(.lrclib)
-        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { id, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { id, _ in
             if id == .lrclib { return good }
             try await Task.sleep(nanoseconds: 1_500_000_000)
             return nil
@@ -175,13 +175,13 @@ final class LyricLookupTraceHookTests: XCTestCase {
         let recorder = LyricLookupTraceRecorder()
         nonisolated(unsafe) var tracingSeen: [Bool] = []
         let lock = NSLock()
-        let plain = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { _, _, _ in
+        let plain = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true }, fetch: { _, _ in
             lock.withLock { tracingSeen.append(LyricTrace.isOn) }
             return nil
         })
         let good = candidate(.lrclib)
         let traced = LyricsFetcher(cacheFolder: folder, timing: fast, isOnline: { true },
-                                   fetch: { id, _, _ in id == .lrclib ? good : nil }, tracer: recorder)
+                                   fetch: { id, _ in id == .lrclib ? good : nil }, tracer: recorder)
         let other = LyricQuery(title: "Other Song", artist: "Other Artist", album: nil, duration: 200)
         async let untracedReport = plain.lookup(other, force: true, options: options)
         async let tracedReport = traced.lookup(query, force: true, options: options)

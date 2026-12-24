@@ -22,7 +22,7 @@ final class LyricAppleRelayTests: XCTestCase {
     }
     private func relay(words: Bool = true) -> LyricCandidate { candidate(.lyricsPlus, words: words, label: "Apple via Lyrics+") }
     private func options(_ order: [LyricSourceID], _ mode: LyricSourceOptions.Mode) -> LyricSourceOptions.Snapshot {
-        .init(enabled: order, mode: mode, localFolder: "", localVersion: "")
+        .init(enabled: order, mode: mode)
     }
     private func winner(_ candidates: [LyricCandidate], order: [LyricSourceID]) -> [LyricSourceID?] {
         LyricSourceOptions.Mode.allCases.flatMap { mode in
@@ -92,7 +92,7 @@ final class LyricAppleRelayTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let relay = relay(), lrclib = candidate(.lrclib, words: true)
         let fetcher = LyricsFetcher(cacheFolder: folder, timing: .init(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3),
-                                    isOnline: { true }) { id, _, _ in id == .lyricsPlus ? relay : lrclib }
+                                    isOnline: { true }) { id, _ in id == .lyricsPlus ? relay : lrclib }
         let report = await fetcher.lookup(query, options: options)
         XCTAssertEqual(report.states[.lyricsPlus], "Match found · Apple Music’s lyrics · showing")
         XCTAssertTrue(LyricSourceOptions.ranking.contains("Apple Music’s lyrics from Lyrics+"))

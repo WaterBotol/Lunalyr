@@ -99,7 +99,7 @@ enum LyricLanguage {
 
     /// Sets `languageMismatch` on each candidate: its lyrics are Latin only
     /// where the song's are native, or native where they are Latin. Music's
-    /// own lyrics and local files (chosen for the track) are never marked.
+    /// own lyrics (the playing track's) are never marked.
     static func weigh(_ candidates: [LyricCandidate], query: LyricQuery) -> [LyricCandidate] {
         let expected = expected(query, candidates: candidates)
         return candidates.map { candidate in
@@ -167,8 +167,11 @@ actor OriginalTitles {
 
     /// v2: the Japanese storefront is searched too, and lengths fit within
     /// 2% (answers stored before, "none" among them, are asked again).
+    /// v3: the album counts. An artist can have the original and its English
+    /// version under one listed title and nearly one length, on two albums.
     static func key(_ query: LyricQuery) -> String {
-        ["v2", LyricQuery.normalize(query.title), LyricQuery.normalize(query.artist), String(Int(query.duration.rounded()))]
+        ["v3", LyricQuery.normalize(query.title), LyricQuery.normalize(query.artist),
+         LyricQuery.normalize(query.album ?? ""), String(Int(query.duration.rounded()))]
             .joined(separator: "|")
     }
 
@@ -248,7 +251,8 @@ actor OriginalTitles {
     }
 
     /// The catalogue entry for the playing song: the same title and artist,
-    /// and the length nearest the playing one, within `tolerance`.
+    /// on the playing album where one is, and the length nearest the
+    /// playing one, within `tolerance`.
     static func match(_ results: [Song], query: LyricQuery) -> Song? {
         results.filter { song in
             guard let name = song.trackName, song.trackId != nil,
@@ -257,7 +261,15 @@ actor OriginalTitles {
                   ArtworkProvider.artistMatches(song.artistName, wanted: query.artist) else { return false }
             guard let millis = song.trackTimeMillis, millis > 0 else { return true }
             return abs(Double(millis) / 1000 - query.duration) <= tolerance(query.duration)
-        }.min { distance($0, query) < distance($1, query) }
+        }.min {
+            let here = onAlbum($0, query), there = onAlbum($1, query)
+            return here == there ? distance($0, query) < distance($1, query) : here
+        }
+    }
+
+    private static func onAlbum(_ song: Song, _ query: LyricQuery) -> Bool {
+        guard let album = query.album, !album.isEmpty, let listed = song.collectionName else { return false }
+        return LyricQuery.normalize(album) == LyricQuery.normalize(listed)
     }
 
     private static func distance(_ song: Song, _ query: LyricQuery) -> Double {

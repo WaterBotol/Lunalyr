@@ -65,11 +65,11 @@ final class NextVersionTests: XCTestCase {
         let values = [candidate(.netEase, native: true, score: 110), candidate(.lrclib, native: true, score: 95)]
         for mode in LyricSourceOptions.Mode.allCases {
             for order in [[LyricSourceID.netEase, .lrclib], [.lrclib, .netEase]] {
-                let options = LyricSourceOptions.Snapshot(enabled: order, mode: mode, localFolder: "", localVersion: "")
+                let options = LyricSourceOptions.Snapshot(enabled: order, mode: mode)
                 XCTAssertEqual(LyricsFetcher.choose(values, query: query, options: options)?.source, .lrclib)
             }
         }
-        let options = LyricSourceOptions.Snapshot(enabled: [.netEase], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.netEase], mode: .smart)
         XCTAssertEqual(LyricsFetcher.choose(values, query: query, options: options)?.source, .netEase)
     }
     @MainActor

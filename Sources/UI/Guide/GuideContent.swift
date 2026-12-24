@@ -630,7 +630,7 @@ enum GuideBook {
             .sources,
             .notes([
                 GuideNote("Wrong lyrics?", "In the menu-bar panel: pick another result for this song, or search every source again."),
-                GuideNote("Your own files", "Import an LRC or TTML file; files saved by Lyrimuse (LRC, TTML, YRC) are read too."),
+                GuideNote("Your own files", "Import an LRC or TTML file for the song that is playing."),
                 GuideNote("Reorder or turn off", "Drag sources into your own order, or switch any off."),
                 GuideNote("Look ahead in the queue", "Fetches the next songs’ lyrics early, so they’re ready when the song changes."),
             ]),

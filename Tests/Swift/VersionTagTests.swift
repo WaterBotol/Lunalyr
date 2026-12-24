@@ -6,7 +6,7 @@ import XCTest
 final class VersionTagTests: XCTestCase {
     private let studio = LyricQuery(title: "Our Song", artist: "Our Artist", album: "Our Album", duration: 180)
     private let options = LyricSourceOptions.Snapshot(enabled: [.netEase, .lrclib, .qqMusic, .lyricsOVH],
-                                                      mode: .smart, localFolder: "", localVersion: "")
+                                                      mode: .smart)
 
     private func candidate(_ source: LyricSourceID, words: Bool, title: String = "Our Song",
                            reported: Bool = true) -> LyricCandidate {

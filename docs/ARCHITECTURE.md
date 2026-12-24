@@ -84,7 +84,7 @@ flowchart LR
 | `KPoeLyricsProvider.swift` | Lyrics+ (KPoe) mirrors; merges syllables into words. |
 | `NetEaseLyricsProvider.swift` | NetEase Cloud Music, word-timed YRC with an LRC fallback. |
 | `AdditionalLyricsProviders.swift` | QQ Music, Kugou, Kuwo and lyrics.ovh. |
-| `LocalLyricBridge.swift`, `LocalLyricsWatcher.swift` | Read-only bridge to a folder of Lyrimuse exports (LRC, `.roma.lrc`, TTML, YRC), and a watcher that triggers a new lookup when it changes. |
+| `ImportedReadings.swift` | Lays an imported reading file (`.roma.lrc`) onto the lyrics by time. |
 | `TTMLLyricParser.swift` | Hardened TTML parser, used for local exports and manual imports. |
 | `QQGapRepair.swift` | Optionally treats long pauses in QQ Music lyrics as instrumental gaps. |
 | `LyricLineIndex.swift` | Sorted line starts for binary search by playback time. |
@@ -186,7 +186,7 @@ The 27 ambient GPU effects are separate: they are functions in `Shaders.metal`, 
 
 ## Settings and storage
 
-`Settings` and the option stores (`LyricSourceOptions`, `LocalLyricOptions`, `RomanizationOptions`, `SongOffsets`) use `UserDefaults.standard`, so everything lives in the `local.verso.custom` defaults domain. Keys inherited from Verso have no prefix (for example `backgroundMode`); keys added by Lunalyr start with `custom.` (for example `custom.animationRate`), apart from `constellationLinkOpacity`. Keep existing keys when changing a setting's meaning, or add a migration, so updates do not reset preferences.
+`Settings` and the option stores (`LyricSourceOptions`, `RomanizationOptions`, `SongOffsets`) use `UserDefaults.standard`, so everything lives in the `local.verso.custom` defaults domain. Keys inherited from Verso have no prefix (for example `backgroundMode`); keys added by Lunalyr start with `custom.` (for example `custom.animationRate`), apart from `constellationLinkOpacity`. Keep existing keys when changing a setting's meaning, or add a migration, so updates do not reset preferences.
 
 The app is not sandboxed. On disk it uses:
 
@@ -196,7 +196,7 @@ The app is not sandboxed. On disk it uses:
 | `~/Library/Application Support/Verso/Fonts/` | Downloaded Google Fonts, including the interface face, Manrope. |
 | `~/Library/Application Support/Lunalyr/Wallpapers/` | Copies of imported images and videos. |
 
-Artwork, animated covers and AppleScript results are cached in memory only. The Lyrimuse folder you choose is only ever read.
+Artwork, animated covers and AppleScript results are cached in memory only.
 
 ## Updates
 

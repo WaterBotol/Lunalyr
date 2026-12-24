@@ -116,26 +116,4 @@ final class MixedTimingCopyTests: XCTestCase {
         let sung = [wordTimed("Round and round again", 10, 14), wordTimed("Round and round again", 11, 14.5)]
         XCTAssertEqual(LyricLineIndex.removingMixedTimingCopies(sung).count, 2)
     }
-
-    /// Lyrimuse's two files, one a steady 0.6 s behind the other, and a line
-    /// sung twice in a row: every line once, nothing left over.
-    func testTwoFilesALittleApartArePairedLineByLine() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lyrimuse-pairs-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let song: [(String, Double)] = [("Kettle on the window sill", 10), ("Lanterns down the lane", 14), ("Nobody told the tide", 18),
-                                        ("Call it off", 22), ("Call it off", 23.6), ("Paper boats and harbour lights", 26), ("Leave the door ajar", 30)]
-        func stamp(_ t: Double) -> String { String(format: "[%02d:%05.2f]", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
-        let lrc = "[ti:Harbour Song]\n[ar:The Lanterns]\n" + song.map { stamp($0.1 + 1) + $0.0 }.joined(separator: "\n")
-        let yrc = song.map { text, start -> String in
-            let words = text.split(separator: " "), step = 1400 / words.count, from = Int(start * 1000)
-            return "[\(from),1400]" + words.enumerated().map { "(\(from + $0 * step),\(step),0)\($1) " }.joined()
-        }.joined(separator: "\n")
-        try lrc.write(to: folder.appendingPathComponent("The Lanterns - Harbour Song.lrc"), atomically: true, encoding: .utf8)
-        try yrc.write(to: folder.appendingPathComponent("The Lanterns - Harbour Song.yrc"), atomically: true, encoding: .utf8)
-        let found = try XCTUnwrap(LocalLyricBridge.candidate(LyricQuery(title: "Harbour Song", artist: "The Lanterns", album: nil, duration: 40), folder: folder.path))
-        guard case .synced(let lines, _) = found.result else { return XCTFail("synced") }
-        XCTAssertEqual(lines.filter { !$0.isInstrumental }.map(\.text), song.map(\.0))
-        XCTAssertTrue(lines.filter { !$0.isInstrumental }.allSatisfy(\.wordTimed))
-    }
 }

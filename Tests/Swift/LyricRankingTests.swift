@@ -15,7 +15,7 @@ final class LyricRankingTests: XCTestCase {
     }
 
     func testFormerNearMissesAreAcceptedAndRealMismatchesExplained() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.netEase, .lrclib], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.netEase, .lrclib], mode: .smart)
         let remaster = LyricQuery(title: "Our Song (2011 Remaster)", artist: "Our Artist", album: nil, duration: 180)
         let screened = LyricsFetcher.screen([candidate(.lrclib, words: false, title: "Our Song - Remastered 2011")], query: remaster, options: options)
         XCTAssertEqual(screened.accepted.map(\.source), [.lrclib])
@@ -47,29 +47,13 @@ final class LyricRankingTests: XCTestCase {
 
     func testCacheFingerprintIgnoresInactiveSettingsAndLocalSources() {
         func print(_ mode: LyricSourceOptions.Mode, _ enabled: [LyricSourceID]) -> String {
-            LyricSourceOptions.Snapshot(enabled: enabled, mode: mode, localFolder: "", localVersion: "x").fingerprint
+            LyricSourceOptions.Snapshot(enabled: enabled, mode: mode).fingerprint
         }
         // v9 adds AMLL and Kugou's word timing, so choices cached before are looked up again.
-        XCTAssertTrue(print(.smart, [.lrclib]).hasPrefix("v21|"))
+        XCTAssertTrue(print(.smart, [.lrclib]).hasPrefix("v22|"))
         XCTAssertNotEqual(print(.smart, [.lrclib]), print(.priority, [.lrclib]))
-        XCTAssertEqual(print(.smart, [.lrclib]), print(.smart, [.lyrimuse, .lrclib, .appleMusicCache]))
+        XCTAssertEqual(print(.smart, [.lrclib]), print(.smart, [.lrclib, .appleMusicCache]))
         XCTAssertNotEqual(print(.smart, [.lrclib, .netEase]), print(.smart, [.netEase, .lrclib]))
-    }
-
-    func testLocalFilesWithTheArtistAreNotRejectedOnTheirLength() {
-        // Exported for the playing track: the artist matches, so [length:] does not decide.
-        let tagged = candidate(.lyrimuse, words: false, duration: 200)
-        XCTAssertNil(LyricsFetcher.rejection(tagged, query: query))
-        // Without an artist, the length is all that confirms the recording.
-        let untagged = LyricQuery(title: "Our Song", artist: "", album: nil, duration: 180)
-        XCTAssertEqual(LyricsFetcher.rejection(candidate(.lyrimuse, words: false, artist: "", duration: 200), query: untagged),
-                       "Rejected: duration 3:20 vs 3:00")
-        XCTAssertEqual(LocalLyricBridge.length("03:41"), 221)
-        XCTAssertEqual(LocalLyricBridge.length("221"), 221)
-        XCTAssertEqual(LocalLyricBridge.length("221000"), 221, "A bare number too large for seconds is milliseconds")
-        XCTAssertEqual(LocalLyricBridge.length("221000ms"), 221)
-        XCTAssertNil(LocalLyricBridge.length("99:99:99"))
-        XCTAssertNil(LocalLyricBridge.length("0"))
     }
 
     func testReportedNamesInAnotherScriptFallBackToTheLibrarysNames() {
@@ -137,7 +121,7 @@ final class LyricRankingTests: XCTestCase {
     }
 
     func testSoundTimingOutranksBunchedTimingButNotPlainText() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .priority, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .netEase], mode: .priority)
         var bunched = candidate(.lrclib, words: false)
         bunched.result = .synced(bunchedChorus(), .init(precision: "Line-synced", source: "LRCLIB"))
         var sound = candidate(.netEase, words: false)
@@ -183,7 +167,7 @@ final class LyricRankingTests: XCTestCase {
     }
 
     func testCrammedLRCLIBWordTimingLosesItsLeadToSoundWordTiming() {
-        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .kugou], mode: .smart, localFolder: "", localVersion: "")
+        let options = LyricSourceOptions.Snapshot(enabled: [.lrclib, .kugou], mode: .smart)
         var lrclib = candidate(.lrclib, words: true)
         lrclib.result = .synced(wordTimed(steady()) + [crammed()], .init(precision: "Word-by-word", source: "LRCLIB"))
         var kugou = candidate(.kugou, words: true)

@@ -163,7 +163,7 @@ final class LyricPhraseTimingTests: XCTestCase {
         XCTAssertEqual(kugou.provenance.precision, "Word-by-word")
         for mode in LyricSourceOptions.Mode.allCases {
             for order in [[LyricSourceID.lrclib, .kugou], [.kugou, .lrclib]] {
-                let options = LyricSourceOptions.Snapshot(enabled: order, mode: mode, localFolder: "", localVersion: "")
+                let options = LyricSourceOptions.Snapshot(enabled: order, mode: mode)
                 XCTAssertEqual(LyricsFetcher.choose([lrclib, kugou], query: query, options: options)?.source, .kugou, "\(mode) \(order)")
             }
         }

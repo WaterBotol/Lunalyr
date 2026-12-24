@@ -241,18 +241,18 @@ final class MoreLyricsProvidersTests: XCTestCase {
 
     @MainActor
     func testSavedOrderTakesNewSourcesAfterKuwo() {
-        let old: [LyricSourceID] = [.lrclib, .appleMusicCache, .lyricsPlus, .netEase, .qqMusic, .kugou, .kuwo, .lyricsOVH, .amll, .lyrimuse]
+        let old: [LyricSourceID] = [.lrclib, .appleMusicCache, .musixmatch, .lyricsPlus, .netEase, .qqMusic, .kugou, .kuwo, .lyricsOVH, .amll]
         func placed(_ order: [LyricSourceID]) -> [LyricSourceID] { LyricSourceOptions.order(saved: order.map(\.rawValue)) }
         let added: [LyricSourceID] = [.sodaMusic] + LyricSourceOptions.addedLater
         let merged = placed(old)
-        XCTAssertEqual(Array(merged.prefix(7)), Array(old.prefix(7)))
-        XCTAssertEqual(Array(merged[7..<14]), added)
-        XCTAssertEqual(Array(merged.suffix(4)), [.lyricsOVH, .amll, .lyrimuse, .musixmatch])
+        XCTAssertEqual(Array(merged.prefix(8)), Array(old.prefix(8)))
+        XCTAssertEqual(Array(merged[8..<15]), added)
+        XCTAssertEqual(Array(merged.suffix(2)), [.lyricsOVH, .amll])
         XCTAssertEqual(LyricSourceOptions.order(saved: nil), LyricSourceOptions.recommendedOrder)
         // An older source missing from a saved order still goes to the end.
-        let beforeAMLL: [LyricSourceID] = [.lrclib, .appleMusicCache, .lyricsPlus, .netEase, .qqMusic, .kugou, .kuwo, .lyricsOVH]
-        XCTAssertEqual(placed(beforeAMLL).suffix(4), [.lyricsOVH, .lyrimuse, .musixmatch, .amll])
-        XCTAssertEqual(Array(placed(beforeAMLL)[7..<14]), added)
+        let beforeAMLL: [LyricSourceID] = [.lrclib, .appleMusicCache, .musixmatch, .lyricsPlus, .netEase, .qqMusic, .kugou, .kuwo, .lyricsOVH]
+        XCTAssertEqual(placed(beforeAMLL).suffix(2), [.lyricsOVH, .amll])
+        XCTAssertEqual(Array(placed(beforeAMLL)[8..<15]), added)
     }
 
     @MainActor

@@ -179,7 +179,7 @@ extension StageLyricView {
                 }
                     .font(font(set, hero: true, id: run.id)).lineLimit(1).fixedSize()
                 if let text = Self.reading(of: run, in: readings) {
-                    Text(text).font(readingFont(set, id: run.id, ratio: Self.stageReadingRatio)).foregroundStyle(colour.opacity(0.8))
+                    Text(text).font(readingFont(set, id: run.id, ratio: Self.stageReadingRatio)).foregroundStyle(colour.opacity(0.85 * shown.reading))
                         .lineLimit(1).fixedSize()
                 }
             }

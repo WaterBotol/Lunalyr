@@ -12,7 +12,7 @@ final class LyricRankingQualityTests: XCTestCase {
     let query = LyricQuery(title: "Our Song", artist: "Our Artist", album: nil, duration: 240)
 
     func options(_ order: [LyricSourceID], _ mode: LyricSourceOptions.Mode = .smart) -> LyricSourceOptions.Snapshot {
-        .init(enabled: order, mode: mode, localFolder: "", localVersion: "")
+        .init(enabled: order, mode: mode)
     }
 
     /// Lines from a `LyricRankingFixtures` sample.
@@ -206,7 +206,7 @@ final class LyricRankingQualityTests: XCTestCase {
         let answers: [LyricSourceID: LyricCandidate] = [.musixmatch: timed(.musixmatch, shift: 2), .netEase: timed(.netEase),
                                                         .qqMusic: timed(.qqMusic, shift: 0.3)]
         let fetcher = LyricsFetcher(cacheFolder: folder, timing: .init(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3),
-                                    isOnline: { true }) { id, _, _ in answers[id] }
+                                    isOnline: { true }) { id, _ in answers[id] }
         let report = await fetcher.lookup(query, force: true, options: options([.musixmatch, .netEase, .qqMusic]))
         XCTAssertEqual(report.candidates.first?.source, .netEase)
         XCTAssertTrue(report.states[.musixmatch]?.contains("timed to another recording (1.8 s later than the others)") == true,
@@ -476,13 +476,13 @@ final class LyricRankingQualityTests: XCTestCase {
         let pair = mergePair()
         let answers: [LyricSourceID: LyricCandidate] = [.musixmatch: pair.recipient, .qqMusic: pair.donor]
         let fetcher = LyricsFetcher(cacheFolder: folder, timing: .init(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3),
-                                    isOnline: { true }) { id, _, _ in answers[id] }
+                                    isOnline: { true }) { id, _ in answers[id] }
         let report = await fetcher.lookup(query, options: options([.musixmatch, .qqMusic]))
         guard case .synced(_, let provenance)? = report.result else { return XCTFail("nothing shown") }
         XCTAssertEqual(provenance.source, "Musixmatch text · QQ Music word timing")
         XCTAssertTrue(report.states[.musixmatch]?.contains("word timing from QQ Music") == true, report.states[.musixmatch] ?? "")
         // Saved, the merge is what a replay shows.
-        let again = await LyricsFetcher(cacheFolder: folder, isOnline: { true }) { _, _, _ in nil }
+        let again = await LyricsFetcher(cacheFolder: folder, isOnline: { true }) { _, _ in nil }
             .lookup(query, options: options([.musixmatch, .qqMusic]))
         XCTAssertTrue(LyricsFetcher.sameResult(again.result, report.result))
     }
@@ -514,13 +514,13 @@ final class LyricRankingQualityTests: XCTestCase {
         let order = options([.musixmatch, .qqMusic, .sodaMusic])
         struct Down: Error {}
         // Musixmatch fails and Soda Music fails: QQ shows, but is not saved (Musixmatch leads it).
-        let first = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _, _ in
+        let first = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _ in
             if id == .qqMusic { return qq }
             throw Down()
         }.lookup(query, options: order)
         XCTAssertEqual(first.candidates.first?.source, .qqMusic)
         // Kept for an hour only: a replay meanwhile asks nothing.
-        let replay = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _, _ in nil }.lookup(query, options: order)
+        let replay = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _ in nil }.lookup(query, options: order)
         XCTAssertTrue(replay.cached)
         XCTAssertTrue(LyricsFetcher.sameResult(replay.result, first.result))
         // An hour on, the next automatic lookup asks again and finds Musixmatch's.
@@ -530,14 +530,14 @@ final class LyricRankingQualityTests: XCTestCase {
         XCTAssertEqual(Date().timeIntervalSince(entry.storedAt), SavedLyrics.keptFor - SavedLyrics.provisionalFor, accuracy: 60)
         entry.storedAt -= SavedLyrics.provisionalFor + 1
         try JSONEncoder().encode(entry).write(to: files[0])
-        let second = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _, _ in
+        let second = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _ in
             id == .qqMusic ? qq : id == .musixmatch ? musixmatch : nil
         }.lookup(query, options: order)
         XCTAssertFalse(second.cached)
         guard case .synced(_, let provenance)? = second.result else { return XCTFail("nothing shown") }
         XCTAssertEqual(provenance.source, "Musixmatch")
         // Musixmatch answered this time, so its choice is saved and replayed without asking.
-        let third = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _, _ in nil }.lookup(query, options: order)
+        let third = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _ in nil }.lookup(query, options: order)
         XCTAssertTrue(third.cached)
         XCTAssertTrue(LyricsFetcher.sameResult(third.result, second.result))
     }
@@ -549,11 +549,11 @@ final class LyricRankingQualityTests: XCTestCase {
         let timing = LyricsFetcher.Timing(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3)
         let order = options([.qqMusic, .sodaMusic], .priority)
         struct Down: Error {}
-        _ = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _, _ in
+        _ = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { id, _ in
             if id == .qqMusic { return qq }
             throw Down()
         }.lookup(query, options: order)
-        let again = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _, _ in nil }.lookup(query, options: order)
+        let again = await LyricsFetcher(cacheFolder: folder, timing: timing, isOnline: { true }) { _, _ in nil }.lookup(query, options: order)
         XCTAssertTrue(again.cached, "Soda Music leads no better than QQ: the choice stands")
         XCTAssertTrue(LyricsFetcher.couldOutlead(qq, from: .musixmatch, query: query))
         XCTAssertFalse(LyricsFetcher.couldOutlead(qq, from: .sodaMusic, query: query))

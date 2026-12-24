@@ -186,7 +186,7 @@ extension StageLyricView {
                                  waiting: waiting, letters: alone ? .turn(below) : nil)
                         .modifier(CarouselWhole(spot: alone ? nil : below, baseline: size * 0.34))
                 }
-                .opacity(shown.opacity)
+                .opacity(shown.opacity * shown.reading)
                 .offset(x: below.anchor.x, y: below.anchor.y)
                 .zIndex(depth)
             }

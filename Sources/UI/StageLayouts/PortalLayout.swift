@@ -273,7 +273,7 @@ struct PortalStage: View {
                     }
                     line.stageReading(run, of: runs.count, size: size, maxWidth: max(size, widths[index] * set), waiting: 0.55,
                                       white: inside && !solid, letters: nil)
-                        .opacity(shown.opacity)
+                        .opacity(shown.opacity * shown.reading)
                 }
                 // (Past the window's edges only the word in its action.)
                 .opacity(alone == nil || alone == index ? 1 : 0)

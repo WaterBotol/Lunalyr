@@ -174,7 +174,7 @@ final class SettingsReachabilityTests: XCTestCase {
 
     private static let names: Set<String> = [
         "Discord", "YouTube", "Google", "Fonts", "Lunalyr", "Editorial", "Mac", "macOS", "Low", "Power", "Mode",
-        "Play", "Get", "Join", "Lyrimuse", "Swinsian", "I’m", "I'm", "AirPlay", "Book",
+        "Play", "Get", "Join", "Swinsian", "I’m", "I'm", "AirPlay", "Book",
     ]
 
     private static func allowedInSentence(_ word: String) -> Bool {
@@ -310,7 +310,6 @@ private enum SourceKeys {
         "custom.lyricStyle.",
         "custom.lyricsHidden",
         "custom.lyricsSurface",
-        "custom.lyrimuseFolder",
         "custom.machineTranslation",
         "custom.machineTranslationTarget",
         "custom.menuBarHiddenOnBareDesktop",

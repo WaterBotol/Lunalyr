@@ -44,6 +44,9 @@ extension StageLyricView {
         /// Its letters' entrance, or the whole word's.
         var letters: LetterEntrance? = nil
         var pose: WordEntrance.Transform? = nil
+        /// How much of its reading is there: it stands still under the
+        /// word's place, so it comes once the word has all but landed.
+        var reading = 1.0
     }
 
     /// `waiting`: how strongly the layout shows a word still to come when the
@@ -63,6 +66,7 @@ extension StageLyricView {
         guard mode.chosen || own != nil else { return result }
         if let letters = enteringLetters(run, size: size, previewed: mode.previews, own: own) {
             result.letters = letters
+            result.reading = Self.readingLands(run.start, at: time)
             if !mode.previews { result.opacity = 1 }
         } else {
             let arrival = own ?? settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
@@ -70,9 +74,11 @@ extension StageLyricView {
             guard !LetterEntrance.applies(arrival, text: run.text, whole: moves(run) || tiled(run)) else { return result }
             result.pose = Self.chosenEntrance(arrival, progress: StageMotion.arrival(run.start, at: time), size: size,
                                               side: run.id.isMultiple(of: 2) ? 1 : -1, reduceMotion: false)
+            result.reading = Self.readingLands(run.start, at: time)
         }
         return result
     }
+    static func readingLands(_ start: Double, at time: Double) -> Double { Easing.smoothstep((time - start - 0.08) / 0.2) }
 }
 
 extension View {

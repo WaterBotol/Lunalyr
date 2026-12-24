@@ -9,7 +9,7 @@ import XCTest
 /// read from a stubbed Apple catalogue (no network).
 final class LanguageVersionTests: XCTestCase {
     private let options = LyricSourceOptions.Snapshot(enabled: [.appleMusicCache, .lyricsPlus, .netEase, .lrclib, .qqMusic, .kugou],
-                                                      mode: .smart, localFolder: "", localVersion: "")
+                                                      mode: .smart)
 
     // Lyric fixtures in the shape the services return: invented lines, not any song's words.
     static let japanese = ["夜の街を駆けてゆく", "君の声が聞こえた", "静かな部屋の中で", "ふたりの影が揺れる", "明日の光を待って", "まだ眠れないまま"]
@@ -537,11 +537,11 @@ final class LanguageVersionTests: XCTestCase {
         unchecked.languageUnchecked = true
         let cache = folder.appendingPathComponent("cache")
         let timing = LyricsFetcher.Timing(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 2, sourceLimit: 2)
-        let only = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart, localFolder: "", localVersion: "")
-        let shown = await LyricsFetcher(cacheFolder: cache, timing: timing, isOnline: { true }) { _, _, _ in unchecked }
+        let only = LyricSourceOptions.Snapshot(enabled: [.lrclib], mode: .smart)
+        let shown = await LyricsFetcher(cacheFolder: cache, timing: timing, isOnline: { true }) { _, _ in unchecked }
             .lookup(query("Racing into the Night"), options: only)
         XCTAssertNotNil(shown.result)
-        let again = await LyricsFetcher(cacheFolder: cache, timing: timing, isOnline: { true }) { _, _, _ in nil }
+        let again = await LyricsFetcher(cacheFolder: cache, timing: timing, isOnline: { true }) { _, _ in nil }
             .lookup(query("Racing into the Night"), options: only)
         XCTAssertFalse(again.cached)
         XCTAssertNil(again.result, "not replayed from the cache")
@@ -555,5 +555,19 @@ private extension LyricsFetcher.Result {
         case .synced(let lines, let p): return .synced(lines, .init(precision: p.precision, source: source))
         case .plain(let lines, let p): return .plain(lines, .init(precision: p.precision, source: source))
         }
+    }
+
+    /// The original and its English version, listed under one title a second
+    /// apart on two albums: the playing album's is the one asked about.
+    func testTheOriginalTitleIsReadFromThePlayingAlbumsEntry() {
+        func song(_ id: Int, _ album: String, _ seconds: Double) -> OriginalTitles.Song {
+            .init(trackId: id, trackName: "Paper Lanterns", artistName: "Probe", collectionName: album, trackTimeMillis: Int(seconds * 1000))
+        }
+        let listed = [song(1, "First Light", 185.573), song(2, "First Light (Overseas)", 184.791)]
+        func query(_ album: String?) -> LyricQuery { LyricQuery(title: "Paper Lanterns", artist: "Probe", album: album, duration: 185) }
+        XCTAssertEqual(OriginalTitles.match(listed, query: query("First Light"))?.trackId, 1)
+        XCTAssertEqual(OriginalTitles.match(listed, query: query("First Light (Overseas)"))?.trackId, 2)
+        XCTAssertEqual(OriginalTitles.match(listed, query: query("Elsewhere"))?.trackId, 2, "neither album: the nearest length")
+        XCTAssertNotEqual(OriginalTitles.key(query("First Light")), OriginalTitles.key(query("First Light (Overseas)")))
     }
 }

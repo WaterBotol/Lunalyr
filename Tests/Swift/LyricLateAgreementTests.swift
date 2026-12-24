@@ -35,7 +35,7 @@ final class LyricLateAgreementTests: XCTestCase {
     }
     /// The user's own order puts LRCLIB first.
     private func options(_ mode: LyricSourceOptions.Mode = .smart) -> LyricSourceOptions.Snapshot {
-        .init(enabled: [.lrclib, .netEase, .qqMusic, .kugou], mode: mode, localFolder: "", localVersion: "")
+        .init(enabled: [.lrclib, .netEase, .qqMusic, .kugou], mode: mode)
     }
     private func screened(_ candidates: [LyricCandidate], _ mode: LyricSourceOptions.Mode = .smart) -> [LyricCandidate] {
         LyricsFetcher.screen(candidates, query: query, options: options(mode)).accepted
@@ -145,7 +145,7 @@ final class LyricLateAgreementTests: XCTestCase {
 
     private func lookup(_ answers: [LyricSourceID: (delay: Double, candidate: LyricCandidate)]) -> LyricsFetcher {
         LyricsFetcher(cacheFolder: folder, timing: .init(grace: 0.2, upgradeSettle: 0.1, appleRetry: 0.3, lrclibLimit: 3, sourceLimit: 3),
-                      isOnline: { true }) { id, _, _ in
+                      isOnline: { true }) { id, _ in
             guard let answer = answers[id] else { return nil }
             try await Task.sleep(nanoseconds: UInt64(answer.delay * 1_000_000_000))
             return answer.candidate

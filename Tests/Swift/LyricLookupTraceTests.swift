@@ -46,16 +46,16 @@ final class LyricLookupTraceTests: XCTestCase {
         // The app's default sources, in its recommended order, Accuracy first.
         let skipped = Set((setting("LUNALYR_LOOKUP_TRACE_SKIP") ?? "").split(separator: ",").map {
             $0.trimmingCharacters(in: .whitespaces) })
-        let defaults = LyricSourceID.allCases.filter { $0 != .lyrimuse && $0 != .appleMusicCache && !skipped.contains($0.rawValue) }
+        let defaults = LyricSourceID.allCases.filter { $0 != .appleMusicCache && !skipped.contains($0.rawValue) }
         let options = LyricSourceOptions.Snapshot(enabled: LyricSourceOptions.recommendedOrder.filter(defaults.contains),
-                                                  mode: .smart, localFolder: "", localVersion: "")
+                                                  mode: .smart)
 
         var rows: [String] = []
         for (index, song) in songs.enumerated() {
             let recorder = LyricLookupTraceRecorder()
             let fetcher = LyricsFetcher(cacheFolder: scratch.appendingPathComponent("Lyrics-\(index)", isDirectory: true),
-                                        misses: LyricMissCache(), isOnline: { true }, fetch: { id, query, folder in
-                try await LyricsFetcher.fetch(id, query: query, localFolder: folder, aliases: aliases, titles: titles, otherNames: true)
+                                        misses: LyricMissCache(), isOnline: { true }, fetch: { id, query in
+                try await LyricsFetcher.fetch(id, query: query, aliases: aliases, titles: titles, otherNames: true)
             }, tracer: recorder)
             var query = LyricQuery(title: song.title, artist: song.artist, album: song.album, duration: song.duration)
             query.genre = song.genre

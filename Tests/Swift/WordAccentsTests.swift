@@ -653,3 +653,14 @@ final class WordAccentsTests: XCTestCase {
         else { XCTFail("the line has its action: \(String(describing: accent))") }
     }
 }
+
+@MainActor
+final class WordListEditorTests: XCTestCase {
+    func testSearchFindsWordsAndActions() {
+        let list = [WordListEditor.Entry(word: "fall", value: "dip"), .init(word: "waterfall", value: "sink"), .init(word: "spin", value: "whirl")]
+        XCTAssertEqual(WordListEditor.matching(list, " FALL ").map(\.word), ["fall", "waterfall"])
+        XCTAssertEqual(WordListEditor.matching(list, "whirl").map(\.word), ["spin"])
+        XCTAssertEqual(WordListEditor.matching(list, "").count, 3)
+        XCTAssertTrue(WordListEditor.matching(list, "zzz").isEmpty)
+    }
+}

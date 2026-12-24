@@ -219,13 +219,13 @@ final class MusixmatchProviderTests: XCTestCase {
     // MARK: Source list
 
     @MainActor
-    func testMusixmatchJoinsSavedOrderAfterLyrimuseSwitchedOn() {
+    func testMusixmatchJoinsSavedOrderAfterMusicsOwnSwitchedOn() {
         let saved = ["lrclib", "netEase", "lyrimuse", "lyricsPlus", "appleMusicCache", "qqMusic", "kugou", "kuwo", "lyricsOVH", "amll"]
         let order = LyricSourceOptions.order(saved: saved)
-        XCTAssertEqual(order.firstIndex(of: .musixmatch), order.firstIndex(of: .lyrimuse)! + 1)
-        XCTAssertEqual(order.map(\.rawValue).filter(saved.contains), saved, "the saved order is kept")
+        XCTAssertEqual(order.firstIndex(of: .musixmatch), order.firstIndex(of: .appleMusicCache)! + 1)
+        XCTAssertEqual(order.map(\.rawValue).filter(saved.contains), saved.filter { $0 != "lyrimuse" }, "the saved order is kept, without a source since removed")
         XCTAssertEqual(LyricSourceOptions.order(saved: nil), LyricSourceOptions.recommendedOrder)
-        XCTAssertEqual(Array(LyricSourceOptions.recommendedOrder.prefix(3)), [.appleMusicCache, .lyrimuse, .musixmatch])
+        XCTAssertEqual(Array(LyricSourceOptions.recommendedOrder.prefix(2)), [.appleMusicCache, .musixmatch])
         XCTAssertEqual(Set(LyricSourceOptions.order(saved: saved)), Set(LyricSourceID.allCases))
 
         // Someone who switched sources off before Musixmatch existed gets it on, once.

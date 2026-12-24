@@ -2,11 +2,9 @@
 
 This page records the external file formats, Apple frameworks and update infrastructure Lunalyr relies on, and where its designs came from. Lunalyr keeps Verso’s original licence. No source code from Lyrimuse, VoxelWall or VoxelVerse is incorporated: these features are original implementations built on Apple frameworks and documented export formats. For code that is adapted from other projects, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-## Lyrimuse local files
+## TTML files
 
-Reference: [Yudaotor/lyrimuse](https://github.com/Yudaotor/lyrimuse), inspected at commit `9972c94d949c290cee599025d88e9cbb5134b837`. [Its README](https://github.com/Yudaotor/lyrimuse#readme) documents LRC, `.roma.lrc` and word-timed TTML/YRC exports. The bridge reads the standard `[ti:]`, `[ar:]`, `[al:]` and optional `[source:]` tags for matching. It never writes to the selected folder, executes Lyrimuse, reads its internal account data or claims to implement its online providers.
-
-TTML parsing disables external entities, rejects DTD/entity declarations, bounds input size and nesting, excludes auxiliary reading/translation text, and accepts native word timing only when leaf spans cover the paragraph. Unsupported TTML constructs fall back to the companion LRC. Choosing TTML or YRC exports in Lyrimuse gives the most useful word timing for this bridge. QRC and KRC decryption are not implemented.
+TTML parsing disables external entities, rejects DTD/entity declarations, bounds input size and nesting, excludes auxiliary reading/translation text, and accepts native word timing only when leaf spans cover the paragraph.
 
 ## Apple frameworks
 

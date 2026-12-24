@@ -54,7 +54,6 @@ final class LunalyrModels {
     /// shares the app's. Read them; never write them from a test.
     let lyrics: LyricsViewModel
     let sources: LyricSourceOptions
-    let localLyrics: LocalLyricOptions
     let readings: RomanizationOptions
     /// Music players installed on this Mac, in `PlayerKind` order.
     let installedPlayers: [PlayerKind]
@@ -67,7 +66,7 @@ final class LunalyrModels {
          hotkeys: GlobalHotkeys, desktop: DesktopOptions, players: PlayerOptions, visualizer: VisualizerPreferences,
          offsets: SongOffsets, nowPlaying: NowPlayingMonitor, audio: AudioReactiveController, updates: AppUpdates,
          navigation: LunalyrNavigation, soundAccess: SoundAccess? = nil, lyrics: LyricsViewModel? = nil, sources: LyricSourceOptions? = nil,
-         localLyrics: LocalLyricOptions? = nil, readings: RomanizationOptions? = nil,
+         readings: RomanizationOptions? = nil,
          installedPlayers: [PlayerKind], lyricNow: @escaping @MainActor (LunalyrModels) -> LyricNow = LyricNow.live) {
         self.settings = settings
         self.colours = colours
@@ -87,7 +86,6 @@ final class LunalyrModels {
         // Nil: the app's own (see above).
         self.lyrics = lyrics ?? .shared
         self.sources = sources ?? .shared
-        self.localLyrics = localLyrics ?? .shared
         self.readings = readings ?? .shared
         self.installedPlayers = installedPlayers
         self.lyricNow = lyricNow

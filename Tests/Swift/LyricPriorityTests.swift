@@ -47,7 +47,7 @@ final class LyricPriorityTests: XCTestCase {
     }
     /// Accuracy first and Source order over the same configured order.
     private func modes(_ order: [LyricSourceID]) -> [LyricSourceOptions.Snapshot] {
-        LyricSourceOptions.Mode.allCases.map { .init(enabled: order, mode: $0, localFolder: "", localVersion: "") }
+        LyricSourceOptions.Mode.allCases.map { .init(enabled: order, mode: $0) }
     }
     /// The winner, which is the same whichever order the matches arrive in.
     private func winner(_ candidates: [LyricCandidate], _ options: LyricSourceOptions.Snapshot,
@@ -192,8 +192,8 @@ final class LyricPriorityTests: XCTestCase {
 
     func testAccuracyFirstPrefersTheCloserMatchAmongTheOtherSourcesOnly() {
         let order: [LyricSourceID] = [.netEase, .lyricsPlus, .lrclib, .appleMusicCache]
-        let accuracy = LyricSourceOptions.Snapshot(enabled: order, mode: .smart, localFolder: "", localVersion: "")
-        let sourceOrder = LyricSourceOptions.Snapshot(enabled: order, mode: .priority, localFolder: "", localVersion: "")
+        let accuracy = LyricSourceOptions.Snapshot(enabled: order, mode: .smart)
+        let sourceOrder = LyricSourceOptions.Snapshot(enabled: order, mode: .priority)
         // A credit is not a version, so only Accuracy first weighs it (another version always ranks lower: VersionTagTests).
         let credited = candidate(.netEase, .word, title: "Our Song (feat. Guest)"), exact = candidate(.lyricsPlus, .word)
         XCTAssertEqual(winner([credited, exact], accuracy), .lyricsPlus)
@@ -328,7 +328,7 @@ final class LyricPriorityTests: XCTestCase {
     private func stub(_ answers: [LyricSourceID: LyricCandidate], gates: [LyricSourceID: Gate] = [:], log: Log,
                       musicLater: LyricCandidate? = nil) -> Stub {
         let cache = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let fetcher = LyricsFetcher(cacheFolder: cache, timing: fast, isOnline: { true }) { id, _, _ in
+        let fetcher = LyricsFetcher(cacheFolder: cache, timing: fast, isOnline: { true }) { id, _ in
             await log.call(id)
             await gates[id]?.wait()
             if Task.isCancelled { await log.cancel(id) }
