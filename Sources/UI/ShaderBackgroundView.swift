@@ -6,7 +6,7 @@ import SwiftUI
 /// of the sound when System audio is on, and move by themselves when it is
 /// not. In Settings they are listed with the others (`WallpaperScene`).
 enum ShaderStyle: String, CaseIterable, Identifiable {
-    case pulse, ferro, blocks, ridges, ripple, sand, paper, lightTrails, nebula, waves, wormhole
+    case pulse, ferro, jellyfish, fireworks, city, marbles, flock, blocks, ridges, ripple, sand, paper, lightTrails, nebula, waves, wormhole
 
     var id: String { rawValue }
 
@@ -17,8 +17,8 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     var cost: Cost {
         switch self {
         case .nebula: return .heavy
-        case .sand, .paper, .blocks, .wormhole, .ripple: return .medium
-        case .pulse, .ferro, .ridges, .lightTrails, .waves: return .light
+        case .sand, .paper, .blocks, .wormhole, .ripple, .flock: return .medium
+        case .pulse, .ferro, .ridges, .lightTrails, .waves, .jellyfish, .fireworks, .city, .marbles: return .light
         }
     }
 
@@ -26,6 +26,11 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         switch self {
         case .pulse: return "Pulse"
         case .ferro: return "Ferro"
+        case .jellyfish: return "Jellyfish"
+        case .fireworks: return "Fireworks"
+        case .city: return "City"
+        case .marbles: return "Marbles"
+        case .flock: return "Flock"
         case .blocks: return "Blocks"
         case .ridges: return "Ridges"
         case .ripple: return "Ripple"
@@ -40,17 +45,22 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .pulse: return "A ball of dots. Every note pushes it out of shape, and each hit runs over it."
-        case .ferro: return "Magnetic liquid. Each spike is one part of the sound."
-        case .blocks: return "A floor of blocks. The sound rises in the middle and travels outwards."
-        case .ridges: return "The last few seconds of the song as mountains, going away to the horizon."
-        case .ripple: return "A dark pool of dots. Kicks, snares and hi-hats each drop into it."
-        case .sand: return "Sand on a metal plate. The notes shake it into figures."
-        case .paper: return "Layers of cut paper. The bass opens them up."
-        case .lightTrails: return "A road at night, the shutter left open. The sound goes by as traffic."
-        case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound."
-        case .waves: return "Range behind range of swell: highs far away, bass up close."
-        case .wormhole: return "Down a tunnel of light. The sound runs along its walls."
+        case .pulse: return "A ball of dots in a ring of the whole spectrum. Kicks run over it, snares knock dots off, and the voice is a band round it, as high as the note."
+        case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
+        case .jellyfish: return "Each is one instrument: the kick, the snare, the voice, the hats, the chords. It swims when that plays, and the sound runs down its arms."
+        case .fireworks: return "Kicks are great round shells, snares crackle, the voice climbs as a comet, and the spectrum stands along the water as fountains."
+        case .city: return "Up an avenue at night. Buildings light up as high as their part of the sound, kicks run up the street, and the voice turns the searchlights."
+        case .marbles: return "Glass marbles on a drum. The big ones jump to the kick, the middling to the snare and the voice, the beads to the hats."
+        case .flock: return "Starlings at dusk. Kicks burst the flock open, snares split it, and it climbs and falls with the voice."
+        case .blocks: return "A floor of blocks. Kicks ring out from the middle, snares throw blocks up, and the tune is drawn across it."
+        case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
+        case .ripple: return "A dark pool of dots. Kicks, snares and hats each drop into it, and the voice leaves a wake."
+        case .sand: return "Sand on a metal plate. The notes shake it into figures, kicks make it hop and snares fling it."
+        case .paper: return "Layers of cut paper. The bass opens them, hats punch holes, and the tune is a strip across them."
+        case .lightTrails: return "A road at night, the shutter left open. Headlights surge with the kick, and one rider weaves by the tune."
+        case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound. Snares are lightning."
+        case .waves: return "Range behind range of swell: highs far away, bass up close, spray from the snare, and a sun that climbs with the voice."
+        case .wormhole: return "Down a tunnel of light. The sound runs along its walls, and the tune winds away down it."
         }
     }
 
@@ -91,6 +101,11 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
         switch self {
         case .pulse: return .init(energy: 0.55, density: 0.40, organic: 0.65)
         case .ferro: return .init(energy: 0.75, density: 0.45, organic: 0.45)
+        case .jellyfish: return .init(energy: 0.25, density: 0.25, organic: 0.95)
+        case .fireworks: return .init(energy: 0.90, density: 0.45, organic: 0.45)
+        case .city: return .init(energy: 0.70, density: 0.75, organic: 0.05)
+        case .marbles: return .init(energy: 0.65, density: 0.45, organic: 0.35)
+        case .flock: return .init(energy: 0.45, density: 0.30, organic: 0.90)
         case .blocks: return .init(energy: 0.80, density: 0.75, organic: 0.10)
         case .ridges: return .init(energy: 0.60, density: 0.45, organic: 0.50)
         case .ripple: return .init(energy: 0.30, density: 0.35, organic: 0.70)
@@ -157,7 +172,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     }
 
     /// Calm enough to sit under a full line of lyrics.
-    static let calm: [ShaderStyle] = [.nebula, .ripple, .sand, .paper, .waves, .pulse]
+    static let calm: [ShaderStyle] = [.nebula, .ripple, .sand, .paper, .waves, .pulse, .jellyfish, .flock]
 }
 
 /// Draws a GPU effect with Lunalyr's own Metal view.
@@ -359,7 +374,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     /// What every surface's visualiser is made of: one history of the sound,
     /// kept by whichever draws, so a new surface has the last seconds too.
     private static var shared = SceneSound()
-    private let soundBuffers = SceneSoundBuffers(), targets = SceneTargets(), sand = SceneSand()
+    private let soundBuffers = SceneSoundBuffers(), targets = SceneTargets(), bodies = SceneBodies()
 
     /// The music for a frame shown at `time` on the scene's own clock.
     private func music(at time: Double) -> Music {
@@ -504,8 +519,8 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
               let command = gpu.queue.makeCommandBuffer() else { inFlight.signal(); return }
         let clock = timeBase.uniforms(time: frame.time, flow: frame.flow)
         let music = music(at: frame.time)
-        if frame.style != .sand { sand.release() }
-        guard Self.encode(pipeline, frame: frame, clock: clock, music: music, sound: Self.shared, buffers: soundBuffers, targets: targets, sand: sand,
+        if frame.style.bodies == nil { bodies.release() }
+        guard Self.encode(pipeline, frame: frame, clock: clock, music: music, sound: Self.shared, buffers: soundBuffers, targets: targets, bodies: bodies,
                           points: points, pixels: drawable, pass: pass, command: command) else { inFlight.signal(); return }
         meter.measure(target.texture, on: command, at: CACurrentMediaTime())
         mirror?.copy(target.texture, of: view, on: command)
@@ -533,15 +548,15 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     /// passes in; a single picture needs none of it.
     @discardableResult
     static func encode(_ program: SceneProgram, frame: Frame, clock: SIMD2<Float>, music: Music = Music(), sound: SceneSound? = nil,
-                       buffers: SceneSoundBuffers? = nil, targets: SceneTargets? = nil, sand: SceneSand? = nil, points: CGSize,
+                       buffers: SceneSoundBuffers? = nil, targets: SceneTargets? = nil, bodies: SceneBodies? = nil, points: CGSize,
                        pixels: CGSize, pass: MTLRenderPassDescriptor, command: MTLCommandBuffer) -> Bool {
         let device = command.device
         var still = SceneSound()
         if sound == nil { still.advance(nil, clock: frame.time, time: frame.time) }
         let sound = sound ?? still
         guard let heard = (buffers ?? SceneSoundBuffers()).write(sound, on: device) else { return false }
-        let sand = sand ?? SceneSand()
-        if let step = program.step { sand.advance(sound, at: frame.time, with: step, on: device, command: command) }
+        let bodies = bodies ?? SceneBodies()
+        bodies.advance(sound, heard: heard, at: frame.time, with: program, on: device, command: command)
         if program.isBuilt {
             guard let colour = pass.colorAttachments[0], let shown = colour.texture,
                   let own = (targets ?? SceneTargets()).textures(width: shown.width, height: shown.height, on: device) else { return false }
@@ -571,7 +586,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentBytes(&music, length: MemoryLayout<Music>.stride, index: 2)
         encoder.setVertexBuffer(heard, offset: 0, index: 3)
         encoder.setFragmentBuffer(heard, offset: 0, index: 3)
-        if let grains = sand.buffer { encoder.setVertexBuffer(grains, offset: 0, index: 4) }
+        if let moved = bodies.buffer { encoder.setVertexBuffer(moved, offset: 0, index: 4) }
         for (part, state) in program.states {
             encoder.setRenderPipelineState(state)
             if let depth = part.depth ? program.solid : program.flat { encoder.setDepthStencilState(depth) }
