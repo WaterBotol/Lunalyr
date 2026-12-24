@@ -2,68 +2,55 @@ import Combine
 import MetalKit
 import SwiftUI
 
-/// The scenes drawn in the album's colours (SceneShaders.metal), evaluated per
-/// pixel in Metal. They answer the music when System audio is on, and drift by
-/// themselves when it is not. In Settings they are listed with the other
-/// visualisers (`WallpaperScene`). There were 27 until 24 Dec 2026, of which
-/// the owner kept 12, rebuilt.
+/// The visualisers in the album's colours (SceneShaders.metal). They are made
+/// of the sound when System audio is on, and move by themselves when it is
+/// not. In Settings they are listed with the others (`WallpaperScene`).
 enum ShaderStyle: String, CaseIterable, Identifiable {
-    case nebula, lightTrails, ripple, galaxy, clouds, bubbles, liquid, waves, voronoi, orbs, helix, wormhole
+    case pulse, ferro, blocks, ridges, ripple, sand, paper, lightTrails, nebula, waves, wormhole
 
     var id: String { rawValue }
 
-    /// Rough per-pixel expense, used to keep the wallpaper cheap when the
-    /// machine cannot afford it.
+    /// Rough expense, used to keep the wallpaper cheap when the machine
+    /// cannot afford it.
     enum Cost { case light, medium, heavy }
 
     var cost: Cost {
         switch self {
         case .nebula: return .heavy
-        case .lightTrails: return .medium
-        case .ripple: return .light
-        case .galaxy: return .medium
-        case .clouds: return .medium
-        case .bubbles: return .medium
-        case .liquid: return .medium
-        case .waves: return .light
-        case .voronoi: return .medium
-        case .orbs: return .medium
-        case .helix: return .light
-        case .wormhole: return .medium
+        case .sand, .paper, .blocks, .wormhole, .ripple: return .medium
+        case .pulse, .ferro, .ridges, .lightTrails, .waves: return .light
         }
     }
 
     var title: String {
         switch self {
-        case .nebula: return "Nebula"
-        case .lightTrails: return "Light Trails"
+        case .pulse: return "Pulse"
+        case .ferro: return "Ferro"
+        case .blocks: return "Blocks"
+        case .ridges: return "Ridges"
         case .ripple: return "Ripple"
-        case .galaxy: return "Galaxy"
-        case .clouds: return "Clouds"
-        case .bubbles: return "Bubbles"
-        case .liquid: return "Liquid"
+        case .sand: return "Sand"
+        case .paper: return "Paper"
+        case .lightTrails: return "Light Trails"
+        case .nebula: return "Nebula"
         case .waves: return "Waves"
-        case .voronoi: return "Voronoi"
-        case .orbs: return "Orbs"
-        case .helix: return "Helix"
         case .wormhole: return "Wormhole"
         }
     }
 
     var detail: String {
         switch self {
-        case .nebula: return "Clouds of gas and dust, with stars behind. Bass lights their hearts."
-        case .lightTrails: return "Night traffic round a long bend. The music drives it and brightens the lights."
-        case .ripple: return "The moon over the sea. Bass raises the swell, and kicks send rings over the water."
-        case .galaxy: return "A spiral turning in space. Bass lights its heart, highs its stars."
-        case .clouds: return "Above the clouds at sunset, lit as the music swells."
-        case .bubbles: return "Soap bubbles, the album’s colours swimming in them. They wobble with the music."
-        case .liquid: return "A lava lamp. Bass makes the wax swell."
+        case .pulse: return "A ball of dots. Every note pushes it out of shape, and each hit runs over it."
+        case .ferro: return "Magnetic liquid. Each spike is one part of the sound."
+        case .blocks: return "A floor of blocks. The sound rises in the middle and travels outwards."
+        case .ridges: return "The last few seconds of the song as mountains, going away to the horizon."
+        case .ripple: return "A dark pool of dots. Kicks, snares and hi-hats each drop into it."
+        case .sand: return "Sand on a metal plate. The notes shake it into figures."
+        case .paper: return "Layers of cut paper. The bass opens them up."
+        case .lightTrails: return "A road at night, the shutter left open. The sound goes by as traffic."
+        case .nebula: return "Clouds of gas and dust, lit from inside by each part of the sound."
         case .waves: return "Range behind range of swell: highs far away, bass up close."
-        case .voronoi: return "Leaded glass. Each pane lights up with its own part of the sound."
-        case .orbs: return "City lights thrown out of focus, each following its own part of the sound."
-        case .helix: return "Two strands wound round each other. Bass widens them, and the rungs light up."
-        case .wormhole: return "Down a tunnel of light. The louder the music, the faster."
+        case .wormhole: return "Down a tunnel of light. The sound runs along its walls."
         }
     }
 
@@ -71,13 +58,13 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     /// that never was one.
     static func replacing(_ removed: String) -> ShaderStyle? {
         switch removed {
-        case "plasma", "warp": return .liquid
-        case "kaleido", "fractal": return .voronoi
-        case "aurora", "curtains": return .nebula
-        case "silk", "ribbons", "prism": return .lightTrails
+        case "plasma", "warp", "liquid": return .ferro
+        case "kaleido", "fractal", "voronoi": return .paper
+        case "aurora", "curtains", "clouds": return .nebula
+        case "silk", "ribbons", "prism", "helix": return .lightTrails
         case "mirror": return .ripple
         case "rings", "vortex": return .wormhole
-        case "orbit": return .orbs
+        case "orbit", "orbs", "galaxy", "bubbles": return .pulse
         case "strata", "tidal": return .waves
         default: return nil
         }
@@ -102,18 +89,17 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var character: Character {
         switch self {
-        case .nebula: return .init(energy: 0.42, density: 0.70, organic: 0.80)
+        case .pulse: return .init(energy: 0.55, density: 0.40, organic: 0.65)
+        case .ferro: return .init(energy: 0.75, density: 0.45, organic: 0.45)
+        case .blocks: return .init(energy: 0.80, density: 0.75, organic: 0.10)
+        case .ridges: return .init(energy: 0.60, density: 0.45, organic: 0.50)
+        case .ripple: return .init(energy: 0.30, density: 0.35, organic: 0.70)
+        case .sand: return .init(energy: 0.35, density: 0.40, organic: 0.55)
+        case .paper: return .init(energy: 0.40, density: 0.55, organic: 0.85)
         case .lightTrails: return .init(energy: 0.72, density: 0.40, organic: 0.60)
-        case .ripple: return .init(energy: 0.35, density: 0.45, organic: 0.95)
-        case .galaxy: return .init(energy: 0.40, density: 0.60, organic: 0.75)
-        case .clouds: return .init(energy: 0.25, density: 0.55, organic: 0.90)
-        case .bubbles: return .init(energy: 0.35, density: 0.40, organic: 0.80)
-        case .liquid: return .init(energy: 0.45, density: 0.50, organic: 0.90)
-        case .waves: return .init(energy: 0.45, density: 0.45, organic: 0.85)
-        case .voronoi: return .init(energy: 0.65, density: 0.70, organic: 0.25)
-        case .orbs: return .init(energy: 0.40, density: 0.40, organic: 0.75)
-        case .helix: return .init(energy: 0.70, density: 0.50, organic: 0.35)
-        case .wormhole: return .init(energy: 0.80, density: 0.70, organic: 0.30)
+        case .nebula: return .init(energy: 0.42, density: 0.70, organic: 0.80)
+        case .waves: return .init(energy: 0.35, density: 0.45, organic: 0.95)
+        case .wormhole: return .init(energy: 0.85, density: 0.70, organic: 0.30)
         }
     }
 
@@ -140,7 +126,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     /// The effect that best suits a track, chosen from the closest few.
     static func matching(_ target: Character, seed: Int, from pool: [ShaderStyle]) -> ShaderStyle {
-        guard !pool.isEmpty else { return .liquid }
+        guard !pool.isEmpty else { return .waves }
         let ranked = pool.sorted { $0.fit(to: target) < $1.fit(to: target) }
         let candidates = Array(ranked.prefix(candidatePoolSize))
         let index = Int(stableNoise(seed) * Double(candidates.count)) % candidates.count
@@ -171,7 +157,7 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
     }
 
     /// Calm enough to sit under a full line of lyrics.
-    static let calm: [ShaderStyle] = [.nebula, .ripple, .galaxy, .clouds, .bubbles, .liquid, .waves, .orbs]
+    static let calm: [ShaderStyle] = [.nebula, .ripple, .sand, .paper, .waves, .pulse]
 }
 
 /// Draws a GPU effect with Lunalyr's own Metal view.
@@ -370,10 +356,20 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
     /// How strongly the scene answers the music, and how; nil, not at all.
     var hears: (sensitivity: Double, response: VisualizerResponse)?
     private var drive = 0.0, heardAt: Double?
+    /// What every surface's visualiser is made of: one history of the sound,
+    /// kept by whichever draws, so a new surface has the last seconds too.
+    private static var shared = SceneSound()
+    private let soundBuffers = SceneSoundBuffers(), targets = SceneTargets(), sand = SceneSand()
 
     /// The music for a frame shown at `time` on the scene's own clock.
     private func music(at time: Double) -> Music {
-        guard let hears else { return Music() }
+        let now = CACurrentMediaTime()
+        guard let hears else {
+            Self.shared.advance(nil, clock: now, time: now, calm: VisualizerResponse.current(reduceMotion: false).calm)
+            return Music()
+        }
+        Self.shared.advance(VisualizerAudio.shared.latest(), clock: VisualizerAudio.shared.presentationTime, time: now,
+                            sensitivity: hears.sensitivity, calm: hears.response.calm)
         var music = Music(VisualizerAudio.shared.latest(), at: VisualizerAudio.shared.presentationTime, sensitivity: hears.sensitivity, response: hears.response)
         let step = heardAt.map { min(0.1, max(0, time - $0)) } ?? 0
         heardAt = time
@@ -480,7 +476,7 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         let onCurrent = wanted?.id == gpu?.id ? onWanted : gpu.flatMap {
             wanted == nil ? cache.pipeline(for: frame.style, on: $0) : cache.compiledPipeline(for: frame.style, on: $0)
         }
-        let pipeline: MTLRenderPipelineState
+        let pipeline: SceneProgram
         switch Self.choose(current: gpu?.id, display: wanted?.id, readyOnCurrent: onCurrent != nil,
                            readyOnDisplay: onWanted != nil) {
         case .display:
@@ -507,8 +503,10 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
         guard let pass = view.currentRenderPassDescriptor, let target = view.currentDrawable,
               let command = gpu.queue.makeCommandBuffer() else { inFlight.signal(); return }
         let clock = timeBase.uniforms(time: frame.time, flow: frame.flow)
-        guard Self.encode(pipeline, frame: frame, clock: clock, music: music(at: frame.time), points: points, pixels: drawable,
-                          pass: pass, command: command) else { inFlight.signal(); return }
+        let music = music(at: frame.time)
+        if frame.style != .sand { sand.release() }
+        guard Self.encode(pipeline, frame: frame, clock: clock, music: music, sound: Self.shared, buffers: soundBuffers, targets: targets, sand: sand,
+                          points: points, pixels: drawable, pass: pass, command: command) else { inFlight.signal(); return }
         meter.measure(target.texture, on: command, at: CACurrentMediaTime())
         mirror?.copy(target.texture, of: view, on: command)
         let semaphore = inFlight
@@ -531,19 +529,54 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
             tintA: tint(0), tintB: tint(2))
     }
 
+    /// One frame into `pass`. What a surface keeps from frame to frame it
+    /// passes in; a single picture needs none of it.
     @discardableResult
-    static func encode(_ pipeline: MTLRenderPipelineState, frame: Frame, clock: SIMD2<Float>, music: Music = Music(), points: CGSize,
+    static func encode(_ program: SceneProgram, frame: Frame, clock: SIMD2<Float>, music: Music = Music(), sound: SceneSound? = nil,
+                       buffers: SceneSoundBuffers? = nil, targets: SceneTargets? = nil, sand: SceneSand? = nil, points: CGSize,
                        pixels: CGSize, pass: MTLRenderPassDescriptor, command: MTLCommandBuffer) -> Bool {
+        let device = command.device
+        var still = SceneSound()
+        if sound == nil { still.advance(nil, clock: frame.time, time: frame.time) }
+        let sound = sound ?? still
+        guard let heard = (buffers ?? SceneSoundBuffers()).write(sound, on: device) else { return false }
+        let sand = sand ?? SceneSand()
+        if let step = program.step { sand.advance(sound, at: frame.time, with: step, on: device, command: command) }
+        if program.isBuilt {
+            guard let colour = pass.colorAttachments[0], let shown = colour.texture,
+                  let own = (targets ?? SceneTargets()).textures(width: shown.width, height: shown.height, on: device) else { return false }
+            colour.texture = own.colour
+            colour.resolveTexture = shown
+            colour.loadAction = .clear
+            colour.storeAction = .multisampleResolve
+            pass.depthAttachment.texture = own.depth
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.clearDepth = 1
+            pass.depthAttachment.storeAction = .dontCare
+        } else {
+            targets?.release()
+        }
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return false }
         var uniforms = uniforms(for: frame, clock: clock, points: points, pixels: pixels)
         var stops = frame.palette.stops.map(oklab)
         while stops.count < 5 { stops.append(stops.last ?? .zero) }
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        stops.withUnsafeBytes { encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1) }
         var music = music
+        encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        stops.withUnsafeBytes {
+            encoder.setVertexBytes($0.baseAddress!, length: $0.count, index: 1)
+            encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
+        }
+        encoder.setVertexBytes(&music, length: MemoryLayout<Music>.stride, index: 2)
         encoder.setFragmentBytes(&music, length: MemoryLayout<Music>.stride, index: 2)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.setVertexBuffer(heard, offset: 0, index: 3)
+        encoder.setFragmentBuffer(heard, offset: 0, index: 3)
+        if let grains = sand.buffer { encoder.setVertexBuffer(grains, offset: 0, index: 4) }
+        for (part, state) in program.states {
+            encoder.setRenderPipelineState(state)
+            if let depth = part.depth ? program.solid : program.flat { encoder.setDepthStencilState(depth) }
+            encoder.drawPrimitives(type: part.kind, vertexStart: 0, vertexCount: part.count, instanceCount: part.copies)
+        }
         encoder.endEncoding()
         return true
     }
@@ -563,21 +596,6 @@ final class ShaderBackgroundRenderer: NSObject, MTKViewDelegate {
                      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
                      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s, 0)
     }
-
-    static func descriptor(for style: ShaderStyle, library: MTLLibrary) -> MTLRenderPipelineDescriptor? {
-        guard let fragment = library.makeFunction(name: style.backgroundFragment),
-              let vertex = library.makeFunction(name: "wlSceneVertex") else { return nil }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = vertex
-        descriptor.fragmentFunction = fragment
-        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-        return descriptor
-    }
-}
-
-extension ShaderStyle {
-    /// Its fragment in SceneShaders.metal.
-    var backgroundFragment: String { "wl" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() + "Background" }
 }
 
 /// One GPU as the effects use it: the device, command queue and shader
@@ -616,7 +634,7 @@ struct ShaderGPU {
 final class ShaderPipelineCache: ObservableObject {
     /// Starts compiling `style` on a GPU and reports the result on the main
     /// actor; false when it cannot even start (the effect is missing).
-    typealias Compiler = @MainActor (ShaderStyle, ShaderGPU, @escaping @MainActor (MTLRenderPipelineState?) -> Void) -> Bool
+    typealias Compiler = @MainActor (ShaderStyle, ShaderGPU, @escaping @MainActor (SceneProgram?) -> Void) -> Bool
     /// The GPU driving a display, or the one preferred when there is none.
     typealias GPUFinder = @MainActor (CGDirectDisplayID?) -> ShaderGPU?
     /// The registry IDs of the GPUs a surface may draw with now (see
@@ -629,7 +647,7 @@ final class ShaderPipelineCache: ObservableObject {
         return cache
     }()
     /// Drawn while another effect is unavailable: light, and the plainest.
-    static let fallback: ShaderStyle = .liquid
+    static let fallback: ShaderStyle = .waves
     static let retryInterval: TimeInterval = 30
     /// How long a display's GPU is trusted before it is looked up again, as
     /// for the visualisers: automatic graphics switching can move a display
@@ -649,7 +667,7 @@ final class ShaderPipelineCache: ObservableObject {
     @Published private(set) var settled: Set<Key> = []
     /// When the last compile finished, on the cache's clock (system uptime).
     private(set) var lastSettledAt: TimeInterval?
-    private var pipelines: [Key: MTLRenderPipelineState] = [:]
+    private var pipelines: [Key: SceneProgram] = [:]
     private var compiling: Set<Key> = []
 
     /// A compile is in flight: some surface may be holding its crossfade.
@@ -776,7 +794,7 @@ final class ShaderPipelineCache: ObservableObject {
 
     /// What `style` is drawn with on `gpu` without compiling anything there:
     /// its own pipeline, the fallback's while it has failed, or nil.
-    func compiledPipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> MTLRenderPipelineState? {
+    func compiledPipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> SceneProgram? {
         let key = Key(gpu: gpu.id, style: style)
         if let own = pipelines[key] { return own }
         guard failedAt[key] != nil, style != Self.fallback else { return nil }
@@ -785,7 +803,7 @@ final class ShaderPipelineCache: ObservableObject {
 
     /// What to draw `style` with on `gpu`: its own pipeline, the fallback's
     /// while it has failed, or nil while it is still compiling.
-    func pipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> MTLRenderPipelineState? {
+    func pipeline(for style: ShaderStyle, on gpu: ShaderGPU) -> SceneProgram? {
         let key = Key(gpu: gpu.id, style: style)
         if pipelines[key] == nil { request(style, on: gpu) }
         if let own = pipelines[key] { return own }
@@ -807,7 +825,7 @@ final class ShaderPipelineCache: ObservableObject {
         }
     }
 
-    private func finish(_ key: Key, _ state: MTLRenderPipelineState?) {
+    private func finish(_ key: Key, _ state: SceneProgram?) {
         // Not kept for a GPU let go while it compiled.
         guard compiling.remove(key) != nil else { return }
         lastSettledAt = clock()
@@ -821,11 +839,15 @@ final class ShaderPipelineCache: ObservableObject {
     }
 
     static func compileWithMetal(_ style: ShaderStyle, on gpu: ShaderGPU,
-                                 _ done: @escaping @MainActor (MTLRenderPipelineState?) -> Void) -> Bool {
-        guard let descriptor = ShaderBackgroundRenderer.descriptor(for: style, library: gpu.library) else { return false }
-        gpu.device.makeRenderPipelineState(descriptor: descriptor) { state, error in
-            if let error { NSLog("Wallpaper effect %@: %@", style.backgroundFragment, error.localizedDescription) }
-            Task { @MainActor in done(state) }
+                                 _ done: @escaping @MainActor (SceneProgram?) -> Void) -> Bool {
+        let device = gpu.device, library = gpu.library
+        DispatchQueue.global(qos: .userInitiated).async {
+            let program: SceneProgram?
+            do { program = try SceneProgram(style, device: device, library: library) } catch {
+                NSLog("Visualiser %@: %@", style.rawValue, String(describing: error))
+                program = nil
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(program) } }
         }
         return true
     }

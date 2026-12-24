@@ -254,7 +254,7 @@ final class MenuBarCoverTests: XCTestCase {
     func testWhichWallpapersReachTheStrip() {
         typealias Layer = NowPlayingView.BackgroundLayer
         let file = URL(fileURLWithPath: "/tmp/none.mp4")
-        XCTAssertEqual(Layer.shader(.liquid, epoch: 0).menuBarStrip, .mirrored)
+        XCTAssertEqual(Layer.shader(.waves, epoch: 0).menuBarStrip, .mirrored)
         XCTAssertEqual(Layer.visualizer(.aurora).menuBarStrip, .mirrored)
         for layer in [Layer.albumGradient, .generated(pattern: nil, seed: 0), .custom(file), .motion(file, still: false)] {
             XCTAssertEqual(layer.menuBarStrip, .redrawn)

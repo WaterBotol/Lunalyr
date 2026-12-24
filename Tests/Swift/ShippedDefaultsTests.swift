@@ -192,9 +192,9 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNil(BackingVocals.chosenStyle(in: d))
         // A pin is kept as before.
         again.patternStyle = .ripples
-        again.shaderStyle = .galaxy
+        again.shaderStyle = .paper
         XCTAssertEqual(settings(d).patternStyle, .ripples)
-        XCTAssertEqual(settings(d).shaderStyle, .galaxy)
+        XCTAssertEqual(settings(d).shaderStyle, .paper)
     }
 
     func testTheTitlePlaceResetsToTheShippedPlace() {

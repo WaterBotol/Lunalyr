@@ -21,8 +21,7 @@ final class StageMeterTests: XCTestCase {
     /// the meter can copy (as the effect's drawable now is).
     private func draw(_ style: ShaderStyle, cover: AlbumWallpaperPalette, at time: Double, on gpu: ShaderGPU,
                       into target: MTLTexture, command: MTLCommandBuffer) throws {
-        let pipeline = try gpu.device.makeRenderPipelineState(descriptor:
-            try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: style, library: gpu.library)))
+        let pipeline = try SceneProgram(style, device: gpu.device, library: gpu.library)
         let frame = ShaderBackgroundRenderer.Frame(style: style, time: time, flow: time * 0.7, palette: cover,
                                                    vividness: 1, budget: 1)
         let pass = MTLRenderPassDescriptor()

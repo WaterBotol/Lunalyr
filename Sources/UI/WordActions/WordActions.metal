@@ -130,23 +130,11 @@ static half3 waHeat(float h) {
     return half4(mix(ink.rgb, burning * ink.a, much), ink.a);
 }
 
-/// The two nearest of a scatter of points: how near the border between them
-/// is (x), and the nearest one's own number (y).
-static float2 waCrystal(float2 u, float seed) {
-    float2 cell = floor(u), near = float2(9.0), who = float2(0);
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float2 at = cell + float2(x, y);
-            float d = length(at + 0.1 + 0.8 * waHash2(at + seed) - u);
-            if (d < near.x) { near.y = near.x; near.x = d; who = at; } else if (d < near.y) { near.y = d; }
-        }
-    }
-    return float2(near.y - near.x, waHash(who + seed + 5.0));
-}
-
-/// Freeze (the owner's pick of two, 23 Dec 2026): ice takes the letters from the first to the last, setting into
-/// facets, and hoar grows off their edges in needles. `k.x` how far it has
-/// spread, `k.y` how much of it is left.
+/// Freeze: ice takes the letters from the first to the last, smooth and a
+/// little cloudy, and a fine fur of frost grows on them and off their edges.
+/// (There were facets with white seams, and thick needles: the owner, 24 Dec
+/// 2026, did not "like the cracks", and the fuzz was not "fine enough".)
+/// `k.x` how far it has spread, `k.y` how much of it is left.
 [[ stitchable ]] half4 wlActFrost(float2 p, SwiftUI::Layer layer, float4 box, float4 a, float4 k, float4 more) {
     float em = a.x, A = a.z, seed = more.x;
     bool paper = a.w > 0.5;
@@ -154,50 +142,47 @@ static float2 waCrystal(float2 u, float seed) {
     float2 u = (p - word.xy) / em;
     float along = (p.x - word.x) / max(1.0, word.z - word.x);
     if (more.z > 0.5) { along = 1.0 - along; }
-    float set = smoothstep(0.0, 0.20, k.x * 1.75 - along - 0.45 * waFbm(u * 3.0 + seed)) * k.y;
+    float set = smoothstep(0.0, 0.34, k.x * 1.85 - along - 0.40 * waFbm(u * 2.2 + seed)) * k.y;
     half4 ink = layer.sample(p);
     if (set <= 0.001) { return ink; }
     half4 out = ink;
+    // How deep inside the letter this is: frost lies thickest at its edges.
     if (ink.a > 0.0h) {
-        // Long facets, a few times as tall as they are wide, leaning.
-        float2 slant = float2(u.x * 1.0 + u.y * 0.35, u.y * 0.55 - u.x * 0.12);
-        float2 large = waCrystal(slant * 6.0, seed), fine = waCrystal(slant * 15.0, seed + 9.0);
-        float seam = 1.0 - smoothstep(0.0, 0.07, large.x), small = 1.0 - smoothstep(0.0, 0.10, fine.x);
-        float facet = large.y * 0.7 + fine.y * 0.3;
+        float inside = 0.0;
+        for (int i = 0; i < 20; i++) {
+            float angle = float(i) * 2.39996 + 6.2832 * waHash(floor(p)), r = sqrt((float(i) + 0.5) / 20.0) * 0.085 * em;
+            inside += float(layer.sample(p + float2(cos(angle), sin(angle)) * r).a);
+        }
+        inside /= 20.0;
+        float cloud = waFbm(u * float2(2.6, 3.4) + seed), grain = waNoise(p * 1.7 + seed) * 0.6 + waNoise(p * 0.8 + 31.0) * 0.4;
+        float rime = clamp((1.0 - inside) * 1.7, 0.0, 1.0);
+        float white = clamp(0.20 + 0.42 * cloud + 0.60 * rime + 0.22 * (grain - 0.5) + 0.18 * (1.0 - u.y), 0.0, 1.0);
         half cover = half(set * A);
         if (paper) {
-            // The ink goes cold, and the ice lets the page through it.
-            half3 cold = mix(half3(0.20, 0.33, 0.47), half3(0.44, 0.60, 0.73), half(facet));
-            half open = half(clamp(seam * 0.85 + small * 0.28, 0.0, 1.0));
-            half4 ice = half4(cold * ink.a, ink.a) * (1.0h - open * 0.85h);
-            out = mix(ink, ice, cover);
+            half3 cold = mix(half3(0.17, 0.30, 0.45), half3(0.50, 0.66, 0.79), half(white));
+            out = mix(ink, half4(cold * ink.a, ink.a), cover);
         } else {
-            // Lit through: brighter toward the light, white along its seams.
-            float light = 0.5 + 0.5 * float(layer.sample(p + float2(0.03, 0.05) * em).a - layer.sample(p - float2(0.03, 0.05) * em).a);
-            half3 ice = mix(half3(0.36, 0.60, 0.80), half3(0.90, 0.97, 1.0), half(clamp(facet * 0.62 + light * 0.45 - 0.05, 0.0, 1.0)));
-            ice = mix(ice, half3(1.0), half(clamp(seam * 0.75 + small * 0.2, 0.0, 1.0)));
+            half3 ice = mix(half3(0.42, 0.66, 0.86), half3(0.95, 0.985, 1.0), half(smoothstep(0.05, 0.95, white)));
             out = mix(ink, half4(ice * ink.a, ink.a), cover);
         }
     }
-    // Hoar: needles off the letters' edges, as long as they have had time for.
+    // The fur: hairs about a point wide, leaning every way off the edge.
     if (out.a < 0.99h) {
-        float grown = 0.0;
-        for (int i = 0; i < 10; i++) {
-            float angle = float(i) * 0.62832 + 0.3;
+        float lanes = clamp(em / 1.15, 34.0, 150.0), grown = 0.0;
+        for (int i = 0; i < 16; i++) {
+            float angle = (float(i) + 0.37) * 0.392699;
             float2 way = float2(cos(angle), sin(angle));
-            // A needle every few degrees of its own length.
-            float across = dot(u, float2(-way.y, way.x));
-            float lane = floor(across * 26.0), mid = abs(fract(across * 26.0) - 0.5) * 2.0;
-            float length_ = (0.035 + 0.135 * pow(waHash(float2(lane, float(i) + seed)), 2.0)) * set * A;
-            for (int j = 1; j <= 3; j++) {
-                float d = float(j) / 3.0;
-                half edge = layer.sample(p - way * length_ * d * em).a;
-                grown = max(grown, float(edge) * (1.0 - smoothstep(1.0 - d * 0.9, 1.15 - d * 0.75, mid)) * (1.0 - 0.35 * d));
-            }
+            float across = dot(u, float2(-way.y, way.x)) * lanes, lane = floor(across), mid = abs(across - lane - 0.5) * 2.0;
+            float h = waHash(float2(lane, float(i) * 7.0 + seed));
+            float length_ = (0.014 + 0.070 * h * h * h + 0.026 * waNoise(u * 5.0 + seed)) * set * A;
+            float near = float(layer.sample(p - way * length_ * 0.45 * em).a), far = float(layer.sample(p - way * length_ * em).a);
+            // Thick at the root and nothing at the tip.
+            float hair = near * (1.0 - smoothstep(0.35, 1.0, mid)) + (1.0 - near) * far * 0.55 * (1.0 - smoothstep(0.10, 0.80, mid));
+            grown += hair * step(0.42, waHash(float2(lane + 5.0, float(i))));
         }
-        half hoar = half(smoothstep(0.25, 0.8, grown) * set);
-        half3 white = paper ? half3(0.42, 0.57, 0.70) : half3(0.90, 0.96, 1.0);
-        half much = hoar * (paper ? 0.55h : 0.85h);
+        half hoar = half((1.0 - exp(-grown * 0.72)) * set);
+        half3 white = paper ? half3(0.45, 0.60, 0.72) : half3(0.93, 0.975, 1.0);
+        half much = hoar * (paper ? 0.50h : 0.80h);
         out = out + half4(white * much, much) * (1.0h - out.a);
     }
     return out;

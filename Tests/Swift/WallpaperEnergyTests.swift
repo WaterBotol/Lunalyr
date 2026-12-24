@@ -123,8 +123,8 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(small, CGSize(width: 800, height: 600))
         XCTAssertEqual(ShaderRenderBudget.drawableSize(points: .zero, backingScale: 2, budget: budget), CGSize(width: 1, height: 1))
         XCTAssertLessThan(ShaderRenderBudget.pixels(for: .nebula, preview: false, economical: false), budget)
-        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .liquid, preview: false, economical: true), budget)
-        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .liquid, preview: true, economical: false), 300_000)
+        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .waves, preview: false, economical: true), budget)
+        XCTAssertLessThan(ShaderRenderBudget.pixels(for: .waves, preview: true, economical: false), 300_000)
     }
 
     // MARK: Colour field
@@ -239,29 +239,14 @@ final class WallpaperEnergyTests: XCTestCase {
     }
 
     @MainActor
-    private func plasmaPipeline(on gpu: ShaderGPU) throws -> MTLRenderPipelineState {
-        try gpu.device.makeRenderPipelineState(descriptor:
-            try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: .liquid, library: gpu.library)))
+    private func plasmaPipeline(on gpu: ShaderGPU) throws -> SceneProgram {
+        try SceneProgram(.waves, device: gpu.device, library: gpu.library)
     }
 
     @MainActor
     func testEveryEffectLinksIntoABackgroundPipeline() throws {
         let gpu = try shaderGPU()
-        let group = DispatchGroup()
-        var failures: [String] = []
-        let lock = NSLock()
-        for style in ShaderStyle.allCases {
-            let descriptor = try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: style, library: gpu.library), style.title)
-            group.enter()
-            gpu.device.makeRenderPipelineState(descriptor: descriptor) { state, error in
-                if state == nil {
-                    lock.lock(); failures.append("\(style.title): \(error?.localizedDescription ?? "?")"); lock.unlock()
-                }
-                group.leave()
-            }
-        }
-        XCTAssertEqual(group.wait(timeout: .now() + 120), .success)
-        XCTAssertEqual(failures, [])
+        for style in ShaderStyle.allCases { XCTAssertNoThrow(try SceneProgram(style, device: gpu.device, library: gpu.library), style.title) }
     }
 
     @MainActor
@@ -269,7 +254,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let gpu = try shaderGPU()
         let plasma = try plasmaPipeline(on: gpu)
         var now: TimeInterval = 100
-        var failing: Set<ShaderStyle> = [.helix]
+        var failing: Set<ShaderStyle> = [.pulse]
         var requests: [ShaderStyle] = []
         let cache = ShaderPipelineCache(compiler: { style, _, done in
             requests.append(style)
@@ -277,23 +262,23 @@ final class WallpaperEnergyTests: XCTestCase {
             return true
         }, gpus: { _ in gpu }, clock: { now })
 
-        XCTAssertFalse(cache.isSettled(.helix, on: gpu))
+        XCTAssertFalse(cache.isSettled(.pulse, on: gpu))
         // The failure settles the effect, so a crossfade into it can go
         // ahead, and the fallback is drawn instead of nothing.
-        let first = cache.pipeline(for: .helix, on: gpu)
-        XCTAssertTrue(cache.isSettled(.helix, on: gpu))
+        let first = cache.pipeline(for: .pulse, on: gpu)
+        XCTAssertTrue(cache.isSettled(.pulse, on: gpu))
         XCTAssertTrue(first === plasma)
-        XCTAssertEqual(requests, [.helix, ShaderPipelineCache.fallback])
+        XCTAssertEqual(requests, [.pulse, ShaderPipelineCache.fallback])
         // Not retried on every frame...
         now += 10
-        XCTAssertTrue(cache.pipeline(for: .helix, on: gpu) === plasma)
+        XCTAssertTrue(cache.pipeline(for: .pulse, on: gpu) === plasma)
         XCTAssertEqual(requests.count, 2)
         // ...but again once the retry interval has passed.
         now += ShaderPipelineCache.retryInterval
         failing = []
-        XCTAssertNotNil(cache.pipeline(for: .helix, on: gpu))
-        XCTAssertEqual(requests, [.helix, ShaderPipelineCache.fallback, .helix])
-        XCTAssertEqual(cache.pipeline(for: .helix, on: gpu).map { ObjectIdentifier($0) }, ObjectIdentifier(plasma))
+        XCTAssertNotNil(cache.pipeline(for: .pulse, on: gpu))
+        XCTAssertEqual(requests, [.pulse, ShaderPipelineCache.fallback, .pulse])
+        XCTAssertEqual(cache.pipeline(for: .pulse, on: gpu).map { ObjectIdentifier($0) }, ObjectIdentifier(plasma))
         XCTAssertEqual(requests.count, 3, "compiled effects are kept")
     }
 
@@ -301,7 +286,7 @@ final class WallpaperEnergyTests: XCTestCase {
     func testAnEffectStillCompilingIsNotSettled() throws {
         let gpu = try shaderGPU()
         let plasma = try plasmaPipeline(on: gpu)
-        var pending: [@MainActor (MTLRenderPipelineState?) -> Void] = []
+        var pending: [@MainActor (SceneProgram?) -> Void] = []
         var now: TimeInterval = 50
         let cache = ShaderPipelineCache(compiler: { _, _, done in pending.append(done); return true }, gpus: { _ in gpu },
                                         clock: { now })
@@ -351,7 +336,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let integrated = ShaderGPU(id: 1, device: real.device, queue: real.queue, library: real.library)
         let discrete = ShaderGPU(id: 2, device: real.device, queue: real.queue, library: real.library)
         var requests: [UInt64] = []
-        var pending: [@MainActor (MTLRenderPipelineState?) -> Void] = []
+        var pending: [@MainActor (SceneProgram?) -> Void] = []
         let cache = ShaderPipelineCache(compiler: { _, gpu, done in
             requests.append(gpu.id)
             pending.append(done)
@@ -407,7 +392,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let discrete = ShaderGPU(id: 2, device: real.device, queue: real.queue, library: real.library)
         var now = 100.0
         var driving = integrated
-        var pending: [@MainActor (MTLRenderPipelineState?) -> Void] = []
+        var pending: [@MainActor (SceneProgram?) -> Void] = []
         let cache = ShaderPipelineCache(compiler: { _, _, done in pending.append(done); return true },
                                         gpus: { _ in driving }, clock: { now })
         typealias Layer = NowPlayingView.BackgroundLayer
@@ -479,7 +464,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let discrete = ShaderGPU(id: 2, device: real.device, queue: real.queue, library: real.library)
         var inUse: Set<UInt64> = [1, 2]
         var compiles: [UInt64] = []
-        var pending: [@MainActor (MTLRenderPipelineState?) -> Void] = []
+        var pending: [@MainActor (SceneProgram?) -> Void] = []
         let cache = ShaderPipelineCache(compiler: { _, gpu, done in
             compiles.append(gpu.id)
             pending.append(done)
@@ -512,13 +497,13 @@ final class WallpaperEnergyTests: XCTestCase {
         XCTAssertEqual(compiles, [2, 1])
 
         // A compile for it that was still running is not kept either.
-        cache.prepare(.helix, display: 7)
+        cache.prepare(.pulse, display: 7)
         XCTAssertTrue(cache.isCompiling)
         cache.releaseUnusedGPUs()
         XCTAssertFalse(cache.isCompiling, "Nothing waits for it")
         pending.removeFirst()(plasma)
-        XCTAssertFalse(cache.isSettled(.helix, on: discrete))
-        XCTAssertNil(cache.compiledPipeline(for: .helix, on: discrete))
+        XCTAssertFalse(cache.isSettled(.pulse, on: discrete))
+        XCTAssertNil(cache.compiledPipeline(for: .pulse, on: discrete))
     }
 
     /// A surface whose display moved keeps drawing with what its old GPU
@@ -533,7 +518,7 @@ final class WallpaperEnergyTests: XCTestCase {
         var now = 100.0
         var driving = discrete
         var compiles: [String] = []
-        var pending: [@MainActor (MTLRenderPipelineState?) -> Void] = []
+        var pending: [@MainActor (SceneProgram?) -> Void] = []
         let cache = ShaderPipelineCache(compiler: { style, gpu, done in
             compiles.append("\(style.rawValue)@\(gpu.id)")
             pending.append(done)
@@ -699,9 +684,17 @@ final class WallpaperEnergyTests: XCTestCase {
         }
         var loud = ShaderBackgroundRenderer.Music()
         loud.bass = 0.9; loud.mid = 0.8; loud.treble = 0.8; loud.level = 0.8; loud.kick = 0.8; loud.hat = 0.8; loud.kickAge = 0.1
+        // Two seconds of a song: a beat every half second, and a line that moves.
+        var song = SceneSound()
+        for i in 0..<120 {
+            var now = AudioSnapshot(); now.level = 0.8
+            for band in now.bands.indices { now.bands[band] = band < 14 ? (i % 30 < 8 ? 0.95 : 0.3) : (band + i / 4) % 20 < 5 ? 0.8 : 0.1 }
+            for k in 0..<3 { now.sound.kickRing[k] = SoundOnset(time: 100 + Double(i / 30 - k) * 0.5, strength: 1) }
+            song.advance(now, clock: 100 + Double(i) / 60, time: Double(i) / 60)
+        }
         for style in ShaderStyle.allCases {
             let red = try metalRender(style, palette: cover(0.0), size: size, vividness: 1), blue = try metalRender(style, palette: cover(0.6), size: size, vividness: 1)
-            let heard = try metalRender(style, palette: cover(0.0), size: size, vividness: 1, music: loud)
+            let heard = try metalRender(style, palette: cover(0.0), size: size, vividness: 1, music: loud, sound: song)
             func mean(_ pixels: [UInt8], _ channel: Int) -> Double { stride(from: channel, to: pixels.count, by: 4).reduce(0) { $0 + Double(pixels[$1]) } / Double(pixels.count / 4) / 255 }
             XCTAssertGreaterThan(mean(red, 0), mean(red, 2), "\(style.title) in a red cover"); XCTAssertGreaterThan(mean(blue, 2), mean(blue, 0), "\(style.title) in a blue one")
             for pixels in [red, blue, heard] {
@@ -715,11 +708,10 @@ final class WallpaperEnergyTests: XCTestCase {
 
     @MainActor
     private func metalRender(_ style: ShaderStyle, palette: AlbumWallpaperPalette, size: CGSize,
-                             vividness: Double, music: ShaderBackgroundRenderer.Music = .init()) throws -> [UInt8] {
+                             vividness: Double, music: ShaderBackgroundRenderer.Music = .init(), sound: SceneSound? = nil) throws -> [UInt8] {
         let gpu = try shaderGPU()
         let device = gpu.device
-        let pipeline = try device.makeRenderPipelineState(descriptor:
-            try XCTUnwrap(ShaderBackgroundRenderer.descriptor(for: style, library: gpu.library)))
+        let pipeline = try SceneProgram(style, device: gpu.device, library: gpu.library)
         let width = Int(size.width), height = Int(size.height)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget]
@@ -733,7 +725,7 @@ final class WallpaperEnergyTests: XCTestCase {
         let command = try XCTUnwrap(queue.makeCommandBuffer())
         let frame = ShaderBackgroundRenderer.Frame(style: style, time: 12.5, flow: 8.75, palette: palette,
                                                    vividness: vividness, budget: ShaderRenderBudget.standard)
-        XCTAssertTrue(ShaderBackgroundRenderer.encode(pipeline, frame: frame, clock: SIMD2(12.5, 8.75), music: music,
+        XCTAssertTrue(ShaderBackgroundRenderer.encode(pipeline, frame: frame, clock: SIMD2(12.5, 8.75), music: music, sound: sound,
                                                       points: size, pixels: size, pass: pass, command: command))
         let blit = try XCTUnwrap(command.makeBlitCommandEncoder())
         blit.synchronize(resource: texture)
