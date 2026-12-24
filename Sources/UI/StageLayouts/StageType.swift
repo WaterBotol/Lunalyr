@@ -89,12 +89,11 @@ enum StageCurve {
         return 1 - exp(-z * w * t) * (cos(d * t) + z * w / d * sin(d * t))
     }
     /// 0...1 while a word is held: nothing for one sung under 0.6 s.
-    static func hold(_ run: StageRun, at time: Double) -> Double { held(from: run.start, to: run.end, at: time) }
-    static func held(from start: Double, to end: Double, at time: Double, over least: Double = 0.6) -> Double {
-        let long = end - start
-        guard long > least else { return 0 }
-        let up: Double = Easing.smoothstep((time - start - 0.1) / min(long, 1.1))
-        return up * (1 - Easing.smoothstep((time - end + 0.05) / 0.35))
+    static func hold(_ run: StageRun, at time: Double) -> Double {
+        let long = run.end - run.start
+        guard long > 0.6 else { return 0 }
+        let up: Double = Easing.smoothstep((time - run.start - 0.1) / min(long, 1.1))
+        return up * (1 - Easing.smoothstep((time - run.end + 0.05) / 0.35))
     }
     /// 0...1: how far through the word the voice is.
     static func sung(_ run: StageRun, at time: Double) -> Double {
@@ -134,11 +133,9 @@ extension StageLyricView {
     /// One word as Mosaic, Portal and Hinge set it: at rest, with the sung
     /// colour crossing it, its action's letters in both. `drawn` places the
     /// letters (`StageLetters`).
-    func stageWord(_ run: StageRun, of count: Int, size: CGFloat, waiting: Double, white: Bool = false, tint: Color? = nil,
+    func stageWord(_ run: StageRun, of count: Int, size: CGFloat, waiting: Double, white: Bool = false,
                    letters: StageLetters?) -> some View {
-        var sample = sample(run, of: count)
-        if let tint { sample.sung = tint; if !sample.sweeps { sample.rest = tint.opacity(0.85) } }
-        let tile = tiled(run)
+        let sample = sample(run, of: count), tile = tiled(run)
         let swept = white || tile ? nil : sweep(run, sample)
         let base: Color = white ? .white : tile ? tileRest(run, sample, ink.tileText) : settled(run, sample)
         let whole = (swept ?? 0) >= 1
@@ -190,8 +187,6 @@ enum StageLetters {
     case roll(HingeRoll)
     /// Carousel: round the drum.
     case turn(CarouselSpot)
-    /// Road: down the road.
-    case road(RoadSpot)
 }
 
 struct StageRise {
@@ -220,10 +215,6 @@ extension StageLetters {
             return EdgeInsets(top: tall, leading: side, bottom: tall, trailing: side)
         case .roll(let roll): return EdgeInsets(top: roll.wheel.height * 1.7, leading: 90, bottom: roll.wheel.height * 1.7, trailing: 90)
         case .turn(let spot): let room = spot.drum.size * 0.9; return EdgeInsets(top: room, leading: room, bottom: room, trailing: room)
-        case .road(let spot):
-            // Larger than itself only nearer than the front.
-            let near = (spot.slots.min() ?? 0) < -0.12, side = near ? spot.width * 0.9 + 60 : spot.lift * 0.8, tall = spot.lift * (near ? 5 : 1.2)
-            return EdgeInsets(top: tall, leading: side, bottom: tall, trailing: side)
         }
     }
 
@@ -253,18 +244,8 @@ extension StageLetters {
             c.translateBy(x: place.x - anchor.x + middle, y: place.y - anchor.y + baseline)
             c.concatenate(spot.shape(dx, up: spot.lift))
             c.translateBy(x: -local.x, y: -local.y)
-        case .road(let spot): Self.stand(rect, baseline: baseline, middle: middle, on: spot, slots: spot.slots, in: &c)
         }
         return true
-    }
-
-    /// From the road's own coordinates to this text's.
-    static func stand(_ rect: CGRect, baseline: CGFloat, middle: CGFloat, on spot: RoadSpot, slots: [Double], in c: inout GraphicsContext) {
-        let local = CGPoint(x: rect.midX, y: baseline - spot.lift), anchor = spot.anchor, dx = Double(local.x - middle)
-        let place = spot.project(dx, up: spot.lift, in: slots)
-        c.translateBy(x: place.x - anchor.x + middle, y: place.y - anchor.y + baseline)
-        c.concatenate(spot.shape(dx, up: spot.lift, in: slots))
-        c.translateBy(x: -local.x, y: -local.y)
     }
 }
 
@@ -292,18 +273,6 @@ struct StageLetterRenderer: TextRenderer {
             return
         }
         let rects = slices.map(\.typographicBounds.rect), middle = ((rects.map(\.minX).min() ?? 0) + (rects.map(\.maxX).max() ?? 0)) / 2
-        if case .road(let spot) = letters, !spot.blur.isEmpty {
-            // The shutter: the mean of where the word was while it was open.
-            for (at, slots) in ([spot.slots] + spot.blur).enumerated() {
-                for (slice, rect) in zip(slices, rects) {
-                    var c = context
-                    c.opacity *= 1 / Double(at + 1)
-                    StageLetters.stand(rect, baseline: slice.typographicBounds.origin.y, middle: middle, on: spot, slots: slots, in: &c)
-                    c.draw(slice, options: .disablesSubpixelQuantization)
-                }
-            }
-            return
-        }
         for (slice, rect) in zip(slices, rects) {
             var c = context
             guard letters.place(rect, baseline: slice.typographicBounds.origin.y, middle: middle, in: &c) else { continue }

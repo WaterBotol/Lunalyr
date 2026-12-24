@@ -1,208 +1,126 @@
 import SwiftUI
 
 // Road: one of the stage layouts drawn by `StageLyricView`. Shared pieces
-// are in StageLyricStyles.swift, StageType.swift and StageReveal.swift.
+// (StageRun, StageMotion, the helpers) are in StageLyricStyles.swift.
 //
-// The lyrics drive down a road that runs into the screen. Each word comes up
-// from under the camera lying on the road, as a marking is painted on one,
-// and is sung by standing up at the front, its first letters ahead of its
-// last, a touch past upright and back; the words before it are pushed back
-// along the road, shrinking towards the horizon. The road is a real one:
-// it bends and climbs all the while, so the words far down it swing round the
-// bend, each stands a little turned to the road, like a sign beside it, and
-// nothing on it ever quite stops. A held word creeps towards the viewer. From
-// line to line it is one road (`StageCarry`): the line before goes on back
-// down it as the next is sung. (Refined 25 Dec 2026; the idea is of 5 Dec.)
+// The lyrics drive down a road that runs into the screen towards a vanishing
+// point a little above the middle. Each word is sung in by rushing up from
+// below the stage, trailing long streaks of light like headlights, and lands
+// big at the front with a soft pool of its own light on the road under it.
+// As the next word lands, the words before it slide back along the road,
+// shrinking and rising towards the vanishing point, so the last four or five
+// words stay in view behind the one being sung. A held word creeps a little
+// towards the viewer while it is held. A new line goes over a crest: the
+// line before runs away over it and fades, while the road beneath surges.
 //
-// The road itself (dashes, star streaks) is not drawn per line: it is one
-// layer under the whole stage (`RoadLayer`). Both read the same projection
-// (`RoadGeometry`). Every move is a pure function of playback time.
-
-/// One word on the road, for `StageLetterRenderer` and `RoadWhole`.
-struct RoadSpot: Equatable {
-    var frame: RoadGeometry.Frame
-    /// The word's middle from the road's at the front, in points.
-    var across: Double
-    /// How far down the road the word is, in word steps: along its letters
-    /// as they are read, its first one ahead of its last.
-    var slots: [Double]
-    /// The same a moment before, and before that: what the shutter saw.
-    var blur: [[Double]] = []
-    /// The word's width at the front, and whether it reads from the right.
-    var width: Double
-    var fromRight = false
-    /// Turned to the road, and laid back on it (radians: a quarter turn is
-    /// flat); its top over its feet as it speeds up and brakes.
-    var yaw: Double, pitch: Double = 0, lean: Double
-    /// What is drawn hangs this far under the word's foot, and how high a
-    /// letter's own middle is over its line.
-    var under: Double = 0, lift: Double
-
-    func slot(at dx: Double, in slots: [Double]) -> Double {
-        guard slots.count > 1 else { return slots.first ?? 0 }
-        let share: Double = min(1, max(0, dx / max(1, width) + 0.5)), along: Double = (fromRight ? 1 - share : share) * Double(slots.count - 1)
-        let index = min(slots.count - 2, Int(along)), part: Double = along - Double(index)
-        return slots[index] * (1 - part) + slots[index + 1] * part
-    }
-
-    /// Where a point `dx` right of the word's middle and `up` over its line
-    /// goes, from the middle of the stage.
-    func project(_ dx: Double, up: Double, in slots: [Double]? = nil) -> CGPoint {
-        let tall: Double = (up - under) * cos(pitch), deep: Double = (up - under) * sin(pitch)
-        let z: Double = pow(RoadGeometry.depthRatio, slot(at: dx, in: slots ?? self.slots)) + (dx * sin(yaw) + deep + tall * lean) / frame.eye
-        let k: Double = 1 / max(0.22, z)
-        let x: Double = (across + dx * cos(yaw)) * k + Double(frame.bend) * (1 - k)
-        let y: Double = Double(frame.front - frame.horizon) * (k - 1) - tall * k
-        // The camera leans into the bend.
-        let turn = frame.roll
-        return CGPoint(x: x * cos(turn) - y * sin(turn), y: x * sin(turn) + y * cos(turn) + Double(frame.front - frame.stage.height / 2))
-    }
-
-    /// Where the word itself stands: its middle, on its line.
-    var anchor: CGPoint { project(0, up: 0) }
-
-    /// The shape of what is at a point, as a transform of its own axes.
-    func shape(_ dx: Double, up: Double, in slots: [Double]? = nil) -> CGAffineTransform {
-        let d = 4.0, o = project(dx, up: up, in: slots), aside = project(dx + d, up: up, in: slots), over = project(dx, up: up + d, in: slots)
-        return CGAffineTransform(a: (aside.x - o.x) / d, b: (aside.y - o.y) / d, c: (o.x - over.x) / d, d: (o.y - over.y) / d, tx: 0, ty: 0)
-    }
-}
-
-/// Its entrance, while it makes one.
-private struct RoadEntrance: ViewModifier {
-    let shown: StageLyricView.WordShown
-    func body(content: Content) -> some View {
-        if shown.letters != nil || shown.pose != nil { content.stageEntrance(shown) } else { content.opacity(shown.opacity) }
-    }
-}
-
-private struct RoadShadow: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View { if on { content.lyricShadow(0.3, radius: 8, y: 3) } else { content } }
-}
-
-/// A word on a tile, in an action, or before macOS 15: set down as one.
-struct RoadWhole: ViewModifier {
-    let spot: RoadSpot?
-    /// The baseline from the view's top.
-    let baseline: CGFloat
-
-    private struct Stand: GeometryEffect {
-        let shape: CGAffineTransform, baseline: CGFloat
-        func effectValue(size: CGSize) -> ProjectionTransform {
-            ProjectionTransform(CGAffineTransform(translationX: -size.width / 2, y: -baseline).concatenating(shape)
-                .concatenating(CGAffineTransform(translationX: size.width / 2, y: baseline)))
-        }
-    }
-
-    func body(content: Content) -> some View {
-        if let spot { content.modifier(Stand(shape: spot.shape(0, up: spot.lift), baseline: baseline)) } else { content }
-    }
-}
-
-extension StageMotion {
-    /// A word sets off up the road this far ahead of being sung.
-    static let roadLead = 0.17
-    /// How long a line goes on back down the road once the next has begun.
-    static let roadTrail = 2.4
-}
+// The road itself (dashes, edges, star streaks) is not drawn per line: it is
+// one layer under the whole stage (`RoadLayer`), so it never fades or doubles
+// between lines. Both read the same projection (`RoadGeometry`).
+//
+// Every move is a pure function of playback time, and every word is a flat
+// billboard (scale and offset only): `rotation3DEffect` draws at the stage's
+// corner in a window's cached display and is dropped by `ImageRenderer`.
 
 extension StageLyricView {
+    /// Road's entry point, called by the dispatcher (`StageLyricView.layout`).
+    func roadBody(runs: [StageRun], shown: [StageRun]) -> some View {
+        road(runs, shown: shown)
+    }
+
     /// Road leaves Reduce Motion to the shared dissolve between steps
     /// (`StageLyricView.reducedDissolve`): under it nothing rushes or slides.
     static let roadOwnsReduceMotion = false
 
-    /// Road's entry point, called by the dispatcher (`StageLyricView.layout`).
-    func roadBody(runs: [StageRun], shown: [StageRun]) -> some View {
-        let plan = Self.roadPlan(runs), identity = LyricFontIdentity(settings: settings)
-        let frame = RoadGeometry.Frame(stage: stageSize, time: reduceMotion ? nil : time)
-        let lane = RoadGeometry.lane(for: roadLinePart), tint = RoadGeometry.duetTint(roadLinePart)
-        var mode = wordByWord(runs)
-        // (A road has no room for the whole line to wait on: the next word does.)
-        if !mode.reveals, !plan.lineTimed { mode = WordByWord(reveals: true, previews: true, chosen: mode.chosen) }
-        let boxes = runs.map { box($0, face: identity) }, reads = runs.contains { Self.reading(of: $0, in: readings) != nil }
-        let widest = RoadGeometry.widest(in: frame), tallest = stageSize.height * RoadGeometry.tallest
-        let sizes: [CGFloat] = runs.map { run in min(Self.roadSize(plan.roles[run.id], unit: unit), tallest * (tiled(run) ? 0.8 : 1), widest / max(0.1, boxes[run.id].advance / 100)) }
-        let widths: [Double] = runs.indices.map { Double(boxes[$0].advance / 100 * sizes[$0]) }
-        let drive = RoadDrive(plan: plan, runs: runs, speed: lineSpeed, exitStart: exitStart, carry: carry, previews: mode.previews,
-                              stands: mode.chosen && !mode.previews, waits: widths.map { RoadGeometry.waitingSlot(width: $0, in: frame) },
-                              arrivedCount: reduceMotion ? shown.count : nil)
-        let poses = runs.indices.map { drive.pose($0, at: time) }
-        let near = runs.indices.filter { poses[$0].opacity > 0.004 }
-        let middle = CGPoint(x: stageSize.width / 2, y: stageSize.height / 2)
-        return ZStack {
-            RoadTrails(trails: near.flatMap { trails($0, drive: drive, pose: poses[$0], frame: frame, width: widths[$0], size: sizes[$0], lane: lane, plan: plan, runs: runs, tint: tint) },
-                       stage: stageSize)
-            StagePins(pins: near.flatMap { _ in [StagePins.Pin](repeating: StagePins.Pin(x: middle.x, y: middle.y), count: reads ? 2 : 1) }) {
-                ForEach(near, id: \.self) { index in
-                    let run = runs[index], size = sizes[index], letters = drawsLetters(run), pose = poses[index]
-                    let word = mode.reveals && (mode.previews || mode.chosen) ? wordShown(index, of: runs, mode: mode, waiting: 1, size: size, lifts: false) : WordShown(waiting: 1)
-                    let spot = roadSpot(index, drive: drive, at: time, frame: frame, width: widths[index], size: size, lane: lane, plan: plan, runs: runs)
-                    let under = Self.under(spot, by: Double(Self.stageReadingSlot(size) + size * 0.12), size: size)
-                    stageWord(run, of: runs.count, size: size, waiting: word.waiting, tint: tint, letters: letters ? .road(spot) : nil)
-                        .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample(run, of: runs.count).glow)
-                        .environment(\.lyricActionOnCard, tiled(run))
-                        .modifier(RoadEntrance(shown: word))
-                        .modifier(RoadWhole(spot: letters ? nil : spot, baseline: boxes[index].ascent / 100 * size))
-                        // (Too small to need one, down the road.)
-                        .modifier(RoadShadow(on: pose.slot < 2.4))
-                        .opacity(pose.opacity)
-                        .offset(x: spot.anchor.x, y: spot.anchor.y)
-                        .zIndex(-pose.slot)
-                    if reads { ZStack {
-                        Color.clear.frame(width: 1, height: 1)
-                        let alone = LivelyGlyphHook.lettersCanMove && !reduceMotion
-                        stageReading(run, of: runs.count, size: size, maxWidth: max(size, CGFloat(widths[index])), waiting: word.waiting, letters: alone ? .road(under) : nil)
-                            .modifier(RoadWhole(spot: alone ? nil : under, baseline: size * 0.34))
-                    }
-                    // (Down the road it would lie across the next word.)
-                    .opacity(pose.opacity * word.opacity * word.reading * (1 - Easing.smoothstep((pose.slot - 0.25) / 0.5)))
-                    .offset(x: under.anchor.x, y: under.anchor.y)
-                    .zIndex(-pose.slot) }
-                }
+    // MARK: The view
+
+    func road(_ runs: [StageRun], shown: [StageRun]) -> some View {
+        let plan = Self.roadPlan(runs)
+        let stage = stageSize
+        let frame = RoadGeometry.Frame(stage: stage)
+        let lane = RoadGeometry.lane(for: linePart)
+        let speed = lineSpeed
+        let arrived = reduceMotion ? shown.count : nil
+        // Far words first, so a nearer word is drawn over them.
+        // Inside a run the next line's first word pushes this line back
+        // (`StageMotion.roadHandover`); on its own the line leaves at its exit.
+        let handover = carry?.outgoing.map(StageMotion.roadHandover)
+        let poses = runs.map { run in
+            Self.roadPose(run.id, plan: plan, runs: runs, at: time, speed: speed, exitStart: exitStart,
+                          handover: handover, arrivedCount: arrived)
+        }
+        let order = runs.indices.filter { poses[$0].opacity > 0.002 }.sorted { poses[$0].slot > poses[$1].slot }
+        return ZStack(alignment: .bottom) {
+            ForEach(order, id: \.self) { id in
+                // Each word lands at a place of its own across the road (a
+                // duet keeps to its part's side), and recedes from there.
+                roadWord(runs[id], plan: plan, runs: runs, pose: poses[id], frame: frame,
+                         across: RoadGeometry.across(lane: lane, lateral: plan.lateral[id]))
             }
         }
-        .frame(width: stageSize.width, height: stageSize.height)
+        .frame(width: stage.width, height: stage.height, alignment: .bottom)
     }
 
-    /// Where a word stands on this frame, letter by letter.
-    private func roadSpot(_ index: Int, drive: RoadDrive, at time: Double, frame: RoadGeometry.Frame, width: Double, size: CGFloat,
-                          lane: Double, plan: RoadPlan, runs: [StageRun]) -> RoadSpot {
-        let place = RoadGeometry.across(lane: lane, lateral: plan.lateral[index]) * Double(frame.halfRoad)
-        let across = Double(RoadGeometry.inward(place, width: CGFloat(width), in: frame))
-        // Its last letter follows its first by this much.
-        let lag = drive.arrivedCount == nil && !plan.lineTimed ? min(0.10, 0.016 * Double(runs[index].text.count)) : 0
-        let slots: [Double] = lag > 0 ? (0..<4).map { drive.slot(index, at: time - lag * Double($0) / 3) } : [drive.slot(index, at: time)]
-        let speed = drive.arrivedCount == nil ? (slots[0] - drive.slot(index, at: time - 0.016)) / 0.016 : 0
-        var blur: [[Double]] = []
-        if speed > 1.6, slots[0] < 0.2 {
-            // A rushing word is seen over a sixtieth of a second, not at one point of it.
-            for step in 1...7 { blur.append(slots.indices.map { drive.slot(index, at: time - lag * Double($0) / 3 - Double(step) * 0.0022) }) }
+    @ViewBuilder
+    private func roadWord(_ run: StageRun, plan: RoadPlan, runs: [StageRun], pose: RoadPose,
+                          frame: RoadGeometry.Frame, across: Double) -> some View {
+        let role = plan.roles[run.id]
+        let size = Self.roadSize(role, unit: unit)
+        let live = Self.torqueLive(run, runs: runs, at: time)
+        let sample = sample(run, of: runs.count)
+        let tile = tiled(run)
+        let duet = RoadGeometry.duetTint(linePart)
+        let restColour = tile ? tileRest(run, sample, ink.tileText) : duet.map { $0.opacity(0.8) } ?? settled(run, sample).opacity(0.86)
+        let liveColour = tile ? ink.tileText : duet ?? sample.sung
+        let scale = CGFloat(RoadGeometry.scale(slot: pose.slot))
+        let point = RoadGeometry.point(slot: pose.slot, across: across, in: frame)
+        // At full size wherever it lands: a wide word comes in from the side
+        // (`RoadGeometry.inward`) rather than shrinking or running off the stage.
+        let width = RoadGeometry.widest(in: frame)
+        let side = Double(point.x - frame.centre)
+        StageCap(limit: width) {
+        withReading(run, size: size, colour: sample.reading,
+                    liveColour: (tile ? sample.reading : sample.sung).opacity(LyricHighlight.readingOpacity),
+                    live: live, gap: size * 0.04, maxWidth: width) {
+            ZStack {
+                // Sung sweep keeps the grey word under its sweep.
+                if live < 0.999 || sweep(run, sample, tile: tile).map({ $0 < 1 }) == true {
+                    word(run, restColour, size: size).livelyLetters()
+                }
+                if live > 0.001 {
+                    word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999)
+                        .stageSweep(sweep(run, sample, tile: tile), text: run.text, moving: moves(run), size: size)
+                        .opacity(live)
+                }
+            }
+            .background { tileBackground(tile, size: size, run: run) }
+            .highlightLayer(tile)
+            .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample.glow)
+            .environment(\.lyricActionOnCard, tile)
+            .modifier(landedPresence(run, size: size, live: !plan.lineTimed))
+            .font(font(size, hero: true, id: run.id))
+            .lineLimit(1).minimumScaleFactor(StageWordFit.floor)
+            // The headlight streaks trail below a word rushing in, and its
+            // light pools on the road under it at the front: the word's own,
+            // as wide as its letters, and shrinking with it.
+            .background(alignment: .bottom) {
+                RoadWordLight(colour: liveColour, streak: pose.streak, pool: pose.pool, size: size)
+            }
         }
-        let halfRoad = Double(frame.halfRoad)
-        return RoadSpot(frame: frame, across: across, slots: slots, blur: blur, width: width,
-                        fromRight: LyricScript.isRightToLeft(runs[index].text),
-                        yaw: -0.42 * across / halfRoad + 0.16 * Double(frame.bend) / halfRoad,
-                        pitch: drive.pitch(index, at: time), lean: max(-0.6, min(0.6, -speed * 0.1)), lift: Double(size) * 0.35)
-    }
-
-    private static func under(_ spot: RoadSpot, by drop: Double, size: CGFloat) -> RoadSpot {
-        var below = spot
-        below.under += drop; below.lift = Double(size) * 0.1
-        return below
-    }
-
-    /// The light its feet draw down the road while a word rushes in.
-    private func trails(_ index: Int, drive: RoadDrive, pose: RoadPose, frame: RoadGeometry.Frame, width: Double, size: CGFloat,
-                        lane: Double, plan: RoadPlan, runs: [StageRun], tint: Color?) -> [RoadTrails.Trail] {
-        guard pose.streak > 0.02 else { return [] }
-        let colour = tint ?? sample(runs[index], of: runs.count).sung
-        let steps: [RoadSpot] = (0..<6).map { roadSpot(index, drive: drive, at: time - Double($0) * 0.02, frame: frame, width: width, size: size, lane: lane, plan: plan, runs: runs) }
-        return RoadTrails.lanes(width: CGFloat(width), size: size).enumerated().map { at, x in
-            let long = 3 + Int(3 * RoadGeometry.hash(UInt64(index + 7), at))
-            return RoadTrails.Trail(points: steps.prefix(long).map { $0.project(Double(x) - width / 2, up: 0) }, colour: colour.opacity(0.75 * pose.streak), width: size * 0.018)
         }
+        .compositingGroup()
+        .lyricShadow(0.24, radius: max(3, size * 0.05), y: size * 0.02)
+        .scaleEffect(max(0.001, scale), anchor: .bottom)
+        .visualEffect { ink, word in
+            ink.offset(x: RoadGeometry.inward(side, width: word.size.width * scale, in: frame))
+        }
+        // Standing on its baseline, not on the foot of its descenders.
+        .offset(y: point.y - frame.stage.height + size * RoadGeometry.descent * scale)
+        .opacity(pose.opacity)
     }
+
+    /// The line's duet part, read from the environment the lyric layer sets
+    /// (`lyricLinePart`).
+    private var linePart: LyricsFetcher.Line.Part? { roadLinePart }
 
     // MARK: Sizes
 
@@ -220,107 +138,66 @@ extension StageLyricView {
     /// Where a word is on the road and how it looks there.
     struct RoadPose: Equatable {
         /// Depth along the road, in word steps: 0 at the front, 1 a step
-        /// back, negative nearer than the front (rushing in, or waiting).
+        /// back, negative below the stage (rushing in).
         var slot: Double = 0
         var opacity: Double = 1
-        /// The light behind a word rushing in, 0...1.
+        /// The headlight streak behind a word rushing in, 0...1.
         var streak: Double = 0
+        /// Its light pooled on the road, 0...1 (strongest at the front).
+        var pool: Double = 0
     }
 
-    /// A line's drive: where each of its words is at any time. Every word
-    /// arrives on its own clock and is pushed one step back by each later
-    /// word, on that word's clock, so the road moves as one; the pushes are
-    /// added up, so a quick line runs on without a stop. Under Reduce Motion
-    /// (`arrivedCount`) the arrivals are steps, and the shared dissolve
-    /// cross-fades them.
-    struct RoadDrive {
-        let plan: RoadPlan, runs: [StageRun], speed: Double, exitStart: Double
-        /// When the next line begins, and its words' own arrivals.
-        let handover: Double?, after: [Double]
-        /// The next word waits ahead of the front, at `waits`; a word with an
-        /// entrance of its own stands at the front from the start.
-        let previews: Bool, stands: Bool, waits: [Double]
-        let arrivedCount: Int?
-        let clocks: [Double]
-        /// When each word comes up to where it waits.
-        private let comes: [Double]
-
-        init(plan: RoadPlan, runs: [StageRun], speed: Double, exitStart: Double, carry: StageCarry? = nil, previews: Bool = false,
-             stands: Bool = false, waits: [Double] = [], arrivedCount: Int? = nil) {
-            self.plan = plan; self.runs = runs; self.speed = speed; self.exitStart = exitStart
-            self.previews = previews && !plan.lineTimed; self.stands = stands; self.waits = waits; self.arrivedCount = arrivedCount
-            // (A line's first word sets off with the line, which is not on the stage before.)
-            let first = carry?.incoming == nil ? StageMotion.lead : StageMotion.roadLead
-            clocks = plan.clocks.enumerated().map { $1 - ($0 == 0 ? first : StageMotion.roadLead) }
-            comes = plan.clocks.indices.map { $0 == 0 ? (carry?.incoming?.boundary.lastOnset ?? plan.clocks[0] - 60) : plan.clocks[$0 - 1] - StageMotion.roadLead }
-            handover = carry?.outgoing.map(StageMotion.roadHandover)
-            let next = (carry?.outgoing?.words ?? []).map(\.start).dropFirst()
-            after = next.map { $0 - StageMotion.roadLead }
-        }
-
-        private func arrival(_ index: Int, at time: Double) -> Double {
+    /// A word's pose at `time`. Every word that has started arrives on its
+    /// own clock (from `RoadGeometry.arrivalSlot` to the front) and is pushed
+    /// one step back by each later word's arrival, on that word's clock, so
+    /// the road moves as one. Under Reduce Motion (`arrivedCount` given) the
+    /// arrivals are steps, and the shared dissolve cross-fades them.
+    ///
+    /// `handover` (inside a run): when the next line's first word starts its
+    /// rush. The whole line steps back with it, as with any later word, and
+    /// then goes over the crest; otherwise the crest starts at `exitStart`.
+    static func roadPose(_ id: Int, plan: RoadPlan, runs: [StageRun], at time: Double, speed: Double,
+                         exitStart: Double, handover: Double? = nil, arrivedCount: Int? = nil) -> RoadPose {
+        guard runs.indices.contains(id), plan.clocks.indices.contains(id) else { return RoadPose(opacity: 0) }
+        func arrival(_ index: Int) -> Double {
             if let arrivedCount { return index < arrivedCount ? 1 : 0 }
-            return RoadGeometry.arrival(time - clocks[index], speed: speed)
+            return RoadGeometry.arrival(time - (plan.clocks[index] - StageMotion.lead), speed: speed)
         }
-
-        /// How far down the road word `id` is, in steps.
-        func slot(_ id: Int, at time: Double) -> Double {
-            let own = arrival(id, at: time)
-            var slot = 0.0
-            if arrivedCount == nil, !stands {
-                var from = RoadGeometry.arrivalSlot
-                if previews, waits.indices.contains(id) { from += (waits[id] - from) * RoadGeometry.arrival(time - comes[id], speed: speed) }
-                slot = from * (1 - own)
-            }
-            if plan.lineTimed {
-                // No word timing: the line arrives as one, already laid along the road.
-                slot += plan.lineSlots.indices.contains(id) ? plan.lineSlots[id] : 0
-            } else {
-                for later in (id + 1)..<max(id + 1, runs.count) { slot += arrival(later, at: time) }
-            }
-            guard arrivedCount == nil else { return slot }
-            // A held word creeps towards the viewer while it is held.
-            if plan.held[id] > 0 { slot -= RoadGeometry.heldCreep * StageCurve.hold(runs[id], at: time) }
-            if let handover, time > handover {
-                // The next line's words push this one on, a gap ahead of them.
-                slot += (1 + RoadGeometry.lineGap) * RoadGeometry.arrival(time - handover, speed: speed)
-                for start in after { slot += RoadGeometry.arrival(time - start, speed: speed) }
-            } else if handover == nil {
-                // Nothing follows: it runs away over the crest.
-                let crest = RoadGeometry.crest(at: time, exitStart: exitStart)
-                slot += RoadGeometry.crestRun * crest * crest
-            }
-            return slot
+        let own = arrival(id)
+        guard own > 0 || (arrivedCount == nil && time >= plan.clocks[id] - StageMotion.lead) else {
+            return RoadPose(opacity: 0)
         }
-
-        /// How far back word `id` lies on the road (radians): flat until it
-        /// is its turn, then up on its feet, a touch past upright and back.
-        func pitch(_ id: Int, at time: Double) -> Double {
-            guard arrivedCount == nil, !stands else { return 0 }
-            return RoadGeometry.flat * (1 - StageCurve.settle(time - clocks[id] - 0.02, RoadGeometry.pace * min(3, max(1, speed)).squareRoot(), damping: 0.62))
+        var slot = RoadGeometry.arrivalSlot * (1 - own)
+        if plan.lineTimed {
+            // No word timing: the line arrives as one, already laid along the road.
+            slot += plan.lineSlots.indices.contains(id) ? plan.lineSlots[id] : 0
+        } else {
+            for later in (id + 1)..<max(id + 1, runs.count) { slot += arrival(later) }
         }
-
-        func pose(_ id: Int, at time: Double) -> RoadPose {
-            guard runs.indices.contains(id), clocks.indices.contains(id) else { return RoadPose(opacity: 0) }
-            let slot = slot(id, at: time)
-            var pose = RoadPose(slot: slot, opacity: RoadGeometry.fog(slot: slot))
-            guard arrivedCount == nil else {
-                pose.opacity = id < (arrivedCount ?? 0) ? pose.opacity * (1 - Easing.smoothstep((time - exitStart) / WallpaperMotion.reducedDissolve)) : 0
-                return pose
-            }
-            let age = time - clocks[id]
-            // (Waiting, or with an entrance of its own, `wordShown` says how strongly.)
-            if previews { pose.opacity *= Easing.smoothstep((time - comes[id]) / 0.25) }
-            else if !stands { pose.opacity *= Easing.smoothstep(age / 0.1) }
-            if let handover {
-                let gone = time - handover
-                pose.opacity *= (1 - 0.5 * Easing.smoothstep(gone / 0.5)) * (1 - Easing.smoothstep((gone - StageMotion.roadTrail + 0.7) / 0.7))
-            } else {
-                pose.opacity *= 1 - RoadGeometry.crest(at: time, exitStart: exitStart)
-            }
-            if !stands, age > 0 { pose.streak = Easing.smoothstep(age / 0.06) * (1 - Easing.smoothstep((age - 0.1) / 0.22)) }
-            return pose
+        // A held word creeps towards the viewer while it is held, and lets go
+        // as the next word lands.
+        if arrivedCount == nil, plan.held[id] > 0 {
+            let held = min(1, max(0, (time - runs[id].start) / plan.held[id]))
+            let release = runs.indices.contains(id + 1) ? arrival(id + 1) : 0
+            slot -= RoadGeometry.heldCreep * Easing.smoothstep(held) * (1 - release)
         }
+        // The next line's first word arriving pushes the line a step back.
+        var leaveAt = exitStart
+        if let handover, arrivedCount == nil {
+            slot += RoadGeometry.arrival(time - handover, speed: speed)
+            leaveAt = min(exitStart, handover + RoadGeometry.crestDelay)
+        }
+        // The line going over the crest: it runs away up the road and fades.
+        let crest = arrivedCount == nil ? RoadGeometry.crest(at: time, exitStart: leaveAt) : 0
+        slot += RoadGeometry.crestRun * crest * crest
+        var pose = RoadPose(slot: slot)
+        let appear = arrivedCount == nil ? Easing.smoothstep(own / 0.35) : 1
+        let leaving = arrivedCount == nil ? 1 - crest
+            : 1 - Easing.smoothstep((time - exitStart) / WallpaperMotion.reducedDissolve)
+        pose.opacity = appear * RoadGeometry.fog(slot: slot) * leaving
+        pose.streak = arrivedCount == nil ? pow(1 - own, 0.7) * Easing.smoothstep(own / 0.08) : 0
+        pose.pool = max(0, 1 - abs(slot)) * leaving
+        return pose
     }
 
     // MARK: The plan (per line, cached)
@@ -406,64 +283,46 @@ enum RoadGeometry {
         var centre: CGFloat
         /// Half the road's width at the front line.
         var halfRoad: CGFloat
-        /// How far the bend has carried the vanishing point to one side, and
-        /// how the camera leans into it (radians).
-        var bend: CGFloat = 0
-        var roll: Double = 0
-        /// How far off the eye is, for what has a depth of its own.
-        var eye: Double { Double(stage.width) * 0.7 }
 
-        /// The road at `time`; nil: straight and level.
-        init(stage: CGSize, time: Double? = nil) {
+        init(stage: CGSize) {
             self.stage = stage
-            let course = time.map(RoadGeometry.course) ?? (bend: 0, climb: 0)
-            horizon = stage.height * (RoadGeometry.horizonShare + CGFloat(course.climb))
+            horizon = stage.height * RoadGeometry.horizonShare
             front = stage.height * RoadGeometry.frontShare
             centre = stage.width / 2
             halfRoad = stage.width * RoadGeometry.halfRoadShare
-            bend = halfRoad * CGFloat(course.bend)
-            roll = course.bend * -0.026
         }
 
-        var vanishingPoint: CGPoint { CGPoint(x: centre + bend, y: horizon) }
+        var vanishingPoint: CGPoint { CGPoint(x: centre, y: horizon) }
     }
 
-    /// The horizon at 28 % of the stage's height, above the middle of the
-    /// screen, and the front line at 87 %: enough road between them
+    /// The horizon at 30 % of the stage's height, a little above the middle
+    /// of the screen, and the front line at 86 %: enough road between them
     /// for each word to stand clear of the one behind it at the largest size.
-    static let horizonShare: CGFloat = 0.28
-    static let frontShare: CGFloat = 0.87
+    static let horizonShare: CGFloat = 0.30
+    static let frontShare: CGFloat = 0.86
     static let halfRoadShare: CGFloat = 0.46
     /// How much further away each step back is.
-    static let depthRatio = 1.95
+    static let depthRatio = 1.85
     /// Where a word starts its rush: this many steps in front of the front
     /// line, below the stage.
     static let arrivalSlot = -1.5
-    /// How quickly a word rushes in and brakes (`StageCurve.settle`).
-    static let pace = 12.0, brake = 0.72
-    /// How long a rush takes at an ordinary pace (s), all but its last drift.
-    static let rush = 0.5
-    /// The share of each step that is left to a slow drift after it, and how
-    /// long that lasts (s): the road never quite stops.
-    static let drift = 0.1, driftTime = 2.4
-    /// The empty road between a line and the next, in steps.
-    static let lineGap = 0.45
+    /// How long a rush takes at an ordinary pace (s); a fast line divides it
+    /// by `StageLyricView.lineSpeed` (up to 3).
+    static let rush = 0.46
     /// How far a held word creeps towards the viewer, in steps.
     static let heldCreep = 0.16
     /// How far a line runs on over the crest as it leaves, in steps.
     static let crestRun = 2.6
     /// The crest's length (s).
     static let crestTime = 0.55
+    /// Inside a run, how long after the next line's first word sets off
+    /// the line before goes over the crest (s).
+    static let crestDelay = 0.12
     /// Steps of road a word stays visible on: fully to `clearSlots`, gone by `visibleSlots`.
     static let clearSlots = 3.4
     static let visibleSlots = 4.8
     /// How far a word's box reaches below its baseline, as a share of its size.
     static let descent: CGFloat = 0.24
-    /// The largest type, as a share of the stage's height: under it a word
-    /// stands clear of the one behind.
-    static let tallest: CGFloat = 0.30
-    /// How far back a word lies on the road before it is sung.
-    static let flat = 86.0 * .pi / 180
     /// Lanes for a duet, as a share of the road's half width.
     static let laneShare = 0.5
 
@@ -474,31 +333,18 @@ enum RoadGeometry {
     /// from the middle (negative to the left).
     static func point(slot: Double, across: Double, in frame: Frame) -> CGPoint {
         let k = CGFloat(scale(slot: slot))
-        return CGPoint(x: frame.centre + CGFloat(across) * frame.halfRoad * k + frame.bend * (1 - k),
+        return CGPoint(x: frame.centre + CGFloat(across) * frame.halfRoad * k,
                        y: frame.horizon + (frame.front - frame.horizon) * k)
     }
 
-    /// The road's own shape: how far it bends (the vanishing point's place,
-    /// in half road widths) and climbs (in stage heights), slowly and never
-    /// twice the same.
-    static func course(at time: Double) -> (bend: Double, climb: Double) {
-        (bend: 0.40 * sin(time * 0.37 + 1.1) + 0.18 * sin(time * 0.83 + 0.3), climb: 0.026 * sin(time * 0.29 + 0.4) + 0.014 * sin(time * 0.67))
-    }
-
-    /// A word's rush, 0...1, `age` seconds after it sets off: up the road
-    /// fast, braking a touch past its place and rocking back, then drifting
-    /// on the last of the way as the road goes on under it.
+    /// A word's rush, 0...1, `age` seconds after it starts: fast off the
+    /// mark and landing softly (an out-ease with no overshoot, so the words
+    /// behind it slide back as smoothly as it lands).
     static func arrival(_ age: Double, speed: Double = 1) -> Double {
         guard age > 0 else { return 0 }
-        let left = 1 - min(1, age / driftTime)
-        return (1 - drift) * StageCurve.settle(age, pace * min(3, max(1, speed)).squareRoot(), damping: brake) + drift * (1 - left * left * left)
-    }
-
-    /// Where the next word waits: nearer than the front, as far as there is
-    /// room for its width on the screen.
-    static func waitingSlot(width: Double, in frame: Frame) -> Double {
-        let room = Double(frame.stage.width) * 1.12 / max(1, width)
-        return -min(0.5, max(0.3, log(room) / log(depthRatio)))
+        let p = min(1, age / (rush / min(3, max(1, speed))))
+        let u = 1 - p
+        return 1 - u * u * u * u
     }
 
     /// How visible a word `slot` steps back is: fading into the distance.
@@ -594,48 +440,84 @@ enum RoadGeometry {
     static func cruise(energy: Double) -> Double { 1.1 + 1.6 * min(1, max(0, energy)) }
     static let wordSurge = 0.22
     static let crestSurge = 0.9
+
+    /// The horizon's lift going over a crest, as a share of the stage's
+    /// height: up and back down as the road drops away beyond it.
+    static func crestLift(at time: Double, crests: [Double]) -> Double {
+        var lift = 0.0
+        for crest in crests {
+            let p = (time - crest) / (crestTime * 1.6)
+            guard p > 0, p < 1 else { continue }
+            lift += sin(p * .pi) * sin(p * .pi)
+        }
+        return min(1, lift) * 0.035
+    }
 }
 
-/// The light under the words rushing in: thin lines their feet draw down the
-/// road they have come up, each along its own way.
-struct RoadTrails: View {
-    struct Trail: Equatable {
-        /// From the foot back, from the middle of the stage.
-        var points: [CGPoint]
-        var colour: Color
-        var width: CGFloat
-    }
-    let trails: [Trail]
-    let stage: CGSize
+/// The light a Road word carries: streaks below it while it rushes in, and a
+/// pool of light on the road under it at the front.
+struct RoadWordLight: View {
+    let colour: Color
+    let streak: Double
+    let pool: Double
+    let size: CGFloat
 
     var body: some View {
-        if !trails.isEmpty {
-            Canvas { context, size in
-                context.translateBy(x: size.width / 2, y: size.height / 2)
-                for trail in trails {
-                    guard let foot = trail.points.first, let end = trail.points.last, foot != end else { continue }
-                    var path = Path()
-                    path.addLines(trail.points)
-                    context.stroke(path, with: .linearGradient(Gradient(colors: [trail.colour, trail.colour.opacity(0)]), startPoint: foot, endPoint: end),
-                                   style: StrokeStyle(lineWidth: max(1, trail.width), lineCap: .round, lineJoin: .round))
+        Canvas { context, canvas in
+            let width = canvas.width
+            let foot = canvas.height - size * 2.9
+            // The baseline, where the word stands on the road.
+            let base = foot - size * RoadGeometry.descent
+            if pool > 0.01 {
+                // A soft wash of light on the road at the word's feet, squashed
+                // into the road's perspective; no edge of its own.
+                var pooled = context
+                pooled.translateBy(x: width / 2, y: base + size * 0.04)
+                pooled.scaleBy(x: 1, y: 0.16)
+                let radius = width * 0.48
+                pooled.fill(Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)),
+                            with: .radialGradient(Gradient(stops: [.init(color: colour.opacity(0.16 * pool), location: 0),
+                                                                   .init(color: colour.opacity(0.06 * pool), location: 0.45),
+                                                                   .init(color: colour.opacity(0), location: 1)]),
+                                                  center: .zero, startRadius: 0, endRadius: radius))
+            }
+            if streak > 0.01 {
+                // Streaks below the word: long and bright at the word, fading
+                // to nothing, spread across it like headlights in the rain. A
+                // soft glow under each, and a thin bright core.
+                let lanes = Self.lanes(width: width, size: size)
+                for pass in 0..<2 {
+                    var layer = context
+                    if pass == 0 { layer.addFilter(.blur(radius: size * 0.06)) }
+                    for (index, x) in lanes.enumerated() {
+                        let wobble = 0.55 + 0.45 * abs(sin(Double(index) * 2.3 + 0.7))
+                        let length = size * 2.6 * streak * wobble
+                        let thickness = max(1, size * (pass == 0 ? 0.11 : 0.022))
+                        let top = base - size * 0.3
+                        let rect = CGRect(x: x - thickness / 2, y: top, width: thickness, height: length + size * 0.3)
+                        let strength = (pass == 0 ? 0.45 : 0.9) * streak
+                        layer.fill(Path(roundedRect: rect, cornerRadius: thickness / 2), with: .linearGradient(
+                            Gradient(colors: [colour.opacity(strength), colour.opacity(0)]),
+                            startPoint: CGPoint(x: x, y: top), endPoint: CGPoint(x: x, y: top + rect.height)))
+                    }
                 }
             }
-            // (Down to the foot of the screen, past the stage.)
-            .frame(width: stage.width * 1.3, height: stage.height * 1.5)
-            .frame(width: stage.width, height: stage.height)
-            .allowsHitTesting(false)
         }
+        // Reaches 2.9 sizes below the word's foot.
+        .padding(.bottom, -size * 2.9)
+        .allowsHitTesting(false)
     }
 
-    /// Nearest two lines may be, in word sizes: about two letters apart.
-    static let gap: CGFloat = 0.9
+    /// Nearest two streaks may sit, in word sizes: about two letters
+    /// apart, so they read as separate beams rather than a curtain.
+    static let streakGap: CGFloat = 0.9
 
-    /// Where the lines run under a word `width` wide: two to four, set in
-    /// from the edges, at least `gap` sizes apart where the word is wide
-    /// enough (a short word gets two).
+    /// Where the streaks run across a word `width` wide: two to four,
+    /// set in from the edges, at least `streakGap` sizes apart where the word
+    /// is wide enough (a short word gets two).
     static func lanes(width: CGFloat, size: CGFloat) -> [CGFloat] {
         let inset = width * 0.1, span = width - inset * 2
-        let fit = Int(span / max(size * gap, 1)) + 1
+        let fit = Int(span / max(size * streakGap, 1)) + 1
         let count = min(4, max(2, fit))
         return (0..<count).map { inset + span * CGFloat($0) / CGFloat(count - 1) }
     }

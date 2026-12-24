@@ -129,9 +129,9 @@ extension LyricComposition {
     /// Layouts whose stage hands one line straight on to the next inside a
     /// run (`StageCarry`): Torque's column turns on to the next line as to a
     /// new face, Hinge's wheel rolls on to the next line's first face,
-    /// Portal's window stays as one line gives way to the next in it,
-    /// Road's line goes on back down the road as the next is sung, and
-    /// Carousel is one turn. The line is held on the stage
+    /// Portal's window stays as one line gives way to the next in it, and
+    /// Road's line steps back as the next line's first word
+    /// lands, then runs on over the crest, and Carousel is one turn. The line is held on the stage
     /// until that hand-over.
     var carriesStage: Bool { self == .torque || self == .hinge || self == .portal || self == .road || self == .carousel }
 }
@@ -157,9 +157,8 @@ struct StageCarry: Equatable {
         /// The earlier line's last word, which Portal lifts out of its
         /// window as the later line's first comes in.
         var lastWord = ""
-        /// Carousel and Road: the words on the far side of the hand-over that
-        /// turn the drum, or push this line on, while it is on the stage
-        /// (`LyricLayer.carouselWords`).
+        /// Carousel: the words on the far side of the hand-over that turn
+        /// the drum while this line is on it (`LyricLayer.carouselWords`).
         var words: [CarouselWord] = []
     }
 
@@ -203,8 +202,6 @@ struct StageCarry: Equatable {
         case .portal: return StageMotion.portalHandover(hand)
         // (The layer looks for it no more than a second ahead.)
         case .carousel: return max(StageMotion.carouselHandover(hand) - StageMotion.carouselAhead, hand.laterStart - 0.98)
-        // (Its first word may wait for its turn, faintly.)
-        case .road: return max(min(hand.boundary.lastOnset, StageMotion.roadHandover(hand)), hand.laterStart - 0.98)
         default: return nil
         }
     }
@@ -214,7 +211,7 @@ struct StageCarry: Equatable {
         switch composition {
         case .torque: return StageMotion.torqueHandover(hand) + StageMotion.torqueHandoverSpan
         case .hinge: return StageMotion.hingeHandover(hand) + StageMotion.hingeTurn
-        case .road: return StageMotion.roadHandover(hand) + StageMotion.roadTrail
+        case .road: return StageMotion.roadHandover(hand) + StageMotion.roadHandoverSpan
         case .carousel: return StageMotion.carouselHandover(hand) + StageMotion.carouselTrail
         default: return StageMotion.portalHandover(hand) + StageMotion.portalLift
         }
@@ -256,9 +253,14 @@ extension StageMotion {
         max(boundary.nextOnset - lead - share, (boundary.lastOnset + boundary.nextOnset) / 2)
     }
 
-    /// Road: when the next line's first word sets off, pushing this line's
-    /// words on down the road.
-    static func roadHandover(_ hand: StageCarry.Hand) -> Double { hand.boundary.nextOnset - roadLead }
+    /// Road: when the next line's first word starts its rush, pushing this
+    /// line's words a step back (never before the next line is on the stage).
+    static func roadHandover(_ hand: StageCarry.Hand) -> Double {
+        max(hand.boundary.nextOnset - lead, hand.laterStart)
+    }
+
+    /// Road: the hand-over's length: the step back, then over the crest.
+    static let roadHandoverSpan = RoadGeometry.rush + RoadGeometry.crestDelay + RoadGeometry.crestTime
 
     /// Portal: how far ahead of the next line's first word it starts, and how
     /// long the line before takes to fade from round the window.

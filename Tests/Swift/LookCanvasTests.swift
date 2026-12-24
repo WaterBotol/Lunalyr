@@ -66,11 +66,11 @@ final class LookCanvasTests: XCTestCase {
         for _ in 0..<400 {
             let made = LookStore.surprise(from: now, scene: .album(.waves), using: &dice)
             XCTAssertNotEqual(made.look.layout, now.layout); XCTAssertNotEqual(made.look.typeface, now.typeface); XCTAssertNotEqual(made.scene, .album(.waves))
-            XCTAssertFalse([.book, .textMessages].contains(made.look.layout)); XCTAssertFalse([.custom, .musicVideo, .desktop].contains(made.look.wallpaper))
+            XCTAssertFalse([.book, .textMessages, .road].contains(made.look.layout)); XCTAssertFalse([.custom, .musicVideo, .desktop].contains(made.look.wallpaper))
             if let layout = made.look.layout, let entrance = made.look.entrance, entrance != .automatic { XCTAssertTrue(EntranceSupport.appliesToSungWords(entrance, in: layout)) }
             layouts.insert(made.look.layoutTitle); if let scene = made.scene { scenes.insert(scene.id) }
         }
-        XCTAssertEqual(layouts.count, LyricComposition.allCases.count - 3); XCTAssertGreaterThan(scenes.count, 15)
+        XCTAssertEqual(layouts.count, LyricComposition.allCases.count - 4); XCTAssertGreaterThan(scenes.count, 15)
     }
 
     /// "Where should lyrics show?" sets every monitor, and says so when they differ.

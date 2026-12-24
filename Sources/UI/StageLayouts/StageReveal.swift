@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Word by word in Mosaic, Portal, Hinge, Carousel and Road. They kept every word
+// Word by word in Mosaic, Portal, Hinge and Carousel. They kept every word
 // that was still to come on the stage, whatever "Reveal sung words" and
 // "Faint next-word preview" said, and brought words in their own way,
 // whatever entrance was chosen (the owner, 24 Dec 2026: they "should animate
@@ -50,9 +50,8 @@ extension StageLyricView {
     }
 
     /// `waiting`: how strongly the layout shows a word still to come when the
-    /// whole line is there. `lifts`: a word with no entrance chosen rises
-    /// into its place (Road brings it there itself).
-    func wordShown(_ index: Int, of runs: [StageRun], mode: WordByWord, waiting: Double, size: CGFloat, lifts: Bool = true) -> WordShown {
+    /// whole line is there.
+    func wordShown(_ index: Int, of runs: [StageRun], mode: WordByWord, waiting: Double, size: CGFloat) -> WordShown {
         guard mode.reveals, runs.indices.contains(index) else { return WordShown(waiting: waiting) }
         let run = runs[index]
         let word = LyricsFetcher.Word(text: run.text, start: run.start - StageMotion.lead, end: run.end)
@@ -63,7 +62,7 @@ extension StageLyricView {
         var result = WordShown(opacity: shown.opacity, waiting: run.parts.count > 1 ? 0.5 : 1)
         guard !reduceMotion, shown.opacity > 0 else { return result }
         // With none chosen it rises a little into its place.
-        let own: WordArrival? = mode.chosen || tiled(run) || !lifts ? nil : .lift
+        let own: WordArrival? = mode.chosen || tiled(run) ? nil : .lift
         guard mode.chosen || own != nil else { return result }
         if let letters = enteringLetters(run, size: size, previewed: mode.previews, own: own) {
             result.letters = letters
