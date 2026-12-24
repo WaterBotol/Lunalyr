@@ -340,7 +340,6 @@ final class LyricStyle {
         extras?.translationPlacement ?? TranslationPlacement.stored(in: defaults)
     }
     var backingVocals: Bool { BackingVocals.isOn(in: defaults) }
-    var backingStyle: LyricComposition? { BackingVocals.chosenStyle(in: defaults) }
     var creditCues: Bool { LyricCreditCues.isOn(in: defaults) }
     var openingTitle: Bool { OpeningTitle.isOn(in: defaults) }
     var openingTitleCover: Bool { OpeningTitle.showsCover(in: defaults) }

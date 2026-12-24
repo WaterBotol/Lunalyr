@@ -378,12 +378,10 @@ enum SettingsCatalogue {
         .init(.typography, "Shown with the lyrics", "Title, artist and album colours", .choice,
               keys: ["custom.openingTitleTitleColour", "custom.openingTitleArtistColour", "custom.openingTitleAlbumColour"],
               keywords: ["title colour", "artist colour", "album colour", "title card", "glow"]),
-        .init(.typography, "Shown with the lyrics", "Show credits in the background", .toggle, keys: ["custom.creditsLayer"],
+        .init(.typography, "Shown with the lyrics", "Show credits", .toggle, keys: ["custom.creditsLayer"],
               keywords: ["credits", "produced by", "writers"]),
-        .init(.typography, "Shown with the lyrics", "Backing vocals in the background", .toggle, keys: ["custom.backingVocalsLayer"],
+        .init(.typography, "Shown with the lyrics", "Set backing vocals apart", .toggle, keys: ["custom.backingVocalsLayer"],
               keywords: ["backing vocals", "brackets", "harmony"]),
-        .init(.typography, "Shown with the lyrics", "Backing vocals animate like", .choice, keys: ["custom.backingVocalStyle"],
-              keywords: ["backing vocals", "lead's layout"]),
     ]
 
     private static let animation: [SettingsCatalogueEntry] = {

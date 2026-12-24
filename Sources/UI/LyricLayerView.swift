@@ -638,11 +638,10 @@ struct LyricLayer: View {
                     // Book: the song as a page, over the whole layer.
                     songPage(content, key: key, time: time, wall: wall, live: live, layer: layer, cut: cut)
                 } else {
-                    currentLine(lines, time: time, live: live, energy: energy,
+                    currentLine(style.backingVocals ? lines.leading(cache) : lines, time: time, live: live, energy: energy,
                         lyricOpacity: 1 - (gap?.presence(at: time) ?? 0))
                 }
             }
-                .environment(\.lyricCreditBands, LyricCreditCues.bands(cues))
                 // Book's paper covers the wallpaper: it pauses under it.
                 .preference(key: BookCoversWallpaper.self, value: book)
                 .overlay {
@@ -843,10 +842,12 @@ struct LyricLayer: View {
     private func creditsOverlay(_ scene: SceneLines, cues: [LyricCreditCues.Cue], content: LyricSceneContent,
                                 time: Double) -> some View {
         if !cues.isEmpty {
-            let first = scene.lines.firstIndex { !$0.isInstrumental } ?? 0
-            CreditsLayer(cues: cues, time: time, stageSize: CGSize(width: maxWidth, height: maxHeight),
-                         baseSize: baseSize, seed: content.seed,
-                         composition: composition(at: first), mood: mood)
+            // Low on the side the song's title card is not; at the head while
+            // something is written along the foot.
+            let foot = (readingDisplay == .below && !scene.romanized.isEmpty) || (style.showsTranslations && !style.translationPlacement.overWords
+                && (cache.hasTranslations(scene.lines, fingerprint: scene.fingerprint) || !scene.machineTranslations.isEmpty))
+            CreditsLayer(pages: CreditTitles.pages(cues), time: time, stageSize: CGSize(width: maxWidth, height: maxHeight), baseSize: baseSize,
+                         onLeft: (OpeningTitle.Placement.stored().corner?.x ?? 0) > 0.45, atTop: foot, mood: mood)
         }
     }
 
@@ -1007,7 +1008,13 @@ struct LyricLayer: View {
 
     /// The lines one scene draws from.
     struct SceneLines {
-        let lines: [LyricsFetcher.Line]
+        /// With `BackingVocals.leading`.
+        @MainActor func leading(_ cache: LyricLayerCache) -> SceneLines {
+            var scene = self
+            scene.lines = cache.leading(lines, fingerprint: fingerprint)
+            return scene
+        }
+        private(set) var lines: [LyricsFetcher.Line]
         let romanized: [Int: [LyricsFetcher.Word]]
         let fingerprint: Int
         /// Translations made on this Mac; a line's own translation wins.
@@ -1763,13 +1770,12 @@ struct LyricLayer: View {
                 : line.wordTimed ? (handsOffPreview || carriedIn ? 1 : pose.progress)
                 : pose.presence
             let readings = scene.romanized[index]
-            // A reading that cannot be split by word goes once under the
-            // whole line, arriving and leaving with it as a translation does
-            // (a rolling stage puts it under the line's first word instead).
-            // A preview lays it out too, unseen, so the line's first word
-            // previews exactly where it will sit.
-            let lineReading = rolls ? nil
-                : LyricReadingPairs.line(readings, for: line, display: readingDisplay)
+            // The romanisation goes once, as a line of its own under the
+            // words, lit as they are sung (`SungCaption`). It arrives and
+            // leaves with the line as a translation does; a rolling stage
+            // has it at its foot. A preview lays it out too, unseen, so the
+            // line's first word previews exactly where it will sit.
+            let reading = readingDisplay == .below ? readingLine(index, readings: readings, line: line, scene: scene, live: live) : []
             if stagePresence > 0.001 {
                 // Rolling stages fill the stage by design, so the size slider
                 // scales their words directly; fitting the whole stage capped
@@ -1788,14 +1794,22 @@ struct LyricLayer: View {
                 // title card there (`titleFootInset`): a rolling stage's
                 // band rises by it, and a line with its translation under
                 // it is fitted above it (`LyricLineStack.footLift`).
-                let bandFoot = rolls && !place.overWords ? scene.footInset : 0
+                let readingSize = baseSize * ReadingLine.share * userScale
+                // As the translations' band, for a song with anything to read.
+                let readBand = rolls && readingDisplay == .below && !scene.romanized.isEmpty ? readingSize * 2.0 : 0
+                let bandFoot = rolls && (!place.overWords || readBand > 0) ? max(scene.footInset, readBand > 0 ? scene.cardInset : 0) : 0
                 // A rolling stage keeps a band for translations clear of its
                 // words whenever the song has any, so its size never changes
                 // from line to line.
                 let band = rolls && style.showsTranslations
                     && (cache.hasTranslations(lines, fingerprint: scene.fingerprint) || !scene.machineTranslations.isEmpty)
-                    ? translationSize * 2.7 + baseSize * 0.3 + bandFoot : 0
-                let lineFoot = !rolls && place == .below && translation?.isEmpty == false ? scene.footInset : 0
+                    ? translationSize * 2.7 + baseSize * 0.3 : 0
+                // What answers the lead on a rolling stage has the foot too.
+                let answers = rolls && style.backingVocals && line.wordTimed ? BackingVocals.split(line.words, glue: BackingVocals.parting(self.glue(index, words: line.words, scene: scene, live: live), of: line.words)).backing : []
+                let answerBand = rolls && style.backingVocals && cache.hasBacking(lines, fingerprint: scene.fingerprint) ? baseSize * userScale * 0.62 : 0
+                let headBand = place.overWords ? band : 0, footBand = (place.overWords ? 0 : band) + readBand + answerBand + (band + readBand + answerBand > 0 ? bandFoot : 0)
+                let lineFoot = rolls ? 0 : !reading.isEmpty ? max(scene.footInset, scene.cardInset)
+                    : place == .below && translation?.isEmpty == false ? scene.footInset : 0
                 let available = stageSize
                 let fit = LyricLineStack.Fit(available: CGSize(width: available.width,
                                                                height: min(available.height, stageSize.height - lineFoot)),
@@ -1834,10 +1848,6 @@ struct LyricLayer: View {
                         // phrases spaced only where the line spaces them.
                         let phraseGlue = composition == .echo && parting != .none
                             ? self.glue(index, words: words, scene: scene, live: live) : nil
-                        let annotations = readingDisplay == .below
-                            ? rolling?.readings ?? readingPairs(index, readings: readings, words: line.words,
-                                                                 glue: runGlue,
-                                                                 byPart: composition.fillsStage, scene: scene, live: live) : [:]
                         // Reduce Motion: the line fades; it does not slide or swell.
                         let still = rolls || reduceMotion
                         let rollingShare: CGFloat = composition.rollingSizeShare
@@ -1850,11 +1860,11 @@ struct LyricLayer: View {
                             baseSize: lineBase,
                             mood: mood, composition: composition,
                             seed: lineSeed, presence: stagePresence * (1 - pose.exit), accent: accent,
-                            energy: energy, readings: annotations, lineEnd: line.end,
+                            energy: energy, lineEnd: line.end,
                             exitStart: lineExit,
                             previewSince: previewSince,
                             glue: glue,
-                            bottomInset: band, following: rolling?.following, ordinals: rolling?.ordinals ?? [:],
+                            bottomInset: headBand + footBand, following: rolling?.following, ordinals: rolling?.ordinals ?? [:],
                             rollingLineEnds: rolling?.lineEnds ?? [:], parts: rolling?.parts ?? [:],
                             accents: wordAccents(index, words: words, glue: runGlue, rolling: rolling, scene: scene),
                             carry: carry, phraseGlue: phraseGlue)
@@ -1862,8 +1872,13 @@ struct LyricLayer: View {
                             // Echo quiets its repeats on the side a translation sits at.
                             // A translation under (or over) the line counts
                             // too: the mirrored repeats ran through it.
-                            .environment(\.lyricEdgeTranslation, Self.echoQuietSide(rolls: rolls, place: place,
-                                                                                    has: translation?.isEmpty == false))
+                            .environment(\.lyricEdgeTranslation, Self.echoQuietSide(rolls: rolls, place: translation?.isEmpty == false ? place : .below,
+                                                                                    has: translation?.isEmpty == false || !reading.isEmpty))
+                            // What is written over and under the line, for
+                            // Echo's rows to start beyond.
+                            .environment(\.lyricEchoStandoff, rolls || composition != .echo ? .init() : EchoStandoff(
+                                above: place == .above && translation?.isEmpty == false ? fitted.size * 1.5 : 0,
+                                below: (reading.isEmpty ? 0 : readingSize / max(0.01, fit.userScale) * 1.5 + baseSize * 0.1) + (place == .below && translation?.isEmpty == false ? fitted.size * 1.5 : 0)))
                             // The fit to come, and a kept title card, for
                             // Echo's repeats to keep on screen and clear of.
                             .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
@@ -1891,20 +1906,15 @@ struct LyricLayer: View {
                         lineTimedLyric(line, words: words, time: time, pose: pose,
                             stageSize: stageSize, composition: composition, seed: index, previewing: previewing,
                             previewSince: previewSince, glue: glue, carry: carry, heldUntil: held,
-                            annotations: readingDisplay == .below
-                                ? readingPairs(index, readings: readings, words: line.words,
-                                               glue: composition.fillsStage ? StageRun.glue(words, glue: glue) : glue,
-                                               byPart: composition.fillsStage, scene: scene, live: live) : [:],
                             yield: yield,
                             heldPreview: !previewing && live && index > 0 && time - line.start < 1
                                 && nextLinePreview(after: index - 1, in: scene, time: line.start.nextDown) == index)
                     }
                 }
-                if let lineReading {
-                    // Sized with the line's words, as their own readings are.
-                    TranslationLine(text: lineReading,
-                                    font: settings.lyricFont(size: baseSize * 0.38, hero: false, mood: mood),
-                                    width: stageSize.width * Self.translationWidth, isReading: true)
+                if !rolls, !reading.isEmpty {
+                    let set = Self.fittedTranslation(size: readingSize, width: stageSize.width * Self.translationWidth, fitScale: fit.userScale)
+                    SungCaption(words: reading, time: time, font: settings.lyricFont(size: set.size, hero: false, mood: mood), size: set.size,
+                                width: set.width, sweeps: line.wordTimed)
                         .opacity(pose.progress * (1 - textExit))
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
                 }
@@ -1921,14 +1931,33 @@ struct LyricLayer: View {
                 }
                 // A rolling stage keeps its band at the foot, or at the head
                 // (the words move down by it) when the translation sits over them.
-                .offset(y: rolls && place.overWords ? band : 0)
-                .overlay(alignment: rolls && place.overWords ? .top : .bottom) {
-                    if rolls, let translation, !translation.isEmpty {
-                        TranslationLine(text: translation,
-                                        font: settings.lyricFont(size: translationSize, hero: false, mood: mood),
+                .offset(y: rolls ? headBand : 0)
+                .overlay(alignment: .top) {
+                    if rolls, place.overWords, let translation, !translation.isEmpty {
+                        TranslationLine(text: translation, font: settings.lyricFont(size: translationSize, hero: false, mood: mood),
                                         width: stageSize.width * Self.translationWidth, lines: 2)
                             .opacity(pose.progress * (1 - textExit))
-                            .padding(place.overWords ? .top : .bottom, baseSize * 0.2 + bandFoot)
+                            .padding(.top, baseSize * 0.2)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if rolls {
+                        VStack(spacing: baseSize * 0.12) {
+                            if !answers.isEmpty {
+                                BackingVocalLayer(groups: answers, time: time, baseSize: baseSize * userScale, width: stageSize.width * Self.translationWidth,
+                                                  font: { settings.lyricFont(size: $0, hero: false, mood: mood) })
+                            }
+                            if !reading.isEmpty {
+                                SungCaption(words: reading, time: time, font: settings.lyricFont(size: readingSize, hero: false, mood: mood), size: readingSize,
+                                            width: stageSize.width * Self.translationWidth, sweeps: line.wordTimed)
+                            }
+                            if !place.overWords, let translation, !translation.isEmpty {
+                                TranslationLine(text: translation, font: settings.lyricFont(size: translationSize, hero: false, mood: mood),
+                                                width: stageSize.width * Self.translationWidth, lines: 2)
+                            }
+                        }
+                        .opacity(pose.progress * (1 - textExit))
+                        .padding(.bottom, baseSize * 0.2 + bandFoot)
                     }
                 }
                 // At the screen's edge: handed to the stage (`EdgeTranslations`).
@@ -2003,7 +2032,6 @@ struct LyricLayer: View {
                                 pose: LyricPhraseTiming, stageSize: CGSize, composition: LyricComposition,
                                 seed: Int, previewing: Bool,
                                 previewSince: Double, glue: [Bool], carry: StageCarry? = nil, heldUntil: Double? = nil,
-                                annotations: [TimedWordKey: String],
                                 yield: Double, heldPreview: Bool = false) -> some View {
         let phrase = LyricsFetcher.Word(text: line.text, start: line.start, end: line.end)
         // A line sung as one has no words to highlight one by one; it
@@ -2030,7 +2058,7 @@ struct LyricLayer: View {
             LyricLineView(words: words, time: time, stageSize: stageSize,
                 baseSize: stage ? baseSize * 0.8 * CGFloat(min(1.5, max(0.7, self.settings.lyricScale))) : base,
                 mood: self.mood, composition: stage ? composition : .scattered, seed: seed, presence: pose.presence,
-                readings: annotations, wordTimed: false, phraseSweep: LyricPhraseTiming.sweep(of: line, at: time),
+                wordTimed: false, phraseSweep: LyricPhraseTiming.sweep(of: line, at: time),
                 exitStart: stage && !previewing ? Self.stageExitStart(line, pose: pose, heldUntil: heldUntil) : .infinity,
                 glue: glue, firstRunOnly: firstRun, heldFirstRun: held, hidesFirstRun: hides,
                 carry: stage ? carry : nil)
@@ -2043,6 +2071,18 @@ struct LyricLayer: View {
             if holdsFirstRun {
                 lineView(Self.heldFirstRunOpacity(presence: pose.presence) * (1 - 0.5 * yield), true, false)
             }
+        }
+    }
+
+    /// The words of a line's romanisation, worked out once a line.
+    private func readingLine(_ index: Int, readings: [LyricsFetcher.Word]?, line: LyricsFetcher.Line, scene: SceneLines, live: Bool) -> [SungCaption.Word] {
+        guard let readings, !readings.isEmpty else { return [] }
+        let glue = glue(index, words: line.words, scene: scene, live: live)
+        return cache.readingLine(index, fingerprint: scene.fingerprint, readings: readings, lifts: style.backingVocals && line.wordTimed) {
+            // What is set apart as backing vocals is not read with the lead.
+            let split = style.backingVocals && line.wordTimed ? BackingVocals.split(line.words, glue: glue) : nil
+            let apart = split.map { split in Set(line.words.map(\.presentationID)).subtracting(split.main.map(\.presentationID)) } ?? []
+            return ReadingLine.words(readings, for: line, glue: glue, leaving: apart)
         }
     }
 
@@ -2568,6 +2608,30 @@ final class LyricLayerCache: ObservableObject {
     private var translations = false
 
     /// Whether any line of the song carries a translation; once per song.
+    private var leadingLines: (fingerprint: Int, count: Int, lines: [LyricsFetcher.Line], backing: Bool)?
+    private func backed(_ lines: [LyricsFetcher.Line], _ fingerprint: Int) -> (lines: [LyricsFetcher.Line], backing: Bool) {
+        if let known = leadingLines, known.fingerprint == fingerprint, known.count == lines.count { return (known.lines, known.backing) }
+        let led = BackingVocals.leading(lines), backing = led.contains { $0.wordTimed && !$0.isInstrumental && $0.text.contains { "(（".contains($0) } && !BackingVocals.split($0.words, glue: []).backing.isEmpty }
+        leadingLines = (fingerprint, lines.count, led, backing)
+        return (led, backing)
+    }
+    func leading(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> [LyricsFetcher.Line] { backed(lines, fingerprint).lines }
+    /// Whether anything in the song answers the lead.
+    func hasBacking(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> Bool { backed(lines, fingerprint).backing }
+
+    private struct ReadingLineKey: Hashable { var line: Int, fingerprint: Int, readings: Int, lifts: Bool }
+    private var readingLines: [ReadingLineKey: [SungCaption.Word]] = [:]
+    func readingLine(_ line: Int, fingerprint: Int, readings: [LyricsFetcher.Word], lifts: Bool, build: () -> [SungCaption.Word]) -> [SungCaption.Word] {
+        var hasher = Hasher()
+        for reading in readings { hasher.combine(reading.text); hasher.combine(reading.start) }
+        let key = ReadingLineKey(line: line, fingerprint: fingerprint, readings: hasher.finalize(), lifts: lifts)
+        if let known = readingLines[key] { return known }
+        if readingLines.count > 24 { readingLines.removeAll(keepingCapacity: true) }
+        let value = build()
+        readingLines[key] = value
+        return value
+    }
+
     func hasTranslations(_ lines: [LyricsFetcher.Line], fingerprint: Int) -> Bool {
         if translationsFingerprint != fingerprint {
             translations = lines.contains { !($0.translation?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }

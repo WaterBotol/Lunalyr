@@ -58,7 +58,6 @@ struct LyricStylePage: View {
 
     @AppStorage(LyricLayoutRotation.enabledKey) private var rotateLayouts = true
     @AppStorage(BackingVocals.settingKey) private var backingLayer = true
-    @AppStorage(BackingVocals.styleKey) private var backingStyle = ShippedDefaults.backingVocalStyle.rawValue
     @AppStorage(LyricCreditCues.settingKey) private var showCredits = true
     @AppStorage(OpeningTitle.settingKey) private var showOpeningTitle = true
     @AppStorage(OpeningTitle.coverKey) private var showOpeningCover = true
@@ -206,15 +205,15 @@ struct LyricStylePage: View {
                 .help(floating.isFloating
                       ? "Puts the song title card back just above the floating lyrics, at its usual size, on every display."
                       : "Drag the song title on the picture to move it, or its corner to resize it. This puts it back low on the left at its usual size.")
-                Toggle("Show credits in the background", isOn: $showCredits)
-                    .help("Lines like “Produced by: …” appear one at a time behind the lyrics.")
-                Toggle("Backing vocals in the background", isOn: $backingLayer)
-                    .help("Bracketed backing words like (oh oh) sit small and soft behind the lead.")
+                Toggle("Show credits", isOn: $showCredits)
+                    .help("Who wrote and produced the song, small in a corner as it begins, as in a film.")
+                Toggle("Set backing vocals apart", isOn: $backingLayer)
+                    .help("Bracketed backing words like (oh oh) answer in a smaller line under the lead, lit as they are sung.")
             }
             .toggleStyle(StudioCheckboxStyle())
             // Editorial typography moved to Typeface › Font variety (C4), so
             // what is left here comes and goes with its switch.
-            if (keepsOpeningTitle && showOpeningTitle) || backingLayer {
+            if keepsOpeningTitle && showOpeningTitle {
                 MoreOptions {
                     shownWithLyricsMore
                 }
@@ -229,14 +228,6 @@ struct LyricStylePage: View {
                         format: SettingsFormat.percent)
                 .help("How strong the song title stays once the singing has started. 100% keeps it fully solid.")
                 .revealRow()
-        }
-        if backingLayer {
-            ChoiceMenu("Backing vocals animate like", selection: $backingStyle,
-                       selectedTitle: { $0.isEmpty ? "The lead’s layout" : (LyricComposition.saved($0)?.title ?? "The lead’s layout") }) {
-                Text("The lead’s layout").tag("")
-                ForEach(BackingVocals.choices) { Text($0.title).tag($0.rawValue) }
-            }
-            .revealRow()
         }
     }
 

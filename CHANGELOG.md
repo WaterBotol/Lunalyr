@@ -29,6 +29,9 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- **Romanisations have a line of their own.** In every layout but Book, the romaji, pinyin or romanised Korean is one steady line under the lyric, in one place, faint until each word is sung and lit as the voice reaches it. It used to be a small label under every word, moving and tilting with it. In Text messages it is a second line in the bubble, as Messages shows a translation.
+- **Backing vocals answer from one place.** They come in a smaller row under the lead, each word lit as it’s sung and held notes moving with the voice, instead of somewhere near the top or bottom. A line that is all backing vocals is set as the lead is. **Backing vocals animate like** is gone from Settings, as there is nothing left for it to choose.
+- **Credits as in a film.** Small in a corner as the song begins, what someone did over their name, one at a time. Someone who did several things is named once, and a long list goes by in threes.
 - **Spoken, Cutout and Fable, brought to life.** The voice now moves the letters of the word being sung, and a held note keeps them moving. In Spoken that word stands much larger, and each new one nudges the column above it, which leans back as it goes. In Cutout the pieces are uneven, jostle as they’re sung and rock as they’re pressed on. In Fable a landing word bounces its neighbours, and the page sways and turns over about its spine.
 - **Mosaic, Portal, Hinge and Carousel follow the word settings.** With **Reveal sung words** on, a word shows only as it’s sung; with **Faint next-word preview**, the next one waits faintly in its place; and every entrance now plays in them, on the wheel, the drum and in the window. Fable shows the preview too.
 - **Desktop player: Framed to begin with.** Player style › Automatic shows the framed cover, and Book’s own over the Book layout. A style you chose stays.

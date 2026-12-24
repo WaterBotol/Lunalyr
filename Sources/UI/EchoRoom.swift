@@ -15,6 +15,8 @@ struct EchoRoom: Equatable {
     var clear: Double
     /// The type size.
     var size: Double
+    /// How much is written over and under the line: the rows start beyond it.
+    var over = 0.0, under = 0.0
     /// Rows a second they drift by, seconds from one row to the next, and rows drawn.
     static let drift = 0.09, beat = 0.17, rows = 5
     /// How far leaned back a row is: its height against its width.
@@ -30,7 +32,7 @@ struct EchoRoom: Equatable {
         let scale = Self.scale(row)
         // Leaned back, the end further from the line is the nearer one.
         let near: Double = 1 - side * up / size * 0.16
-        return CGPoint(x: x * scale * near, y: side * (clear + (2.45 - lands) * size * scale) - up * Self.lean * scale)
+        return CGPoint(x: x * scale * near, y: side * (clear + (side > 0 ? under : over) + (2.45 - lands) * size * scale) - up * Self.lean * scale)
     }
 
     /// How strongly a row is seen: in as it leaves the line, out by the last.

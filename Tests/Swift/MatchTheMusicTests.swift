@@ -178,7 +178,6 @@ final class RemovedLayoutMigrationTests: XCTestCase {
         defaults.set(["editorial": 3, "constellationEditorial": 0, "scattered": 2], forKey: "custom.rotateLayoutCounts")
         let rotation = LyricLayoutRotation(defaults: defaults)
         XCTAssertEqual(rotation.count(for: .scattered), 2)
-        XCTAssertEqual(BackingVocals.style(forLead: .spoken, chosen: nil), .scattered)
     }
 }
 

@@ -298,7 +298,7 @@ struct LyricLineView: View {
     }
 
     var body: some View {
-        // Bracketed backing vocals are lifted out and drawn apart, behind the
+        // Bracketed backing vocals are lifted out and drawn apart, under the
         // lead (see BackingVocals). Only word-timed lines are split.
         // Text messages lifts backing vocals into replies of its own.
         let split = composition != .textMessages
@@ -307,10 +307,24 @@ struct LyricLineView: View {
             ? BackingVocals.split(words, glue: glue) : nil
         Group {
             if let split, !split.backing.isEmpty {
-                ZStack {
-                    BackingVocalLayer(groups: split.backing, time: time, stageSize: stageSize, baseSize: baseSize,
-                                      seed: seed, composition: composition, mood: mood, lineExit: exitStart)
+                let answer = BackingVocalLayer(groups: split.backing, time: time, baseSize: baseSize, width: stageSize.width * 0.8,
+                                               font: { style.settings.lyricFont(size: $0, hero: false, mood: mood) },
+                                               alone: split.main.isEmpty, lineExit: exitStart, exitSpan: LyricPhraseTiming.exitSpan(for: composition))
+                if composition.arrivalOnly {
+                    // (The layer has them answer from the foot, with what else is there.)
                     lineBody(words: split.main, glue: split.mainGlue, phraseGlue: split.mainGlue)
+                } else if composition.fillsStage {
+                    // The lead has the whole stage: they answer from its foot.
+                    ZStack(alignment: split.main.isEmpty ? .center : .bottom) {
+                        lineBody(words: split.main, glue: split.mainGlue, phraseGlue: split.mainGlue)
+                            .frame(width: stageSize.width, height: stageSize.height)
+                        answer.padding(.bottom, split.main.isEmpty ? 0 : stageSize.height * 0.035)
+                    }
+                } else {
+                    VStack(spacing: baseSize * 0.16) {
+                        if !split.main.isEmpty { lineBody(words: split.main, glue: split.mainGlue, phraseGlue: split.mainGlue).environment(\.lyricEchoAnswer, baseSize * BackingVocalLayer.share * 1.5) }
+                        answer
+                    }
                 }
             } else {
                 lineBody(words: words, glue: glue, phraseGlue: phraseGlue.flatMap { $0.count == glue.count ? $0 : nil } ?? glue)
@@ -469,6 +483,9 @@ struct EchoBackdrop: View {
     @Environment(\.lyricInk) private var ink
     /// The screen edge this line's translation sits at, if any.
     @Environment(\.lyricEdgeTranslation) private var translationEdge
+    /// What is written over and under the line: the room's rows start beyond.
+    @Environment(\.lyricEchoStandoff) private var standoff
+    @Environment(\.lyricEchoAnswer) private var answer
 
     /// How strong the repeats are on the side a translation sits at: the
     /// translation reads over them instead of over reversed ghost text.
@@ -590,10 +607,11 @@ struct EchoBackdrop: View {
                 ForEach(phrases.indices, id: \.self) { index in
                     let phrase = phrases[index]
                     if phrase.pieces.first?.start.map({ time > $0 - 0.1 }) ?? true, phrase.until.map({ time < $0 + 1.6 }) ?? true {
-                        EchoRoomView(pieces: phrase.pieces, until: phrase.until, room: EchoRoom(clear: Double(lineHeight) / 2 - size * 0.1, size: size), time: time,
+                        EchoRoomView(pieces: phrase.pieces, until: phrase.until, room: EchoRoom(clear: Double(lineHeight) / 2 - size * 0.1, size: size, over: Double(standoff.above), under: Double(standoff.below + answer)), time: time,
                                      font: font(CGFloat(size)), rest: sample.rest, sung: sample.sweeps ? sample.sung : sample.rest, reduceMotion: reduceMotion,
-                                     floor: strength * Self.strength(flipped: true, translationEdge: translationEdge),
-                                     ceiling: strength * Self.strength(flipped: false, translationEdge: translationEdge), bounds: bounds)
+                                     // (Beyond what is written there, they need not be quieter for it.)
+                                     floor: strength * (standoff.below > 0 ? 1 : Self.strength(flipped: true, translationEdge: translationEdge)),
+                                     ceiling: strength * (standoff.above > 0 ? 1 : Self.strength(flipped: false, translationEdge: translationEdge)), bounds: bounds)
                     }
                 }
             }
@@ -827,5 +845,21 @@ final class ShowingLayout: ObservableObject {
         guard chosen == nil else { return chosen?.title ?? "Custom Mix" }
         guard let showing else { return "Custom Mix" }
         return "Custom Mix · \(showing.title)"
+    }
+}
+
+/// How much is written over and under an Echo line, in its own units.
+struct EchoStandoff: Equatable { var above: CGFloat = 0, below: CGFloat = 0 }
+private struct EchoStandoffKey: EnvironmentKey { static let defaultValue = EchoStandoff() }
+private struct EchoAnswerKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    var lyricEchoStandoff: EchoStandoff {
+        get { self[EchoStandoffKey.self] }
+        set { self[EchoStandoffKey.self] = newValue }
+    }
+    /// How tall the backing vocals' row under the line is.
+    var lyricEchoAnswer: CGFloat {
+        get { self[EchoAnswerKey.self] }
+        set { self[EchoAnswerKey.self] = newValue }
     }
 }

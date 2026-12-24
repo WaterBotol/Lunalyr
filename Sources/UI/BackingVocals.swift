@@ -1,13 +1,15 @@
 import SwiftUI
 
-// MARK: - Backing vocals as their own background layer
+// MARK: - Backing vocals
 //
 // Sources write backing vocals as bracketed words inside a line: "Hold me
 // (oh oh) tonight". Drawn like the lead they flash past at full size, which
-// reads as rushed. They are lifted out of the line here and drawn apart: small,
-// dim and behind the lead, easing in, drifting a little, and staying a beat
-// after they were sung. Only word-timed lines are split (a line-timed line has
-// no word times to lift them by).
+// reads as rushed. They are lifted out of the line here and answer it from a
+// place of their own: one row under the lead, smaller, each word faint until
+// it is sung (`SungCaption`). Where the lead is silent they have the middle
+// to themselves. (Until 24 Dec 2026 each group came up somewhere near the top
+// or the foot, in a layout of its own.) Only word-timed lines are split (a
+// line-timed line has no word times to lift them by).
 
 enum BackingVocals {
     static let settingKey = "custom.backingVocalsLayer"
@@ -27,28 +29,27 @@ enum BackingVocals {
         var glue: [Bool] = []
     }
 
-    // MARK: Which layout the backing words animate in
-
+    /// Which layout they animated in, until 24 Dec 2026. No longer read;
+    /// stored choices are left as they are.
     static let styleKey = "custom.backingVocalStyle"
-    /// The layouts a backing group can animate in: the ones that set words
-    /// loose, not the two that roll a line in (Spoken and Cutout), which
-    /// would take over the stage. (Constellation was one until it was
-    /// merged into Scattered; a saved "constellation" reads as Scattered.)
-    static let choices: [LyricComposition] = [.scattered, .echo]
 
-    /// The saved choice, or nil to follow the lead's layout (stored as "").
-    /// Nothing saved is `ShippedDefaults.backingVocalStyle`.
-    static var chosenStyle: LyricComposition? { chosenStyle(in: .standard) }
-    static func chosenStyle(in defaults: UserDefaults) -> LyricComposition? {
-        LyricComposition.saved(defaults.string(forKey: styleKey) ?? ShippedDefaults.backingVocalStyle.rawValue)
-            .flatMap { choices.contains($0) ? $0 : nil }
+    /// The lines as a layout sets them: one that is all backing vocals has
+    /// nothing to answer, so it is set as the lead is, without its brackets.
+    static func leading(_ lines: [LyricsFetcher.Line]) -> [LyricsFetcher.Line] {
+        lines.map { line in
+            guard line.wordTimed, !line.isInstrumental, let first = line.words.first, first.text.contains(where: opens.contains), split(line.words, glue: []).main.isEmpty else { return line }
+            var line = line
+            func bare(_ text: String) -> String { text.filter { !opens.contains($0) && !closes.contains($0) } }
+            line.words = line.words.map { LyricsFetcher.Word(text: bare($0.text), start: $0.start, end: $0.end) }
+            line.text = bare(line.text)
+            return line
+        }
     }
-
-    /// What a group animates in: the choice, else the lead's own layout,
-    /// except that the rolling three become Scattered.
-    static func style(forLead lead: LyricComposition, chosen: LyricComposition? = chosenStyle) -> LyricComposition {
-        if let chosen { return chosen }
-        return choices.contains(lead) ? lead : .scattered
+    /// `glue` parted where a bracket opens or closes: a word written without
+    /// a space before one ("鳴る(ルル") is not part of what is in it.
+    static func parting(_ glue: [Bool], of words: [LyricsFetcher.Word]) -> [Bool] {
+        guard glue.count == words.count else { return glue }
+        return glue.indices.map { glue[$0] && !words[$0].text.contains(where: opens.contains) && !($0 > 0 && words[$0 - 1].text.contains(where: closes.contains)) }
     }
 
     struct Split {
@@ -114,55 +115,56 @@ enum BackingVocals {
     }
 }
 
-/// The backing groups of one line, animated like any lyric (in the chosen
-/// layout) but small, dim and behind the lead.
+/// The backing groups of one line, in one row.
 struct BackingVocalLayer: View {
     let groups: [BackingVocals.Group]
     let time: Double
-    let stageSize: CGSize
     let baseSize: CGFloat
-    let seed: Int
-    let composition: LyricComposition
-    let mood: TrackMood
+    let width: CGFloat
+    let font: (CGFloat) -> Font
+    /// Nothing else is sung in the line.
+    var alone = false
     /// When the lead line starts to leave: a group is gone by the time the
-    /// line is (`lineExit` plus its exit span), not cut off mid-fade when the
-    /// line leaves the stage.
+    /// line is, not cut off mid-fade when the line leaves the stage.
     var lineExit: Double = .infinity
-    @Environment(\.lyricReduceMotion) private var reduceMotion
-    @Environment(\.lyricCreditBands) private var creditBands
-    @SurfaceStyle private var surfaceStyle
+    var exitSpan: Double = LyricPhraseTiming.exitSpan
 
+    /// Their size against the lead's type size.
+    static let share: CGFloat = 0.46, aloneShare: CGFloat = 0.78
     /// How long a group is held at least, however brief the singing was.
     private static let minimumHold = 1.1
     private static let fadeIn = 0.45
     private static let fadeOut = 0.9
 
-    var body: some View {
-        let style = BackingVocals.style(forLead: composition, chosen: surfaceStyle.backingStyle)
-        let box = CGSize(width: stageSize.width * 0.6, height: stageSize.height * 0.26)
-        ZStack {
-            ForEach(groups) { group in
-                let level = Self.level(of: group, at: time, lineExit: lineExit, exitSpan: exitSpan)
-                if level > 0.004 {
-                    let hold = Self.timing(of: group, lineExit: lineExit, exitSpan: exitSpan).hold
-                    LyricLineView(words: group.words, time: time, stageSize: box, baseSize: baseSize * 0.5, mood: mood,
-                                  composition: style, seed: seed &+ group.id, presence: 1,
-                                  lineEnd: hold, exitStart: hold, glue: group.glue)
-                        .frame(width: box.width, height: box.height)
-                        .layerExit(.backing, progress: Self.exitProgress(of: group, at: time, lineExit: lineExit,
-                                                                         exitSpan: exitSpan), size: box.height)
-                        .opacity(0.62 * level)
-                        .lyricShadow(0.3 * level, radius: 6)
-                        .position(position(of: group))
+    /// A row's words: each group comes as it is about to answer, in the
+    /// place kept for it, so nothing already there moves over.
+    static func words(_ groups: [BackingVocals.Group]) -> [SungCaption.Word] {
+        var result: [SungCaption.Word] = []
+        for group in groups {
+            for (index, word) in group.words.enumerated() {
+                let text = word.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if index > 0, group.glue.indices.contains(index), group.glue[index], !result.isEmpty {
+                    result[result.count - 1].text += text
+                    result[result.count - 1].end = word.end
+                } else {
+                    result.append(SungCaption.Word(id: result.count, text: text, start: word.start, end: word.end, appears: group.start - 0.26, parted: index == 0 && !result.isEmpty))
                 }
             }
         }
-        .frame(width: stageSize.width, height: stageSize.height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        return result
     }
 
-    private var exitSpan: Double { LyricPhraseTiming.exitSpan(for: composition) }
+    var body: some View {
+        let size = baseSize * (alone ? Self.aloneShare : Self.share)
+        // The row goes as one, once its last group has been held.
+        let last = groups.max { $0.end < $1.end }
+        let gone = last.map { Self.exitProgress(of: $0, at: time, lineExit: lineExit, exitSpan: exitSpan) } ?? 0
+        SungCaption(words: Self.words(groups), time: time, font: font(size), size: size, width: width, strength: alone ? 1 : 0.86, alive: true)
+            .layerExit(.backing, progress: gone, size: size * 2)
+            .opacity(1 - gone)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 
     /// When a group stops holding and how long it takes to fade: held at
     /// least `minimumHold` and faded over `fadeOut`, both cut short so the
@@ -197,31 +199,5 @@ struct BackingVocalLayer: View {
                              exitSpan: Double = LyricPhraseTiming.exitSpan) -> Double {
         let (hold, fade) = timing(of: group, lineExit: lineExit, exitSpan: exitSpan)
         return time <= hold ? 0 : Easing.smoothstep((time - hold) / fade)
-    }
-
-    /// The band a group takes: its own, unless a credit holds that band at
-    /// any time the group is up and the other band is free then. Decided
-    /// for the group's whole life, so it never jumps between bands.
-    static func onTop(_ group: BackingVocals.Group, preferred: Bool, credits: [LyricCreditBand]) -> Bool {
-        let from = group.start - 0.12, to = max(group.end, group.start + minimumHold) + fadeOut
-        func busy(_ top: Bool) -> Bool { credits.contains { $0.top == top && $0.start < to && $0.end > from } }
-        return busy(preferred) && !busy(!preferred) ? !preferred : preferred
-    }
-
-    /// A steady 0...1 per group and salt, so a group keeps its place.
-    private func unit(_ index: Int, _ salt: Int) -> Double {
-        var value = UInt64(truncatingIfNeeded: abs(seed) &* 2654435761 &+ index &* 40503 &+ salt &* 9973)
-        value ^= value >> 13; value = value &* 0x2545F4914F6CDD1D; value ^= value >> 29
-        return Double(value % 10_000) / 10_000
-    }
-
-    /// Up near the top or down near the foot, alternating, away from the centre
-    /// where the lead sits, drifting slowly.
-    private func position(of group: BackingVocals.Group) -> CGPoint {
-        let top = Self.onTop(group, preferred: (group.id + abs(seed)).isMultiple(of: 2), credits: creditBands)
-        let x = 0.30 + 0.40 * unit(group.id, 1)
-        let y = top ? 0.14 + 0.08 * unit(group.id, 2) : 0.80 + 0.07 * unit(group.id, 3)
-        let drift = reduceMotion ? 0 : sin(time * 0.45 + Double(group.id)) * Double(baseSize) * 0.07
-        return CGPoint(x: stageSize.width * x, y: stageSize.height * y + drift)
     }
 }

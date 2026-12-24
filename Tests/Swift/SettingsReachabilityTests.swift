@@ -210,7 +210,6 @@ private enum SourceKeys {
         "custom.audioCaptureMethod",
         "custom.audioReactiveEnabled",
         "custom.audioSensitivity",
-        "custom.backingVocalStyle",
         "custom.backingVocalsLayer",
         "custom.creditsLayer",
         "custom.defaults.layoutCuts",

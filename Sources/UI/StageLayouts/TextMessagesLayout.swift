@@ -979,7 +979,6 @@ private struct ThreadWordView: View {
     let word: TextThread.Word
     let time: Double
     let font: Font
-    let readingFont: Font
     let style: ThreadBubbleStyle
     let size: CGFloat
     let presentation: WordPresentation
@@ -1036,26 +1035,29 @@ private struct ThreadWordView: View {
             }
             .wordAction(word.accent, start: word.start, end: word.end, time: time, size: size, glow: style.sung)
             .environment(\.lyricActionOnCard, tile.isVisible)
-            if let reading = word.reading {
-                // Swept with its word: what is still to be sung waits as
-                // faint as the lyric over it, instead of standing lit from
-                // the first character.
-                ZStack {
-                    Text(reading).font(readingFont)
-                        .foregroundStyle(style.sweeps ? style.rest.opacity(ThreadBubbleStyle.readingShare) : style.reading)
-                        .modifier(FitWord())
-                    if style.sweeps {
-                        Text(reading).font(readingFont).foregroundStyle(style.sung.opacity(ThreadBubbleStyle.readingShare))
-                            .modifier(FitWord())
-                            .mask(LyricSweepMask(progress: progress, feather: LyricSweepMask.colourFeather))
-                    }
-                }
-            }
         }
         .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,
-                                     dropShare: word.reading == nil && !onCard ? 1 : TextThread.readingDropShare,
+                                     dropShare: !onCard ? 1 : TextThread.readingDropShare,
                                      size: size, presentation: presentation, arrival: arrival, byLetters: LetterEntrance.applies(arrival, text: word.text, whole: whole)))
         .environment(\.lyricEntrance, letters)
+    }
+}
+
+/// A word of a message's romanisation.
+private struct ThreadReading: View {
+    let text: String
+    let font: Font
+    let style: ThreadBubbleStyle
+    let sung: Double
+
+    var body: some View {
+        ZStack {
+            Text(text).font(font).foregroundStyle(style.sweeps ? style.rest.opacity(ThreadBubbleStyle.readingShare) : style.reading).modifier(FitWord())
+            if style.sweeps, sung > 0 {
+                Text(text).font(font).foregroundStyle(style.sung.opacity(ThreadBubbleStyle.readingShare)).modifier(FitWord())
+                    .mask(LyricSweepMask(progress: sung, feather: LyricSweepMask.colourFeather))
+            }
+        }
     }
 }
 
@@ -1201,7 +1203,7 @@ private struct MessageBubble: View {
         let settings = Settings.shared
         let wordSize = card == nil ? size : size * MessageCard.wordShare
         let font = card == nil ? TextThread.font(size: size) : TextThread.cardFont(size: wordSize)
-        let readingFont = TextThread.font(size: size * 0.46)
+        let readingFont = TextThread.font(size: size * 0.62)
         let count = TextThread.count(message, at: time)
         let entries = shownWords(settings)
         // Match the style types each word in; a chosen entrance plays as chosen.
@@ -1224,14 +1226,26 @@ private struct MessageBubble: View {
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: corners.topLeading, topTrailingRadius: corners.topTrailing,
                                                   style: .continuous))
         }
-        ZStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: size * 0.18) {
             if !entries.isEmpty {
                 ThreadFlow(spacing: size * 0.27, rowSpacing: size * 0.04) {
                     ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-                        ThreadWordView(word: entry.word, time: time, font: font, readingFont: readingFont, style: style,
+                        ThreadWordView(word: entry.word, time: time, font: font, style: style,
                                        size: wordSize, presentation: entry.presentation, arrival: entry.arrival,
                                        typed: typed, previewed: previewed, onCard: card != nil, release: message.end)
                             .opacity(entry.shown ? 1 : 0)
+                    }
+                }
+                // Its romanisation is a line of its own under the message, as
+                // Messages sets a translation, lit with the words over it.
+                if entries.contains(where: { $0.word.reading != nil }) {
+                    ThreadFlow(spacing: size * 0.20, rowSpacing: size * 0.02) {
+                        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                            if let reading = entry.word.reading {
+                                ThreadReading(text: reading, font: readingFont, style: style, sung: SungCaption.sung(.init(id: 0, text: reading, start: entry.word.start, end: entry.word.end), at: time))
+                                    .opacity(entry.shown ? Easing.smoothstep((time - entry.word.start + 0.25) / 0.25) : 0)
+                            }
+                        }
                     }
                 }
             }

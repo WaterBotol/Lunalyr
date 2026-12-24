@@ -26,10 +26,6 @@ final class LayoutCutMigrationTests: XCTestCase {
         XCTAssertEqual(LyricComposition.saved("cascade"), .spoken)
         XCTAssertEqual(LyricComposition.saved("constellation"), .scattered)
         XCTAssertEqual(LyricComposition.saved("constellationEditorial"), .scattered)
-        // The backing-vocal choice reads through the same way.
-        let d = defaults("Backing")
-        d.set("constellation", forKey: BackingVocals.styleKey)
-        XCTAssertEqual(BackingVocals.chosenStyle(in: d), .scattered)
     }
 
     func testNoPickerOrBuiltInNamesACutLayout() {
@@ -43,7 +39,6 @@ final class LayoutCutMigrationTests: XCTestCase {
         }
         XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.nightDrive" }?.layout, .spoken)
         XCTAssertEqual(Look.builtIns.first { $0.id == "builtin.starChart" }?.layout, .scattered)
-        XCTAssertFalse(BackingVocals.choices.contains { !LyricComposition.allCases.contains($0) })
         XCTAssertTrue(LayoutChoices.featured.allSatisfy { LyricComposition.allCases.contains($0) })
     }
 

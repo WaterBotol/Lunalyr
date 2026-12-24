@@ -166,19 +166,9 @@ final class CreditsLayerTests: XCTestCase {
         }
     }
 
-    /// A credit such as "Remix (Night Edit) by: A B" used to lose its
-    /// bracket to the backing vocal layer, drawn small and apart.
-    @MainActor
-    func testBracketsInACreditStayInTheLine() {
-        let credit = LyricsFetcher.Line(start: 1, end: 1.01, text: "Remix (Night Edit) by: A B", words: [], isInstrumental: true, credit: true)
-        let cue = LyricCreditCues.cues(in: [credit])[0]
-        XCTAssertFalse(BackingVocals.split(cue.words, glue: []).backing.isEmpty, "Lyrics would lift this group")
-        XCTAssertFalse(LyricLineView.liftsBacking(wordTimed: true, firstRunOnly: nil,
-                                                  allowed: CreditsLayer.liftsBackingVocals, settingOn: true))
-        XCTAssertTrue(LyricLineView.liftsBacking(wordTimed: true, firstRunOnly: nil, allowed: true, settingOn: true))
-        XCTAssertFalse(LyricLineView.liftsBacking(wordTimed: false, firstRunOnly: nil, allowed: true, settingOn: true))
-        XCTAssertFalse(LyricLineView.liftsBacking(wordTimed: true, firstRunOnly: 0.5, allowed: true, settingOn: true))
-        XCTAssertFalse(LyricLineView.liftsBacking(wordTimed: true, firstRunOnly: nil, allowed: true, settingOn: false))
+    /// Credits are not sung: "Remix by (someone)" keeps its brackets.
+    func testACreditKeepsItsBrackets() {
+        XCTAssertEqual(CreditTitles.title("Remix by (Otto Reed)", id: 0), .init(id: 0, role: "Remix by", names: "(Otto Reed)"))
     }
 
     // MARK: Chinese catalogues' credits on songs sung in another language

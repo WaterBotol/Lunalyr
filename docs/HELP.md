@@ -55,7 +55,7 @@ Choose what sits behind the lyrics in **Settings › Look › Wallpaper**, separ
 
 ## Readings and translation
 
-Lyrics in Japanese, Chinese or Korean can show their reading under the line (romaji, pinyin, jyutping or revised romanisation), syllable by syllable as it is sung, or in place of the original. Translations come with the lyrics when a source has them, or are made on your Mac by Apple's translation engine (macOS 15 or later). A sentence that runs over several Japanese lines is translated whole and shared out over them, and with Apple Intelligence on (macOS 26 or later) its language model reads a verse at a time; lyrics are never sent anywhere to be translated. Set both in **Settings › Readings & translation**.
+Lyrics in Japanese, Chinese or Korean can show their reading (romaji, pinyin, jyutping or revised romanisation) as a line of its own under the lyric, each word lit as it is sung, or in place of the original. Translations come with the lyrics when a source has them, or are made on your Mac by Apple's translation engine (macOS 15 or later). A sentence that runs over several Japanese lines is translated whole and shared out over them, and with Apple Intelligence on (macOS 26 or later) its language model reads a verse at a time; lyrics are never sent anywhere to be translated. Set both in **Settings › Readings & translation**.
 
 ## Around your Mac
 

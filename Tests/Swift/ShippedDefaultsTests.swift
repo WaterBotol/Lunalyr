@@ -97,7 +97,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(colours.strength, 2.0, line: line)
         XCTAssertFalse(colours.pastel, line: line)
         XCTAssertEqual(highlights.mode, .album, line: line)
-        XCTAssertEqual(BackingVocals.chosenStyle(in: d), .scattered, line: line)
         XCTAssertTrue(BackingVocals.isOn(in: d), line: line)
         XCTAssertTrue(LyricCreditCues.isOn(in: d), line: line)
         XCTAssertTrue(OpeningTitle.isOn(in: d), line: line)
@@ -189,7 +188,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertNil(again.patternStyle)
         XCTAssertNil(again.shaderStyle)
         XCTAssertNil(LunalyrExtras(defaults: d).lyricCardComposition)
-        XCTAssertNil(BackingVocals.chosenStyle(in: d))
         // A pin is kept as before.
         again.patternStyle = .ripples
         again.shaderStyle = .paper
@@ -300,7 +298,6 @@ final class ShippedDefaultsTests: XCTestCase {
         XCTAssertEqual(colours.strength, 1.0, line: line)
         XCTAssertTrue(colours.pastel, line: line)
         XCTAssertEqual(highlights.mode, .complement, line: line)
-        XCTAssertNil(BackingVocals.chosenStyle(in: d), "follows the lead", line: line)
     }
 
     /// The kept styles hold only what was set when they were kept: the

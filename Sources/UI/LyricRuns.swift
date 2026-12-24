@@ -98,7 +98,7 @@ enum LyricRuns {
     /// with the whole line's reading under it, so the line appeared at once
     /// and only the characters inside it followed their own timing.
     static func rollingGlue(line: LyricsFetcher.Line, words: [LyricsFetcher.Word]) -> [Bool] {
-        splittingWords(words, glue: glue(line: line, words: words), into: .words)
+        BackingVocals.parting(splittingWords(words, glue: glue(line: line, words: words), into: .words), of: words)
     }
 
     /// The most characters of a script written without spaces that

@@ -1,13 +1,14 @@
 import SwiftUI
 
-// MARK: - Production credits as their own background layer
+// MARK: - Production credits
 //
 // Lyric services publish credits ("Produced by: …", "作词 : …") as timed rows
 // ahead of the lyric. They are not sung, so the lead layer skips them
-// (`Line.credit`), but they are worth showing: each one is introduced in the
-// background while the song plays on, animated word by word like a lyric in
-// the layout chosen for backing vocals, at the lead's own size and brightness
-// (unlike backing vocals, which are small and dim).
+// (`Line.credit`), but they are worth showing: set as a film's opening
+// credits are, small in a corner, what someone did over their name
+// (`CreditsLayer`). Text messages has them as messages, and Book on its title
+// page. (Until 24 Dec 2026 each came through like a line of the lyric, as big
+// and as bright, across the top or the foot.)
 
 enum LyricCreditCues {
     static let settingKey = "custom.creditsLayer"
@@ -75,70 +76,118 @@ enum LyricCreditCues {
     static func exitProgress(of cue: Cue, at time: Double) -> Double {
         time <= cue.end ? 0 : Easing.smoothstep((time - cue.end) / fadeOut)
     }
+}
 
-    /// The edge bands the cues hold, and when (`CreditsLayer` places even
-    /// cues at the top, odd ones at the foot).
-    static func bands(_ cues: [Cue]) -> [LyricCreditBand] {
-        cues.map { LyricCreditBand(start: $0.start, end: $0.end + fadeOut, top: $0.id.isMultiple(of: 2)) }
+/// The credits as a film sets them.
+enum CreditTitles {
+    struct Title: Identifiable, Equatable {
+        var id: Int
+        var role: String
+        var names: String
     }
-}
+    /// What is up at one time: one title, or up to three of a long list.
+    struct Page: Identifiable, Equatable {
+        var id: Int
+        var titles: [Title]
+        var start: Double
+        var end: Double
+    }
 
-/// A screen band a credit cue holds for a while; backing vocals keep to
-/// the other band meanwhile (`BackingVocalLayer`).
-struct LyricCreditBand: Equatable {
-    var start: Double
-    var end: Double
-    var top: Bool
-}
+    /// Someone who did several things is named once.
+    static let nouns: [String: String] = [
+        "written": "Written", "lyrics": "Lyrics", "words": "Lyrics", "composed": "Music", "music": "Music", "produced": "Production", "prod.": "Production", "prod": "Production",
+        "arranged": "Arrangement", "mixed": "Mixing", "mastered": "Mastering", "engineered": "Engineering", "recorded": "Recording", "performed": "Performance",
+    ]
 
-private struct LyricCreditBandsKey: EnvironmentKey {
-    static let defaultValue: [LyricCreditBand] = []
-}
+    static func title(_ text: String, id: Int) -> Title {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var role = "", names = line
+        if let colon = line.firstIndex(where: { $0 == ":" || $0 == "：" }) {
+            role = String(line[..<colon])
+            names = String(line[line.index(after: colon)...])
+        } else if let by = line.range(of: " by ", options: .caseInsensitive) {
+            role = String(line[..<by.upperBound])
+            names = String(line[by.upperBound...])
+        }
+        role = role.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "A/B" and "A / B" as a list of people.
+        names = names.components(separatedBy: CharacterSet(charactersIn: "/／、")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return names.isEmpty ? Title(id: id, role: "", names: role) : Title(id: id, role: role, names: names)
+    }
 
-extension EnvironmentValues {
-    /// The credit cues on screen around this line, for backing vocals.
-    var lyricCreditBands: [LyricCreditBand] {
-        get { self[LyricCreditBandsKey.self] }
-        set { self[LyricCreditBandsKey.self] = newValue }
+    /// A role on its own, as it is written beside others ("Produced by" and
+    /// "Mixed by" as "Production · Mixing").
+    static func noun(_ role: String) -> String {
+        guard role.lowercased().hasSuffix(" by") else { return role }
+        let word = String(role.dropLast(3))
+        return nouns[word.lowercased()] ?? word
+    }
+
+    static func titles(_ cues: [LyricCreditCues.Cue]) -> [Title] {
+        var order: [String] = [], roles: [String: [String]] = [:], names: [String: String] = [:]
+        for cue in cues {
+            let title = title(cue.text, id: 0), key = LyricQuery.normalize(title.names).isEmpty ? title.names : LyricQuery.normalize(title.names)
+            if names[key] == nil { order.append(key); names[key] = title.names }
+            if !title.role.isEmpty, !(roles[key] ?? []).contains(where: { noun($0).caseInsensitiveCompare(noun(title.role)) == .orderedSame }) { roles[key, default: []].append(title.role) }
+        }
+        return order.enumerated().map { index, key in
+            let done = roles[key] ?? []
+            return Title(id: index, role: done.count == 1 ? done[0] : done.map(noun).joined(separator: " · "), names: names[key] ?? "")
+        }
+    }
+
+    static let between = 0.45, fadeIn = 0.55, fadeOut = 0.5
+
+    /// One title at a time, or three where there are many: never two pages
+    /// together, and a long list is over in half the time it took.
+    static func pages(_ cues: [LyricCreditCues.Cue]) -> [Page] {
+        guard let first = cues.first else { return [] }
+        let titles = titles(cues), each = titles.count > 4 ? 3 : 1
+        var at = first.start, pages: [Page] = []
+        for start in stride(from: 0, to: titles.count, by: each) {
+            let shown = Array(titles[start..<min(titles.count, start + each)])
+            let read = 3.6 + min(3.0, 0.045 * Double(shown.map { $0.names.count + $0.role.count }.reduce(0, +)))
+            pages.append(Page(id: pages.count, titles: shown, start: at, end: at + read))
+            at += read + between
+        }
+        return pages
+    }
+
+    /// 0...1 for the title `place` down its page: each a moment after the one over it.
+    static func level(of page: Page, place: Int, at time: Double) -> Double {
+        let after = 0.14 * Double(place)
+        return Easing.smoothstep((time - page.start - after) / fadeIn) * (1 - Easing.smoothstep((time - page.end) / fadeOut))
     }
 }
 
 struct CreditsLayer: View {
-    let cues: [LyricCreditCues.Cue]
+    let pages: [CreditTitles.Page]
     let time: Double
     let stageSize: CGSize
     let baseSize: CGFloat
-    let seed: Int
-    let composition: LyricComposition
+    /// Low on the right, unless the song's title card is there.
+    var onLeft = false
+    /// At the head, while a translation or a romanisation runs along the foot.
+    var atTop = false
     let mood: TrackMood
     @SurfaceStyle private var surfaceStyle
+    @Environment(\.lyricInk) private var ink
+    @Environment(\.lyricReduceMotion) private var reduceMotion
 
-    /// Credits are not sung: "Remix by (someone)" keeps its brackets in the
-    /// line instead of the bracket being drawn small and apart as a backing vocal.
-    static let liftsBackingVocals = false
+    static let nameShare: CGFloat = 0.44, roleShare: CGFloat = 0.25
 
     var body: some View {
-        let style = BackingVocals.style(forLead: composition, chosen: surfaceStyle.backingStyle)
-        // Thin bands along the top and bottom edges, clear of the middle
-        // of the stage where the lyric sits.
-        let box = CGSize(width: stageSize.width * 0.7, height: stageSize.height * 0.16)
-        ZStack {
-            ForEach(cues) { cue in
-                let level = LyricCreditCues.level(of: cue, at: time)
-                if level > 0.004 {
-                    LyricLineView(words: cue.words, time: time, stageSize: box, baseSize: baseSize * 0.72, mood: mood,
-                                  composition: style, seed: seed &+ cue.id, presence: 1,
-                                  lineEnd: cue.end, exitStart: cue.end,
-                                  liftsBackingVocals: CreditsLayer.liftsBackingVocals)
-                        .frame(width: box.width, height: box.height)
-                        .layerExit(.credit(towardTop: cue.id.isMultiple(of: 2)),
-                                   progress: LyricCreditCues.exitProgress(of: cue, at: time), size: box.height)
-                        .opacity(level)
-                        .lyricShadow(0.3 * level, radius: 6)
-                        // High and low in turn, so one arriving as the last
-                        // leaves never sits on it.
-                        .position(x: stageSize.width * 0.5,
-                                  y: stageSize.height * (cue.id.isMultiple(of: 2) ? 0.1 : 0.9))
+        let side: HorizontalAlignment = onLeft ? .leading : .trailing
+        ZStack(alignment: Alignment(horizontal: side, vertical: atTop ? .top : .bottom)) {
+            Color.clear
+            ForEach(pages) { page in
+                if time > page.start, time < page.end + CreditTitles.fadeOut {
+                    VStack(alignment: side, spacing: baseSize * 0.20) {
+                        ForEach(Array(page.titles.enumerated()), id: \.element.id) { place, title in
+                            titleView(title, side: side, level: CreditTitles.level(of: page, place: place, at: time), leaving: time > page.end)
+                        }
+                    }
+                    .frame(maxWidth: stageSize.width * 0.34, alignment: Alignment(horizontal: side, vertical: .center))
                 }
             }
         }
@@ -146,5 +195,20 @@ struct CreditsLayer: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-}
 
+    private func titleView(_ title: CreditTitles.Title, side: HorizontalAlignment, level: Double, leaving: Bool) -> some View {
+        let settings = surfaceStyle.settings, colour = ink.base.sweeps ? ink.base.sung : ink.base.rest, text: TextAlignment = side == .leading ? .leading : .trailing
+        return VStack(alignment: side, spacing: baseSize * 0.035) {
+            if !title.role.isEmpty {
+                Text(title.role).font(settings.lyricFont(size: max(12, baseSize * Self.roleShare), hero: false, mood: mood))
+                    .foregroundStyle(colour.opacity(0.66)).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(title.names).font(settings.lyricFont(size: max(17, baseSize * Self.nameShare), hero: false, mood: mood))
+                .foregroundStyle(colour).lineLimit(2).minimumScaleFactor(0.6)
+        }
+        .multilineTextAlignment(text)
+        .lyricShadow(0.35, radius: 5, y: 1)
+        .opacity(level)
+        .offset(y: reduceMotion || leaving ? 0 : baseSize * 0.10 * (1 - level))
+    }
+}

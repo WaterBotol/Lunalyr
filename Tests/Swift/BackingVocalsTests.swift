@@ -96,14 +96,4 @@ final class BackingVocalsTests: XCTestCase {
         XCTAssertEqual(split.backing[0].glue.count, 2)
     }
 
-    func testBackingWordsNeverAnimateInTheRollingLayouts() {
-        for lead in [LyricComposition.spoken, .cutout] {
-            XCTAssertEqual(BackingVocals.style(forLead: lead, chosen: nil), .scattered, "\(lead)")
-        }
-        for lead in BackingVocals.choices {
-            XCTAssertEqual(BackingVocals.style(forLead: lead, chosen: nil), lead)
-        }
-        XCTAssertEqual(BackingVocals.style(forLead: .cutout, chosen: .echo), .echo)
-        XCTAssertFalse(BackingVocals.choices.contains { $0.arrivalOnly })
-    }
 }
