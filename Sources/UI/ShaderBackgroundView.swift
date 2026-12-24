@@ -42,12 +42,12 @@ enum ShaderStyle: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .pulse: return "A ball of dots that the sound ripples. Kicks and snares run over it as rings, and the voice is a band round it, as high as the note."
+        case .pulse: return "A ball of dots. Every kick throws a shell of them outwards, snares throw sparks, and the voice is a band round it, as high as the note."
         case .ferro: return "Magnetic liquid. Every spike is one part of the sound; kicks squash it, snares shake drops off, and the voice draws out a crest."
         case .jellyfish: return "Each is one instrument: the kick, the snare, the voice, the hats, the chords. It swims when that plays, and the sound runs down its arms."
         case .fireworks: return "Kicks are great round shells, snares crackle, the voice climbs as a comet, and the spectrum stands along the water as fountains."
         case .flock: return "Starlings at dusk. Kicks burst the flock open, snares split it, and it climbs and falls with the voice."
-        case .blocks: return "A board of pads, each one a part of the sound. They jump when it plays, kicks ring outwards, and the voice plays the front row."
+        case .blocks: return "A floor of blocks in patches of colour that melt into each other. Each patch rises to its own part of the sound."
         case .ridges: return "The last few seconds of the song as mountains, with the tune written in the sky."
         case .ripple: return "A dark pool of dots. Kicks, snares and hats each drop into it, and the voice leaves a wake."
         case .paper: return "Layers of cut paper. The sound opens hollows in them, and every hit is a ring that runs outwards."

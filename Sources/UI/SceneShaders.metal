@@ -65,13 +65,14 @@ static float3 linearLab(float3 c) {
     return max(0.0, float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
                            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
 }
+/// An OKLab colour in linear light: its own hue, with its lightness drawn to
+/// what the scene asks for.
+static float3 lit(float3 c, float light) { float own = c.x; c.x = mix(own, light, 0.8); c.yz *= clamp(c.x / max(own, 0.2), 0.7, 1.5); return linearLab(c); }
 /// One of the album's colours, `t` of them round, at `light` (OKLab).
 static float3 album(Stops stops, float t, float light) {
     t = fract(t / 5.0) * 5.0; int k = int(t); float f = smoothstep(0.0, 1.0, t - float(k));
     float3 c = mix(stops[k % 5].xyz, stops[(k + 1) % 5].xyz, f);
-    // Its own hue, with its lightness drawn to what the scene asks for.
-    float own = c.x; c.x = mix(own, light, 0.8); c.yz *= clamp(c.x / max(own, 0.2), 0.7, 1.5);
-    return linearLab(c);
+    return lit(c, light);
 }
 static half4 finish(float3 c, float4 position, U u) {
     c = 1.0 - exp(-max(c, 0.0) * 1.15);
@@ -219,34 +220,49 @@ fragment half4 wlDotFragment(Dot in [[stage_in]], float2 at [[point_coord]], U u
 }
 
 // ----------------------------------------------------------------- pulse
-// A ball of dots, and it stays a ball: the sound only ripples its skin, low
-// notes broadly and high ones finely. A kick runs over it as a ring, a snare
-// as a finer one from another side; hats set dots sparkling, and the voice is
-// a band round it, as high as the note.
+// A ball of dots, and it stays a ball. It jumps in size with the kick, which
+// also sends a whole shell of dots off it; a snare throws sparks from one
+// side, hats set dots sparkling, the bass swells it, each part of the sound
+// lights patches of its skin, and the voice is a band as high as the note.
+constant uint pulseBall = 20000, pulseShell = 2400, pulseSparks = 600;   // (four shells and four throws of sparks)
 FRAG(wlPulseGround, WLSceneVertex) {
     float2 p = at2(in.position, u); float r = length(p - float2(0.0, 0.02));
-    return finish(ground(stops, p) + mix(album(stops, 0.0, 0.32), album(stops, 1.0, 0.36), 0.5 + 0.9 * p.x) * 0.17 * exp(-r * r * 3.0) * (0.55 + 0.6 * s.bass + 0.4 * s.pad), in.position, u);
+    return finish(ground(stops, p) + mix(album(stops, 0.0, 0.34), album(stops, 1.0, 0.38), 0.5 + 0.9 * p.x) * exp(-r * r * 3.0) * (0.09 + 0.14 * s.bass + 0.06 * s.pad + 0.16 * s.kick), in.position, u);
 }
 static float3 fibonacci(uint n, float count) { float y = 1.0 - 2.0 * (float(n) + 0.5) / count, a = fract(float(n) * 0.61803398875) * 6.2831853; float r = sqrt(max(0.0, 1.0 - y * y)); return float3(cos(a) * r, y, sin(a) * r); }
 static float3 aim(float seed, float k) { float a = fract(seed + k * 0.37) * 6.2831853, h = 0.75 * (fract(seed * 5.3 + k * 0.21) * 2.0 - 1.0); return normalize(float3(cos(a) * 0.8, h, 0.55 + 0.35 * sin(a))); }
 VERT(wlPulseVertex, Dot) {
-    const float count = 20000.0; float3 d = fibonacci(n, count), fixed_ = d; d.xz = turn2(d.xz, u.flow * 0.12);
+    Cam c = alive(look(float3(0.0, 0.25, 4.4), float3(0.0), 2.05, u), u, s, 0.5); float turn = u.flow * 0.10 + m.drive * 0.16, size = 0.94 + 0.09 * s.bass + 0.13 * s.kick; Dot o; o.strength = 0.0; o.size = 0.0; o.ink = 0.0; o.position = float4(0.0, 0.0, -2.0, 1.0);
+    if (n >= pulseBall) {
+        uint k = n - pulseBall; bool shell = k < pulseShell * 4; float4 e; float3 d; float out, gone; float3 ink;
+        if (shell) {
+            e = s.hits[k / pulseShell]; if (e.x > 1.8 || e.y <= 0.0) return o;
+            d = fibonacci(k % pulseShell, float(pulseShell)); d.xz = turn2(d.xz, turn * 0.6 + e.w * 6.0); d.xy = turn2(d.xy, e.w * 9.0);
+            out = 1.02 + 1.75 * (1.0 - exp(-e.x * 1.7)); gone = exp(-e.x * 1.5) * smoothstep(1.8, 1.0, e.x); ink = tint(stops, e.w + 0.10 * d.y, 0.72);
+        } else {
+            k -= pulseShell * 4; e = s.hits[8 + k / pulseSparks]; if (e.x > 1.2 || e.y <= 0.0) return o; float2 h = hash2(float2(float(k), e.w * 37.0)), j = hash2(h * 71.0);
+            float3 to = aim(e.w, 1.0), side = normalize(cross(to, float3(0.0, 1.0, 0.1))), up = cross(side, to); float a = h.x * 6.2831853, wide = 0.75 * sqrt(h.y); d = normalize(to + (side * cos(a) + up * sin(a)) * wide);
+            out = 1.0 + (0.35 + 1.25 * j.x) * (1.0 - exp(-e.x * 3.2)); gone = exp(-e.x * (2.2 + 2.0 * j.y)); ink = mix(album(stops, 4.0, 0.82), float3(1.0), 0.35 * j.y);
+        }
+        float3 p = d * size * out; o.position = seen(c, p); float facing = 0.55 + 0.45 * dot(d, normalize(c.eye));
+        o.ink = ink * (0.9 + 1.3 * gone) * mix(0.55, 1.0, facing); o.strength = clamp(e.y * gone * (shell ? 1.7 : 1.8), 0.0, 1.0); o.size = tall(u) * (shell ? 0.0066 : 0.0078) * (0.5 + 0.7 * gone) * 4.4 / o.position.w; return o;
+    }
+    float3 d = fibonacci(n, float(pulseBall)), fixed_ = d; d.xz = turn2(d.xz, turn);
     float out = 0.0, loud = 0.0;
     for (int k = 0; k < 10; k++) {
-        float f = float(k), x = (f + 0.5) / 10.0, a = f * 2.399 + 0.4, v = crisp(bandAt(s, x)); float3 way = normalize(float3(cos(a), sin(f * 1.7) * 0.8, sin(a))); float w = sin(dot(d, way) * (4.0 + f * 3.6) + u.flow * (0.6 + 0.35 * f) + f * 2.0);
-        out += v * w * (0.014 / (1.0 + 0.05 * f)); loud += v * (0.5 + 0.5 * w) * 0.16;
+        float f = float(k), x = (f + 0.5) / 10.0, a = f * 2.399 + 0.4, v = crisp(bandAt(s, x)); float3 way = normalize(float3(cos(a), sin(f * 1.7) * 0.8, sin(a))); float w = sin(dot(d, way) * (4.5 + f * 3.6) + u.flow * (1.1 + 0.45 * f) + f * 2.0);
+        out += v * w * (0.021 / (1.0 + 0.05 * f)); loud += v * smoothstep(-0.2, 1.0, w) * 0.27;
     }
     float ring = 0.0, crack = 0.0;
-    for (int k = 0; k < 5; k++) { float4 h = s.hits[k]; if (h.x > 1.7 || h.y <= 0.0) continue; float front = acos(clamp(dot(d, aim(h.w, 0.0)), -1.0, 1.0)) - h.x * 2.3; ring += h.y * exp(-front * front * 42.0) * exp(-h.x * 1.3); }
-    for (int k = 8; k < 12; k++) { float4 h = s.hits[k]; if (h.x > 1.1 || h.y <= 0.0) continue; float front = acos(clamp(dot(d, aim(h.w, 1.0)), -1.0, 1.0)) - h.x * 3.4; crack += h.y * exp(-front * front * 60.0) * (0.5 + 0.5 * cos(front * 60.0)) * exp(-h.x * 2.2); }
-    float belt = exp(-pow((d.y - mix(-0.78, 0.78, s.pitch)) * 7.0, 2.0)) * s.vocal, own = hash1(float2(float(n % 997), float(n / 997))), spark = s.hat * step(0.93, fract(own * 13.0 + s.hits[16].w * 7.0));
-    float radius = 0.98 + 0.05 * s.bass + 0.035 * s.kick + out + 0.075 * ring + 0.040 * crack + 0.045 * belt + 0.03 * spark; float3 p = d * radius; Cam c = alive(look(float3(0.0, 0.25, 4.4), float3(0.0), 2.0, u), u, s, 0.7);
-    Dot o; o.position = seen(c, p); float facing = dot(d, normalize(c.eye - p)), front = smoothstep(-0.9, 0.7, facing), high = clamp(0.24 + loud + out * 8.0, 0.0, 1.0);
+    for (int k = 0; k < 5; k++) { float4 h = s.hits[k]; if (h.x > 1.7 || h.y <= 0.0) continue; float front = acos(clamp(dot(d, aim(h.w, 0.0)), -1.0, 1.0)) - h.x * 3.0; ring += h.y * exp(-front * front * 26.0) * exp(-h.x * 1.4); }
+    for (int k = 8; k < 12; k++) { float4 h = s.hits[k]; if (h.x > 1.1 || h.y <= 0.0) continue; float front = acos(clamp(dot(d, aim(h.w, 1.0)), -1.0, 1.0)) - h.x * 4.2; crack += h.y * exp(-front * front * 40.0) * (0.5 + 0.5 * cos(front * 50.0)) * exp(-h.x * 2.2); }
+    float belt = exp(-pow((d.y - mix(-0.78, 0.78, s.pitch)) * 6.5, 2.0)) * s.vocal, own = hash1(float2(float(n % 997), float(n / 997))), spark = s.hat * step(0.94, fract(own * 13.0 + s.hits[16].w * 7.0));
+    float3 p = d * size * (1.0 + out + 0.060 * ring + 0.045 * crack + 0.040 * belt + 0.035 * spark * own); o.position = seen(c, p); float facing = dot(d, normalize(c.eye - p)), front = smoothstep(-0.9, 0.7, facing), high = clamp(0.13 + loud + out * 5.0, 0.0, 1.0);
     // Its colours lie round it like a globe's, and turn with it.
-    float3 ink = tint(stops, atan2(fixed_.z, fixed_.x) / 6.2831853 + fixed_.y * 0.22 + 0.06 * sin(fixed_.y * 7.0), high + 0.30 * ring);
-    ink = mix(ink, album(stops, 4.0, 0.80), clamp(crack * 1.3, 0.0, 0.85)); ink = mix(ink, mix(album(stops, 1.0, 0.93), float3(1.0), 0.45), clamp(belt * 0.50 + spark + 0.30 * ring, 0.0, 1.0));
-    o.ink = ink * (0.24 + 0.95 * front * front) * (0.75 + 0.55 * high + 0.8 * ring + 0.7 * crack + 0.6 * belt + 1.3 * spark);
-    o.size = tall(u) * (0.0036 + 0.0024 * high + 0.0024 * ring + 0.0020 * belt + 0.0040 * spark) * 4.4 / o.position.w * mix(0.65, 1.0, front); o.strength = mix(0.35, 1.0, front); return o;
+    float3 ink = tint(stops, atan2(fixed_.z, fixed_.x) / 6.2831853 + fixed_.y * 0.22 + 0.06 * sin(fixed_.y * 7.0), high + 0.34 * ring);
+    ink = mix(ink, album(stops, 4.0, 0.80), clamp(crack * 1.3, 0.0, 0.85)); ink = mix(ink, mix(album(stops, 1.0, 0.93), float3(1.0), 0.45), clamp(belt * 0.55 + spark + 0.30 * ring, 0.0, 1.0));
+    o.ink = ink * (0.20 + 0.95 * front * front) * (0.62 + 0.85 * high + 1.0 * ring + 0.8 * crack + 0.6 * belt + 1.4 * spark + 0.40 * s.kick);
+    o.size = tall(u) * (0.0032 + 0.0042 * high + 0.0030 * ring + 0.0020 * belt + 0.0045 * spark) * 4.4 / o.position.w * mix(0.65, 1.0, front); o.strength = mix(0.35, 1.0, front); return o;
 }
 
 // ---------------------------------------------------------------- ripple
@@ -320,39 +336,51 @@ FRAG(wlRidgesFragment, Land) {
 }
 
 // ---------------------------------------------------------------- blocks
-// A board of pads, each built of blocks and each one part of the sound: low
-// notes in the middle, high ones towards the edges. A pad jumps when its own
-// part is played. A kick knocks a square ring out through them, a snare
-// throws up whole pads here and there, and the voice plays them by the note.
-struct Block { float4 position [[position]]; float3 normal; float2 face; float high, under, hue, own; float3 at; };
-constant int blockWide = 126, blockDeep = 98, padSide = 7;
-static float2 padOf(int2 g) { return float2(g / padSide) - float2(float(blockWide / padSide - 1), float(blockDeep / padSide - 1)) * 0.5; }
-static float padBand(float2 pad) { float r = max(abs(pad.x) * 0.80, abs(pad.y)) / 7.2; return clamp(r + 0.16 * (hash1(pad + 31.0) - 0.5), 0.0, 1.0); }
-static float blockHigh(int2 g, S s) {
-    if (g.x < 0 || g.y < 0 || g.x >= blockWide || g.y >= blockDeep) return 0.0;
-    int2 in_ = int2(g.x % padSide, g.y % padSide); float2 pad = padOf(g), l = abs(float2(in_) - 2.5) / 2.5; if (in_.x == padSide - 1 || in_.y == padSide - 1) return 0.0;
-    // Stepped: the middle of a pad stands highest.
-    float step_ = max(l.x, l.y) < 0.25 ? 1.0 : max(l.x, l.y) < 0.65 ? 0.82 : 0.58, far = max(abs(pad.x), abs(pad.y)), x = padBand(pad), v = heard(s, far * 0.012, x); v = pow(smoothstep(0.22, 1.05, v), 1.5);
-    for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 0.9 || e.y <= 0.0) continue; float d = far - e.x * 13.0; v += 0.62 * e.y * exp(-d * d * 1.1) * exp(-e.x * 1.9); }
-    for (int k = 8; k < 10; k++) { float4 e = s.hits[k]; if (e.x > 0.7 || e.y <= 0.0) continue; if (hash1(pad + floor(e.w * 91.0)) > 0.90) v += 1.05 * e.y * exp(-e.x * 5.5) * smoothstep(0.0, 0.04, e.x); }
-    // The voice: the pad its note falls on, along the row in front.
-    float key = mix(-8.0, 8.0, s.pitch), near = exp(-pow((pad.x - key) * 0.9, 2.0)) * exp(-pow(pad.y - 3.0, 2.0) * 0.9); v += 0.95 * s.vocal * near;
-    return min(v, 1.7) * step_;
+// A floor of blocks in patches, each patch a colour of the album's and a part
+// of the sound, and all of them melting into their neighbours as biomes do.
+// The sound comes up in each and travels outwards. A kick rings out from the
+// middle, a snare throws blocks up, and the voice is a hill that moves by the
+// note.
+struct Block { float4 position [[position]]; float3 normal; float2 face; float high, under, own; float3 at, lab; };
+constant int blockWide = 124, blockDeep = 116;
+/// The patches about `q`: how much of each colour (OKLab) is here, and which
+/// part of the sound (`w`). Neighbours, corners too, never share a colour.
+static float4 biome(float2 q, Stops stops) {
+    q += 9.0 * (float2(noise1(q * 0.055 + 3.0), noise1(q * 0.055 + 47.0)) - 0.5) + 3.0 * (float2(noise1(q * 0.17 + 9.0), noise1(q * 0.17 + 71.0)) - 0.5);
+    float2 cell = floor(q / 23.0); float near = 1e3, d[9]; float4 mine[9]; int k = 0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++, k++) {
+        float2 c = cell + float2(x, y), at = (c + 0.5 + 0.62 * (hash2(c + 19.0) - 0.5)) * 23.0; int colour = ((int(c.x) + 2 * int(c.y)) % 5 + 5) % 5;
+        d[k] = length(q - at); near = min(near, d[k]); mine[k] = float4(stops[colour].xyz, clamp(length(at) / 62.0 + 0.34 * (hash1(c + 5.0) - 0.5), 0.0, 1.0));
+    }
+    float4 sum = 0.0; float all = 0.0, rich = 0.0; for (k = 0; k < 9; k++) { float w = exp(-(d[k] - near) * 0.42); sum += mine[k] * w; rich += length(mine[k].yz) * w; all += w; }
+    sum /= all; rich /= all; sum.yz *= clamp(0.85 * rich / max(length(sum.yz), 1e-3), 1.0, 1.8); return sum;
+}
+static float2 onFloor(int2 g) { return float2(g) - float2(float(blockWide) * 0.5 - 0.5, float(blockDeep) * 0.5); }
+static float blockHigh(int2 g, float part, S s) {
+    float2 q = onFloor(g); float r = length(q * float2(0.86, 1.0)), lie = noise1(q * 0.115 + 13.0), v = heard(s, r * 0.021 + 0.05 * lie, part);
+    float h = (0.42 + 0.95 * lie * lie) * pow(smoothstep(0.26, 1.08, v), 1.4) * (1.0 - 0.35 * smoothstep(14.0, 60.0, r)) + 0.16 * s.bass * exp(-r * r / 420.0);
+    for (int k = 0; k < 4; k++) { float4 e = s.hits[k]; if (e.x > 1.5 || e.y <= 0.0) continue; float d = r - 3.0 - e.x * 46.0; h += 0.46 * e.y * exp(-d * d / 22.0) * exp(-e.x * 1.5); }
+    for (int k = 8; k < 11; k++) { float4 e = s.hits[k]; if (e.x > 0.8 || e.y <= 0.0) continue; if (hash1(float2(g) + floor(e.w * 91.0)) > 0.975) h += 0.62 * e.y * e.x * 9.0 * exp(-e.x * 8.0); }
+    float2 sung = q - float2(mix(-34.0, 34.0, s.pitch), 11.0); return h + 0.62 * s.vocal * exp(-dot(sung, sung) / 46.0);
 }
 VERT(wlBlocksVertex, Block) {
-    int2 g = int2(int(n) % blockWide, int(n) / blockWide); float h = blockHigh(g, s) * 5.2 + 0.10 * hash1(float2(g));
+    int2 g = int2(int(n) % blockWide, int(n) / blockWide); float4 here = biome(onFloor(g), stops); float h = blockHigh(g, here.w, s) * 7.0 + 0.16 * hash1(float2(g));
     uint face = v / 6, c6 = v % 6; float2 f = float2(c6 == 1 || c6 == 2 || c6 == 4 ? 1.0 : -1.0, c6 == 2 || c6 == 4 || c6 == 5 ? 1.0 : -1.0); float3 p, nrm;
-    if (face == 0) { p = float3(f.x, 1.0, -f.y); nrm = float3(0, 1, 0); } else if (face == 1) { p = float3(f.x, f.y, 1.0); nrm = float3(0, 0, 1); } else { float side = face == 2 ? 1.0 : -1.0; p = float3(side, f.y, -f.x * side); nrm = float3(side, 0, 0); }
-    float3 at = float3(float(g.x) - float(blockWide) * 0.5 + 0.5, 0, float(g.y) - float(blockDeep) * 0.5), w = at + float3(p.x * 0.462, p.y > 0.0 ? h : -1.6, p.z * 0.462); w.xz = turn2(w.xz, 0.36); nrm.xz = turn2(nrm.xz, 0.36);
-    Cam c = look(float3(0.0, 38.0, 38.0), float3(0.0, 0.0, 1.5), 2.2, u); c.focal *= 1.0 + 0.020 * s.kick; Block o; o.position = seen(c, w); o.normal = nrm; o.face = f; o.high = h / 5.2; o.at = w; o.own = hash1(float2(g) + 3.0); float2 pad = padOf(g); o.hue = hash1(pad + 7.0) * 0.30 + padBand(pad) * 0.86;
-    float around = max(max(blockHigh(g + int2(1, 0), s), blockHigh(g + int2(-1, 0), s)), blockHigh(g + int2(0, 1), s)) * 5.2; o.under = clamp((around - w.y) * 0.5, 0.0, 1.0); return o;
+    if (face == 0) { p = float3(f.x, 1.0, -f.y); nrm = float3(0, 1, 0); } else if (face == 1) { p = float3(f.x, f.y, 1.0); nrm = float3(0, 0, 1); }
+    else { float side = face == 2 ? 1.0 : -1.0; p = float3(side, f.y, -f.x * side); nrm = float3(side, 0, 0); }
+    float2 q = onFloor(g); float3 at = float3(q.x, 0, q.y), w = at + float3(p.x * 0.462, p.y > 0.0 ? h : -1.6, p.z * 0.462); w.xz = turn2(w.xz, 0.42); nrm.xz = turn2(nrm.xz, 0.42);
+    Cam c = look(float3(0.0, 40.0, 36.0), float3(0.0, 0.0, 1.0), 2.2, u); c.focal *= 1.0 + 0.02 * s.kick; Block o; o.position = seen(c, w); o.normal = nrm; o.face = f; o.high = h / 7.0; o.at = w; o.lab = here.xyz; o.own = hash1(float2(g) + 3.0);
+    // (Its neighbours lie in the same patch, or near enough.)
+    float around = max(max(blockHigh(g + int2(1, 0), here.w, s), blockHigh(g + int2(-1, 0), here.w, s)), blockHigh(g + int2(0, 1), here.w, s)) * 7.0; o.under = clamp((around - w.y) * 0.5, 0.0, 1.0); return o;
 }
-FRAG(wlBlocksGround, WLSceneVertex) { return finish(ground(stops, at2(in.position, u)) * 0.6, in.position, u); }
+FRAG(wlBlocksGround, WLSceneVertex) { return finish(ground(stops, at2(in.position, u)) * 0.5, in.position, u); }
 FRAG(wlBlocksFragment, Block) {
-    float light = max(0.0, dot(in.normal, normalize(float3(-0.45, 0.8, 0.42)))), high = clamp(in.high, 0.0, 1.0); float3 ink = tint(stops, in.hue, 0.20 + 0.68 * high);
-    if (in.normal.y > 0.5) ink += mix(album(stops, 1.0, 0.95), float3(1.0), 0.5) * s.hat * 0.9 * step(0.965, fract(in.own * 17.0 + s.hits[16].w * 5.0));
+    float light = max(0.0, dot(in.normal, normalize(float3(-0.45, 0.8, 0.42)))), high = clamp(in.high, 0.0, 1.0);
+    float3 ink = mix(lit(in.lab, 0.36 + 0.44 * smoothstep(0.0, 0.85, high) + 0.045 * (in.own - 0.5)), float3(1.0), 0.22 * smoothstep(0.75, 1.0, high));
+    if (in.normal.y > 0.5) ink += mix(lit(in.lab, 0.92), float3(1.0), 0.4) * s.hat * 0.9 * step(0.965, fract(in.own * 17.0 + s.hits[16].w * 5.0));
     float2 e = 1.0 - abs(in.face); float edge = in.normal.y > 0.5 ? smoothstep(0.10, 0.02, min(e.x, e.y)) : smoothstep(0.06, 0.0, e.x) * 0.5;
-    float3 c = ink * (0.16 + 0.78 * light) * (1.0 - 0.62 * in.under) + ink * edge * 0.28 * light; c *= in.normal.y > 0.5 ? 1.0 : mix(0.25, 1.0, clamp(in.at.y * 0.45 + 0.35, 0.0, 1.0)); c *= 0.62 + 0.60 * high;
+    float3 c = ink * (0.18 + 0.80 * light) * (1.0 - 0.62 * in.under) + ink * edge * 0.26 * light;
+    c *= in.normal.y > 0.5 ? 1.0 : mix(0.25, 1.0, clamp(in.at.y * 0.45 + 0.35, 0.0, 1.0)); c *= 0.72 + 0.50 * high;
     float r = length(in.at.xz * float2(0.8, 1.0)); return finish(c * smoothstep(66.0, 26.0, r), in.position, u);
 }
 

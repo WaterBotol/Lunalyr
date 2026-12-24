@@ -76,10 +76,10 @@ extension ShaderStyle {
         case .waves: return [Pass(fragment: "wlWavesBackground")]
         case .wormhole: return [Pass(fragment: "wlWormholeBackground")]
         case .paper: return [Pass(fragment: "wlPaperGround")]
-        case .pulse: return [Pass(fragment: "wlPulseGround"), dots("wlPulseVertex", 20_000)]
+        case .pulse: return [Pass(fragment: "wlPulseGround"), dots("wlPulseVertex", 20_000 + 4 * 2_400 + 4 * 600)]
         case .ripple: return [Pass(fragment: "wlRippleGround"), dots("wlRippleVertex", 250 * 170)]
         case .ridges: return [Pass(fragment: "wlRidgesGround"), Pass(vertex: "wlRidgesVertex", fragment: "wlRidgesFragment", count: 960, copies: 150, depth: true)]
-        case .blocks: return [Pass(fragment: "wlBlocksGround"), Pass(vertex: "wlBlocksVertex", fragment: "wlBlocksFragment", count: 24, copies: 126 * 98, depth: true)]
+        case .blocks: return [Pass(fragment: "wlBlocksGround"), Pass(vertex: "wlBlocksVertex", fragment: "wlBlocksFragment", count: 24, copies: 124 * 116, depth: true)]
         case .ferro: return [Pass(fragment: "wlFerroGround"), Pass(vertex: "wlFerroVertex", fragment: "wlFerroFragment", kind: .triangleStrip, count: 722, copies: 200, depth: true),
                               Pass(vertex: "wlFerroDrops", fragment: "wlFerroFragment", kind: .triangleStrip, count: 42, copies: 12 * 24, depth: true)]
         case .fireworks: return [Pass(fragment: "wlFireworksGround"), Pass(vertex: "wlFireworksVertex", fragment: "wlFireworksFragment", count: 6, copies: 2 * (8 * 130 + 8 * 150 + 8 * 26 + 260 + 80 * 26), blend: .light)]
