@@ -19,12 +19,12 @@ Everything the [README](../README.md) leaves out: what each feature does, where 
 
 ## Layouts and how the words move
 
-Pick one in **Settings › Look › Text**, or let **Custom Mix** choose one to suit each song. Every layout works with every background, and each monitor can have its own.
+Pick one in **Settings › Look › Lyrics**, or let **Custom Mix** choose one to suit each song. Every layout works with every background, and each monitor can have its own.
 
 With **Text messages** on a display, the whole wallpaper becomes a chat app. The song sits in the header with a seek bar and controls, and **Up next** runs down the side as conversations you can search. Each line arrives as a bubble, typed word by word. The singer changes sides at each verse or chorus: grey on the left, violet on the right. A duet's second singer and credits reply from the other side, and backing vocals reply at full size from across the line they belong to. Typing dots fill the gaps, and word symbols become emoji reactions, without repeating the same one bubble after bubble. The chat screen fills the whole display, over the menu bar, the Dock and your app windows there. The full-screen button at the right of the header, or Esc after clicking the chat, leaves full screen, and that display stays out of it until you press the button again.
 
 - **Sung sweep** is the default colour: words wait in grey, then fill with two soft colours from the cover and lift slightly as they are sung. Automatic colours never turn dark, and colours you pick are drawn exactly as picked. Change it in **Settings › Look › Text**.
-- **Action words** (**Settings › Look › Layout › Word symbols and actions**): words act out what they mean. *Burn* glows like hot iron, *frozen* grows frost, *broken* snaps, *free* blows away, *rain* ripples, *sleep* nods off, *tear* rips, *lock* clicks shut, and phrases such as *fall apart* or *let go* play as one. Each action is paced to how long the word is sung, and **Action word strength** sets how much they move.
+- **Action words** (**Settings › Look › Lyrics › Action words**): words act out what they mean. *Burn* glows like hot iron, *frozen* grows frost, *broken* snaps, *free* blows away, *rain* ripples, *sleep* nods off, *tear* rips, *lock* clicks shut, *secret* is written in invisible ink, and phrases such as *fall apart* or *let go* play as one. Each action is paced to how long the word is sung, and **Action word strength** sets how much they move.
 - **Word symbols** add a small symbol to words such as *heart*, *rain* or *fire*.
 - **Instrumental breaks** fill with three typing dots that move with the music, and a new song opens with its title, artist and cover before the first line.
 - **Typefaces**: Manrope, SF Pro, Avenir Next, Charter, Rockwell and SF Rounded, any font installed on your Mac, or Google Fonts. **Font variety** mixes faces within a line.
@@ -46,16 +46,16 @@ The **Karaoke Controls** window (**Window › Karaoke Controls**) keeps the nigh
 
 ## Backgrounds
 
-Choose what sits behind the lyrics in **Settings › Look › Wallpaper**, separately for each monitor:
+Choose what sits behind the lyrics in **Settings › Look › Background**, separately for each monitor:
 
 - **Music video**: the song's official video, muted. Videos in your Music library come first; turn on **Search YouTube** to find the rest. Timing comes from the video's captions when it can.
 - **Visualisers**: scenes that move with the sound of your Mac, such as Nebula, Light Trails and Star Trails.
-- **GPU effects**, **Line patterns**, **Colour only** (in the album's colours), **Your wallpaper**, or an **imported image or video**.
+- **Line patterns**, **Colour only** (in the album's colours), **Your wallpaper**, or an **imported image or video**.
 - **Custom Mix** picks a background to suit each song. **Looks** save a whole wallpaper and lyric style at once, and you can share one as a file or a short code.
 
 ## Readings and translation
 
-Lyrics in Japanese, Chinese or Korean can show their reading (romaji, pinyin, jyutping or revised romanisation) as a line of its own under the lyric, each word lit as it is sung, or in place of the original. Translations come with the lyrics when a source has them, or are made on your Mac by Apple's translation engine (macOS 15 or later). A sentence that runs over several Japanese lines is translated whole and shared out over them, and with Apple Intelligence on (macOS 26 or later) its language model reads a verse at a time; lyrics are never sent anywhere to be translated. Set both in **Settings › Readings & translation**.
+Lyrics in Japanese, Chinese or Korean can show their reading (romaji, pinyin, jyutping or revised romanisation) as a line of its own under the lyric, each word lit as it is sung, or in place of the original. Translations come with the lyrics when a source has them, or are made on your Mac by Apple's translation engine (macOS 15 or later). A sentence that runs over several Japanese lines is translated whole and shared out over them, and with Apple Intelligence on (macOS 26 or later) its language model reads a verse at a time; lyrics are never sent anywhere to be translated. Set both in **Settings › Advanced › Readings and translation**.
 
 ## Around your Mac
 
@@ -64,13 +64,13 @@ Lyrics in Japanese, Chinese or Korean can show their reading (romaji, pinyin, jy
 - **The desktop player**: rest the pointer on an uncovered part of the desktop (or choose **Search and Queue…**, ⌃⌥⌘S) to see what's playing, Music's real Up Next and a search that plays a song next.
 - **Discord status** shows the line being sung, the song and line, the song or the artist. **Listen along** lets friends follow your song in their own player.
 - **Lyric cards** turn the current line into a picture or a short clip in the song's colours, ready to share.
-- **Keyboard shortcuts** (off until you turn them on in **Settings › General › Shortcuts**) and **Shortcuts** actions show or hide the lyrics, nudge the timing, switch layouts and more.
+- **Keyboard shortcuts** (off until you turn them on in **Settings › App › Keyboard shortcuts**) and **Shortcuts** actions show or hide the lyrics, nudge the timing, switch layouts and more.
 
 ## Where lyrics come from
 
 Lunalyr asks the lyric services you have turned on and keeps the best-timed result: word-by-word timing beats line timing, whatever the source. It reads the Music app's own lyrics on your Mac first, then Lyrics+ / KPoe, Musixmatch, the AMLL TTML DB, LRCLIB, NetEase Cloud Music, QQ Music, Kugou, Kuwo, PetitLyrics, Deezer, Migu Music, VIBE, Genie Music and LyricFind (YouTube Music), with lyrics.ovh as a plain-text fallback. Soda Music is there too, off by default.
 
-In **Settings › Timing & sources** you can reorder or turn off sources, pick another result for a song, search every source again, import an LRC or TTML file, and nudge a song's timing; the timing is remembered for that recording.
+In **Settings › This song** and **Settings › Advanced › Timing and sources** you can reorder or turn off sources, pick another result for a song, search every source again, import an LRC or TTML file, and nudge a song's timing; the timing is remembered for that recording.
 
 ## Works with the music you play
 
@@ -78,7 +78,7 @@ In **Settings › Timing & sources** you can reorder or turn off sources, pick a
 - **YouTube Music**, **SoundCloud** and **Amazon Music** in Safari, Chrome, Arc, Brave or Edge, once you turn on web players (each browser also needs **Allow JavaScript from Apple Events**).
 - **AirPlay and other apps**: songs AirPlayed to the Mac from an iPhone or iPad, and apps that show what they play in Control Center. A karaoke video in a browser is read as the song it names.
 
-**Automatic** (under **More** in the menu-bar panel, or **Settings › General › Music players**) follows whichever is playing; choosing one means Lunalyr never sends the others anything. **Look ahead in the queue** fetches the next songs' lyrics early, so they're ready when the song changes.
+**Automatic** (under **More** in the menu-bar panel, or **Settings › Advanced › General and shortcuts › Music players**) follows whichever is playing; choosing one means Lunalyr never sends the others anything. **Look ahead in the queue** fetches the next songs' lyrics early, so they're ready when the song changes.
 
 ## Accessibility
 
@@ -108,7 +108,7 @@ xattr -dr com.apple.quarantine /Applications/Lunalyr.app
 
 ### Getting started
 
-Lunalyr lives in the menu bar: look for its crescent icon near the clock. The first time, a short welcome walks you through your music player, the permissions, a look, Karaoke and the rest. After an update that changes the welcome, it shows once more; you can open it again any time from **Settings › General › Show Welcome Again…**.
+Lunalyr lives in the menu bar: look for its crescent icon near the clock. The first time, a short welcome walks you through your music player, the permissions, a look, Karaoke and the rest. After an update that changes the welcome, it shows once more; you can open it again any time from **Settings › Advanced › General and shortcuts › Show Welcome Again…**.
 
 ## Permissions
 
@@ -123,7 +123,7 @@ Following AirPlay needs no permission.
 
 ## Updating and uninstalling
 
-Once a day Lunalyr checks quietly for a new release. When there is one, its menu-bar moon turns into a violet circle with a down arrow; click it and choose **Update…** to see what's new and install it, or **Later**. Nothing is downloaded or installed until you choose to. **Check for Updates…** is in the menu-bar panel and in **Settings › General**, where you can also turn off automatic checks. After an update, a **What's new** card in the menu-bar panel lists what changed.
+Once a day Lunalyr checks quietly for a new release. When there is one, its menu-bar moon turns into a violet circle with a down arrow; click it and choose **Update…** to see what's new and install it, or **Later**. Nothing is downloaded or installed until you choose to. **Check for Updates…** is in the menu-bar panel and in **Settings › Advanced › General and shortcuts**, where you can also turn off automatic checks. After an update, a **What's new** card in the menu-bar panel lists what changed.
 
 To uninstall, quit Lunalyr and move it to the Bin (Trash). To remove its data as well, delete these folders and reset its preferences. Lunalyr's files and settings still use its original project name, "Verso Custom" (`local.verso.custom`), so these are Lunalyr's own:
 
@@ -137,11 +137,10 @@ defaults delete local.verso.custom
 
 ## Windows
 
-Lunalyr also runs on **Windows**. Download `Lunalyr-Windows.exe` from the same [release](https://github.com/WaterBotol/Lunalyr/releases/latest) as the Mac app. The Windows app is at version 2.2; newer Mac features reach it later.
+Lunalyr also runs on **Windows**. Download `Lunalyr-Windows.exe` from the same [release](https://github.com/WaterBotol/Lunalyr/releases/latest) as the Mac app. The Windows app is at version 2.3; newer Mac features reach it later.
 
 - The Windows app isn't code-signed, so **Microsoft Defender SmartScreen** warns the first time. Click **More info**, then **Run anyway**.
-- It has the lyric engine, layouts, backgrounds, music videos, readings, per-monitor looks, floating lyrics, the desktop player, lyric cards and Discord status of Mac version 2.2.
-- Karaoke mode, Text messages and the chat screen, AirPlay, the newest action words and translation on the device are Mac-only for now.
+- It follows the Mac app a version or so behind, so some of what is described here may not be there yet.
 - It checks for new versions on its own.
 
 ## Requirements
@@ -170,14 +169,14 @@ Lunalyr has no Dock icon while its windows are closed. On a MacBook with a notch
 <details>
 <summary><b>No lyrics appear</b></summary>
 
-- Make sure a song is playing in a player Lunalyr follows, and that the player is on in **Settings › General › Music players**.
+- Make sure a song is playing in a player Lunalyr follows, and that the player is on in **Settings › Advanced › General and shortcuts › Music players**.
 - Check that Lunalyr may control your player, in **System Settings → Privacy & Security → Automation → Lunalyr**. If you declined the prompt and Lunalyr is not listed, run this in Terminal and open Lunalyr again to be asked once more:
 
   ```bash
   tccutil reset AppleEvents local.verso.custom
   ```
 
-- The menu-bar panel's **Lyrics** row shows where the lyrics came from. If no source had them, choose **Search Every Source Again** in its menu, turn on more sources in **Settings › Timing & sources**, or import an LRC or TTML file.
+- The menu-bar panel's **Lyrics** row shows where the lyrics came from. If no source had them, choose **Search Every Source Again** in its menu, turn on more sources in **Settings › Advanced › Timing and sources**, or import an LRC or TTML file.
 
 </details>
 
@@ -191,9 +190,9 @@ Choose **Wrong lyrics?** in the menu-bar panel to pick another result. For timin
 <details>
 <summary><b>The visualiser or Karaoke's pitch score doesn't hear the music</b></summary>
 
-- Turn on **System audio** in **Settings › Look › Wallpaper › Music response**, and look for *Receiving audio*.
+- Turn on **Listen to my Mac’s sound** in **Settings › Look › Background**, and look for *Receiving audio*.
 - Check that Lunalyr is allowed under **System Settings → Privacy & Security → Screen & System Audio Recording**. Because releases aren't signed with a paid Apple developer certificate, macOS can forget this permission, and Automation, after an update. Turn Lunalyr off and on again in that list, then choose **Reconnect**.
-- If you report a bug, include the text from **Copy Audio Diagnostics** in **Settings › Performance**.
+- If you report a bug, include the text from **Copy Audio Diagnostics** in **Settings › Advanced › Performance**.
 
 </details>
 
@@ -207,7 +206,7 @@ Make sure Lunalyr is in your Applications folder and was opened from there. An a
 <details>
 <summary><b>Lunalyr uses a lot of CPU, GPU or battery</b></summary>
 
-In **Settings › Performance**, choose 30 fps, keep **Follow macOS Low Power Mode** on and set what happens **On battery**, and consider **Pause fully covered wallpapers**. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you are not using it, because its live preview renders too.
+In **Settings › Advanced › Performance**, choose 30 fps, keep **Follow macOS Low Power Mode** on and set what happens **On battery**, and consider **Pause fully covered wallpapers**. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you are not using it, because its live preview renders too.
 
 For the opposite, turn on **Full performance when plugged in**: up to 120 frames a second and finer effects on mains power, and your usual choices on battery.
 

@@ -26,19 +26,22 @@ struct WhatsNewNotes: Equatable {
 
     /// The release these notes are written for. Taken from CHANGELOG.md's
     /// Unreleased section; shown only once the app's own version reaches it.
-    static let current = WhatsNewNotes(version: "2.4.0", items: [
-        Item(title: "Two new layouts",
-             detail: "Road drives the lyrics into the screen, each word trailing headlights. Book sets every line in a page of prose.",
-             symbol: "book"),
-        Item(title: "Lunalyr Guide",
-             detail: "Every feature, in 23 pages you can search. Open it from the menu-bar panel or the Help menu.",
-             symbol: "questionmark.circle"),
-        Item(title: "Karaoke shows the notes ahead",
-             detail: "For songs whose tune Lunalyr knows, the pitch strip shows the notes coming. It learns tunes as you listen.",
-             symbol: "music.mic"),
-        Item(title: "Picture cards in Text messages",
-             detail: "A line that names a place, rain, a time or a call arrives as a card with a moving picture.",
-             symbol: "photo.on.rectangle"),
+    static let current = WhatsNewNotes(version: "2.5.0", items: [
+        Item(title: "A simpler Settings",
+             detail: "Look, This song and App. Everything else is under Advanced, with one search over every setting.",
+             symbol: "slider.horizontal.3"),
+        Item(title: "Visualisers made of the sound",
+             detail: "Twelve new ones, from a neon city to swimming jellyfish, each part moved by its own instrument.",
+             symbol: "waveform"),
+        Item(title: "Layouts, brought to life",
+             detail: "Carousel is new; Mosaic, Portal, Hinge and Echo are redrawn, and Book opens on a title page.",
+             symbol: "textformat"),
+        Item(title: "Sixty-six action words",
+             detail: "Rain ripples, a rocket takes off, a secret is written in invisible ink.",
+             symbol: "sparkles"),
+        Item(title: "A desktop player to flick through",
+             detail: "It’s the album cover now: swipe up with two fingers for the next song.",
+             symbol: "rectangle.stack"),
     ])
 
     var headline: String { "New in Lunalyr \(version)" }

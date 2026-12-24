@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/WaterBotol/Lunalyr/releases/latest"><strong>Download</strong></a> ·
   <a href="#install">Install</a> ·
-  <a href="#ten-layouts">Layouts</a> ·
+  <a href="#thirteen-layouts">Layouts</a> ·
   <a href="#karaoke">Karaoke</a> ·
   <a href="docs/HELP.md">Help</a> ·
   <a href="CHANGELOG.md">What's new</a>
@@ -32,9 +32,9 @@
   Free and open source, from the menu bar. <sub>Click any animation for the full video.</sub>
 </p>
 
-## Ten layouts
+## Thirteen layouts
 
-[![A tour of Lunalyr's ten layouts, each on its own background: Scattered, Spoken, Echo, Hinge, Torque, Cutout, Portal, Mosaic, Fable and Text messages](docs/media/layouts-tour.webp)](docs/media/layouts-tour.mp4)
+[![A tour of ten of Lunalyr's layouts, each on its own background: Scattered, Spoken, Echo, Hinge, Torque, Cutout, Portal, Mosaic, Fable and Text messages](docs/media/layouts-tour.webp)](docs/media/layouts-tour.mp4)
 
 <table>
   <tr>
@@ -58,6 +58,8 @@
     <td align="center"><a href="docs/media/layout-text-messages.mp4"><img src="docs/media/layout-text-messages.webp" alt="Text messages layout: the lyrics as a chat thread"></a><br><b>Text messages</b></td>
   </tr>
 </table>
+
+<p align="center">And three more: <b>Book</b>, a close-up of a printed page whose words burn in as they're sung under a moving highlighter; <b>Road</b>, where the lyrics drive into the screen; and <b>Carousel</b>, the song written round a turning drum.</p>
 
 ## Your wallpaper becomes a chat
 
@@ -83,7 +85,7 @@
 
 <p align="center"><img src="docs/media/lyric-card.png" width="720" alt="The lyric card window: a card of the current line in the album's colours, with its layout, background and clip options"></p>
 
-<p align="center"><sub>Each word fills with the album's colours as it's sung · words like <i>shatter</i> act out what they mean · the song's music video or a visualiser behind the lyrics · Japanese, Chinese and Korean readings · translations made on your Mac · floating lyrics over your apps · lyric cards to share · your Discord status set to the line you're hearing</sub></p>
+<p align="center"><sub>Each word fills with the album's colours as it's sung · 66 kinds of action word act out what they say, from <i>shatter</i> to <i>secret</i> · the song's music video, or a visualiser made of its sound, behind the lyrics · Japanese, Chinese and Korean readings · translations made on your Mac · floating lyrics over your apps · lyric cards to share · your Discord status set to the line you're hearing</sub></p>
 
 ## Install
 
@@ -100,7 +102,7 @@ Lunalyr isn't notarised by Apple, so macOS warns you once:
 
 If macOS says the app is *damaged*, unzip the download again with Finder (some other unzip apps break it).
 
-**On Windows?** Get `Lunalyr-Windows.exe` from the same release. If SmartScreen warns, click **More info**, then **Run anyway**. The Windows app is at 2.2, without Karaoke yet.
+**On Windows?** Get `Lunalyr-Windows.exe` from the same release. If SmartScreen warns, click **More info**, then **Run anyway**. The Windows app is at 2.3; newer Mac features reach it later.
 
 Stuck, or want the details? Read the **[help page](docs/HELP.md)**: permissions, lyric sources, settings, troubleshooting and uninstalling.
 
