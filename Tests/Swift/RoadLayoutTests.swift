@@ -19,11 +19,16 @@ final class RoadLayoutTests: XCTestCase {
         return (StageLyricView.makeRoadPlan(runs, phrasing: StagePhrases.analyse(runs)), runs)
     }
 
-    private func poses(_ words: [Word], at time: Double, exitStart: Double = .infinity) -> [StageLyricView.RoadPose] {
+    private func drive(_ words: [Word], exitStart: Double = .infinity, carry: StageCarry? = nil, previews: Bool = false, stands: Bool = false,
+                       arrivedCount: Int? = nil) -> StageLyricView.RoadDrive {
         let (plan, runs) = plan(words)
-        return runs.indices.map {
-            StageLyricView.roadPose($0, plan: plan, runs: runs, at: time, speed: 1, exitStart: exitStart)
-        }
+        return .init(plan: plan, runs: runs, speed: 1, exitStart: exitStart, carry: carry, previews: previews, stands: stands,
+                     waits: runs.map { _ in -0.5 }, arrivedCount: arrivedCount)
+    }
+
+    private func poses(_ words: [Word], at time: Double, exitStart: Double = .infinity, previews: Bool = false) -> [StageLyricView.RoadPose] {
+        let drive = drive(words, exitStart: exitStart, previews: previews)
+        return words.indices.map { drive.pose($0, at: time) }
     }
 
     // MARK: The projection
@@ -55,7 +60,7 @@ final class RoadLayoutTests: XCTestCase {
             let stage = LyricViewportMetrics(size: screen).stageSize
             let frame = RoadGeometry.Frame(stage: stage)
             let onScreen = (screen.height - stage.height) / 2 + frame.horizon
-            XCTAssertEqual(onScreen / screen.height, 0.40, accuracy: 0.05)
+            XCTAssertEqual(onScreen / screen.height, 0.37, accuracy: 0.05)
             XCTAssertEqual(frame.centre, stage.width / 2)
         }
     }
@@ -67,7 +72,7 @@ final class RoadLayoutTests: XCTestCase {
             let frame = RoadGeometry.Frame(stage: stage)
             let unit = LyricViewportMetrics(size: CGSize(width: stage.width / 0.8, height: stage.height / 0.72)).baseSize * 0.8
             // The biggest word, at the size slider's top (1.5).
-            let size = StageLyricView.roadSize(.focal, unit: unit * 1.5)
+            let size = min(StageLyricView.roadSize(.focal, unit: unit * 1.5), stage.height * RoadGeometry.tallest)
             XCTAssertLessThan(frame.front, stage.height)
             XCTAssertGreaterThan(frame.front - size * 1.25, frame.horizon * 0.8, "Room for the front word")
             // Ascenders ~0.75 em: each word's top clears the foot of the one behind it.
@@ -136,22 +141,60 @@ final class RoadLayoutTests: XCTestCase {
     // MARK: The words' motion
 
     /// The word being sung is at the front; the ones before it step back
-    /// one each, in order; before its onset a word is not there.
+    /// one each, in order; before it sets off a word is not there.
     func testWordsStepBackAsTheNextLands() {
-        let words = StagePhrasesTests.even("we keep dreaming under neon rain")
+        let words = StagePhrasesTests.even("we keep dreaming under neon rain", step: 0.8)
         let settled = poses(words, at: words[3].start + 0.55)
-        XCTAssertEqual(settled[3].slot, 0, accuracy: 1e-6)
-        XCTAssertEqual(settled[2].slot, 1, accuracy: 1e-6)
-        XCTAssertEqual(settled[0].slot, 3, accuracy: 1e-6)
+        XCTAssertEqual(settled[3].slot, 0, accuracy: 0.13, "all but its last drift")
+        XCTAssertEqual(settled[2].slot, 1, accuracy: 0.13)
+        XCTAssertEqual(settled[0].slot, 3, accuracy: 0.13)
         XCTAssertEqual(settled[4].opacity, 0, "not yet sung")
-        XCTAssertGreaterThan(settled[3].pool, 0.9, "its light pools at the front")
-        XCTAssertEqual(settled[3].streak, 0, accuracy: 1e-6, "no streak once landed")
-        // Mid-rush: below the front line, with its streak, pushing the rest back.
-        let rushing = poses(words, at: words[4].start + 0.05)
-        XCTAssertLessThan(rushing[4].slot, 0)
+        XCTAssertEqual(settled[3].streak, 0, accuracy: 1e-6, "no light once landed")
+        // Mid-rush: nearer than the front line, pushing the rest back.
+        let rushing = poses(words, at: words[4].start - 0.06)
+        XCTAssertLessThan(rushing[4].slot, -0.2)
         XCTAssertGreaterThan(rushing[4].streak, 0.2)
         XCTAssertGreaterThan(rushing[3].slot, 0)
         XCTAssertLessThan(rushing[3].slot, 1)
+        // All but there as it is sung.
+        XCTAssertEqual(poses(words, at: words[4].start + 0.1)[4].slot, 0, accuracy: 0.2)
+    }
+
+    /// Nothing on the road stops while a word is sung: it drifts on, slowly.
+    func testTheRoadNeverQuiteStops() {
+        let words = StagePhrasesTests.even("we keep dreaming", step: 2)
+        let drive = drive(words)
+        for t in stride(from: words[1].start + 0.6, to: words[1].start + 1.6, by: 0.1) {
+            let step = drive.slot(0, at: t + 0.1) - drive.slot(0, at: t)
+            XCTAssertGreaterThan(step, 0.0005, "at \(t)"); XCTAssertLessThan(step, 0.05)
+        }
+        // And the road itself bends and climbs all the while, never far.
+        var last = RoadGeometry.course(at: 0)
+        for frame in 1...(120 * 60) {
+            let now = RoadGeometry.course(at: Double(frame) / 60)
+            XCTAssertLessThan(abs(now.bend - last.bend), 0.006); XCTAssertLessThan(abs(now.bend), 0.6); XCTAssertLessThan(abs(now.climb), 0.045)
+            last = now
+        }
+    }
+
+    /// With the preview the next word waits nearer than the front, and only
+    /// it; then it goes from there to the front.
+    func testTheNextWordWaitsNearerThanTheFront() {
+        let words = StagePhrasesTests.even("we keep dreaming under neon rain", step: 0.8)
+        let waiting = poses(words, at: words[2].start + 0.55, previews: true)
+        XCTAssertEqual(waiting[3].slot, -0.5, accuracy: 0.13)
+        XCTAssertGreaterThan(waiting[3].opacity, 0.9)
+        XCTAssertEqual(waiting[4].opacity, 0)
+        XCTAssertEqual(poses(words, at: words[3].start + 0.55, previews: true)[3].slot, 0, accuracy: 0.13)
+        // It lies on the road until then, and the first word is there too.
+        let drive = drive(words, previews: true)
+        XCTAssertEqual(drive.pitch(3, at: words[2].start + 0.5), RoadGeometry.flat)
+        XCTAssertEqual(drive.pitch(3, at: words[3].start + 0.6), 0, accuracy: 0.05)
+        XCTAssertEqual(drive.slot(0, at: words[0].start + 0.55), 0, accuracy: 0.13)
+        // A wide one waits closer in, so that it is on the screen.
+        let frame = RoadGeometry.Frame(stage: Self.stages[1]), widest = Double(RoadGeometry.widest(in: frame))
+        XCTAssertGreaterThan(RoadGeometry.waitingSlot(width: widest, in: frame), RoadGeometry.waitingSlot(width: 200, in: frame))
+        XCTAssertLessThan(widest * RoadGeometry.scale(slot: RoadGeometry.waitingSlot(width: widest, in: frame)), Double(frame.stage.width) * 1.25)
     }
 
     /// Every word moves smoothly: nothing jumps between two frames, at an
@@ -159,13 +202,15 @@ final class RoadLayoutTests: XCTestCase {
     func testNoWordJumpsBetweenFrames() {
         let words = StagePhrasesTests.mixed
         let start = words[0].start - 0.2, end = (words.last?.end ?? 0) + 1
-        var last = poses(words, at: start)
-        for frame in 1...Int((end - start) * 120) {
-            let now = poses(words, at: start + Double(frame) / 120)
-            for (a, b) in zip(last, now) where a.opacity > 0.01 && b.opacity > 0.01 {
-                XCTAssertLessThan(abs(a.slot - b.slot), 0.12, "at \(start + Double(frame) / 120)")
+        for previews in [false, true] {
+            var last = poses(words, at: start, previews: previews)
+            for frame in 1...Int((end - start) * 120) {
+                let now = poses(words, at: start + Double(frame) / 120, previews: previews)
+                for (a, b) in zip(last, now) where a.opacity > 0.01 && b.opacity > 0.01 {
+                    XCTAssertLessThan(abs(a.slot - b.slot), 0.12, "at \(start + Double(frame) / 120)")
+                }
+                last = now
             }
-            last = now
         }
     }
 
@@ -178,18 +223,19 @@ final class RoadLayoutTests: XCTestCase {
         XCTAssertEqual(poses(words, at: words[11].start + 1)[0].opacity, 0, "the first word is long gone")
     }
 
-    /// A held word creeps towards the viewer while it is sung, and lets go
-    /// as the next word lands.
-    func testHeldWordCreepsForwardThenLetsGo() {
+    /// A held word creeps towards the viewer while it is sung, and lets go.
+    func testHeldWordCreepsForwardThenLetsGo() throws {
         let words = StagePhrasesTests.mixed
-        let (plan, _) = plan(words)
-        let held = try? XCTUnwrap(plan.held.firstIndex { $0 > 0 })
-        guard let held else { return XCTFail("the long line has a held word") }
-        let late = poses(words, at: words[held].end - 0.05)[held]
-        XCTAssertLessThan(late.slot, -RoadGeometry.heldCreep * 0.8)
-        // Once the words after it have landed, it is a whole number of steps back.
-        let after = poses(words, at: (words.last?.end ?? 0) + 1)[held]
-        XCTAssertEqual(after.slot, Double(words.count - 1 - held), accuracy: 1e-5)
+        let (plan, runs) = plan(words)
+        let held = try XCTUnwrap(plan.held.firstIndex { $0 > 0 }, "the long line has a held word")
+        var still = plan; still.held[held] = 0
+        func slot(_ plan: StageLyricView.RoadPlan, _ time: Double) -> Double {
+            StageLyricView.RoadDrive(plan: plan, runs: runs, speed: 1, exitStart: .infinity).slot(held, at: time)
+        }
+        let late = words[held].start + (words[held].end - words[held].start) * 0.75
+        XCTAssertLessThan(slot(plan, late), slot(still, late) - RoadGeometry.heldCreep * 0.6)
+        let after = words[held].end + 0.6
+        XCTAssertEqual(slot(plan, after), slot(still, after), accuracy: 1e-6)
     }
 
     /// Going over the crest: the line runs up the road and is gone.
@@ -204,29 +250,46 @@ final class RoadLayoutTests: XCTestCase {
         XCTAssertTrue(gone.allSatisfy { $0.opacity < 0.001 })
     }
 
-    /// Inside a run the next line's first word pushes the line a step back
-    /// as it lands, never onto it, and the line has crested away by the
-    /// time the stage stops holding it.
-    func testNextLinePushesTheLineBackThenItCrests() {
+    /// Inside a run it is one road: the next line's words push the line on
+    /// down it, a gap ahead of them, and it is gone by the time the stage
+    /// stops holding it.
+    func testNextLinePushesTheLineOnDownTheRoad() {
         let words = StagePhrasesTests.even("hold me close")
-        let (plan, runs) = plan(words)
         let nextOnset = (words.last?.end ?? 0) + 0.4
-        let hand = StageCarry.Hand(boundary: .init(lastOnset: words[2].start, nextOnset: nextOnset),
-                                   laterStart: nextOnset - 0.3)
-        let handover = StageMotion.roadHandover(hand)
-        XCTAssertEqual(handover, nextOnset - StageMotion.lead, accuracy: 1e-9)
-        func pose(_ time: Double) -> StageLyricView.RoadPose {
-            StageLyricView.roadPose(2, plan: plan, runs: runs, at: time, speed: 1, exitStart: .infinity, handover: handover)
+        var hand = StageCarry.Hand(boundary: .init(lastOnset: words[2].start, nextOnset: nextOnset), laterStart: nextOnset - 0.3)
+        hand.words = (0..<3).map { CarouselWord(text: "word", start: nextOnset + Double($0) * 0.5, seed: 1, id: $0) }
+        let carry = StageCarry(seed: 0, wordsBefore: 0, incoming: nil, outgoing: hand)
+        let drive = drive(words, carry: carry), handover = StageMotion.roadHandover(hand)
+        XCTAssertEqual(handover, nextOnset - StageMotion.roadLead, accuracy: 1e-9)
+        XCTAssertEqual(drive.slot(2, at: handover), 0, accuracy: 0.1)
+        // As the new word lands, the old line is more than a step back.
+        XCTAssertGreaterThan(drive.slot(2, at: handover + 0.4), 1.1)
+        XCTAssertGreaterThan(drive.slot(2, at: handover + 1), 2)
+        XCTAssertGreaterThan(drive.pose(2, at: handover + 0.4).opacity, 0.4, "still there, fainter")
+        XCTAssertEqual(drive.pose(2, at: handover + StageMotion.roadTrail).opacity, 0, accuracy: 1e-9)
+        XCTAssertEqual(StageCarry.heldUntil(carry, composition: .road) ?? 0, handover + StageMotion.roadTrail, accuracy: 1e-9)
+    }
+
+    /// Each letter has a depth of its own: the word stands turned to the
+    /// road, its first letter ahead of its last, and its middle where the
+    /// layout put it.
+    func testLettersStandOnTheRoad() {
+        let frame = RoadGeometry.Frame(stage: Self.stages[1])
+        var spot = RoadSpot(frame: frame, across: -200, slots: [0], width: 300, yaw: 0.2, lean: 0, lift: 40)
+        XCTAssertEqual(spot.anchor.x, -200, accuracy: 1e-6)
+        XCTAssertEqual(spot.anchor.y, Double(frame.front - frame.stage.height / 2), accuracy: 1e-6)
+        // Its right end is further down the road: smaller.
+        XCTAssertLessThan(spot.shape(140, up: 40).a, spot.shape(-140, up: 40).a)
+        spot.yaw = 0; spot.slots = [0.4, 0.2, 0]
+        XCTAssertGreaterThan(spot.slot(at: -150, in: spot.slots), spot.slot(at: 150, in: spot.slots))
+        spot.fromRight = true
+        XCTAssertLessThan(spot.slot(at: -150, in: spot.slots), spot.slot(at: 150, in: spot.slots))
+        // On the road itself it is where the road is.
+        for slot in [0.0, 1, 2.5] {
+            let bent = RoadGeometry.Frame(stage: Self.stages[1], time: 5), there = RoadSpot(frame: { var f = bent; f.roll = 0; return f }(), across: 0, slots: [slot], width: 100, yaw: 0, lean: 0, lift: 0).anchor
+            let point = RoadGeometry.point(slot: slot, across: 0, in: bent)
+            XCTAssertEqual(there.x + Double(bent.centre), Double(point.x), accuracy: 1e-6); XCTAssertEqual(there.y + Double(bent.stage.height / 2), Double(point.y), accuracy: 1e-6)
         }
-        XCTAssertEqual(pose(handover).slot, 0, accuracy: 1e-6)
-        // As the new word lands (its rush is never slower than this), the
-        // old one is at least a step back: the two never share the front.
-        XCTAssertGreaterThan(pose(handover + RoadGeometry.rush).slot, 1)
-        XCTAssertGreaterThan(pose(handover + 0.1).slot, 0.5)
-        XCTAssertEqual(pose(handover + StageMotion.roadHandoverSpan).opacity, 0, accuracy: 1e-9)
-        XCTAssertEqual(StageCarry.heldUntil(StageCarry(seed: 0, wordsBefore: 0, incoming: nil, outgoing: hand),
-                                            composition: .road) ?? 0,
-                       handover + StageMotion.roadHandoverSpan, accuracy: 1e-9)
     }
 
     /// A line with no word timing arrives as one, already laid back along the road.
@@ -237,16 +300,14 @@ final class RoadLayoutTests: XCTestCase {
         XCTAssertEqual(plan.lineSlots.first ?? 0, RoadGeometry.visibleSlots, accuracy: 1e-9)
         XCTAssertEqual(plan.lineSlots.last, 0)
         let settled = poses(words, at: 3)
-        XCTAssertEqual(settled[5].slot, 0, accuracy: 1e-6)
+        XCTAssertEqual(settled[5].slot, 0, accuracy: 0.1)
         XCTAssertGreaterThan(settled[4].slot, settled[5].slot)
     }
 
     /// Reduce Motion: a word is there or not; nothing rushes or streaks.
     func testReduceMotionSteps() {
         let words = StagePhrasesTests.even("we keep dreaming")
-        let (plan, runs) = plan(words)
-        let pose = StageLyricView.roadPose(1, plan: plan, runs: runs, at: words[2].start + 0.01, speed: 1,
-                                           exitStart: .infinity, arrivedCount: 3)
+        let pose = drive(words, arrivedCount: 3).pose(1, at: words[2].start + 0.01)
         XCTAssertEqual(pose.slot, 1)
         XCTAssertEqual(pose.streak, 0)
         XCTAssertEqual(pose.opacity, 1, accuracy: 1e-9)
@@ -270,8 +331,6 @@ final class RoadLayoutTests: XCTestCase {
         let plain = RoadGeometry.travel(at: 6, energy: 0.5, onsets: [], crests: [])
         XCTAssertEqual(last - plain, Double(onsets.count) * RoadGeometry.wordSurge + RoadGeometry.crestSurge,
                        accuracy: 1e-6)
-        XCTAssertEqual(RoadGeometry.crestLift(at: 2, crests: crests), 0)
-        XCTAssertGreaterThan(RoadGeometry.crestLift(at: 3.9 + RoadGeometry.crestTime * 0.8, crests: crests), 0.02)
     }
 
     /// The road's projection by distance is the words' by step: a dash at
@@ -307,16 +366,16 @@ final class RoadLayoutTests: XCTestCase {
     func testStreaksAreSpacedOut() {
         let size: CGFloat = 60
         for width in stride(from: CGFloat(20), through: 600, by: 7) {
-            let lanes = RoadWordLight.lanes(width: width, size: size)
+            let lanes = RoadTrails.lanes(width: width, size: size)
             XCTAssertTrue((2...4).contains(lanes.count), "\(lanes.count) streaks at \(width)")
             XCTAssertEqual(lanes.first ?? -1, width * 0.1, accuracy: 0.001)
             XCTAssertEqual(lanes.last ?? -1, width * 0.9, accuracy: 0.001)
             let gaps = zip(lanes.dropFirst(), lanes).map { $0 - $1 }
             if lanes.count > 2 {
-                XCTAssertTrue(gaps.allSatisfy { $0 >= size * RoadWordLight.streakGap - 0.001 }, "\(gaps) at \(width)")
+                XCTAssertTrue(gaps.allSatisfy { $0 >= size * RoadTrails.gap - 0.001 }, "\(gaps) at \(width)")
             }
         }
         // A word three sizes wide: three beams, not six.
-        XCTAssertEqual(RoadWordLight.lanes(width: size * 3, size: size).count, 3)
+        XCTAssertEqual(RoadTrails.lanes(width: size * 3, size: size).count, 3)
     }
 }

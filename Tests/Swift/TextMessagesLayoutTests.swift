@@ -234,6 +234,7 @@ final class TextMessagesLayoutTests: XCTestCase {
             // The first word is sung in a bubble that is there to read.
             let sung = pose(2)
             XCTAssertGreaterThan(sung.width, flies ? 0.97 : 0.9)
+            XCTAssertGreaterThan(sung.open, 0.85)
             XCTAssertLessThan(abs(sung.tilt), 1.7)
             XCTAssertLessThan(abs(sung.out), 0.1)
             XCTAssertLessThan(sung.dropEms, 0.1)
@@ -281,6 +282,56 @@ final class TextMessagesLayoutTests: XCTestCase {
         XCTAssertEqual(credited.leave(0), leave)
         XCTAssertGreaterThan(try XCTUnwrap(credited.leave(2)), 4.2)
         XCTAssertNil(credited.leave(3))
+    }
+
+    /// A line of a word or two, held, slams down now and then: landed as it
+    /// is sung, and the bubbles over it are knocked, the nearest most.
+    func testAShortHeldLineSlamsNowAndThen() {
+        func line(_ text: String, _ index: Int, _ held: Double = 0.3) -> [TextThread.Message] {
+            Self.message(text, at: 1 + Double(index) * 3, line: index).map { var m = $0; m.words[m.words.count - 1].end = m.words[m.words.count - 1].start + held; return m }
+        }
+        let messages = line("we keep dreaming under neon rain", 0) + line("leave the window open", 1) + line("stay", 2, 1.2) + line("hold on", 3, 1.2) + line("the road is patient tonight", 4)
+            + line("and every map", 5) + line("oh", 6, 0.3) + line("go on", 7, 1) + line("stay", 8, 1.2)
+        XCTAssertEqual(TextThread.slams(messages), [2, 7])
+        var sections = TextThread.Sections(leaves: messages.map { _ in nil }); sections.slams = [2]
+        func pose(_ index: Int, _ time: Double) -> TextThread.Pose { TextThread.pose(.message(index), messages: messages, time: time, reduceMotion: false, sections: sections) }
+        let hit = messages[2].start
+        XCTAssertGreaterThan(pose(2, hit - 0.12).width, 1.2)
+        XCTAssertEqual(pose(2, hit).width, 1, accuracy: 1e-9)
+        XCTAssertLessThan(pose(1, hit + 0.06).dropEms, -0.2)
+        XCTAssertLessThan(pose(1, hit + 0.06).dropEms, pose(0, hit + 0.09).dropEms)
+        XCTAssertEqual(pose(1, hit + 1).dropEms, 0, accuracy: 0.001)
+        // Reduce Motion: neither.
+        XCTAssertEqual(TextThread.pose(.message(1), messages: messages, time: hit + 0.06, reduceMotion: true, sections: sections).dropEms, 0)
+    }
+
+    /// The typing bubble grows into its message: the same place and size at
+    /// the hand-over, no fade between them, and it does not fly in.
+    func testTheTypingBubbleGrowsIntoItsMessage() {
+        let messages = Self.message("hello there", at: 1) + Self.message("after the break", at: 8, line: 1).map { var m = $0; m.chunk = 1; return m }
+        let elements = TextThread.elements(messages, typing: true, songStart: false)
+        let sections = TextThreadView.sections(elements, messages: messages, songStart: false, docked: false, karaoke: false)
+        XCTAssertEqual(sections.dots, [1]); XCTAssertFalse(sections.fliesIn(1))
+        let opens = TextThread.opens(messages[1], flies: false)
+        func pose(_ element: Int, _ time: Double) -> TextThread.Pose { TextThread.pose(elements[element], messages: messages, time: time, reduceMotion: false, sections: sections) }
+        XCTAssertEqual(pose(1, opens - 0.001).opacity, 1, accuracy: 0.01); XCTAssertEqual(pose(1, opens + 0.001).opacity, 0)
+        XCTAssertEqual(pose(2, opens + 0.001).opacity, 1); XCTAssertLessThan(pose(2, opens + 0.001).open, 0.01)
+        XCTAssertEqual(pose(2, opens + 0.001).dropEms, 0)
+    }
+
+    /// Bubbles further up the thread start a moment later, and none is ever
+    /// over the one under it by more than the gap between them.
+    func testTheThreadMovesUpAsAChain() {
+        let messages = Self.message("hello", at: 1) + Self.message("again", at: 4, line: 1)
+        let opens = TextThread.opens(messages[1])
+        func room(_ time: Double) -> Double { TextThread.pose(.message(1), messages: messages, time: time, reduceMotion: false).room }
+        for step in 0...60 {
+            let time = opens + Double(step) / 60
+            XCTAssertLessThanOrEqual(room(time - TextThread.chainLag), room(time))
+            // A bubble of one row is two ems: well inside a third of one.
+            XCTAssertLessThan((room(time) - room(time - TextThread.chainLag)) * 2.1, 0.3)
+        }
+        XCTAssertFalse(TextThread.moving(.message(1), messages: messages, sections: .none, at: opens + 1))
     }
 
     /// The dots give up their room exactly as their bubble takes it, so the

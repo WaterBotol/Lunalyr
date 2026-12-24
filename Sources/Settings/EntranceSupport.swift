@@ -3,13 +3,12 @@ import Foundation
 /// Which word entrances a layout actually shows, for the Animation page.
 ///
 /// The stage layouts move word-timed lyrics their own way
-/// (`StageLyricView`). Mosaic, Portal, Hinge and Carousel show every chosen
-/// entrance where they have put the word (`StageReveal`); Torque and Fable
-/// every one except Soft focus (their own default); Road none. Every stage
-/// layout still draws Cutout · Highlight's tiles. Lyrics timed only by the
-/// line enter as a whole with any entrance, in every layout. In Torque and
-/// Fable an entrance the layout ignores is marked; Road, which ignores all
-/// but three, lists only those three (and whatever is chosen already, marked).
+/// (`StageLyricView`). Mosaic, Portal, Hinge, Carousel and Road show every
+/// chosen entrance where they have put the word (`StageReveal`); Torque and
+/// Fable every one except Soft focus (their own default). Every stage layout
+/// still draws Cutout · Highlight's tiles. Lyrics timed only by the line
+/// enter as a whole with any entrance, in every layout. In Torque and Fable
+/// an entrance the layout ignores is marked.
 enum EntranceSupport {
     /// Whether `layout` shows `arrival` on lyrics timed word by word.
     static func appliesToSungWords(_ arrival: WordArrival, in layout: LyricComposition) -> Bool {
@@ -20,8 +19,7 @@ enum EntranceSupport {
         default: break
         }
         switch layout {
-        case .road: return false
-        case .hinge, .portal, .mosaic, .carousel: return true
+        case .hinge, .portal, .mosaic, .carousel, .road: return true
         case .torque, .fable: return arrival != .fade
         // Book prints its words on the page and moves only its highlighter:
         // no entrance is left out, none is drawn.
@@ -30,24 +28,9 @@ enum EntranceSupport {
         }
     }
 
-    /// Whether `layout` moves every sung word its own way, so its menu
-    /// leaves out the entrances that would play only on lines timed by the
-    /// line (all but three; until 27 Nov 2026 they were listed and marked).
-    static func hidesWholeLineEntrances(_ layout: LyricComposition) -> Bool {
-        switch layout {
-        case .road: return true
-        default: return false
-        }
-    }
-
-    /// The entrances the menu lists for `layout` (nil for Custom Mix, which
-    /// lists every one). A hidden entrance that is already chosen stays
-    /// listed, marked, so the menu always shows the choice in use; the
-    /// stored choice is never changed.
-    static func menuChoices(in layout: LyricComposition?, selected: WordArrival) -> [WordArrival] {
-        guard let layout, hidesWholeLineEntrances(layout) else { return WordArrival.allCases }
-        return WordArrival.allCases.filter { $0 == selected || appliesToSungWords($0, in: layout) }
-    }
+    /// The entrances the menu lists for `layout` (nil for Custom Mix): every
+    /// one, the few a layout ignores marked (`menuTitle`).
+    static func menuChoices(in layout: LyricComposition?, selected: WordArrival) -> [WordArrival] { WordArrival.allCases }
 
     /// `choices` under a heading each: what the style or a mix picks, the
     /// smooth ones, those with an idea of their own, and the tile.

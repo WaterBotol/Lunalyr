@@ -169,7 +169,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
         case .mosaic: return "Every word a tile; the others make room, and the one being sung fills with colour."
         case .torque: return "Words wrung into place with a thick edge, stacking upwards."
         case .fable: return "A new shape and accent every line; each word lands its own way."
-        case .road: return "Each word rushes up the road and lands big; earlier words slide back towards the horizon."
+        case .road: return "Words lie on a winding road and stand up as they’re sung; earlier ones slide back towards the horizon."
         case .carousel: return "The song written round a slowly climbing drum, thrown on to each word as it’s sung."
         case .textMessages: return "A chat thread: each line a bubble that grows as it is sung, backing vocals reply."
         case .book: return "A close-up of a book page: each line set in the prose, highlighted as it is sung."

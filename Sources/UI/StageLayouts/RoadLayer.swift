@@ -39,14 +39,15 @@ struct RoadLayer: View {
 
     var body: some View {
         let tint = tint ?? ink.sample(slot: 0.5).sung
-        let frame = RoadGeometry.Frame(stage: stageSize)
+        let frame = RoadGeometry.Frame(stage: stageSize, time: reduceMotion ? nil : time)
         let travel = reduceMotion ? 0 : RoadGeometry.travel(at: time, energy: energy, onsets: onsets, crests: crests)
-        let lift = reduceMotion ? 0 : RoadGeometry.crestLift(at: time, crests: crests)
         Canvas { context, _ in
             // The canvas reaches past the stage to the screen's sides.
             context.translateBy(x: stageSize.width * Self.sideReach, y: 0)
-            var frame = frame
-            frame.horizon -= CGFloat(lift) * stageSize.height
+            // The camera leans into the bend, as it does for the words.
+            context.translateBy(x: frame.centre, y: frame.front)
+            context.rotate(by: .radians(frame.roll))
+            context.translateBy(x: -frame.centre, y: -frame.front)
             let road = RoadProjection(frame: frame, bottom: stageSize.height * Self.reach)
             switch markings {
             case .none: break
@@ -184,7 +185,7 @@ struct RoadProjection {
 
     func point(x: Double, y: Double = 1, z: Double) -> CGPoint {
         let k = k(z: z)
-        return CGPoint(x: frame.centre + CGFloat(x) * frame.halfRoad * k,
+        return CGPoint(x: frame.centre + CGFloat(x) * frame.halfRoad * k + frame.bend * (1 - k),
                        y: frame.horizon + (frame.front - frame.horizon) * k * CGFloat(y))
     }
 

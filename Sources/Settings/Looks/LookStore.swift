@@ -117,7 +117,7 @@ final class LookStore: ObservableObject {
     /// Book, Text messages and Road are a taste of their own, and a picture
     /// or a video has to be there: none of them comes as a surprise.
     static func surprise<R: RandomNumberGenerator>(from now: LookValues, scene: WallpaperScene, using random: inout R) -> (look: LookValues, scene: WallpaperScene?) {
-        let layouts = LyricComposition.allCases.filter { ![.book, .textMessages, .road].contains($0) && $0 != now.layout }
+        let layouts = LyricComposition.allCases.filter { ![.book, .textMessages].contains($0) && $0 != now.layout }
         let layout = layouts.randomElement(using: &random) ?? .mosaic
         let faces: [Settings.FontChoice] = [.manrope, .appleMusic, .sans, .serif, .slab, .soft].filter { $0 != now.typeface }
         let entrances = (WordArrival.smooth + WordArrival.lively).filter { EntranceSupport.appliesToSungWords($0, in: layout) }
