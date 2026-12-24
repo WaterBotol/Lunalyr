@@ -37,7 +37,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 55
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,14 +79,15 @@ jobs:
       # every GPU and WebKit test. xcodebuild hands the tests only
       # TEST_RUNNER_ variables, with that prefix removed.
       - name: Native Swift tests
-        timeout-minutes: 20
+        # Took 19 of its 20 minutes for 2.4.0, which had fewer tests.
+        timeout-minutes: 45
         env:
           TEST_RUNNER_LUNALYR_REQUIRE_GPU: '1'
         run: bash Scripts/test.sh
       # Signed ad hoc; draft-release re-signs it when it becomes an update.
       - name: Build app and publisher tools
-        # About 12 minutes on a typical runner; a slow one took over 15.
-        timeout-minutes: 25
+        # 12 to 24 minutes, by the runner.
+        timeout-minutes: 45
         env:
           LUNALYR_SOURCE_PACKAGES_DIR: ${{ github.workspace }}/Build/TestDerivedData/SourcePackages
         run: bash Scripts/build.sh
