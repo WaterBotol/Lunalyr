@@ -571,6 +571,9 @@ struct LivelyGlyphHook: ViewModifier {
     var slot: LivelyLetterSlot? = nil
     /// The layout's own letter swell this layer draws with (a held word).
     var held: LivelyHeldSwell? = nil
+    /// A sung layer: how far the sweep is through the word, for an entrance.
+    var sweep: Double? = nil
+    @Environment(\.lyricEntrance) private var entrance
     @Environment(\.lyricLivelyGlyphs) private var glyphs
     @Environment(\.lyricLivelyParticles) private var particlesAllowed
     /// For the opt-in renders only: draw as macOS 14 does (whole word only).
@@ -596,6 +599,8 @@ struct LivelyGlyphHook: ViewModifier {
         } else if #available(macOS 15.0, *), let glyphs, glyphs.lettersDrawn || glyphs.lettersMove {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
                                                      frame: LivelyGlyphFrame(), held: held))
+        } else if #available(macOS 15.0, *), glyphs == nil, let entrance {
+            content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, first: particles))
         } else {
             content
         }
@@ -627,8 +632,8 @@ extension View {
     /// Lets an action in progress move this word's letters (macOS 15+);
     /// `particles` on only one layer of a word drawn in several. `held`: the
     /// layout's own letter swell, drawn with the action's (a held word).
-    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil, held: LivelyHeldSwell? = nil) -> some View {
-        modifier(LivelyGlyphHook(particles: particles, slot: slot, held: held))
+    func livelyLetters(particles: Bool = true, slot: LivelyLetterSlot? = nil, held: LivelyHeldSwell? = nil, sweep: Double? = nil) -> some View {
+        modifier(LivelyGlyphHook(particles: particles, slot: slot, held: held, sweep: sweep))
     }
 
     /// A sweep mask that, while an action moves the letters, reaches past

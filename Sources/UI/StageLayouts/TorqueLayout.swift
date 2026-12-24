@@ -195,7 +195,7 @@ extension StageLyricView {
                         word(run, restColour, size: size).livelyLetters()
                     }
                     if live > 0.001 {
-                        word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999)
+                        word(run, liveColour, size: size).livelyLetters(particles: live >= 0.999, sweep: sweep(run, sample, tile: tile))
                             .stageSweep(sweep(run, sample, tile: tile), text: run.text, moving: moves(run), size: size)
                             .opacity(live)
                     }
@@ -222,6 +222,7 @@ extension StageLyricView {
             // reading of the row above.
             .padding(.top, overhang.top)
         }
+        .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size))
         .modifier(TorqueTurn(angle: native ? pose.wring * Double(side) : 0, available: nil))
         .scaleEffect(native ? CGFloat(pose.scale) : 1)
         .offset(y: native ? size * CGFloat(pose.rise) : 0)

@@ -13,7 +13,16 @@ extension EnvironmentValues {
 }
 
 enum WordArrival: String, CaseIterable, Identifiable {
-    case automatic, fade, lift, pop, orbit, glide, unfold, cutoutFold, cutoutSlide, cutoutHighlight, satinRibbon, splitInk, mix
+    /// The smooth ones first, then those with an idea of their own
+    /// (`LetterEntrance`), in the order the menu lists them. Some kept the
+    /// names they were first stored under: `satinRibbon` is Ribbon,
+    /// `splitInk` Split, `cutoutFold` Fold and `cutoutSlide` Deal.
+    case automatic, fade, lift, pop, glide,
+         domino, drop, orbit, unfold, satinRibbon, splitInk, slots, magnet, elastic, cutoutFold, cutoutSlide, ripple,
+         cutoutHighlight, mix
+    static let smooth: [Self] = [.fade, .lift, .pop, .glide]
+    static let lively: [Self] = [.domino, .drop, .orbit, .unfold, .satinRibbon, .splitInk, .slots, .magnet, .elastic, .cutoutFold,
+                                 .cutoutSlide, .ripple]
     static var mixChoices: [Self] { allCases.filter { $0 != .automatic && $0 != .mix } }
     var id: String { rawValue }
 
@@ -60,11 +69,17 @@ enum WordArrival: String, CaseIterable, Identifiable {
         case .orbit: return "Orbit"
         case .glide: return "Glide"
         case .unfold: return "Unfold"
-        case .cutoutFold: return "Cutout · Fold"
-        case .cutoutSlide: return "Cutout · Slide"
+        case .cutoutFold: return "Fold"
+        case .cutoutSlide: return "Deal"
+        case .domino: return "Domino"
+        case .drop: return "Drop"
+        case .slots: return "Slots"
+        case .magnet: return "Magnet"
+        case .elastic: return "Elastic"
+        case .ripple: return "Ripple"
         case .cutoutHighlight: return "Cutout · Highlight"
-        case .satinRibbon: return "Satin Ribbon"
-        case .splitInk: return "Split Ink"
+        case .satinRibbon: return "Ribbon"
+        case .splitInk: return "Split"
         case .mix: return "Mixed entrances"
         }
     }
@@ -74,8 +89,20 @@ enum WordArrival: String, CaseIterable, Identifiable {
     /// (`LyricHighlightTiming`). This works whether the words are already
     /// visible or enter as they are sung.
     var highlightsSungWords: Bool { self == .cutoutHighlight }
-    var isSwipe: Bool { self == .satinRibbon || self == .splitInk }
-    var requiresReveal: Bool { isCutout || isSwipe }
+    /// The word's letters make it one by one.
+    var movesLetters: Bool { self == .lift || self == .glide || Self.lively.contains(self) }
+    /// What a word that enters in one piece does instead (a word on a tile,
+    /// in an action or in a joined script, a line timed as one).
+    var inOnePiece: WordArrival {
+        switch self {
+        case .domino: return .unfold
+        case .drop, .slots, .ripple: return .lift
+        case .magnet, .elastic: return .pop
+        case .satinRibbon, .splitInk: return .glide
+        default: return self
+        }
+    }
+    var requiresReveal: Bool { isCutout || inOnePiece != self }
 
     /// The entrance a word makes: "Cutout · Highlight" keeps the layout's
     /// own (what Match the style picks); every other entrance is its own.

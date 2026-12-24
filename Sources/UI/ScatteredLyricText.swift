@@ -160,10 +160,12 @@ struct WordEntrance: ViewModifier {
     /// presence above 1; a rolling stage's faint preview does not.
     let softRise: Bool
     @Environment(\.lyricReduceMotion) private var reduceMotion
-    @Environment(\.lyricSwipePalette) private var swipePalette
+    /// Its letters are making the entrance: the word only comes up.
+    private let byLetters: Bool
     init(progress: Double, style: WordArrival, size: CGFloat, direction: Double,
          visibility: Double? = nil, arrival: Double? = nil, maxTurn: Double = 12,
-         presence: Double = 1, softRise: Bool = true) {
+         presence: Double = 1, softRise: Bool = true, byLetters: Bool = false) {
+        self.byLetters = byLetters
         self.progress = progress; self.style = style; self.size = size
         self.direction = direction; self.visibility = visibility; self.arrival = arrival
         self.maxTurn = maxTurn; self.presence = presence; self.softRise = softRise
@@ -191,8 +193,8 @@ struct WordEntrance: ViewModifier {
                           direction: Double, reduceMotion: Bool, maxTurn: Double = 12,
                           presence: Double = 1, softRise: Bool = true) -> Transform {
         guard !reduceMotion else { return Transform() }
-        let paper = style.isCutout
-        let eased = paper || style.isSwipe ? progress : (arrival ?? vc_motion_ease(progress))
+        let style = style.inOnePiece, paper = style.isCutout
+        let eased = paper ? progress : (arrival ?? vc_motion_ease(progress))
         let remaining = 1 - eased
         let strength = WordPresence.clamped(presence)
         let k = CGFloat(WordPresence.entrance(strength))
@@ -215,21 +217,14 @@ struct WordEntrance: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let motion = Self.transform(progress: progress, arrival: arrival, style: style, size: size,
+        let motion = byLetters ? Transform() : Self.transform(progress: progress, arrival: arrival, style: style, size: size,
                                     direction: direction, reduceMotion: reduceMotion, maxTurn: maxTurn,
                                     presence: presence, softRise: softRise)
-        let blur = reduceMotion ? 0
+        let blur = reduceMotion || byLetters ? 0
             : max(0, 1 - progress) * (style == .fade ? 3.5 : 2.5) * WordPresence.entrance(presence)
         content
             .opacity(visibility ?? progress)
             .blur(radius: blur)
-            .overlay {
-                if style.isSwipe && !reduceMotion && progress > 0 && progress < 1 {
-                    LyricSwipe(style: style, progress: progress, direction: direction, palette: swipePalette)
-                        // In the letters only: its bars were blocks at the word's ends.
-                        .mask { content }
-                }
-            }
             .scaleEffect(motion.scale)
             .rotationEffect(.degrees(motion.turn))
             .rotation3DEffect(.degrees(motion.fold), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.25)
@@ -497,17 +492,17 @@ private struct SungText: View {
         ZStack {
             if fill < 1 && !ink.sweeps {
                 Text(label).font(font).foregroundStyle(ink.rest.opacity(ink.dim)).livelyLetters()
-                Text(label).font(font).foregroundStyle(ink.rest).livelyLetters(particles: false)
-                    .livelySweepMask(progress: fill, rightToLeft: rightToLeft, feather: 0.12, active: lively != nil, pad: pad)
+                Text(label).font(font).foregroundStyle(ink.rest).livelyLetters(particles: false, sweep: fill)
+                    .modifier(EntranceSweep(progress: fill, rightToLeft: rightToLeft, feather: 0.12, active: lively != nil, pad: pad))
             } else if !(ink.sweeps && tint >= 1) {
                 Text(label).font(font).foregroundStyle(ink.rest).livelyLetters()
             }
             if ink.sweeps && tint >= 1 {
                 Text(label).font(font).foregroundStyle(ink.sung).livelyLetters()
             } else if ink.sweeps && tint > 0 {
-                Text(label).font(font).foregroundStyle(ink.sung).livelyLetters(particles: false)
-                    .livelySweepMask(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
-                                     active: lively != nil, pad: pad)
+                Text(label).font(font).foregroundStyle(ink.sung).livelyLetters(particles: false, sweep: tint)
+                    .modifier(EntranceSweep(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
+                                            active: lively != nil, pad: pad))
             }
         }
         .modifier(LyricSweepUnderline(colour: ink.sweepUnderline, progress: tint, rightToLeft: rightToLeft))
@@ -559,11 +554,11 @@ private struct HeldWordText: View {
                 if ink.sweeps && tint > 0 {
                     Text(label).font(font).foregroundStyle(ink.sung)
                         .livelyLetters(particles: false, held: LivelyHeldSwell(progress: progress, sustain: reduceMotion ? 0 : sustain,
-                            glow: 0, rightToLeft: rightToLeft, glowColour: ink.glow, dim: 1, scale: Self.glyphScale))
+                            glow: 0, rightToLeft: rightToLeft, glowColour: ink.glow, dim: 1, scale: Self.glyphScale), sweep: tint)
                         .textRenderer(HeldGlyphRenderer(progress: progress, sustain: reduceMotion ? 0 : sustain,
                             glow: 0, rightToLeft: rightToLeft, pointSize: pointSize, glowColour: ink.glow, dim: 1))
-                        .livelySweepMask(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
-                                         active: lively != nil, pad: (lively?.size ?? 0) * 2.5)
+                        .modifier(EntranceSweep(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
+                                                active: lively != nil, pad: (lively?.size ?? 0) * 2.5))
                 }
             }
             .modifier(LyricSweepUnderline(colour: ink.sweepUnderline, progress: tint, rightToLeft: rightToLeft))
@@ -794,6 +789,12 @@ struct ScatteredLyricText: View {
         return min(1, max(0, (progress - start) / max(0.001, end - start)))
     }
 
+    /// The words a glued run is sung in.
+    private func layoutTokens(_ run: ScatteredTypography.Run) -> [LyricsFetcher.Word] {
+        guard run.isGlued, let layout = typography.latest else { return [] }
+        return run.tokens.compactMap { layout.words.indices.contains($0) ? layout.words[$0].source : nil }
+    }
+
     /// One run (usually one word), set and lit.
     ///
     /// Kept as its own builder rather than inline in the layout: with the
@@ -806,6 +807,12 @@ struct ScatteredLyricText: View {
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
         // A word symbol fades in from the onset; a preview shows none.
         let symbolOpacity = frame.presentation.preview ? 0 : WordSymbolMark.opacity(elapsed: time - onset)
+        // Its letters' own entrance, where they make one.
+        let tokens = layoutTokens(run)
+        let whole = reduceMotion || tiles || accent?.action != nil || !settings.revealsWords(in: composition)
+        let entrance = LetterEntrance.make(arrival, text: run.label, start: onset, end: run.source.end, at: time, size: run.metrics.size,
+            seed: run.seed, whole: whole,
+            ghost: settings.previewsNextWord(in: composition) ? 0.3 : 0, parts: tokens, boundaries: run.boundaries)
         // An action's room beside the word, there from the line's first
         // frame, so its neighbours never move and are never covered.
         let room = reduceMotion ? .none : LivelyRoom.beside(accent, label: run.label, hold: run.source.end - onset, strength: strength)
@@ -815,7 +822,8 @@ struct ScatteredLyricText: View {
         return ScatteredRunInk(run: run, frame: frame, arrival: arrival, tiles: tiles, settles: composition != .echo,
                                symbol: accent?.symbol, symbolOpacity: symbolOpacity,
                                symbolElapsed: frame.presentation.preview ? nil : WordSymbolMark.entering(elapsed: time - onset),
-                               symbolAction: accent?.action, presence: presence)
+                               symbolAction: accent?.action, presence: presence,
+                               entrance: entrance, byLetters: LetterEntrance.applies(arrival, text: run.label, whole: whole))
             .equatable()
             // An action word's motion, over its entrance and inside its slot.
             .wordAction(accent, start: onset, end: run.source.end, time: time, size: run.metrics.size, glow: frame.ink.glow)
@@ -1078,12 +1086,15 @@ struct ScatteredRunInk: View, Equatable {
     var symbolAction: WordAction? = nil
     /// Word presence (`WordPresence`), already 1 under Reduce Motion.
     var presence = 1.0
+    /// The entrance its letters are making; nil once they are in.
+    var entrance: LetterEntrance? = nil
+    var byLetters = false
     @Environment(\.lyricReduceMotion) private var reduceMotion
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.run == rhs.run && lhs.frame == rhs.frame && lhs.arrival == rhs.arrival && lhs.tiles == rhs.tiles
             && lhs.settles == rhs.settles
             && lhs.symbol == rhs.symbol && lhs.symbolOpacity == rhs.symbolOpacity && lhs.presence == rhs.presence
-            && lhs.symbolElapsed == rhs.symbolElapsed && lhs.symbolAction == rhs.symbolAction
+            && lhs.symbolElapsed == rhs.symbolElapsed && lhs.symbolAction == rhs.symbolAction && lhs.entrance == rhs.entrance && lhs.byLetters == rhs.byLetters
     }
     var body: some View {
         let size = run.metrics.size
@@ -1106,8 +1117,9 @@ struct ScatteredRunInk: View, Equatable {
                 .fixedSize(horizontal: symbol != nil || Self.isOneWord(run.label), vertical: false)
                 run.reading?.revealing(frame.readingReveal).tinted(frame.ink.reading).opacity(frame.readingOpacity)
             }
+            .environment(\.lyricEntrance, entrance)
             .modifier(Self.Motion(run: run, frame: frame, arrival: arrival, settles: settles, reduceMotion: reduceMotion,
-                                  presence: presence))
+                                  presence: presence, byLetters: byLetters))
         }
     }
 
@@ -1137,7 +1149,7 @@ struct ScatteredRunInk: View, Equatable {
                         }
                 }
             }
-            .modifier(TokenReveal(boundaries: run.boundaries, opacities: frame.reveal, rightToLeft: run.rightToLeft))
+            .modifier(TokenReveal(boundaries: run.boundaries, opacities: entrance == nil ? frame.reveal : nil, rightToLeft: run.rightToLeft))
             .background {
                 if let highlight = frame.highlight {
                     LyricHighlightTiles(marks: highlight.marks, colour: highlight.tile, pointSize: size,
@@ -1155,6 +1167,7 @@ struct ScatteredRunInk: View, Equatable {
         let reduceMotion: Bool
         /// Word presence (`WordPresence`): a stronger entrance, hold and glow.
         var presence = 1.0
+        var byLetters = false
 
         func body(content: Content) -> some View {
             let size = run.metrics.size
@@ -1175,7 +1188,7 @@ struct ScatteredRunInk: View, Equatable {
                     size: size, direction: run.rightToLeft ? -1 : 1,
                     visibility: frame.presentation.opacity,
                     arrival: settles ? min(1, frame.presentation.arrival) : frame.presentation.arrival,
-                    presence: presence))
+                    presence: presence, byLetters: byLetters))
                 .modifier(OptionalGlow(colour: frame.ink.glow,
                                        strength: 0.45 * frame.glow * frame.fill * (1 - tiled) * glow,
                                        radius: 10 + 22 * frame.glow * glow))

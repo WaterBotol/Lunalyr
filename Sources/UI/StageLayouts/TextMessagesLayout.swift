@@ -1005,13 +1005,17 @@ private struct ThreadWordView: View {
         let onTile = tile.isVisible ? tile.textOpacity(switchAt: ink.tileTextSwitch) : 0
         // An action's letters may leave the word's place, or its ink run past it.
         let acts = word.accent?.action != nil && !reduceMotion && time > word.start && time < LyricLayer.actionEnds(start: word.start, end: word.end)
+        // A chosen entrance's letters (the bubble's own is the typed glide).
+        let whole = typed || reduceMotion || tile.isVisible || word.accent?.action != nil
+        let letters = LetterEntrance.make(arrival, text: word.text, start: word.start, end: word.end, at: time, size: size,
+            seed: UInt64(max(0, word.start) * 100), whole: whole, ghost: previewed ? 0.3 : 0)
         VStack(spacing: size * 0.02) {
             ZStack {
                 Text(word.text).font(font).foregroundStyle(style.sweeps ? style.rest : style.sung).livelyLetters().modifier(FitWord())
                 if style.sweeps {
-                    Text(word.text).font(font).foregroundStyle(style.sung).livelyLetters(particles: false).modifier(FitWord())
-                        .livelySweepMask(progress: progress, rightToLeft: false, feather: LyricSweepMask.colourFeather,
-                                         active: acts, pad: size * 2)
+                    Text(word.text).font(font).foregroundStyle(style.sung).livelyLetters(particles: false, sweep: progress).modifier(FitWord())
+                        .modifier(EntranceSweep(progress: progress, rightToLeft: false, feather: LyricSweepMask.colourFeather,
+                                                active: acts, pad: size * 2))
                         // A soft glow round what is sung (owner, 30 Nov).
                         .shadow(color: style.sung.opacity(TextThread.glowOpacity), radius: size * TextThread.glowRadius)
                 }
@@ -1050,7 +1054,8 @@ private struct ThreadWordView: View {
         }
         .modifier(ThreadWordEntrance(typed: typed, glide: TextThread.glide(word, at: time), previewed: previewed,
                                      dropShare: word.reading == nil && !onCard ? 1 : TextThread.readingDropShare,
-                                     size: size, presentation: presentation, arrival: arrival))
+                                     size: size, presentation: presentation, arrival: arrival, byLetters: LetterEntrance.applies(arrival, text: word.text, whole: whole)))
+        .environment(\.lyricEntrance, letters)
     }
 }
 
@@ -1736,6 +1741,7 @@ private struct ThreadWordEntrance: ViewModifier {
     let size: CGFloat
     let presentation: WordPresentation
     let arrival: WordArrival
+    var byLetters = false
     @Environment(\.lyricReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -1755,7 +1761,7 @@ private struct ThreadWordEntrance: ViewModifier {
                 .opacity(opacity)
         } else {
             content.modifier(WordEntrance(progress: presentation.progress, style: arrival, size: size, direction: 1,
-                                          visibility: presentation.opacity, arrival: presentation.arrival))
+                                          visibility: presentation.opacity, arrival: presentation.arrival, byLetters: byLetters))
         }
     }
 }

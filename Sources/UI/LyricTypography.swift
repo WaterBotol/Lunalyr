@@ -7,6 +7,8 @@ final class RenderMemo<Key: Equatable, Value>: ObservableObject {
     private var key: Key?
     private var cached: Value?
     private(set) var builds = 0
+    /// What was last worked out.
+    var latest: Value? { cached }
     func value(for requested: Key, build: () -> Value) -> Value {
         if key == requested, let cached { return cached }
         let value = build()

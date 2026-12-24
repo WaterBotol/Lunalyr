@@ -5,8 +5,7 @@ import Foundation
 /// The stage layouts move word-timed lyrics their own way
 /// (`StageLyricView`): Hinge, Portal, Mosaic and Road never read the
 /// chosen entrance's motion, and Torque and Fable take every chosen motion
-/// except Soft focus (their own default) and the swipes (Satin Ribbon,
-/// Split Ink). Every stage layout still draws Cutout · Highlight's tiles.
+/// except Soft focus (their own default). Every stage layout still draws Cutout · Highlight's tiles.
 /// Lyrics timed only by the line enter as a whole with any entrance, in every
 /// layout. In Torque and Fable an entrance the layout ignores is marked;
 /// Hinge, Portal and Mosaic, which ignore all but three, list only those
@@ -22,7 +21,7 @@ enum EntranceSupport {
         }
         switch layout {
         case .hinge, .portal, .mosaic, .road: return false
-        case .torque, .fable: return arrival != .fade && !arrival.isSwipe
+        case .torque, .fable: return arrival != .fade
         // Book prints its words on the page and moves only its highlighter:
         // no entrance is left out, none is drawn.
         case .scattered, .echo, .spoken, .cutout, .textMessages, .book:
@@ -47,6 +46,13 @@ enum EntranceSupport {
     static func menuChoices(in layout: LyricComposition?, selected: WordArrival) -> [WordArrival] {
         guard let layout, hidesWholeLineEntrances(layout) else { return WordArrival.allCases }
         return WordArrival.allCases.filter { $0 == selected || appliesToSungWords($0, in: layout) }
+    }
+
+    /// `choices` under a heading each: what the style or a mix picks, the
+    /// smooth ones, those with an idea of their own, and the tile.
+    static func groups(_ choices: [WordArrival]) -> [(title: String, choices: [WordArrival])] {
+        [("Automatic", [.automatic, .mix]), ("Smooth", WordArrival.smooth), ("Lively", WordArrival.lively), ("Tile", [.cutoutHighlight])]
+            .map { ($0.0, $0.1.filter(choices.contains)) }.filter { !$0.1.isEmpty }
     }
 
     /// The entrance as the menu lists it. `layout` is nil for Match the

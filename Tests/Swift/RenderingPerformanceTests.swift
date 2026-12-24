@@ -44,20 +44,6 @@ final class RenderingPerformanceTests: XCTestCase {
             XCTAssertNotEqual(spoken.reading?.font, spoken.font)
         }
     }
-    @MainActor
-    func testSwipeStylesDrawDistinctInk() throws {
-        func image(_ style: WordArrival) throws -> Data {
-            let renderer = ImageRenderer(content: Text("A lyric")
-                .font(.system(size: 35, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 170, height: 58)
-                .modifier(WordEntrance(progress: 0.51, style: style, size: 35, direction: 1, visibility: 1))
-                .background(.black))
-            return try XCTUnwrap(renderer.nsImage?.tiffRepresentation)
-        }
-        XCTAssertNotEqual(try image(.satinRibbon), try image(.splitInk))
-    }
-
     func testInterludeDotsGatherTowardTheEndAndLeavesRoomForTheNextWordPreview() throws {
         let gap = VCVocalGap(start: 10, end: 26, nextVocal: 3)
         XCTAssertNil(gap.instrumentalCue(at: 10, previewLead: 0.5))

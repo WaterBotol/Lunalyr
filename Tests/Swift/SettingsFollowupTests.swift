@@ -63,8 +63,8 @@ final class SettingsFollowupTests: XCTestCase {
                                posed || arrival.highlightsSungWords, "\(layout) \(arrival)")
             }
             XCTAssertFalse(EntranceSupport.appliesToSungWords(.fade, in: layout))
-            XCTAssertFalse(EntranceSupport.appliesToSungWords(.satinRibbon, in: layout))
-            XCTAssertFalse(EntranceSupport.appliesToSungWords(.splitInk, in: layout))
+            XCTAssertTrue(EntranceSupport.appliesToSungWords(.satinRibbon, in: layout))
+            XCTAssertTrue(EntranceSupport.appliesToSungWords(.domino, in: layout))
             XCTAssertTrue(EntranceSupport.appliesToSungWords(.pop, in: layout))
         }
     }
@@ -105,17 +105,17 @@ final class SettingsFollowupTests: XCTestCase {
     }
 
     func testTheMenuMarksAndExplainsALeftOutEntrance() {
-        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: .hinge), "Satin Ribbon (whole lines only)")
+        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: .hinge), "Ribbon (whole lines only)")
         XCTAssertEqual(EntranceSupport.menuTitle(.cutoutHighlight, in: .hinge), "Cutout · Highlight")
         // Custom Mix marks nothing.
-        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: nil), "Satin Ribbon")
+        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: nil), "Ribbon")
         XCTAssertNil(EntranceSupport.note(selected: .satinRibbon, layout: nil, mix: []))
 
-        XCTAssertEqual(EntranceSupport.note(selected: .splitInk, layout: .torque, mix: []),
-                       "Torque moves each sung word its own way, so Split Ink plays only on lyrics timed by the line.")
+        XCTAssertEqual(EntranceSupport.note(selected: .splitInk, layout: .hinge, mix: []),
+                       "Hinge moves each sung word its own way, so Split plays only on lyrics timed by the line.")
         XCTAssertNil(EntranceSupport.note(selected: .pop, layout: .torque, mix: [.fade]))
         XCTAssertEqual(EntranceSupport.note(selected: .mix, layout: .fable, mix: [.fade, .pop, .splitInk]),
-                       "Fable moves each sung word its own way, so Soft focus and Split Ink play only on lyrics timed by the line.")
+                       "Fable moves each sung word its own way, so Soft focus plays only on lyrics timed by the line.")
         XCTAssertNil(EntranceSupport.note(selected: .mix, layout: .hinge, mix: [.cutoutHighlight]))
         XCTAssertEqual(EntranceSupport.list(["A", "B", "C"]), "A, B and C")
     }
@@ -137,7 +137,7 @@ final class SettingsFollowupTests: XCTestCase {
 
         settings.lyricComposition = .torque
         settings.wordArrivalByStyle[LyricComposition.torque.rawValue] = WordArrival.splitInk.rawValue
-        XCTAssertNil(settings.wordRevealLock(in: .torque))
+        XCTAssertEqual(settings.wordRevealLock(in: .torque), .entrance(.splitInk), "Torque shows it now")
         settings.wordArrivalByStyle[LyricComposition.torque.rawValue] = WordArrival.cutoutFold.rawValue
         XCTAssertEqual(settings.wordRevealLock(in: .torque), .entrance(.cutoutFold), "Torque does fold its words")
         settings.wordArrivalByStyle[LyricComposition.torque.rawValue] = WordArrival.mix.rawValue

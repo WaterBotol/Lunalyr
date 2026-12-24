@@ -89,8 +89,11 @@ struct AnimationPage: View {
                 // An entrance this layout leaves out for word-timed lyrics is
                 // marked (lines without word timing still enter with it), or,
                 // in Hinge, Portal and Mosaic, not listed unless chosen.
-                ForEach(EntranceSupport.menuChoices(in: s.lyricComposition, selected: s.arrival(in: style))) {
-                    Text(EntranceSupport.menuTitle($0, in: s.lyricComposition)).tag($0)
+                let choices = EntranceSupport.menuChoices(in: s.lyricComposition, selected: s.arrival(in: style))
+                ForEach(EntranceSupport.groups(choices), id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.choices) { Text(EntranceSupport.menuTitle($0, in: s.lyricComposition)).tag($0) }
+                    }
                 }
             }
             if let note = EntranceSupport.note(selected: s.arrival(in: style), layout: s.lyricComposition,
@@ -102,7 +105,9 @@ struct AnimationPage: View {
                 InspectorCaption(WorkspaceCopy.reduceMotionEntrances)
             }
             if s.arrival(in: style) == .mix {
-                ForEach(WordArrival.mixChoices) { option in
+                ForEach(EntranceSupport.groups(WordArrival.mixChoices), id: \.title) { group in
+                layoutHeader(group.title)
+                ForEach(group.choices) { option in
                     Toggle(option.title, isOn: Binding(
                         get: { s.wordEntranceMix.contains(option.rawValue) },
                         set: { enabled in
@@ -111,6 +116,7 @@ struct AnimationPage: View {
                         }
                     ))
                     .toggleStyle(StudioCheckboxStyle())
+                }
                 }
             }
             // Checkboxes, as every other on/off row on this page (22 Nov #18).

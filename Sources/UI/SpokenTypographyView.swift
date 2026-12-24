@@ -249,13 +249,18 @@ struct SpokenTypographyView: View {
                     reach: RollingUnit.labelReach, textSwitch: ink.tileTextSwitch, ink: token.inkReach) : nil
         // Word symbols and action words: the plan is keyed by the run.
         let wordAccent = accents[token.source.presentationID]
+        // Its letters' own entrance, where they make one.
+        let whole = reduceMotion || tile != nil || token.tile || wordAccent?.action != nil
+        let letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
+            size: token.pointSize, seed: token.seed, whole: whole,
+            ghost: settings.previewsNextWord(in: composition) ? 0.3 : 0, parts: token.parts, boundaries: token.boundaries)
         return RollingUnit(token: token,
                            colour: colours.rest,
                            sung: colours.sung, tint: colours.sweeps ? sung : 0, sweeps: colours.sweeps,
                            sweepUnderline: colours.sweepUnderline,
                            readingColour: colours.reading,
                            readingWidth: size.width * 0.8,
-                           reveal: reveal,
+                           reveal: letters == nil ? reveal : nil,
                            // A word shown whole (a Korean word) shows its
                            // whole reading with it, not one syllable's at a time.
                            readingReveal: reveal == nil && token.parts.count > 1 ? nil
@@ -287,7 +292,8 @@ struct SpokenTypographyView: View {
             .modifier(WordEntrance(progress: presentation.progress, style: arrival,
                 size: token.pointSize, direction: token.hash % 2 == 0 ? 1 : -1, visibility: state.shown,
                 arrival: presentation.arrival, maxTurn: state.maxTurn,
-                presence: presence, softRise: !presentation.preview))
+                presence: presence, softRise: !presentation.preview, byLetters: LetterEntrance.applies(arrival, text: token.source.text, whole: whole)))
+            .environment(\.lyricEntrance, letters)
             .visualEffect { ink, geometry in
                 // Fitted where the stack actually placed it, word and
                 // reading together as one unit, including the travel and
@@ -862,9 +868,9 @@ private struct RollingWordText: View {
             if tint > 0 {
                 Text(text).font(font).foregroundStyle(sung)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: true)
-                    .modifier(LivelyGlyphHook(particles: tint >= 1))
-                    .livelySweepMask(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
-                                     active: lively != nil, pad: (lively?.size ?? 0) * 2.5)
+                    .modifier(LivelyGlyphHook(particles: tint >= 1, sweep: tint >= 1 ? nil : tint))
+                    .modifier(EntranceSweep(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
+                                            active: lively != nil, pad: (lively?.size ?? 0) * 2.5))
             }
         }
     }

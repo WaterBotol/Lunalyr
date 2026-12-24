@@ -675,10 +675,20 @@ extension StageLyricView {
     func chosenEntrance(_ run: StageRun, progress a: Double, size: CGFloat)
         -> (native: Bool, offset: CGSize, scale: CGFloat, spin: Double, fold: Double) {
         let arrival = settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
+        // Its letters make it, and the word only stands there.
+        if enteringLetters(run, size: size) != nil { return (false, .zero, 1, 0, 0) }
         let moved = Self.chosenEntrance(arrival, progress: a, size: size, side: run.id.isMultiple(of: 2) ? 1 : -1,
                                         reduceMotion: reduceMotion)
         return moved.map { (false, $0.offset, $0.scale, $0.turn, $0.fold) }
             ?? (native: true, offset: .zero, scale: 1, spin: 0, fold: 0)
+    }
+
+    /// The entrance a run's letters are making, when the viewer chose one.
+    func enteringLetters(_ run: StageRun, size: CGFloat) -> LetterEntrance? {
+        let arrival = settings.arrival(in: composition, for: LyricsFetcher.Word(text: run.text, start: run.start, end: run.end))
+        guard !StagePhrases.looksLineTimed(StageRun.make(words, glue: glue)) else { return nil }
+        return LetterEntrance.make(arrival, text: run.text, start: run.start - StageMotion.lead, end: run.end, at: time, size: size,
+                                   seed: UInt64(abs(seed &+ run.id)), whole: reduceMotion || moves(run) || tiled(run))
     }
 
     /// The pose a chosen entrance gives a word, or nil when the layout's own
@@ -688,11 +698,10 @@ extension StageLyricView {
                                reduceMotion: Bool) -> WordEntrance.Transform? {
         guard !reduceMotion else { return nil }
         switch arrival {
-        case .lift, .pop, .orbit, .glide, .unfold, .cutoutFold, .cutoutSlide:
+        case .fade, .automatic, .cutoutHighlight, .mix: return nil
+        default:
             return WordEntrance.transform(progress: min(max(a, 0), 1), arrival: a, style: arrival, size: size,
                                           direction: side, reduceMotion: false)
-        default:
-            return nil
         }
     }
 }
@@ -725,9 +734,11 @@ struct StageSweep: ViewModifier {
     let moving: Bool
     let size: CGFloat
 
+    @Environment(\.lyricEntrance) private var entrance
+
     func body(content: Content) -> some View {
         content.mask {
-            if let progress {
+            if let progress, entrance == nil {
                 LyricSweepMask(progress: progress, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather)
                     .padding(.vertical, moving ? -size * 2.5 : 0)
                     .overlay(alignment: rightToLeft ? .trailing : .leading) {

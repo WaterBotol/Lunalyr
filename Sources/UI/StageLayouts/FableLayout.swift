@@ -91,6 +91,7 @@ extension StageLyricView {
         let live = Self.torqueLive(run, runs: runs, at: time)
         fableFace(run, size: size, live: live, sample: sample(run, of: runs.count), lineTimed: plan.lineTimed,
                   landsItself: native && role != .function)
+            .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size))
             // A word the pen used to write in with a sweep now just fades
             // in on the stroke's beat (the owner, 19 Nov 2026: "get rid of
             // that").
@@ -133,7 +134,7 @@ extension StageLyricView {
                 self.word(run, rest, size: size).font(face).livelyLetters()
             }
             if live > 0.001 {
-                self.word(run, lit, size: size).font(face).livelyLetters(particles: live >= 0.999)
+                self.word(run, lit, size: size).font(face).livelyLetters(particles: live >= 0.999, sweep: sweep(run, sample, tile: tile))
                     .stageSweep(sweep(run, sample, tile: tile), text: run.text, moving: moves(run), size: size)
                     .opacity(live)
             }

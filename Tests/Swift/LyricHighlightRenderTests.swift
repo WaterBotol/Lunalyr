@@ -74,7 +74,6 @@ final class LyricHighlightRenderTests: XCTestCase {
             let cell = hsb[2]
             return Color(hue: cell.x, saturation: min(0.65, max(0.2, cell.y)), brightness: max(0.78, cell.z))
         }
-        var swipe: LyricSwipePalette { LyricSwipePalette(hue: hsb[2].x, saturation: hsb[2].y) }
     }
 
     static let palettes: [Palette] = [
@@ -231,7 +230,6 @@ final class LyricHighlightRenderTests: XCTestCase {
                            maxHeight: metrics.stageSize.height, mood: .neutral, accent: look.palette.accent,
                            trackSeed: 4242, wall: wall, palette: cover.stops, measuredBackdrop: measured)
                     .environmentObject(monitor)
-                    .environment(\.lyricSwipePalette, look.palette.swipe)
                     .environment(\._accessibilityReduceMotion, reduceMotion)
             }
             .frame(width: LyricHighlightRenderTests.screen.width, height: LyricHighlightRenderTests.screen.height)

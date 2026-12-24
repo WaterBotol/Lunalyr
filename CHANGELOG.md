@@ -28,6 +28,7 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Changed
 
+- **Word entrances, all redone.** Each now has an idea of its own, made by the word's letters: **Domino**, **Drop**, **Orbit**, **Unfold**, **Ribbon**, **Split**, **Slots**, **Magnet**, **Elastic**, **Fold**, **Deal** and **Ripple**. **Soft focus**, **Float up**, **Pop** and **Glide** stay as the smooth ones. Ribbon, Split, Fold and Deal take the places of Satin Ribbon, Split Ink, Cutout · Fold and Cutout · Slide. Torque and Fable now show all but Soft focus. Quick words come in quicker.
 - **Mosaic, redrawn.** The whole line is set as one solid block, every row as wide as the next, so a held word stands large in a row of its own. Letters come up into their row one behind the other, the camera starts close on the first word and draws back as the block builds, and the rows leave to either side. The stars, bars and tilted cards are gone.
 - **Portal, redrawn.** One window onto the album cover in the middle of the screen, and the line glides through it: the word being sung is always inside, a little larger, as under a lens. The next line comes up into the same window. Without a cover, or with Cutout · Highlight, the window is a tile in your highlight colour. The pills, icons and sketched outlines are gone.
 - **Hinge, redrawn.** Phrases lie on the faces of a wheel, like the iPhone's time picker. It rolls on to each phrase as it's sung, letter behind letter, and settles; the last phrase folds back over the top and the next waits underneath. A verse is one long turn.

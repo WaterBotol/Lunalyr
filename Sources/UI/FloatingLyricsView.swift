@@ -163,7 +163,6 @@ struct FloatingLyricsFrame<Stage: View>: View {
                 .padding(margin)
             stage()
                 .padding(margin)
-                .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                 .environment(\.lyricBackdropOverride,
                              FloatingBackdrop.luminance(strength: backdrop, reduceTransparency: reduceTransparency,
                                                         behind: behind))

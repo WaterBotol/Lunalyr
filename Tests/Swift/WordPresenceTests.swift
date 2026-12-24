@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class WordPresenceTests: XCTestCase {
     private static let styles: [WordArrival] = [.fade, .lift, .pop, .orbit, .glide, .unfold, .cutoutFold,
-                                                .cutoutSlide, .satinRibbon, .splitInk]
+                                                .cutoutSlide]
     private static let progresses: [Double] = [0, 0.1, 0.33, 0.5, 0.77, 0.95, 1]
     private static let arrivals: [Double?] = [nil, 0, 0.4, 0.92, 1.06, 1]
 
@@ -228,7 +228,7 @@ final class WordPresenceTests: XCTestCase {
     private static func legacyTransform(progress: Double, arrival: Double?, style: WordArrival, size: CGFloat,
                                         direction: Double, maxTurn: Double) -> WordEntrance.Transform {
         let paper = style.isCutout
-        let eased = paper || style.isSwipe ? progress : (arrival ?? vc_motion_ease(progress))
+        let eased = paper ? progress : (arrival ?? vc_motion_ease(progress))
         let remaining = 1 - eased
         return WordEntrance.Transform(
             offset: CGSize(width: style == .orbit || style == .glide || style == .cutoutSlide

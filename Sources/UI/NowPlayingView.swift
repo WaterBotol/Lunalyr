@@ -654,7 +654,6 @@ struct NowPlayingView: View {
                     )
                     .equatable()
                     .frame(width: area.width, height: area.height)
-                    .environment(\.lyricSwipePalette, LyricSwipePalette(hue: albumAccent.x, saturation: albumAccent.y))
                     // Under the player; clearer while its seek bar is dragged.
                     .modifier(PlayerHoverFocus(hovered: isHovered, displayID: effectDisplay))
                     .environment(\.menuBarPage, chat ? nil : stripHeight.map {

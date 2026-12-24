@@ -210,7 +210,7 @@ final class Settings: ObservableObject {
     }
 
     /// With a layout chosen, only an entrance it shows on sung words locks
-    /// it: Hinge with Satin Ribbon moves its words its own way, so nothing
+    /// it: Hinge with Ribbon moves its words its own way, so nothing
     /// needs unveiling. Custom Mix's choice is one for every layout it
     /// picks, so it locks as before.
     func wordRevealLock(in style: LyricComposition) -> WordRevealLock? {
