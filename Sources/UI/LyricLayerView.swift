@@ -1429,12 +1429,26 @@ struct LyricLayer: View {
             if let next {
                 renderLyricLine(index: next, scene: scene, time: time, stageSize: stageSize, energy: energy,
                     live: live, previewing: true, previewSince: since)
+            } else if activeIndex != nil, comesOnEarly(index + 1, scene: scene, time: time) {
+                renderLyricLine(index: index + 1, scene: scene, time: time, stageSize: stageSize, energy: energy, live: live, early: true)
+                    .opacity(lyricOpacity)
             }
         }
         .overlayPreferenceValue(EdgeTranslations.self) { items in
             EdgeTranslationsView(items: items, stageSize: stageSize, mood: mood, baseSize: baseSize,
                                  footInset: scene.footInset)
         }
+    }
+
+    /// Whether line `row`, not begun yet, is already coming on: the stage
+    /// is handed over to it a moment ahead of its first word (`StageCarry.comesOn`).
+    private func comesOnEarly(_ row: Int, scene: SceneLines, time: Double) -> Bool {
+        let lines = scene.lines
+        guard lines.indices.contains(row), time < lines[row].start, lines[row].start - time < 1 else { return false }
+        let style = composition(at: row)
+        guard style == .hinge || style == .portal,
+              let on = StageCarry.comesOn(stageCarry(row, lines: lines, fingerprint: scene.fingerprint), composition: style) else { return false }
+        return time >= on
     }
 
     /// Road's road (`RoadLayer`): its surges come from the words sung around
@@ -1681,9 +1695,9 @@ struct LyricLayer: View {
     @ViewBuilder
     private func renderLyricLine(index: Int, scene: SceneLines, time: TimeInterval, stageSize: CGSize,
                                  energy: Double, live: Bool, outgoing: Bool = false, previewing: Bool = false,
-                                 previewSince: Double = -.infinity, yield: Double = 0) -> some View {
+                                 previewSince: Double = -.infinity, yield: Double = 0, early: Bool = false) -> some View {
         let lines = scene.lines
-        if lines.indices.contains(index), !lines[index].words.isEmpty, previewing || time >= lines[index].start {
+        if lines.indices.contains(index), !lines[index].words.isEmpty, previewing || early || time >= lines[index].start {
             let line = lines[index]
             let composition = composition(at: index)
             // Inside a run the stage carries on from the line before and into

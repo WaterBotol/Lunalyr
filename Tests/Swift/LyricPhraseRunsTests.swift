@@ -278,7 +278,8 @@ final class LyricPhraseRunsTests: XCTestCase {
                                        baseSize: 22, mood: .neutral, composition: composition, seed: 0,
                                        exitStart: exit, carry: carried ? outCarry : nil, settings: settings)
                     }
-                    if t >= song[1].start {
+                    // (As `LyricLayer.comesOnEarly` has it.)
+                    if t >= (carried ? StageCarry.comesOn(inCarry, composition: composition) ?? song[1].start : song[1].start) {
                         StageLyricView(words: song[1].words, glue: song[1].words.map { _ in false }, time: t, stageSize: stage,
                                        baseSize: 22, mood: .neutral, composition: composition, seed: 1,
                                        carry: carried ? inCarry : nil, settings: settings)

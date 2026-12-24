@@ -155,10 +155,14 @@ final class PortalLayoutTests: XCTestCase {
 
     /// Exactly one of two lines draws the window, whenever the later comes.
     func testTheWindowPassesFromLineToLine() {
-        for late in [4.0, 4.9, 5.1] {
-            let hand = StageCarry.Hand(boundary: .init(lastOnset: 3.8, nextOnset: 5), laterStart: late)
-            XCTAssertGreaterThanOrEqual(StageMotion.portalHandover(hand), late, "the later line is on the stage")
-            let carry = StageCarry(seed: 1, wordsBefore: 0, incoming: nil, outgoing: hand)
+        for last in [3.8, 4.7, 4.95] {
+            let hand = StageCarry.Hand(boundary: .init(lastOnset: last, nextOnset: 5), laterStart: 5)
+            XCTAssertGreaterThan(StageMotion.portalHandover(hand), last, "the last word has been sung")
+            XCTAssertLessThan(StageMotion.portalHandover(hand), 5)
+            let carry = StageCarry(seed: 1, wordsBefore: 0, incoming: nil, outgoing: hand), next = StageCarry(seed: 1, wordsBefore: 3, incoming: hand, outgoing: nil)
+            XCTAssertEqual(StageCarry.comesOn(next, composition: .portal), StageMotion.portalHandover(hand), "the later line is there to draw it")
+            XCTAssertEqual(StageCarry.comesOn(next, composition: .hinge), StageMotion.hingeHandover(hand))
+            XCTAssertNil(StageCarry.comesOn(next, composition: .torque)); XCTAssertNil(StageCarry.comesOn(carry, composition: .portal))
             XCTAssertGreaterThan(StageCarry.heldUntil(carry, composition: .portal)!, StageMotion.portalHandover(hand))
         }
     }

@@ -189,6 +189,17 @@ struct StageCarry: Equatable {
         }
     }
 
+    /// When a line taken over to comes on the stage, ahead of its own start:
+    /// Hinge's next face and Portal's next word are on their way in by then.
+    static func comesOn(_ carry: StageCarry?, composition: LyricComposition) -> Double? {
+        guard let hand = carry?.incoming else { return nil }
+        switch composition {
+        case .hinge: return StageMotion.hingeHandover(hand)
+        case .portal: return StageMotion.portalHandover(hand)
+        default: return nil
+        }
+    }
+
     static func heldUntil(_ carry: StageCarry?, composition: LyricComposition) -> Double? {
         guard composition.carriesStage, let hand = carry?.outgoing else { return nil }
         switch composition {
@@ -219,14 +230,20 @@ extension StageMotion {
     /// the next line's first, as between two faces of one line. Both lines
     /// work their places out from it, so the two turn as one wheel.
     static func hingeHandover(_ hand: StageCarry.Hand) -> Double {
-        hand.boundary.nextOnset - lead - hingeRollLead
+        ahead(hingeRollLead, of: hand.boundary)
     }
 
     /// Portal: when the window passes from one line to the next: the last
     /// word lifts out of it as the next line's first comes up into it.
-    /// Never before the next line is on the stage, which draws it from here.
+    /// The next line draws the window from here.
     static func portalHandover(_ hand: StageCarry.Hand) -> Double {
-        max(hand.boundary.nextOnset - lead - portalHandoverLead, hand.laterStart)
+        ahead(portalHandoverLead, of: hand.boundary)
+    }
+
+    /// `share` seconds before the next line's first word arrives, but no
+    /// sooner than half-way from the last word to it.
+    private static func ahead(_ share: Double, of boundary: LyricPhraseRuns.Boundary) -> Double {
+        max(boundary.nextOnset - lead - share, (boundary.lastOnset + boundary.nextOnset) / 2)
     }
 
     /// Road: when the next line's first word starts its rush, pushing this

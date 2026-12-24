@@ -190,8 +190,7 @@ extension StageLyricView {
             }
         }
         let gone: Double = Easing.smoothstep((time - exitStart) / 0.4)
-        // A line come over early waits for its first look (`StageCarry.Hand.laterStart`).
-        let come: Double = reduceMotion ? 1 : carry?.incoming.map { Easing.smoothstep((time - $0.laterStart) / 0.2) }
+        let come: Double = reduceMotion ? 1 : carry?.incoming.map { Easing.smoothstep((time - StageMotion.hingeHandover($0)) / 0.12) }
             ?? Easing.smoothstep((time - (runs.first?.start ?? 0) + StageMotion.lead + 0.1) / 0.16)
         StagePins(pins: words.flatMap { word -> [StagePins.Pin] in
             let base = stageSize.height / 2 + word.size * (reads ? 0.14 : 0.35)
