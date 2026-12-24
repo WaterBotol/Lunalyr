@@ -72,8 +72,7 @@ struct AudioVisualizerView: NSViewRepresentable {
     /// frame (Anim #16).
     var albumWeight: Double = 1
     /// Colour richness for the shader, or nil for the Colour richness
-    /// setting. (A caller that applies richness itself passes 1: NowPlayingView
-    /// already applies richness to the whole web layer.
+    /// setting.
     var vividness: Double?
     /// Called once, after the first frame is sent to the screen: the scene's
     /// pipeline compiles on first use, and until then there is nothing to

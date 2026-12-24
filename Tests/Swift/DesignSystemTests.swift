@@ -90,9 +90,9 @@ final class DesignSystemTests: XCTestCase {
 
     func testEveryWallpaperTypeHasATileNameAndSummary() {
         XCTAssertEqual(Set(Settings.BackgroundMode.generated + Settings.BackgroundMode.own),
-                       Set(Settings.BackgroundMode.allCases), "the grid shows every type")
+                       Set(Settings.BackgroundMode.allCases.map(\.listed)), "the grid shows every type")
         XCTAssertEqual((Settings.BackgroundMode.generated + Settings.BackgroundMode.own).count,
-                       Settings.BackgroundMode.allCases.count, "and each once")
+                       Set(Settings.BackgroundMode.allCases.map(\.listed)).count, "and each once")
         for mode in Settings.BackgroundMode.allCases {
             XCTAssertFalse(mode.shortTitle.isEmpty)
             XCTAssertLessThanOrEqual(mode.shortTitle.count, 14, "\(mode.shortTitle) won't fit a tile")

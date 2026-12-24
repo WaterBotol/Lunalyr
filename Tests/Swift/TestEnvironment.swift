@@ -73,7 +73,7 @@ final class LunalyrTestEnvironment: NSObject, XCTestObservation {
     /// and a UUID. Only files named exactly so are ever removed.
     static let throwawaySuitePrefixes = [
         "LunalyrTests", "LunalyrUISnapshots", "LunalyrOnboardingTests", "LayoutRotationChoiceTests",
-        "MatchTheMusicTests", "WebVisualizerPlacementTests", "StarTrailsTests", "MenuBarTests",
+        "MatchTheMusicTests", "StarTrailsTests", "MenuBarTests",
         "LyrimuseFolderTests", "lunalyr.tests.fable", "MachineTranslationTests",
     ]
 

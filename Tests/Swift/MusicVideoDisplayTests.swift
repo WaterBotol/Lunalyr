@@ -91,7 +91,7 @@ final class MusicVideoDisplayTests: XCTestCase {
     func testMenuListsConnectedDisplaysByName() {
         let options = MusicVideoDisplays.options(selected: .followHeavyScenes, connected: both)
         XCTAssertEqual(options.map { MusicVideoDisplays.title($0, heavyScenesOnMainDisplayOnly: true, connected: both) },
-                       ["Like heavy scenes (main display)", "Main display only", "All displays",
+                       ["Automatic (main display)", "Main display only", "All displays",
                         "Built-in Retina Display", "Pro 27Q-10"])
         let unplugged = MusicVideoDisplayChoice.display(uuid: "CCCC", name: "Studio Display")
         let withPick = MusicVideoDisplays.options(selected: unplugged, connected: both)

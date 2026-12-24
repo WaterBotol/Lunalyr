@@ -12,7 +12,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ENGINE_SCRIPTS = sorted((ROOT / 'Scripts').glob('build-*-engine.sh'))
 NOTICES = ROOT / 'THIRD_PARTY_NOTICES.md'
 
 
@@ -85,13 +84,6 @@ class ReferencedFilesTests(unittest.TestCase):
                                else any(name.startswith(relative + '/') for name in self.tracked))
                     self.assertTrue(present, f'{source} refers to {relative}, which Git does not track; '
                                              'add it (git add ThirdParty Sources) so it is published')
-
-    def test_engine_build_scripts_refer_only_to_files_in_the_repository(self):
-        self.assertEqual(len(ENGINE_SCRIPTS), 3)
-        for script in ENGINE_SCRIPTS:
-            references = script_references(script.read_text())
-            self.assertGreaterEqual(len(references), 3, f'no repository paths found in {script.name}')
-            self.assert_present(script.name, references)
 
     def test_third_party_notices_refer_only_to_files_in_the_repository(self):
         references = notice_references(NOTICES.read_text())

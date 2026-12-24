@@ -102,10 +102,9 @@ final class VisualizerClockAndDeviceTests: XCTestCase {
         XCTAssertTrue(Coordinator.shouldCheckDevice(display: 1, current: 1, now: 5, checkedAt: 10), "A clock that went back")
     }
 
-    /// A stand-in inside WebVisualizerView leaves Colour richness to
-    /// NowPlayingView, which applies it to the whole web layer.
+    /// A caller's own Colour richness is used in place of the setting.
     @MainActor
-    func testStandInsLeaveColourRichnessToTheWebLayer() {
+    func testACallersColourRichnessIsUsed() {
         let standIn = AudioVisualizerView.Coordinator()
         standIn.prepare(style: .starTrails, time: 1, response: VisualizerResponse(), palette: nil, vividness: 1)
         XCTAssertEqual(standIn.shaderVividness, 1)
