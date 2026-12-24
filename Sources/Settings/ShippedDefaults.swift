@@ -209,7 +209,7 @@ enum DefaultsMigration {
     static var installMarkers: [String] {
         ["hasOnboarded", FloatingLyricsOptions.Keys.surface, FloatingLyricsOptions.Keys.displays,
          LyricStyleProfiles.storeKey(.desktop), LyricStyleProfiles.storeKey(.floating),
-         "custom.settingsPage", SettingsVisualStyle.key, SettingsVisualStyle.chosenKey]
+         "custom.settingsPage", SettingsPlace.key, SettingsVisualStyle.key, SettingsVisualStyle.chosenKey]
             + LyricStyleProfiles.keys + Array(legacy.keys)
             // Retired with Constellation, but still a sign of an old install.
             + RetiredLayouts.merged.flatMap(\.retiredKeys)

@@ -44,7 +44,7 @@ enum KaraokeReadingsMode: String, CaseIterable, Identifiable {
     }
 
     /// The menu's footnote: the romanisation's language is Settings'.
-    static let footnote = "Romanisation uses Settings › Lyrics › Language"
+    static let footnote = "Romanisation uses Settings › Advanced › Readings and translation"
 }
 
 /// Where a duet's parts come from.

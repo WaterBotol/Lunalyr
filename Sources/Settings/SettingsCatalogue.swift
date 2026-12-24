@@ -71,8 +71,8 @@ struct SettingsCatalogueEntry: Hashable, Identifiable {
 ///   audio meters, version text) and captions.
 /// - The Settings window's own chrome: the toolbar's Larger/Smaller Preview
 ///   and Show/Hide Preview (`custom.settingsLargePreview`,
-///   `custom.settingsShowsPreview`), the sidebar search field, the page
-///   remembered (`custom.settingsPage`) and the window frame.
+///   `custom.settingsShowsPreview`), Advanced's search field, the place
+///   remembered (`custom.settingsPlace`) and the window frame.
 /// - The lyric card window's own controls (shape, formats, background, text
 ///   size), reached through "Open Lyric Card…".
 /// - Menu-bar-panel-only actions: Quit Lunalyr, Join with code, Video
@@ -186,7 +186,9 @@ enum SettingsCatalogue {
         "custom.rotateLayoutsCursor": "Where the layout rotation has got to.",
         "custom.settingsLargePreview": "Settings toolbar: Larger Preview.",
         "custom.settingsShowsPreview": "Settings toolbar: Show/Hide Preview.",
-        "custom.settingsPage": "The page Settings last showed.",
+        "custom.settingsPage": "The page Settings last showed before it had simple places; a sign of an earlier install.",
+        "custom.settingsPlace": "The place Settings last showed.",
+        "custom.settingsLookTab": "What Look last offered: ready-made looks, lyrics, background or text.",
         "custom.settingsStyleChosen": "Whether a look was picked in the welcome.",
         "custom.settingsWindow": "The Settings window's frame.",
         "custom.karaokeControlsWindow": "The Karaoke Controls window's frame.",

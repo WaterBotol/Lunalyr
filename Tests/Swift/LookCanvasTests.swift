@@ -6,51 +6,90 @@ import XCTest
 /// handles, the choice grids and the Looks' naming rules.
 @MainActor
 final class LookCanvasTests: XCTestCase {
-    // MARK: Sidebar
+    // MARK: Places
 
-    func testTheFourLookPagesAreOneLookRow() {
-        XCTAssertEqual(SettingsSidebarRow(.wallpaper), .look)
-        XCTAssertEqual(SettingsSidebarRow(.typography), .look)
-        XCTAssertEqual(SettingsSidebarRow(.animation), .look)
-        XCTAssertEqual(SettingsSidebarRow(.covers), .look)
-        XCTAssertEqual(SettingsSidebarRow(.lyrics), .page(.lyrics))
-        XCTAssertEqual(SettingsSidebarRow(.general), .page(.general))
-        // Every page has a row, and the rows read as the spec lists them.
-        let titles = SettingsSidebarRow.all.map(\.title)
-        XCTAssertEqual(titles, ["Look", "Timing & sources", "Readings & translation", "General",
-                                "Discord & sharing", "Performance"])
-        XCTAssertEqual(SettingsSidebarRow.look.pages.map(\.title), ["Wallpaper", "Layout", "Text", "Animated covers"])
-        XCTAssertEqual(Set(SettingsSidebarRow.all.flatMap(\.pages)), Set(SettingsPage.allCases))
-        XCTAssertEqual(SettingsSidebarRow.groups.map(\.title), ["Words", "App"])
+    /// (The owner, 24 Dec 2026: "nice and easy to use and simple".)
+    func testSettingsIsThreePlacesAndAdvanced() {
+        XCTAssertEqual(SettingsPlace.rows.map(\.title), ["Look", "This song", "App", "Advanced"])
+        XCTAssertEqual(LookTab.allCases.map(\.title), ["Ready-made", "Lyrics", "Background", "Text"])
+        for page in SettingsPage.allCases { XCTAssertEqual(SettingsPlace.page(page).row, .advanced) }
+        for place in SettingsPlace.rows + SettingsPage.allCases.map(SettingsPlace.page) {
+            XCTAssertEqual(SettingsPlace(stored: place.stored), place, place.stored)
+            XCTAssertNotNil(NSImage(systemSymbolName: place.symbol, accessibilityDescription: nil), place.symbol)
+        }
+        // What an earlier version, or nothing, stored opens Look.
+        for old in ["", "wallpaper", "general", "page.zzqx"] { XCTAssertEqual(SettingsPlace(stored: old), .look) }
     }
 
-    func testTheLookRowOpensTheLastObjectOrWhatTheSearchFound() {
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .typography), .typography)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .covers), .covers)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .animation), .animation)
-        // A page without a picture is never "the last Look".
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .general), .wallpaper)
-        // A search lands on the object it found.
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "typeface"), .typography)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "softening"), .covers)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "entrance"), .animation)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "typing dots"), .animation)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .wallpaper, query: "text backing"), .typography)
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .typography, query: "darkening"), .wallpaper)
-        // …unless the object shown already matches.
-        XCTAssertEqual(SettingsSidebarRow.look.destination(lastLook: .typography, query: "colour"), .typography)
-        XCTAssertEqual(SettingsSidebarRow.page(.general).destination(lastLook: .covers, query: "x"), .general)
+    /// Nothing went: every full page is on Advanced, once, and its search
+    /// finds every setting there is.
+    func testAdvancedHasEveryPageAndFindsEverySetting() {
+        XCTAssertEqual(Set(AdvancedPage.pages.map(\.page)), Set(SettingsPage.allCases))
+        XCTAssertEqual(AdvancedPage.pages.count, SettingsPage.allCases.count)
+        for entry in SettingsCatalogue.all { XCTAssertTrue(SettingsCatalogue.search(entry.label).contains(entry), entry.id) }
+        for query in ["softening", "typing dots", "text backing", "darkening", "listen along", "capture method"] { XCTAssertFalse(SettingsCatalogue.search(query).isEmpty, query) }
     }
 
-    func testSearchKeepsTheLookRowWhileAnyLookPageMatches() {
-        XCTAssertTrue(SettingsSidebar.visibleRows(matching: "darkening").contains(.look))
-        XCTAssertTrue(SettingsSidebar.visibleRows(matching: "animated cover").contains(.look))
-        XCTAssertFalse(SettingsSidebar.visibleRows(matching: "discord").contains(.look))
-        XCTAssertEqual(SettingsSidebar.visibleRows(matching: ""), SettingsSidebarRow.all)
-        let rows = SettingsSidebarRow.all
-        XCTAssertEqual(SettingsSidebar.page(from: SettingsSidebarRow.look, by: 1, in: rows), .page(.lyrics))
-        XCTAssertEqual(SettingsSidebar.page(from: SettingsSidebarRow.look, by: -1, in: rows), .look)
+    /// Another surface's destination opens where that setting is.
+    func testEveryDestinationOpensAPlaceThatHasIt() {
+        XCTAssertEqual(SettingsPlace(.wallpaper), .look); XCTAssertEqual(LookTab(SettingsDestination.wallpaper), .background)
+        XCTAssertEqual(SettingsPlace(.layout), .look); XCTAssertEqual(LookTab(SettingsDestination.layout), .lyrics)
+        XCTAssertEqual(SettingsPlace(.lyricStyle), .look); XCTAssertEqual(LookTab(SettingsDestination.lyricStyle), .text)
+        XCTAssertEqual(SettingsPlace(.timing), .song); XCTAssertEqual(SettingsPlace(.general), .app); XCTAssertEqual(SettingsPlace(.menuBarAndShortcuts), .app)
+        for destination in SettingsDestination.allCases {
+            // One that names a section opens the page that section is on.
+            if SettingsAnchor(destination) != nil, destination != .menuBarAndShortcuts { XCTAssertEqual(SettingsPlace(destination), .page(SettingsPage(destination)), "\(destination)") }
+        }
     }
+
+    func testEveryBackgroundAndVisualiserIsOffered() {
+        let modes = (BackgroundChoice.plain + BackgroundChoice.others).compactMap { choice -> VersoCustom.Settings.BackgroundMode? in if case .mode(let mode) = choice { return mode }; return nil }
+        XCTAssertEqual(Set(modes + [.visualizer]), Set(LookChoices.wallpaperTypes.map(\.listed)))
+        XCTAssertEqual(BackgroundChoice.scenes.count, WallpaperScene.all.count)
+        for scene in WallpaperScene.all where scene != .perSong { XCTAssertNotNil(SceneStill.image(scene), "\(scene.title) has no picture") }
+        for layout in LyricComposition.allCases { XCTAssertNotNil(OnboardingStill.layout(layout), "\(layout.title) has no picture") }
+        XCTAssertEqual(Set((BackgroundChoice.plain + BackgroundChoice.scenes + BackgroundChoice.others).map(\.title)).count, BackgroundChoice.plain.count + BackgroundChoice.scenes.count + BackgroundChoice.others.count, "no two are called the same")
+    }
+
+    func testReadyMadeLooksAreAllDifferentLayouts() {
+        XCTAssertEqual(Look.ready.map(\.name), ["Bold", "Window", "Rolling", "Cover cut", "Evening", "Loud", "Carousel", "Hall"])
+        XCTAssertEqual(Set(Look.ready.map(\.layout)).count, Look.ready.count)
+        XCTAssertTrue(Look.ready.allSatisfy(\.isBuiltIn))
+    }
+
+    /// Surprise me: never what shows already, and never something that needs
+    /// a file, a page of a book or a chat.
+    func testASurpriseIsAlwaysSomethingElseThatWorks() {
+        struct Dice: RandomNumberGenerator { var state: UInt64; mutating func next() -> UInt64 { state = state &* 6364136223846793005 &+ 1442695040888963407; return state ^ (state >> 29) } }
+        var dice = Dice(state: 7), layouts = Set<String>(), scenes = Set<String>()
+        let now = Look.ready[0].values
+        for _ in 0..<400 {
+            let made = LookStore.surprise(from: now, scene: .album(.waves), using: &dice)
+            XCTAssertNotEqual(made.look.layout, now.layout); XCTAssertNotEqual(made.look.typeface, now.typeface); XCTAssertNotEqual(made.scene, .album(.waves))
+            XCTAssertFalse([.book, .textMessages, .road].contains(made.look.layout)); XCTAssertFalse([.custom, .musicVideo, .desktop].contains(made.look.wallpaper))
+            if let layout = made.look.layout, let entrance = made.look.entrance, entrance != .automatic { XCTAssertTrue(EntranceSupport.appliesToSungWords(entrance, in: layout)) }
+            layouts.insert(made.look.layoutTitle); if let scene = made.scene { scenes.insert(scene.id) }
+        }
+        XCTAssertEqual(layouts.count, LyricComposition.allCases.count - 4); XCTAssertGreaterThan(scenes.count, 15)
+    }
+
+    /// "Where should lyrics show?" sets every monitor, and says so when they differ.
+    func testWhereLyricsShow() throws {
+        let name = "LunalyrTests-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name)); defer { defaults.removePersistentDomain(forName: name) }
+        let options = FloatingLyricsOptions(defaults: defaults), displays = ["a", "b"]
+        for place in LyricPlace.allCases { place.choose(options, displays: displays); XCTAssertEqual(LyricPlace.current(options, displays: displays), place) }
+        XCTAssertFalse(options.showsLyrics)
+        LyricPlace.desktop.choose(options, displays: displays); options.setChoice(.both, for: "b")
+        XCTAssertNil(LyricPlace.current(options, displays: displays))
+    }
+
+    func testSidebarArrowsHoldAtEitherEnd() {
+        let rows = SettingsPlace.rows
+        XCTAssertEqual(SettingsSidebar.page(from: SettingsPlace.look, by: 1, in: rows), .song); XCTAssertEqual(SettingsSidebar.page(from: SettingsPlace.look, by: -1, in: rows), .look)
+        XCTAssertEqual(SettingsSidebar.page(from: SettingsPlace.advanced, by: 1, in: rows), .advanced); XCTAssertNil(SettingsSidebar.page(from: SettingsPlace.look, by: 1, in: []))
+    }
+
+    // MARK: Objects
 
     func testObjectsMapToTheirStoredPages() {
         for object in LookObject.allCases {

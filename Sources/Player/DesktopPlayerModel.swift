@@ -177,7 +177,7 @@ final class DesktopPlayerModel: ObservableObject {
 
     /// Why the shortcut can't open the player, or nil when it can.
     nonisolated static func keyboardRefusal(showsOnHover: Bool) -> String? {
-        showsOnHover ? nil : "Turn on Show player on hover in Settings › General to use this shortcut"
+        showsOnHover ? nil : "Turn on Player on the desktop in Settings › App to use this shortcut"
     }
 
     func endKeyboardOpen() {

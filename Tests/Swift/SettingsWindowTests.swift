@@ -132,7 +132,7 @@ final class SettingsWindowTests: XCTestCase {
             UISnapshotCatalogue.settingsWindow(scene).lunalyrModels(scene.models).defaultAppStorage(scene.defaults),
             chrome: UISnapshotCatalogue.settingsWindowChrome, size: .frame(CGSize(width: 1102, height: 780)),
             look: .light, pump: scene.pump)
-        XCTAssertEqual(scene.defaults.string(forKey: "custom.settingsPage"), "lyrics")
+        XCTAssertEqual(scene.defaults.string(forKey: SettingsPlace.key), "song")
         XCTAssertNil(scene.navigation.settingsRequest, "the request is used once")
     }
 

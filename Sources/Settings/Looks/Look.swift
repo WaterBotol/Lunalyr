@@ -122,7 +122,29 @@ extension Look {
     /// choices take the nearest one: Futura → Manrope (geometric sans),
     /// New York → Charter (Serif). SF Pro Display is the Apple Music
     /// choice; Avenir Next is Sans.
-    static let builtIns: [Look] = [
+    static let builtIns: [Look] = earlier + ready
+
+    /// The ones Look › Ready-made offers (24 Dec 2026), each round a layout,
+    /// so that its picture says what it is.
+    static let ready: [Look] = [
+        made("bold", "Bold", .shader, .mosaic, .manrope, .domino, .album),
+        made("window", "Window", .colourOnly, .portal, .appleMusic, .automatic, .album),
+        made("rolling", "Rolling", .shader, .hinge, .manrope, .automatic, .complement),
+        made("coverCut", "Cover cut", .colourOnly, .cutout, .manrope, .automatic, .album),
+        made("evening", "Evening", .shader, .fable, .serif, .fade, .complement),
+        made("loud", "Loud", .visualizer, .spoken, .sans, .elastic, .album),
+        made("carousel", "Carousel", .shader, .carousel, .appleMusic, .automatic, .album),
+        made("hall", "Hall", .colourOnly, .echo, .appleMusic, .automatic, .complement),
+    ]
+    private static func made(_ id: String, _ name: String, _ wallpaper: Settings.BackgroundMode, _ layout: LyricComposition,
+                             _ typeface: Settings.FontChoice, _ entrance: WordArrival, _ highlight: LyricHighlightMode) -> Look {
+        Look(id: "builtin." + id, name: name, isBuiltIn: true,
+             values: LookValues(wallpaper: wallpaper, layout: layout, typeface: typeface, entrance: entrance, highlight: highlight))
+    }
+
+    /// The six there were before, kept for whoever uses one (Advanced lists
+    /// them all).
+    static let earlier: [Look] = [
         Look(id: "builtin.matched", name: "Matched", isBuiltIn: true,
              values: LookValues(wallpaper: .auto, layout: nil, typeface: .appleMusic,
                                 entrance: .automatic, highlight: .album)),

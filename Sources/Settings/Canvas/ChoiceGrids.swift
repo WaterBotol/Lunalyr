@@ -118,7 +118,7 @@ struct LayoutTileChoices: View {
 }
 
 /// Custom Mix: four of the layouts it takes turns with.
-private struct MixPicture: View {
+struct MixPicture: View {
     private static let shown: [LyricComposition] = [.cutout, .book, .torque, .scattered]
 
     var body: some View {

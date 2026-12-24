@@ -4,30 +4,35 @@ import SwiftUI
 // The accent (`Color.lunalyrAccent`, `LunalyrAccent`) lives with the other
 // design tokens in Sources/UI/Design/DesignTokens.swift.
 
-/// The Settings window: the sidebar, then either the picture (the Look
-/// pages: canvas and inspector) or a page on the window's fill. The page and
-/// the window frame are remembered between openings. Other surfaces open a
-/// page through `LunalyrNavigation` (`openSettings(_:)`); the window follows
-/// each request, scrolling to the section a destination names.
+/// The Settings window: the sidebar's three places and Advanced, and the one
+/// chosen beside it. The place, and the choice on Look, are remembered between
+/// openings. Other surfaces open a place through `LunalyrNavigation`
+/// (`openSettings(_:)`); the window follows each request, to the full page
+/// under Advanced, and its section, when that is where the setting is.
 @MainActor
 struct SettingsWindowView: View {
     typealias Page = SettingsPage
 
     @ObservedObject var previewDisplay: SettingsPreviewDisplay
-    @AppStorage("custom.settingsPage") private var page: SettingsPage = .wallpaper
+    @AppStorage(SettingsPlace.key) private var stored = SettingsPlace.look.stored
+    @AppStorage(LookTab.key) private var tab: LookTab = .ready
     @Model(\.navigation) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrollRequest: SettingsScrollRequest?
     @State private var scrollSerial = 0
-    /// The Look page last shown, so the Look row opens it again.
-    @State private var lastLook: SettingsPage = .wallpaper
+    @State private var searchRequest = 0
     /// Where each page was scrolled to, so a page revisited opens there.
     @State private var scrollMemory = FormScrollMemory()
 
+    private var place: SettingsPlace { SettingsPlace(stored: stored) }
+
     var body: some View {
         HStack(spacing: 0) {
-            SettingsSidebar(selection: pageSelection, lastLook: lastLook)
-            SettingsDetail(page: page, previewDisplay: previewDisplay, scrollRequest: scrollRequest, select: select)
+            SettingsSidebar(place: Binding(get: { place }, set: { go($0) }), search: { searchRequest += 1; go(.advanced) })
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .environment(\.formScrollMemory, scrollMemory)
+                .animation(LunalyrDesign.Motion.animation(LunalyrDesign.Motion.quick, reduceMotion: reduceMotion), value: stored)
         }
         .background(Color.studio(.window))
         .ignoresSafeArea(.container, edges: .top)
@@ -36,13 +41,7 @@ struct SettingsWindowView: View {
         // the lyric card and music-video search windows.
         .tint(Color.studio(.accentText))
         .frame(minWidth: SettingsWindowController.minimumWidth, minHeight: SettingsWindowController.minimumHeight)
-        .onAppear {
-            if LookObject(page: page) != nil { lastLook = page }
-            followNavigation()
-        }
-        .onChange(of: page) { _, page in
-            if LookObject(page: page) != nil { lastLook = page }
-        }
+        .onAppear { followNavigation() }
         .onChange(of: navigation.settingsRequest) { _, _ in followNavigation() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             previewDisplay.refresh()
@@ -53,23 +52,34 @@ struct SettingsWindowView: View {
         }
     }
 
-    /// The page the person picks. A section another surface asked for was
-    /// for that one visit: later visits open where the page was left.
-    private var pageSelection: Binding<SettingsPage> {
-        Binding(get: { page }, set: { select($0) })
+    @ViewBuilder private var detail: some View {
+        switch place {
+        case .look: SimpleLookPage(tab: $tab, previewDisplay: previewDisplay, open: { go(.page($0)) }).transition(.opacity)
+        case .song: SongPage(open: { go(.page($0)) }).transition(.opacity)
+        case .app: AppPage(open: { go(.page($0)) }).transition(.opacity)
+        case .advanced: AdvancedPage(open: { go(.page($0)) }, searchRequest: searchRequest).transition(.opacity)
+        case .page(let page):
+            AdvancedDetail(page: page, previewDisplay: previewDisplay, scrollRequest: scrollRequest, select: { go(.page($0)) }, back: { go(.advanced) })
+                .transition(.opacity)
+        }
     }
 
-    private func select(_ next: SettingsPage) {
+    /// A section another surface asked for was for that one visit: later
+    /// visits open where the page was left.
+    private func go(_ next: SettingsPlace) {
         scrollRequest = nil
-        page = next
+        if next != .advanced { searchRequest = 0 }
+        stored = next.stored
     }
 
-    /// Shows the page another surface asked for, scrolled to its section
+    /// Shows the place another surface asked for, scrolled to its section
     /// when the destination names one.
     private func followNavigation() {
         guard let destination = navigation.consumeSettingsRequest() else { return }
-        page = SettingsPage(destination)
-        if let anchor = SettingsAnchor(destination) {
+        if let asked = LookTab(destination) { tab = asked }
+        let next = SettingsPlace(destination)
+        stored = next.stored
+        if case .page = next, let anchor = SettingsAnchor(destination) {
             scrollSerial += 1
             scrollRequest = SettingsScrollRequest(anchor: anchor, serial: scrollSerial)
         } else {

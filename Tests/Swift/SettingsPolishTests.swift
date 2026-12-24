@@ -221,22 +221,6 @@ final class SettingsPolishTests: XCTestCase {
         XCTAssertEqual(stored.sign, .plus, "the middle stores 0, not -0")
     }
 
-    /// ↑ and ↓ walk the pages the search leaves, holding at either end.
-    func testSidebarArrowsWalkTheShownPages() {
-        let all = SettingsSidebar.visiblePages(matching: "")
-        XCTAssertEqual(all, SettingsPage.Group.allCases.flatMap(\.pages))
-        let first = all.first, last = all.last
-        XCTAssertEqual(SettingsSidebar.page(from: all[1], by: -1, in: all), first)
-        XCTAssertEqual(SettingsSidebar.page(from: all[0], by: -1, in: all), first)
-        XCTAssertEqual(SettingsSidebar.page(from: all[0], by: 1, in: all), all[1])
-        XCTAssertEqual(SettingsSidebar.page(from: all[all.count - 1], by: 1, in: all), last)
-        // A selection the search hides: ↓ starts at the top, ↑ at the bottom.
-        let some = Array(all.prefix(3))
-        XCTAssertEqual(SettingsSidebar.page(from: all[5], by: 1, in: some), some.first)
-        XCTAssertEqual(SettingsSidebar.page(from: all[5], by: -1, in: some), some.last)
-        XCTAssertNil(SettingsSidebar.page(from: all[0], by: 1, in: []))
-    }
-
     /// The colour swatch only ticks when its colours move, Reduce Motion is
     /// off and Settings is the active window.
     func testTheColourSwatchRestsWhenItCan() {

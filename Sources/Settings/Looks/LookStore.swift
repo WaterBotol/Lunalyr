@@ -98,6 +98,35 @@ final class LookStore: ObservableObject {
                                            redo: { [weak self] in self?.restore(after) })
     }
 
+    /// "Surprise me": a layout, a background, a font and an entrance that go
+    /// together, none of them the ones showing. It is no Look until it is
+    /// saved as one.
+    func surprise(undoManager: UndoManager? = nil) {
+        var random = SystemRandomNumberGenerator()
+        let values = Self.surprise(from: liveValues, scene: settings.scene, using: &random)
+        let before = Snapshot(self)
+        write(values.look)
+        if let scene = values.scene { settings.scene = scene }
+        setCurrent(nil)
+        guard let undoManager else { return }
+        let after = Snapshot(self)
+        undoManager.registerSettingsChange("Surprise Me", undo: { [weak self] in self?.restore(before) },
+                                           redo: { [weak self] in self?.restore(after) })
+    }
+
+    /// Book, Text messages and Road are a taste of their own, and a picture
+    /// or a video has to be there: none of them comes as a surprise.
+    static func surprise<R: RandomNumberGenerator>(from now: LookValues, scene: WallpaperScene, using random: inout R) -> (look: LookValues, scene: WallpaperScene?) {
+        let layouts = LyricComposition.allCases.filter { ![.book, .textMessages, .road].contains($0) && $0 != now.layout }
+        let layout = layouts.randomElement(using: &random) ?? .mosaic
+        let faces: [Settings.FontChoice] = [.manrope, .appleMusic, .sans, .serif, .slab, .soft].filter { $0 != now.typeface }
+        let entrances = (WordArrival.smooth + WordArrival.lively).filter { EntranceSupport.appliesToSungWords($0, in: layout) }
+        let scenes = WallpaperScene.all.filter { $0 != scene && $0 != .perSong }, moving = Int.random(in: 0..<4, using: &random) > 0
+        let look = LookValues(wallpaper: moving ? .shader : now.wallpaper == .colourOnly ? .pattern : .colourOnly, layout: layout, typeface: faces.randomElement(using: &random) ?? .manrope,
+                              entrance: entrances.randomElement(using: &random) ?? .automatic, highlight: Bool.random(using: &random) ? .album : .complement)
+        return (look, moving ? scenes.randomElement(using: &random) : nil)
+    }
+
     /// Stores the current settings as a new user Look, which becomes current.
     /// A blank name becomes "My Look"; a name in use gets a number.
     @discardableResult
@@ -225,6 +254,9 @@ final class LookStore: ObservableObject {
         let highlight: LyricHighlightMode
         let highlightHex: String
         let current: Look.ID?
+        /// The scenes picked, which a surprise changes too.
+        let shader: ShaderStyle?
+        let visualiser: AudioVisualizerStyle
 
         @MainActor init(_ store: LookStore) {
             let s = store.settings
@@ -239,10 +271,14 @@ final class LookStore: ObservableObject {
             highlight = store.highlights.mode
             highlightHex = store.highlights.customHex
             current = store.current
+            shader = s.shaderStyle
+            visualiser = s.audioVisualizerStyle
         }
     }
 
     private func restore(_ snapshot: Snapshot) {
+        if settings.shaderStyle != snapshot.shader { settings.shaderStyle = snapshot.shader }
+        if settings.audioVisualizerStyle != snapshot.visualiser { settings.audioVisualizerStyle = snapshot.visualiser }
         if settings.backgroundMode != snapshot.backgroundMode { settings.backgroundMode = snapshot.backgroundMode }
         if settings.musicVideoFallback != snapshot.musicVideoFallback {
             settings.musicVideoFallback = snapshot.musicVideoFallback

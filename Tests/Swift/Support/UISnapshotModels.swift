@@ -111,7 +111,8 @@ final class UISnapshotScene {
     /// animation, covers, lyrics, readings, general, share, performance; an
     /// earlier version's players, extras or about open General).
     func showSettingsPage(_ name: String, preview: Bool = true, largePreview: Bool = false) {
-        defaults.set(name, forKey: "custom.settingsPage")
+        // The full pages are under Advanced; "look", "song", "app" and "advanced" are places of their own.
+        defaults.set(SettingsPlace(stored: name).stored == name ? name : "page." + (SettingsPage(rawValue: name)?.rawValue ?? name), forKey: SettingsPlace.key)
         defaults.set(preview, forKey: "custom.settingsShowsPreview")
         defaults.set(largePreview, forKey: "custom.settingsLargePreview")
     }

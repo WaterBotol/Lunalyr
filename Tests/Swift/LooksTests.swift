@@ -39,8 +39,8 @@ final class LooksTests: XCTestCase {
     // MARK: Built-ins
 
     func testBuiltInsAreTheDesignersSixFromRealOptions() {
-        XCTAssertEqual(Look.builtIns.map(\.name), ["Matched", "Quiet", "Night drive", "Poster", "Star chart", "Collage"])
-        XCTAssertEqual(Set(Look.builtIns.map(\.id)).count, 6)
+        XCTAssertEqual(Look.earlier.map(\.name), ["Matched", "Quiet", "Night drive", "Poster", "Star chart", "Collage"])
+        XCTAssertEqual(Set(Look.builtIns.map(\.id)).count, 14)
         for look in Look.builtIns {
             XCTAssertTrue(look.isBuiltIn)
             XCTAssertNotNil(look.entrance, look.name)
@@ -90,7 +90,7 @@ final class LooksTests: XCTestCase {
             XCTAssertEqual(s.settings.fontChoice, look.typeface)
             XCTAssertEqual(s.highlights.mode, look.palette)
             XCTAssertEqual(s.settings.arrival(in: look.layout ?? .scattered), look.entrance)
-            XCTAssertEqual(s.settings.wordArrivalByStyle["echo"], WordArrival.orbit.rawValue, "other layouts keep theirs")
+            if look.layout != .echo { XCTAssertEqual(s.settings.wordArrivalByStyle["echo"], WordArrival.orbit.rawValue, "other layouts keep theirs") }
             XCTAssertEqual(s.settings.lyricScale, 1.3)
             XCTAssertEqual(s.looks.current, look.id)
             XCTAssertFalse(s.looks.isEdited)
@@ -178,7 +178,7 @@ final class LooksTests: XCTestCase {
         XCTAssertEqual(saved.values.highlightCustomHex, "#336699")
         XCTAssertEqual(s.looks.current, saved.id)
         XCTAssertFalse(s.looks.isEdited)
-        XCTAssertEqual(s.looks.looks.count, 7)
+        XCTAssertEqual(s.looks.looks.count, Look.builtIns.count + 1)
         XCTAssertEqual(s.looks.saveCurrent(as: "late").name, "late 2", "names stay distinct")
         XCTAssertEqual(s.looks.saveCurrent(as: " ").name, "My Look")
 

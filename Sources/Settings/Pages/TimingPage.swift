@@ -446,7 +446,7 @@ private struct SourceRow: View {
 /// A set of lyrics a source offered, with the way to use it for this song;
 /// for a close match not used, why not.
 @MainActor
-private struct CandidateCard: View {
+struct CandidateCard: View {
     let candidate: LyricCandidate
     let reason: String?
     let use: () -> Void

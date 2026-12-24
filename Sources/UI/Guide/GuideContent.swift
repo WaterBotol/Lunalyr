@@ -309,8 +309,8 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .notes(notes),
             .label("Using this guide"),
-            .text("Pick a page on the left or search for a word. The guide never opens by itself: open it again from Lunalyr Guide in the menu-bar panel (⌘? while it’s open), from Help › Lunalyr Guide, or from Settings › General."),
-            .tip("Want the short tour instead? Settings › General › Show Welcome Again… walks you through the basics in a few steps."),
+            .text("Pick a page on the left or search for a word. The guide never opens by itself: open it again from Lunalyr Guide in the menu-bar panel (⌘? while it’s open), from Help › Lunalyr Guide, or from Settings › App."),
+            .tip("Want the short tour instead? Settings › Advanced › General and shortcuts › Show Welcome Again… walks you through the basics in a few steps."),
         ]
         return GuidePage(topic: .welcome, hero: .clip(.welcome),
                          lede: "Play a song and Lunalyr puts its lyrics on your desktop, lighting each word as it is sung. Turn on Karaoke and the same Mac runs a sing-along night on your TV.",
@@ -338,7 +338,7 @@ enum GuideBook {
             .code("xattr -dr com.apple.quarantine /Applications/Lunalyr.app"),
             .label("Getting started"),
             .text("The first time, a short welcome walks you through your music player, permissions, a look, Karaoke and the rest. After an update that changes the welcome, it shows once more."),
-            .place("Settings › General › Show Welcome Again…", .settings(.general)),
+            .place("Settings › Advanced › General and shortcuts › Show Welcome Again…", .settings(.about)),
         ]
         return GuidePage(topic: .install, hero: .appIcon,
                          lede: "Lunalyr runs on macOS 14 Sonoma or later. Installing takes a minute; the first launch needs one extra click.",
@@ -356,7 +356,7 @@ enum GuideBook {
                 GuideNote("Every monitor its own", "Each display can have its own layout and background."),
                 GuideNote("Remembered styles", "Keep a style for one song or one artist."),
             ]),
-            .place("Settings › Look › Layout", .settings(.layout)),
+            .place("Settings › Look › Lyrics", .settings(.layout)),
         ]
         let count = LyricComposition.allCases.count
         return GuidePage(topic: .layouts, hero: nil,
@@ -377,7 +377,7 @@ enum GuideBook {
             .label("The chat screen"),
             .text("With Text messages on a display, the whole wallpaper becomes a chat app. The song sits in the header with a seek bar and controls, and Up next runs down the side as conversations you can search."),
             .picture(.layout(.textMessages), aspect: 1.6, caption: "Text messages as a layout, over the song’s colours."),
-            .place("Settings › Look › Layout › Text messages", .settings(.layout)),
+            .place("Settings › Look › Lyrics › Text messages", .settings(.layout)),
         ]
         return GuidePage(topic: .textMessages, hero: .still("GuideChatScreen"),
                          lede: "Text messages turns the lyrics into a chat thread, with typing dots and emoji reactions.",
@@ -397,11 +397,11 @@ enum GuideBook {
                           "Three typing dots that move with the music fill the gap until the next line."),
             ]),
             .place("Settings › Look › Text › Colour", .settings(.lyricStyle)),
-            .place("Settings › Look › Layout › Word symbols and actions", .settings(.layout)),
+            .place("Settings › Look › Lyrics › Action words", .settings(.layout)),
             .label("Typefaces"),
             .typefaces,
             .text("Also any font installed on your Mac, or Google Fonts. Font variety mixes faces within a line."),
-            .place("Settings › Look › Text › Typeface", .settings(.lyricStyle)),
+            .place("Settings › Look › Text", .settings(.lyricStyle)),
         ]
         return GuidePage(topic: .words, hero: .layout(.fable),
                          lede: "Every word is timed. How it arrives, what colour it turns and how it moves are yours to choose.",
@@ -421,7 +421,7 @@ enum GuideBook {
                 GuideNote("Your own colours", "The title is white unless you pick colours for the title, artist and album."),
             ]),
             .text("When no lyrics are found, the title stays for the whole song. In Karaoke, the Title menu sets its own intro card and corner title."),
-            .place("Settings › Look › Text › Shown with the lyrics", .settings(.lyricStyle)),
+            .place("Settings › Look › Lyrics › Shown with the lyrics", .settings(.layout)),
         ]
         return GuidePage(topic: .openingTitles, hero: nil,
                          lede: "A new song opens like a music video: its title, artist and cover, set on the wallpaper before the first line.",
@@ -440,8 +440,8 @@ enum GuideBook {
             ]),
             .label("Looks"),
             .text("Custom Mix picks a background to suit each song. Looks save a whole wallpaper and lyric style at once; share one as a file or a short code."),
-            .tip("Visualisers need System audio (Settings › Look › Wallpaper › Music response) so Lunalyr can hear what your Mac plays. It’s analysed on your Mac and never recorded."),
-            .place("Settings › Look › Wallpaper", .settings(.wallpaper)),
+            .tip("Visualisers need Listen to my Mac’s sound (Settings › Look › Background) so Lunalyr can hear what your Mac plays. It’s analysed on your Mac and never recorded."),
+            .place("Settings › Look › Background", .settings(.wallpaper)),
         ]
         return GuidePage(topic: .backgrounds, hero: .clip(.karaokeStage),
                          lede: "Choose what sits behind the lyrics, separately for each monitor.",
@@ -457,7 +457,7 @@ enum GuideBook {
                 GuideNote("Translations", "From the lyric source when it has one, or made on your Mac by Apple’s translation engine (macOS 15 or later)."),
                 GuideNote("Nothing leaves your Mac", "Lyrics are never sent anywhere to be translated."),
             ]),
-            .place("Settings › Readings & translation", .settings(.readings)),
+            .place("Settings › Advanced › Readings and translation", .settings(.readings)),
         ]
         return GuidePage(topic: .readings, hero: .clip(.readings),
                          lede: "Lyrics in Japanese, Chinese or Korean can show how they’re read, and any song can show a translation.",
@@ -532,9 +532,9 @@ enum GuideBook {
                 GuideNote("Timing", "Earlier and Later move the lyrics in 0.05-second steps, remembered for that recording."),
                 GuideNote("More", "Which player to follow, your Discord status and Check for Updates…."),
             ]),
-            .tip("Turn on Show the current line in the menu bar (Settings › General › On screen) to see the lyric beside the crescent."),
+            .tip("Turn on Lyrics in the menu bar (Settings › App) to see the lyric beside the crescent."),
             .text("The menu bar can also hide on each display with no app windows open, so the wallpaper runs to the top edge. Move the pointer up there to bring it back. The microphone, camera and screen recording dots are hidden with it. Over music videos, the web visualisers and Karaoke’s backgrounds the top is black, fading into the picture. Off until you turn it on; Your wallpaper keeps the menu bar."),
-            .place("Settings › General › On screen › \(DesktopInteractionRows.hideMenuBarTitle)", .settings(.menuBarAndShortcuts)),
+            .place("Settings › App › \(AppPage.Name.hideMenuBar)", .settings(.menuBarAndShortcuts)),
         ]
         return GuidePage(topic: .menuBar, hero: nil,
                          lede: "Click the crescent in the menu bar. Everything you change often is one click away.",
@@ -550,7 +550,7 @@ enum GuideBook {
                 GuideNote("The title card", "With Song title › Whole song, the title floats in a card window of its own."),
             ]),
             .text("Clicks go through floating lyrics to the app under them, except while you edit their position. Under Reduce Transparency they sit on a solid panel instead of a shade."),
-            .place("Settings › Look › Text › Displays", .settings(.lyricStyle)),
+            .place("Settings › App › \(AppPage.Name.place)", .settings(.general)),
         ]
         return GuidePage(topic: .floating, hero: nil,
                          lede: "Show the lyrics over your apps instead of on the desktop, for when your windows cover the wallpaper.",
@@ -568,7 +568,7 @@ enum GuideBook {
                 GuideNote("Over Book", "The page closes into its book on a desk, and the shut book is the player. The album's colours choose the desk. Move away and it opens again. For the usual player there, choose Standard for Player over Book."),
                 GuideNote("From anywhere", "Search and Queue… in the menu-bar panel, or ⌃⌥⌘S once you switch that shortcut on."),
             ]),
-            .place("Settings › General › On screen › Show player on hover", .settings(.menuBarAndShortcuts)),
+            .place("Settings › App › \(AppPage.Name.player)", .settings(.menuBarAndShortcuts)),
         ]
         return GuidePage(topic: .desktopPlayer, hero: .still("GuidePlayer"),
                          lede: "A player on your desktop, under your windows, with search and the queue.",
@@ -601,7 +601,7 @@ enum GuideBook {
             ]),
             .label("Listen along"),
             .text("Let friends follow your song in their own player: they open your link or paste its code into Join in their menu-bar panel. Listen along needs a relay you run; leave it empty to keep listen-along off."),
-            .place("Settings › Discord & sharing", nil),
+            .place("Settings › Advanced › Discord and sharing", nil),
         ]
         return GuidePage(topic: .discord, hero: .discord,
                          lede: "Show friends what you’re singing, and let them listen with you.",
@@ -612,7 +612,7 @@ enum GuideBook {
         let blocks: [GuideBlock] = [
             .text("System-wide keys, off until you turn them on. They need no Accessibility permission: only these exact combinations reach Lunalyr. Switch any one off on its own, or use ⌃⇧⌘ instead of ⌃⌥⌘."),
             .keyboardShortcuts,
-            .place("Settings › General › Shortcuts", .settings(.menuBarAndShortcuts)),
+            .place("Settings › App › \(AppPage.Name.shortcuts)", .settings(.menuBarAndShortcuts)),
             .label("In the Shortcuts app"),
             .text("Lunalyr’s actions work in Shortcuts, Spotlight and Siri, and in automations of your own:"),
             .intents,
@@ -634,7 +634,7 @@ enum GuideBook {
                 GuideNote("Reorder or turn off", "Drag sources into your own order, or switch any off."),
                 GuideNote("Look ahead in the queue", "Fetches the next songs’ lyrics early, so they’re ready when the song changes."),
             ]),
-            .place("Settings › Timing & sources", .settings(.timing)),
+            .place("Settings › This song", .settings(.timing)),
         ]
         return GuidePage(topic: .sources, hero: nil,
                          lede: "\(LyricSourceID.allCases.count) lyric services, asked together. The best-timed lyrics win.",
@@ -655,7 +655,7 @@ enum GuideBook {
                 GuideNote("More › Automatic", "Follows whichever is playing. Choosing one means Lunalyr never sends the others anything."),
                 GuideNote("Lyric timing per recording", "Nudges you make are remembered for that recording, in whichever player."),
             ]),
-            .place("Settings › General › Music players", .settings(.players)),
+            .place("Settings › Advanced › General and shortcuts › Music players", .settings(.players)),
         ]
         return GuidePage(topic: .players, hero: nil,
                          lede: "Lunalyr follows the apps you already use.",
@@ -672,7 +672,7 @@ enum GuideBook {
                 GuideNote("Reduce Transparency", "Solid panels instead of glass and shades."),
                 GuideNote("VoiceOver and the keyboard", "Settings, the welcome and this guide work with VoiceOver and keyboard navigation."),
                 GuideNote("Flashes", "Visualisers flash at most three times a second."),
-                GuideNote("Lyric size", "Make the lyrics larger in Settings › Look › Text › Size and place."),
+                GuideNote("Lyric size", "Make the lyrics larger in Settings › Look › Text › Lyric size."),
             ]),
             .place("System Settings › Accessibility › Display", .system(.displayAccessibility)),
         ]
@@ -718,10 +718,10 @@ enum GuideBook {
             .label("Updates"),
             .text("Once a day Lunalyr checks quietly for a new release. When there is one, the crescent turns into a violet circle with a down arrow: click it and choose Update… to see what’s new and install it, or Later. Nothing downloads or installs until you choose."),
             .notes([
-                GuideNote("Check for Updates…", "Under More in the menu-bar panel, and in Settings › General."),
+                GuideNote("Check for Updates…", "Under More in the menu-bar panel, and in Settings › Advanced › General and shortcuts."),
                 GuideNote("What’s new", "After an update, a card in the menu-bar panel lists what changed."),
             ]),
-            .place("Settings › General › Check for updates automatically", .settings(.general)),
+            .place("Settings › Advanced › General and shortcuts › Check for updates automatically", .settings(.about)),
             .label("Uninstall"),
             .text("Quit Lunalyr and move it to the Bin. To remove its data too, delete these folders and reset its preferences. Lunalyr’s files still use its original project name, Verso Custom, so these are Lunalyr’s own:"),
             .code("~/Library/Application Support/Verso Custom/Lyrics\n~/Library/Application Support/Verso/Fonts\n~/Library/Application Support/Lunalyr/Wallpapers"),
@@ -735,18 +735,18 @@ enum GuideBook {
     private static func faq() -> GuidePage {
         let questions: [GuideQuestion] = [
             GuideQuestion("No lyrics appear", [
-                .text("Make sure a song is playing in a player Lunalyr follows, and that the player is on in Settings › General › Music players."),
+                .text("Make sure a song is playing in a player Lunalyr follows, and that the player is on in Settings › Advanced › General and shortcuts › Music players."),
                 .text("Check that Lunalyr may control your player in System Settings › Privacy & Security › Automation. If you declined and Lunalyr isn’t listed, run this and open Lunalyr again to be asked once more:"),
                 .code("tccutil reset AppleEvents local.verso.custom"),
-                .text("The menu-bar panel’s Lyrics row shows where lyrics came from. If no source had them, choose Search Every Source Again in its menu, turn on more sources in Settings › Timing & sources, or import an LRC or TTML file."),
+                .text("The menu-bar panel’s Lyrics row shows where lyrics came from. If no source had them, choose Search Every Source Again in its menu, turn on more sources in Settings › Advanced › Timing and sources, or import an LRC or TTML file in Settings › This song."),
             ]),
             GuideQuestion("The wrong lyrics, or lyrics early or late", [
                 .text("Choose Wrong lyrics? in the menu-bar panel to pick another result. For timing, use Earlier and Later, or Tap to sync in the Lyrics row’s menu; it’s saved for that recording. For a music video out of step, use Video earlier and Video later, or let it time itself from the video’s captions."),
             ]),
             GuideQuestion("The visualiser or Karaoke’s pitch score doesn’t hear the music", [
-                .text("Turn on System audio in Settings › Look › Wallpaper › Music response and look for Receiving audio."),
+                .text("Turn on Listen to my Mac’s sound in Settings › Look › Background and look for Receiving audio."),
                 .text("Check that Lunalyr is allowed under System Settings › Privacy & Security › Screen & System Audio Recording. Because releases aren’t signed with a paid certificate, macOS can forget this, and Automation, after an update: turn Lunalyr off and on again there, then choose Reconnect."),
-                .text("Reporting a bug? Include Copy Audio Diagnostics from Settings › Performance."),
+                .text("Reporting a bug? Include Copy Audio Diagnostics from Settings › Advanced › Performance."),
             ]),
             GuideQuestion("I can’t find the menu-bar icon", [
                 .text("Lunalyr has no Dock icon while its windows are closed. On a MacBook with a notch, icons can hide behind it when the menu bar is crowded: quit a few menu-bar apps or use a menu-bar manager. Opening Lunalyr again from Applications or Spotlight opens Settings."),
@@ -759,7 +759,7 @@ enum GuideBook {
                 .text("Make sure Lunalyr is in Applications and was opened from there: an app opened from Downloads runs from a temporary, read-only copy the updater can’t replace. Move it, open it again and check once more, or download the latest release by hand."),
             ]),
             GuideQuestion("Lunalyr uses a lot of CPU, GPU or battery", [
-                .text("In Settings › Performance, choose 30 fps, keep Follow macOS Low Power Mode on, set what happens On battery, and consider Pause fully covered wallpapers. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you’re not using it: its live preview renders too."),
+                .text("In Settings › Advanced › Performance, choose 30 fps, keep Follow macOS Low Power Mode on, set what happens On battery, and consider Pause fully covered wallpapers. Visualisers, music videos and animated effects cost more than Line patterns, Colour only or Your wallpaper. Close Settings when you’re not using it: its live preview renders too."),
             ]),
             GuideQuestion("Is there a Windows version?", [
                 .text("Yes: Lunalyr-Windows.exe is on the same release page. It has the lyric engine, layouts, backgrounds, music videos, readings, floating lyrics, the desktop player, lyric cards and Discord status; Karaoke, Text messages, AirPlay and on-device translation are Mac-only for now. Windows SmartScreen warns the first time: click More info, then Run anyway."),

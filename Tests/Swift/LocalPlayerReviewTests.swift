@@ -124,7 +124,7 @@ final class LocalPlayersOptInTests: XCTestCase {
 
         XCTAssertTrue(OnboardingCopy.permissionNote(installed: [.appleMusic, .spotify, .vox]).contains("Music and Spotify"))
         let withVox = OnboardingCopy.permissionDetail(installed: [.appleMusic, .spotify, .vox])
-        XCTAssertTrue(withVox.contains("Once you turn them on in Settings › General, it also follows VOX"))
+        XCTAssertTrue(withVox.contains("Once you turn them on in Settings › Advanced › General and shortcuts, it also follows VOX"))
         XCTAssertFalse(withVox.contains("VLC"))
         XCTAssertFalse(OnboardingCopy.permissionNote(installed: []).isEmpty)
         XCTAssertEqual(OnboardingCopy.list(["A", "B", "C"]), "A, B and C")

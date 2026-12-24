@@ -276,8 +276,8 @@ enum OnboardingCopy {
         let local = PlayerKind.localPlayers.filter(installed.contains)
         let web = list(WebService.allCases.map(\.displayName))
         return local.isEmpty
-            ? "Once you turn web players on in Settings › General, it also follows \(web) in your browser."
-            : "Once you turn them on in Settings › General, it also follows \(list(local.map(\.displayName))), and \(web) in your browser."
+            ? "Once you turn web players on in Settings › App, it also follows \(web) in your browser."
+            : "Once you turn them on in Settings › Advanced › General and shortcuts, it also follows \(list(local.map(\.displayName))), and \(web) in your browser."
     }
 
     static let airPlayTitle = "From iPhone or iPad"
@@ -366,7 +366,7 @@ enum OnboardingCopy {
     /// The same switch as the menu-bar panel's Floating.
     static let floating = "Lyrics over your apps: the menu bar’s Floating."
     static let shortcutsTitle = "Global shortcuts"
-    static let shortcuts = "Off by default. The keys are in Settings › General."
+    static let shortcuts = "Off by default. Turn them on in Settings › App."
     static let cardsTitle = "Lyric cards"
     static let cards = "\(cardRow) in the menu bar makes a picture of the line to share."
     /// `LunalyrExtras.Titles.copyCard` (a test pins them together).

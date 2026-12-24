@@ -15,7 +15,7 @@ struct MenuBarUpdateBanner: View {
                 Button("Update…") { updates.check() }
                     .help("See what’s new and install the update")
                 Button("Later") { updates.dismissBadge() }
-                    .help("Hide this until tomorrow’s check. Settings › General still shows the update.")
+                    .help("Hide this until tomorrow’s check. Settings › Advanced still shows the update.")
             }
         }
     }

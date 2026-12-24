@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A page of the Settings window: its sidebar row, its title (the window's
-/// title while it shows) and where other surfaces' destinations land.
+/// A full page of the Settings window, under Advanced (`SettingsPlace`): its
+/// title, and where other surfaces' destinations land.
 ///
-/// Raw values are what `custom.settingsPage` stores. They are the names the
+/// Raw values are what `custom.settingsPage` stored until 24 Dec 2026, and
+/// `custom.settingsPlace` stores after "page.". They are the names the
 /// pages had before the reworks, so a page remembered by an earlier version
 /// still opens: Text keeps Lyric style's `typography`, Timing & sources
 /// `lyrics`, Discord & sharing `share`. Pages folded into others open where

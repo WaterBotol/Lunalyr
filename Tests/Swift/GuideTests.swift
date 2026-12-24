@@ -89,7 +89,7 @@ final class GuideTests: XCTestCase {
                     // Not System Settings: those are macOS's own.
                     let before = rest[rest.startIndex..<range.lowerBound]
                     let after = rest[range.upperBound...]
-                    if !before.hasSuffix("System ") { paths.append(String(after)) }
+                    if !before.hasSuffix("System ") { paths.append(String(after).components(separatedBy: "Settings › ")[0]) }
                     rest = after
                 }
             }
@@ -100,24 +100,31 @@ final class GuideTests: XCTestCase {
         }
     }
 
-    /// Walks "Look › Text › Layout › Text messages" against the sidebar and
+    /// Walks "Look › Text › Lyric size" against the window's places, or
+    /// "Advanced › Timing and sources › Sources" against the full pages and
     /// the settings catalogue. The last part may run on into a sentence.
     static func isReal(_ path: String) -> Bool {
         var parts = path.components(separatedBy: " › ")
-        guard !parts.isEmpty else { return false }
-        let groupTitles = SettingsPage.Group.allCases.map(\.title)
-        if groupTitles.contains(parts[0]) { parts.removeFirst() }
-        guard let first = parts.first,
-              let page = SettingsPage.allCases.first(where: { first.hasPrefix($0.title) }) else { return false }
+        guard let place = SettingsPlace.rows.first(where: { parts[0].hasPrefix($0.title) }) else { return false }
+        parts.removeFirst()
+        switch place {
+        case .song: return parts.isEmpty
+        case .app: return parts.allSatisfy { part in AppPage.Name.all.contains { part.hasPrefix($0) } }
+        case .look:
+            guard let first = parts.first else { return true }
+            guard let tab = LookTab.allCases.first(where: { first.hasPrefix($0.title) }) else { return false }
+            let names: [LookTab: [String]] = [.lyrics: ["Action words", "Shown with the lyrics"] + LyricComposition.allCases.map(\.title), .text: ["Lyric size", "Colour"]]
+            return parts.dropFirst().allSatisfy { part in names[tab, default: []].contains { part.hasPrefix($0) } }
+        case .advanced, .page: break
+        }
+        guard let first = parts.first, let page = AdvancedPage.pages.first(where: { first.hasPrefix($0.title) })?.page else { return parts.isEmpty }
         parts.removeFirst()
         let entries = SettingsCatalogue.all.filter { $0.page == page }
         let names = Set(entries.map(\.section) + entries.map(\.label))
         for part in parts {
             if names.contains(part) { continue }
-            // The sentence goes on after the last name ("Music response and look for…").
+            // The sentence goes on after the last name.
             if names.contains(where: { part.hasPrefix($0) }) { return true }
-            // A value after a setting's name ("Layout › Text messages").
-            if entries.contains(where: { parts.contains($0.label) && $0.kind == .choice }) { return true }
             return false
         }
         return true
