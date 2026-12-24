@@ -35,6 +35,20 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The style chosen, else the one that goes with the layout: Book's own
+    /// over Book (the owner, 24 Dec 2026: "book should be book's default").
+    static func shown(chosen: PlayerStyle?, layout: LyricComposition?) -> PlayerStyle {
+        chosen ?? (layout == .book ? .book : .standard)
+    }
+
+    /// The layout of the lyrics on a display's wallpaper; nil with none there,
+    /// in Karaoke, or with the layouts mixed.
+    @MainActor static func layout(on displayID: CGDirectDisplayID) -> LyricComposition? {
+        let display = FloatingFrame.cachedKey(displayID)
+        guard !LunalyrExtras.shared.karaoke, FloatingLyricsOptions.shared.choice(for: display).onDesktop else { return nil }
+        return LyricStyles.shared.style(for: .desktop, display: display).settings.lyricComposition
+    }
+
     /// The cover fills the card's top and melts away.
     var melts: Bool { self != .framed }
 

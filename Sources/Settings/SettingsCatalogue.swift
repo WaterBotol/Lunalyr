@@ -572,7 +572,7 @@ enum SettingsCatalogue {
             .init(.general, "On screen", "Show player on hover", .toggle, keys: ["custom.showControlsOnHover"],
                   keywords: ["desktop player", "controls", "hover", "pointer", "desktop"]),
             .init(.general, "On screen", DesktopInteractionRows.playerStyleTitle, .choice, keys: ["custom.playerStyle"],
-                  keywords: ["desktop player", "desktop card", "book", "standard", "framed", "cover", "hover", "look"]),
+                  keywords: ["desktop player", "desktop card", "book", "standard", "framed", "automatic", "cover", "hover", "look"]),
             .init(.general, "On screen", DesktopInteractionRows.hideMenuBarTitle, .toggle,
                   keys: ["custom.menuBarHiddenOnBareDesktop"],
                   keywords: ["menu bar", "menubar", "auto-hide", "autohide", "cover", "bare desktop", "full screen", "top edge"]),

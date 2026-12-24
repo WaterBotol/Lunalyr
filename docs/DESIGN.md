@@ -249,7 +249,8 @@ squircle-shaped badges or icon tiles as ornament).
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
 - **Styles** (`PlayerStyle`): the same card in each, its size, shape, stack, light and controls; only the
-  edge, the type and where the cover lies differ. Standard is what is described above. **Book**: a 14 pt border of
+  edge, the type and where the cover lies differ. Unless one is chosen, Book lies over the Book layout
+  and Standard over the others. Standard is what is described above. **Book**: a 14 pt border of
   woven cloth on the album's ground, inside the card's shape; a 1.5 pt line of foil and a hair 4 pt inside
   it, their corners cut in a curve with four petals in each; the same petals between two rules over the
   title; Book's serif, centred. The foil's bright band follows the pointer. The weave is full under the

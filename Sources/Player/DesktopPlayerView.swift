@@ -128,7 +128,7 @@ struct DesktopPlayerView: View {
                          idleTitle: nowPlaying.idleTitle)
     }
 
-    private var style: PlayerStyle { preview?.style ?? options.playerStyle }
+    private var style: PlayerStyle { preview?.style ?? .shown(chosen: options.playerStyle, layout: options.playerStyle == nil ? PlayerStyle.layout(on: displayID) : nil) }
     private var isBook: Bool { style == .book }
 
     /// The next songs, whose covers stand behind the card.

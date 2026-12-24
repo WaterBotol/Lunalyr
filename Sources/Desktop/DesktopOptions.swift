@@ -20,9 +20,9 @@ final class DesktopOptions: ObservableObject {
     @Published var showsControlsOnHover: Bool {
         didSet { defaults.set(showsControlsOnHover, forKey: Keys.controlsOnHover) }
     }
-    /// Which card the desktop player is.
-    @Published var playerStyle: PlayerStyle {
-        didSet { defaults.set(playerStyle.rawValue, forKey: Keys.playerStyle) }
+    /// The desktop player's style. Nil goes by the layout under it (`PlayerStyle.shown`).
+    @Published var playerStyle: PlayerStyle? {
+        didSet { defaults.set(playerStyle?.rawValue, forKey: Keys.playerStyle) }
     }
     /// Let the backdrop's own brightness decide how much to darken behind
     /// the lyrics.
@@ -53,7 +53,7 @@ final class DesktopOptions: ObservableObject {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         showsControlsOnHover = defaults.object(forKey: Keys.controlsOnHover) as? Bool ?? true
-        playerStyle = PlayerStyle(rawValue: defaults.string(forKey: Keys.playerStyle) ?? "") ?? .standard
+        playerStyle = PlayerStyle(rawValue: defaults.string(forKey: Keys.playerStyle) ?? "")
         hidesMenuBar = defaults.object(forKey: Keys.hidesMenuBar) as? Bool ?? false
         shadesMenuBar = Self.storedShadesMenuBar(defaults)
         automaticTextBacking = Self.storedAutomaticTextBacking(defaults)
@@ -117,10 +117,11 @@ struct DesktopInteractionRows: View {
              : "The desktop never shows the player. Use the menu bar to control playback.")
         if options.showsControlsOnHover {
             Picker(Self.playerStyleTitle, selection: $options.playerStyle) {
-                ForEach(PlayerStyle.allCases) { Text($0.title).tag($0) }
+                Text("Automatic").tag(PlayerStyle?.none)
+                ForEach(PlayerStyle.allCases) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
-            InspectorCaption(options.playerStyle.caption)
+            InspectorCaption(options.playerStyle?.caption ?? "Book over the Book layout, Standard over the others.")
         }
         Toggle(Self.hideMenuBarTitle, isOn: $options.hidesMenuBar)
         InspectorCaption("Move the pointer to the top edge to bring it back.", more: Self.hideMenuBarMore)

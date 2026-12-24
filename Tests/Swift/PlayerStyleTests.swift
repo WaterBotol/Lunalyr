@@ -15,15 +15,25 @@ final class PlayerStyleTests: XCTestCase {
         return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
     }
 
-    func testTheChoiceIsKeptAndStartsAsTheStandardCard() throws {
+    func testTheChoiceIsKeptAndStartsAutomatic() throws {
         let name = "LunalyrTests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let options = DesktopOptions(defaults: defaults)
-        XCTAssertEqual(options.playerStyle, .standard)
+        XCTAssertNil(options.playerStyle)
         options.playerStyle = .framed
         XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .framed)
+        options.playerStyle = nil
+        XCTAssertNil(DesktopOptions(defaults: defaults).playerStyle)
         defaults.set("something else", forKey: DesktopOptions.Keys.playerStyle)
-        XCTAssertEqual(DesktopOptions(defaults: defaults).playerStyle, .standard)
+        XCTAssertNil(DesktopOptions(defaults: defaults).playerStyle)
+    }
+
+    /// Book's own style over Book, unless another was chosen.
+    func testBookIsBooksDefault() {
+        for layout in LyricComposition.allCases + [nil] {
+            XCTAssertEqual(PlayerStyle.shown(chosen: nil, layout: layout), layout == .book ? .book : .standard)
+            for style in PlayerStyle.allCases { XCTAssertEqual(PlayerStyle.shown(chosen: style, layout: layout), style) }
+        }
     }
 
     /// The same card in every style: clicks on it are the player's, clicks
