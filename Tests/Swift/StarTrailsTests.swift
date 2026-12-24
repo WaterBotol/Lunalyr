@@ -471,6 +471,20 @@ final class StarTrailsTests: XCTestCase {
         XCTAssertGreaterThan(added / max(base, 1), 0.15, "A kick brightens the craft and their trails by \(Int(100 * added / max(base, 1))) %")
     }
 
+    /// More light never makes a star darker: far past white, the soft shoulder's `tanh` ran out of
+    /// range on the GPU and the middles of the brightest stars came out black.
+    @MainActor
+    func testTheBrightestStarsHaveNoBlackMiddles() throws {
+        let renderer = try Renderer(width: 640, height: 360)
+        var state = run(fps: 60, seconds: 2.18).pack(aspect: 16.0 / 9)
+        state[L.hdr2].w = 1
+        let lit = luma(try renderer.render(.bytes(state)))
+        state[L.hdr2].w = 400
+        let blazing = luma(try renderer.render(.bytes(state)))
+        XCTAssertGreaterThan(blazing.filter { $0 > 200 }.count, 500, "The stars blaze")
+        XCTAssertEqual(lit.indices.filter { blazing[$0] < lit[$0] - 12 }.count, 0, "Pixels that went dark")
+    }
+
     @MainActor
     func testBeatGlowReachesOlderSectionsOfBothTrails() throws {
         let (w, h) = (640, 360)

@@ -689,7 +689,7 @@ fragment float4 starTrailsFragment(FSQuadOut in [[stage_in]], constant VizUnifor
     }
     col = mix(col, front.rgb, front.a);
 
-    col = select(col, 0.85 + 0.15 * tanh((col - 0.85) / 0.15), col > 0.85);   // soft shoulder where glows overlap
+    col = select(col, 0.85 + 0.15 * tanh(min((col - 0.85) / 0.15, 10.0)), col > 0.85);   // soft shoulder where glows overlap (capped: past 40 or so tanh is not a number)
     col *= smoothstep(0.0, 1.0, u.intro);
     col = richness(col, u.p[15]);
     return limitedExposure(saturate(col), exposure);
