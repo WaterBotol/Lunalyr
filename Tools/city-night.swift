@@ -1,7 +1,7 @@
 // The city of Light Trails from its photograph: `CityNight.jpg`, how light
 // each place is, and `CityWindows.png`, which window each place belongs to
 // (1...255 at random, one number a window), for the shader to light by.
-// swiftc -O Tools/city-night.swift -o city-night && ./city-night photo.jpg Sources/Resources/City 2560
+// swiftc -O Tools/city-night.swift -o city-night && ./city-night photo.jpg Sources/Resources/City 2880
 import AppKit
 let a = CommandLine.arguments, W = Int(a[3])!, source = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: a[1])))!.cgImage!, H = W * source.height / source.width
 var grey = [UInt8](repeating: 0, count: W * H)
@@ -9,7 +9,7 @@ let c = CGContext(data: &grey, width: W, height: H, bitsPerComponent: 8, bytesPe
 c.interpolationQuality = .high; c.draw(source, in: CGRect(x: 0, y: 0, width: W, height: H))
 // The name on a building is taken off it.
 func at(_ x: Double, _ y: Double) -> Int { min(H - 1, Int(y * Double(H))) * W + min(W - 1, Int(x * Double(W))) }
-for y in Int(0.232 * Double(H))..<Int(0.268 * Double(H)) { for x in Int(0.9185 * Double(W))..<Int(0.957 * Double(W)) { grey[y * W + x] = grey[at(0.962, Double(y) / Double(H))] / 2 + 6 } }
+for y in Int(0.232 * Double(H))..<Int(0.270 * Double(H)) { for x in Int(0.9185 * Double(W))..<Int(0.957 * Double(W)) { grey[y * W + x] = min(grey[y * W + x], 14) } }
 // Its own traffic is taken off the roads, softly; ours goes there. Each road
 // as points: across, down, half its width, in shares of the picture.
 let roads: [[(Double, Double, Double)]] = [
@@ -41,6 +41,8 @@ for start in 0..<(w * h) where near[start] && id[start] == 0 {
     queue = [start]; id[start] = own; var k = 0
     while k < queue.count { let p = queue[k]; k += 1; let x = p % w, y = p / w; for (u, v) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where u >= 0 && v >= 0 && u < w && v < h && abs(u - x0) < roomWide && v - y0 < floorHigh { let q = v * w + u; if near[q] && id[q] == 0 { id[q] = own; queue.append(q) } } }
 }
+// (The screen on the roof is one window, however large.)
+for y in Int(0.10 * Double(h))..<Int(0.244 * Double(h)) { for x in Int(0.918 * Double(w))..<w where id[y * w + x] != 0 { id[y * w + x] = 200 } }
 // Round each, its own number too, for its glow.
 for _ in 0..<(reach * 4) { let was = id; for y in 1..<(h - 1) { for x in 1..<(w - 1) where was[y * w + x] == 0 { id[y * w + x] = max(max(was[y * w + x - 1], was[y * w + x + 1]), max(was[(y - 1) * w + x], was[(y + 1) * w + x])) } } }
 save(&id, w, h, "CityWindows.png", .png); print(W, H, "windows", count)
