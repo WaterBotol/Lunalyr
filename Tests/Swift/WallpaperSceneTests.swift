@@ -1,3 +1,4 @@
+import simd
 import XCTest
 @testable import VersoCustom
 
@@ -11,7 +12,7 @@ final class WallpaperSceneTests: XCTestCase {
     }
 
     func testEverySceneIsListedOnceAndChoosingOneShowsIt() {
-        XCTAssertEqual(WallpaperScene.all.count, 1 + 16 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
+        XCTAssertEqual(WallpaperScene.all.count, 1 + 13 + 8); XCTAssertEqual(Set(WallpaperScene.all.map(\.id)).count, WallpaperScene.all.count)
         XCTAssertEqual(Set(WallpaperScene.all.map(\.title)).count, WallpaperScene.all.count, "no two of a name")
         let s = settings()
         for scene in WallpaperScene.all {
@@ -93,14 +94,17 @@ final class WallpaperSceneTests: XCTestCase {
         var sound = SceneSound(); _ = play(&sound, 2, from: 0) { band, _ in max(0.05, 0.8 - 0.25 * Float(abs(band - 40))) }
         XCTAssertEqual(sound.melody[sound.row].x, sound.voices.pitch, accuracy: 0.05)
     }
-    func testMarblesLieOnTheirDrumWithoutTouching() {
-        let lying = SceneTray.homes.filter { $0.z > 0 }
-        XCTAssertEqual(SceneTray.homes.count, SceneTray.all); XCTAssertEqual(SceneTray.all, 404, "wlMarbleStep stops there"); XCTAssertGreaterThan(lying.count, 250)
-        for (i, a) in lying.enumerated() {
-            XCTAssertLessThan(hypot(a.x, a.y) + a.z, SceneTray.radius)
-            for b in lying[(i + 1)...] { XCTAssertGreaterThan(hypot(a.x - b.x, a.y - b.y), a.z + b.z) }
-        }
-        for kind in 0..<3 { XCTAssertGreaterThan(lying.filter { Int($0.w) == kind }.count, 25) }
+    /// A cover that is all one hue still makes a scene of several; one with
+    /// several, or none, is left as it is; and no step between two songs.
+    func testAOneHueCoverIsFannedOutAndOthersAreLeftAlone() {
+        func stops(_ rgb: [SIMD3<Float>]) -> [SIMD4<Float>] { rgb.map(ShaderBackgroundRenderer.oklab) }
+        func hues(_ stops: [SIMD4<Float>]) -> Float { let a = stops.map { atan2($0.z, $0.y) }; return a.flatMap { x in a.map { abs(remainder(x - $0, 2 * .pi)) } }.max()! }
+        let blue = stops([[0.12, 0.3, 0.7], [0.5, 0.72, 0.95], [0.2, 0.4, 0.75], [0.05, 0.1, 0.3], [0.3, 0.5, 0.85]]), red = stops([[0.75, 0.12, 0.1], [0.95, 0.5, 0.45], [0.55, 0.08, 0.08], [0.2, 0.04, 0.04], [0.85, 0.25, 0.2]])
+        for one in [blue, red] { XCTAssertLessThan(hues(one), 0.6); XCTAssertGreaterThan(hues(SceneColours.fanned(one)), 1.2); XCTAssertEqual(SceneColours.fanned(one).map(\.x), one.map(\.x), "as light as they were") }
+        let many = stops([[0.93, 0.45, 0.62], [0.95, 0.82, 0.3], [0.2, 0.35, 0.85], [0.25, 0.5, 0.3], [0.3, 0.65, 0.8]]), grey = stops([[0.2, 0.2, 0.2], [0.8, 0.8, 0.8], [0.5, 0.5, 0.5], [0.08, 0.08, 0.08], [0.35, 0.35, 0.35]])
+        for own in [many, grey] { for (a, b) in zip(SceneColours.fanned(own), own) { XCTAssertLessThan(simd_distance(a, b), 0.01) } }
+        var last = SceneColours.fanned(blue)
+        for i in 1...200 { let now = SceneColours.fanned(zip(blue, red).map { simd_mix($0, $1, SIMD4(repeating: Float(i) / 200)) }); for (a, b) in zip(last, now) { XCTAssertLessThan(simd_distance(a, b), 0.03) }; last = now }
     }
 
     /// The history goes back in time row by row, at one pace whatever the
@@ -117,7 +121,7 @@ final class WallpaperSceneTests: XCTestCase {
 
     /// The shader's own layout (`WLSound`, `Plate`).
     func testTheShaderReadsWhatIsWritten() {
-        XCTAssertEqual(SceneSound.floats, 64 + 256 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 48)
+        XCTAssertEqual(SceneSound.floats, 64 + 256 + 24 * 4 + 4 + 8 + 160 * 2 + 160 * 64); XCTAssertEqual(MemoryLayout<SceneBodies.Plate>.stride, 16)
         var sound = SceneSound(); sound.advance(nil, clock: 0, time: 3)
         var written = [Float](repeating: -9, count: SceneSound.floats); written.withUnsafeMutableBufferPointer { sound.write(to: $0.baseAddress!) }
         XCTAssertFalse(written.contains(-9)); XCTAssertEqual(written[5], sound.spectrum[5]); XCTAssertEqual(written[64 + 256 + 96 + 1], Float(sound.row))

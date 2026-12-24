@@ -44,25 +44,6 @@ struct SceneSound {
     private var strikes = [Strikes](repeating: Strikes(), count: 3), now = [Float](repeating: 0, count: bands), trail = [Float](repeating: 0, count: bands)
     private static let ranges = [2..<11, 24..<44, 50..<64]
 
-    /// The figure the sand is making and the one it was, for Sand: which of
-    /// them is asked for by the note that stands out, held a while.
-    struct Figures { var from = SIMD2<Float>(2, 4), to = SIMD2<Float>(2, 4), mix: Float = 1, shake: Float = 0 }
-    private(set) var figures = Figures()
-    private var figureAge = 10.0
-    static let shapes: [SIMD2<Float>] = [SIMD2(0, 2), SIMD2(2, 4), SIMD2(0, 4), SIMD2(2, 6), SIMD2(4, 6), SIMD2(0, 6), SIMD2(2, 8), SIMD2(4, 8), SIMD2(0, 8), SIMD2(6, 8)]
-
-    private mutating func settleFigure(_ step: Double) {
-        figureAge += step
-        figures.mix = min(1, figures.mix + Float(step) / 0.35)
-        var sum: Float = 0, place: Float = 0, total: Float = 0
-        for i in 6..<56 { let v = spectrum[i] * spectrum[i]; let w = v * v; sum += w; place += w * Float(i - 6) / 49; total += spectrum[i] }
-        figures.shake += (min(1.6, 0.25 + total / 50 * 3.2) - figures.shake) * Float(min(1, step / 0.15))
-        guard sum > 0.01, figureAge > 1.9 else { return }
-        let next = Self.shapes[min(Self.shapes.count - 1, Int(place / sum * Float(Self.shapes.count)))]
-        guard next != figures.to else { return }
-        figures = Figures(from: figures.to, to: next, mix: 0, shake: figures.shake); figureAge = 0
-    }
-
     /// `sound` at `clock` (the capture clock), for a frame at `time` on the
     /// scene's own clock, which stops with the wallpaper.
     mutating func advance(_ sound: AudioSnapshot?, clock: Double, time: Double, sensitivity: Double = 1, calm: Bool = false) {
@@ -93,7 +74,6 @@ struct SceneSound {
         else { for i in 0..<Self.waves { waveform[i] = 0 } }
         strike(sound, clock: clock, step: step)
         hear(sound, step: step, time: time, gain: gain, calm: calm)
-        settleFigure(step)
         phase += step * Self.rate
         while phase >= 1 {
             phase -= 1
