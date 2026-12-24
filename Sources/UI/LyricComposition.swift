@@ -161,7 +161,7 @@ enum LyricComposition: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .scattered: return "Words of every size along the line."
-        case .echo: return "The phrase repeated at many sizes, some inverted."
+        case .echo: return "Each phrase heard again over and under the line, every word a beat behind."
         case .spoken: return "Each sung word takes focus; recent words settle around it."
         case .cutout: return "Uneven type and album-colour labels, built word by word."
         case .hinge: return "Phrases on the faces of a wheel, rolling round to each one as it’s sung."
@@ -406,6 +406,8 @@ struct LyricLineView: View {
         }
         return EchoBackdrop(
             text: phrase.text,
+            pieces: reveals ? MenuBarLineView.pieces(phrase.text, words: words, pages: [phrase.text])[0] : [.init(text: phrase.text, start: nil)],
+            phraseStarts: reveals ? { let runs = StageRun.make(words, glue: glue); return StagePhrases.phrasing(runs).phrases.compactMap { runs[$0.runs].first?.start } }() : [],
             revealed: reveals ? EchoBackdrop.revealed(words, at: time) : 1,
             rightToLeft: phrase.rightToLeft,
             font: { settings.lyricFont(size: $0, hero: false, mood: mood) },
@@ -435,6 +437,10 @@ struct EchoBackdrop: View {
     /// through a mask: setting only the sung words re-centred every ghost at
     /// each onset, so the whole backdrop jumped sideways word by word.
     let text: String
+    /// The same, parted at its words, for the room (`EchoRoom`).
+    var pieces: [MenuBarLineView.Piece] = []
+    /// When each of its phrases begins.
+    var phraseStarts: [Double] = []
     /// How much of the line has been sung, 0...1, weighted by characters.
     var revealed: Double = 1
     var rightToLeft = false
@@ -576,6 +582,29 @@ struct EchoBackdrop: View {
         let drift = reduceMotion ? 0.0 : 1.0
         let tint = ink.sample(slot: 0.5, seed: UInt64(seed.magnitude)).rest
         let strength = presence * style.settings.echoStrength
+        if #available(macOS 15.0, *), LivelyGlyphHook.lettersCanMove, !pieces.isEmpty {
+            let sample = ink.sample(slot: 0.5, seed: UInt64(seed.magnitude)), size = Double(baseSize) * 1.1
+            let bounds = Self.room(stage: stageSize, line: CGSize(width: lineWidth, height: lineHeight), fit: stageFit, drift: 0)
+            let phrases = EchoRoom.phrases(pieces, starts: phraseStarts)
+            ZStack {
+                ForEach(phrases.indices, id: \.self) { index in
+                    let phrase = phrases[index]
+                    if phrase.pieces.first?.start.map({ time > $0 - 0.1 }) ?? true, phrase.until.map({ time < $0 + 1.6 }) ?? true {
+                        EchoRoomView(pieces: phrase.pieces, until: phrase.until, room: EchoRoom(clear: Double(lineHeight) / 2 - size * 0.1, size: size), time: time,
+                                     font: font(CGFloat(size)), rest: sample.rest, sung: sample.sweeps ? sample.sung : sample.rest, reduceMotion: reduceMotion,
+                                     floor: strength * Self.strength(flipped: true, translationEdge: translationEdge),
+                                     ceiling: strength * Self.strength(flipped: false, translationEdge: translationEdge), bounds: bounds)
+                    }
+                }
+            }
+                .allowsHitTesting(false)
+        } else {
+            flat(tint: tint, strength: strength, side: side, drift: drift)
+        }
+    }
+
+    /// Before macOS 15: flat copies over and under the line.
+    private func flat(tint: Color, strength: Double, side: CGFloat, drift: Double) -> some View {
         ZStack {
             ForEach(0..<Self.variants.count, id: \.self) { slot in
                 let ghost = Self.variants[slot]
