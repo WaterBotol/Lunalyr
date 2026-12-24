@@ -810,9 +810,10 @@ struct ScatteredLyricText: View {
         // Its letters' own entrance, where they make one.
         let tokens = layoutTokens(run)
         let whole = reduceMotion || tiles || accent?.action != nil || !settings.revealsWords(in: composition)
-        let entrance = LetterEntrance.make(arrival, text: run.label, start: onset, end: run.source.end, at: time, size: run.metrics.size,
+        var entrance = LetterEntrance.make(arrival, text: run.label, start: onset, end: run.source.end, at: time, size: run.metrics.size,
             seed: run.seed, whole: whole,
             previewed: settings.previewsNextWord(in: composition), parts: tokens, boundaries: run.boundaries)
+        if run.isGlued { entrance?.strengths = frame.reveal }
         // An action's room beside the word, there from the line's first
         // frame, so its neighbours never move and are never covered.
         let room = reduceMotion ? .none : LivelyRoom.beside(accent, label: run.label, hold: run.source.end - onset, strength: strength)

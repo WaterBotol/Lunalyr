@@ -72,6 +72,8 @@ When merging, keep every entry and combine duplicate headings.
 
 ### Fixed
 
+- **The next line no longer shows over the one being sung.** In Scattered and Echo its first word waits faintly underneath, and the two lines roll up together as it is sung. Layouts that fill the stage preview it only once the line before has gone. In Japanese and Chinese, whole pieces of the next line stood there faintly up to four seconds early; only the next word waits now.
+- **Romanisations and translations don’t cross.** Where one line runs straight into the next, the old one is gone before the new one comes.
 - **Freeze: finer frost.** The frozen word is smooth, cloudy ice with a fine fur of frost at its edges. The white cracks through it are gone, and so are the thick needles.
 - **Two versions of a song under one name.** An artist can list a Japanese song and its English version under the same title, on two albums and nearly the same length. The original could be given the English version’s lyrics; the album now decides, and lyrics saved before are looked up again.
 - **The action word list opens at once.** Opening it built all 396 rows and their menus together, which held Settings up for over four seconds, and each change after it for half a second. Rows are now made as they come into view, and there is a search field over them. The symbol list is the same.

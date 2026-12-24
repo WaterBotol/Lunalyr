@@ -486,6 +486,8 @@ struct EchoBackdrop: View {
     /// What is written over and under the line: the room's rows start beyond.
     @Environment(\.lyricEchoStandoff) private var standoff
     @Environment(\.lyricEchoAnswer) private var answer
+    /// How far the next line has come in under this one, among the rows.
+    @Environment(\.lyricEchoHush) private var hush
 
     /// How strong the repeats are on the side a translation sits at: the
     /// translation reads over them instead of over reversed ghost text.
@@ -610,7 +612,7 @@ struct EchoBackdrop: View {
                         EchoRoomView(pieces: phrase.pieces, until: phrase.until, room: EchoRoom(clear: Double(lineHeight) / 2 - size * 0.1, size: size, over: Double(standoff.above), under: Double(standoff.below + answer)), time: time,
                                      font: font(CGFloat(size)), rest: sample.rest, sung: sample.sweeps ? sample.sung : sample.rest, reduceMotion: reduceMotion,
                                      // (Beyond what is written there, they need not be quieter for it.)
-                                     floor: strength * (standoff.below > 0 ? 1 : Self.strength(flipped: true, translationEdge: translationEdge)),
+                                     floor: strength * (1 - hush) * (standoff.below > 0 ? 1 : Self.strength(flipped: true, translationEdge: translationEdge)),
                                      ceiling: strength * (standoff.above > 0 ? 1 : Self.strength(flipped: false, translationEdge: translationEdge)), bounds: bounds)
                     }
                 }
@@ -852,10 +854,16 @@ final class ShowingLayout: ObservableObject {
 struct EchoStandoff: Equatable { var above: CGFloat = 0, below: CGFloat = 0 }
 private struct EchoStandoffKey: EnvironmentKey { static let defaultValue = EchoStandoff() }
 private struct EchoAnswerKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct EchoHushKey: EnvironmentKey { static let defaultValue = 0.0 }
 extension EnvironmentValues {
     var lyricEchoStandoff: EchoStandoff {
         get { self[EchoStandoffKey.self] }
         set { self[EchoStandoffKey.self] = newValue }
+    }
+    /// 0...1: how far the next line's first word is in, under an Echo line.
+    var lyricEchoHush: Double {
+        get { self[EchoHushKey.self] }
+        set { self[EchoHushKey.self] = newValue }
     }
     /// How tall the backing vocals' row under the line is.
     var lyricEchoAnswer: CGFloat {

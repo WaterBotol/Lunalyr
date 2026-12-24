@@ -81,4 +81,31 @@ final class LetterEntranceTests: XCTestCase {
         XCTAssertEqual(EntranceSupport.groups(WordArrival.allCases).flatMap(\.choices).count, WordArrival.allCases.count)
         XCTAssertEqual(EntranceSupport.groups([.automatic, .cutoutHighlight, .mix]).map(\.title), ["Automatic", "Tile"])
     }
+
+    /// A line written without spaces is one run on screen: only the word next
+    /// to be sung waits in it, whatever the entrance. (From 23 to 24 Dec 2026
+    /// all of it stood faint from four seconds before.)
+    @MainActor
+    func testOnlyTheNextWordOfAnUnspacedLineWaits() throws {
+        guard LivelyGlyphHook.lettersCanMove else { throw XCTSkip("whole words only") }
+        XCTAssertEqual(LetterEntrance(style: .drop, age: -1, size: 80, previewed: true, strengths: [0, 0.25]).strength(of: 0, sung: -1), 0)
+        XCTAssertEqual(LetterEntrance(style: .drop, age: -1, size: 80, previewed: true, strengths: [0, 0.25]).strength(of: 1, sung: -1), 0.25)
+        let s = VersoCustom.Settings.shared, was = (s.wordArrivalByStyle, s.wordRevealByStyle, s.nextWordPreviewByStyle)
+        defer { s.wordArrivalByStyle = was.0; s.wordRevealByStyle = was.1; s.nextWordPreviewByStyle = was.2 }
+        let words = ["雨", "の", "匂", "い", "が", "す", "る", "夜"].enumerated().map { LyricsFetcher.Word(text: $1, start: 1 + Double($0) * 0.4, end: 1.38 + Double($0) * 0.4) }
+        s.wordRevealByStyle["scattered"] = true; s.nextWordPreviewByStyle["scattered"] = true
+        for entrance in [WordArrival.lift, .domino, .orbit, .drop, .slots, .elastic] {
+            s.wordArrivalByStyle["scattered"] = entrance.rawValue
+            func brightest(_ time: Double) throws -> [Int] {
+                let view = LyricLineView(words: words, time: time, stageSize: CGSize(width: 900, height: 300), baseSize: 60, mood: .neutral, composition: .scattered, seed: 3, presence: 1,
+                                         glue: words.indices.map { $0 > 0 }).frame(width: 900, height: 300).background(.black)
+                let image = try XCTUnwrap(ImageRenderer(content: view).cgImage), rep = NSBitmapImageRep(cgImage: image)
+                return (0..<9).map { part in stride(from: part * 100, to: part * 100 + 100, by: 4).flatMap { x in stride(from: 90, to: 210, by: 4).map { y in Int((rep.colorAt(x: x, y: y)?.brightnessComponent ?? 0) * 255) } }.max() ?? 0 }
+            }
+            let early = try brightest(1.2), late = try brightest(5)
+            let end = try XCTUnwrap(late.lastIndex { $0 > 100 }), start = try XCTUnwrap(late.firstIndex { $0 > 100 })
+            XCTAssertGreaterThan(end - start, 1, "the line is set across the stage")
+            XCTAssertGreaterThan(early[start], 60, "\(entrance): what is sung is there"); XCTAssertLessThan(early[end], 14, "\(entrance): what comes last is not")
+        }
+    }
 }

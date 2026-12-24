@@ -33,6 +33,10 @@ struct LetterEntrance: Equatable {
     /// long after the first it is sung.
     var parts: [Part] = []
     struct Part: Equatable { var from: Double, after: Double }
+    /// How strongly each part is there, where the layout says: a part waits
+    /// only when it is the next to be sung. Without it every word of a line
+    /// written without spaces stood faint from four seconds before.
+    var strengths: [Double]? = nil
 
     /// Seconds the last letter of a part takes to come to rest, at pace 1.
     static func span(_ style: WordArrival) -> Double {
@@ -103,6 +107,13 @@ struct LetterEntrance: Equatable {
         guard previewed else { return u }
         let ready = Self.ready(style)
         return max(ready + Self.stagger(style, index: index, count: count, along: along), u + (u > 0 ? ready : 0))
+    }
+
+    /// How strongly part `number` of a word that waited is there, `u` after
+    /// it is sung.
+    func strength(of number: Int, sung u: Double) -> Double {
+        if let strengths, strengths.indices.contains(number) { return strengths[number] }
+        return number == 0 ? 1 : 0.3 + 0.7 * Easing.smoothstep(u / 0.12)
     }
 
     /// One letter's place: travel in ems, angles in degrees.
@@ -273,7 +284,7 @@ struct LetterEntranceRenderer: TextRenderer {
                 }
                 // There already, as faint as its layout has it; what is sung
                 // later in the word stays so until then.
-                if entrance.previewed { pose.opacity = number == 0 ? 1 : 0.3 + 0.7 * Easing.smoothstep(u / 0.12) }
+                if entrance.previewed { pose.opacity = entrance.strength(of: number, sung: u) }
                 guard pose.opacity > 0.003 else { continue }
                 c.opacity *= min(1, pose.opacity)
                 switch entrance.style {

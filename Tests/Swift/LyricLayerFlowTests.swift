@@ -483,4 +483,30 @@ final class LyricLayerFlowTests: XCTestCase {
             _ = VCVocalGap(start: start, end: start + 10, nextVocal: 1).instrumentalCue(at: start + 1, previewLead: 0.5)
         }
     }
+
+    // MARK: The next line, waiting under this one
+
+    private func rolled(_ roll: LyricLineStack.Roll?, height: CGFloat = 100, before: CGFloat = 200, stage: CGFloat = 700) -> [CGFloat] {
+        let fit = LyricLineStack.Fit(available: CGSize(width: 1200, height: 700), userScale: 1, neutral: 1)
+        return LyricLineStack.offsets([.init(size: CGSize(width: 600, height: before), line: .init(fit: fit, presence: 1), held: nil),
+                                       .init(size: CGSize(width: 600, height: height), line: .init(fit: fit, presence: nil, roll: roll), held: nil)], stageHeight: stage, gap: 10)
+    }
+    /// It never stands on the line being sung, before, during or after the
+    /// hand-over, and neither line jumps.
+    func testTheNextLineWaitsUnderThisOneAndTheTwoRollUpTogether() {
+        func at(_ time: Double) -> [CGFloat] { rolled(.init(time: time, leaves: 9.8, appears: 9.4, onset: 10, peek: 60)) }
+        XCTAssertEqual(at(9.7), [0, 160], "under it, clear of it")
+        XCTAssertEqual(at(11)[1], 0, accuracy: 0.001, "in its place"); XCTAssertEqual(at(11)[0], -160, accuracy: 0.001)
+        var last = at(9.4)
+        for step in 1...240 {
+            let now = at(9.4 + Double(step) / 120)
+            XCTAssertEqual(now[1] - now[0], 160, accuracy: 0.001, "one page"); XCTAssertLessThan(abs(now[1] - last[1]), 8); last = now
+        }
+    }
+    func testAFullStageMakesRoomAndALineLongGoneIsNotWaitedUnder() {
+        let tall = rolled(.init(time: 9.7, leaves: 9.8, appears: 9.2, onset: 10, peek: 60), before: 600)
+        XCTAssertEqual(tall[0], -20, accuracy: 0.001); XCTAssertEqual(tall[1] - tall[0], 360, accuracy: 0.001)
+        XCTAssertEqual(rolled(.init(time: 9.7, leaves: 5, appears: 9.5, onset: 10, peek: 60))[1], 0, accuracy: 0.001)
+        XCTAssertEqual(rolled(nil), [0, 0])
+    }
 }

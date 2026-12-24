@@ -263,9 +263,10 @@ struct SpokenTypographyView: View {
         let wordAccent = accents[token.source.presentationID]
         // Its letters' own entrance, where they make one.
         let whole = reduceMotion || tile != nil || token.tile || wordAccent?.action != nil
-        let letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
+        var letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
             size: token.pointSize, seed: token.seed, whole: whole,
             previewed: settings.previewsNextWord(in: composition), parts: token.parts, boundaries: token.boundaries)
+        letters?.strengths = reveal
         // The voice going through it (`LetterVoice`).
         let voice = LetterVoice.make(composition == .spoken ? .press : .jostle, text: token.source.text, start: token.source.start,
                                      end: token.source.end, at: time, size: token.pointSize, seed: token.seed,

@@ -1429,9 +1429,9 @@ struct LyricLayer: View {
             earlierLine(index - 1, current: index, scene: scene, time: time, stageSize: stageSize, energy: energy,
                         live: live, lyricOpacity: lyricOpacity)
             let next = live && activeIndex != nil ? nextLinePreview(after: index, in: scene, time: time) : nil
-            let since = previewAllowed(after: index, in: lines)
+            let since = previewAllowed(after: index, in: scene)
             renderLyricLine(index: index, scene: scene, time: time, stageSize: stageSize, energy: energy, live: live,
-                yield: next.map { previewLevel(of: lines[$0], time: time, since: since) } ?? 0)
+                yield: next.map { rollsOn(after: index, in: lines) ? 0 : previewLevel(of: lines[$0], time: time, since: since) } ?? 0)
                 .opacity(lyricOpacity)
             if let next {
                 renderLyricLine(index: next, scene: scene, time: time, stageSize: stageSize, energy: energy,
@@ -1499,11 +1499,11 @@ struct LyricLayer: View {
     /// strength just as the new line appeared.
     private func carriedYield(_ row: Int, scene: SceneLines, time: Double, live: Bool) -> Double {
         let lines = scene.lines
-        guard live, lines.indices.contains(row + 1), !lines[row].wordTimed else { return 0 }
+        guard live, lines.indices.contains(row + 1), !lines[row].wordTimed, !rollsOn(after: row, in: lines) else { return 0 }
         let handover = lines[row + 1].start.nextDown
         guard time > handover,
               nextLinePreview(after: row, in: scene, time: handover) == row + 1 else { return 0 }
-        return previewLevel(of: lines[row + 1], time: handover, since: previewAllowed(after: row, in: lines))
+        return previewLevel(of: lines[row + 1], time: handover, since: previewAllowed(after: row, in: scene))
     }
 
     /// 0...1: how far the next line's preview has ramped in.
@@ -1675,13 +1675,41 @@ struct LyricLayer: View {
             track: nowPlaying.current.map { "\($0.artist)|\($0.title)" })
     }
 
+    /// Whether the line after `row` waits under it and comes up as it goes
+    /// (`LyricLineStack.Roll`): the layouts that set a line as a block of
+    /// its own. The rest have the whole stage, with no under.
+    private func rollsOn(after row: Int, in lines: [LyricsFetcher.Line]) -> Bool {
+        func block(_ row: Int) -> Bool { let style = composition(at: row); return style == .scattered || style == .echo }
+        return !reduceMotion && lines.indices.contains(row + 1) && block(row) && block(row + 1)
+    }
+
+    /// When line `row` starts to leave.
+    private func leaves(_ row: Int, in scene: SceneLines) -> Double {
+        let lines = scene.lines, style = composition(at: row), held = heldUntil(row, lines: lines, fingerprint: scene.fingerprint)
+        let own = LyricPhraseTiming.exitStart(of: lines[row], nextStart: handOver(after: row, in: lines), heldUntil: held)
+        return min(own, Self.stageClearance(row, in: lines, fillsStage: style.fillsStage, heldUntil: held) ?? .infinity)
+    }
+
+    /// How line `row` comes up from under the one before it.
+    private func roll(_ row: Int, in scene: SceneLines, time: Double, live: Bool, peek: CGFloat) -> LyricLineStack.Roll? {
+        let lines = scene.lines
+        // (Long after it has, nothing is left above it to have moved.)
+        guard live, row > 0, lines.indices.contains(row), time < lines[row].start + 3, rollsOn(after: row - 1, in: lines),
+              nextLinePreview(after: row - 1, in: scene, time: lines[row].start.nextDown) == row else { return nil }
+        let onset = LyricPhraseTiming.firstWordOnset(of: lines[row]) ?? lines[row].start
+        return .init(time: time, leaves: leaves(row - 1, in: scene), appears: max(previewAllowed(after: row - 1, in: scene), onset - settings.nextWordPreviewLead),
+                     onset: min(onset, lines[row].start), peek: peek)
+    }
+
     /// The next line may be previewed once the current line's last word
-    /// has begun; its preview ramps in from that moment.
-    private func previewAllowed(after index: Int, in lines: [LyricsFetcher.Line]) -> Double {
+    /// has begun; its preview ramps in from that moment. Where it would
+    /// wait on top of the current line, only once that has gone.
+    private func previewAllowed(after index: Int, in scene: SceneLines) -> Double {
+        let lines = scene.lines
         guard lines.indices.contains(index) else { return -.infinity }
         let line = lines[index]
-        guard line.wordTimed else { return line.start }
-        return line.words.last { LyricRuns.isVisible($0.text) }?.start ?? line.start
+        let sung = line.wordTimed ? line.words.last { LyricRuns.isVisible($0.text) }?.start ?? line.start : line.start
+        return rollsOn(after: index, in: lines) ? sung : max(sung, leaves(index, in: scene) + LyricPhraseTiming.exitSpan(for: composition(at: index)) * 0.8)
     }
 
     private func nextLinePreview(after index: Int, in scene: SceneLines, time: Double) -> Int? {
@@ -1706,7 +1734,8 @@ struct LyricLayer: View {
             return nil
         }
         guard let onset = LyricPhraseTiming.firstWordOnset(of: lines[next]),
-              onset > time, onset - time <= settings.nextWordPreviewLead else { return nil }
+              onset > time, onset - time <= settings.nextWordPreviewLead,
+              time >= previewAllowed(after: index, in: scene) else { return nil }
         let line = lines[next]
         let words = readingDisplay == .replace ? scene.romanized[next] ?? line.words : line.words
         if line.wordTimed {
@@ -1825,11 +1854,15 @@ struct LyricLayer: View {
                 let fitted = Self.fittedTranslation(size: translationSize, width: stageSize.width * Self.translationWidth,
                                                     fitScale: fit.userScale)
                 let translationFont = settings.lyricFont(size: fitted.size, hero: false, mood: mood)
+                // What is written with one line is gone as the next one's
+                // comes, in the same place; lines that roll take it along.
+                let written = (rollsOn(after: index, in: lines) ? 1 : 1 - Easing.smoothstep((time - handOver(after: index, in: lines) + 0.14) / 0.16))
+                    * (index > 0 && rollsOn(after: index - 1, in: lines) ? 1 : Easing.smoothstep((time - line.start - 0.02) / 0.20))
                 LineAndTranslations(spacing: baseSize * 0.2) {
                 if !rolls, place == .above, let translation, !translation.isEmpty {
                     TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
-                        .opacity(pose.progress * (1 - textExit))
+                        .opacity(pose.progress * (1 - textExit) * written)
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
                 }
                 Group {
@@ -1879,6 +1912,8 @@ struct LyricLayer: View {
                             .environment(\.lyricEchoStandoff, rolls || composition != .echo ? .init() : EchoStandoff(
                                 above: place == .above && translation?.isEmpty == false ? fitted.size * 1.5 : 0,
                                 below: (reading.isEmpty ? 0 : readingSize / max(0.01, fit.userScale) * 1.5 + baseSize * 0.1) + (place == .below && translation?.isEmpty == false ? fitted.size * 1.5 : 0)))
+                            // Its rows are quiet once the next line waits among them.
+                            .environment(\.lyricEchoHush, composition == .echo ? roll(index + 1, in: scene, time: time, live: live, peek: 0)?.comes ?? 0 : 0)
                             // The fit to come, and a kept title card, for
                             // Echo's repeats to keep on screen and clear of.
                             .environment(\.lyricEchoFit, EchoStageFit(fit: fit, foot: scene.cardInset))
@@ -1892,11 +1927,12 @@ struct LyricLayer: View {
                         let swell: CGFloat = pinned ? 1 : 0.965 + 0.035 * arrived - 0.012 * gone
                         // A line leaving lifts away as the next one rises
                         // into the same place, rather than sitting under it.
-                        let makesWay: Double = outgoing && !composition.fillsStage
+                        let makesWay: Double = outgoing && !composition.fillsStage && !rollsOn(after: index, in: lines)
                             ? Self.incomingArrival(after: index, in: lines, time: time) { handOver(after: $0, in: lines) } : 0
                         let travel: Double = (1 - arrived) * 0.20 - gone * 0.10 - 0.30 * makesWay
                         let slide: CGFloat = pinned ? 0 : CGFloat(travel) * baseSize
                         lineView
+                            .modifier(PortalFoot(on: composition == .portal && (!reading.isEmpty || (place == .below && translation?.isEmpty == false)), stage: stageSize))
                             .opacity(stagePresence)
                             .scaleEffect(swell)
                             .offset(y: slide)
@@ -1915,7 +1951,7 @@ struct LyricLayer: View {
                     let set = Self.fittedTranslation(size: readingSize, width: stageSize.width * Self.translationWidth, fitScale: fit.userScale)
                     SungCaption(words: reading, time: time, font: settings.lyricFont(size: set.size, hero: false, mood: mood), size: set.size,
                                 width: set.width, sweeps: line.wordTimed)
-                        .opacity(pose.progress * (1 - textExit))
+                        .opacity(pose.progress * (1 - textExit) * written)
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
                 }
                 // A translation from the lyric source sits under its line as
@@ -1925,7 +1961,7 @@ struct LyricLayer: View {
                 if !rolls, place == .below, let translation, !translation.isEmpty {
                     TranslationLine(text: translation, font: translationFont, width: fitted.width,
                                     lines: 2)
-                        .opacity(pose.progress * (1 - textExit))
+                        .opacity(pose.progress * (1 - textExit) * written)
                         .layoutValue(key: LineAndTranslations.Spills.self, value: true)
                 }
                 }
@@ -1936,7 +1972,7 @@ struct LyricLayer: View {
                     if rolls, place.overWords, let translation, !translation.isEmpty {
                         TranslationLine(text: translation, font: settings.lyricFont(size: translationSize, hero: false, mood: mood),
                                         width: stageSize.width * Self.translationWidth, lines: 2)
-                            .opacity(pose.progress * (1 - textExit))
+                            .opacity(pose.progress * (1 - textExit) * written)
                             .padding(.top, baseSize * 0.2)
                     }
                 }
@@ -1956,7 +1992,7 @@ struct LyricLayer: View {
                                                 width: stageSize.width * Self.translationWidth, lines: 2)
                             }
                         }
-                        .opacity(pose.progress * (1 - textExit))
+                        .opacity(pose.progress * (1 - textExit) * written)
                         .padding(.bottom, baseSize * 0.2 + bandFoot)
                     }
                 }
@@ -1974,7 +2010,9 @@ struct LyricLayer: View {
                 .modifier(FittedLyricStage(available: fit.available, userScale: fit.userScale, neutral: fit.neutral))
                 // Set no wider than the stage, and placed, by `LyricLineStack`.
                 .layoutValue(key: LyricLineStack.LineKey.self, value: .init(fit: fit,
-                    presence: previewing ? nil : pose.progress * (1 - pose.exit), footClearance: lineFoot))
+                    presence: previewing ? nil : pose.progress * (1 - pose.exit), footClearance: lineFoot,
+                    roll: roll(index, in: scene, time: time, live: live,
+                               peek: baseSize * 1.25 * userScale + (place == .above && translation?.isEmpty == false ? translationSize * 1.5 : 0))))
             }
         } else {
             Color.clear
@@ -3182,6 +3220,24 @@ final class LyricNoteHolder: ObservableObject {
     let memory = LyricNoteMemory()
 }
 
+/// Portal's words pass its window from under it as well: they fade out by the
+/// foot of the stage while a romanisation or a translation is written there.
+private struct PortalFoot: ViewModifier {
+    let on: Bool
+    let stage: CGSize
+
+    func body(content: Content) -> some View {
+        if on {
+            content.mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.945), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .padding(.horizontal, -stage.width).padding(.top, -stage.height)
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// A held line moving aside for the lines that started under it (see
 /// `LyricLayer.heldShift`): smaller, and -- placed by `LyricLineStack` --
 /// above them. `travel` is nil for a line that is not held.
@@ -3223,6 +3279,32 @@ struct LyricLineStack: Layout {
         /// translation) keeps, clear of a kept title card
         /// (`LyricLayer.titleFootInset`); 0 for anywhere on the stage.
         var footClearance: CGFloat = 0
+        /// How it comes up from under the line before it, if it does.
+        var roll: Roll? = nil
+    }
+
+    /// A line whose first word waits under the line still being sung, and
+    /// comes up into the middle as that one goes: the two move as one, as a
+    /// page is scrolled. The word used to wait where it would be sung, which
+    /// is where the line before it still stood (the owner, 24 Dec 2026).
+    struct Roll: Equatable {
+        /// 0 while it waits, 1 in its place.
+        var up: Double
+        /// How far its first word has faded in.
+        var comes: Double
+        /// How much of it has to be on the stage as it waits: its first row.
+        var peek: CGFloat
+
+        static let duration = 0.44, lead = 0.12
+
+        /// `leaves`: when the line before starts to go; `appears`: when the
+        /// first word starts to show; `onset`: when it is sung. Where the
+        /// line before is long gone it waits in its own place.
+        init(time: Double, leaves: Double, appears: Double, onset: Double, peek: CGFloat) {
+            up = Easing.smoothstep((time - min(leaves, onset - Self.lead)) / Self.duration)
+            comes = Easing.smoothstep((time - appears) / 0.28)
+            self.peek = peek
+        }
     }
 
     struct LineKey: LayoutValueKey {
@@ -3277,6 +3359,19 @@ struct LyricLineStack: Layout {
             result[index] = -lift
             guard item.held == nil, let presence = line.presence else { continue }
             middle = max(middle, (extent(item) / 2 + lift) * CGFloat(min(1, max(0, presence))))
+        }
+        for (index, item) in items.enumerated() {
+            guard let line = item.line, let roll = line.roll,
+                  let before = items[..<index].lastIndex(where: { $0.line != nil && ($0.held ?? 0) <= 0 }) else { continue }
+            let half = extent(items[before]) / 2, apart = half + gap + extent(item) / 2
+            // Where the line before leaves too little room under it, it
+            // makes some by moving up, no further than the stage's top.
+            let room = max(0, min(half + gap + roll.peek - stageHeight / 2, stageHeight / 2 - half))
+            let up = CGFloat(roll.up), comes = CGFloat(roll.comes)
+            result[index] += (apart - room * comes) * (1 - up)
+            for earlier in 0...before where items[earlier].line != nil && (items[earlier].held ?? 0) <= 0 {
+                result[earlier] -= (apart * up + room * (1 - up)) * comes
+            }
         }
         var top = -middle
         for index in items.indices.reversed() {
