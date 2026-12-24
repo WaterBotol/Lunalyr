@@ -283,14 +283,17 @@ struct DesktopPlayerView: View {
                 PlayerBackdrop(artwork: now.track == nil ? nil : now.artwork, palette: palette, open: open, moving: alive)
                 // Framed, the cover lies on the card's own ground.
                 if !style.melts, !open, now.track != nil, now.artwork != nil { PlayerGround(artwork: now.artwork, palette: palette, moving: alive).opacity(PlayerStyle.framedGround) }
-                if isBook, open { PlayerWeave(open: true) }
+                if isBook, open { PlayerWeave(everywhere: true) }
+                if style == .framed { PlayerMount() }
             }
             coverButton(now: now, whole: pane == .song)
             if !maskRender, style.melts, now.track != nil, now.artwork != nil {
                 PlayerFoot(artwork: now.artwork, palette: palette, moving: alive && pane == .song).opacity(pane == .song ? 1 : 0)
             }
             if !maskRender, isBook, !open { PlayerWeave() }
+            if !maskRender, !style.melts, !open { PlayerBevel(palette: palette) }
             if !maskRender, style.melts { PlayerLight(pointer: pointer, on: !look.reduceMotion).opacity(pane == .song ? 1 : 0) }
+            if !maskRender, isBook { PlayerBinding(artwork: now.track == nil ? nil : now.artwork, palette: palette, pointer: pointer) }
             Group {
                 switch pane {
                 case .song: songPane(now: now, palette: palette, shown: shown)
@@ -305,7 +308,6 @@ struct DesktopPlayerView: View {
         .frame(width: Self.width, height: Self.height, alignment: .topLeading)
         .clipShape(shape)
         .overlay { if !maskRender { PlayerRim() } }
-        .overlay { if isBook, !maskRender { PlayerFoil(palette: palette) } }
         .overlay(shape.strokeBorder(P.Line.hairline(look), lineWidth: P.Line.width))
         .onContinuousHover { phase in
             guard !maskRender, !look.reduceMotion else { return }
@@ -467,6 +469,7 @@ struct DesktopPlayerView: View {
         let artist = track?.artist ?? "Search to start something"
         let album = track?.album.flatMap { $0.isEmpty || $0 == track?.title ? nil : $0 }
         return VStack(alignment: isBook ? .center : .leading, spacing: 2) {
+            if isBook { PlayerOrnament(palette: palette).padding(.bottom, 5) }
             Text(track?.title ?? now.idleTitle)
                 .font(P.TypeScale.song(style))
                 .lineLimit(1).minimumScaleFactor(0.7)

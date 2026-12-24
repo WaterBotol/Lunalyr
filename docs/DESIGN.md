@@ -249,10 +249,13 @@ squircle-shaped badges or icon tiles as ornament).
   (75 % under Increase Contrast) and their title and artist in tertiary ink, never below 4.5:1; the
   playing row lit at 16 % with a waveform, counts in tertiary monospaced digits.
 - **Styles** (`PlayerStyle`): the same card in each, its size, shape, stack, light and controls; only the
-  edge, the type and where the cover lies differ. Standard is what is described above. **Book**: a 1.25 pt
-  line of pale foil 12 pt inside the edge and a hair 4 pt inside that, following its corners; Book's serif,
-  centred; a weave in the ground, only ever darker than it. **Framed**: the cover whole, 364 pt, in the
-  card's 24 pt margin on its own ground, the title at 25 pt under it. A cloth board, a small glass panel
+  edge, the type and where the cover lies differ. Standard is what is described above. **Book**: a 14 pt border of
+  woven cloth on the album's ground, inside the card's shape; a 1.5 pt line of foil and a hair 4 pt inside
+  it, their corners cut in a curve with four petals in each; the same petals between two rules over the
+  title; Book's serif, centred. The foil's bright band follows the pointer. The weave is full under the
+  song and a third as strong over the cover. **Framed**: the cover whole, 364 pt, in the card's 24 pt
+  margin of heavy paper, its edge cut 3 pt on a slant (dark at the top, lit at the foot); the title at
+  25 pt under it. Textures only ever darken the ground (`PlayerTexture`), so type keeps its 7:1. A cloth board, a small glass panel
   and a film of the book closing were tried: not the player's shape, and turned down.
 - **Behind it** the lyrics are 4 pt out of focus at half strength; 1.5 pt at 85 % while the bar is dragged.
 - **Note** over the card: `note` type in a capsule, 12 pt above the card, readable for 2.5–7 s.

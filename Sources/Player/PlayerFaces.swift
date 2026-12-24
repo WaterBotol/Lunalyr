@@ -100,7 +100,7 @@ private struct PlayerFaceView: View {
         let palette = ArtworkPalette.of(artwork), width = DesktopPlayerView.width
         ZStack(alignment: .topLeading) {
             PlayerBackdrop(artwork: artwork, palette: palette, open: false)
-            if !style.melts { PlayerGround(artwork: artwork, palette: palette).opacity(PlayerStyle.framedGround) }
+            if !style.melts { PlayerGround(artwork: artwork, palette: palette).opacity(PlayerStyle.framedGround); PlayerMount() }
             let side = style.melts ? width : PlayerStyle.framedCover
             Image(nsImage: artwork).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                 .scaleEffect(1 + 2 * PlayerCoverLean<Color>.reach / width + 0.004)
@@ -109,10 +109,12 @@ private struct PlayerFaceView: View {
                 .mask { PlayerCoverMelt(whole: style.melts) }
                 .padding(style.melts ? 0 : DesktopPlayerView.padding)
             if style.melts { PlayerFoot(artwork: artwork, palette: palette) }
-            if style == .book { PlayerWeave() }
+            if style == .book { PlayerWeave(); PlayerBinding(artwork: artwork, palette: palette, pointer: PlayerPointer()) }
+            if !style.melts { PlayerBevel(palette: palette) }
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
                 VStack(alignment: style == .book ? .center : .leading, spacing: 2) {
+                    if style == .book { PlayerOrnament(palette: palette).padding(.bottom, 5) }
                     Text(title).font(P.TypeScale.song(style)).lineLimit(1).minimumScaleFactor(0.7)
                     Text([artist, album ?? ""].filter { !$0.isEmpty }.joined(separator: " \u{00B7} "))
                         .font(P.TypeScale.artist(style)).foregroundStyle(P.Ink.secondary.color(look)).lineLimit(1)
@@ -140,7 +142,7 @@ private struct PlayerFaceView: View {
         .frame(width: width, height: DesktopPlayerView.height, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: DesktopPlayerView.radius, style: .continuous))
         .overlay { PlayerRim() }
-        .overlay { if style == .book { PlayerFoil(palette: palette) } }
+
     }
 }
 
