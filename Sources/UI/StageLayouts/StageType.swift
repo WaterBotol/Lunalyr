@@ -144,10 +144,11 @@ extension StageLyricView {
                 .modifier(StageLetterHook(letters: letters)).livelyLetters()
             if let swept, swept > 0, swept < 1 {
                 waitingText(run, sample.sung, waiting: 1, size: size)
-                    .modifier(StageLetterHook(letters: letters)).livelyLetters(particles: false)
+                    .modifier(StageLetterHook(letters: letters)).livelyLetters(particles: false, sweep: swept)
                     .stageSweep(swept, text: run.text, moving: true, size: size)
             }
         }
+        .environment(\.lyricStageLetters, letters)
         .font(font(size, hero: true, id: run.id))
         .lineLimit(1).fixedSize()
         .background { if tile { tileBackground(true, size: size, run: run).opacity(waiting + (1 - waiting) * Easing.smoothstep((time - run.start + 0.04) / 0.12)) } }
@@ -198,17 +199,16 @@ struct StageRise {
 
 struct StageLetterHook: ViewModifier {
     let letters: StageLetters?
+    @Environment(\.lyricEntrance) private var entrance
     func body(content: Content) -> some View {
-        if #available(macOS 15.0, *), let letters { content.textRenderer(StageLetterRenderer(letters: letters)) } else { content }
+        // (In an entrance `LetterEntranceRenderer` draws them, in the same places.)
+        if #available(macOS 15.0, *), let letters, entrance == nil { content.textRenderer(StageLetterRenderer(letters: letters)) } else { content }
     }
 }
 
-@available(macOS 15.0, *)
-struct StageLetterRenderer: TextRenderer {
-    let letters: StageLetters
-
-    var displayPadding: EdgeInsets {
-        switch letters {
+extension StageLetters {
+    var padding: EdgeInsets {
+        switch self {
         case .rise(let rise):
             let side = abs(rise.from.width) + 8, tall = rise.up * 0.4 + 8
             return EdgeInsets(top: tall, leading: side, bottom: tall, trailing: side)
@@ -217,11 +217,47 @@ struct StageLetterRenderer: TextRenderer {
         }
     }
 
+    /// Moves `c` from a letter's place in its line to its place on the wheel
+    /// or the drum; `middle`: the word's. False when nothing of it is seen.
+    func place(_ rect: CGRect, baseline: CGFloat, middle: CGFloat, in c: inout GraphicsContext) -> Bool {
+        switch self {
+        case .rise: return true
+        case .roll(let roll):
+            let local = CGPoint(x: rect.midX, y: baseline - roll.lift0)
+            let x = Double(roll.x + local.x - middle), y = Double(roll.baseline - roll.lift0)
+            let off = roll.off(at: x), seen = HingeWheel.seen(off)
+            guard seen > 0.004 else { return false }
+            let place = roll.wheel.affine(x: x, y: y, off: off, raised: roll.raised)
+            c.opacity *= seen
+            // From the wheel's own coordinates to this text's.
+            c.translateBy(x: place.at.x - roll.x + middle, y: place.at.y - roll.baseline + baseline)
+            c.concatenate(CGAffineTransform(a: place.across, b: 0, c: place.lean, d: place.tall, tx: 0, ty: 0))
+            c.translateBy(x: -local.x, y: -local.y)
+        case .turn(let spot):
+            let local = CGPoint(x: rect.midX, y: baseline - spot.lift), anchor = spot.anchor
+            let dx = Double(local.x - middle), seen = CarouselDrum.seen(spot.angle(dx))
+            guard seen > 0.004 else { return false }
+            let place = spot.project(dx, up: spot.lift)
+            c.opacity *= seen
+            // From the drum's own coordinates to this text's.
+            c.translateBy(x: place.x - anchor.x + middle, y: place.y - anchor.y + baseline)
+            c.concatenate(spot.shape(dx, up: spot.lift))
+            c.translateBy(x: -local.x, y: -local.y)
+        }
+        return true
+    }
+}
+
+@available(macOS 15.0, *)
+struct StageLetterRenderer: TextRenderer {
+    let letters: StageLetters
+
+    var displayPadding: EdgeInsets { letters.padding }
+
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         let slices = layout.flatMap { line in line.flatMap { run in Array(run) } }
         guard let first = slices.first else { return }
-        switch letters {
-        case .rise(let rise):
+        if case .rise(let rise) = letters {
             let base = first.typographicBounds.origin.y
             if rise.age < 0.9 {
                 context.clip(to: Path(CGRect(x: -4000, y: base - rise.up, width: 8000, height: rise.up + rise.down)))
@@ -233,39 +269,13 @@ struct StageLetterRenderer: TextRenderer {
                 c.translateBy(x: rise.from.width * (1 - come), y: rise.from.height * (1 - come))
                 c.draw(slice, options: come < 1 ? .disablesSubpixelQuantization : [])
             }
-        case .roll(let roll):
-            let left = slices.map(\.typographicBounds.rect.minX).min() ?? 0, right = slices.map(\.typographicBounds.rect.maxX).max() ?? 0
-            let middle = (left + right) / 2
-            for slice in slices {
-                let bounds = slice.typographicBounds, local = CGPoint(x: bounds.rect.midX, y: bounds.origin.y - roll.lift0)
-                let x = Double(roll.x + local.x - middle), y = Double(roll.baseline - roll.lift0)
-                let off = roll.off(at: x), seen = HingeWheel.seen(off)
-                guard seen > 0.004 else { continue }
-                let place = roll.wheel.affine(x: x, y: y, off: off, raised: roll.raised)
-                var c = context
-                c.opacity *= seen
-                // From the wheel's own coordinates to this text's.
-                c.translateBy(x: place.at.x - roll.x + middle, y: place.at.y - roll.baseline + bounds.origin.y)
-                c.concatenate(CGAffineTransform(a: place.across, b: 0, c: place.lean, d: place.tall, tx: 0, ty: 0))
-                c.translateBy(x: -local.x, y: -local.y)
-                c.draw(slice, options: .disablesSubpixelQuantization)
-            }
-        case .turn(let spot):
-            let left = slices.map(\.typographicBounds.rect.minX).min() ?? 0, right = slices.map(\.typographicBounds.rect.maxX).max() ?? 0
-            let middle = (left + right) / 2, anchor = spot.anchor
-            for slice in slices {
-                let bounds = slice.typographicBounds, local = CGPoint(x: bounds.rect.midX, y: bounds.origin.y - spot.lift)
-                let dx = Double(local.x - middle), seen = CarouselDrum.seen(spot.angle(dx))
-                guard seen > 0.004 else { continue }
-                let place = spot.project(dx, up: spot.lift)
-                var c = context
-                c.opacity *= seen
-                // From the drum's own coordinates to this text's.
-                c.translateBy(x: place.x - anchor.x + middle, y: place.y - anchor.y + bounds.origin.y)
-                c.concatenate(spot.shape(dx, up: spot.lift))
-                c.translateBy(x: -local.x, y: -local.y)
-                c.draw(slice, options: .disablesSubpixelQuantization)
-            }
+            return
+        }
+        let rects = slices.map(\.typographicBounds.rect), middle = ((rects.map(\.minX).min() ?? 0) + (rects.map(\.maxX).max() ?? 0)) / 2
+        for (slice, rect) in zip(slices, rects) {
+            var c = context
+            guard letters.place(rect, baseline: slice.typographicBounds.origin.y, middle: middle, in: &c) else { continue }
+            c.draw(slice, options: .disablesSubpixelQuantization)
         }
     }
 }

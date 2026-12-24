@@ -88,7 +88,7 @@ struct AnimationPage: View {
                        selectedTitle: \.title) {
                 // An entrance this layout leaves out for word-timed lyrics is
                 // marked (lines without word timing still enter with it), or,
-                // in Hinge, Portal and Mosaic, not listed unless chosen.
+                // in Road, not listed unless chosen.
                 let choices = EntranceSupport.menuChoices(in: s.lyricComposition, selected: s.arrival(in: style))
                 ForEach(EntranceSupport.groups(choices), id: \.title) { group in
                     Section(group.title) {

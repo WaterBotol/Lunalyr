@@ -120,7 +120,7 @@ extension StageMotion {
     /// front. `starts`: each face's first onset. A line that takes the stage
     /// over from the one before starts a face early; one that hands it on
     /// goes a face further.
-    static func hingePosition(starts: [Double], at time: Double, speed: Double, carry: StageCarry?) -> Double {
+    static func hingePosition(starts: [Double], at time: Double, speed: Double, carry: StageCarry?, stands: Bool = false) -> Double {
         guard let first = starts.first else { return 0 }
         var place = 0.0
         for (k, start) in starts.enumerated().dropFirst() {
@@ -129,7 +129,7 @@ extension StageMotion {
             place += hingeRoll(time - start + lead, speed: speed)
         }
         if let hand = carry?.incoming { place -= 1 - hingeRoll(time - hingeHandover(hand)) }
-        else { place -= 0.9 * (1 - StageCurve.spring(time - first + lead + 0.1, 12)) }
+        else if !stands { place -= 0.9 * (1 - StageCurve.spring(time - first + lead + 0.1, 12)) }
         if let hand = carry?.outgoing { place += hingeRoll(time - hingeHandover(hand)) }
         return place
     }
@@ -170,7 +170,8 @@ extension StageLyricView {
         let starts = faces.map { runs[$0.lowerBound].start }
         let reads = runs.contains { Self.reading(of: $0, in: readings) != nil }
         let height = Double(size) * (reads ? 1.62 : 1.16)
-        let place = { (t: Double) in StageMotion.hingePosition(starts: starts, at: t, speed: speed, carry: carry) }
+        let mode = wordByWord(runs)
+        let place = { (t: Double) in StageMotion.hingePosition(starts: starts, at: t, speed: speed, carry: carry, stands: mode.stands) }
         let still = Double(faces.lastIndex { $0.lowerBound < max(1, shown.count) } ?? 0)
         let turning = reduceMotion ? 0 : min(5, abs(place(time + 0.01) - place(time - 0.01)) / 0.02)
         let wheel = HingeWheel(height: height, back: height * 0.14 * turning)
@@ -190,7 +191,7 @@ extension StageLyricView {
             }
         }
         let gone: Double = Easing.smoothstep((time - exitStart) / 0.4)
-        let come: Double = reduceMotion ? 1 : carry?.incoming.map { Easing.smoothstep((time - StageMotion.hingeHandover($0)) / 0.12) }
+        let come: Double = reduceMotion || mode.stands ? 1 : carry?.incoming.map { Easing.smoothstep((time - StageMotion.hingeHandover($0)) / 0.12) }
             ?? Easing.smoothstep((time - (runs.first?.start ?? 0) + StageMotion.lead + 0.1) / 0.16)
         StagePins(pins: words.flatMap { word -> [StagePins.Pin] in
             let base = stageSize.height / 2 + word.size * (reads ? 0.14 : 0.35)
@@ -204,10 +205,11 @@ extension StageLyricView {
                                      width: Double(word.line) * (backwards ? -1 : 1),
                                      raised: reduceMotion ? 0 : height * (0.26 * StageCurve.hold(run, at: time) + 0.07 * sin(.pi * StageCurve.sung(run, at: time))))
                 let below = under(roll, size: word.size)
-                let waiting = waitingShare(run)
+                let shown = wordShown(word.id, of: runs, mode: mode, waiting: waitingShare(run), size: word.size), waiting = shown.waiting
                 stageWord(run, of: runs.count, size: word.size, waiting: waiting, letters: letters ? .roll(roll) : nil)
                     .wordAction(accent(run), start: run.start, end: run.end, time: time, size: word.size, glow: sample(run, of: runs.count).glow)
                     .environment(\.lyricActionOnCard, tiled(run))
+                    .stageEntrance(shown)
                     .modifier(HingeRollWhole(roll: letters ? nil : roll, baseline: boxes[word.id].ascent / 100 * word.size))
                     .lyricShadow(0.3, radius: 8, y: 3)
                 ZStack {
@@ -216,6 +218,7 @@ extension StageLyricView {
                                  waiting: waiting, letters: LivelyGlyphHook.lettersCanMove && !reduceMotion ? .roll(below) : nil)
                         .modifier(HingeRollWhole(roll: LivelyGlyphHook.lettersCanMove && !reduceMotion ? nil : below, baseline: word.size * 0.34))
                 }
+                .opacity(shown.opacity)
             }
         }
         .frame(width: stageSize.width, height: stageSize.height)

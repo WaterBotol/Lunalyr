@@ -739,8 +739,10 @@ struct StageSweep: ViewModifier {
     let size: CGFloat
 
     @Environment(\.lyricEntrance) private var entrance
+    @Environment(\.lyricVoice) private var voice
 
     func body(content: Content) -> some View {
+        let moving = moving || voice != nil
         content.mask {
             if let progress, entrance == nil {
                 LyricSweepMask(progress: progress, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather)

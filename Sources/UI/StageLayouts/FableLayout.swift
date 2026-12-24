@@ -13,8 +13,12 @@ import SwiftUI
 // flick of the pen; a held word is written slowly over the time it is sung,
 // and a quick run hops in as one group. A long line turns the page by
 // phrase: a page holds at most two phrases, and the old page folds away about
-// its spine before the next is begun. Nothing moves once landed, and nothing
+// its spine before the next is begun. Nothing
 // decorates a word (no stars, brackets or underlines).
+//
+// (The owner, 24 Dec 2026: "make it feel alive".) A word's letters hop as
+// the voice goes through them (`LetterVoice`), a landing knocks the words
+// round it (`fableJolt`), and the page sways and comes slowly closer.
 
 extension StageLyricView {
     /// Fable's entry point, called by the dispatcher (`StageLyricView.layout`).
@@ -47,14 +51,36 @@ extension StageLyricView {
                     .visualEffect { page, geometry in
                         page.scaleEffect(LyricStageFit.scale(content: geometry.size, available: available))
                     }
-                    // The page folds away about its spine (the edge reading starts from).
-                    .scaleEffect(x: reduceMotion ? 1 : max(0.001, 1 - turn * 0.85), y: 1,
-                                 anchor: plan.rightToLeft ? .trailing : .leading)
+                    // The page is never quite still: it comes slowly closer
+                    // and sways, as if held.
+                    .scaleEffect(reduceMotion ? 1 : Self.fableNear(plan.pages[index], at: time))
+                    .rotationEffect(.degrees(reduceMotion ? 0 : 0.8 * sin((time - plan.pages[index].start) * 0.7) * (seed.isMultiple(of: 2) ? 1 : -1)))
+                    // It is turned over about its spine (the edge reading starts from).
+                    .rotation3DEffect(.degrees(reduceMotion ? 0 : (plan.rightToLeft ? 80 : -80) * turn), axis: (x: 0, y: 1, z: 0),
+                                      anchor: plan.rightToLeft ? .trailing : .leading, perspective: 0.35)
                     .brightness(reduceMotion ? 0 : -0.3 * turn)
-                    .opacity(1 - turn)
+                    .opacity(reduceMotion ? 1 - turn : 1 - Easing.smoothstep((turn - 0.45) / 0.55))
             }
         }
         .frame(width: stage.width, height: stage.height)
+    }
+
+    /// How close a page has come: a little, more and more slowly.
+    static func fableNear(_ page: FablePlan.Page, at time: Double) -> Double {
+        0.985 + 0.045 * (1 - exp(-max(0, time - page.start) / 3))
+    }
+
+    /// How word `id` is knocked by the others landing on its page: the
+    /// bigger the word and the nearer, the harder, spreading outwards.
+    static func fableJolt(_ id: Int, plan: FablePlan, runs: [StageRun], at time: Double) -> Double {
+        guard !plan.lineTimed, let page = plan.pages.first(where: { $0.runs.contains(id) }) else { return 0 }
+        var sum = 0.0
+        for other in page.runs where other != id && runs[other].start < time && time - runs[other].start < 2 {
+            let far = Double(abs(other - id)), weight: Double
+            switch plan.roles[other] { case .hero: weight = 1; case .focal: weight = 0.7; case .content: weight = 0.4; case .function: weight = 0.15 }
+            sum += weight * LetterVoice.knock(time - runs[other].start - 0.06 - 0.045 * far) / (1 + 0.35 * (far - 1))
+        }
+        return max(-1.2, min(1.2, sum))
     }
 
     private func fablePage(_ page: FablePlan.Page, plan: FablePlan, style: FableStyle, runs: [StageRun],
@@ -89,9 +115,12 @@ extension StageLyricView {
             : FablePose()
         let side: Double = plan.rightToLeft ? -1 : 1
         let live = Self.torqueLive(run, runs: runs, at: time)
+        let jolt = reduceMotion ? 0 : Self.fableJolt(run.id, plan: plan, runs: runs, at: time)
         fableFace(run, size: size, live: live, sample: sample(run, of: runs.count), lineTimed: plan.lineTimed,
                   landsItself: native && role != .function)
             .environment(\.lyricEntrance, plan.lineTimed ? nil : enteringLetters(run, size: size))
+            .environment(\.lyricVoice, plan.lineTimed ? nil : LetterVoice.make(.dance, text: run.text, start: run.start, end: run.end, at: time,
+                size: size, seed: UInt64(abs(seed &+ run.id)), still: reduceMotion || moves(run)))
             // A word the pen used to write in with a sweep now just fades
             // in on the stroke's beat (the owner, 19 Nov 2026: "get rid of
             // that").
@@ -99,11 +128,37 @@ extension StageLyricView {
             .scaleEffect(CGFloat(pose.scale), anchor: .bottom)
             .rotationEffect(.degrees(pose.spin * side), anchor: .bottom)
             .offset(y: size * CGFloat(pose.lift))
+            .rotationEffect(.degrees(jolt * (run.id.isMultiple(of: 2) ? 2.4 : -2.4)), anchor: .bottom)
+            .offset(y: -unit * 0.09 * CGFloat(jolt))
             .rotation3DEffect(.degrees(entrance.native ? 0 : entrance.fold), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
             .rotationEffect(.degrees(entrance.native ? 0 : entrance.spin), anchor: .bottom)
             .scaleEffect(entrance.native ? 1 : entrance.scale)
             .offset(entrance.native ? .zero : entrance.offset)
             .opacity(present)
+            .background(alignment: .topLeading) { fableGhost(run, runs: runs, size: size) }
+    }
+
+    /// The word as it waits on the page: every word of it with Reveal sung
+    /// words off, the next one with the preview (`WordByWord`). It goes as
+    /// the word itself lands over it.
+    @ViewBuilder
+    private func fableGhost(_ run: StageRun, runs: [StageRun], size: CGFloat) -> some View {
+        let strength = Self.fableGhost(run.id, runs: runs, mode: wordByWord(runs), at: time, lineTimed: StagePhrases.looksLineTimed(runs))
+        if strength > 0.004 {
+            Text(run.text).font(font(size, hero: true, id: run.id)).foregroundStyle(sample(run, of: runs.count).rest)
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, size * (LyricScript.keepsSyllables(run.text) ? 0.12 : 0.18)).padding(.vertical, size * 0.14)
+                .opacity(strength)
+        }
+    }
+
+    static func fableGhost(_ id: Int, runs: [StageRun], mode: WordByWord, at time: Double, lineTimed: Bool) -> Double {
+        guard !lineTimed, runs.indices.contains(id) else { return 0 }
+        let onset = runs[id].start - StageMotion.lead, gone = 1 - Easing.smoothstep((time - onset) / 0.14)
+        guard mode.reveals else { return 0.36 * gone }
+        guard mode.previews else { return 0 }
+        let since = id > 0 ? runs[id - 1].start - StageMotion.lead : -.infinity
+        return 0.25 * gone * Easing.smoothstep((time - since) / WordPresentation.previewRamp(start: onset, eligibleSince: since))
     }
 
     /// How visible a word that lands with its own move (not written in by
@@ -168,11 +223,11 @@ extension StageLyricView {
     /// A word's size by its role: the line's hero word largest, little
     /// words smallest. A line of one or two words is all set large.
     static func fableSize(_ role: FableRole, wordCount: Int, unit: CGFloat) -> CGFloat {
-        if wordCount <= 2 { return unit * 2.0 }
+        if wordCount <= 2 { return unit * 2.4 }
         switch role {
-        case .hero: return unit * 2.0
-        case .focal: return unit * 1.6
-        case .content: return unit * 1.3
+        case .hero: return unit * 2.4
+        case .focal: return unit * 1.8
+        case .content: return unit * 1.4
         case .function: return unit * 0.95
         }
     }

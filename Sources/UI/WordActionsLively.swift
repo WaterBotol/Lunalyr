@@ -574,6 +574,8 @@ struct LivelyGlyphHook: ViewModifier {
     /// A sung layer: how far the sweep is through the word, for an entrance.
     var sweep: Double? = nil
     @Environment(\.lyricEntrance) private var entrance
+    @Environment(\.lyricVoice) private var voice
+    @Environment(\.lyricStageLetters) private var stage
     @Environment(\.lyricLivelyGlyphs) private var glyphs
     @Environment(\.lyricLivelyParticles) private var particlesAllowed
     /// For the opt-in renders only: draw as macOS 14 does (whole word only).
@@ -600,7 +602,9 @@ struct LivelyGlyphHook: ViewModifier {
             content.textRenderer(LivelyGlyphRenderer(state: glyphs, particles: particles && particlesAllowed, slot: slot,
                                                      frame: LivelyGlyphFrame(), held: held))
         } else if #available(macOS 15.0, *), glyphs == nil, let entrance {
-            content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, first: particles))
+            content.textRenderer(LetterEntranceRenderer(entrance: entrance, held: held, sweep: sweep, first: particles, voice: voice, stage: stage))
+        } else if #available(macOS 15.0, *), glyphs == nil, let voice {
+            content.textRenderer(LetterVoiceRenderer(voice: voice, held: held))
         } else {
             content
         }

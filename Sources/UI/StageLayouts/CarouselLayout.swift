@@ -150,9 +150,10 @@ extension StageLyricView {
             edge += wide + Double(type) * 0.34
         }
         let first = before.count
-        let come = reduceMotion ? 1 : carouselCome(runs), gone: Double = Easing.smoothstep((time - exitStart) / 0.45)
+        let mode = wordByWord(runs)
+        let come = reduceMotion || mode.stands ? 1 : carouselCome(runs), gone: Double = Easing.smoothstep((time - exitStart) / 0.45)
         let swing = { (t: Double) -> Double in
-            let alone: Double = before.isEmpty ? (1 - StageCurve.spring(t - (runs.first?.start ?? 0) + StageMotion.lead + 0.1, 9)) * 2.2 : 0
+            let alone: Double = before.isEmpty && !mode.stands ? (1 - StageCurve.spring(t - (runs.first?.start ?? 0) + StageMotion.lead + 0.1, 9)) * 2.2 : 0
             return StageMotion.carouselPosition(at: places, starts: starts, time: t) - alone * drum.radius
         }
         let still = places.isEmpty ? 0 : places[min(places.count - 1, first + max(0, shown.count - 1))]
@@ -165,7 +166,7 @@ extension StageLyricView {
         return StagePins(pins: near.flatMap { _ in [StagePins.Pin(x: middle.x, y: middle.y), StagePins.Pin(x: middle.x, y: middle.y)] }) {
             ForEach(near, id: \.self) { index in
                 let run = runs[index], size = sizes[first + index], letters = drawsLetters(run)
-                let waiting: Double = ink.mode == .sungSweep ? 0.6 : 0.42
+                let shown = wordShown(index, of: runs, mode: mode, waiting: ink.mode == .sungSweep ? 0.6 : 0.42, size: size), waiting = shown.waiting
                 let spot = CarouselSpot(drum: drum, along: places[first + index] - now, side: side, twist: twist,
                                         raised: reduceMotion ? 0 : drum.radius * 0.08 * StageCurve.hold(run, at: time),
                                         baseline: Double(size) * (reads ? 0.16 : 0.36), lift: Double(size) * 0.35)
@@ -173,6 +174,7 @@ extension StageLyricView {
                 stageWord(run, of: runs.count, size: size, waiting: waiting, letters: letters ? .turn(spot) : nil)
                     .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample(run, of: runs.count).glow)
                     .environment(\.lyricActionOnCard, tiled(run))
+                    .stageEntrance(shown)
                     .modifier(CarouselWhole(spot: letters ? nil : spot, baseline: boxes[index].ascent / 100 * size))
                     .lyricShadow(0.3, radius: 8, y: 3)
                     .offset(x: spot.anchor.x, y: spot.anchor.y)
@@ -184,6 +186,7 @@ extension StageLyricView {
                                  waiting: waiting, letters: alone ? .turn(below) : nil)
                         .modifier(CarouselWhole(spot: alone ? nil : below, baseline: size * 0.34))
                 }
+                .opacity(shown.opacity)
                 .offset(x: below.anchor.x, y: below.anchor.y)
                 .zIndex(depth)
             }

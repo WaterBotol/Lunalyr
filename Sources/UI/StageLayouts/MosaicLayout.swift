@@ -162,6 +162,10 @@ extension StageLyricView {
                              readings: reads, width: width, room: room, tallest: tallest, gap: unit * 0.36)
         }
         let backwards = runs.first.map { LyricScript.isRightToLeft($0.text) } ?? false
+        // The whole block at once (`WordByWord`), or as it is sung: with the
+        // next word there already, the camera makes room for it too.
+        let mode = wordByWord(runs), whole = reduceMotion || (!mode.reveals && !StagePhrases.looksLineTimed(runs)), ahead = mode.previews ? 0.3 : 0
+        let next = runs.firstIndex { $0.start - StageMotion.lead > time }
         let speed = min(2, lineSpeed).squareRoot(), starts = runs.map(\.start)
         var ends = [CGFloat](repeating: 0, count: runs.count)
         for row in block.rows { for (n, index) in row.runs.enumerated() { ends[index] = row.middles[n] + boxes[index].advance / 200 * row.size } }
@@ -169,14 +173,14 @@ extension StageLyricView {
         let tall = block.rows.map { row in reduceMotion ? 1 : 1 + StageMotion.mosaicStand * (runs[row.runs].map { StageCurve.hold($0, at: time) }.max() ?? 0) }
         let heights = zip(block.rows, tall).map { $0.up * CGFloat($1) + $0.down }
         let grown: [Double] = block.rows.map { row in
-            reduceMotion ? 1 : StageCurve.spring(time - starts[row.runs.lowerBound] + StageMotion.mosaicRowLead, StageMotion.mosaicRowPace * speed)
+            whole ? 1 : StageCurve.spring(time + ahead - starts[row.runs.lowerBound] + StageMotion.mosaicRowLead, StageMotion.mosaicRowPace * speed)
         }
         // (Reduce Motion: the camera stands where it will end.)
-        let camera = reduceMotion ? Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: 1e6, speed: 1, stage: stageSize)
-            : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time, speed: speed, stage: stageSize)
+        let camera = whole ? Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: 1e6, speed: 1, stage: stageSize)
+            : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time + ahead, speed: speed, stage: stageSize)
         // The type is set as large as it is or was a moment ago, in steps, and
         // drawn a little smaller: never enlarged, so always sharp.
-        let was = reduceMotion ? camera.near : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time - 0.3, speed: speed, stage: stageSize).near
+        let was = whole ? camera.near : Self.mosaicCamera(block, starts: starts, ends: ends, heights: heights, at: time + ahead - 0.3, speed: speed, stage: stageSize).near
         let set: CGFloat = pow(1.12, (log(max(camera.near, was)) / log(1.12)).rounded(.up))
         let drift: CGFloat = reduceMotion ? 1 : 1 + 0.03 * CGFloat(1 - exp(-max(0, time - (starts.first ?? 0)) / 4))
         let near = min(set, camera.near * drift)
@@ -184,7 +188,8 @@ extension StageLyricView {
         let tops: [CGFloat] = block.rows.indices.map { k in defer { top += (heights[k] + block.gap) * CGFloat(grown[k]) }; return top }
         let words: [MosaicWord] = block.rows.enumerated().flatMap { k, row in
             row.runs.enumerated().compactMap { n, index -> MosaicWord? in
-                guard reduceMotion ? index < shown.count : time > starts[index] - 0.2 else { return nil }
+                let waits = !mode.reveals || (mode.previews && index == next)
+                guard reduceMotion ? index < shown.count || (mode.reveals ? waits : false) : whole || waits && mode.reveals || time > starts[index] - 0.2 else { return nil }
                 return MosaicWord(id: index, row: k, x: backwards ? block.width - row.middles[n] : row.middles[n])
             }
         }
@@ -200,24 +205,28 @@ extension StageLyricView {
         }) {
             ForEach(words) { word in
                 let run = runs[word.id], row = block.rows[word.row], size = row.size * set
-                let letters = drawsLetters(run), count = max(1, run.text.count)
+                // Its own way up into the row, unless an entrance is chosen or it is there already.
+                let own = !whole && !mode.chosen && !mode.previews
+                let shown = own ? WordShown(waiting: 0.78) : wordShown(word.id, of: runs, mode: mode, waiting: 0.5, size: size)
+                let letters = drawsLetters(run) && own, count = max(1, run.text.count)
                 let age = (time - run.start + StageMotion.mosaicWordLead) * speed
                 let aside = word.row % 3 == 1
                 let from = aside ? CGSize(width: (backwards ? -1 : 1) * width * 0.5 * set, height: 0) : CGSize(width: 0, height: (row.height + block.gap) * set)
-                let come = reduceMotion ? 1 : StageCurve.spring(age, StageMotion.mosaicWordPace)
+                let come = !own ? 1 : StageCurve.spring(age, StageMotion.mosaicWordPace)
                 // Words before the one being sung step back a little.
-                let next = word.id + 1 < runs.count ? runs[word.id + 1].start : .infinity
-                let past: Double = Easing.smoothstep((time - next + 0.05) / 0.5)
+                let after = word.id + 1 < runs.count ? runs[word.id + 1].start : .infinity
+                let past: Double = Easing.smoothstep((time - after + 0.05) / 0.5)
                 let leave: Double = pow(Easing.smoothstep((time - leaves - Double(word.row) * 0.03) / 0.34), 1.3)
                 VStack(spacing: Self.readingGap(size)) {
-                    stageWord(run, of: runs.count, size: size, waiting: 0.78,
+                    stageWord(run, of: runs.count, size: size, waiting: shown.waiting,
                               letters: letters ? .rise(StageRise(age: age, step: min(0.028, 0.16 / Double(count)), pace: StageMotion.mosaicWordPace, from: from,
                                                                  up: (row.up + block.gap * 0.45) * set,
                                                                  down: (reads ? boxes[word.id].descent / 100 * row.size : row.down + block.gap * 0.45) * set)) : nil)
                         .wordAction(accent(run), start: run.start, end: run.end, time: time, size: size, glow: sample(run, of: runs.count).glow)
                         .environment(\.lyricActionOnCard, tiled(run))
+                        .stageEntrance(shown)
                     stageReading(run, of: runs.count, size: size, maxWidth: max(size, boxes[word.id].advance / 100 * size), waiting: 0, letters: nil)
-                        .opacity(come)
+                        .opacity(come * shown.opacity)
                 }
                 .offset(x: letters ? 0 : from.width * 0.3 * CGFloat(1 - come), y: letters ? 0 : from.height * 0.4 * CGFloat(1 - come))
                 .opacity((letters ? 1 : come) * (1 - 0.36 * past) * (1 - Easing.smoothstep(leave * 1.4)))
@@ -227,6 +236,7 @@ extension StageLyricView {
             }
         }
         .frame(width: stageSize.width, height: stageSize.height)
+        .opacity(whole && !reduceMotion ? Easing.smoothstep((time - (starts.first ?? 0) + StageMotion.lead + 0.1) / 0.25) : 1)
     }
 
     struct MosaicWord: Identifiable {

@@ -173,17 +173,22 @@ struct LetterEntranceRenderer: TextRenderer {
     var sweep: Double? = nil
     /// The first of a word's layers, which draws its preview (`ghost`).
     var first = true
+    /// The voice already going through it.
+    var voice: LetterVoice? = nil
+    /// Where a stage layout puts each letter: the entrance is made there.
+    var stage: StageLetters? = nil
 
     var displayPadding: EdgeInsets {
         let room = entrance.size * 1.9 + 12
-        return EdgeInsets(top: room, leading: room, bottom: room, trailing: room)
+        guard let own = stage?.padding else { return EdgeInsets(top: room, leading: room, bottom: room, trailing: room) }
+        return EdgeInsets(top: max(room, own.top), leading: max(room, own.leading), bottom: max(room, own.bottom), trailing: max(room, own.trailing))
     }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         var slices: [Text.Layout.RunSlice] = []
         for line in layout { for run in line {
             // (A symbol set after the word stays where it is.)
-            if run[LivelyStill.self] != nil { context.draw(run) } else { slices += Array(run) }
+            if run[LivelyStill.self] != nil, stage == nil { context.draw(run) } else { slices += Array(run) }
         } }
         guard !slices.isEmpty else { return }
         let rects = slices.map(\.typographicBounds.rect), em = max(1, entrance.size), side: CGFloat = entrance.rightToLeft ? -1 : 1
@@ -212,7 +217,9 @@ struct LetterEntranceRenderer: TextRenderer {
                     c.opacity *= Easing.smoothstep((sweep - reading) * Double(max(2, slices.count)) + 0.5)
                     if c.opacity < 0.004 { if entrance.style == .unfold { opened += rect.width * CGFloat(LetterEntrance.open(index, count: letters.count, u)) }; continue }
                 }
+                if let stage, !stage.place(rect, baseline: base, middle: left + wide / 2, in: &c) { continue }
                 held?.apply(along: share, count: slices.count, rect: rect, baseline: base, to: &c)
+                voice?.apply(index: slice, share: share, rect: rect, baseline: base, to: &c)
                 if first, entrance.ghost > 0, sweep == nil {
                     var ghost = c
                     ghost.opacity *= entrance.ghost * (1 - Easing.smoothstep(u / 0.2))

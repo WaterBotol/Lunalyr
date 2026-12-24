@@ -166,18 +166,18 @@ final class FableRenderTests: XCTestCase {
         }
     }
 
-    /// Once every word has landed the line holds still: nothing loops on while
-    /// it is held, and it is gone once it has left.
-    func testSettledLineHoldsStillAndLeaves() throws {
+    /// Under Reduce Motion the landed line holds still (otherwise its page
+    /// sways, 24 Dec 2026), and either way it is gone once it has left.
+    func testSettledLineHoldsStillUnderReduceMotionAndLeaves() throws {
         let display = Self.displays[1]
         let settings = Self.settings()
         for c in [Self.cases[0], Self.cases[4]] {
             let lastStart = c.words.map(\.start).max() ?? 1
-            func draw(_ time: Double, exit: Double = .infinity) throws -> NSBitmapImageRep {
-                try Self.bitmap(Self.stage(c, on: display, at: time, settings: settings, exitStart: exit)
+            func draw(_ time: Double, exit: Double = .infinity, still: Bool = false) throws -> NSBitmapImageRep {
+                try Self.bitmap(Self.stage(c, on: display, at: time, settings: settings, reduceMotion: still, exitStart: exit)
                     .frame(width: display.stage.width, height: display.stage.height), scale: 0.25)
             }
-            XCTAssertEqual(try draw(lastStart + 1).tiffRepresentation, try draw(lastStart + 4).tiffRepresentation,
+            XCTAssertEqual(try draw(lastStart + 1, still: true).tiffRepresentation, try draw(lastStart + 4, still: true).tiffRepresentation,
                            "\(c.name) still moves after its words have landed")
             let gone = try draw(lastStart + 3, exit: lastStart + 2)
             var most: CGFloat = 0

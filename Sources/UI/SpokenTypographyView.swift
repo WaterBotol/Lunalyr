@@ -170,7 +170,8 @@ struct SpokenTypographyView: View {
                         : .hidden
                     token(word, next: next, rank: rank, size: stage, arrival: arrival,
                           intensity: intensity, eligibleSince: eligible, highlight: highlight,
-                          handover: word.index + 1 < prepared.count ? prepared[word.index + 1].source.start : nil)
+                          handover: word.index + 1 < prepared.count ? prepared[word.index + 1].source.start : nil,
+                          jolt: reduceMotion ? 0 : Self.jolt(word.index, starts: prepared.map(\.source.start), at: time))
                 }
             }
         }
@@ -185,6 +186,17 @@ struct SpokenTypographyView: View {
         // One spacing unit is 8 pt at the gallery's 46 pt type.
         let unit: CGFloat = 8 / 46
         return composition == .cutout ? 2 * unit : unit
+    }
+
+    /// How word `index` is knocked by the ones that have come after it:
+    /// from one to the next up the column, weaker each time.
+    static func jolt(_ index: Int, starts: [Double], at time: Double) -> Double {
+        var sum = 0.0
+        for later in starts.indices where later > index && later - index <= 5 {
+            let far = Double(later - index)
+            sum += LetterVoice.knock(time - starts[later] - 0.05 * far) / (1 + 0.4 * (far - 1))
+        }
+        return max(-1.2, min(1.2, sum))
     }
 
     /// A rolling window can show words from more than one line.
@@ -212,7 +224,7 @@ struct SpokenTypographyView: View {
 
     private func token(_ token: SpokenTypography.Word, next: Int?, rank: Double, size: CGSize, arrival: WordArrival,
                        intensity: Double, eligibleSince: Double,
-                       highlight: LyricHighlightTiming.Pose = .hidden, handover: Double? = nil) -> some View {
+                       highlight: LyricHighlightTiming.Pose = .hidden, handover: Double? = nil, jolt: Double = 0) -> some View {
         let presence = WordPresence.effective(wordPresence, reduceMotion: reduceMotion)
         let state = RollingTokenState.make(token, next: next, rank: rank, time: time, composition: composition,
             baseSize: baseSize, stageWidth: size.width, intensity: intensity, reduceMotion: reduceMotion,
@@ -254,6 +266,13 @@ struct SpokenTypographyView: View {
         let letters = LetterEntrance.make(arrival, text: token.source.text, start: token.source.start, end: token.source.end, at: time,
             size: token.pointSize, seed: token.seed, whole: whole,
             ghost: settings.previewsNextWord(in: composition) ? 0.3 : 0, parts: token.parts, boundaries: token.boundaries)
+        // The voice going through it (`LetterVoice`).
+        let voice = LetterVoice.make(composition == .spoken ? .press : .jostle, text: token.source.text, start: token.source.start,
+                                     end: token.source.end, at: time, size: token.pointSize, seed: token.seed,
+                                     still: reduceMotion || wordAccent?.action != nil)
+        let side: Double = token.hash % 2 == 0 ? 1 : -1
+        // Pressed onto the wall: a piece rocks as its label comes down on it.
+        let pressed = composition == .cutout && !reduceMotion ? LetterVoice.knock(time - token.source.start - 0.05) : 0
         return RollingUnit(token: token,
                            colour: colours.rest,
                            sung: colours.sung, tint: colours.sweeps ? sung : 0, sweeps: colours.sweeps,
@@ -294,6 +313,7 @@ struct SpokenTypographyView: View {
                 arrival: presentation.arrival, maxTurn: state.maxTurn,
                 presence: presence, softRise: !presentation.preview, byLetters: LetterEntrance.applies(arrival, text: token.source.text, whole: whole)))
             .environment(\.lyricEntrance, letters)
+            .environment(\.lyricVoice, voice)
             .visualEffect { ink, geometry in
                 // Fitted where the stack actually placed it, word and
                 // reading together as one unit, including the travel and
@@ -306,7 +326,12 @@ struct SpokenTypographyView: View {
                     angle: abs(angle) + abs(entrance.turn) + entrance.tilt, margin: stageMargin, marginY: stageMarginY))
             }
             .scaleEffect(CGFloat(state.drawScale))
-            .rotationEffect(.degrees(state.drawAngle))
+            .rotationEffect(.degrees(state.drawAngle + (composition == .cutout ? side * (6 * jolt + 5 * pressed) : side * 2 * jolt)))
+            // Spoken's column leans back as it goes up, away from the eye;
+            // each new word knocks the ones over it, one after another.
+            .rotation3DEffect(.degrees(composition == .spoken && !reduceMotion ? 20 * min(3, max(0, rank)) : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+            .offset(x: composition == .cutout ? CGFloat(side * jolt) * baseSize * 0.09 : 0,
+                    y: -CGFloat(jolt) * baseSize * (composition == .spoken ? 0.2 : 0.08))
             // An action word's motion: outside the stage fit, which measures
             // where the stack placed the word, never where it moves to.
             .wordAction(wordAccent, start: token.source.start, end: token.source.end, time: time, size: token.pointSize, glow: colours.glow)
@@ -857,6 +882,7 @@ private struct RollingWordText: View {
     let rightToLeft: Bool
     /// PREVIEW: a lively action word's letters (`LivelyGlyphHook`).
     @Environment(\.lyricLivelyGlyphs) private var lively
+    @Environment(\.lyricVoice) private var voice
 
     var body: some View {
         ZStack {
@@ -870,7 +896,7 @@ private struct RollingWordText: View {
                     .lineLimit(1).fixedSize(horizontal: true, vertical: true)
                     .modifier(LivelyGlyphHook(particles: tint >= 1, sweep: tint >= 1 ? nil : tint))
                     .modifier(EntranceSweep(progress: tint, rightToLeft: rightToLeft, feather: LyricSweepMask.colourFeather,
-                                            active: lively != nil, pad: (lively?.size ?? 0) * 2.5))
+                                            active: lively != nil || voice != nil, pad: lively.map { $0.size * 2.5 } ?? (voice?.size ?? 0) * 0.4))
             }
         }
     }

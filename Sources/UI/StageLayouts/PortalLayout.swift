@@ -174,32 +174,37 @@ struct PortalStage: View {
         let set: CGFloat = inside ? Self.lens + 0.05 : 1
         let near = runs.indices.filter { abs(strip.middles[$0] - along) - strip.widths[$0] / 2 < (inside ? stage.width * 0.45 : stage.width * 0.55) }
         let y = middle.y + (rows.base - middle.y) * scale - CGFloat(up) * rows.step
+        let mode = line.wordByWord(runs)
         return StagePins(pins: near.map { StagePins.Pin(x: middle.x + (strip.middles[$0] - along) * scale, y: y, scaleX: scale / set, scaleY: scale / set) }) {
             ForEach(near, id: \.self) { index in
                 let run = runs[index], size = rows.size * set
+                let shown = line.wordShown(index, of: runs, mode: mode, waiting: inside ? 0.72 : 0.55, size: size)
                 let sung = Easing.smoothstep((time - run.start + 0.04) / 0.2)
                 VStack(spacing: StageLyricView.readingGap(size)) {
                     if inside {
                         ZStack {
-                            line.waitingText(run, textColour, waiting: 0.72, size: size).livelyLetters()
+                            line.waitingText(run, textColour, waiting: shown.waiting, size: size).livelyLetters()
                             if StageCurve.sung(run, at: time) > 0 {
-                                line.waitingText(run, textColour, waiting: 1, size: size).livelyLetters(particles: false)
+                                line.waitingText(run, textColour, waiting: 1, size: size).livelyLetters(particles: false, sweep: StageCurve.sung(run, at: time))
                                     .stageSweep(StageCurve.sung(run, at: time), text: run.text, moving: true, size: size)
                             }
                         }
                         .font(line.font(size, hero: true, id: run.id)).lineLimit(1).fixedSize()
                         .wordAction(line.accent(run), start: run.start, end: run.end, time: time, size: size, glow: textColour)
                         .environment(\.lyricActionOnCard, solid)
+                        .stageEntrance(shown)
                         .lyricShadow(solid ? 0 : 0.35, radius: 8, y: 2)
                     } else {
                         let sample = line.sample(run, of: runs.count)
-                        line.waitingText(run, sample.sweeps && time >= run.start ? sample.sung : sample.rest, waiting: 0.55, size: size)
+                        line.waitingText(run, sample.sweeps && time >= run.start ? sample.sung : sample.rest, waiting: shown.waiting, size: size).livelyLetters()
                             .font(line.font(size, hero: true, id: run.id)).lineLimit(1).fixedSize()
+                            .stageEntrance(shown)
                             .opacity(0.72 + 0.13 * sung)
                             .lyricShadow(0.35, radius: 8, y: 2)
                     }
                     line.stageReading(run, of: runs.count, size: size, maxWidth: max(size, strip.widths[index] * set), waiting: 0.55,
                                       white: inside && !solid, letters: nil)
+                        .opacity(shown.opacity)
                 }
                 // (Past the window's edges only the word in its action.)
                 .opacity(alone == nil || alone == index ? 1 : 0)

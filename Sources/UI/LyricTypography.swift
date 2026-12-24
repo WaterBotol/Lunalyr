@@ -432,11 +432,11 @@ enum SpokenTypography {
             let hero = !filler && (LyricScript.readingLength(word.text) >= 5 || word.end - word.start > 0.65)
             // Three clear steps, so a column has a rhythm of large and
             // small words rather than near-equal ones.
-            let columnSize = key.baseSize * (hero ? 0.96 : filler ? 0.56 : 0.70)
+            let columnSize = key.baseSize * (hero ? 1.24 : filler ? 0.66 : 0.92)
             // A word with its reading under it is set a little smaller, so
             // the pair reads as one unit rather than a word and a half.
             let compact: CGFloat = key.readings[word.presentationID] == nil ? 1 : 0.88
-            let pointSize = (key.composition == .spoken ? key.baseSize * 1.10 : columnSize) * compact
+            let pointSize = (key.composition == .spoken ? key.baseSize * 1.55 : columnSize) * compact
             let heavy = hero || key.composition == .spoken
             let alternate = key.fontIdentity.editorial && hash % 3 == 1
                 && Double((hash / 300) % 100) < key.fontIdentity.editorialAmount * 100

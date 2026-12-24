@@ -3,13 +3,13 @@ import Foundation
 /// Which word entrances a layout actually shows, for the Animation page.
 ///
 /// The stage layouts move word-timed lyrics their own way
-/// (`StageLyricView`): Hinge, Portal, Mosaic, Road and Carousel never read the
-/// chosen entrance's motion, and Torque and Fable take every chosen motion
-/// except Soft focus (their own default). Every stage layout still draws Cutout · Highlight's tiles.
-/// Lyrics timed only by the line enter as a whole with any entrance, in every
-/// layout. In Torque and Fable an entrance the layout ignores is marked;
-/// Hinge, Portal and Mosaic, which ignore all but three, list only those
-/// three (and whatever is chosen already, marked).
+/// (`StageLyricView`). Mosaic, Portal, Hinge and Carousel show every chosen
+/// entrance where they have put the word (`StageReveal`); Torque and Fable
+/// every one except Soft focus (their own default); Road none. Every stage
+/// layout still draws Cutout · Highlight's tiles. Lyrics timed only by the
+/// line enter as a whole with any entrance, in every layout. In Torque and
+/// Fable an entrance the layout ignores is marked; Road, which ignores all
+/// but three, lists only those three (and whatever is chosen already, marked).
 enum EntranceSupport {
     /// Whether `layout` shows `arrival` on lyrics timed word by word.
     static func appliesToSungWords(_ arrival: WordArrival, in layout: LyricComposition) -> Bool {
@@ -20,7 +20,8 @@ enum EntranceSupport {
         default: break
         }
         switch layout {
-        case .hinge, .portal, .mosaic, .road, .carousel: return false
+        case .road: return false
+        case .hinge, .portal, .mosaic, .carousel: return true
         case .torque, .fable: return arrival != .fade
         // Book prints its words on the page and moves only its highlighter:
         // no entrance is left out, none is drawn.
@@ -34,7 +35,7 @@ enum EntranceSupport {
     /// line (all but three; until 27 Nov 2026 they were listed and marked).
     static func hidesWholeLineEntrances(_ layout: LyricComposition) -> Bool {
         switch layout {
-        case .hinge, .portal, .mosaic, .road, .carousel: return true
+        case .road: return true
         default: return false
         }
     }

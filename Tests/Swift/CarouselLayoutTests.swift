@@ -66,6 +66,6 @@ final class CarouselLayoutTests: XCTestCase {
         XCTAssertEqual(rotation.count(for: .carousel), 0)
         XCTAssertEqual(ShippedDefaults.rotateLayoutCounts["carousel"], 0)
         XCTAssertEqual(LyricComposition(rawValue: "carousel"), .carousel)
-        XCTAssertFalse(EntranceSupport.appliesToSungWords(.pop, in: .carousel))
+        XCTAssertTrue(EntranceSupport.appliesToSungWords(.pop, in: .carousel))
     }
 }

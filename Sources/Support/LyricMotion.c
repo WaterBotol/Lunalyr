@@ -275,7 +275,8 @@ VCWordPose vc_rolling_pose(int style, double rank, double age, double duration,
         double fan = smooth(h);
         p.x = sin(h*.92+phase*.22) * fan * .70;
         p.y = -separation;
-        p.scale = .70+.34*focus;
+        /* The word being sung stands well over the ones round it. */
+        p.scale = .50+.54*focus;
         p.angle = sin(phase+h*.6)*fan*2.4;
     } else if (style == 1) {
         /* A flush column (the stage sets each word's indent): differences
@@ -292,7 +293,7 @@ VCWordPose vc_rolling_pose(int style, double rank, double age, double duration,
            the stack rolls, and the word being sung is a size up. */
         p.x = sin(phase*1.3)*.42+sin(rank*.72)*.12;
         p.y = .30-separation;
-        p.scale = .80+.26*focus;
+        p.scale = .68+.38*focus;
         p.angle = sin(phase+rank*.18)*(1.4+1.6*(1-focus));
     }
     if (!reduced && age >= 0) {

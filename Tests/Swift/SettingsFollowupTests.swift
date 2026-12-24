@@ -44,11 +44,14 @@ final class SettingsFollowupTests: XCTestCase {
 
     // MARK: Entrances a layout leaves out
 
-    func testStageLayoutsThatIgnoreEveryChosenMotion() {
-        for layout in [LyricComposition.hinge, .portal, .mosaic] {
-            for arrival in WordArrival.allCases {
-                let shown = arrival == .automatic || arrival == .mix || arrival == .cutoutHighlight
-                XCTAssertEqual(EntranceSupport.appliesToSungWords(arrival, in: layout), shown, "\(layout) \(arrival)")
+    /// Road ignores all but three; Mosaic, Portal, Hinge and Carousel show
+    /// every one where they have put the word (`StageReveal`, 24 Dec 2026).
+    func testStageLayoutsAndTheChosenMotion() {
+        for arrival in WordArrival.allCases {
+            let shown = arrival == .automatic || arrival == .mix || arrival == .cutoutHighlight
+            XCTAssertEqual(EntranceSupport.appliesToSungWords(arrival, in: .road), shown, "\(arrival)")
+            for layout in [LyricComposition.hinge, .portal, .mosaic, .carousel] {
+                XCTAssertTrue(EntranceSupport.appliesToSungWords(arrival, in: layout), "\(layout) \(arrival)")
             }
         }
     }
@@ -69,11 +72,11 @@ final class SettingsFollowupTests: XCTestCase {
         }
     }
 
-    /// Hinge, Portal and Mosaic list only the entrances they show on sung
+    /// Road lists only the entrances they show on sung
     /// words, plus the one already chosen (marked); Torque, Fable, the
     /// other layouts and Custom Mix list every entrance.
-    func testHingePortalAndMosaicHideTheirWholeLineEntrances() {
-        for layout in [LyricComposition.hinge, .portal, .mosaic] {
+    func testRoadHidesItsWholeLineEntrances() {
+        for layout in [LyricComposition.road] {
             XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .automatic), [.automatic, .cutoutHighlight, .mix])
             XCTAssertEqual(EntranceSupport.menuChoices(in: layout, selected: .pop), [.automatic, .pop, .cutoutHighlight, .mix],
                            "a hidden entrance already chosen stays listed")
@@ -105,18 +108,18 @@ final class SettingsFollowupTests: XCTestCase {
     }
 
     func testTheMenuMarksAndExplainsALeftOutEntrance() {
-        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: .hinge), "Ribbon (whole lines only)")
-        XCTAssertEqual(EntranceSupport.menuTitle(.cutoutHighlight, in: .hinge), "Cutout · Highlight")
+        XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: .road), "Ribbon (whole lines only)")
+        XCTAssertEqual(EntranceSupport.menuTitle(.cutoutHighlight, in: .road), "Cutout · Highlight")
         // Custom Mix marks nothing.
         XCTAssertEqual(EntranceSupport.menuTitle(.satinRibbon, in: nil), "Ribbon")
         XCTAssertNil(EntranceSupport.note(selected: .satinRibbon, layout: nil, mix: []))
 
-        XCTAssertEqual(EntranceSupport.note(selected: .splitInk, layout: .hinge, mix: []),
-                       "Hinge moves each sung word its own way, so Split plays only on lyrics timed by the line.")
+        XCTAssertEqual(EntranceSupport.note(selected: .splitInk, layout: .road, mix: []),
+                       "Road moves each sung word its own way, so Split plays only on lyrics timed by the line.")
         XCTAssertNil(EntranceSupport.note(selected: .pop, layout: .torque, mix: [.fade]))
         XCTAssertEqual(EntranceSupport.note(selected: .mix, layout: .fable, mix: [.fade, .pop, .splitInk]),
                        "Fable moves each sung word its own way, so Soft focus plays only on lyrics timed by the line.")
-        XCTAssertNil(EntranceSupport.note(selected: .mix, layout: .hinge, mix: [.cutoutHighlight]))
+        XCTAssertNil(EntranceSupport.note(selected: .mix, layout: .road, mix: [.cutoutHighlight]))
         XCTAssertEqual(EntranceSupport.list(["A", "B", "C"]), "A, B and C")
     }
 
@@ -128,12 +131,15 @@ final class SettingsFollowupTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = VersoCustom.Settings(defaults: defaults, notifications: NotificationCenter())
 
+        settings.lyricComposition = .road
+        settings.wordArrivalByStyle[LyricComposition.road.rawValue] = WordArrival.satinRibbon.rawValue
+        XCTAssertNil(settings.wordRevealLock(in: .road))
+        settings.wordArrivalByStyle[LyricComposition.road.rawValue] = WordArrival.mix.rawValue
+        settings.wordEntranceMix = [WordArrival.cutoutFold.rawValue, WordArrival.splitInk.rawValue]
+        XCTAssertNil(settings.wordRevealLock(in: .road))
         settings.lyricComposition = .hinge
         settings.wordArrivalByStyle[LyricComposition.hinge.rawValue] = WordArrival.satinRibbon.rawValue
-        XCTAssertNil(settings.wordRevealLock(in: .hinge))
-        settings.wordArrivalByStyle[LyricComposition.hinge.rawValue] = WordArrival.mix.rawValue
-        settings.wordEntranceMix = [WordArrival.cutoutFold.rawValue, WordArrival.splitInk.rawValue]
-        XCTAssertNil(settings.wordRevealLock(in: .hinge))
+        XCTAssertEqual(settings.wordRevealLock(in: .hinge), .entrance(.satinRibbon), "Hinge shows it now")
 
         settings.lyricComposition = .torque
         settings.wordArrivalByStyle[LyricComposition.torque.rawValue] = WordArrival.splitInk.rawValue
