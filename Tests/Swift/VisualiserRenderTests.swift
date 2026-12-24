@@ -462,13 +462,14 @@ final class VisualiserRenderTests: XCTestCase {
                              "The scene clock advances")
 
         // A scene built a while into the session adopts the shared clock.
-        XCTAssertEqual(Double(frames[0].inputs.uniforms.time), 0.5 * VisualClock.visualizerRate, accuracy: 1e-4,
-                       "From 0, the scene clock runs at the visualiser rate")
+        // From there it runs at the visualiser rate, slower or faster as the music is quiet or full.
+        let least = 0.5 * VisualClock.visualizerRate * SceneSound.Fullness.pace(0, calm: false), most = 0.5 * VisualClock.visualizerRate * SceneSound.Fullness.pace(1, calm: false)
+        XCTAssertTrue((least...most).contains(Double(frames[0].inputs.uniforms.time)), "\(frames[0].inputs.uniforms.time)")
         var later = settings
         later.start = 100
         var resumed: [RenderedFrame] = []
         try await renderer.render(.starTrails, music: music, settings: later) { resumed.append($0) }
-        XCTAssertEqual(Double(resumed[0].inputs.uniforms.time), 100.5 * VisualClock.visualizerRate, accuracy: 1e-3)
+        XCTAssertTrue((100 * VisualClock.visualizerRate + least - 1e-3...100 * VisualClock.visualizerRate + most + 1e-3).contains(Double(resumed[0].inputs.uniforms.time)), "\(resumed[0].inputs.uniforms.time)")
 
         // A silent run falls back to the wallpaper's ambient spectrum.
         var quiet: [RenderedFrame] = []

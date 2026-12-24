@@ -229,7 +229,7 @@ struct AudioVisualizerView: NSViewRepresentable {
             let returned = settled && audible && !recentlyAudible
             // Music returning after a rest, a new scene and a new cover are
             // moments where the scene clock can restart unnoticed.
-            sceneTime = timelines.time(for: style, source: time, rate: response.motionScale * smoothing.fullness.pace(calm: response.calm),
+            sceneTime = timelines.time(for: style, source: time, rate: response.motionScale, pace: smoothing.fullness.pace(calm: response.calm),
                 wallClock: clock, atBreak: rebuilt || newPalette || returned)
             if audible {
                 lastAudibleTime = clock

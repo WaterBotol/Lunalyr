@@ -30,13 +30,14 @@ struct VisualizerTimeline: Sendable {
     private var lastSource: Double?
     private var lastWallClock: Double?
 
-    /// Advances by the source clock's step times `rate`. `wallClock` is a
+    /// Advances by the source clock's step times `rate`, and `pace`, how fast
+    /// the music has it run (which a scene being built starts without). `wallClock` is a
     /// monotonic time used only to recognise pauses; `atBreak` marks a moment
     /// where a jump would not be noticed. Repeating the same source value
     /// (another display drawing the same frame) changes nothing.
     @discardableResult
-    mutating func advance(to source: Double, rate: Double, wallClock: Double, atBreak: Bool = false) -> Double {
-        let rate = rate.isFinite ? max(0, rate) : 1
+    mutating func advance(to source: Double, rate: Double, pace: Double = 1, wallClock: Double, atBreak: Bool = false) -> Double {
+        let rate = rate.isFinite ? max(0, rate) : 1, pace = pace.isFinite ? min(2, max(0, pace)) : 1
         guard source.isFinite else { return time }
         guard let last = lastSource else {
             // A scene being built adopts the wallpaper clock, as it always
@@ -57,7 +58,7 @@ struct VisualizerTimeline: Sendable {
             return time
         }
         // Never integrate a backwards step or one larger than a frame may take.
-        time += min(Self.maximumStep, max(0, step)) * rate
+        time += min(Self.maximumStep, max(0, step)) * rate * pace
         if time > Self.forcedRebase { time = 0 }
         return time
     }
@@ -76,9 +77,9 @@ final class VisualizerTimelines {
     /// Star Trails' simulation, shared by every surface on these timelines.
     let starTrails = StarTrailsSimulations()
 
-    func time(for style: AudioVisualizerStyle, source: Double, rate: Double,
+    func time(for style: AudioVisualizerStyle, source: Double, rate: Double, pace: Double = 1,
               wallClock: Double, atBreak: Bool) -> Double {
         timelines[style, default: VisualizerTimeline()]
-            .advance(to: source, rate: rate, wallClock: wallClock, atBreak: atBreak)
+            .advance(to: source, rate: rate, pace: pace, wallClock: wallClock, atBreak: atBreak)
     }
 }
