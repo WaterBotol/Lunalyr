@@ -17,7 +17,8 @@ final class CornerLayoutTests: XCTestCase {
     private func seen(_ plan: Corner.Plan, _ stage: PosterStage, before: Corner.Plan? = nil, after: Corner.Plan? = nil) -> [Seen] {
         let now = Corner.moment(plan, before: before, after: after, on: stage), lens = Corner.Lens(now.eye)
         return plan.words.indices.map { i in
-            let pose = Corner.pose(of: i, in: plan, now, on: stage), wide = plan.words[i].box.width / 2 * pose.place.size, high = plan.words[i].box.height / 2 * pose.place.size
+            let pose = Corner.pose(of: i, in: plan, now, on: stage), box = plan.words[i].box, size: Double = pose.place.size
+            let wide: Double = Double(box.width) / 2 * size, high: Double = Double(box.height) / 2 * size
             let left = pose.place.u - wide, right = pose.place.u + wide, low = pose.place.v - high, top = pose.place.v + high
             let points = [left, min(right, max(left, 0)), right].flatMap { u in [low, min(top, max(low, 0)), top].map { lens(u, $0) } }
             let x = points.map(\.x), y = points.map(\.y)
@@ -65,7 +66,8 @@ final class CornerLayoutTests: XCTestCase {
             for i in line.words.indices {
                 let start = line.words[i].start, slab = plan.words[i].slab, soon = seen(plan, stage(line, at: start + 0.1))
                 XCTAssertGreaterThan(soon[i].pose.opacity * soon[i].pose.ink, 0.999, "\(text) \(i)"); XCTAssertEqual(soon[i].pose.above, 0, accuracy: 0.05, "\(text) \(i)")
-                XCTAssertGreaterThan(soon[i].pose.place.v - plan.words[i].box.height / 2 * soon[i].pose.place.size, -0.002, "\(text) \(i) is off the floor")
+                let half: Double = Double(plan.words[i].box.height) / 2 * soon[i].pose.place.size
+                XCTAssertGreaterThan(soon[i].pose.place.v - half, -0.002, "\(text) \(i) is off the floor")
                 XCTAssertTrue(area.contains(soon[i].box), "\(text) \(i): \(soon[i].box) in \(area)")
                 let until = min(slab + 1 < plan.slabs.count ? plan.slabs[slab + 1].leaves : .infinity, plan.gathers, line.end + 0.5)
                 for k in stride(from: start + 0.1, to: until, by: 1.0 / 60) {
@@ -128,7 +130,9 @@ final class CornerLayoutTests: XCTestCase {
                     XCTAssertLessThan(abs(word.box.width - was.box.width), most, "\(key) at \(t)")
                 }
                 if t > turn, old.leaving < 1 {
-                    let foot = a.words.indices.map { now[$0]!.pose.place.v - a.words[$0].box.height / 2 * now[$0]!.pose.place.size }.min()!, top = b.words.indices.map { now[100 + $0]!.pose.place.v + b.words[$0].box.height / 2 * now[100 + $0]!.pose.place.size }.max()!
+                    var foot = Double.infinity, top = -Double.infinity
+                    for (i, word) in a.words.enumerated() { let place = now[i]!.pose.place, half: Double = Double(word.box.height) / 2 * place.size; foot = min(foot, place.v - half) }
+                    for (i, word) in b.words.enumerated() { let place = now[100 + i]!.pose.place, half: Double = Double(word.box.height) / 2 * place.size; top = max(top, place.v + half) }
                     XCTAssertGreaterThan(foot, top, "at \(t)")
                 }
                 // What has gone up is out of sight when it is no longer drawn.

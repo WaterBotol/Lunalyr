@@ -77,7 +77,11 @@ enum RiseLayout: PosterLayout {
         var rows: [ClosedRange<Double>]
 
         /// How far it reaches to either side of its middle.
-        var across: Double { (words + sounds + answers.flatMap(\.words)).map { max(abs($0.block.box.minX), abs($0.block.box.maxX)) }.max() ?? 1 }
+        var across: Double {
+            var all: [Word] = words + sounds
+            for answer in answers { all += answer.words }
+            return all.map { (word: Word) -> Double in max(abs(word.block.box.minX), abs(word.block.box.maxX)) }.max() ?? 1
+        }
 
         /// The words, then the readings.
         func printed(_ i: Int) -> Word { i < words.count ? words[i] : sounds[i - words.count] }

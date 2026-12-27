@@ -129,7 +129,7 @@ enum SlantLayout: PosterLayout {
         if let before, stage.comes != nil { angle = before.angle + (angle - before.angle) * moves[0].done(t, still: still) }
         if let after, let last { angle += (after.angle - angle) * last.done(t, still: still) }
         let along = PosterPoint(cos(angle), -sin(angle)), across = PosterPoint(sin(angle), cos(angle)), middle = here.room.middle
-        let screen = here.room.screen, reach = (screen.width * cos(angle) + screen.height * sin(angle)) / 2
+        let screen = here.room.screen, level: Double = screen.width * cos(angle), upright: Double = screen.height * sin(angle), reach: Double = (level + upright) / 2
         pen.context.opacity *= stage.fades
 
         // The colour of the word being sung, for the belts.
@@ -152,11 +152,12 @@ enum SlantLayout: PosterLayout {
                 // (The sung row goes to the left, or for a script that is read that way to the right: its first word comes first.)
                 let way = (k % 2 == 0 ? -1.0 : 1.0) * forth, far = abs(k) == 1 ? 1.0 : 0.72, y = Double(k) * here.pitch
                 // It lands with the end of its words at the screen's edge, so that none of them is cut where the old ones end.
-                let at = way * (reach - row.long / 2 - 0.3 * row.tall + ride * far), whole = 2 * reach + 1.7 * row.tall, thrown = way * whole * ((come - 1) + go)
+                let at: Double = way * (reach - row.long / 2 - 0.3 * row.tall + ride * far), whole: Double = 2 * reach + 1.7 * row.tall, thrown: Double = way * whole * ((come - 1) + go)
                 var belt = pen.context
                 belt.concatenate(CGAffineTransform(a: along.x, b: along.y, c: across.x, d: across.y, tx: middle.x + across.x * y, ty: middle.y + across.y * y))
                 belt.opacity *= abs(k) == 1 ? 0.24 : 0.12
-                var x = at - ((at + reach + period / 2) / period).rounded(.down) * period
+                let turns: Double = (at + reach + period / 2) / period
+                var x: Double = at - turns.rounded(.down) * period
                 while x - period / 2 < reach {
                     let place = x + thrown
                     if !pen.dry, !(come < 1 && way * (x - at) > 0.5 * period), place + period / 2 > -reach, place - period / 2 < reach {

@@ -141,7 +141,13 @@ enum CrosswordLayout: PosterLayout {
         let plan = plan(line, in: room, least: 0)
         // Readings are set in ems of their words: where those are small they are set again, large enough to be read.
         let least = room.picture.height * 0.028
-        let more = plan.bars.compactMap { bar in bar.read.map { least / ($0.tall * plan.stops[bar.stop].zoom) * $0.tall } }.max() ?? 0, small = plan.bars.contains { bar in bar.read.map { $0.tall * plan.stops[bar.stop].zoom < least * 0.98 } ?? false }
+        var more = 0.0, small = false
+        for bar in plan.bars {
+            guard let read = bar.read else { continue }
+            let tall: Double = read.tall, high: Double = tall * plan.stops[bar.stop].zoom
+            more = max(more, least / high * tall)
+            if high < least * 0.98 { small = true }
+        }
         return small ? Self.plan(line, in: room, least: min(0.60, more * 1.14)) : plan
     }
 
@@ -353,7 +359,12 @@ enum CrosswordLayout: PosterLayout {
             let em = cap / CrosswordType.cap, gap = cap * 0.36
             var tries = [Try()]
             for (w, letters) in types.enumerated() {
-                let row = level[w], pitch = CrosswordType.pitch(letters) * em, m = letters.count, half = (letters.map(\.half).max() ?? 0.4) * em, ideal = last.flatMap { $0.indices.contains(w) ? (row ? (($0[w].y.first ?? 0) + ($0[w].y.last ?? 0)) / 2 : $0[w].x) : nil } ?? lead.minX + lead.width * (Double(w) + 0.5) / Double(types.count)
+                let row = level[w], pitch = CrosswordType.pitch(letters) * em, m = letters.count, half = (letters.map(\.half).max() ?? 0.4) * em
+                var ideal: Double = lead.minX + lead.width * (Double(w) + 0.5) / Double(types.count)
+                if let last, last.indices.contains(w) {
+                    let there = last[w], first: Double = there.y.first ?? 0, final: Double = there.y.last ?? 0
+                    ideal = row ? (first + final) / 2 : there.x
+                }
                 var spots: [Spot] = []
                 func add(_ p: Int, _ shares: Int?, _ above: Int, _ below: Int, _ cost: Double) {
                     let peg = pegs[p], x = peg.at.x

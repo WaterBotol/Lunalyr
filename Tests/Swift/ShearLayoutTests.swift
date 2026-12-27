@@ -153,12 +153,21 @@ final class ShearLayoutTests: XCTestCase {
                 let middle = Shear.Frame(room).middle
                 func along(_ y: Double) -> Double {
                     let at = (y - spot.at.y) / spot.size
-                    return spot.type.letters.reduce(0) { sum, letter in
+                    var ink = 0.0
+                    for letter in spot.type.letters {
                         var crossings: [Double] = []
-                        for contour in letter.outline { for (p, q) in zip(contour, contour.dropFirst() + [contour[0]]) where (p.y < at) != (q.y < at) { crossings.append(p.x + (q.x - p.x) * (at - p.y) / (q.y - p.y)) } }
+                        for contour in letter.outline {
+                            for k in contour.indices {
+                                let p: PosterPoint = contour[k], q: PosterPoint = contour[(k + 1) % contour.count]
+                                guard (p.y < at) != (q.y < at) else { continue }
+                                let share: Double = (at - p.y) / (q.y - p.y)
+                                crossings.append(p.x + (q.x - p.x) * share)
+                            }
+                        }
                         crossings.sort()
-                        return sum + stride(from: 0, to: crossings.count - 1, by: 2).reduce(0) { $0 + crossings[$1 + 1] - crossings[$1] }
-                    } * spot.size
+                        for k in stride(from: 0, to: crossings.count - 1, by: 2) { ink += crossings[k + 1] - crossings[k] }
+                    }
+                    return ink * spot.size
                 }
                 // (Five cuts go through it: one of them may meet a part of a stroke, never the length of it.)
                 XCTAssertLessThan(along(middle), spot.box.width * 0.72, spot.word.text)

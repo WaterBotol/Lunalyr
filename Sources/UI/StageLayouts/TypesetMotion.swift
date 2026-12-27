@@ -172,7 +172,9 @@ extension TypesetLayout {
     private static func rope(_ here: Plan, _ now: Now) -> Curve {
         let play = here.play, room = here.room, W = room.wide.width, H = room.wide.height, span = room.screen.width * 1.5, parts = 150
         func height(_ u: Double) -> Double {
-            var y = 0.085 * H * sin(2 * .pi * (u / (W * 0.95) - (now.still ? 0 : now.time - here.line.start) * 0.42)) * (1 + 1.6 * now.go)
+            let since: Double = now.still ? 0 : now.time - here.line.start, turn: Double = u / (W * 0.95) - since * 0.42
+            let swell: Double = sin(2 * .pi * turn)
+            var y: Double = 0.085 * H * swell * (1 + 1.6 * now.go)
             guard !now.still else { return y }
             for (i, on) in play.onsets.enumerated() {
                 let age = now.time - on + 0.04; guard age > 0, age < 1.8 else { continue }

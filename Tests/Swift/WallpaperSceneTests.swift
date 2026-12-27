@@ -190,7 +190,8 @@ final class WallpaperSceneTests: XCTestCase {
                 now.bands[band] = 0.6 + 0.02 * Float(shake) + kick
             }
             // The detector hears the kicks of the first five seconds and of the last four.
-            let told = (0...Int(time * 2)).reversed().map { Double($0) / 2 }.filter { $0 < 5 || $0 >= 11 }
+            var told: [Double] = []
+            for half in (0...Int(time * 2)).reversed() { let at = Double(half) / 2; if at < 5 || at >= 11 { told.append(at) } }
             for k in 0..<min(8, told.count) { now.sound.kickRing[k] = SoundOnset(time: told[k], strength: 1) }
             sound.advance(now, clock: time, time: time)
             let ages = sound.newest[0..<8].map(\.x).filter { $0 < 3 }

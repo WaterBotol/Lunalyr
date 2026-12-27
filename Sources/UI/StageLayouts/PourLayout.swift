@@ -238,8 +238,10 @@ enum PourLayout: PosterLayout {
     static func sheet(_ plan: Plan, _ share: Double) -> Edge {
         let high = plan.picture.height, a = high * 0.081, b = high * 0.054, width = plan.picture.width, turn = Double(plan.line.seed)
         let y = (0..<columns).map { c -> Double in
-            let x = (plan.x0 + Double(c) * plan.step - plan.picture.minX) / width
-            return plan.picture.minY - a - b + (high + 2 * (a + b)) * share + a * sin(x * 7.1 + turn) + b * sin(x * 15.3 + 1 + 2 * turn)
+            let x: Double = (plan.x0 + Double(c) * plan.step - plan.picture.minX) / width
+            let level: Double = plan.picture.minY - a - b + (high + 2 * (a + b)) * share
+            let slow: Double = a * sin(x * 7.1 + turn), quick: Double = b * sin(x * 15.3 + 1 + 2 * turn)
+            return level + slow + quick
         }
         return Edge(y, x0: plan.x0, step: plan.step, top: plan.top - a - b)
     }
@@ -727,7 +729,11 @@ enum PourLayout: PosterLayout {
                 } else {
                     // It is poured in, over the sheet the word came on.
                     let turn = Double(k) * 1.7
-                    surface = zip(xs, surface).map { x, y in plan.top + (y - plan.top) * PourLayout.glide((t - from - 0.42 - 0.16 * (0.5 + 0.5 * sin(x * 6.6 + turn))) / 1.15) }
+                    let since: Double = t - from - 0.42
+                    for c in surface.indices {
+                        let late: Double = 0.16 * (0.5 + 0.5 * sin(xs[c] * 6.6 + turn))
+                        surface[c] = plan.top + (surface[c] - plan.top) * PourLayout.glide((since - late) / 1.15)
+                    }
                 }
                 return Scene(stand: k == 0 ? nil : (k - 1) % plan.stands.count, seed: plan.line.seed + paints(k), edge: Edge(surface, x0: plan.x0, step: plan.step, top: plan.top, runs: hung))
             }
@@ -901,9 +907,12 @@ enum PourLayout: PosterLayout {
             let many = min(4, max(2, Int((rows[r].box.width / (wide * 0.26)).rounded())))
             for k in 0..<many {
                 for _ in 0..<8 {
-                    let half = high * chance.next(0.0095, 0.0150), x = rows[r].box.minX + rows[r].box.width * (Double(k) + chance.next(0.10, 0.90)) / Double(many)
-                    let clear = 10 * half
-                    if (found + (hangs.last ?? [])).allSatisfy({ abs($0.x - x) > clear }) { found.append((x, half, min(below * 0.56, high * chance.next(0.032, 0.088)))); break }
+                    let half: Double = high * chance.next(0.0095, 0.0150), along: Double = Double(k) + chance.next(0.10, 0.90)
+                    let x: Double = rows[r].box.minX + rows[r].box.width * along / Double(many), clear: Double = 10 * half
+                    let near = found + (hangs.last ?? [])
+                    guard near.allSatisfy({ (other) -> Bool in abs(other.x - x) > clear }) else { continue }
+                    let long: Double = min(below * 0.56, high * chance.next(0.032, 0.088))
+                    found.append((x: x, half: half, long: long)); break
                 }
             }
             hangs.append(found)
@@ -1033,11 +1042,19 @@ enum PourLayout: PosterLayout {
             // No row out of all proportion to the others; characters stay near one size, and so one weight.
             let least = width / (widths.max() ?? 1)
             var sizes = widths.map { min(width / $0, least * (square ? 1.35 : 3)) }
-            let tall = rows.enumerated().reduce(0) { sum, row in sum + ((row.element.map { heads[$0] }.max() ?? 0.7) + (row.element.map { feet[$0] }.max() ?? 0)) * sizes[row.offset] }
+            var tall = 0.0
+            for (r, row) in rows.enumerated() {
+                let head: Double = row.map { heads[$0] }.max() ?? 0.7, foot: Double = row.map { feet[$0] }.max() ?? 0
+                tall += (head + foot) * sizes[r]
+            }
             let fit = min(1, (height - gap * Double(rows.count - 1)) / tall)
             guard fit > 0 else { continue }
             sizes = sizes.map { $0 * fit }
-            let area = zip(rows, sizes).reduce(0) { sum, row in sum + row.0.reduce(0) { $0 + inks[$1] } * cap * row.1 * row.1 }
+            var area = 0.0
+            for (row, size) in zip(rows, sizes) {
+                let ink: Double = row.reduce(0.0) { $0 + inks[$1] }
+                area += ink * cap * size * size
+            }
             let uneven = (sizes.max() ?? 1) / (sizes.min() ?? 1), score = area / pow(max(1, uneven / 2.2), 1.2)
             if score > best?.score ?? 0 { best = (score, rows, sizes) }
         }

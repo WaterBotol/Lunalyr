@@ -616,7 +616,7 @@ struct PosterType {
             for i in 0..<count {
                 let from = indices[i], to = indices.filter { $0 > from }.min() ?? CTRunGetStringRange(run).location + CTRunGetStringRange(run).length
                 var letter = Letter(text: String(decoding: units[from..<max(from, min(units.count, to))], as: UTF16.self),
-                                    x: places[i].x / 1000, advance: advances[i].width / 1000, outline: [])
+                                    x: Double(places[i].x) / 1000, advance: Double(advances[i].width) / 1000, outline: [])
                 if picture { letter.picture = CGRect(x: 0, y: -0.8, width: letter.advance, height: letter.advance) }
                 else if let path = CTFontCreatePathForGlyph(font, glyphs[i], nil) { letter.outline = outline(path, curve: curve, edge: edge) }
                 if LyricRuns.writtenWithoutSpaces(letter.text) || LyricScript.keepsSyllables(letter.text) { written = true }

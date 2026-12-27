@@ -169,7 +169,12 @@ final class CrosswordLayoutTests: XCTestCase {
         } }
         let plan = Layout.plan(said("every little light leads home", answers: [(1, "don't go"), (3, "we're here")]), in: room)
         XCTAssertEqual(plan.hung.map(\.level), [true, false, true, false]); XCTAssertEqual(plan.hung.count, 4)
-        for hung in plan.hung where hung.level { for station in hung.stations { let box = Layout.column(hung, in: plan, at: hung.word.start + 0.25).map { column in box([PosterPoint(column.type.box.minX, column.type.box.minY), PosterPoint(column.type.box.maxX, column.type.box.maxY)].map { column.map($0, far: 2000) }) }; XCTAssertGreaterThan(box?.width ?? 0, station.cap * 1.5); XCTAssertLessThan(box?.height ?? .infinity, station.cap * 1.5) } }
+        for hung in plan.hung where hung.level { for station in hung.stations {
+            guard let column = Layout.column(hung, in: plan, at: hung.word.start + 0.25) else { XCTFail("no column"); continue }
+            let type = column.type.box, corners: [PosterPoint] = [PosterPoint(type.minX, type.minY), PosterPoint(type.maxX, type.maxY)]
+            let seen: CGRect = box(corners.map { column.map($0, far: 2000) })
+            XCTAssertGreaterThan(seen.width, station.cap * 1.5); XCTAssertLessThan(seen.height, station.cap * 1.5)
+        } }
     }
 
     /// Square characters go down as a column, each upright.

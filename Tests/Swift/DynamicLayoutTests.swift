@@ -35,8 +35,8 @@ final class DynamicLayoutTests: XCTestCase {
         XCTAssertTrue(EveryLineLayout.one)
         for form in Layout.Form.allCases {
             guard let text = Self.texts.first(where: { Layout.suits(form, line($0, form, .verse)) }) else { XCTFail("no line for \(form)"); continue }
-            var line = PosterStageTests.line(text); line.place = PosterPlace(part: .chorus, row: 1, rows: 4).with(form)
-            let welded = EveryLineLayout.plan(line, in: room()), plan = try XCTUnwrap(welded.plan as? Layout.Plan, "\(form)")
+            var sung = PosterStageTests.line(text); sung.place = PosterPlace(part: .chorus, row: 1, rows: 4).with(form)
+            let welded = EveryLineLayout.plan(sung, in: room()), plan = try XCTUnwrap(welded.plan as? Layout.Plan, "\(form)")
             XCTAssertEqual(welded.kind, .dynamic); XCTAssertEqual(plan.form, form)
             for page in [plan.page, plan.whole].compactMap({ $0 }) {
                 XCTAssertFalse(page.cuts.isEmpty, "\(form)")

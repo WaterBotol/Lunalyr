@@ -828,15 +828,26 @@ final class SpillPit {
         }
         let span = gives - takes, old = letters.count
         // A long break: the heap gets fewer, the lowest dropping through one by one, and those that are left larger.
-        var early = (0..<max(0, old - 9)).map { time + 5 + 1.5 * Double($0) }.filter { $0 < gives - 5 }
+        var early: [Double] = []
+        for k in 0..<max(0, old - 9) {
+            let at: Double = time + 5 + 1.5 * Double(k)
+            if at < gives - 5 { early.append(at) }
+        }
         if let after, before == nil || span > 9 {
             // (Each of them in the line's order, on their own way in.)
-            let count = min(Self.most, after.pieces.count), from = before == nil ? 0.15 : 0.36 * span, over = max(0.3, min(before == nil ? 0.55 * span : 0.42 * span, span - from - 3.4, 0.42 * Double(count)))
-            waits = (0..<count).map { (time + from + over * Double($0) / Double(max(1, count)), $0) }
+            let count = min(Self.most, after.pieces.count), from: Double = before == nil ? 0.15 : 0.36 * span, most: Double = before == nil ? 0.55 * span : 0.42 * span
+            let over: Double = max(0.3, min(most, span - from - 3.4, 0.42 * Double(count)))
+            waits = (0..<count).map { (k: Int) -> (at: Double, piece: Int) in
+                let at: Double = time + from + over * Double(k) / Double(max(1, count))
+                return (at: at, piece: k)
+            }
             if before != nil {
                 early = early.filter { $0 < time + from }
                 let rest = old - early.count
-                early += (0..<rest).map { time + from + 0.5 + over * Double($0) / Double(rest) }
+                for k in 0..<rest {
+                    let at: Double = time + from + 0.5 + over * Double(k) / Double(rest)
+                    early.append(at)
+                }
             }
         }
         leaves = early

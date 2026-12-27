@@ -45,8 +45,8 @@ final class PourLayoutTests: XCTestCase {
             XCTAssertGreaterThan(max(whole.height / room.block.height, whole.width / (room.picture.width * 0.87)), 0.93, "\(text) fills it")
             for a in boxes.indices { for b in boxes.indices where a < b { XCTAssertFalse(boxes[a].insetBy(dx: 1, dy: 1).intersects(boxes[b].insetBy(dx: 1, dy: 1)), "\(text): \(a) on \(b)") } }
             for (r, fall) in plan.falls.enumerated() {
-                XCTAssertGreaterThan(fall.rest.min()!, plan.rows[r].box.maxY + 2)
-                if r + 1 < plan.rows.count { XCTAssertLessThan(fall.rest.max()!, plan.rows[r + 1].box.minY + 1) }
+                XCTAssertGreaterThan(fall.rest.min()!, Double(plan.rows[r].box.maxY) + 2)
+                if r + 1 < plan.rows.count { XCTAssertLessThan(fall.rest.max()!, Double(plan.rows[r + 1].box.minY) + 1) }
             }
             // The foot, where a translation lies, is the line's own field but for a few runs.
             XCTAssertLessThan(plan.falls.last!.rest.max()!, room.picture.maxY - room.picture.height * 0.13)

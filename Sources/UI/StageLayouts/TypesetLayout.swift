@@ -460,8 +460,11 @@ enum TypesetLayout: PosterLayout {
             rows(best.sets, face, size, x, top, listed ? (right ? 1 : 0) : 0.5, large: true, lead: lead)
             if listed {
                 let side = face.cap * size * 1.02
-                play.scene.marks = best.sets.enumerated().map { k, ids in
-                    (CGRect(x: right ? from + across + 0.40 * size : from, y: top + Double(k) * size * max(lead, face.cap + face.foot * 0.9 + 0.06) - side * 0.01, width: side, height: side), ids)
+                let left: Double = right ? from + across + 0.40 * size : from, step: Double = max(lead, face.cap + face.foot * 0.9 + 0.06)
+                play.scene.marks = []
+                for (k, ids) in best.sets.enumerated() {
+                    let high: Double = top + Double(k) * size * step - side * 0.01
+                    play.scene.marks.append((box: CGRect(x: left, y: high, width: side, height: side), words: ids))
                 }
             }
         case .field:

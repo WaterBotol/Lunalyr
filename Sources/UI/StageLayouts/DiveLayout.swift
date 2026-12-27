@@ -92,10 +92,16 @@ enum DiveLayout: PosterLayout {
         // A reading takes the foot of its word's place: as wide as the word, and there no taller than it should be beside it.
         let unders = line.words.indices.map { i -> (type: PosterType, path: Path, at: PosterPoint, size: Double)? in
             guard let text = line.words[i].reading.map(PosterFace.cased) else { return nil }
-            let type = PosterType.set(text, face, tracking: -0.01, curve: 7), box = types[i].box, size = min(square ? 0.47 : 0.44, 0.90 * box.width / type.box.width)
-            return (type, curves(text, face, tracking: -0.01), PosterPoint(box.minX - type.box.minX * size, box.maxY + 0.09 - type.box.minY * size), size)
+            let type = PosterType.set(text, face, tracking: -0.01, curve: 7), box = types[i].box, wide: Double = 0.90 * box.width / type.box.width, size: Double = min(square ? 0.47 : 0.44, wide)
+            let x: Double = box.minX - type.box.minX * size, y: Double = box.maxY + 0.09 - type.box.minY * size
+            return (type: type, path: curves(text, face, tracking: -0.01), at: PosterPoint(x, y), size: size)
         }
-        let deep = zip(unders, types).map { under, type in under.map { $0.at.y + $0.type.box.maxY * $0.size - type.box.maxY } ?? 0 }, deepest = deep.max() ?? 0
+        let deep: [Double] = types.indices.map { i -> Double in
+            guard let under = unders[i] else { return 0 }
+            let foot: Double = under.at.y + under.type.box.maxY * under.size
+            return foot - types[i].box.maxY
+        }
+        let deepest = deep.max() ?? 0
         for i in types.indices { types[i].box.size.height += square ? deepest : deep[i] }
         let shape = types.map { Double($0.box.width / $0.box.height) }, groups = groups(line)
         // A chorus from side to side of the stage; never past it, as a line
