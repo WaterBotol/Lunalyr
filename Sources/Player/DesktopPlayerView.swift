@@ -392,7 +392,9 @@ struct DesktopPlayerView: View {
             sleeve: { faces.sleeve($0, scale: scale, look: look) },
             picture: { picture(of: now, live: true) })
         if let artwork { faces.keep(artwork, of: current) }
-        let wanted = [current] + songs.prefix(PlayerSleeves.shown) + [before].compactMap { $0 }
+        var wanted = [current]
+        wanted += songs.prefix(PlayerSleeves.shown)
+        if let before { wanted.append(before) }
         let cover: @MainActor (PlayerFaces.Song) async -> NSImage? = { song in
             if song.isSame(as: current) { return artwork }
             if let covers { return queue.first { PlayerFace.key(title: $0.title, artist: $0.artist) == song.key }.flatMap { covers[$0.id] } }

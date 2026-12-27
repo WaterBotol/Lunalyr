@@ -205,7 +205,9 @@ enum SpokenRest {
             let own = wide(index, end)
             if after > end {
                 let other = wide(end, after) * 0.62, script = mirrored ? 0.17 : -own - 0.17, reading = mirrored ? -other - 0.17 : 0.17
-                rows.append(Row(letters: letters[index..<end].map { ($0, $0.along + script, 1) } + letters[end..<after].map { ($0, $0.along * 0.62 + reading, 0.62) }, reach: max(own, other) + 0.17))
+                var row = Row(letters: letters[index..<end].map { ($0, $0.along + script, 1) }, reach: max(own, other) + 0.17)
+                for letter in letters[end..<after] { row.letters.append((letter, letter.along * 0.62 + reading, 0.62)) }
+                rows.append(row)
             } else {
                 rows.append(Row(letters: letters[index..<end].map { ($0, $0.along - own / 2, 1) }, reach: own / 2))
             }

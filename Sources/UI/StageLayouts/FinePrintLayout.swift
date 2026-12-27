@@ -121,7 +121,9 @@ enum FinePrintLayout: PosterLayout {
     /// The words that stand together: each alone, but where they come faster
     /// than they could be read in passing two or three share the sheet.
     static func shared(_ line: PosterLine) -> [Range<Int>] {
-        let starts = line.words.map { $0.start / line.real(1) } + [max(line.end / line.real(1), (line.words.last?.start ?? 0) / line.real(1) + 0.34)], n = line.words.count
+        let one: Double = line.real(1), final: Double = (line.words.last?.start ?? 0) / one + 0.34, n = line.words.count
+        var starts: [Double] = line.words.map { $0.start / one }
+        starts.append(max(line.end / one, final))
         var best = [Double](repeating: .infinity, count: n + 1), cut = [Int](repeating: 0, count: n + 1)
         best[0] = 0
         for end in 1...max(1, n) {
@@ -761,7 +763,8 @@ enum FinePrintLayout: PosterLayout {
             }
             func picture(_ weight: ((light: [Mark], bold: [Mark], width: Double)) -> [Mark]) -> Image {
                 let over = pitch / 2, high = pitch + 2 * over, tile = Self.canvas(wide, pitch * rows)
-                let strips = [(strip(weight(line), times, line.width), Double(wide) / Double(times))] + (read.map { [(strip(weight($0), other, $0.width), Double(wide) / Double(other))] } ?? [])
+                var strips = [(strip(weight(line), times, line.width), Double(wide) / Double(times))]
+                if let read { strips.append((strip(weight(read), other, read.width), Double(wide) / Double(other))) }
                 for r in -1...rows {
                     let (row, step) = strips[(r + rows) % rows % strips.count]
                     let turn = (Double((r + rows) % rows) * 0.381966 * step).truncatingRemainder(dividingBy: step).rounded()

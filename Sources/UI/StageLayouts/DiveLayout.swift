@@ -807,7 +807,9 @@ enum DivePage {
                     guard height > target * 0.42 else { continue }
                     let slim = (i..<(i + m)).map { height / shape[$0] }
                     guard slim.allSatisfy({ $0 < 0.34 }), width > 0.5 else { continue }
-                    let fine = side.cost + slim.reduce(0) { $0 + 1.3 * max(0, log(0.075 / $1)) } + (i..<(i + m)).reduce(0) { $0 + 0.9 * max(0, log(2.8 / shape[$1])) } + (m == wanted ? 0 : 0.35)
+                    let thinner: Double = slim.reduce(0) { (sum: Double, one: Double) -> Double in sum + 1.3 * max(0, log(0.075 / one)) }
+                    let shorter: Double = (i..<(i + m)).reduce(0) { (sum: Double, k: Int) -> Double in sum + 0.9 * max(0, log(2.8 / shape[k])) }
+                    let fine: Double = side.cost + thinner + shorter + (m == wanted ? 0 : 0.35)
                     guard fine < best else { continue }
                     for (b, way) in all[i].enumerated() {
                         guard let way else { continue }

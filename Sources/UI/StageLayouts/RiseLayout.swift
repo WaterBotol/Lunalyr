@@ -294,7 +294,9 @@ enum RiseLayout: PosterLayout {
     private static func headroom(of i: Int, among words: [Plan.Word], _ others: [(over: Range<Int>, box: CGRect)], from eye: Eye, _ part: KeyPath<Plan.Word, Block>) -> Double {
         let lens = Lens(eye), foot = lens.foot, own = words[i][keyPath: part].box, margin = part == \.tile ? 0.004 : 0.03
         var most = lens.height / (lens.height - words[i].held)
-        let rest = words.indices.filter { $0 != i }.map { (box: words[$0][keyPath: part].box, high: $0 < i ? words[$0].rest : 0) } + others.filter { !$0.over.contains(i) }.map { (box: $0.box, high: 0) }
+        var rest: [(box: CGRect, high: Double)] = []
+        for k in words.indices where k != i { rest.append((box: words[k][keyPath: part].box, high: k < i ? words[k].rest : 0)) }
+        for other in others where !other.over.contains(i) { rest.append((box: other.box, high: 0)) }
         for (box, high) in rest {
             let still = lens.height / (lens.height - high)
             func scaled(_ v: Double, _ from: Double, _ by: Double) -> Double { from + (v - from) * by }
@@ -813,8 +815,10 @@ enum RiseLayout: PosterLayout {
             let lit = Double(shade) / Double(shades - 1), off = 0.55 - 0.33 * lit, pale = 0.16 + 0.26 * lit
             func colour(_ c: SIMD3<Double>) -> Color {
                 // Deeper as it darkens, as a painted thing is in the shade.
-                let light = pointwiseMin(SIMD3(repeating: 1), pointwiseMax(SIMD3(), c)), shaded = SIMD3(pow(light.x, 1 + off), pow(light.y, 1 + off), pow(light.z, 1 + off)) * (1 - off)
-                let mixed = shaded * (1 - dark) + (light + (1 - light) * pale) * dark
+                let light: SIMD3<Double> = pointwiseMin(SIMD3(repeating: 1), pointwiseMax(SIMD3(), c)), power: Double = 1 + off
+                let deep = SIMD3<Double>(pow(light.x, power), pow(light.y, power), pow(light.z, power)), shaded: SIMD3<Double> = deep * (1 - off)
+                let rest: SIMD3<Double> = 1 - light, paler: SIMD3<Double> = light + rest * pale
+                let one: SIMD3<Double> = shaded * (1 - dark), other: SIMD3<Double> = paler * dark, mixed: SIMD3<Double> = one + other
                 return Color(.sRGB, red: mixed.x, green: mixed.y, blue: mixed.z)
             }
             guard let sweep else { return .color(colour(rest)) }

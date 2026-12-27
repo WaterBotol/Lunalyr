@@ -545,7 +545,10 @@ enum ShearLayout: PosterLayout {
             var last = before?.stops.last
             if !still, let before, let comes, ShearLayout.gathers(before, leaves: comes, last: false) != nil { last = before.whole }
             // (With none before or after, as if it were as wide.)
-            let own = acts.map { $0.stop.box.width }, wide = [last?.box.width ?? own.first ?? 0] + own + [next?.box.width ?? own.last ?? 0]
+            let own: [Double] = acts.map { Double($0.stop.box.width) }
+            var wide: [Double] = own
+            wide.insert(last.map { Double($0.box.width) } ?? own.first ?? 0, at: 0)
+            wide.append(next.map { Double($0.box.width) } ?? own.last ?? 0)
             steps = zip(wide, wide.dropFirst()).map { ShearLayout.step($0, $1, plan.room) }
             self.acts = acts; self.leaves = leaves; self.next = next; self.before = last?.edges; was = last?.slit; room = plan.room
             let mine: Double = goes.map { $0 + 0.45 } ?? .infinity, theirs: Double = comes.map { $0 + 0.45 } ?? .infinity

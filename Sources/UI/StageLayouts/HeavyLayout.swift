@@ -667,7 +667,8 @@ enum HeavyLayout: PosterLayout {
             let word = plan.words[i]
             func letters(_ type: PosterType, _ x: Double, _ em: Double, _ sound: Bool) -> [Stone] {
                 type.letters.enumerated().compactMap { l, letter in
-                    let xs = letter.outline.flatMap { $0.map(\.x) } + (letter.picture.map { [Double($0.minX), Double($0.maxX)] } ?? [])
+                    var xs: [Double] = letter.outline.flatMap { $0.map(\.x) }
+                    if let picture = letter.picture { xs += [Double(picture.minX), Double(picture.maxX)] }
                     guard let low = xs.min(), let high = xs.max() else { return nil }
                     return Stone(word: i, sound: sound, letter: l, row: word.row, left: x + (letter.x + low - type.box.minX) * em, right: x + (letter.x + high - type.box.minX) * em)
                 }

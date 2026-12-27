@@ -975,7 +975,10 @@ enum PourLayout: PosterLayout {
             }
         }
         // Between its moves the paint is still: that edge is worked out once.
-        let moves = (plan.falls.indices.flatMap { f in busy(plan.falls[f]) } + plan.runs.map { ($0.starts, $0.starts + $0.span) }).sorted { $0.0 < $1.0 }
+        var moves: [(Double, Double)] = []
+        for fall in plan.falls { moves += busy(fall) }
+        for run in plan.runs { moves.append((run.starts, run.starts + run.span)) }
+        moves.sort { $0.0 < $1.0 }
         var free = -Double.infinity, stills: [(from: Double, to: Double, edge: Edge)] = []
         for move in moves + [(.infinity, .infinity)] {
             if move.0 > free + 0.05 { stills.append((free, move.0, edge(plan, at: free.isFinite ? free + 0.02 : move.0 - 1))) }
