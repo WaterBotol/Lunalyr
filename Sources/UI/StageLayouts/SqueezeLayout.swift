@@ -273,7 +273,9 @@ enum SqueezeLayout: PosterLayout {
         var heights = [Double](repeating: 0, count: lines.map { $0.plan.rows.count }.max() ?? 0)
         for line in lines {
             for (r, row) in line.plan.rows.enumerated() {
-                heights[r] += line.part * (line.plan.rows.count > 1 ? 1 + 2.3 * line.plan.swing * min(1.1, line.life.open[row].max() ?? 0) : 1)
+                guard line.plan.rows.count > 1 else { heights[r] += line.part; continue }
+                let open: Double = min(1.1, line.life.open[row].max() ?? 0)
+                heights[r] += line.part * (1 + 2.3 * line.plan.swing * open)
             }
         }
         let there = heights.map { min(1, $0 / 0.2) }, whole = heights.reduce(0, +)
@@ -403,8 +405,11 @@ enum SqueezeLayout: PosterLayout {
                     }
                 }
                 crossings.sort()
-                let ink = stride(from: 1, to: crossings.count, by: 2).reduce(0) { $0 + crossings[$1] - crossings[$1 - 1] }
-                return (worst < 0.25 ? worst + ink / max(0.1, type.box.width) + abs(height - 0.5) * 0.02 : .infinity, crossings.count)
+                guard worst < 0.25 else { return (.infinity, crossings.count) }
+                var ink = 0.0
+                for k in stride(from: 1, to: crossings.count, by: 2) { ink = ink + crossings[k] - crossings[k - 1] }
+                let wide: Double = max(0.1, type.box.width), off: Double = abs(height - 0.5)
+                return (worst + ink / wide + off * 0.02, crossings.count)
             }
             let steps: [Double] = Array(stride(from: 0.14, through: 0.87, by: 0.03))
             let lower: [Double] = steps.filter { $0 < 0.5 }, upper: [Double] = steps.filter { $0 >= 0.5 }

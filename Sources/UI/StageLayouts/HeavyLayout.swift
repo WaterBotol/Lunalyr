@@ -297,7 +297,11 @@ enum HeavyLayout: PosterLayout {
                 return (cap, cap * 1.30)
             }
             // A word with no reading reaches down to the floor instead.
-            func taller(_ r: Int) -> Double { courses[r].all > 0 ? 1 + courses[r].all / (max(0.45, ranges[r].map { heads[$0] }.max() ?? 0.7) + (ranges[r].map { feet[$0] }.max() ?? 0)) : 1 }
+            func taller(_ r: Int) -> Double {
+                guard courses[r].all > 0 else { return 1 }
+                let head: Double = max(0.45, ranges[r].map { heads[$0] }.max() ?? 0.7), foot: Double = ranges[r].map { feet[$0] }.max() ?? 0
+                return 1 + courses[r].all / (head + foot)
+            }
             let widths = ranges.enumerated().map { r, row in row.reduce(0) { $0 + inks[$1] * (bare[$1] ? taller(r) : 1) } + space * Double(row.count - 1) }
             // No row out of all proportion to the others: an "I" is not a
             // storey high. Square characters stay near one size, so they

@@ -72,7 +72,8 @@ enum RegisterLayout: PosterLayout {
         let share = shares[plate] + (calm[plate] - shares[plate]) * much
         if dark { let c = pointwiseMax(SIMD3(repeating: 0.02), colour); return SIMD3(pow(c.x, share.x), pow(c.y, share.y), pow(c.z, share.z)) }
         let part = colour * share, most = part.max()
-        return part * (1 + (max(1, least / max(0.05, most)) - 1) * Easing.smoothstep(off / 0.3))
+        let up: Double = max(1, least / max(0.05, most)) - 1, far: Double = Easing.smoothstep(off / 0.3)
+        return part * (1 + up * far)
     }
 
     // MARK: The plan

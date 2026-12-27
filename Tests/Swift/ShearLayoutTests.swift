@@ -177,9 +177,44 @@ final class ShearLayoutTests: XCTestCase {
         XCTAssertGreaterThan(hebrew[0].box.midX, hebrew[1].box.midX)
     }
 
-    func testAPlanIsTheSameEveryTime() {
+    /// How far apart two shapes are at the most, in points; no end where they are not made of the same pieces.
+    private func apart(_ a: Path, _ b: Path) -> Double {
+        func pieces(_ path: Path) -> (kinds: [Int], points: [CGPoint]) {
+            var kinds: [Int] = [], points: [CGPoint] = []
+            path.forEach { piece in
+                switch piece {
+                case .move(let to): kinds.append(0); points.append(to)
+                case .line(let to): kinds.append(1); points.append(to)
+                case .quadCurve(let to, let control): kinds.append(2); points += [control, to]
+                case .curve(let to, let one, let two): kinds.append(3); points += [one, two, to]
+                case .closeSubpath: kinds.append(4)
+                }
+            }
+            return (kinds, points)
+        }
+        let one = pieces(a), two = pieces(b)
+        guard one.kinds == two.kinds else { return .infinity }
+        return zip(one.points, two.points).reduce(0.0) { max($0, abs($1.0.x - $1.1.x), abs($1.0.y - $1.1.y)) }
+    }
+    /// To a thousandth of a point: on macOS 15.8 two plans of one line are not
+    /// the same to the last digit. (Said as one number: the shapes themselves,
+    /// written out, are more than a log can hold.)
+    func testAPlanIsTheSameEveryTime() throws {
         let line = PosterStageTests.line(long, loud: true), first = Shear.plan(line, in: room), again = Shear.plan(line, in: room)
-        XCTAssertEqual(first.stops.map(\.edges), again.stops.map(\.edges)); XCTAssertEqual(first.stops.map { $0.spots.map(\.path) }, again.stops.map { $0.spots.map(\.path) }); XCTAssertEqual(first.whole!.spots.map(\.cuts), again.whole!.spots.map(\.cuts))
+        let one = first.stops.flatMap(\.spots), two = again.stops.flatMap(\.spots)
+        XCTAssertEqual(first.stops.map(\.edges), again.stops.map(\.edges)); XCTAssertEqual(one.count, two.count); XCTAssertFalse(one.isEmpty)
+        for (a, b) in zip(one, two) { XCTAssertLessThan(apart(a.path, b.path), 0.001, a.word.text) }
+        let whole = try XCTUnwrap(first.whole), other = try XCTUnwrap(again.whole)
+        XCTAssertEqual(whole.edges, other.edges); XCTAssertEqual(whole.spots.count, other.spots.count)
+        for (a, b) in zip(whole.spots, other.spots) {
+            XCTAssertLessThan(apart(a.path, b.path), 0.001, a.word.text); XCTAssertEqual(a.cuts.count, b.cuts.count)
+            for (c, d) in zip(a.cuts, b.cuts) {
+                XCTAssertEqual(c.isEmpty, d.isEmpty); let c = c.boundingRect, d = d.boundingRect
+                if !c.isNull, !d.isNull { XCTAssertLessThan(max(abs(c.minX - d.minX), abs(c.maxX - d.maxX), abs(c.minY - d.minY), abs(c.maxY - d.maxY)), 0.001, a.word.text) }
+            }
+        }
+        // (And it does tell one shape from another.)
+        XCTAssertGreaterThan(apart(one[0].path, one[0].path.offsetBy(dx: 0.01, dy: 0)), 0.001); XCTAssertGreaterThan(apart(one[0].path, one[1].path), 0.001)
     }
 
     // MARK: What goes with the words, and the breaks
