@@ -77,6 +77,26 @@ struct MenuBarWallpaperControls: View {
     @ObservedObject private var musicVideo = MusicVideoController.shared
     @ObservedObject private var showing = ShowingLayout.shared
 
+    /// Custom Mix, the ready-made mixes, then every layout. (One after the other: older compilers give up on the lists added together.)
+    private var layouts: [MenuPanelMenuItem] {
+        var items = [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.takesTurns) { settings.layoutChoice = nil }]
+        func add(_ mix: String, _ title: String) {
+            items.append(MenuPanelMenuItem(id: "mix-" + mix, title: title, checked: settings.playingMix == mix) {
+                settings.layoutChoice = nil; settings.lyricMix = mix
+            })
+        }
+        add(LyricMix.automatic, LyricMix.title(LyricMix.automatic) ?? "")
+        for mix in LyricMix.all { add(mix.id, mix.name) }
+        for group in LyricCompositionGroup.allCases {
+            for layout in group.layouts {
+                items.append(MenuPanelMenuItem(id: layout.rawValue, title: layout.title, checked: settings.lyricComposition == layout) {
+                    settings.layoutChoice = layout
+                })
+            }
+        }
+        return items
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if settings.backgroundMode == .musicVideo {
@@ -84,18 +104,7 @@ struct MenuBarWallpaperControls: View {
             }
             MenuPanelSubmenuRow("Layout", value: ShowingLayout.title(chosen: settings.lyricComposition, mix: settings.lyricMix,
                                                                      showing: showing.layout(for: LyricStyles.shared.editingSlot))) {
-                [MenuPanelMenuItem(id: "custom-mix", title: "Custom Mix", checked: settings.takesTurns) {
-                    settings.layoutChoice = nil
-                }] + ([(LyricMix.automatic, LyricMix.title(LyricMix.automatic) ?? "")] + LyricMix.all.map { ($0.id, $0.name) }).map { mix in
-                    MenuPanelMenuItem(id: "mix-" + mix.0, title: mix.1, checked: settings.playingMix == mix.0) {
-                        settings.layoutChoice = nil; settings.lyricMix = mix.0
-                    }
-                } + LyricCompositionGroup.allCases.flatMap(\.layouts).map { layout in
-                    MenuPanelMenuItem(id: layout.rawValue, title: layout.title,
-                                      checked: settings.lyricComposition == layout) {
-                        settings.layoutChoice = layout
-                    }
-                }
+                layouts
             }
             .help("The layout the lyrics are in now; under Custom Mix, the one this song took")
         }
