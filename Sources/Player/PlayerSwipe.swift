@@ -526,12 +526,15 @@ final class PlayerSwipe: ObservableObject {
 }
 
 /// The player's own card, or what stands behind it: out of sight while its
-/// pictures move. (Not at nothing: it still takes the clicks.)
+/// pictures move. (Not at nothing: it still takes the clicks. And twice over:
+/// macOS 15 passes over a view that is less than about 3 % there, and
+/// asks each opacity by itself, so two that are more than that leave 0.4 %.)
 struct PlayerSwipeCover: ViewModifier {
     let displayID: CGDirectDisplayID
     @ObservedObject private var swipe = PlayerSwipe.shared
 
     func body(content: Content) -> some View {
-        content.opacity(swipe.covered == displayID ? 0.004 : 1)
+        let each = swipe.covered == displayID ? 0.063 : 1.0
+        content.opacity(each).opacity(each)
     }
 }

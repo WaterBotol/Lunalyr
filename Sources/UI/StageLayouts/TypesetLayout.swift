@@ -284,7 +284,10 @@ enum TypesetLayout: PosterLayout {
         /// The size of a line that runs through the page: as large as it can be, and no larger than it can still be read at as it goes by.
         func running(_ tall: Double, _ long: Double) -> Double {
             let time = max(0.3, line.sung(words[n - 1].start - words[0].start))
-            return min(H * tall / large.cap, room.wide.width * 0.74 / (large.types.map(\.advance).max() ?? 1), n > 1 && line.timed ? room.wide.width * 1.15 * time / (long * Double(n - 1) / Double(n)) : .infinity)
+            let widest: Double = large.types.map(\.advance).max() ?? 1, high: Double = H * tall / large.cap, wide: Double = room.wide.width * 0.74 / widest
+            guard n > 1, line.timed else { return min(high, wide) }
+            let far: Double = long * Double(n - 1) / Double(n)
+            return min(high, wide, room.wide.width * 1.15 * time / far)
         }
         /// Which edge the page keeps to: it changes from line to line.
         let side = right ? 1.0 : [0, 1, 0, 0.5][abs(line.seed / 3) % 4], edge = X + W * side
@@ -293,7 +296,11 @@ enum TypesetLayout: PosterLayout {
         switch form {
         case .split:
             // Where the singer takes the longest breath, near the middle.
-            let mid = (max(1, n / 2 - 1)...min(n - 1, n / 2 + 1)).max { line.sung(words[$0].start - words[$0 - 1].end) - 0.05 * abs(Double($0) - Double(n) / 2) < line.sung(words[$1].start - words[$1 - 1].end) - 0.05 * abs(Double($1) - Double(n) / 2) } ?? n / 2
+            var mid = n / 2, longest = -Double.infinity
+            for k in max(1, n / 2 - 1)...min(n - 1, n / 2 + 1) {
+                let breath: Double = line.sung(words[k].start - words[k - 1].end), off: Double = abs(Double(k) - Double(n) / 2)
+                if breath - 0.05 * off > longest { longest = breath - 0.05 * off; mid = k }
+            }
             func fit(_ ids: Range<Int>, _ kind: Kind, _ most: Double, _ tall: Double) -> (rows: [Range<Int>], size: Double) {
                 let one = min(most / wide(ids, kind), tall / kind.cap)
                 guard ids.count > 3, one * kind.cap < tall * 0.62 else { return ([ids], one) }
