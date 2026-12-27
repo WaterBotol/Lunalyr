@@ -901,7 +901,8 @@ enum PourLayout: PosterLayout {
         // Where the runs hang: not many, not evenly, never under one another.
         var hangs: [[(x: Double, half: Double, long: Double)]] = []
         for r in rows.indices {
-            let below = r + 1 < rows.count ? rows[r + 1].box.height : swell.map { max(0, ($0.level - rows[r].box.maxY) * 0.9) } ?? high * 0.16
+            var below: Double = high * 0.16
+            if r + 1 < rows.count { below = rows[r + 1].box.height } else if let swell { below = max(0, (swell.level - rows[r].box.maxY) * 0.9) }
             var found: [(x: Double, half: Double, long: Double)] = []
             if !line.timed, r < rows.count - 1 { hangs.append([]); continue }
             let many = min(4, max(2, Int((rows[r].box.width / (wide * 0.26)).rounded())))
